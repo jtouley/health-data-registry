@@ -119,6 +119,7 @@ class _Pubmed:
         self.lake, self.ds, self.cfg = lake, ds, config(ds)
         self.ask = get if get is not None else getter(registry, lake, ds)
         self.base = ds.entry.source.api_url.rstrip("/")
+        self.searched_at = ""  # when the oldest search answer used was read
 
     def call(self, url: str) -> RawFetch:
         got = self.ask(url)
@@ -132,6 +133,7 @@ class _Pubmed:
         try:
             return parse(got.content), got
         except eutils.EutilsBusy as e:
+            # A bare getter (no checkpoint) saved nothing, so there is nothing to drop.
             if unanswered := getattr(self.ask, "unanswered", None):
                 unanswered(url, str(e))
             raise
@@ -139,7 +141,10 @@ class _Pubmed:
     def ids(self, term: str) -> list[str]:
         def search(part: str, limit: int) -> tuple[int, list[str]]:
             url = eutils.search_url(self.base, self.cfg.database, part, limit)
-            return self.read(url, eutils.parse_search)[0]
+            found, got = self.read(url, eutils.parse_search)
+            when = _when(got)
+            self.searched_at = min(self.searched_at or when, when)
+            return found
 
         return eutils.all_ids(search, term, self.cfg.ids_per_search)
 
@@ -157,8 +162,23 @@ class _Fetch(NamedTuple):
     got: RawFetch
 
     def row(self, record: dict[str, str | None], *, year: int, name: str) -> dict[str, Any]:
-        when = self.got.retrieved_at.astimezone(UTC).isoformat(timespec="seconds")
+        when = _when(self.got)
         return _row(record, year=year, name=name, url=self.got.url, sha=self.got.sha256, when=when)
+
+
+def _when(got: RawFetch) -> str:
+    return got.retrieved_at.astimezone(UTC).isoformat(timespec="seconds")
+
+
+def _keep_newer(
+    rows: dict[str, dict[str, Any]], held: dict[tuple[str, ...], dict[str, Any]], since: str
+) -> None:
+    """A resumed run replays saved answers, which can be older than what another run has stored since: a stored
+    row read later than the answer that would replace it, or than the search that no longer lists it, stays."""
+    for key, row in held.items():
+        new = rows.get(key[0])
+        if row["retrieved_at"] > (new["retrieved_at"] if new else since):
+            rows[key[0]] = row
 
 
 def harvest(
@@ -177,9 +197,10 @@ def harvest(
                 summary.other_year += 1
                 continue
             rows[str(r["pmid"])] = fetch.row(r, year=year, name=name)
+    partition = f"year={year}"
+    _keep_newer(rows, private.stored_rows(lake, ds, partition), pubmed.searched_at)
     summary.rows = len(rows)
     summary.complete = summary.missing == 0
-    partition = f"year={year}"
     # Written before the older year lets go of a moved record, so a failed write never loses one.
     private.write_rows(lake, ds, partition, list(rows.values()), complete=summary.complete,
                        replace=summary.complete, moving=True)  # fmt: skip

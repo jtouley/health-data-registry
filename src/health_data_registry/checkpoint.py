@@ -63,7 +63,6 @@ class Crawl:
     errors: dict[str, str] = field(default_factory=dict)
     asked: int = 0  # requests sent by this run
     blocked: bool = False  # a publisher refused this client: never asked again in this run
-    busy: bool = False  # a publisher's answer said it couldn't answer just now (`unanswered`)
 
     def __post_init__(self) -> None:
         self.path = self.lake / "crawl_state" / "units" / self.source / f"{fingerprint(self.scope)}.json"
@@ -96,12 +95,12 @@ class Crawl:
         self.units = {}
         self._write()
 
-    def unanswered(self, url: str, why: str) -> None:
+    def unanswered(self, url: str, why: str, *args: Any, **kwargs: Any) -> None:
         """A saved answer that said the publisher couldn't answer just now: the unit is asked again, and is a
-        publisher error like a failed request."""
-        self.units.pop(url, None)
-        self.errors[url] = f"{redact_url(url)}: {why}"
-        self.busy = True
+        publisher error like a failed request. A request that isn't saved is a caller's mistake."""
+        key = _unit(url, args, kwargs)
+        del self.units[key]
+        self.errors[key] = f"{redact_url(url)}: {why}"
         self._write()
 
     def saved(self, url: str, *args: Any, **kwargs: Any) -> RawFetch | None:
@@ -145,8 +144,9 @@ class Saving:
     def __init__(self, crawl: Crawl, get: Getter, replay: bool) -> None:
         self.crawl, self.get, self.replay = crawl, get, replay
 
-    def unanswered(self, url: str, why: str) -> None:
-        self.crawl.unanswered(url, why)
+    def unanswered(self, url: str, why: str, *args: Any, **kwargs: Any) -> None:
+        if self.replay:
+            self.crawl.unanswered(url, why, *args, **kwargs)
 
     def has(self, url: str, *args: Any, **kwargs: Any) -> bool:
         return self.replay and self.crawl.saved(url, *args, **kwargs) is not None

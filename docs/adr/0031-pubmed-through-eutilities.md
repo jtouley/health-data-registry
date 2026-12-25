@@ -40,6 +40,8 @@ an outside service; the registry never does that.
 11. **A busy answer is tried again.** "Search Backend failed" is PubMed's service being down, not a fault in the
     term. The run keeps what it saved, waits and asks again (`control_plane/ingestion.yaml`), and then stops; the
     next run goes on from there.
+12. **Saved answers never undo a later read.** A resumed run replays saved answers; a stored record read after the
+    answer that would replace or drop it stays.
 
 ## Consequences
 

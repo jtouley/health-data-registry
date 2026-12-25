@@ -209,7 +209,7 @@ def _by_year(
 
 def _pubmed(job: Job, crawl: checkpoint.Crawl) -> Run:
     from health_data_registry import eutils_harvest
-    from health_data_registry.adapters.eutils import EutilsLayoutError
+    from health_data_registry.adapters.eutils import EutilsBusy, EutilsLayoutError
     from health_data_registry.fetch import FetchRefused
 
     get = crawl.wrap(
@@ -220,23 +220,36 @@ def _pubmed(job: Job, crawl: checkpoint.Crawl) -> Run:
     except eutils_harvest.HarvestRefused as e:
         raise IngestRefused(str(e)) from e
     refused = (eutils_harvest.HarvestRefused, EutilsLayoutError, FetchRefused)
+    if not asked:
+        first = eutils_harvest.config(job.ds).first_year
+        return Run(True, [f"{job.ds.id}: nothing to read for {job.years}; this source starts in {first}"])
+
+    def keeping(ask: Callable[[], Any]) -> Any:
+        """A saved answer that can't be read would be replayed, and fail every later run the same way, so all are
+        forgotten. A busy answer is already dropped and a failed request saved nothing: the rest are kept."""
+        try:
+            return ask()
+        except EutilsBusy:
+            raise
+        except EutilsLayoutError:
+            crawl.forget()
+            raise
 
     def read(year: int | None) -> Any:
-        return eutils_harvest.harvest(job.registry, job.lake, job.ds, int(year or 0), get=get)
+        return keeping(
+            lambda: eutils_harvest.harvest(job.registry, job.lake, job.ds, int(year or 0), get=get)
+        )
 
-    crawl.busy = False
     try:
         run = _by_year(asked, read, refused)
         if (
             run.done and job.years is None
         ):  # the weekly run reads recent years: fetch retractions elsewhere too
-            run.said += eutils_harvest.sweep_retractions(job.registry, job.lake, job.ds, get=get)
+            run.said += keeping(
+                lambda: eutils_harvest.sweep_retractions(job.registry, job.lake, job.ds, get=get)
+            )
     except refused as e:
         run = Run(False, [], failed=getattr(e, "message", str(e)))
-    if not run.done and not crawl.busy:
-        # A saved answer that can't be read would be replayed, and fail every later run the same way. A busy
-        # answer is already dropped, so the rest are kept for the retry and the next run.
-        crawl.forget()
     return run
 
 

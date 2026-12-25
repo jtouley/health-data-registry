@@ -54,12 +54,21 @@ _BUSY = "Search Backend failed"
 class EutilsBusy(EutilsLayoutError):
     """PubMed's service said it couldn't answer just now; the same request is worth sending again."""
 
-    def __init__(self) -> None:
+    def __init__(self, said: str) -> None:
         LayoutError.__init__(
             self,
-            f"PubMed's search service said it could not answer just now ({_BUSY}), so nothing from that answer "
+            f"PubMed's search service said it could not answer just now ({said}), so nothing from that answer "
             "was kept.",
         )
+
+
+def _unread(what: str, answer: bytes) -> EutilsLayoutError:
+    """The refusal of an answer that isn't a good one: busy when it says PubMed's search is down, in whatever
+    shape it says so."""
+    at = answer.find(_BUSY.encode())
+    if at < 0:
+        return EutilsLayoutError(what)
+    return EutilsBusy(answer[at : at + 200].decode(errors="replace"))
 
 
 def year_term(term: str, year: int) -> str:
@@ -94,16 +103,14 @@ def parse_search(content: bytes) -> tuple[int, list[str]]:
     try:
         got = json.loads(content)["esearchresult"]
         if "ERROR" in got:
-            if str(got["ERROR"]).startswith(_BUSY):
-                raise EutilsBusy
-            raise EutilsLayoutError(f"an error: {str(got['ERROR'])[:200]}")
+            raise _unread(f"an error: {str(got['ERROR'])[:200]}", content)
         if problems := _problems(got):
-            raise EutilsLayoutError(f"a warning about the search term: {problems[:200]}")
+            raise _unread(f"a warning about the search term: {problems[:200]}", content)
         return int(got["count"]), [str(i) for i in got["idlist"]]
     except (ValueError, KeyError, TypeError, AttributeError) as e:
         if isinstance(e, EutilsLayoutError):
             raise
-        raise EutilsLayoutError("no search result") from e
+        raise _unread("no search result", content) from e
 
 
 def _problems(got: Mapping[str, Any]) -> str:
@@ -240,9 +247,7 @@ def parse_records(content: bytes) -> list[dict[str, str | None]]:
     try:
         root = SafeET.fromstring(content)
     except Exception as e:  # defusedxml's and expat's errors, whatever their class: a refusal
-        raise EutilsLayoutError("not readable XML") from e
+        raise _unread("not readable XML", content) from e
     if root.tag != "PubmedArticleSet":
-        if _BUSY.encode() in content:
-            raise EutilsBusy
-        raise EutilsLayoutError(f"a {root.tag} document")
+        raise _unread(f"a {root.tag} document", content)
     return [_record(node) for node in root.findall("PubmedArticle")]
