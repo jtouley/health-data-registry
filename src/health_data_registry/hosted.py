@@ -72,7 +72,14 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from health_data_registry import __version__, private, tools
 from health_data_registry.analysis import SOURCE_UNAVAILABLE
-from health_data_registry.deadline import BUSY, DeadlineExceeded, HelpersBusy, call_deadline, stragglers
+from health_data_registry.deadline import (
+    BUSY,
+    DeadlineExceeded,
+    HelpersBusy,
+    arrived_at,
+    call_deadline,
+    stragglers,
+)
 from health_data_registry.fetch import EXTRA_CA_ENV, PROXY_ENV, FetchRefused, _proxy_from_env
 from health_data_registry.isolation import POISONED
 from health_data_registry.paging import MIN_PAGE_CHARS, configured_key, page_budget, wire_size
@@ -787,6 +794,9 @@ class CallGuard:
             box["status"], box["out"] = ("refused", "busy"), tools.message(BUSY, fmt, refused="busy")
             return
         try:
+            if budget - (time.monotonic() - start) <= 0:  # it got its turn only after its time was up
+                box["status"], box["out"] = ("refused", "busy"), tools.message(BUSY, fmt, refused="busy")
+                return
             if self.poisoned():  # became poisoned while this call waited for the engine
                 box["status"] = ("refused", "poisoned")
                 box["out"] = tools.message(POISONED, fmt, refused="busy")
@@ -824,8 +834,16 @@ class CallGuard:
             self._release(owner)  # never let the stuck worker hold the engine for the calls behind it
         return ("failed", "timeout"), tools.refusal(DeadlineExceeded(budget), fmt)
 
+    def _refuse_unstarted(self, tool: str, message: str, kind: str, start: float, fmt: Fmt) -> Out:
+        """Answer without starting a worker, and count the refusal."""
+        refused = tools.message(message, fmt, refused="busy")
+        self.metrics.record_shape(tool, [], wire_size(refused), self.cfg.max_result_chars)
+        self.metrics.record(tool, "refused", kind, time.monotonic() - start)
+        return refused
+
     def __call__(self, tool: str, fn: Callable[[], Out], fmt: Fmt) -> Out:
-        start = time.monotonic()
+        arrived = arrived_at()  # the budget runs from the request's arrival, not from this thread's turn
+        start = time.monotonic() if arrived is None else arrived
         engine_free = tool in ENGINE_FREE_TOOLS
         budget = self.cfg.tool_timeout_s
         # How the call counts: (outcome, kind). Every kind is a constant here or a decline code from the tools,
@@ -834,10 +852,9 @@ class CallGuard:
         owner = object()
 
         if self.poisoned():  # refused before any thread or lock: the earlier work may still be running
-            refused = tools.message(POISONED, fmt, refused="busy")
-            self.metrics.record_shape(tool, [], wire_size(refused), self.cfg.max_result_chars)
-            self.metrics.record(tool, "refused", "poisoned", time.monotonic() - start)
-            return refused
+            return self._refuse_unstarted(tool, POISONED, "poisoned", start, fmt)
+        if time.monotonic() - start >= budget:  # no worker thread was free until its time was up
+            return self._refuse_unstarted(tool, BUSY, "busy", start, fmt)
 
         worker = threading.Thread(
             target=copy_context().run,
@@ -846,7 +863,7 @@ class CallGuard:
             name=f"tool-{tool}",
         )
         worker.start()
-        worker.join(budget + GRACE_S)
+        worker.join(max(0.0, budget - (time.monotonic() - start)) + GRACE_S)
         if worker.is_alive():
             (outcome, kind), out = self._handle_stuck(worker, engine_free, owner, budget, fmt)
         elif "out" in box:

@@ -78,7 +78,8 @@ of a long answer would then be larger than claude.ai takes per result. That refu
 The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_RATE_KEYS` and
 `HDR_QUERY_RESULT_MB` are no longer read; the server logs a warning naming any that is still set.
 
-- **Deadline:** one budget per call caps every fetch, retry and hub download inside it. Without it a live WHO
+- **Deadline:** one budget per call, counted from when its request arrives (so the wait for a worker thread and
+  for the engine comes out of it), caps every fetch, retry and hub download inside it. Without it a live WHO
   read could retry 4 times at up to 180 s each (`crawl.RETRIES`, `crawl.FETCH_TIMEOUT_S`), per page. Each
   attempt is shortened to what is left, no retry starts once its back-off would pass the deadline, and the
   clinician gets "This question needed more time than the hosted server allows…" with a next step. If a library

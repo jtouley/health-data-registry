@@ -18,7 +18,16 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 from pydantic import Field, ValidationError
 
-from health_data_registry import __version__, analysis, format_choice, helpers, publication, revisions, tools
+from health_data_registry import (
+    __version__,
+    analysis,
+    deadline,
+    format_choice,
+    helpers,
+    publication,
+    revisions,
+    tools,
+)
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import lake_root
@@ -257,6 +266,10 @@ class _Server(MCPServer):
         self.safe = safe
 
     async def call_tool(self, name: str, arguments: dict[str, Any], context: Any = None) -> Any:
+        with deadline.arriving():  # before the hop to a worker thread, which may have to wait for one
+            return await self._call_tool(name, arguments, context)
+
+    async def _call_tool(self, name: str, arguments: dict[str, Any], context: Any) -> Any:
         tool = self._tool_manager.get_tool(name)
         if tool is None:
             listed = ", ".join(t.name for t in self._tool_manager.list_tools())
