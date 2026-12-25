@@ -66,7 +66,7 @@ models:
       missing_codes: []
   - name: coverage
     data_type: double
-    description: Coverage as the chart's data carry it.
+    description: Coverage as the chart's data carry it, in percent (0 to 100).
     meta:
       logical_type: number
       physical_type: DOUBLE

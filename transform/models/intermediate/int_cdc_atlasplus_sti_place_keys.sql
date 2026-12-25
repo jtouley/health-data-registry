@@ -24,7 +24,6 @@ left join (
             union select 'NORTHERN MARIANA ISLANDS', 'US-69'
             union select 'PUERTO RICO', 'US-72'
             union select 'US VIRGIN ISLANDS', 'US-78'
-            union select 'ALL US', 'USA'
             union select 'NATION', 'USA'
             union select 'NATIONAL', 'USA'
             union select 'NEW YORK STATE', 'US-36'

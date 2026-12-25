@@ -833,12 +833,12 @@ BREAKDOWN_PREFIX = "breakdown_"
 
 
 def breakdown_notes(
-    rows: Sequence[Sequence[Any]], columns: Sequence[str], n_keys: int, per_figure: Collection[str] = ()
+    rows: Sequence[Sequence[Any]], columns: Sequence[str], n_keys: int, said_always: Collection[str] = ()
 ) -> list[str]:
     """For each row of a metric's answer, the breakdown that tells it apart from another row with the same first
-    `n_keys` columns ("; age_group: 65+"), or '' when no other row shares them. Where a breakdown is a fact of one
-    figure (`per_figure`: a sample's identifier), every row says its breakdowns: a day with one sample is still
-    that sample's site and units."""
+    `n_keys` columns ("; age_group: 65+"), or '' when no other row shares them. Where the answer is grouped by a
+    breakdown in `said_always` (a sample's identifier), every row says its breakdowns: a day with one sample is
+    still that sample's site and units. A breakdown with no value on a row is not said."""
     told = [
         (i, c.removeprefix(BREAKDOWN_PREFIX)) for i, c in enumerate(columns) if c.startswith(BREAKDOWN_PREFIX)
     ]
@@ -846,11 +846,9 @@ def breakdown_notes(
     seen: dict[tuple[Any, ...], int] = {}
     for k in keys:
         seen[k] = seen.get(k, 0) + 1
-    every = any(name in per_figure for _, name in told)
-    return [
-        "; " + ", ".join(f"{name}: {r[i]}" for i, name in told) if told and (every or seen[k] > 1) else ""
-        for r, k in zip(rows, keys, strict=True)
-    ]
+    every = any(name in said_always for _, name in told)
+    said = [", ".join(f"{name}: {r[i]}" for i, name in told if r[i] is not None) for r in rows]
+    return ["; " + x if x and (every or seen[k] > 1) else "" for x, k in zip(said, keys, strict=True)]
 
 
 RUNNING_TOTAL_BESIDE = "year_to_date_at_last_week"

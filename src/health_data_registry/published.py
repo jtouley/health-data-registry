@@ -248,6 +248,14 @@ def _other_places(s: Series, locations: Sequence[str], area: str | None) -> list
     return [p for p in locations if geo.key_for(p) is not None and _place_key(p) != area]
 
 
+def _no_rows_for(ds: Dataset, asked: str) -> str:
+    """Why a place asked has no figure, with the state to ask for where the source stops at states."""
+    state = geo.containing_state(asked)
+    if state is None or {"county", "city"} & set(ds.entry.geography) or "state" not in ds.entry.geography:
+        return f"{asked} ({ds.id} has no rows for it)"
+    return f"{asked} ({ds.id} has no figure for it: it reports by state, so ask for {state.name})"
+
+
 def read(
     engine: Engine,
     ds: Dataset,
@@ -273,7 +281,7 @@ def read(
     area = None
     if s.location_dimension:
         places, unmatched = _match_places(engine, ds, s, locations)
-        unmatched = [f"{u} ({ds.id} has no rows for it)" for u in unmatched]
+        unmatched = [_no_rows_for(ds, u) for u in unmatched]
         if not places:
             return [], unmatched
         filters[s.location_dimension] = list(places)

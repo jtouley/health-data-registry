@@ -91,7 +91,7 @@ models:
           dimension: completeness
           rule: fill_rate_coverage
           contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
-          checks: No row has a value for coverage as the chart's data carry it.
+          checks: No row has a value for coverage as the chart's data carry it, in percent (0 to 100).
   columns:
   - name: view
     data_type: varchar
@@ -136,7 +136,7 @@ models:
       missing_codes: []
   - name: coverage
     data_type: double
-    description: Coverage as the chart's data carry it.
+    description: Coverage as the chart's data carry it, in percent (0 to 100).
     meta:
       logical_type: number
       physical_type: DOUBLE

@@ -104,7 +104,7 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: Coverage as the chart's data carry it.
+    description: Coverage as the chart's data carry it, in percent (0 to 100).
     customProperties:
     - property: role
       value: measure

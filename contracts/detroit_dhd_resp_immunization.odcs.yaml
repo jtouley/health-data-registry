@@ -116,7 +116,7 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: Cumulative coverage as the chart's data carry it. Empty on Doses by Week.
+    description: Cumulative coverage as the chart's data carry it, in percent (0 to 100). Empty on Doses by Week.
     customProperties:
     - property: role
       value: measure

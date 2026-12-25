@@ -21,7 +21,6 @@ left join (
             union select 'UNITED STATES', 'USA'
             union select 'DISTRICT OF COLUMBIA', 'US-11'
             union select 'GUAM', 'US-66'
-            union select 'ALL US', 'USA'
             union select 'NATION', 'USA'
             union select 'NATIONAL', 'USA'
             union select 'NEW YORK STATE', 'US-36'

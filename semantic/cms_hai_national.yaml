@@ -4,7 +4,7 @@ dataset: cms_hai_national
 # as published. CMS publishes no limits for the national rows (uncertainty: none). Every value was 1 on 2026-12-11,
 # and whether that is the observed national SIR or the benchmark is an open question in the contract, which every
 # answer carries (measureMeaning). Series answer only a question about hospitals, predicted infections, SIRs or CMS
-# (asked_with). No series sets place_coverage: each covers the nation the catalog declares (geography: [nation]).
+# (asked_with). Each series' figure is the nation's (place_coverage, place_is).
 # 0.2.0: place_is: each figure is the United States' own, so a question naming it reads the figure.
 version: 0.2.0
 dimensions:

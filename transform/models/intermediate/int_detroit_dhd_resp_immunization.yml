@@ -162,7 +162,7 @@ models:
       missing_codes: []
   - name: coverage
     data_type: double
-    description: Cumulative coverage as the chart's data carry it. Empty on Doses by Week.
+    description: Cumulative coverage as the chart's data carry it, in percent (0 to 100). Empty on Doses by Week.
     meta:
       logical_type: number
       physical_type: DOUBLE

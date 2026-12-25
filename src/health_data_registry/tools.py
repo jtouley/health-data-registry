@@ -32,7 +32,7 @@ from health_data_registry.gbd_relation import RowFacts, relate
 from health_data_registry.golive import CHECKS_PENDING
 from health_data_registry.live import SCOPE_NOTE, asking, asks_places
 from health_data_registry.paging import paged, respond
-from health_data_registry.period_status import row_status, year_not_over
+from health_data_registry.period_status import PART_YEARS, row_status, year_not_over
 from health_data_registry.private import CAVEAT_NOTE
 from health_data_registry.query import (
     DEFAULT_NEXT_STEP,
@@ -3736,9 +3736,12 @@ def suggest_datasets(
             "Sources marked as not served here are in the registry but not in this server's data; a copy of the "
             "server on your own computer can load them (see the setup guide)."
         )
-    short, cut_note = _briefly([[*r[:4], roles[r[0]], *r[5:]] for r in rows], hits_by_source)
+    columns = ["source_id", "can_answer", "why", "what_it_supports", "role", *PROVENANCE_COLUMNS]
+    short, cut_note = _briefly(
+        columns, [[*r[:4], roles[r[0]], *r[5:]] for r in rows], _about(registry, hits_by_source, specific)
+    )
     return Result(
-        ["source_id", "can_answer", "why", "what_it_supports", "role", *PROVENANCE_COLUMNS],
+        columns,
         short,
         [*notes, *cut_note],
         extra=extra,
@@ -3746,19 +3749,30 @@ def suggest_datasets(
 
 
 # Every source is in the table. A "no" one that doesn't cover the condition asked is given without its series, citation
-# and record: with them the answer to one question ran past what a client can read.
+# and record: with them the answer to one question ran past what a client can read. Its licence and review state stay.
 BRIEF_NO_ROWS = (
-    "A source marked no that doesn't cover the condition asked has its reason and name only, to keep this answer "
-    "readable. None is left out: describing a source gives what it holds, its citation and licence."
+    "To keep this answer readable, a source marked no comes without what it supports and its citation, unless it "
+    "covers a condition you asked about. None is left out: describing a source gives the rest."
 )
+_BRIEF_DROPS = frozenset(
+    {"what_it_supports", "source_url", "retrieved_at", "citation", "audit_raw_sha256", "audit_snapshot_id",
+     "audit_contract_version"}
+)  # fmt: skip
 
 
-def _briefly(rows: list[list[Any]], hits: Mapping[str, object]) -> tuple[list[list[Any]], list[str]]:
-    """Each "no" row for a source with no `hits` on the condition asked, cut to its id, verdict, reason, role and
-    name; and the note that says so, where any was cut."""
-    keep = {0, 1, 2, 4, 5}
+def _about(registry: Registry, hits: Mapping[str, set[str]], specific: set[str]) -> set[str]:
+    """The sources that cover a condition asked, by the same words their verdict was judged on."""
+    return {ds.id for ds in registry if _hits_or_asked_with(ds, hits[ds.id], specific)}
+
+
+def _briefly(
+    columns: Sequence[str], rows: list[list[Any]], about: Collection[str]
+) -> tuple[list[list[Any]], list[str]]:
+    """Each "no" row for a source not `about` the condition asked, without the columns in _BRIEF_DROPS; and the note
+    that says so, where any was cut."""
+    drop = {i for i, c in enumerate(columns) if c in _BRIEF_DROPS}
     short = [
-        [v if i in keep else "" for i, v in enumerate(r)] if r[1] == "no" and not hits.get(r[0]) else r
+        ["" if i in drop else v for i, v in enumerate(r)] if r[1] == "no" and r[0] not in about else r
         for r in rows
     ]
     return short, [BRIEF_NO_ROWS] if short != rows else []
@@ -4474,7 +4488,10 @@ def _fetched_in_a_year(engine: Engine, ds: Dataset, s: Series, rows: Sequence[ob
 
 def _part_year(status: str, year: object, fetched: str) -> str:
     """The status, a year still running when the copy was fetched marked as a part year (period_status)."""
-    return year_not_over(status, int(str(year)), fetched) if fetched and str(year).isdigit() else status
+    # get_series joins several marks into one status, so a part year may be said after another of them.
+    if not fetched or not str(year).isdigit() or any(m in status.lower() for m in PART_YEARS):
+        return status
+    return year_not_over(status, int(str(year)), fetched)
 
 
 def series_rows(
@@ -4534,7 +4551,7 @@ def series_rows(
     # Running totals come back keyed by the label key, other metrics by the raw label: map both to the place.
     by_key = {loc_col.canonical_label(str(k)): v for k, v in places.items()} if loc_col else {}
     told = breakdown_notes(
-        out["rows"], out["columns"], n_keys, [d.name for d in ds.semantic.dimensions if d.per_figure]
+        out["rows"], out["columns"], n_keys, [d.name for d in ds.semantic.dimensions if d.said_always]
     )
     # A year still running when the copy was fetched holds part of its cases, whether or not the publisher says so
     # (as the analysis tools mark it). A running total says so itself; a population is one day's estimate.
@@ -5887,7 +5904,8 @@ def no_rows_note(engine: Engine, ds: Dataset, s: Series, unmatched: Sequence[str
 def _places_said(ds: Dataset, col: Column, places: Sequence[str]) -> str:
     """The values a decline lists for a source's place column. Sampling sites known only by an anonymous ID are no
     use as a list: where the table says which counties each serves, the answer says how to find them."""
-    if "counties_served" in ds.contract.column_names:
+    # Sites are values no place list knows. A source keyed by state has the same county column and lists its states.
+    if "counties_served" in ds.contract.column_names and not any(geo.place(p) for p in places):
         return (
             f"{len(places)} sampling sites, each known only by an ID, not by name. To find the sites serving a "
             f"county, ask query_sql for the columns {col.name}, state_territory and counties_served of the "

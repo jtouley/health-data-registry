@@ -12,8 +12,8 @@ condition_synonyms:
   - synonym: "EEE"
     labels: ["Eastern equine encephalitis virus disease"]
     kind: abbreviation
-    source: "https://www.cdc.gov/mosquitoes/guidelines/eastern-equine-encephalitis/human-disease.html"
-    quote: "eastern equine encephalitis (EEE), La Crosse encephalitis (LAC), St. Louis encephalitis ("
+    source: "https://www.cdc.gov/eastern-equine-encephalitis/php/surveillance-and-control-guidelines/"
+    quote: "eastern equine encephalitis (EEE), La Crosse encephalitis (LAC)"
     note: "EEE is CDC's abbreviation for eastern equine encephalitis."
 dimensions:
   - {name: type_of_case, column: type, type: categorical, non_additive: true, non_additive_reason: "all disease cases include the neuroinvasive cases of the same state and year", description: "All disease cases, or Neuroinvasive disease cases."}
