@@ -45,8 +45,8 @@ reads an existing repo (so a token that may write to it but not create repos wor
 private, and refuses if Hugging Face reports it public. A missing repo the token can't create is refused with a
 message that names it. `hf upload --private`
 alone is not enough: it is ignored for a repo that already exists. A new private source or job gets its name
-from `naming.py`; it is created by the maintainer before its first run, except `ops-sitemaps` and `ops-release-gate`, which
-`sitemaps snapshot` and the refresh (`naming assert-private`) create private at run time if missing. The refresh's
+from `naming.py`; it is created by the maintainer before its first run, except `ops-sitemaps`, `ops-release-gate` and `ops-golden`, which
+`sitemaps snapshot`, the refresh and `golden.yml` (`naming assert-private`) create private at run time if missing. The refresh's
 hand-off bucket is created the same way.
 
 ## The repositories today
@@ -62,6 +62,7 @@ hand-off bucket is created the same way.
 | `jtouley/health-data-registry-ops-refresh-handoff` | A private **bucket**, not a dataset: the lake as one refresh job hands it to the next, and each source's last published pull; created private by `refresh.yml`, and checked private before every read and write (`naming.assert_private_bucket`) |
 | `jtouley/health-data-registry-ops-release-gate` | The release gate's `SERVING`, `builds.jsonl` and `serving_log.jsonl`; created private by `refresh.yml` on its first run with a token |
 | `jtouley/health-data-registry-ops-sitemaps` | Weekly sitemap copies, latest page lists and diffs; created by `sitemaps.yml` on its first run |
+| `jtouley/health-data-registry-ops-golden` | The golden questions' figures, checked against the publishers (`figures.ndjson`, append-only); created private by `golden.yml` on its first run with a token |
 | `jtouley/health-data-registry-ops-source-index` | Dataset discovery runs, the maintainer's Michigan source list, and the weekly dashboard scan |
 | `jtouley/health-data-registry-private-<conference>-abstracts` | DOI-harvested abstracts (IDWeek, SHEA, APIC, ICID and others), one per conference: `idweek`, `shea`, `apic`, `icid` (created private on 17 Dec 2026), and `stjude`, `ipasc`, `stihiv`, `bashh`, `hivglasgow` (created private on their first harvest, or by the maintainer where the token cannot create) |
 | `jtouley/health-data-registry-private-mdhhs-measles-county` | Dated reads of that dashboard, as rows the dashboard shows (no raw answers). Filled by `fill-dashboards.yml`; **to be created** |

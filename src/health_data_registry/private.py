@@ -53,6 +53,7 @@ from health_data_registry.store import RawFetch, sha256_file
 
 PRIVATE_DIR = "private"
 HUB_CACHE_DIR = "_hub"
+BUILT_DIR = ".built"  # under private/; not a source id, so no source's store
 HF_OWNER_ENV = naming.OWNER_ENV
 HF_TOKEN_ENV = "HDR_PRIVATE_HF_TOKEN"  # noqa: S105 - the name of an environment variable, not a secret
 HUB_TTL_S = 3600.0
@@ -122,6 +123,11 @@ def _check_id(source_id: str) -> str:
             "bad_source_id", f"{source_id!r} is not a source id (snake_case letters and digits)"
         )
     return source_id
+
+
+def built_folder(lake: Path, source_id: str) -> Path:
+    """Where the server writes a store's built table (built_files.py): a copy of its rows, purged with them."""
+    return private_root(lake) / BUILT_DIR / _check_id(source_id)
 
 
 def area(lake: Path, source_id: str) -> Path:
@@ -1228,6 +1234,7 @@ def purge(lake: Path, source_id: str, *, api: Any = None, owner: str | None = No
     hub = hub_cache(lake, source_id)
     for folder, what in (
         (area(lake, source_id), "local private area"),
+        (built_folder(lake, source_id), "server's built copy"),
         (hub, "hub cache"),
         (hub.with_name(f".{hub.name}.old"), "previous hub cache"),
         (hub.with_name(f".{hub.name}.new"), "staging hub cache"),

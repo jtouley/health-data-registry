@@ -138,7 +138,7 @@ models:
   - name: percentage_lower_95
     data_type: double
     description: Lower bound of the published 95% interval. On knowledge of status rows it bounds the percentage.
-      On incidence rows, where no percentage is published, it bounds the incidence rate per 100,000 (see openQuestions).
+      On incidence rows, where no percentage is published, it bounds the incidence rate per 100,000.
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -149,7 +149,7 @@ models:
   - name: percentage_upper_95
     data_type: double
     description: 'Upper bound of the published 95% interval: of the percentage on knowledge of status rows, of the
-      incidence rate per 100,000 on incidence rows (see openQuestions).'
+      incidence rate per 100,000 on incidence rows.'
     meta:
       logical_type: number
       physical_type: DOUBLE

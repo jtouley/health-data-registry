@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: icid_abstracts
 name: ICID abstracts (IJID supplement)
-version: 0.5.0
+version: 0.5.1
 status: draft
 domain: research_landscape
 description:
@@ -25,6 +25,8 @@ description:
   - type: canonicalUrl
     url: https://dev.europepmc.org/RestfulWebService
     description: Europe PMC RESTful web service (read 24 Nov 2026)
+context:
+  instructions: "An index of ICID abstracts: what has been presented, with each abstract's link. An abstract is a conference report, not a full paper."
 servers:
 - id: crossref
   server: api.crossref.org
@@ -49,6 +51,28 @@ schema:
   logicalType: object
   description: One row per abstract DOI.
   dataGranularityDescription: abstract DOI (within one conference year)
+  context:
+    instructions: "Read one row as one abstract of one conference year, cited with its authors, title, conference, year and link. Text is present only where a bibliographic service returned it."
+    constraints:
+      - id: abstract-is-not-a-paper
+        constraint: "Do not present an abstract as a peer-reviewed or published full paper. Many are never published in full."
+      - id: counts-are-not-cases
+        constraint: "Do not read a count of abstracts as a count of cases, or as how common a disease is."
+      - id: tags-are-word-rules
+        constraint: "Do not take a missing tag to mean the abstract does not cover a topic, place, design or data source. Tags come from fixed word rules."
+      - id: study-places
+        constraint: "Do not say the index covers a place. Each study names its own."
+      - id: text-by-licence
+        constraint: "Do not share an abstract's text publicly unless its abstract_tier is public (CC BY or CC0), and then only with its authors, title, journal, DOI link and licence."
+      - id: no-text-is-no-finding
+        constraint: "Do not describe findings for a row with no abstract text from its title alone. Give its DOI link."
+      - id: supplement-only
+        constraint: "Do not treat the index as everything presented. A year holds what the journal supplement published by DOI."
+      - id: repeated-2020-titles
+        constraint: "Do not count ICID 2020 abstracts without saying the journal lists 18 titles more than once, under different DOIs."
+    verifiedStatements:
+      - question: "What has been presented at ICID on antimicrobial resistance?"
+      - question: "Which ICID abstracts report on tuberculosis in Africa?"
   customProperties:
   - property: totalRows
     value: none

@@ -23,7 +23,7 @@ models:
     description: 'The EHE county or jurisdiction, as AHEAD names it: a county (''Wayne County''), with the state
       in brackets where the name repeats in other states (''Orange County (CA)''), the District of Columbia, or
       San Juan Municipio. The 50 names on the sheet on 2026-12-11 are listed below, each in one state (county_names_one_place).
-      Whether AHEAD''s Wayne County includes the City of Detroit is not stated (openQuestions).'
+      Whether AHEAD''s Wayne County includes the City of Detroit is not stated.'
   - name: row_count
     data_type: bigint
     description: How many of the source's rows carry this label.

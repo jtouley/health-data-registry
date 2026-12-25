@@ -22,7 +22,7 @@ models:
   meta:
     contract: contracts/cdc_nhsn_hrd.odcs.yaml
     contract_id: cdc_nhsn_hrd
-    contract_version: 0.2.0
+    contract_version: 0.2.1
     primary_key: &id001
     - week_end
     - jurisdiction
@@ -1932,8 +1932,7 @@ models:
     data_type: double
     description: 'CDC: "Number of new hospital admissions of pediatric patients ages 0 to 4 years with confirmed
       COVID-19 captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate,
-      never recomputed or added (population: see openQuestions). Empty in 5,309 of 22,043 rows on 2026-12-02, never
-      a zero.'
+      never recomputed or added (population). Empty in 5,309 of 22,043 rows on 2026-12-02, never a zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -1945,8 +1944,7 @@ models:
     data_type: double
     description: 'CDC: "Number of new hospital admissions of pediatric patients ages 5 to 17 years with confirmed
       COVID-19 captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate,
-      never recomputed or added (population: see openQuestions). Empty in 5,376 of 22,043 rows on 2026-12-02, never
-      a zero.'
+      never recomputed or added (population). Empty in 5,376 of 22,043 rows on 2026-12-02, never a zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -1958,7 +1956,7 @@ models:
     data_type: double
     description: 'CDC: "Number of new hospital admissions of pediatric patients with confirmed COVID-19 captured
       during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or
-      added (population: see openQuestions). Empty in 356 of 22,043 rows on 2026-12-02, never a zero.'
+      added (population). Empty in 356 of 22,043 rows on 2026-12-02, never a zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -1970,7 +1968,7 @@ models:
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 18 to 49 years with confirmed COVID-19
       captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-      or added (population: see openQuestions). Empty in 338 of 22,043 rows on 2026-12-02, never a zero.'
+      or added (population). Empty in 338 of 22,043 rows on 2026-12-02, never a zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -1982,7 +1980,7 @@ models:
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 50 to 64 years with confirmed COVID-19
       captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-      or added (population: see openQuestions). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
+      or added (population). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -1994,7 +1992,7 @@ models:
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 65 to 74 years with confirmed COVID-19
       captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-      or added (population: see openQuestions). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
+      or added (population). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -2006,8 +2004,7 @@ models:
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 75 years and above with confirmed
       COVID-19 captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate,
-      never recomputed or added (population: see openQuestions). Empty in 14,700 of 22,043 rows on 2026-12-02, never
-      a zero.'
+      never recomputed or added (population). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -2019,7 +2016,7 @@ models:
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients with confirmed COVID-19 captured during
       the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added
-      (population: see openQuestions). Empty in 338 of 22,043 rows on 2026-12-02, never a zero.'
+      (population). Empty in 338 of 22,043 rows on 2026-12-02, never a zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -2030,8 +2027,8 @@ models:
   - name: totalconfc19newadmper100k
     data_type: double
     description: 'CDC: "Number of new hospital admissions of patients with confirmed COVID-19 captured during the
-      reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
-      see openQuestions). Empty in 338 of 22,043 rows on 2026-12-02, never a zero.'
+      reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population).
+      Empty in 338 of 22,043 rows on 2026-12-02, never a zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -2043,8 +2040,7 @@ models:
     data_type: double
     description: 'CDC: "Number of new hospital admissions of pediatric patients ages 0 to 4 years with confirmed
       Influenza captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate,
-      never recomputed or added (population: see openQuestions). Empty in 14,700 of 22,043 rows on 2026-12-02, never
-      a zero.'
+      never recomputed or added (population). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -2056,8 +2052,7 @@ models:
     data_type: double
     description: 'CDC: "Number of new hospital admissions of pediatric patients ages 5 to 17 years with confirmed
       Influenza captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate,
-      never recomputed or added (population: see openQuestions). Empty in 14,700 of 22,043 rows on 2026-12-02, never
-      a zero.'
+      never recomputed or added (population). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -2069,7 +2064,7 @@ models:
     data_type: double
     description: 'CDC: "Number of new hospital admissions of pediatric patients with confirmed Influenza captured
       during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or
-      added (population: see openQuestions). Empty in 12,559 of 22,043 rows on 2026-12-02, never a zero.'
+      added (population). Empty in 12,559 of 22,043 rows on 2026-12-02, never a zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -2081,7 +2076,7 @@ models:
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 18 to 49 years with confirmed Influenza
       captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-      or added (population: see openQuestions). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
+      or added (population). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -2093,7 +2088,7 @@ models:
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 50 to 64 years with confirmed Influenza
       captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-      or added (population: see openQuestions). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
+      or added (population). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -2105,7 +2100,7 @@ models:
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 65 to 74 years with confirmed Influenza
       captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-      or added (population: see openQuestions). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
+      or added (population). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -2117,8 +2112,7 @@ models:
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 75 years and above with confirmed
       Influenza captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate,
-      never recomputed or added (population: see openQuestions). Empty in 14,700 of 22,043 rows on 2026-12-02, never
-      a zero.'
+      never recomputed or added (population). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -2130,7 +2124,7 @@ models:
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients with confirmed Influenza captured during
       the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added
-      (population: see openQuestions). Empty in 12,553 of 22,043 rows on 2026-12-02, never a zero.'
+      (population). Empty in 12,553 of 22,043 rows on 2026-12-02, never a zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -2141,8 +2135,8 @@ models:
   - name: totalconfflunewadmper100k
     data_type: double
     description: 'CDC: "Number of new hospital admissions of patients with confirmed Influenza captured during the
-      reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
-      see openQuestions). Empty in 893 of 22,043 rows on 2026-12-02, never a zero.'
+      reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population).
+      Empty in 893 of 22,043 rows on 2026-12-02, never a zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -2154,8 +2148,8 @@ models:
     data_type: double
     description: 'CDC: "Number of new hospital admissions of pediatric patients ages 0 to 4 years with confirmed
       RSV captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never
-      recomputed or added (population: see openQuestions). RSV was voluntary until 2024-11-01 (see the table description).
-      Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
+      recomputed or added (population). RSV was voluntary until 2024-11-01 (see the table description). Empty in
+      14,700 of 22,043 rows on 2026-12-02, never a zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -2167,8 +2161,8 @@ models:
     data_type: double
     description: 'CDC: "Number of new hospital admissions of pediatric patients ages 5 to 17 years with confirmed
       RSV captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never
-      recomputed or added (population: see openQuestions). RSV was voluntary until 2024-11-01 (see the table description).
-      Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
+      recomputed or added (population). RSV was voluntary until 2024-11-01 (see the table description). Empty in
+      14,700 of 22,043 rows on 2026-12-02, never a zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -2180,8 +2174,8 @@ models:
     data_type: double
     description: 'CDC: "Number of new hospital admissions of pediatric patients with confirmed RSV captured during
       the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added
-      (population: see openQuestions). RSV was voluntary until 2024-11-01 (see the table description). Empty in
-      12,461 of 22,043 rows on 2026-12-02, never a zero.'
+      (population). RSV was voluntary until 2024-11-01 (see the table description). Empty in 12,461 of 22,043 rows
+      on 2026-12-02, never a zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -2193,8 +2187,8 @@ models:
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 18 to 49 years with confirmed RSV
       captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-      or added (population: see openQuestions). RSV was voluntary until 2024-11-01 (see the table description).
-      Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
+      or added (population). RSV was voluntary until 2024-11-01 (see the table description). Empty in 14,700 of
+      22,043 rows on 2026-12-02, never a zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -2206,8 +2200,8 @@ models:
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 50 to 64 years with confirmed RSV
       captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-      or added (population: see openQuestions). RSV was voluntary until 2024-11-01 (see the table description).
-      Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
+      or added (population). RSV was voluntary until 2024-11-01 (see the table description). Empty in 14,700 of
+      22,043 rows on 2026-12-02, never a zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -2219,8 +2213,8 @@ models:
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 65 to 74 years with confirmed RSV
       captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-      or added (population: see openQuestions). RSV was voluntary until 2024-11-01 (see the table description).
-      Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
+      or added (population). RSV was voluntary until 2024-11-01 (see the table description). Empty in 14,700 of
+      22,043 rows on 2026-12-02, never a zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -2232,8 +2226,8 @@ models:
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 75 years and above with confirmed
       RSV captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never
-      recomputed or added (population: see openQuestions). RSV was voluntary until 2024-11-01 (see the table description).
-      Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
+      recomputed or added (population). RSV was voluntary until 2024-11-01 (see the table description). Empty in
+      14,700 of 22,043 rows on 2026-12-02, never a zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -2244,9 +2238,9 @@ models:
   - name: totalconfrsvnewadmadultper100k
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients with confirmed RSV captured during the
-      reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
-      see openQuestions). RSV was voluntary until 2024-11-01 (see the table description). Empty in 12,461 of 22,043
-      rows on 2026-12-02, never a zero.'
+      reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population).
+      RSV was voluntary until 2024-11-01 (see the table description). Empty in 12,461 of 22,043 rows on 2026-12-02,
+      never a zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -2257,9 +2251,9 @@ models:
   - name: totalconfrsvnewadmper100k
     data_type: double
     description: 'CDC: "Number of new hospital admissions of patients with confirmed RSV captured during the reporting
-      week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
-      see openQuestions). RSV was voluntary until 2024-11-01 (see the table description). Empty in 12,458 of 22,043
-      rows on 2026-12-02, never a zero.'
+      week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population).
+      RSV was voluntary until 2024-11-01 (see the table description). Empty in 12,458 of 22,043 rows on 2026-12-02,
+      never a zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -2271,7 +2265,7 @@ models:
     data_type: double
     description: 'CDC: "Binary indicator of jurisdictions with greater than 80% of total hospitals reporting new
       admissions of patients with confirmed COVID-19 for Sunday through Saturday of the reporting week". CDC''s
-      binary indicator, 0 or 1; which value means above is an open question. Empty in 0 of 22,043 rows on 2026-12-02,
+      binary indicator, 0 or 1; which value means above isn''t established. Empty in 0 of 22,043 rows on 2026-12-02,
       never a zero.'
     meta:
       logical_type: number
@@ -2284,7 +2278,7 @@ models:
     data_type: double
     description: 'CDC: "Binary indicator of jurisdictions with greater than 90% of total hospitals reporting new
       admissions of patients with confirmed COVID-19 for Sunday through Saturday of the reporting week". CDC''s
-      binary indicator, 0 or 1; which value means above is an open question. Empty in 0 of 22,043 rows on 2026-12-02,
+      binary indicator, 0 or 1; which value means above isn''t established. Empty in 0 of 22,043 rows on 2026-12-02,
       never a zero.'
     meta:
       logical_type: number
@@ -2297,7 +2291,7 @@ models:
     data_type: double
     description: 'CDC: "Binary indicator of jurisdictions with greater than 80% of total hospitals reporting new
       admissions of patients with confirmed influenza for Sunday through Saturday of the reporting week". CDC''s
-      binary indicator, 0 or 1; which value means above is an open question. Empty in 0 of 22,043 rows on 2026-12-02,
+      binary indicator, 0 or 1; which value means above isn''t established. Empty in 0 of 22,043 rows on 2026-12-02,
       never a zero.'
     meta:
       logical_type: number
@@ -2310,7 +2304,7 @@ models:
     data_type: double
     description: 'CDC: "Binary indicator of jurisdictions with greater than 90% of total hospitals reporting new
       admissions of patients with confirmed influenza for Sunday through Saturday of the reporting week". CDC''s
-      binary indicator, 0 or 1; which value means above is an open question. Empty in 0 of 22,043 rows on 2026-12-02,
+      binary indicator, 0 or 1; which value means above isn''t established. Empty in 0 of 22,043 rows on 2026-12-02,
       never a zero.'
     meta:
       logical_type: number
@@ -2323,7 +2317,7 @@ models:
     data_type: double
     description: 'CDC: "Binary indicator of jurisdictions with greater than 80% of total hospitals reporting new
       admissions of patients with confirmed RSV for Sunday through Saturday of the reporting week". CDC''s binary
-      indicator, 0 or 1; which value means above is an open question. Empty in 0 of 22,043 rows on 2026-12-02, never
+      indicator, 0 or 1; which value means above isn''t established. Empty in 0 of 22,043 rows on 2026-12-02, never
       a zero.'
     meta:
       logical_type: number
@@ -2336,7 +2330,7 @@ models:
     data_type: double
     description: 'CDC: "Binary indicator of jurisdictions with greater than 90% of total hospitals reporting new
       admissions of patients with confirmed RSV for Sunday through Saturday of the reporting week". CDC''s binary
-      indicator, 0 or 1; which value means above is an open question. Empty in 0 of 22,043 rows on 2026-12-02, never
+      indicator, 0 or 1; which value means above isn''t established. Empty in 0 of 22,043 rows on 2026-12-02, never
       a zero.'
     meta:
       logical_type: number

@@ -47,6 +47,7 @@ on:
       - "src/health_data_registry/contract_changes.py"
       - "src/health_data_registry/contract_history.py"
       - "src/health_data_registry/crawl.py"
+      - "src/health_data_registry/data_findings.py"
       - "src/health_data_registry/dbt_raw.py"
       - "src/health_data_registry/deadline.py"
       - "src/health_data_registry/decisions.py"

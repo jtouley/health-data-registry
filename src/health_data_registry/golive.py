@@ -8,8 +8,7 @@ with neither.
 Since ADR 0024 (the maintainer's decision of 12 Dec 2026: "I'd prefer the tool, through our validation always give
 an answer versus all these hard limits ... Our goal is to be a trusted partner with doctors.") the checks qualify an
 answer and no longer block one: every `hosting: public` dataset is in the hub release and served by the hosted
-server, and an answer from a dataset whose contract text hasn't passed carries one short note (CHECKS_PENDING),
-nothing more (ADR 0022). Readiness is per dataset and per exact contract text (its sha256); every part must hold:
+server, and no answer says whether a dataset has passed (the maintainer's decision of 25 Dec 2026). Readiness is per dataset and per exact contract text (its sha256); every part must hold:
 
     models     the contract and semantic model (the registry loads both), and each dbt layer the config names
                (staging, intermediate, mart) built in the judged dbt build with every test on it passing
@@ -36,9 +35,8 @@ holds only the rules that read them. The runs are an append-only log, kept as de
                  nothing else. It ships in the package, so the hosted server reads it.
 
 Who reads it: export-public publishes every `hosting: public` dataset and stamps each source's manifest with
-whether it passed and, if not, what it still needs; the release gate records both lists with each build; every
-answer from a dataset that hasn't passed carries CHECKS_PENDING (registry.standing_notes). An unreadable config or
-export makes nothing ready: every answer then carries the note, and `validate` fails.
+whether it passed and, if not, what it still needs; the release gate records both lists with each build; no
+answer mentions it. An unreadable config or export makes nothing ready, and `validate` fails.
 """
 
 from __future__ import annotations
@@ -47,7 +45,7 @@ import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, fields
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any
 
@@ -87,11 +85,6 @@ REWRITE_EXPORT = "Write it again from the ops log with `health-data-registry rea
 # What a clinician sees when the gate's own records can't be read (hard rule 12): one plain sentence. The technical
 # reason goes to the log and to `validate` (Registry.golive_problems), never into an answer.
 UNREADABLE = "this server's go-live records can't be read, so no dataset counts as checked until a maintainer repairs them"
-# The one note an answer from a dataset that hasn't passed carries (ADR 0024): short, and nothing more (ADR 0022).
-CHECKS_PENDING = (
-    "This source hasn't yet passed the registry's automated test questions for how its figures are read; the "
-    "figures themselves are the publisher's own."
-)
 RESTORE_LOG = "Restore the readiness/ folder of the lake's ops log from its backup"
 
 
@@ -113,43 +106,6 @@ class QuestionSets(BaseModel):
     # The largest share of a run's questions the judge may leave unscored (key_error) for the run to count (#407).
     # Absent (the default): no cap beyond min_questions.
     max_not_scored_share: float | None = Field(default=None, ge=0, le=1)
-
-
-_HF_RELEASE = re.compile(
-    r"^hf://datasets/[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*@release-\d{4}-\d{2}-\d{2}(\.\d+)?$"
-)
-
-
-class Grandfathered(BaseModel):
-    """One dataset that stays live, unchanged, until it passes the gate: exactly what the earlier release served."""
-
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    contract_version: str = Field(pattern=r"^\d+\.\d+\.\d+$")
-    contract_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")  # the contract text that release was built with
-    snapshot_id: str = Field(min_length=1)
-    data_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
-
-
-class GrandfatheredSet(BaseModel):
-    """The datasets a maintainer kept, carried forward, until they pass the go-live checks (the decision, its date, the release)."""
-
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    decided: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
-    decision: str = Field(min_length=1)
-    release: str
-    built_from_commit: str = Field(pattern=r"^[0-9a-f]{40}$")
-    datasets: dict[str, Grandfathered]
-
-    @field_validator("release")
-    @classmethod
-    def _release(cls, v: str) -> str:
-        if not _HF_RELEASE.fullmatch(v):
-            raise ValueError(
-                f"release must be a tagged hub release, hf://datasets/<org>/<name>@release-<date>; got {v!r}"
-            )
-        return v
 
 
 class Scoring(BaseModel):
@@ -249,7 +205,6 @@ class Config(BaseModel):
     question_sets: QuestionSets
     models: dict[str, str] = Field(min_length=1)
     scoring: Scoring
-    grandfathered: GrandfatheredSet | None = None
     ci: Ci | None = None
     # Absent (the default): `golive_run seal` takes any age recipient. Set, it refuses every other (#407): whoever
     # seals a set must not be able to seal it to a key they hold. An X25519 public key.
@@ -573,28 +528,19 @@ def load_export(root: Path) -> RunLog:
 class GoLive:
     """Whether one dataset passed the go-live checks, and if not, everything it is missing, in plain words (for
     maintainers: `readiness status`, the release log). Every `hosting: public` dataset is served either way (ADR
-    0023). `grandfathered` is set for a dataset a maintainer kept, unchanged, until it passes
-    (control_plane/golive.yaml): a release carries it forward as the earlier release holds it."""
+    0023)."""
 
     ready: bool
     missing: tuple[str, ...] = ()
     passing_sets: tuple[str, ...] = ()
-    grandfathered: Grandfathered | None = None
-    grandfathered_from: str | None = None  # the release it stays live from
 
     @property
     def status(self) -> str:
-        if self.ready:
-            return "live"
-        return "grandfathered" if self.grandfathered is not None else "pending"
+        return "live" if self.ready else "pending"
 
     def summary(self) -> str:
         """The short answer a physician sees (list_sources): passed or not passed yet, never the details."""
-        if self.ready:
-            return "passed"
-        if self.grandfathered is not None:
-            return f"not passed yet (served from {copy_words(self.grandfathered_from)})"
-        return "not passed yet"
+        return "passed" if self.ready else "not passed yet"
 
 
 NOT_ASSESSED = GoLive(False, ("its go-live readiness was not assessed",))
@@ -646,13 +592,7 @@ def assess(ds: Dataset, state: State) -> GoLive:
                 )
                 + ")"
             )
-    # A grandfathered entry stays attached after the dataset passes, until a pull request of its own removes it:
-    # a release made before it passed still carries the kept copy (grandfathered_match), and a release that can't
-    # publish it from the lake (a model missing, at_release) carries it forward instead of dropping it.
-    gf = state.config.grandfathered if state.config is not None else None
-    entry = gf.datasets.get(ds.id) if gf is not None else None
-    origin = gf.release if entry is not None and gf is not None else None
-    return GoLive(not missing, tuple(missing), sets, entry, origin)
+    return GoLive(not missing, tuple(missing), sets)
 
 
 # Where dbt writes its record of a build (run_results.json and manifest.json), under the checkout (#409).
@@ -742,47 +682,18 @@ def at_release(ds: Dataset, root: Path) -> GoLive:
         missing = [*g.missing, *([] if UNREADABLE in g.missing else [UNREADABLE])]
         return GoLive(False, tuple(missing), g.passing_sets)
     missing = [*g.missing, *missing_models(ds, root, cfg)]
-    return GoLive(not missing, tuple(missing), g.passing_sets, g.grandfathered, g.grandfathered_from)
+    return GoLive(not missing, tuple(missing), g.passing_sets)
 
 
 def stamp(ds: Dataset, ready: GoLive) -> dict[str, Any]:
-    """What a release manifest records for one source: whether it went live, and what made it ready or why not. A
-    grandfathered source names the earlier release it was carried from and the contract text that release was
-    built with."""
-    out: dict[str, Any] = {
+    """What a release manifest records for one source: whether it went live, and what made it ready or why not."""
+    return {
         "ready": ready.ready,
         "status": ready.status,
         "contract_sha256": ds.contract_sha256,
         "question_sets": list(ready.passing_sets),
         "missing": list(ready.missing),
     }
-    if ready.status == "grandfathered" and ready.grandfathered is not None:
-        out["contract_sha256"] = ready.grandfathered.contract_sha256
-        out["carried_from"] = ready.grandfathered_from
-    return out
-
-
-def grandfathered_match(ds: Dataset, source_manifest: Mapping[str, Any], files: Mapping[str, Any]) -> bool:
-    """This release's source is exactly what the maintainer kept: the same contract version, snapshot and data
-    file, and the same contract text when the release names one (releases before 26 Nov 2026 name none). Only then
-    is it read without the contract-version check (the earlier release is served as it was).
-    It holds after the dataset passes too, while the config still lists it, so a release made before it passed
-    keeps serving until the next one publishes it from the lake."""
-    gf = ds.golive.grandfathered
-    if gf is None:
-        return False
-    contract = source_manifest.get("contract") or {}
-    snapshot = source_manifest.get("snapshot") or {}
-    from health_data_registry.publish import data_path  # publish imports this module
-
-    data = files.get(data_path(ds.id)) or {}
-    text = contract.get("sha256")
-    return (
-        contract.get("version") == gf.contract_version
-        and (text is None or text == gf.contract_sha256)
-        and snapshot.get("snapshot_id") == gf.snapshot_id
-        and data.get("sha256") == gf.data_sha256
-    )
 
 
 # ---------------------------------------------------------------------------------------------- writing
@@ -935,30 +846,3 @@ def sets_problems(root: Path) -> list[str]:
                 "number of questions)"
             )
     return out
-
-
-def copy_words(ref: str | None) -> str:
-    """A kept release named for a physician by its date ("the copy published on 25 Nov 2026"), never by its tag or
-    URL (hard rule 17); a ref with no valid date is "an earlier published copy"."""
-    m = re.search(r"(\d{4})-(\d{2})-(\d{2})", (ref or "").rpartition("@")[2])
-    try:
-        day = date(int(m[1]), int(m[2]), int(m[3])) if m else None
-    except ValueError:
-        day = None
-    return f"the copy published on {day.day} {day:%b %Y}" if day else "an earlier published copy"
-
-
-def kept_note(ds: Dataset) -> str:
-    """The note every answer from a grandfathered source carries, in a physician's words: the copy's date, never a
-    release tag or a contract version (hard rule 17; both stay in the provenance line, which is never quoted)."""
-    copy = copy_words(ds.golive.grandfathered_from)
-    if ds.golive.ready:
-        return (
-            f"This source has passed the go-live checks; these numbers are still served from {copy}, read the way "
-            "they were read then, so a figure quoted from them may change at the next update."
-        )
-    # CHECKS_PENDING says the rest beside it (registry.standing_notes).
-    return (
-        f"These numbers are served from {copy}, read the way they were read then, so a figure quoted from them may "
-        "change at the next update."
-    )

@@ -23,6 +23,7 @@ import sqlglot
 from sqlglot import exp
 
 from health_data_registry import deadline, derived_marts
+from health_data_registry.data_findings import LOAD_RESULTS, other_notes, said_of
 from health_data_registry.period_status import (
     PART_YEAR,
     PART_YEARS,
@@ -40,11 +41,10 @@ from health_data_registry.registry import (
     Metric,
     Registry,
     Uncertainty,
+    data_notes,
     filter_pins,
     is_single_value,
     label_key,
-    standing_notes,
-    unconfirmed_notes,
     unpinned_non_additive,
 )
 from health_data_registry.registry import label_key_sql as registry_label_key_sql
@@ -811,7 +811,7 @@ def compile_metric(
             "(flag gives the publisher's reason)."
             + (
                 f" A count flagged '{zero}' (no reported cases, in the publisher's codebook) is read as not reported "
-                "(the maintainer's declaration in the contract, noCasesCode), so it is one of those."
+                "so it is one of those."
                 if zero is not None
                 else ""
             )
@@ -1125,8 +1125,7 @@ def sum_rules(ds: Dataset) -> SumRules:
         within_reason=(week.non_additive_reason or "") if week else "",
         year_to_date=_running_total_beside(ds, None) if within else None,
         empty_meaning=(
-            f"A count flagged '{zero[0]}' ({ds.entry.agency}'s '{zero[1]}') is read as not reported, the "
-            "maintainer's declaration in the contract (noCasesCode)."
+            f"A count flagged '{zero[0]}' ({ds.entry.agency}'s '{zero[1]}') is read as not reported."
             if zero
             else ""
         ),
@@ -1750,9 +1749,10 @@ def _unreached_words(ds: Dataset, fallback: str | None) -> str:
 class _Built:
     """A private or restricted source's table as built and checked from `rows`, kept while those rows are held."""
 
-    rows: list[dict[str, Any]]
-    table: Any  # isolation.Table
+    rows: list[dict[str, Any]] | None  # None: the table is in `file`, and the rows are let go
+    table: Any  # isolation.Table, or None when the table is in `file`
     manifest: Manifest
+    file: Path | None = None  # a private store's table as Parquet (built_files.py)
 
 
 def _listing_store(ds: Dataset) -> bool:
@@ -1856,6 +1856,9 @@ class Engine:
     # isolation.Isolation: run every query in a killable child process (the hosted server). None runs queries on
     # this engine's own connection (stdio, the CLI): see isolation.py for why.
     isolation: Any = None
+    # Whether this engine may keep a private store's table as a file. An engine pinned to an older copy doesn't,
+    # so it never replaces the file the serving engine reads.
+    keeps_files: bool = True
     # The hosted server (hosted.build_hosted): it reads only the hub release, the private stores and live publishers.
     hosted: bool = False
     _sources: list[Any] = field(default_factory=list)  # isolation.Source per table, as connect() set them up
@@ -1890,7 +1893,7 @@ class Engine:
         sources: list[Source] = []
         for ds in self.registry:
             if ds.entry.tier == "private" and ds.id not in self._live:  # held live: the branch below
-                self._private_table(con, ds, sources)
+                self._private_table(con, ds, sources, parquet)
                 continue
             elif not ds.entry.licence.redistribution:
                 self._live_table(con, ds, sources)
@@ -1914,14 +1917,18 @@ class Engine:
             else:
                 continue
             self.manifests[ds.id] = manifest
-        self._built = {s.dataset_id: self._built[s.dataset_id] for s in sources if s.kind == "table"}
+        self._built = {
+            s.dataset_id: self._built[s.dataset_id] for s in sources if s.dataset_id in self._built
+        }
         sources += self._mart_views(con)
         harden(con, allowed_paths=parquet)
         self._con = con
         self._sources = sources
         return con
 
-    def _private_table(self, con: duckdb.DuckDBPyConnection, ds: Dataset, sources: list[Any]) -> None:
+    def _private_table(
+        self, con: duckdb.DuckDBPyConnection, ds: Dataset, sources: list[Any], parquet: list[str]
+    ) -> None:
         """Put a private store's table on the connection, built and checked, when its rows are held."""
         from health_data_registry.live import LiveModelsUnavailable, live_provenance, load_live
         from health_data_registry.quality import expected_ids, unchecked_message
@@ -1929,7 +1936,7 @@ class Engine:
         held = self._private.get(ds.id)
         if held is None:
             return  # read from its private store (private.read_rows) when first asked
-        if self._load_built(con, ds.id, held[0], sources):
+        if self._load_private_built(con, ds.id, held[0], sources, parquet):
             return
         try:  # in memory only, like a live table; a store with models runs them as a live read does
             prov = live_provenance(held[1]) if ds.entry.models_in_memory else None
@@ -1955,8 +1962,82 @@ class Engine:
             silver=staged.staging.as_dict(),
             quality=staged.quality.as_dict(),
         )
-        if not self._keep_built(con, ds.id, held[0], manifest, sources):
+        if not (
+            self._keep_private_file(con, ds, manifest, sources, parquet)
+            or self._keep_built(con, ds.id, held[0], manifest, sources)
+        ):
             del self._private[ds.id]
+
+    def _keep_private_file(
+        self,
+        con: duckdb.DuckDBPyConnection,
+        ds: Dataset,
+        manifest: Manifest,
+        sources: list[Any],
+        parquet: list[str],
+    ) -> bool:
+        """Where queries run in a child (the hosted server), keep a freshly built store of rows as a file the child
+        reads, and let its rows go from memory. False leaves the table to be kept in memory: no child, a store of
+        the publisher's pages, or a file that couldn't be written."""
+        from health_data_registry import built_files
+        from health_data_registry.isolation import Source
+
+        if self.isolation is None or ds.entry.models_in_memory or not self.keeps_files:
+            return False
+        try:
+            path = built_files.replace_table(con, self.lake, ds.id)
+        except (duckdb.Error, OSError):
+            _ops_log.warning("the table of %s couldn't be kept as a file, so it is kept in memory", ds.id)
+            return False
+        if path is None:
+            return False
+        self._private[ds.id] = (None, manifest)  # the file is what is held now, never an empty list of rows
+        self._built[ds.id] = _Built(None, None, manifest, path)
+        self.manifests[ds.id] = manifest
+        parquet.append(str(path))
+        sources.append(Source("parquet", ds.id, path=str(path)))
+        return True
+
+    def _load_private_built(
+        self,
+        con: duckdb.DuckDBPyConnection,
+        dataset_id: str,
+        rows: list[dict[str, Any]] | None,
+        sources: list[Any],
+        parquet: list[str],
+    ) -> bool:
+        """_load_built for a private store, whose table may be kept as a file instead (`rows` is then None). A file
+        that has gone or can't be read is forgotten with its source, which the next question reads afresh: a table
+        is never built from no rows."""
+        from health_data_registry import built_files
+        from health_data_registry.isolation import Source
+
+        if rows is not None:
+            return self._load_built(con, dataset_id, rows, sources)
+        built = self._built.get(dataset_id)
+        if built is not None and built.file is not None and built.file.is_file():
+            try:
+                built_files.view(con, dataset_id, built.file)
+            except duckdb.Error:
+                _ops_log.warning("the file kept for %s couldn't be read, so it is built again", dataset_id)
+            else:
+                self.manifests[dataset_id] = built.manifest
+                parquet.append(str(built.file))
+                sources.append(Source("parquet", dataset_id, path=str(built.file)))
+                return True
+        self._forget_file(dataset_id)
+        return True
+
+    def _forget_file(self, dataset_id: str) -> None:
+        self._built.pop(dataset_id, None)
+        self._private.pop(dataset_id, None)
+
+    def _drop_gone_file(self, dataset_id: str) -> None:
+        """Forget a source whose kept file has gone, so this question reads its store again."""
+        built = self._built.get(dataset_id)
+        if built is not None and built.file is not None and not built.file.is_file():
+            self._forget_file(dataset_id)
+            self._reconnect()
 
     def _mark_models_stale(self, ds: Dataset) -> None:
         """Keep why a held read couldn't be run, for the refusal when the source is read (_failed_live_read)."""
@@ -2496,9 +2577,11 @@ class Engine:
         cols = [(own_url, "raw_sha256")] + [
             (f"{api}_source_url", f"{api}_raw_sha256") for api in ("openalex", "europepmc")
         ]
+        seen: set[str] = set()  # a list to look through took a minute on a few hundred thousand rows
         for r in got.rows:
             for u, h in cols:
-                if r.get(u) and r.get(h) and r[h] not in shas:
+                if r.get(u) and r.get(h) and r[h] not in seen:
+                    seen.add(r[h])
                     urls.append(str(r[u]))
                     shas.append(str(r[h]))
         when = max((str(r.get("retrieved_at") or "") for r in got.rows), default="")
@@ -2558,6 +2641,23 @@ class Engine:
             for y, n in sorted(missing.items())
         ]
         return [*reading, *notes, *gone]
+
+    def search_stores(self) -> list[str]:
+        """The private stores of rows find_prior_work reads: the sources it searches (the research area) and the
+        text stores kept apart from them."""
+        from health_data_registry import research_tags
+
+        area = research_tags.tables()["PRIOR_WORK_AREA"]
+        return [
+            d.id
+            for d in self.registry
+            if d.entry.private_store == "rows"
+            and (area in d.entry.research_areas or d.entry.research_columns is not None)
+        ]
+
+    def load_store(self, dataset_id: str) -> None:
+        """Read, build and check one private store now, ahead of the question that would."""
+        self.manifest(dataset_id)
 
     def private_partitions(self, dataset_id: str) -> dict[str, bool]:
         """Each partition of a private store of rows (e.g. year=2024) as last read, and whether it was read in full
@@ -2769,6 +2869,7 @@ class Engine:
 
     def manifest(self, dataset_id: str) -> Manifest:
         self.connect()
+        self._drop_gone_file(dataset_id)
         ds = self.registry.datasets.get(dataset_id)
         live = self._live.get(dataset_id)
         if ds is not None and live is not None and not live.fresh():
@@ -2876,7 +2977,7 @@ class Engine:
             hub = self._hub_at(pins)
             if hub is None and any(r for _, r in pins.values()):
                 return None
-            alt = Engine(registry=self.registry, lake=self.lake, hub=hub, cache=self.cache, fetch_at_run_time=False,
+            alt = Engine(registry=self.registry, lake=self.lake, keeps_files=False, hub=hub, cache=self.cache, fetch_at_run_time=False,
                          getter=self.getter, isolation=self.isolation, hosted=self.hosted,
                          lake_pins={i: s for i, (s, r) in pins.items() if r is None})  # fmt: skip
             if not alt._serves(pins):
@@ -2988,7 +3089,9 @@ class Engine:
             "release_files": dict(m.release_files) if m else {},
             "build_id": m.build_id if m else None,
             "build_manifest_sha256": m.build_manifest_sha256 if m else None,
-            "quality": dict(m.quality) if m and m.quality else {"tool": None, "results": []},
+            "quality": {k: v for k, v in m.quality.items() if k != LOAD_RESULTS}
+            if m and m.quality
+            else {"tool": None, "results": []},
             "add_to_claude": add_to_claude(
                 ds,
                 hub_url=self.hub.url.split("@")[0]
@@ -3244,10 +3347,10 @@ class Engine:
         for i in ids:  # each source's review state, licence and caveats travel with a joined answer, named
             ds = self.registry.get(i)
             m = self.manifests[i]
-            printed = list(m.notes) if m.origin in ("publisher", "private") else []
+            printed = other_notes(m) if m.origin in ("publisher", "private") else []
+            printed += said_of(ds, m)
             caveats += [f"{i}: {n}" for n in printed]
-            caveats += [f"{i}: {n}" for n in unconfirmed_notes(ds)]
-            caveats += [f"{i}: {n}" for n in standing_notes(ds)]
+            caveats += [f"{i}: {n}" for n in data_notes(ds)]
             caveats += [f"{i}: {c}" for c in _caveats_not_in_notes(ds, printed)]
             caveats += [f"{i}: {c}" for c in not_incidence_caveats(ds, q.sql)]
         return {
@@ -3402,7 +3505,6 @@ def _source(ds: Dataset, m: Manifest) -> dict[str, Any]:
         "raw_sha256": list(m.raw_sha256),
         "snapshot_id": m.snapshot_id,
         "contract_version": m.contract_version,
-        "review_status": ds.entry.status,  # the maintainer's recorded review (decisions.py), not the snapshot's
         "partial_snapshot": m.partial,
         "licence": ds.entry.licence.id,
         "terms_url": ds.entry.licence.terms_url,
@@ -3428,7 +3530,7 @@ def envelope(
 ) -> dict[str, Any]:
     out = [list(r) for r in rows]
     notes = _caveats_not_in_notes(ds, m.notes)  # envelope prints every one of m.notes below
-    notes[:0] = standing_notes(ds) + unconfirmed_notes(ds)
+    notes[:0] = data_notes(ds)
     if m.partial:
         # A development sample (refresh --max-rows) is served locally even when a blocking check failed on it;
         # the refresh exited 1 for it, and every answer from it says so too.
@@ -3443,7 +3545,9 @@ def envelope(
             notes.insert(0, blocked)
         if not _listing_store(ds):  # a listing's year so far is said in its own words (m.notes)
             notes.insert(0, "This snapshot is a partial sample, not the full dataset.")
-    notes = list(m.notes) + notes  # e.g. a hub release built with another contract version comes first
+    notes = (
+        other_notes(m) + said_of(ds, m) + notes
+    )  # e.g. a hub release built with another contract version comes first
     return {
         "columns": columns,
         "rows": out,

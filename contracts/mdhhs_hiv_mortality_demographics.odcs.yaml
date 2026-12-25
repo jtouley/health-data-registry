@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_hiv_mortality_demographics
 name: Mortality among persons with HIV in Michigan by sex (MDHHS HIV Mortality Dashboard)
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -13,6 +13,8 @@ description:
   - type: canonicalUrl
     url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard/HOME
     description: Dashboard view read (fetched 2026-12-23)
+context:
+  instructions: "Deaths and rates among persons with HIV in Michigan by sex, for the year MDHHS's HIV Mortality Dashboard chart shows."
 servers:
 - id: michigan_tableau
   server: mdhhstableau-public.michigan.gov
@@ -27,6 +29,20 @@ schema:
   logicalType: object
   description: One row is one category of death and one group, for the year the chart shows.
   dataGranularityDescription: category x group
+  context:
+    instructions: "Read one category of death and one sex. The dashboard page says its mortality rates are age-adjusted to the 2000 US standard population."
+    constraints:
+      - id: categories-not-added
+        constraint: "Do not add the categories without saying that all-cause deaths already include the other two."
+      - id: not-all-hiv-deaths
+        constraint: "Do not call all-cause deaths HIV deaths. They are deaths among persons with HIV from every cause."
+      - id: rate-denominator-unstated
+        constraint: "Do not say the rate is per any number of people. The dashboard does not state it."
+      - id: not-a-population-rate
+        constraint: "Do not set the rate beside a rate among all Michigan residents without saying it is a rate among persons with HIV."
+    verifiedStatements:
+      - question: "How did deaths among persons with HIV in Michigan differ by sex?"
+      - question: "What was the age-adjusted rate of HIV-related death by sex among persons with HIV?"
   customProperties:
   - property: conformedDimensions
     value:

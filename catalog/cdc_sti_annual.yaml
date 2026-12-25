@@ -60,11 +60,14 @@ codebook_url: https://www.cdc.gov/sti-statistics/annual/index.html
 caveats:
   - "National figures only, the 50 states and DC (CDC: 'Cases and rates shown in this table include District of Columbia but exclude US territories'). No state or county rows, and no race or ethnicity rows in these files: CDC postponed publishing 2024 NNDSS case data during its move to the One CDC Data Platform and published some national STI data as provisional."
   - "Rates by sex are CDC's own, per 100,000 population (the report page's table: 'Rates per 100,000 Population', whose 2020-2024 rates equal these files'), for men, for women and in total. CDC: 'Total includes cases reported with missing information on sex', so the Total row sits beside the two and is never their sum or average. Provisional 2024 rates use 2024 population denominators (CDC). Only chlamydia, gonorrhea and primary and secondary syphilis have rates by sex here; total syphilis has counts only."
-  - "Syphilis cases by stage come for women and for men separately (CDC writes the sex 'Female' and 'Male' in these two files, and 'Women' and 'Men' in the rate files). The files have no all-sexes row by stage, and the stages and sexes are never added up here: CDC's own all-sexes stage file is not read yet, and its totals include cases of missing or unknown sex."
+  - "Syphilis cases by stage come for women and for men separately (CDC writes the sex 'Female' and 'Male' in these two files, and 'Women' and 'Men' in the rate files). The files have no all-sexes row by stage, and the stages and sexes are never added up here: CDC's own all-sexes stage file is not in this source, and its totals include cases of missing or unknown sex."
   - "Primary and secondary syphilis is one stage of syphilis, not all of it; total syphilis is every stage and congenital syphilis. The two are different figures, never compared as if they counted the same cases."
   - "2024 is provisional: CDC writes the year as '2024*', with the note '* 2024 data are provisional as of August 14, 2025.' CDC: 'Once finalized, case counts will likely change slightly but CDC does not anticipate substantial changes to rates and national trends.'"
   - "Total syphilis includes cases of syphilis (all stages) and congenital syphilis (CDC's footnote to the same figures on the report page, whose 2020-2024 totals equal this file's). Chlamydia, gonorrhea and total syphilis are different infections and are never added together."
   - "CDC: 'This report includes data from years that coincide with the COVID-19 pandemic, which introduced uncertainty and difficulty in interpreting case data.'"
+  - "These files don't state the case definitions applied each year."
+  - "CDC's footnote defining total syphilis is matched to 2020-2024; these files don't say whether 2015-2019 totals use the same definition."
+  - "CDC doesn't say whether sex here means sex at birth or reported sex."
 gbd:
   location_column: null
   causes:

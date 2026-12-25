@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_covid_vax_places.odcs.yaml
     contract_id: detroit_dhd_covid_vax_places
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     primary_key: []
   columns:
   - name: view
@@ -162,7 +162,7 @@ models:
       logical_type: number
       physical_type: DOUBLE
       source_field: SUM(Doses Administered % Detroit Pop 65+ Initial) (alias)
-      unit: percent as published
+      unit: proportion (0 to 1) as published; the dashboard shows it as a percent
       codes: []
       missing_codes: []
   - name: initiation_65_percent_flag
@@ -182,7 +182,7 @@ models:
       logical_type: number
       physical_type: DOUBLE
       source_field: SUM(Doses Administered % Detroit Pop 65+ UpToDate) (alias)
-      unit: percent as published
+      unit: proportion (0 to 1) as published; the dashboard shows it as a percent
       codes: []
       missing_codes: []
   - name: completion_65_percent_flag
