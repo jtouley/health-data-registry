@@ -100,9 +100,19 @@ def headers_of(sent: list[dict[str, Any]]) -> dict[bytes, bytes]:
     return dict(sent[0]["headers"])
 
 
+@pytest.mark.parametrize("path", ["/mcp", "/mcp/"])
+def test_a_listen_stream_is_refused_before_the_app_sees_it(path: str) -> None:
+    """A stateless server sends nothing on a GET stream, and an open one would hold up a stop."""
+    inner = Inner()
+    mw, _ = mw_with(inner)
+    sent = call(mw, scope("GET", path=path), b"")
+    assert sent[0]["status"] == 405 and headers_of(sent)[b"allow"] == b"POST"
+    assert inner.calls == []
+
+
 def test_other_paths_methods_and_scopes_pass_straight_through() -> None:
-    for sc in (scope("GET"), scope(path="/healthz"), scope(path="/mcpx"), scope(kind="websocket"),
-               scope("DELETE")):  # fmt: skip
+    for sc in (scope("GET", path="/healthz"), scope(path="/healthz"), scope(path="/mcpx"),
+               scope(kind="websocket"), scope("DELETE")):  # fmt: skip
         inner = Inner()
         mw, metrics = mw_with(inner)
         for _ in range(3):

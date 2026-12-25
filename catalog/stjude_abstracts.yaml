@@ -1,0 +1,172 @@
+id: stjude_abstracts
+title: St. Jude/PIDS Pediatric Infectious Diseases Conference abstracts (JPIDS supplements)
+agency: Pediatric Infectious Diseases Society (PIDS) and St. Jude Children's Research Hospital
+publisher: St. Jude/PIDS Pediatric Infectious Diseases Conference abstracts as published by Oxford University Press
+  in Journal of the Pediatric Infectious Diseases Society supplements
+level: international
+country: null
+research_areas:
+- infectious_disease
+- research_landscape
+id_areas:
+- hais_amr
+- respiratory
+- vaccine_preventable
+- hiv
+- tb
+- enteric
+years:
+  start: 2020
+  end: null
+geography:
+- world
+shape: registry
+grain: 'One row is one St. Jude/PIDS abstract (one DOI) in one conference year: title, authors as published,
+  journal, the DOI link, its licence, our own rule-based tags and, where an API returns it, its text.'
+refresh: annual
+licence:
+  id: doi-abstracts-mixed
+  redistribution: false
+  terms_url: https://www.crossref.org/documentation/retrieve-metadata/rest-api/
+hosting: private
+private_store: rows
+# The column roles the harvester and the publish checks read (registry.ResearchColumns, #1066): the abstract text with
+# its tier and licence, the PubMed ids, the attribution a public abstract carries, each enriching API's provenance
+# and the columns every conference's rows share in the research index.
+research_columns:
+  text: abstract_text
+  text_tier: abstract_tier
+  text_licence: abstract_licence
+  ids: [pubmed_pmid, pmcid]
+  attribution: {authors: authors, title: title, journal: journal, doi_url: doi_url, licence: abstract_licence}
+  provenance:
+    openalex: {source_url: openalex_source_url, raw_sha256: openalex_raw_sha256, retrieved_at: openalex_retrieved_at}
+    europepmc: {source_url: europepmc_source_url, raw_sha256: europepmc_raw_sha256,
+                retrieved_at: europepmc_retrieved_at}
+  index: [abstract_number, year, title, authors, session_type, session_title, category, page_url, poster_url,
+          condition_tags, design_tags, data_source_tags, geography_tags, pubmed_pmid, retrieved_at]
+# Its dbt models run only in a private-tier build, never on a read: the tools read its rows themselves.
+models: private_tier
+citation: <authors>. <title>. Journal of the Pediatric Infectious Diseases Society <volume>(<issue>):<pages>. https://doi.org/<doi>
+  (abstract, St. Jude/PIDS <year>; metadata via Crossref, accessed <retrieved_at>).
+apa:
+  author: "Pediatric Infectious Diseases Society"
+  publisher: "Oxford University Press"
+source:
+  portal: doi
+  host: api.crossref.org
+  dataset: journals/2048-7207
+  landing_url: https://academic.oup.com/jpids
+  api_url: https://api.crossref.org/journals/2048-7207/works
+  conference: stjude
+  conference_name: St. Jude/PIDS Pediatric Infectious Diseases Conference
+  supplements:
+  - year: 2020
+    issn: 2048-7207
+    volume: '10'
+    issue: 'Supplement_1'
+    doi_prefix: 10.1093/jpids/piaa170.
+    from_pub_date: '2021-03-01'
+    until_pub_date: '2021-03-31'
+    verified: true
+    evidence: 'Crossref, read 25 Dec 2026: JPIDS volume 10, issue Supplement_1 holds 78 works, one DOI per abstract,
+      with abstract text. The publisher''s supplement list (academic.oup.com/jpids/supplements, read 25 Dec
+      2026) names it the 19th Annual St. Jude/PIDS Pediatric Infectious Diseases Conference Abstracts. The
+      list does not say in which year the meeting was held; this year is inferred and is an open question
+      until the maintainer confirms it.'
+  - year: 2021
+    issn: 2048-7207
+    volume: '10'
+    issue: 'Supplement_2'
+    doi_prefix: 10.1093/jpids/piab031.
+    from_pub_date: '2021-06-01'
+    until_pub_date: '2021-06-30'
+    verified: true
+    evidence: 'Crossref, read 25 Dec 2026: JPIDS volume 10, issue Supplement_2 holds 54 works, one DOI per abstract,
+      with abstract text. The publisher''s supplement list (academic.oup.com/jpids/supplements, read 25 Dec
+      2026) names it the 20th Annual St. Jude/PIDS Pediatric Infectious Diseases Conference Abstracts. The
+      list does not say in which year the meeting was held; this year is inferred and is an open question
+      until the maintainer confirms it.'
+  - year: 2022
+    issn: 2048-7207
+    volume: '11'
+    issue: 'Supplement_1'
+    doi_prefix: 10.1093/jpids/piac041.
+    from_pub_date: '2022-06-01'
+    until_pub_date: '2022-07-31'
+    verified: true
+    evidence: 'Crossref, read 25 Dec 2026: JPIDS volume 11, issue Supplement_1 holds 56 works, one DOI per abstract,
+      with abstract text. The publisher''s supplement list (academic.oup.com/jpids/supplements, read 25 Dec
+      2026) names it the 21st Annual St. Jude/PIDS Pediatric Infectious Diseases Conference Abstracts. The
+      list does not say in which year the meeting was held; this year is inferred and is an open question
+      until the maintainer confirms it.'
+  - year: 2023
+    issn: 2048-7207
+    volume: '12'
+    issue: 'Supplement_1'
+    doi_prefix: 10.1093/jpids/piad070.
+    from_pub_date: '2023-11-01'
+    until_pub_date: '2023-11-30'
+    verified: true
+    evidence: 'Crossref, read 25 Dec 2026: JPIDS volume 12, issue Supplement_1 holds 53 works, one DOI per abstract,
+      with abstract text. The publisher''s supplement list (academic.oup.com/jpids/supplements, read 25 Dec
+      2026) names it the 22nd Annual St. Jude/PIDS Pediatric Infectious Diseases Conference Abstracts.
+      PIDS''s event page gives the 22nd conference as March 2023.'
+  - year: 2024
+    issn: 2048-7207
+    volume: '13'
+    issue: 'Supplement_4'
+    doi_prefix: 10.1093/jpids/piae093.
+    from_pub_date: '2024-10-01'
+    until_pub_date: '2024-10-31'
+    verified: true
+    evidence: 'Crossref, read 25 Dec 2026: JPIDS volume 13, issue Supplement_4 holds 79 works, one DOI per abstract,
+      with abstract text. The publisher''s supplement list (academic.oup.com/jpids/supplements, read 25 Dec
+      2026) names it the 23rd Annual St. Jude/PIDS Pediatric Infectious Diseases Conference Abstracts. St.
+      Jude''s programme gives the 23rd conference as March 2024.'
+  - year: 2025
+    issn: 2048-7207
+    volume: '15'
+    issue: 'Supplement_1'
+    doi_prefix: 10.1093/jpids/piag062.
+    exclude_dois:
+    - 10.1093/jpids/piag062.fm001
+    from_pub_date: '2026-08-01'
+    until_pub_date: '2026-08-31'
+    verified: true
+    evidence: 'Crossref, read 25 Dec 2026: JPIDS volume 15, issue Supplement_1 holds 101 abstracts and an
+      introduction works, one DOI per abstract, with abstract text. The publisher''s supplement list
+      (academic.oup.com/jpids/supplements, read 25 Dec 2026) names it the 24th Annual St. Jude/PIDS
+      Pediatric Infectious Diseases Conference Abstracts. Its introduction, as Crossref gives it, says these
+      are the abstracts from the 2025 conference.'
+  - year: 2026
+    issn: 2048-7207
+    volume: '15'
+    issue: 'Supplement_2'
+    doi_prefix: 10.1093/jpids/piag070/piag070.
+    exclude_dois:
+    - 10.1093/jpids/piag070/piag070.000
+    from_pub_date: '2026-08-01'
+    until_pub_date: '2026-09-30'
+    verified: true
+    evidence: 'Crossref, read 25 Dec 2026: JPIDS volume 15, issue Supplement_2 holds 82 abstracts and an
+      introduction works, one DOI per abstract, with abstract text. The publisher''s supplement list
+      (academic.oup.com/jpids/supplements, read 25 Dec 2026) names it the 25th Annual St. Jude/PIDS
+      Pediatric Infectious Diseases Conference Abstracts. Its introduction, as Crossref gives it, says these
+      are the abstracts from the 2026 conference.'
+  enrich_hosts:
+  - api.openalex.org
+  - www.ebi.ac.uk
+codebook_url: https://www.crossref.org/documentation/retrieve-metadata/rest-api/
+caveats:
+- An abstract is not a peer-reviewed paper; many are never published in full.
+- 'Metadata comes from Crossref, OpenAlex and Europe PMC, not the conference: a year holds the abstracts the journal
+  supplement published under one DOI each.'
+- Abstract text is kept whenever an open bibliographic API returns it, whatever its licence; where none does, read the abstract at its DOI link.
+- Condition, design, data-source and geography tags come from fixed word rules over the title and text, not from
+  a model; a missing tag doesn't mean the topic is absent.
+- Kept in this source's private store only for now. CC BY and CC0 abstracts may be shared publicly, always with
+  their authors, title, journal, DOI link and licence; other licences never are.
+contract: contracts/stjude_abstracts.odcs.yaml
+semantic_model: semantic/stjude_abstracts.yaml
+status: draft

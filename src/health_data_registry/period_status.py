@@ -41,7 +41,12 @@ def year_not_over(status: str, year: int | None, retrieved_at: str) -> str:
     """The status, with a year that had not ended when the copy was fetched marked as a part year, whatever the
     publisher marks. One the status already marks as a part of its year keeps its own, more exact, words."""
     fetched = retrieved_at[:4]
-    if year is None or not fetched.isdigit() or year < int(fetched) or status.lower().startswith(PART_YEARS):
+    if (
+        year is None
+        or not fetched.isdigit()
+        or year < int(fetched)
+        or any(m in status.lower() for m in PART_YEARS)
+    ):
         return status
     return row_status(YEAR_NOT_OVER, status)
 

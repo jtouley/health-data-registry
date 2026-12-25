@@ -22,3 +22,8 @@
 # A changed top-level pre-commit key: .pre-commit-config.yaml :: top-level <key> <digest>
 # Say why in a comment above each entry.
 # An entry clears every identical line in its file, any number of times, in every pull request, until it is removed.
+
+# PR #1095 (sprawl burn-down): not a new skip. reads_real_sources moved verbatim from tests/test_mutate_changed.py
+# so the split_*.py files import it from a helper module, not a test module; it still skips only under mutmut,
+# where tests/ splits mutmut's trampolined copy of the package sources and the real split can't be checked.
+tests/mutate_changed_helpers.py :: reads_real_sources = pytest.mark.skipif(
