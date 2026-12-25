@@ -2033,6 +2033,17 @@ def _period_status_column(contract: Contract) -> list[tuple[str, str, str, str]]
     return [(PERIOD_STATUS, "varchar", status, said)]
 
 
+def _key_description(c: Column) -> str:
+    """What a <column>_key column holds, in plain words; a rename is mentioned only where the contract has one."""
+    said = (
+        "The same label written the same way in every year, so one place or group matches across years: upper "
+        "case, with dots and edge spaces removed"
+    )
+    return said + (
+        ", and a label the publisher renamed read as the label it continues." if c.renamed_labels else "."
+    )
+
+
 def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
     """The intermediate columns each contract property adds: (name, dbt type, SQL, description)."""
     total = contract.total_rows
@@ -2060,13 +2071,7 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
                     f"CASE {_key_sql(c.name)} {whens} ELSE {_key_sql(c.name)} END"
                     if whens
                     else _key_sql(c.name),
-                    "The same label written the same way in every year, so one place or group matches across "
-                    "years: upper case, with dots and edge spaces removed"
-                    + (
-                        ", and a label the publisher renamed read as the label it continues."
-                        if c.renamed_labels
-                        else "."
-                    ),
+                    _key_description(c),
                 )
             )
         if c.renamed_labels:
