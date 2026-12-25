@@ -24,8 +24,7 @@ Never put patient information in any chat, whichever tools you use.
   [IHME GBD](#ihme-gbd-connector)).
 
 > [!NOTE]
-> This tool is an early version. It answers CDC questions from a public copy of CDC's data that it keeps (for
-> example C. auris in Michigan, checked 25 November 2026), and WHO questions directly from WHO. If you can't add a
+> This tool answers CDC questions from a public copy of CDC's data that it keeps, and WHO questions directly from WHO. If you can't add a
 > custom connector, use the [one-time install](#one-time-install-on-your-computer-for-now) in Claude Desktop or
 > [Claude Code](#claude-code).
 
@@ -42,9 +41,9 @@ This is the main path. It needs no terminal and no install.
    You'll see health-data-registry in your list of connectors.
    <!-- screenshot: the Add custom connector window, filled in from the link -->
 
-   On a Team or Enterprise plan where you can't add connectors yourself, send your organisation's Claude owner
-   this page, or this link: [Add health-data-registry for your organisation](https://claude.ai/admin-settings/connectors?modal=add-custom-connector&connectorName=health-data-registry&connectorUrl=https%3A%2F%2Fjtouley-health-data-registry-mcp.hf.space%2Fmcp).
-   It opens the same window in the organisation's settings. Before clicking **Add**, the owner checks that the
+   On a Team or Enterprise plan where you can't add connectors yourself, send your organization's Claude owner
+   this page, or this link: [Add health-data-registry for your organization](https://claude.ai/admin-settings/connectors?modal=add-custom-connector&connectorName=health-data-registry&connectorUrl=https%3A%2F%2Fjtouley-health-data-registry-mcp.hf.space%2Fmcp).
+   It opens the same window in the organization's settings. Before clicking **Add**, the owner checks that the
    address is `https://jtouley-health-data-registry-mcp.hf.space/mcp`. It adds health-data-registry for everyone, and each member then switches it on in their own
    chats.
 2. **If the link didn't work, add it by hand.** Skip this step if health-data-registry is already in your list of
@@ -69,8 +68,9 @@ This is the main path. It needs no terminal and no install.
    You should see one line per tool saying whether it works, with steps for any that are missing.
    If the menu doesn't show the helpers, paste [Start here](helpers.md#start-here-check-my-tools-work) as your
    message instead.
-6. **Ask one question,** for example: "Use health-data-registry: what was WHO's estimate of tuberculosis
-   incidence in South Africa each year since 2015?"
+6. **Ask one question,** the way you would ask a colleague, for example: "What was WHO's estimate of tuberculosis
+   incidence in South Africa each year since 2015?" If the answer doesn't name a source such as WHO or CDC, add
+   "using health-data-registry".
    You should see a table, then lines saying where the numbers came from, when, and WHO's terms. A question about
    CDC data, for example "How many clinical C. auris cases did Michigan report each year from 2022 to 2025?",
    gets the yearly counts with CDC as the source.
@@ -82,9 +82,9 @@ versions on the [helpers page](helpers.md).
 
 ## Team and Enterprise plans
 
-If you can't add a custom connector, your organisation's Claude owner may need to add it, or allow custom
+If you can't add a custom connector, your organization's Claude owner may need to add it, or allow custom
 connectors, for your team. Send them this page, with the link for owners in step 1 above: it opens the
-organisation's connector settings with health-data-registry filled in. Each member then switches it on in their own chats, as in steps 3
+organization's connector settings with health-data-registry filled in. Each member then switches it on in their own chats, as in steps 3
 and 4 above. This tool needs no sign-in, so there is nothing else for each member to set up.
 
 ## Claude Code
@@ -221,9 +221,8 @@ If IHME GBD later shows "Sign-in expired" or a warning icon, open its connector 
 
 ## PubMed and bioRxiv/medRxiv connectors
 
-PubMed finds published papers; bioRxiv and medRxiv find preprints. These steps come from Anthropic's
-[PubMed connector tutorial](https://claude.com/resources/tutorials/using-the-pubmed-connector-in-claude)
-(**not tested here**).
+PubMed finds published papers; bioRxiv and medRxiv find preprints. The PubMed steps come from Anthropic's
+[PubMed connector tutorial](https://claude.com/resources/tutorials/using-the-pubmed-connector-in-claude).
 
 1. In Claude, open Settings → Connectors, find **PubMed**, and click Connect. Do the same for bioRxiv and medRxiv
    if you want preprints.
@@ -236,7 +235,7 @@ PubMed finds published papers; bioRxiv and medRxiv find preprints. These steps c
 
 OpenAlex searches papers, preprints and meeting abstracts. Use it to look for a paper that followed a conference
 abstract; the abstract itself may show up too. Claude's connector directory lists it, and it asks you to sign in to
-a free OpenAlex account (**not tested here**).
+a free OpenAlex account.
 
 1. In Claude, open Settings → Connectors (or Customize), find **OpenAlex**, click Connect and sign in.
 2. Start a new chat.

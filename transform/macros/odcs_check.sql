@@ -10,8 +10,10 @@
   Both strings are generated from the contract by `make contracts`; nothing here is per source.
 #}
 {% test odcs_check(model, measure_sql, condition, nothing_to_judge=false) %}
+{#- The join keeps one row when the rule's SQL returns none, so that reads as no number, not as a pass. #}
 select measured
-from ({{ measure_sql | replace('{object}', model) }}) as m(measured)
+from (select 1) as asked
+left join ({{ measure_sql | replace('{object}', model) }}) as m(measured) on true
 where case
     when measured is null then error(
         {%- if nothing_to_judge %}'Not evaluated: no row has a value in this column, so there was nothing to check.'

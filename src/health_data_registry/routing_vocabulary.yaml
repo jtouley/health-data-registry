@@ -5,7 +5,7 @@
 # only from its catalog entry and contract. A word here never changes which rows are returned or any number; it only
 # decides how a question is read and where it is routed. coverage.vocabulary() loads and checks this file once and
 # refuses a missing or malformed one. Bump `version` on any change.
-version: 4
+version: 5
 
 # Words that appear in condition labels or questions but never name a condition on their own: a fit needs a word
 # that does. Measures, case statuses, settings, filler words of a question and population groups (who, never what).
@@ -31,6 +31,19 @@ abbreviations:
   cdi: clostridioides difficile
   legionnaires: legionellosis
   polio: poliomyelitis poliovirus
+
+# Forms of one word: US and UK spelling, singular and plural. A label written with one form is found by a question
+# written with another (#496). Each group holds one word in its forms, never two words that mean different things,
+# and only forms that occur in the catalog's own labels and gate words (tests/test_routing_vocabulary.py). A list,
+# never a stemmer.
+word_forms:
+  - [hospitalisation, hospitalisations, hospitalization, hospitalizations]
+  - [hospitalised, hospitalized]
+  - [immunisation, immunization, immunizations]
+  - [vaccination, vaccinations]
+  - [vaccine, vaccines]
+  - [admission, admissions]
+  - [gonorrhea, gonorrhoea]
 
 # Measures only GBD models: no source here holds them, so a question about one is handed to the IHME GBD connector.
 gbd_measures:
@@ -122,6 +135,27 @@ search_names:
     relation: names of one group of organisms and of infection with them
     source: MeSH D009170 and D009165
     words_between: 2
+
+# General words find_prior_work also matches by their kinds: a report naming only Candida is about a fungal
+# infection. The kinds are the word rules of the listed condition tags (control_plane/research_tags.yaml), never a
+# second list here. `kinds` is how they are said in an answer. A tag whose rules also match words naming no kind
+# (hpv matches anal and cervical cancer) is left out.
+general_words:
+  - names: [fungal infection, fungal infections, mycosis, mycoses]
+    tags: [fungal, cryptococcal, candida_auris]
+    kinds: fungi such as Candida, Aspergillus and Cryptococcus
+  - names: [parasitic infection, parasitic infections, parasitic disease, parasitic diseases]
+    tags: [parasitic]
+    kinds: parasites such as Plasmodium, Toxoplasma and Strongyloides
+  - names: [mycobacterial infection, mycobacterial infections]
+    tags: [tuberculosis, nontuberculous_mycobacteria]
+    kinds: tuberculosis and nontuberculous mycobacteria
+  - names: [viral infection, viral infections]
+    tags: [viral, hiv, hepatitis_b, hepatitis_c, covid19, influenza, rsv, measles, cmv, mpox]
+    kinds: viruses such as cytomegalovirus, herpesviruses and influenza
+  - names: [bacterial infection, bacterial infections]
+    tags: [bacterial, tuberculosis, syphilis, c_difficile, mrsa, cre, nontuberculous_mycobacteria]
+    kinds: bacteria such as staphylococci, streptococci and Bartonella
 
 # The fellow's own literature connectors a literature question is handed to, by name; this server never calls them.
 literature_connectors:

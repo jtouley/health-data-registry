@@ -1658,6 +1658,29 @@ def _one_worker_each(datasets: Sequence[Dataset]) -> list[list[Dataset]]:
     return [g[1] for g in groups]
 
 
+def _narrower_years(ds: Dataset, manifests: Sequence[Mapping[str, Any]]) -> set[str]:
+    """The partitions of a store read by search term that were read before the term last changed."""
+    from health_data_registry.private import search_digest
+
+    now = search_digest(ds)
+    return {str(m.get("partition")) for m in manifests if now is not None and m.get("search") != now}
+
+
+def _read_in_full(manifests: Sequence[Mapping[str, Any]], narrower: set[str]) -> dict[str, bool]:
+    return {
+        (p := str(m.get("partition"))): m.get("complete") is True and p not in narrower for m in manifests
+    }
+
+
+def _narrower_notes(ds: Dataset, narrower: set[str]) -> list[str]:
+    if not narrower:
+        return []
+    return [
+        f"{len(narrower)} of the years in this copy of {ds.entry.title} were read before it was widened, so "
+        "those years don't yet hold everything it covers."
+    ]
+
+
 def _no_private_rows(lake: Path, ds: Dataset, step: str | None) -> QueryRefused:
     """Why a private store gave no rows: reached and still empty, or not reached."""
     from health_data_registry import private
@@ -1809,6 +1832,8 @@ class Engine:
     # dataset id -> each partition of a private store of rows last read, and whether it was read in full
     _private_complete: dict[str, dict[str, bool]] = field(default_factory=dict)
     _private_missing: dict[str, dict[int, int]] = field(default_factory=dict)
+    # dataset id -> the years of its store read before its search term last changed
+    _private_narrower: dict[str, set[int]] = field(default_factory=dict)
     # dataset id -> each unfinished year of a listing's store: (abstracts held, the listing's total)
     _private_so_far: dict[str, dict[int, tuple[int, int | None]]] = field(default_factory=dict)
     # dataset id -> the partitions its private store held when last read (a store of the publisher's pages)
@@ -2531,9 +2556,9 @@ class Engine:
         records = [{k: (None if v is None else str(v)) for k, v in r.items()} for r in got.rows]
         if e.models_in_memory:
             return records, self._private_pages_manifest(ds, got)
-        self._private_complete[ds.id] = {
-            str(m.get("partition")): m.get("complete") is True for m in got.manifests
-        }
+        narrower = _narrower_years(ds, got.manifests)
+        self._private_complete[ds.id] = _read_in_full(got.manifests, narrower)
+        self._private_narrower[ds.id] = {y for p in narrower if (y := private.partition_year(p))}
         # A store of contract rows (private.write_rows) holds each column under its own name; staging reads each
         # from the field its sourceField names, so hand each value on under that field (the same name, unless the
         # contract maps a printed label such as CROI's "Abstract Number" to it), each read from the one column the
@@ -2568,6 +2593,7 @@ class Engine:
             notes.insert(
                 0, "These rows come from a sample harvest, not the whole supplement, so some are missing."
             )
+        notes[:0] = _narrower_notes(ds, narrower)
         for partition, why in reversed(
             got.skipped
         ):  # a partition of another kind than the store holds (#768)
@@ -2586,7 +2612,7 @@ class Engine:
             row_count=len(records),
             licence=e.licence.id,
             redistribution=False,
-            partial=not got.complete or bool(got.skipped),
+            partial=not got.complete or bool(got.skipped) or bool(narrower),
             origin="private",
             release_ref=got.revision,
             release_commit=full_commit(got.revision),  # a private store is read at its commit (private.py)
@@ -2643,6 +2669,10 @@ class Engine:
         """Per year of a private store of rows as last read, how many listed pages it lacks because the publisher's
         site no longer had them (the manifest's missing_pages); empty until the store is read."""
         return dict(self._private_missing.get(dataset_id, {}))
+
+    def private_narrower(self, dataset_id: str) -> set[int]:
+        """The years of a store as last read that were read before its search term last changed."""
+        return set(self._private_narrower.get(dataset_id, ()))
 
     def private_so_far(self, dataset_id: str) -> dict[int, tuple[int, int | None]]:
         """Per unfinished year of a listing's private store as last read, the abstracts held and the listing's
