@@ -101,9 +101,24 @@ def test_hai_abbreviations_reach_every_source_that_publishes_them(catalogue: Reg
     ("asked", "offered"),
     [
         ("chlamidya", ["Chlamydia", "Chlamydia trachomatis infection"]),  # DEV q19 (NNDSS, STI Surveillance)
-        ("pertusis", ["Pertussis"]),  # DEV q12
+        # DEV q12; WHO's DTP3 coverage is one indicator whose name holds the word, offered after the disease.
+        (
+            "pertusis",
+            [
+                "Pertussis",
+                "Diphtheria tetanus toxoid and pertussis third-dose  (DTP3) immunization coverage among 1-year-olds (%) (WUENIC)",
+            ],
+        ),
         # DEV q22; NNDSS's annual Table 2 prints its label with CDC's footnote mark, kept as published.
-        ("gonorhea", ["Gonorrhea", "Gonorrhea‡"]),
+        (
+            "gonorhea",
+            [
+                "Gonorrhea",
+                "Gonorrhea‡",
+                "Antimicrobial resistance or decreased susceptibiity (DS/R) to antimicrobials testing  in Neisseria gonorrhoea isolates (WHO-GASP) (number)",
+                "Antimicrobial resistance or decreased susceptibiity (DS/R) to antimicrobials in Neisseria gonorrhoea isolates (WHO-GASP) (proportion)",
+            ],
+        ),
     ],
 )
 def test_a_misspelling_is_offered_back(catalogue: Registry, asked: str, offered: list[str]) -> None:

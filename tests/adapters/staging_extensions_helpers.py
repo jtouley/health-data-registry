@@ -32,6 +32,7 @@ def row_level_staging_is_refused(name: str) -> None:
                             {"kind", "p0", "p1", "id", "vtid", "name", "at"}),
         "label_columns": ({"columns": {"Onset date": [{"when": {"Age": "([0-9]+)"}, "from": "Age", "then": r"\1"}]}},
                           {"Age", "Sex"}),
+        "inline_markup": ({"columns": ["Sex"]}, {"Patient Name", "Age", "Sex"}),
         # Every raw column is handed on, so a load holding person-level columns beside PubMed's is caught.
         "pubmed_record": ({}, {*PUBMED_INPUTS, "Patient Name", "Age", "Sex"}),
         # A dataset's column names are inside its records: the step's own output fields are what this guard reads

@@ -21,8 +21,7 @@ grain: One row is one statewide week, or one county on the older-adult RSV map.
 refresh: weekly
 licence:
   id: michigan-gov-policies
-  name: michigan.gov's terms, which forbid copying without the State's written permission, so it is read
-    live and never stored
+  name: michigan.gov's terms, which forbid copying without the State's written permission
   redistribution: false
   terms_url: https://www.michigan.gov/som/footer/policies
 citation: Michigan Department of Health and Human Services. RSV vaccine coverage for older adults. https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/RSVvax-Covg
@@ -55,8 +54,7 @@ caveats:
 - The county map has 83 counties and no Detroit row.
 - A marked figure is stored empty, with its mark shown.
 - Coverage is never added across weeks or counties.
-- michigan.gov's terms forbid copying its content without the State's written permission, so this source
-  is read live from MDHHS for each question, never stored or published, and the terms are shown with every
+- michigan.gov's terms forbid copying its content without the State's written permission; the terms are shown with every
   answer.
 gbd:
   location_column: null

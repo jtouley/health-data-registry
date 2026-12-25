@@ -66,6 +66,7 @@ register(
         "socrata", CONFIG_MODELS["socrata"], _socrata, _lazy("socrata", "publisher_fields"),
         own_paths=_socrata_paths,
         scoped_pages=True,  # the states and years a question names, where the catalog declares ask_by
+        load_state=_lazy("socrata", "load_state"),
     )
 )  # fmt: skip
 register(AdapterType("odata", CONFIG_MODELS["odata"], _odata, _lazy("odata", "publisher_fields")))

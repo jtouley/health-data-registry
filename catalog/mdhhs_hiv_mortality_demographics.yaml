@@ -19,8 +19,7 @@ grain: One row is one category of death and one group, for the year the chart sh
 refresh: annual
 licence:
   id: michigan-gov-policies
-  name: michigan.gov's terms, which forbid copying without the State's written permission, so it is read live
-    and never stored
+  name: michigan.gov's terms, which forbid copying without the State's written permission
   redistribution: false
   terms_url: https://www.michigan.gov/som/footer/policies
 citation: Michigan Department of Health and Human Services. MDHHS HIV Mortality Dashboard, Mortality by Demographics.
@@ -45,8 +44,7 @@ caveats:
 - Figures are deaths among persons with HIV (PWH) in Michigan, not only deaths caused by HIV.
 - Read from the preview charts on the dashboard's front page; the detail tabs and technical notes are not read.
 - The rate's denominator (per how many persons with HIV) is not stated.
-- michigan.gov's terms forbid copying its content without the State's written permission, so this source is read
-  live from MDHHS for each question, never stored or published, and the terms are shown with every answer.
+- michigan.gov's terms forbid copying its content without the State's written permission; the terms are shown with every answer.
 gbd:
   location_column: null
   causes:
