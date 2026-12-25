@@ -273,6 +273,14 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cdc_atlasplus_tb
+    description: CDC's reported tuberculosis cases and rates for the United States, each state and the territories, 2000 to 2023, by race/ethnicity, sex, age group or U.S.-born status.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_atlasplus_tb
+    customProperties:
+    - property: hosted
+      value: true
   - name: cdc_beam_report
     description: BEAM Dashboard monthly enteric isolates (Salmonella, STEC, Campylobacter, Shigella, Vibrio) by state, source type, isolation site and serotype, with outbreak-associated isolates, new multistate outbreaks and isolates analysed by NARMS.
     type: tables

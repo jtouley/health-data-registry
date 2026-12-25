@@ -1,0 +1,218 @@
+dataset: cdc_atlasplus_tb
+version: 0.1.0
+dimensions:
+- name: indicator
+  column: indicator
+  type: categorical
+  non_additive: true
+  non_additive_reason: each indicator is a different disease
+  description: Each indicator is a different disease.
+- name: place
+  column: geography
+  type: categorical
+  non_additive: true
+  non_additive_reason: the United States sits beside the states
+  description: The United States, a state, DC or a territory, as AtlasPlus's codebook names it.
+- name: year
+  column: year
+  type: time
+  grain: year
+  non_additive: false
+  description: The year, 2000 to 2023.
+- name: age
+  column: age_group
+  type: categorical
+  non_additive: true
+  non_additive_reason: '''All age groups'' and ''Ages 13 years and older'' sit beside the groups, the groups overlap
+    (0-14, 13-24, 15-24, 55+, 65+ beside 5- and 10-year groups), and CDC says strata need not add up to the total'
+  description: CDC's age group.
+- name: race
+  column: race_ethnicity
+  type: categorical
+  non_additive: true
+  non_additive_reason: '''All races/ethnicities'' sits beside the groups, and CDC says strata need not add up to the
+    total (missing race)'
+  description: 'CDC''s race/ethnicity group: All races/ethnicities, Hispanic/Latino (any race), a race group (each non-Hispanic)
+    or Unknown.'
+- name: sex
+  column: sex
+  type: categorical
+  non_additive: true
+  non_additive_reason: '''Both sexes'' sits beside Male and Female, and CDC says strata need not add up to the total
+    (missing sex)'
+  description: 'CDC''s sex: Both sexes, Male or Female.'
+- name: transmission
+  column: transmission_category
+  type: categorical
+  non_additive: true
+  non_additive_reason: the all-categories rows sit beside their parts
+  description: 'CDC''s birth-status split for TB: ''All transmission categories'', ''U.S.-born'' or ''Non-U.S.–born''
+    (CDC files it under transmission category).'
+measures:
+- name: cases
+  column: cases
+  kind: count
+  unit: cases
+  description: CDC's count of verified tuberculosis cases for one place, year and group.
+- name: rate
+  column: rate
+  kind: rate
+  row_flag: suppression
+  unit: per 100,000 population
+  description: CDC's rate of tuberculosis cases per 100,000 population for one place, year and group, as AtlasPlus serves
+    it.
+metrics:
+- name: tuberculosis_cases
+  description: Tuberculosis cases in one place, year and group, as published; never added.
+  measure: cases
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - indicator = 'Tuberculosis'
+- name: tuberculosis_rate
+  description: Tuberculosis rate per 100,000 population (CDC's own rate) in one place, year and group, as published;
+    never added.
+  measure: rate
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - indicator = 'Tuberculosis'
+  uncertainty: none
+  uncertainty_reason: CDC publishes no interval for these rates.
+- name: all_cases
+  description: Any one indicator's cases in one place, year and group, as published; never added.
+  measure: cases
+  aggregation: none
+  exclude_total_rows: false
+- name: all_rate
+  description: Any one indicator's rate in one place, year and group, as published; never added.
+  measure: rate
+  aggregation: none
+  exclude_total_rows: false
+  uncertainty: none
+  uncertainty_reason: CDC publishes no interval for these rates.
+series:
+- condition: Tuberculosis
+  label: Tuberculosis cases, by state (CDC AtlasPlus, 2000-2023)
+  metric: tuberculosis_cases
+  measure: cases
+  filters:
+    age: All age groups
+    race: All races/ethnicities
+    sex: Both sexes
+    transmission: All transmission categories
+  location_dimension: place
+  time_dimension: year
+- condition: Tuberculosis
+  label: Tuberculosis rate per 100,000 population (CDC's own rate), by state (CDC AtlasPlus, 2000-2023)
+  metric: tuberculosis_rate
+  measure: rate
+  filters:
+    age: All age groups
+    race: All races/ethnicities
+    sex: Both sexes
+    transmission: All transmission categories
+  location_dimension: place
+  time_dimension: year
+- condition: Tuberculosis, U.S.-born
+  label: Tuberculosis cases, U.S.-born people, by state (CDC AtlasPlus, 2000-2023)
+  metric: tuberculosis_cases
+  measure: cases
+  filters:
+    age: All age groups
+    race: All races/ethnicities
+    sex: Both sexes
+    transmission: U.S.-born
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - U.S.-born
+  - US-born
+  offered_when_pinned: true
+- condition: Tuberculosis, U.S.-born
+  label: Tuberculosis rate per 100,000 population, U.S.-born people, by state (CDC AtlasPlus, 2000-2023)
+  metric: tuberculosis_rate
+  measure: rate
+  filters:
+    age: All age groups
+    race: All races/ethnicities
+    sex: Both sexes
+    transmission: U.S.-born
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - U.S.-born
+  - US-born
+  offered_when_pinned: true
+- condition: Tuberculosis, Non-U.S.–born
+  label: Tuberculosis cases, people born outside the U.S., by state (CDC AtlasPlus, 2000-2023)
+  metric: tuberculosis_cases
+  measure: cases
+  filters:
+    age: All age groups
+    race: All races/ethnicities
+    sex: Both sexes
+    transmission: Non-U.S.–born
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - non-U.S.-born
+  - foreign-born
+  offered_when_pinned: true
+- condition: Tuberculosis, Non-U.S.–born
+  label: Tuberculosis rate per 100,000 population, people born outside the U.S., by state (CDC AtlasPlus, 2000-2023)
+  metric: tuberculosis_rate
+  measure: rate
+  filters:
+    age: All age groups
+    race: All races/ethnicities
+    sex: Both sexes
+    transmission: Non-U.S.–born
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - non-U.S.-born
+  - foreign-born
+  offered_when_pinned: true
+breakdowns:
+- by: sex
+  dimension: sex
+  label: '{label}, sex: {value}'
+  source: the contract's sex column, CDC's own groups
+- by: age_group
+  dimension: age
+  label: '{label}, ages {value}'
+  source: the contract's age_group column, CDC's own groups
+- by: race_ethnicity
+  dimension: race
+  label: '{label}, race/ethnicity: {value} (CDC''s group)'
+  source: the contract's race column, CDC's own groups
+  label_groups:
+    American Indian/Alaska Native: non-hispanic american indian or alaska native
+    Asian: non-hispanic asian
+    Black/African American: non-hispanic black
+    Hispanic/Latino: hispanic
+    Multiracial: non-hispanic multiracial
+    Native Hawaiian/Other Pacific Islander: non-hispanic native hawaiian or other pacific islander
+    White: non-hispanic white
+generic_series:
+- metric: all_cases
+  measure: cases
+  filters:
+    age: All age groups
+    race: All races/ethnicities
+    sex: Both sexes
+    transmission: All transmission categories
+  location_dimension: place
+  time_dimension: year
+  label_template: '{label} cases (CDC AtlasPlus)'
+- metric: all_rate
+  measure: rate
+  filters:
+    age: All age groups
+    race: All races/ethnicities
+    sex: Both sexes
+    transmission: All transmission categories
+  location_dimension: place
+  time_dimension: year
+  label_template: '{label} rate per 100,000 population (CDC''s own rate) (CDC AtlasPlus)'

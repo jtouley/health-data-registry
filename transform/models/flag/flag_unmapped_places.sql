@@ -56,6 +56,11 @@ from {{ ref('int_cdc_atlasplus_sti_place_keys') }} as src
 where src."geography" is not null and src.place_key is null
 group by src."geography"
 union all
+select 'cdc_atlasplus_tb' as dataset, cast(src."geography" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_atlasplus_tb_place_keys') }} as src
+where src."geography" is not null and src.place_key is null
+group by src."geography"
+union all
 select 'cdc_beam_report' as dataset, cast(src."state" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_cdc_beam_report_place_keys') }} as src
 where src."state" is not null and src.place_key is null

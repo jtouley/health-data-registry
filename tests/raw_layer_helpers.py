@@ -28,6 +28,7 @@ STORED = (
     "cdc_arln_cauris",
     "cdc_atlasplus_hiv_historic",
     "cdc_atlasplus_sti",
+    "cdc_atlasplus_tb",
     "cdc_beam_report",
     "cdc_covid_adult_coverage",
     "cdc_covid_variants",
