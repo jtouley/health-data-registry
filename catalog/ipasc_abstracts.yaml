@@ -1,0 +1,122 @@
+id: ipasc_abstracts
+title: International Pediatric Antimicrobial Stewardship Conference abstracts (JPIDS supplements)
+agency: Pediatric Infectious Diseases Society (PIDS)
+publisher: International Pediatric Antimicrobial Stewardship Conference abstracts as published by Oxford University
+  Press in Journal of the Pediatric Infectious Diseases Society supplements
+level: international
+country: null
+research_areas:
+- infectious_disease
+- research_landscape
+id_areas:
+- hais_amr
+- respiratory
+- enteric
+years:
+  start: 2024
+  end: null
+geography:
+- world
+shape: registry
+grain: 'One row is one Pediatric Antimicrobial Stewardship abstract (one DOI) in one conference year: title,
+  authors as published, journal, the DOI link, its licence, our own rule-based tags and, where an API
+  returns it, its text.'
+refresh: annual
+licence:
+  id: doi-abstracts-mixed
+  redistribution: false
+  terms_url: https://www.crossref.org/documentation/retrieve-metadata/rest-api/
+hosting: private
+private_store: rows
+# The column roles the harvester and the publish checks read (registry.ResearchColumns, #1066): the abstract text with
+# its tier and licence, the PubMed ids, the attribution a public abstract carries, each enriching API's provenance
+# and the columns every conference's rows share in the research index.
+research_columns:
+  text: abstract_text
+  text_tier: abstract_tier
+  text_licence: abstract_licence
+  ids: [pubmed_pmid, pmcid]
+  attribution: {authors: authors, title: title, journal: journal, doi_url: doi_url, licence: abstract_licence}
+  provenance:
+    openalex: {source_url: openalex_source_url, raw_sha256: openalex_raw_sha256, retrieved_at: openalex_retrieved_at}
+    europepmc: {source_url: europepmc_source_url, raw_sha256: europepmc_raw_sha256,
+                retrieved_at: europepmc_retrieved_at}
+  index: [abstract_number, year, title, authors, session_type, session_title, category, page_url, poster_url,
+          condition_tags, design_tags, data_source_tags, geography_tags, pubmed_pmid, retrieved_at]
+# Its dbt models run only in a private-tier build, never on a read: the tools read its rows themselves.
+models: private_tier
+citation: <authors>. <title>. Journal of the Pediatric Infectious Diseases Society <volume>(<issue>):<pages>. https://doi.org/<doi>
+  (abstract, Pediatric Antimicrobial Stewardship <year>; metadata via Crossref, accessed <retrieved_at>).
+apa:
+  author: "Pediatric Infectious Diseases Society"
+  publisher: "Oxford University Press"
+source:
+  portal: doi
+  host: api.crossref.org
+  dataset: journals/2048-7207
+  landing_url: https://academic.oup.com/jpids
+  api_url: https://api.crossref.org/journals/2048-7207/works
+  conference: ipasc
+  conference_name: International Pediatric Antimicrobial Stewardship Conference
+  supplements:
+  - year: 2024
+    issn: 2048-7207
+    volume: '13'
+    issue: 'Supplement_3'
+    doi_prefix: 10.1093/jpids/piae088.
+    exclude_dois:
+    - 10.1093/jpids/piae088.001
+    from_pub_date: '2024-10-01'
+    until_pub_date: '2024-10-31'
+    verified: true
+    evidence: 'Crossref, read 25 Dec 2026: JPIDS volume 13, issue Supplement_3 holds 44 abstracts and a front item
+      works, one DOI per abstract, with abstract text. The publisher''s supplement list
+      (academic.oup.com/jpids/supplements, read 25 Dec 2026) names it the 14th Annual International
+      Pediatric Antimicrobial Stewardship Conference. The front item carries that title and, as Crossref
+      gives it, the May 2024 dates.'
+  - year: 2025
+    issn: 2048-7207
+    volume: '14'
+    issue: 'Supplement_1'
+    doi_prefix: 10.1093/jpids/piaf072.
+    exclude_dois:
+    - 10.1093/jpids/piaf072.000
+    from_pub_date: '2025-09-01'
+    until_pub_date: '2025-09-30'
+    verified: true
+    evidence: 'Crossref, read 25 Dec 2026: JPIDS volume 14, issue Supplement_1 holds 25 abstracts and an
+      introduction works, one DOI per abstract, with abstract text. The publisher''s supplement list
+      (academic.oup.com/jpids/supplements, read 25 Dec 2026) names it the 15th Annual International
+      Pediatric Antimicrobial Stewardship Conference. Its introduction says these are the abstracts from the
+      conference held 29 and 30 May 2025 in St. Louis.'
+  - year: 2026
+    issn: 2048-7207
+    volume: '15'
+    issue: 'Supplement_3'
+    doi_prefix: 10.1093/jpids/piag081.
+    exclude_dois:
+    - 10.1093/jpids/piag081.000
+    from_pub_date: '2026-09-01'
+    until_pub_date: '2026-09-30'
+    verified: true
+    evidence: 'Crossref, read 25 Dec 2026: JPIDS volume 15, issue Supplement_3 holds 33 abstracts and an
+      introduction works, one DOI per abstract, with abstract text. The publisher''s supplement list
+      (academic.oup.com/jpids/supplements, read 25 Dec 2026) names it the 16th Annual International
+      Pediatric Antimicrobial Stewardship Conference. Its introduction says these are the abstracts from the
+      conference held 28 and 29 May 2026 in St. Louis.'
+  enrich_hosts:
+  - api.openalex.org
+  - www.ebi.ac.uk
+codebook_url: https://www.crossref.org/documentation/retrieve-metadata/rest-api/
+caveats:
+- An abstract is not a peer-reviewed paper; many are never published in full.
+- 'Metadata comes from Crossref, OpenAlex and Europe PMC, not the conference: a year holds the abstracts the journal
+  supplement published under one DOI each.'
+- Abstract text is kept whenever an open bibliographic API returns it, whatever its licence; where none does, read the abstract at its DOI link.
+- Condition, design, data-source and geography tags come from fixed word rules over the title and text, not from
+  a model; a missing tag doesn't mean the topic is absent.
+- Kept in this source's private store only for now. CC BY and CC0 abstracts may be shared publicly, always with
+  their authors, title, journal, DOI link and licence; other licences never are.
+contract: contracts/ipasc_abstracts.odcs.yaml
+semantic_model: semantic/ipasc_abstracts.yaml
+status: draft

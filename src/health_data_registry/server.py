@@ -726,14 +726,15 @@ def build_server(
         pin: str | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
-        """Published case reports (from PubMed) and conference abstracts (IDWeek, SHEA Spring, APIC, ICID and
-        CROI), found by topic, data set used, place or years, or counted, each with its link and where its record
-        came from. record_type says which each one is. The case reports held are those about infections of the
+        """Published case reports (from PubMed) and conference abstracts (IDWeek, SHEA Spring, APIC, ICID, CROI
+        and pediatric, STI and HIV meetings), found by topic, data set used, place or years, or counted, each with
+        its link and where its record came from. record_type says which each one is. The case reports held are those about infections of the
         heart, heart valves and large vessels; no match there doesn't mean none was published.
 
         Arguments: condition is a topic or word-rule tag (e.g. "C. auris"); dataset is a data set the abstract
         used (e.g. "GBD"); geography is a place; years is a year or span (e.g. "2023-2025"); conference is IDWeek,
-        SHEA, APIC, ICID, CROI or PubMed. A condition of several words is also found when a record holds all of them
+        SHEA, APIC, ICID, CROI, stjude (St. Jude/PIDS), ipasc (pediatric antimicrobial stewardship), stihiv (STI &
+        HIV World Congress), BASHH, hivglasgow or PubMed. A condition of several words is also found when a record holds all of them
         apart; those holding it as written come first. count_by (conference, year, tag) counts the abstracts instead of listing them.
         Each abstract comes with the text held for it, its authors, journal, licence and link (with_text=false
         gives the short list without the text): cite it and put its findings in your own words. A CROI abstract's
