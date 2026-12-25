@@ -119,6 +119,11 @@ The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_
   the server didn't send as needing more memory than one question may use; any other death (a crash) as the
   engine stopping; a reply that can't be decoded, or a child that can't be started, in plain words too. The
   server itself is untouched.
+- **Live PDF reads** (`adapters/pdf_table.py`, issue #160). A private source's PDF tables are read from the
+  publisher when its private store can't be reached, and one page can hold a content stream that expands hugely.
+  Each report of a live read is parsed in the same kind of child: the same memory limit
+  (`HDR_QUERY_MEMORY_MB`), 30 s (`pdf_tables.MAX_PARSE_S`) of CPU and a kill after 30 s or at the call's
+  deadline, whichever comes first. The read is refused; the server is untouched. Stored loads parse in process.
 - **Poisoned engine.** Anything that outlives its call (a child that SIGKILL didn't reap, a tool body stuck in a
   library call, a hub download still running after its call gave up) poisons the engine until it ends: every
   new call gets "The hosted server is still stopping an earlier question…" at once, before it touches the
