@@ -9,6 +9,7 @@ damaged earlier text: all still refused, exactly as before. Synthetic releases o
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 from collections.abc import Callable
 from pathlib import Path
@@ -19,6 +20,7 @@ import yaml
 from health_data_registry import contract_check, contract_history
 from health_data_registry.contract_changes import classify, load_config
 from health_data_registry.hub import Hub, HubError
+from health_data_registry.publish import CONTRACT_FILE
 from health_data_registry.registry import load_registry
 from tests.contract_compatibility_helpers import (
     HOSTED,
@@ -135,6 +137,67 @@ def test_a_missing_damaged_or_mislabelled_earlier_text_fails_closed(tmp_path: Pa
     assert ds.metadata_from == {(old, old_sha)}
     with pytest.raises(HubError):
         Hub(url=str(released), cache=tmp_path / "cache").snapshot(ds)
+
+
+def _ship_text(release: Path, text: bytes, listed: str | None = None) -> None:
+    """Put a contract text in the release beside DS's data, as export-public does, listed with `listed`."""
+    (release / DS / CONTRACT_FILE).write_bytes(text)
+    manifest = json.loads((release / "manifest.json").read_text())
+    manifest["files"][f"{DS}/{CONTRACT_FILE}"] = {"sha256": listed or hashlib.sha256(text).hexdigest()}
+    (release / "manifest.json").write_text(json.dumps(manifest))
+
+
+def test_the_releases_own_contract_text_is_read_when_none_is_kept(tmp_path: Path) -> None:
+    root, _ = _repo(tmp_path)
+    before = _contract(root, DS).read_bytes()
+    old, _new = _bump(root, DS, _reword, "patch")
+    ds = load_registry(root).get(DS)
+    assert ds.metadata_from == frozenset()  # nothing kept in contracts/_history
+    released = _release(tmp_path / "release", DS, old, hashlib.sha256(before).hexdigest())
+    _ship_text(released, before)
+    hub = Hub(url=str(released), cache=tmp_path / "cache")
+    assert hub.why_unreadable(ds) is None
+    _, m = hub.snapshot(ds)
+    assert m.release_contract_version == old
+
+
+@pytest.mark.parametrize("case", ["no file", "another text", "listed as another sha256", "schema change"])
+def test_the_releases_own_contract_text_fails_closed(tmp_path: Path, case: str) -> None:
+    root, _ = _repo(tmp_path)
+    before = _contract(root, DS).read_bytes()
+    if case == "schema change":
+        old, _new = _bump(root, DS, lambda t: t.replace("required: true", "required: false", 1), "minor")
+    else:
+        old, _new = _bump(root, DS, _reword, "patch")
+    sha = hashlib.sha256(before).hexdigest()
+    released = _release(tmp_path / "release", DS, old, sha)
+    if case == "another text":  # listed with the sha256 the manifest records, but holding other bytes
+        _ship_text(released, before + b"# tampered\n", listed=sha)
+    elif case == "listed as another sha256":
+        _ship_text(released, before + b"# tampered\n")
+    elif case == "schema change":
+        _ship_text(released, before)
+    with pytest.raises(HubError) as refused:
+        Hub(url=str(released), cache=tmp_path / "cache").snapshot(load_registry(root).get(DS))
+    assert refused.value.code == "contract_mismatch"
+
+
+def test_the_release_text_is_fetched_only_when_nothing_else_allows_the_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fetched: list[str] = []
+    fetch = Hub.fetch
+
+    def counting(self: Hub, path: str) -> Path:
+        fetched.append(path)
+        return fetch(self, path)
+
+    monkeypatch.setattr(Hub, "fetch", counting)
+    root, old, _new, old_sha = _changed(tmp_path, _reword)  # the earlier text is kept
+    released = _release(tmp_path / "release", DS, old, old_sha)
+    _ship_text(released, (root / contract_history.history_path(DS, old, old_sha)).read_bytes())
+    Hub(url=str(released), cache=tmp_path / "cache").snapshot(load_registry(root).get(DS))
+    assert f"{DS}/{CONTRACT_FILE}" not in fetched
 
 
 def test_contract_check_asks_for_the_earlier_text_and_prints_no_decide_command(tmp_path: Path) -> None:

@@ -93,6 +93,9 @@ def test_export_to_directory_manifest_hashes_and_rows(
         assert sha256_file(out / "toy_cases" / name) == meta["sha256"]
     assert json.loads((out / "toy_cases" / "manifest.json").read_text()) == src
     assert (out / "toy_cases" / "LICENSE.md").read_text() == "US federal works are public domain.\n"
+    text = out / "toy_cases" / "contract.odcs.yaml"
+    assert text.read_bytes() == (hub_registry.root / "contracts" / "toy_cases.odcs.yaml").read_bytes()
+    assert src["files"]["contract.odcs.yaml"]["sha256"] == contract_sha == sha256_file(text)
     # The data file is the snapshot's, byte for byte.
     snap_dir, snap = latest_snapshot(hub_lake, "toy_cases") or (None, None)
     assert snap_dir is not None and snap is not None
@@ -253,6 +256,19 @@ def test_suppression_problems_names_each_kind(tmp_path: Path, hub_lake: Path) ->
     dropped = export("SELECT * EXCLUDE (rate_per_100k) FROM s.toy_cases")
     assert "published columns differ" in suppression_problems(db, "toy_cases", dropped)[0]
     con.close()
+
+
+def test_a_contract_text_that_isnt_the_one_named_fails(
+    tmp_path: Path, hub_registry: Registry, hub_lake: Path
+) -> None:
+    export_public(hub_registry, hub_lake, str(tmp_path / "rel"), run_date=RUN)
+    text, listing = tmp_path / "rel" / "toy_cases" / "contract.odcs.yaml", tmp_path / "rel" / "manifest.json"
+    text.write_text(text.read_text() + "# edited\n")
+    edited = json.loads(listing.read_text())  # listed with its new sha256, so only the contract's can tell
+    edited["sources"]["toy_cases"]["files"]["contract.odcs.yaml"]["sha256"] = sha256_file(text)
+    listing.write_text(json.dumps(edited))
+    found = check_release(hub_registry, hub_lake, tmp_path / "rel")
+    assert any("not the contract text" in p for p in found)
 
 
 def test_card_without_citation_fails(tmp_path: Path, hub_registry: Registry, hub_lake: Path) -> None:
@@ -460,6 +476,7 @@ def test_upload_one_commit_then_new_tag(tmp_path: Path, hub_registry: Registry, 
         "manifest.json",
         "toy_cases/LICENSE.md",
         "toy_cases/README.md",
+        "toy_cases/contract.odcs.yaml",
         "toy_cases/data/toy_cases.parquet",
         "toy_cases/manifest.json",
         "toy_listed/README.md",

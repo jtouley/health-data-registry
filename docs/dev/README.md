@@ -807,8 +807,8 @@ any edit or removal of a file there.
 **Metadata-only changes need no decision** (the maintainer's decision of 20 Dec 2026,
 [ADR 0026](../adr/0026-metadata-changes-need-no-decision.md)). When every path that differs between the text a hub
 release or lake snapshot was built with and the installed text is metadata, the server reads it with no decision.
-This is computed at load, never trusted from a label (`contract_history.py`): the kept text's sha256, id and version
-must match its file name, and the diff is classified path by path with the same config as this check. Anything
+This is computed at load, never trusted from a label (`contract_history.py`): the kept text (or, on the hub, the
+release's own `<source>/contract.odcs.yaml` where no text is kept) must match its sha256, id and version, and the diff is classified path by path with the same config as this check. Anything
 else, including an unclassified path or a missing kept text, fails closed. The server logs each such read once,
 with the dataset and both versions only.
 

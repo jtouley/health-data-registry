@@ -23,6 +23,8 @@ Layout of a release (the same in a directory and on the Hub):
                                    pass/warn/fail, rows affected); empty until the dbt build lands
     <source>/LICENSE.md            the publisher's terms, as recorded in licenses/ (hosted sources only)
     <source>/data/<source>.parquet the snapshot's table, byte for byte (hosted sources only)
+    <source>/contract.odcs.yaml    the exact contract text the release was built with, whose sha256 is the
+                                   manifest's contract.sha256 (hosted sources only; hub.py reads it)
     publish-checklist.md           the manual check of sampled numbers (never uploaded)
 
 Only sources whose catalog entry says `hosting: public` get data files (and `hosting: public` needs a licence
@@ -88,6 +90,7 @@ from health_data_registry.store import (
 HF_PREFIX = "hf://datasets/"
 STAGING = Path("build") / "hub"
 LICENCE_FILE = "LICENSE.md"
+CONTRACT_FILE = "contract.odcs.yaml"
 CHECKLIST = "publish-checklist.md"
 # Written into every staging directory export-public creates: only a directory carrying it is ever emptied.
 STAGING_MARK = ".health-data-registry-staging"
@@ -1041,6 +1044,8 @@ def stage(
                     f"{ds.id}: data.parquet changed while it was being exported; run export-public again"
                 )
             sm["files"][f"data/{ds.id}.parquet"] = {"sha256": sha, "rows": rows}
+            shutil.copyfile(registry.root / ds.entry.contract, folder / CONTRACT_FILE)
+            sm["files"][CONTRACT_FILE] = {"sha256": sha256_file(folder / CONTRACT_FILE), "rows": None}
             lic = _licence_text(registry, ds.entry.licence.id)
             if lic is not None:
                 shutil.copyfile(lic, folder / LICENCE_FILE)
@@ -1158,6 +1163,19 @@ def _lit(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
+def _contract_text_problems(ds: Dataset, sm: Mapping[str, Any]) -> list[str]:
+    """A hosted source carries the contract text its entry names by sha256. One carried forward from a release made
+    before releases held the text has none."""
+    if not sm["hosted"]:
+        return []
+    meta = sm["files"].get(CONTRACT_FILE)
+    if meta is None and (sm.get(golive.STAMP_KEY) or {}).get("status") == "grandfathered":
+        return []
+    if meta is None or meta["sha256"] != (sm.get("contract") or {}).get("sha256"):
+        return [f"{ds.id}: {CONTRACT_FILE} is not the contract text manifest.json names by its sha256"]
+    return []
+
+
 def check_release(registry: Registry, lake: Path, out: Path) -> list[str]:
     """The pre-publish checks. Each problem is one plain sentence; any problem stops the export."""
     release = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
@@ -1171,6 +1189,7 @@ def check_release(registry: Registry, lake: Path, out: Path) -> list[str]:
         card_text = (folder / "README.md").read_text(encoding="utf-8")
         header = read_front_matter(card_text)
         sm = release["sources"][ds.id]
+        problems += _contract_text_problems(ds, sm)
         stamp = sm.get(golive.STAMP_KEY) or {}
         if stamp.get("status") == "grandfathered":
             # Carried forward from the release it was kept from: every file must be that release's, unchanged.
