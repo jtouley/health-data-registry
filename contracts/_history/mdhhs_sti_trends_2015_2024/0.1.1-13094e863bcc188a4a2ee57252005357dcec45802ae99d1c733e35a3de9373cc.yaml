@@ -1,0 +1,571 @@
+# MDHHS's Annual Review of STI Trends tables, 2015-2024 edition.
+apiVersion: v3.2.0
+kind: DataContract
+id: mdhhs_sti_trends_2015_2024
+name: 'STIs in Michigan, 2015-2024: MDHHS Annual Review of STI Trends tables (earlier edition)'
+version: 0.1.1
+status: draft
+domain: infectious_disease
+description:
+  purpose: New chlamydia, gonorrhea, primary and secondary syphilis and latent syphilis diagnoses each year from 2015 to
+    2024 among people living in Michigan, with MDHHS's own rates, statewide by age, race and sex and (syphilis) exposure
+    group, and by local health department, as MDHHS prints them.
+  usage: Read one place's or group's figure for a year, or compare years, places or groups with MDHHS's own rates. Never
+    add rates or overlapping groups. Read from this source's private copy of the PDF, never published.
+  limitations: Diagnoses, not infections. One edition only (data as of July 15, 2025); later editions revise earlier years.
+    Cases missing a characteristic are left out of its breakdown. What the report prints inconsistently is listed in openQuestions
+    and shown as printed.
+servers:
+- id: michigan_gov
+  server: www.michigan.gov
+  type: custom
+  location: https://www.michigan.gov/mdhhs/-/media/Project/Websites/mdhhs/Keeping-Michigan-Healthy/HIVSTI/Data-and-Statistics/2025/2015-2024-STI-Trends-in-Michigan-Tables-Summary.pdf
+  description: 'One PDF of tables, linked from MDHHS''s page of HIV and STI trends in Michigan and read with a browser.
+    Each block of lines is a place or group, one measure to a line, the years across. The adapter reads every cell and label
+    as printed (pdf_table, cells: lines) and staging adds columns that say what the labels stand for (label_columns). No
+    value is changed, worked out or dropped.'
+schema:
+- name: mdhhs_sti_trends_2015_2024
+  physicalName: mdhhs_sti_trends_2015_2024
+  physicalType: table
+  logicalType: object
+  description: 'One row per printed figure: each line of figures in the report''s tables, one row per year.'
+  dataGranularityDescription: printed line (condition, place or group, and measure) x year
+  customProperties:
+  - property: totalRows
+    value: sex = 'All' AND race_sex = 'All' AND age_group = 'All' AND exposure = 'All'
+    description: The rows for everyone in a place. Michigan's hold its group rows and the health departments', so none is
+      ever added up.
+  - property: tableShape
+    value: surveillance_series
+  - property: conformedDimensions
+    value:
+      place:
+        match: label
+        column: place
+        places:
+          Michigan:
+            key: US-26
+            level: state
+    description: Michigan is the place dim_place lists; health departments are matched by name, and the mart keys the counties
+      (fct_mdhhs_sti_trends_2015_2024.place_key).
+  - property: idDimensions
+    value:
+      condition: condition
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: year
+      provisionalFlag: null
+    description: Four infections, from the table titles. The report prints no case definition or case status; the period
+      is the year of diagnosis, and no year is marked provisional.
+  quality:
+  - id: one_row_per_printed_line_and_year
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: 'Grain: one row per printed line of figures and year.'
+    query: SELECT COUNT(*) FROM (SELECT row_number, year FROM {object} GROUP BY ALL HAVING COUNT(*) > 1) AS t
+    mustBe: 0
+  - id: one_figure_per_group_measure_and_year
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: Each condition, place, group, measure and year has one figure.
+    query: SELECT COUNT(*) FROM (SELECT condition, place, sex, race_sex, age_group, exposure, statistic, year FROM {object}
+      GROUP BY ALL HAVING COUNT(*) > 1) AS t
+    mustBe: 0
+  - id: some_figures_printed
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: a read with any row carries at least one printed figure.'
+    query: SELECT CASE WHEN COUNT(*) = 0 THEN 0 WHEN COUNT(value) = 0 THEN 1 ELSE 0 END FROM {object}
+    mustBe: 0
+  - id: one_edition
+    dimension: consistency
+    severity: error
+    type: sql
+    description: 'Every row is from the 2015-2024 edition: its cover says so and its years are 2015 to 2024. Figures of
+      two editions are never in one table.'
+    query: SELECT COUNT(*) FROM {object} WHERE edition <> '2015 - 2024' OR year NOT BETWEEN 2015 AND 2024
+    mustBe: 0
+  - id: michigan_totals_every_year
+    dimension: completeness
+    severity: error
+    type: sql
+    description: Each of the four infections has Michigan's total count and rate in each of the edition's ten years, so
+      a block that is not read never goes unnoticed.
+    query: SELECT CASE WHEN COUNT(*) = 0 THEN 0 ELSE abs(80 - COUNT(value) FILTER (WHERE place = 'Michigan' AND sex = 'All'
+      AND race_sex = 'All' AND age_group = 'All' AND exposure = 'All')) END FROM {object}
+    mustBe: 0
+  - id: figures_are_numbers
+    dimension: conformity
+    severity: warn
+    type: sql
+    description: Every cell holds a number.
+    query: SELECT COUNT(*) FROM {object} WHERE value_flag IS NOT NULL
+    mustBe: 0
+  - id: counts_are_whole
+    dimension: conformity
+    severity: error
+    type: sql
+    description: Counts are whole numbers.
+    query: SELECT COUNT(*) FROM {object} WHERE statistic = 'count' AND value <> trunc(value)
+    mustBe: 0
+  - id: ages_within_total
+    dimension: consistency
+    severity: warn
+    type: sql
+    description: Michigan's age groups never add to more than the printed total (cases missing the characteristic are left
+      out).
+    query: SELECT COUNT(*) FROM (SELECT condition, year, sum(value) FILTER (WHERE age_group <> 'All') AS parts, sum(value)
+      FILTER (WHERE sex = 'All' AND race_sex = 'All' AND age_group = 'All' AND exposure = 'All') AS total FROM {object}
+      WHERE statistic = 'count' AND place = 'Michigan' GROUP BY condition, year) AS t WHERE parts > total
+    mustBe: 0
+  - id: races_within_total
+    dimension: consistency
+    severity: warn
+    type: sql
+    description: Michigan's race and sex groups never add to more than the printed total (cases missing the characteristic
+      are left out).
+    query: SELECT COUNT(*) FROM (SELECT condition, year, sum(value) FILTER (WHERE race_sex <> 'All') AS parts, sum(value)
+      FILTER (WHERE sex = 'All' AND race_sex = 'All' AND age_group = 'All' AND exposure = 'All') AS total FROM {object}
+      WHERE statistic = 'count' AND place = 'Michigan' GROUP BY condition, year) AS t WHERE parts > total
+    mustBe: 0
+  - id: exposures_within_total
+    dimension: consistency
+    severity: warn
+    type: sql
+    description: Michigan's exposure groups never add to more than the printed total (cases missing the characteristic are
+      left out).
+    query: SELECT COUNT(*) FROM (SELECT condition, year, sum(value) FILTER (WHERE exposure <> 'All') AS parts, sum(value)
+      FILTER (WHERE sex = 'All' AND race_sex = 'All' AND age_group = 'All' AND exposure = 'All') AS total FROM {object}
+      WHERE statistic = 'count' AND place = 'Michigan' GROUP BY condition, year) AS t WHERE parts > total
+    mustBe: 0
+  - id: health_departments_add_to_michigan
+    dimension: consistency
+    severity: warn
+    type: sql
+    description: The local health departments add up to Michigan's printed count, but for a case or so with no known residence.
+    query: SELECT COUNT(*) FROM (SELECT condition, year, sum(value) FILTER (WHERE place_kind = 'health department') AS parts,
+      sum(value) FILTER (WHERE place = 'Michigan') AS total FROM {object} WHERE statistic = 'count' AND sex = 'All' AND
+      race_sex = 'All' AND age_group = 'All' AND exposure = 'All' GROUP BY condition, year) AS t WHERE abs(parts - total)
+      > 1
+    mustBe: 0
+  properties:
+  - name: row_number
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: The printed line's place among the report's lines of figures, from 1.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: row_number
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: year
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: Year of diagnosis, as printed over the column.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: column_header
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: place
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Where the people lived: Michigan, or a local health department''s area (a county by its name; a district
+      or joint department as ''<name> health department''). The report''s ''Detroit'' is the Detroit Health Department jurisdiction,
+      more than the city. Added by the catalog''s label_columns step from the printed title and label, which are kept.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: place
+    - property: askedAs
+      value:
+        Detroit: Detroit Health Department jurisdiction
+        Detroit LHD: Detroit Health Department jurisdiction
+        Detroit HD: Detroit Health Department jurisdiction
+        Detroit Health Department: Detroit Health Department jurisdiction
+        Detroit health department area: Detroit Health Department jurisdiction
+        Wayne County excluding Detroit: Wayne County outside the Detroit Health Department jurisdiction
+        Out-Wayne County: Wayne County outside the Detroit Health Department jurisdiction
+        Western Wayne County: Wayne County outside the Detroit Health Department jurisdiction
+        Western UP: Western Upper Peninsula health department
+        Central Michigan District: Central Michigan health department
+        District 2: District 2 health department
+        District 4: District 4 health department
+        District 10: District 10 health department
+        Northwest MI Com Hlth Agency: Northwest Michigan health department
+        Barry-Eaton: Barry-Eaton health department
+        Benzie-Leelanau: Benzie-Leelanau health department
+        Branch-Hillsdale-St. Joseph: Branch-Hillsdale-St. Joseph health department
+        Delta-Menominee: Delta-Menominee health department
+        Dickinson-Iron: Dickinson-Iron health department
+        Luce-Mack-Alger-School: Luce-Mack-Alger-School health department
+        Van Buren-Cass: Van Buren-Cass health department
+      description: MDHHS's short names for these areas and common ways of writing them.
+  - name: place_kind
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: state, or health department. Added by the catalog's label_columns step from the printed title and label,
+      which are kept.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: place_kind
+  - name: condition
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: Chlamydia, gonorrhea, primary and secondary syphilis or latent syphilis, from the table's title. Added
+      by the catalog's label_columns step from the printed title and label, which are kept.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: condition
+  - name: sex
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: Female or Male on the race and sex rows and on the exposure rows that name one (sex assigned at birth);
+      All on every other row. Added by the catalog's label_columns step from the printed title and label, which are kept.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: sex
+  - name: race
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: MDHHS's race or ethnicity group as printed on the race and sex rows; All otherwise. Added by the catalog's
+      label_columns step from the printed title and label, which are kept.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: race
+  - name: race_sex
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: MDHHS's race and sex group as printed (one row per pair); All otherwise. Added by the catalog's label_columns
+      step from the printed title and label, which are kept.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: race_sex
+  - name: age_group
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: MDHHS's age group as printed; All otherwise. Added by the catalog's label_columns step from the printed
+      title and label, which are kept.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: age_group
+  - name: exposure
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: MDHHS's exposure group as printed (syphilis tables only); All otherwise. Added by the catalog's label_columns
+      step from the printed title and label, which are kept.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: exposure
+  - name: statistic
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: count or rate, from the line's printed measure. Added by the catalog's label_columns step from the printed
+      title and label, which are kept.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: statistic
+  - name: value
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: The figure as printed, read as a number; statistic says whether it is a count of new diagnoses or MDHHS's
+      rate per 100,000. Empty only where the cell holds something else (value_flag).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: cell_text
+    - property: thousandsSeparator
+      value: ','
+    - property: measureMeaning
+      value:
+        is: people newly diagnosed with the infection in the year while living in the place, or MDHHS's rate of those diagnoses
+          per 100,000 people, as printed
+        isNot: new infections (incidence), people living with the infection (prevalence) or a figure worked out here
+    quality:
+    - id: figures_not_negative
+      dimension: conformity
+      severity: error
+      type: sql
+      description: Counts and rates are never negative.
+      query: SELECT COUNT(*) FROM {object} WHERE value < 0
+      mustBe: 0
+  - name: value_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The cell's text where it isn't a number, as printed; the report explains no such mark.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: cell_text
+    - property: flagFor
+      value: value
+    - property: inlineCodes
+      value: true
+  - name: mdhhs_change
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: MDHHS's own statement about the line's 2021-2024 average annual percent change in the rate, or that there
+      was no significant change. Not a trend worked out here. Added by the catalog's label_columns step from the printed
+      title and label, which are kept.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: mdhhs_change
+    - property: noteFor
+      value: value
+  - name: figure_note
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'What a reader needs to know about this line''s figures: what an area covers, or that a printed figure
+      looks mistaken. Added by the catalog''s label_columns step from the printed title and label, which are kept.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: figure_note
+    - property: noteFor
+      value: value
+  - name: table_title
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The table's title, as printed.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: table_title
+  - name: section
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The heading above the block, as printed; empty on a table's first rows.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: section
+  - name: parent_label
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'Empty here: no line of this report is set in under another.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: parent_label
+    - property: mayBeEmpty
+      value: true
+  - name: row_label
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The row's label, as printed, footnote digits included.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: row_label
+  - name: measure
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The line''s measure as printed: count or rate.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: measure
+  - name: row_note
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Text printed on the line beside its figures (MDHHS's trend statement), as printed.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: row_note
+  - name: page_notes
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The footnotes of the page, as printed.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: page_notes
+  - name: page_number
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: The page of the PDF (metadata the adapter adds).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: page_number
+  - name: edition
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The edition's years as the report's cover prints them.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: edition
+  - name: data_as_of
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The date the report says its data are as of, as printed.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: data_as_of
+  - name: change_years
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The years MDHHS's average annual percent change covers, as printed over that column.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: change_years
+  - name: document_url
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The PDF's address (metadata the adapter adds).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_url
+  - name: document_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The sha256 fingerprint of the PDF's bytes (metadata the adapter adds).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_sha256
+  - name: document_retrieved_at
+    physicalType: TIMESTAMP
+    logicalType: timestamp
+    required: true
+    description: When the PDF was fetched, in UTC (metadata the adapter adds).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_retrieved_at
+slaProperties:
+- property: frequency
+  value: 1
+  unit: y
+  driver: analytics
+customProperties:
+- property: licence
+  value: michigan-gov-policies
+- property: redistribution
+  value: false
+- property: tier
+  value: private
+- property: licenceNote
+  value: michigan.gov's policies forbid copying without the State's written permission; the maintainer decided on 11 Dec
+    2026 to keep a private copy anyway, never published (#549)
+- property: attribution
+  value: Data from the Michigan Department of Health and Human Services (MDHHS), Bureau of HIV and STI Programs, under michigan.gov's
+    terms (https://www.michigan.gov/som/footer/policies), which forbid copying without the State's written permission; read
+    from a private copy kept by the maintainer's decision and never published.
+- property: suppression
+  value: None stated in the report; every cell read holds a number.
+- property: citation
+  value: Michigan Department of Health and Human Services, Bureau of HIV and STI Programs. Annual Review of STI Trends in
+    Michigan, 2015-2024, data as of July 15, 2025. https://www.michigan.gov/mdhhs/-/media/Project/Websites/mdhhs/Keeping-Michigan-Healthy/HIVSTI/Data-and-Statistics/2025/2015-2024-STI-Trends-in-Michigan-Tables-Summary.pdf
+- property: refresh
+  value: annual
+- property: geographyBasis
+  value: residence (local health jurisdiction at diagnosis)
+- property: rateDenominator
+  value: the total population (census) of the group that year ('count/population x 100,000')
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-23T00:00:00Z'
+    url: https://www.michigan.gov/mdhhs/-/media/Project/Websites/mdhhs/Keeping-Michigan-Healthy/HIVSTI/Data-and-Statistics/2025/2015-2024-STI-Trends-in-Michigan-Tables-Summary.pdf
+    read: 'Cover: ''STI Diagnoses in Michigan, 2015 - 2024'', ''All data as of July 15, 2025''. Key Definitions: ''Count:
+      The number (N) of persons newly diagnosed during the given year.'' ''Rate: The new diagnosis rate per 100,000 persons
+      in the specified population during the given year (count/population x 100,000).'' ''Population: The total population
+      (census) during the given year.'' ''P&S Syphilis: Primary and secondary (P&S) are the earliest stages of syphilis
+      infection, and are tracked as a proxy measure of incident (or new) infection.'' ''Latent Syphilis: latent syphilis
+      combines early latent, late latent and syphilis of unknown duration.'' Footnotes: cases with missing data for characteristics
+      were omitted; ''Detroit LHD refers to Detroit City and Hamtramck, Highland Park, the Grosse Points and Harper Woods.''
+      ''% change (95CI): ... only displayed when statistically significant changes are observed (p<0.05).'''
+- property: openQuestions
+  value:
+  - 'Storage: decided: maintainer, 11 Dec 2026 (#549): MDHHS''s tables are kept in this source''s own private store, never
+    published, with the terms shown on every answer. MDHHS''s written permission has not been sought.'
+  - 'Gonorrhea, White Female: the printed rates imply a population about that of all White residents, not White women (2015-2024).
+    Was the rate worked out on the wrong population?'
+  - Do the race groups include Hispanic people? The report doesn't say.
+  - The populations the Multi/Other rates imply rise sharply from 2019 to 2020. Did the census categories behind them change?
+  - Are men who have sex with men and inject drugs counted under MSM or under PWID? The report names a hierarchy but doesn't
+    say.
+  - 'Grand Traverse County, gonorrhea, 2018: the count and the rate printed here both disagree with the next edition''s.
+    Is it an error?'
+- property: unreliableRule
+  value:
+    kind: none
+    description: The report states no threshold and marks no figure as unreliable.

@@ -50,6 +50,9 @@ caveats:
   not read.
 - michigan.gov's terms forbid copying its content without the State's written permission; the terms are shown with every
   answer.
+- The chart doesn't say what the line value beside each category is, or per how many people, so don't quote it as
+  a rate.
+- The page doesn't define HIV-related and non-HIV-related deaths, or say whether recent years are still being revised.
 gbd:
   location_column: null
   causes:

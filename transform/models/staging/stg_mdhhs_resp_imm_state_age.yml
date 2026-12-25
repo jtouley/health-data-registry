@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/mdhhs_resp_imm_state_age.odcs.yaml
     contract_id: mdhhs_resp_imm_state_age
-    contract_version: 0.1.1
+    contract_version: 0.1.2
     primary_key: []
   columns:
   - name: view

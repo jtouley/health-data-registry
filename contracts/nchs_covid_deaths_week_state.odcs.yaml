@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: nchs_covid_deaths_week_state
 name: Provisional COVID-19 Death Counts by Week Ending Date and State
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
@@ -13,6 +13,8 @@ description:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/r8kw-7aab", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/r8kw-7aab.json", description: "Socrata metadata: dataset description, column descriptions, update frequency (weekly, on Thursdays) and licence, read 2026-12-11"}
     - {type: businessDefinition, url: "https://www.cdc.gov/nchs/nvss/vsrr/covid19/index.htm", description: "NCHS Provisional COVID-19 Mortality Surveillance: notes on the lag, the jurisdictions, ICD-10 codes and percent of expected deaths, read 2026-12-11"}
+context:
+  instructions: "Provisional death-certificate counts involving COVID-19, pneumonia and influenza, beside deaths from all causes, by the jurisdiction where the death occurred and by week, month, year and the whole span since January 2020. All ages and both sexes together."
 servers:
   - id: data_cdc_gov
     server: data.cdc.gov
@@ -26,6 +28,31 @@ schema:
     logicalType: object
     description: "One row per jurisdiction of occurrence and period: an MMWR week, a calendar month, a calendar year or the whole span since 1 January 2020, as the group column says."
     dataGranularityDescription: "jurisdiction of occurrence x kind of period (week, month, year, whole span) x period (first and last date)"
+    context:
+      instructions: "Read one jurisdiction, one kind of period and one cause column."
+      constraints:
+        - id: recent-periods-incomplete
+          constraint: "Do not read a fall in the latest weeks as a real fall without saying that death certificates are still arriving."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/nchs/nvss/vsrr/covid19/index.htm"}
+        - id: involved-not-caused
+          constraint: "Do not call these deaths caused by a disease without saying that the disease was on the certificate, not necessarily as the underlying cause."
+        - id: causes-not-added
+          constraint: "Do not add the cause columns together without saying that one death can count in several of them."
+        - id: kinds-of-period
+          constraint: "Do not add weeks, months, years or the whole-span rows into one figure without saying that they are different kinds of period and suppressed counts are left out."
+        - id: occurrence-not-residence
+          constraint: "Do not call these deaths of residents. They are counted where the death occurred."
+        - id: suppressed-not-zero
+          constraint: "Do not read an empty count as zero. NCHS suppresses counts from 1 to 9."
+        - id: new-york-excludes-the-city
+          constraint: "Do not give the New York row as the whole state without saying that it leaves out New York City."
+        - id: expected-is-not-completeness
+          constraint: "Do not call percent of expected deaths a measure of how complete the counts are without saying that NCHS uses it only as a rough guide."
+      verifiedStatements:
+        - question: "How many deaths involved COVID-19 in Michigan each year since 2020?"
+        - question: "How have weekly deaths involving influenza in the United States changed over this season?"
+        - question: "Which jurisdictions had the most deaths involving COVID-19 in the latest complete year?"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/r8kw-7aab.json"}
     customProperties:

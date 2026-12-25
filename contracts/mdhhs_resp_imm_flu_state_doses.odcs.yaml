@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_resp_imm_flu_state_doses
 name: Michigan Influenza immunization doses by week, statewide (MDHHS)
-version: 0.1.2
+version: 0.1.3
 status: draft
 domain: infectious_disease
 description:
@@ -14,6 +14,8 @@ description:
   - type: canonicalUrl
     url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/TrendAdminState
     description: Dashboard view read (fetched 2026-12-23)
+context:
+  instructions: "Michigan's influenza vaccine doses by week, this season and earlier ones, from MDHHS's immunization dashboard."
 servers:
 - id: mdhhs_tableau
   server: mdhhstableau-public.michigan.gov
@@ -28,6 +30,24 @@ schema:
   logicalType: object
   description: One row is one week of statewide Influenza doses; a week belongs to the season MDHHS labels it with, and one chart holds every season shown.
   dataGranularityDescription: One row is one week of statewide Influenza doses; a week belongs to the season MDHHS labels it with, and one chart holds every season shown.
+  context:
+    instructions: "Read one week ending date. doses is that week's figure; cumulative_doses is the running count the chart carries. No column numbers the week within a season, so when you compare seasons, state which week-ending dates you paired."
+    constraints:
+      - id: doses-are-not-people
+        constraint: "Do not call the doses in a week a number of people."
+      - id: running-count-not-added
+        constraint: "Do not add cumulative_doses across weeks without saying that it is a running count, so the sum counts doses again."
+      - id: running-count-wording
+        constraint: "Do not call cumulative_doses doses or people without saying that the dashboard words it both ways."
+      - id: marked-is-not-zero
+        constraint: "Do not read a figure the dashboard marks in place of a number as 0."
+      - id: residence-unstated
+        constraint: "Do not say the doses were counted where they were given, or by where the person lives, without saying that the dashboard does not state which."
+      - id: counts-can-rise
+        constraint: "Do not call a week's count final without saying that it may increase later, when doses are reported late."
+    verifiedStatements:
+      - question: "How many influenza vaccine doses does the dashboard report for Michigan in the latest week?"
+      - question: "How do this season's weekly influenza doses compare with an earlier season's?"
   customProperties:
   - property: conformedDimensions
     value:

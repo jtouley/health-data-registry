@@ -36,7 +36,7 @@ from eval.scorer import (
     score_question,
     structured_fields,
 )
-from health_data_registry.registry import DRAFT_NOTE, load_registry
+from health_data_registry.registry import load_registry
 from tests.offline_helpers import NetworkBlocked
 from tests.smoke import client
 from tests.smoke.fixtures import (
@@ -125,7 +125,7 @@ def test_step2_describe_names_both_series_their_flags_and_caveats(journey: Journ
     assert "'U' = unavailable" in out and "'-' = no reported cases" in out
     assert "Candida auris clinical cases and screening (colonisation) cases are separate series" in out
     assert "no rates" in out  # NNDSS publishes counts only: a rate needs a denominator from elsewhere
-    assert "Review status: draft" in out
+    assert "Review status" not in out
 
 
 def test_step3_series_come_back_separate_never_summed_with_totals_left_out(journey: Journey) -> None:
@@ -152,7 +152,7 @@ def test_step3_series_come_back_separate_never_summed_with_totals_left_out(journ
                 "unverified_restatement" in r["period_status"]
                 and "not a final disease count" in r["period_status"]
             )
-    assert "draft" in out and "'-' is CDC's 'no reported cases'" in out and "read as not reported" in out
+    assert "draft" not in out and "'-' is CDC's 'no reported cases'" in out and "read as not reported" in out
     assert_provenance_on_every_number(journey, out)
 
 
@@ -176,13 +176,13 @@ def test_step5_rates_use_the_census_denominator_and_are_never_summed(journey: Jo
     # Hard rule 2: published and computed uncertainty ranges always come back; here the 95% interval of every rate. Pinned to the exact Poisson (Garwood) bounds for
     # 21 cases in 1,000,000, so a change of interval method fails here too.
     r = rows[CLINICAL]
-    assert (r["cases"], r["population"], r["rate_per_100k"]) == ("21.0", "1000000.0", "2.1")
+    assert (r["cases"], r["population"], r["rate_per_100k"]) == ("21", "1000000", "2.1")
     assert (r["lower_95"], r["upper_95"]) == ("1.3", "3.21"), r
     assert float(r["lower_95"]) <= float(r["rate_per_100k"]) <= float(r["upper_95"])
     # Screening counts colonisation found by screening, not new cases of disease (the contract's notIncidence):
     # its rate is worked out and labelled so (ADR 0018, issue #226; #186 had given it no rate).
     s = rows[SCREENING]
-    assert (s["cases"], s["rate_per_100k"]) == ("57.0", "5.7"), s
+    assert (s["cases"], s["rate_per_100k"]) == ("57", "5.7"), s
     assert s["flags"].startswith("screening detections, not incidence: ") and "notIncidence" in s["flags"]
     for r in rows.values():
         assert (r["case_source"], r["population_source"]) == (NNDSS, CENSUS)
@@ -200,10 +200,10 @@ def test_step6_caveats_keep_the_sources_apart(journey: Journey) -> None:
         "NNDSS counts a case in the reporting jurisdiction that sends it to CDC" in out
     )  # NNDSS's own caveats, from its catalog entry
     assert "C. auris tracking page and the AR Lab Network" in out and "isolates rather than cases" in out
-    assert "how they count is not checked here" in out
+    assert "check how each counts before comparing them" in out
     assert "A rate from screening counts screening detections, not incidence" in out
     assert "are not added together into one count" in out
-    assert DRAFT_NOTE in out
+    assert "Not yet reviewed" not in out
 
 
 @pytest.mark.parametrize(
@@ -376,7 +376,7 @@ def test_discovery_carries_provenance_for_the_fitting_source(journey: Journey) -
     (row,) = [r for r in client.table_rows(out) if r["source_id"] == NNDSS]
     assert row["audit_raw_sha256"] == journey.raw[NNDSS].sha256, row
     assert row["retrieved_at"].startswith("2026-11-24"), row
-    assert row["contract_status"] == "draft"
+    assert "contract_status" not in row
 
 
 @pytest.mark.parametrize("source_id", UNCATALOGUED.values())

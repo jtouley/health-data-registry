@@ -1,5 +1,5 @@
 id: pubmed_case_reports
-title: "PubMed case reports: infections of the heart, large vessels and their devices"
+title: "PubMed case reports: heart and vessel infections, and infections in transplant, pregnancy, travel and immunosuppression"
 agency: National Library of Medicine
 publisher: PubMed, U.S. National Library of Medicine (NLM), National Institutes of Health
 level: international
@@ -11,8 +11,8 @@ years:
   end: null
 geography: [world]
 shape: registry
-grain: "One row is one PubMed record (one PMID) with the publication type Case Reports, indexed under an infection of the heart, heart valves or large vessels, or of a device in the heart or blood vessels, or under any infection together with a heart-assist device: title, authors, journal, abstract, subject headings and links, as PubMed gives them."
-summary: "Published case reports of infections of the heart, heart valves and large vessels, and of heart and vessel devices, plus reports with a heart-assist device and any infection, from PubMed."
+grain: "One row is one PubMed record (one PMID) with the publication type Case Reports, indexed under an infection of the heart, heart valves or large vessels or of a device in them, any infection with a heart-assist device, or any infection with a transplant, pregnancy, travel or immunosuppression: title, authors, journal, abstract, subject headings and links, as PubMed gives them."
+summary: "Published case reports from PubMed of infections of the heart and large vessels and of their devices, and of infections in organ and stem cell transplant patients, in pregnancy, after travel, and in immunosuppressed patients (HIV included)."
 refresh: weekly
 licence:
   id: pubmed-nlm-terms
@@ -51,9 +51,10 @@ source:
     first_year: 1940
     # Each row cites the request it was read from, ids and all, so small batches keep that address short in answers.
     # A much wider term would want larger ones (the most EFetch is asked for is 200).
+    # Changing the term marks every stored year as read in part until it is read again (ingest --years all).
     records_per_fetch: 20
-    # The whole selection. To widen to every infection, replace the parenthesised part with "Infections"[mh] and
-    # change the title, grain, summary and caveats to match; nothing in code names this selection.
+    # The whole selection: 79,066 case reports on 25 Dec 2026. To widen to every infection (378,000), first make
+    # the store cheaper to search (ADR 0031), and change the title, grain, summary and caveats to match; nothing in code names this selection.
     term: >-
       ("Cardiovascular Infections"[mh] OR "Aneurysm, Infected"[mh]
       OR (("Endocarditis"[mh] OR "Myocarditis"[mh] OR "Pericarditis"[mh] OR "Aortitis"[mh]) AND "Infections"[mh])
@@ -61,12 +62,17 @@ source:
       OR "Blood Vessel Prosthesis"[mh] OR "Septal Occluder Device"[mh] OR "Arteriovenous Shunt, Surgical"[mh]
       OR "Vena Cava Filters"[mh] OR ("Stents"[mh] AND "Cardiovascular Diseases"[mh]))
       AND "Prosthesis-Related Infections"[mh])
-      OR ("Heart-Assist Devices"[mh] AND "Infections"[mh]))
+      OR ("Heart-Assist Devices"[mh] AND "Infections"[mh])
+      OR "Pregnancy Complications, Infectious"[mh]
+      OR ("Infections"[mh] AND ("Organ Transplantation"[mh] OR "Transplant Recipients"[mh]
+      OR "Hematopoietic Stem Cell Transplantation"[mh] OR "Travel"[mh] OR "Travel-Related Illness"[mh]
+      OR "Immunocompromised Host"[mh] OR "Immunosuppressive Agents"[mh] OR "Immunologic Deficiency Syndromes"[mh]
+      OR "Immunosuppression Therapy"[mh])))
       AND "Case Reports"[pt]
 codebook_url: https://dtd.nlm.nih.gov/ncbi/pubmed/doc/out/250101/index.html
 caveats:
-  - "Courtesy of the U.S. National Library of Medicine. NLM does not endorse this registry. This is a stored copy and may not hold the most current records: check PubMed for the latest."
-  - "Holds only case reports about infections of the heart, heart valves and large vessels, and of heart and vessel devices (assist devices, pacemakers, grafts, occluders, stents, dialysis shunts, filters), as PubMed's subject headings file them. A report with a heart-assist device is included when it is filed under any infection, so the device itself may not be the infected part. Infections of joint implants and nerve stimulators are not collected. A report not yet given headings, or filed under other headings, is missing; no match here does not mean none was published."
+  - "Courtesy of the U.S. National Library of Medicine. NLM does not endorse this service. This is a stored copy and may not hold the most current records: check PubMed for the latest."
+  - "Holds only case reports about infections of the heart, heart valves and large vessels and of heart and vessel devices, any infection filed with a heart-assist device, and infections filed with an organ or stem cell transplant, pregnancy, travel, immunosuppression or an immune deficiency (HIV included), as PubMed's subject headings file them. Infections of joint implants, bones, the brain or the lungs are held only when filed with one of those. A report not yet given headings, or filed under other headings, is missing; no match here does not mean none was published."
   - "Abstracts may be protected by copyright (NLM's terms). They are kept in this source's private store and never in a public release."
   - "Many records, older ones especially, have no abstract. A case report describes one or a few patients and says nothing about how common anything is."
   - "Condition, design, data-source and geography tags come from fixed word rules over the title and abstract, not from a model."

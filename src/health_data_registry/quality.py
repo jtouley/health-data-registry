@@ -55,6 +55,7 @@ import duckdb
 
 from health_data_registry.dq_checks import RULE_ID, is_check
 from health_data_registry.sql_guard import SqlRefused, guard_sql, require_single_select
+from health_data_registry.sql_quoting import quote_ident as _q
 
 DIMENSIONS = frozenset(
     {"accuracy", "completeness", "conformity", "consistency", "coverage", "timeliness", "uniqueness"}
@@ -295,7 +296,7 @@ def _first_sentence(text: str) -> str:
     return text
 
 
-def _phrase(description: str) -> str:
+def column_phrase(description: str) -> str:
     """A contract column description as a phrase inside a sentence: its first sentence, no closing stop."""
     first = _first_sentence(description.strip()).strip().rstrip(".")
     return first[:1].lower() + first[1:] if first[1:2].islower() else first
@@ -322,7 +323,7 @@ def fill_rate_rules(columns: Sequence[Any]) -> tuple[Rule, ...]:
         Rule(
             id=f"{FILL_RATE_PREFIX}{c.name}",
             kind="library",
-            description=f"No row has a value for {_phrase(c.description)}.",
+            description=f"No row has a value for {column_phrase(c.description)}.",
             dimension="completeness",
             severity="warn",
             comparator="mustBeLessThan",
@@ -371,10 +372,6 @@ def own_value_rule(rule: Rule, column: str) -> bool:
         return True
     pattern = rf'(?<![\w])"?{re.escape(column)}"?\s+NOT\s+IN\b'
     return rule.kind == "sql" and re.search(pattern, str(rule.query or ""), re.IGNORECASE) is not None
-
-
-def _q(ident: str) -> str:
-    return '"' + ident.replace('"', '""') + '"'
 
 
 def _lit(value: Any) -> str:
@@ -455,6 +452,26 @@ def measure(con: duckdb.DuckDBPyConnection, table: str, rule: Rule) -> tuple[flo
     return value, int(value) if counts else None
 
 
+# These are the maintainers' words, kept in the manifest and never said in an answer (data_findings.py is).
+# The words a data check's caveat starts with (failed, warned, not judged), and those a fill-rate caveat ends with:
+# how is_check_note tells a data check's note from a copy's other notes, on every origin's stored text.
+_FAILED = "A data check on this source failed: "
+_WARNED = "A data check on this source gave a warning: "
+_UNJUDGED = "A data check on this source could not be judged: "
+_BLANK = " Answers that need it will be blank: ask for another measure, or check the publisher's page."
+_AS_RELEASED = "The numbers are shown as the publisher released them; compare with the publisher's page before relying on them."
+
+
+def is_check_note(note: str) -> bool:
+    """Is this one of a copy's notes about its data checks (QualityReport.caveats)?"""
+    return note.startswith((_FAILED, _WARNED, _UNJUDGED)) or note.endswith(_BLANK)
+
+
+def fill_rate_note(checks: str) -> str:
+    """An all-empty column, as an answer says it."""
+    return f"{checks}{_BLANK}"
+
+
 def _judged(r: Mapping[str, Any]) -> bool:
     """A result with a status run_rules writes: an allowlist, so an unknown status is never read as a pass."""
     status = r.get("status")
@@ -469,6 +486,14 @@ class QualityReport:
     # error, or the check never ran (issue #222). Stored as `expected_checks`, apart from each result's `expected`
     # (the bound the rule asks for).
     expected_checks: tuple[str, ...] = ()
+
+    def plus(self, other: QualityReport) -> QualityReport:
+        """This report and the checks another run made, as one."""
+        return QualityReport(
+            (*self.results, *other.results),
+            (*self.rule_errors, *other.rule_errors),
+            (*self.expected_checks, *other.expected_checks),
+        )
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -501,7 +526,8 @@ class QualityReport:
         return not self.results and not self.rule_errors
 
     def caveats(self) -> list[str]:
-        """Plain-words caveats for answers: data failures only (a broken rule is a maintainer's job).
+        """Plain-words notes kept in the manifest: data failures only (a broken rule is a maintainer's job). An
+        answer says the finding itself instead, as a fact about the data (data_findings.said_of).
 
         Each says what was found and what to do next (hard rule 12); the rule's id stays in the manifest.
         """
@@ -511,25 +537,18 @@ class QualityReport:
                 continue
             if r["status"] == NOT_EVALUATED:
                 out.append(
-                    f"A data check on this source could not be judged: {str(r['checks']).rstrip('.')} (no row has "
+                    f"{_UNJUDGED}{str(r['checks']).rstrip('.')} (no row has "
                     "a value in that column, so there was nothing to check). Compare with the publisher's page "
                     "before relying on these numbers."
                 )
                 continue
             if str(r["test"]).startswith(FILL_RATE_PREFIX):
-                out.append(
-                    f"{r['checks']} Answers that need it will be blank: ask for another measure, or check the "
-                    "publisher's page."
-                )
+                out.append(fill_rate_note(str(r["checks"])))
                 continue
-            lead = (
-                "A data check on this source failed"
-                if r["status"] == "fail"
-                else "A data check on this source gave a warning"
-            )
+            lead = _FAILED if r["status"] == "fail" else _WARNED
             out.append(
-                f"{lead}: {str(r['checks']).rstrip('.')} (it {r['expected']}; this copy measured {r['observed']:g}). The numbers "
-                "are shown as the publisher released them; compare with the publisher's page before relying on them."
+                f"{lead}{str(r['checks']).rstrip('.')} (it {r['expected']}; this copy measured {r['observed']:g}). "
+                f"{_AS_RELEASED}"
             )
         return out
 
@@ -773,3 +792,52 @@ def run_rules(con: duckdb.DuckDBPyConnection, table: str, rules: Sequence[Rule])
             }
         )
     return QualityReport(tuple(results), tuple(errors), tuple(rule.id for rule in rules))
+
+
+# The contract's primaryKey held once per load, as dbt's one_row_per_key test holds it (transform/macros/
+# generic_tests.sql; rows with an empty key value group together in both). Not one of rules_for's: dbt and the live
+# read run their own, so this is added to a stored load only, and a record written before it never misses it.
+SAME_KEY_TWICE = (
+    "More than one row has the same identifying details (such as place, period and group), which should belong to one "
+    "row only. Their figures may differ, and a total may count them twice."
+)
+# A contract's own rule for repeats, as contracts write one: over every row (no WHERE), grouped by columns it names, or
+# by ALL those it selects.
+_REPEATS = re.compile(
+    r"\(SELECT (?P<chosen>[^()]*?) FROM \{object\} GROUP BY (?P<by>[^()]*?) HAVING COUNT\(\*\) > 1\b",
+    re.IGNORECASE,
+)
+
+
+def duplicate_rows_sql(columns: Sequence[str]) -> str:
+    """How many rows share their key with another row, over {object}."""
+    keys = ", ".join(map(_q, columns))
+    start = "SELECT coalesce(sum(n), 0) FROM (SELECT count(*) AS n FROM {object} GROUP BY"
+    return " ".join((start, keys, "HAVING count(*) > 1)"))
+
+
+def _checks_repeats_of(rule: Rule, columns: Sequence[str]) -> bool:
+    found = _REPEATS.search(" ".join((rule.query or "").split()))
+    if found is None:
+        return False
+    by = found["chosen"] if found["by"].strip().upper() == "ALL" else found["by"]
+    return {c.strip(' "') for c in by.split(",")} == set(columns)
+
+
+def key_rules(columns: Sequence[str], own: Sequence[Rule] = ()) -> tuple[Rule, ...]:
+    """The key check of a stored load; none for a contract that declares no key, so nothing says one passed, and
+    none when one of its ``own`` rules checks the same columns, so one repeat is said once."""
+    if not columns or any(_checks_repeats_of(rule, columns) for rule in own):
+        return ()
+    return (
+        Rule(
+            id="one_row_per_key",
+            kind="sql",
+            description=SAME_KEY_TWICE,
+            dimension="uniqueness",
+            severity="error",  # dbt's default
+            comparator="mustBe",
+            bound=0,
+            query=duplicate_rows_sql(columns),
+        ),
+    )

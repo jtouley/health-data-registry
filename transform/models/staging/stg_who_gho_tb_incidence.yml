@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/who_gho_tb_incidence.odcs.yaml
     contract_id: who_gho_tb_incidence
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     primary_key: &id001
     - spatial_dim_type
     - spatial_dim

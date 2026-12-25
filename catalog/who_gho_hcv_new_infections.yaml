@@ -41,7 +41,7 @@ codebook_url: https://www.who.int/data/gho/indicator-metadata-registry/imr-detai
 caveats:
 - Each figure is either WHO's modelled estimate (with a range) or the country's own report (no range); WHO says
   the two are not equivalent. Don't compare a reported figure with a modelled one without saying so.
-- WHO counts new and relapse cases of viraemic hepatitis C. Counts, not rates.
+- "WHO names this indicator new chronic infections, but its description counts new and relapse cases of viraemic hepatitis C; which each row counts isn't stated. Counts, not rates."
 - Many countries have no row. A missing country is not a zero.
 - 'Read the row''s comments: some country-reported figures come from ECDC, and some say the data were collected
   in January 2024 or cover only part of a year.'
@@ -50,6 +50,7 @@ caveats:
   read 2026-11-25) allow use for public health purposes with attribution, forbid use in promoting a commercial enterprise,
   and allow only minimal changes without WHO's written authorization. The terms are shown with every result.
 - GHO WHO regions differ from GBD regions.
+- "WHO's data doesn't say what level the range on a modelled estimate is (such as 95%)."
 gbd:
   location_column: spatial_dim
   causes: []

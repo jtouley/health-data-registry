@@ -10,7 +10,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from health_data_registry.live import load_live
+from health_data_registry.live import LiveProvenance, load_live
 from health_data_registry.registry import load_registry
 from tests.fixture_lake_helpers import fixture_records
 
@@ -41,7 +41,7 @@ def test_a_metric_filters_only_on_worksheets_the_catalog_reads(dataset_id: str) 
 def test_the_statewide_weekly_metric_reads_every_week_sent(dataset_id: str) -> None:
     ds, records = REGISTRY.get(dataset_id), fixture_records(dataset_id)
     con = duckdb.connect(":memory:")
-    load_live(con, ds, records, provenance=("test", "x"))
+    load_live(con, ds, records, provenance=LiveProvenance("test", ("0" * 64,)))
     (metric,) = ds.semantic.metrics
     (read,) = con.execute(
         f"SELECT COUNT(*) FROM {dataset_id} WHERE {' AND '.join(metric.filters)}"

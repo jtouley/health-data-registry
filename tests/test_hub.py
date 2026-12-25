@@ -17,9 +17,10 @@ import pytest
 from health_data_registry import crawl, hub, quality, query
 from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
 from health_data_registry.hub import Hub, HubError
+from health_data_registry.live import LiveProvenance
 from health_data_registry.publish import export_public
 from health_data_registry.query import Engine, QueryRefused
-from health_data_registry.registry import DRAFT_NOTE, Registry, load_registry
+from health_data_registry.registry import Registry, load_registry
 from health_data_registry.sql_guard import SqlRefused
 from health_data_registry.store import (
     FetchLog,
@@ -228,16 +229,16 @@ def test_hosted_answers_carry_the_snapshot_notes(tmp_path: Path, reg: Registry, 
     (released / "manifest.json").write_text(json.dumps(rel))
     _, m = Hub(url=str(released), cache=tmp_path / "c").snapshot(reg.get("toy_cases"))
     unlisted = (
-        "The publisher's n_flag column holds the code 'Z', which the reviewed contract doesn't list, so what it "
-        "means is not known here."
+        "The publisher's file shows 'Z' in its n_flag column for some rows; see the "
+        "publisher's own codebook for what it means."
     )
     assert m.notes == ["A note the maintainer's lake wrote.", unlisted]
     # Notes the snapshot already carries are not repeated, and an older release with no silver section reads.
     assert hub.hub_notes({"notes": [unlisted], "silver": snap["silver"]}) == [unlisted]
     assert hub.hub_notes({}) == []
     assert hub.hub_notes({"notes": None, "silver": {"unlisted_codes": {"a": ["X", "Y"]}}}) == [
-        "The publisher's a column holds the codes 'X', 'Y', which the reviewed contract doesn't list, so what "
-        "they mean is not known here."
+        "The publisher's file shows 'X', 'Y' in its a column for some rows; see the "
+        "publisher's own codebook for what they mean."
     ]
 
 
@@ -410,7 +411,7 @@ def test_no_hub_configured_keeps_the_old_refusal(tmp_path: Path, reg: Registry) 
     )
     assert (
         eng.provenance("toy_listed")["data_from"]
-        == "not available: reading this publisher live is turned off"
+        == "not loaded yet: the registry's saved copy where there is one; reading this publisher live is turned off"
     )
 
 
@@ -714,6 +715,7 @@ def test_restricted_source_is_live_only_and_never_written(
     before = _files(tmp_path)
     eng = engine(reg, tmp_path, None, fetch_at_run_time=True, getter=get)
     assert eng.provenance("toy_listed")["data_from"] == (
+        "not loaded yet: the registry's saved copy where there is one, otherwise "
         "Centers for Disease Control and Prevention, read live when asked (never published)"
     )
     out = eng.query_metric("toy_listed", "case_count", filters={"condition": "Syphilis"})
@@ -775,14 +777,16 @@ def _staging_fails_on(monkeypatch: pytest.MonkeyPatch, year: str) -> None:
     """Make staging itself fail on a table holding ``year``: a bad value alone is flagged, never a failure."""
     from health_data_registry import live
 
-    real = live.stage_entry
+    real = live.stage_compiled
 
-    def staged(con: duckdb.DuckDBPyConnection, entry: Any, contract: Any, source: str, **kwargs: Any) -> Any:
+    def staged(
+        con: duckdb.DuckDBPyConnection, entry: Any, contract: Any, source: str, *args: Any, **kwargs: Any
+    ) -> Any:
         if con.execute(f"SELECT count(*) FROM {source} WHERE year = ?", [year]).fetchone() != (0,):
             raise duckdb.ConversionException("made to fail")
-        return real(con, entry, contract, source, **kwargs)
+        return real(con, entry, contract, source, *args, **kwargs)
 
-    monkeypatch.setattr(live, "stage_entry", staged)
+    monkeypatch.setattr(live, "stage_compiled", staged)
 
 
 @pytest.fixture
@@ -920,7 +924,10 @@ def test_live_tables_are_never_loaded_into_a_file(tmp_path: Path, reg: Registry)
     mem = duckdb.connect(":memory:")
     with pytest.raises(ValueError, match="text or NULL"):
         load_live(
-            mem, reg.get("toy_listed"), [{**RECORDS[0], "year": object()}], provenance=("live-x", "0" * 64)
+            mem,
+            reg.get("toy_listed"),
+            [{**RECORDS[0], "year": object()}],
+            provenance=LiveProvenance("live-x", ("0" * 64,)),
         )
     tables = mem.execute("SELECT table_name FROM duckdb_tables()").fetchall()
     assert tables == []  # nothing half-loaded is left behind
@@ -974,12 +981,12 @@ def test_query_sql_across_sources_keeps_every_source(tmp_path: Path, reg: Regist
     prov = [n for n in out["notes"] if n.startswith("Provenance for ")]
     assert [p.split(":")[0] for p in prov] == ["Provenance for toy_cases", "Provenance for toy_listed"]
     assert all("raw file sha256 " in p for p in prov)  # live reads hash the bytes fetched, too
-    assert all("licence: " in p and "contract_status: draft" in p for p in prov)
+    assert all("licence: " in p and "contract_status" not in p for p in prov)
     cites = [n for n in out["notes"] if n.startswith("Citation, give only when asked")]
     assert cites and all(
         "[Data set]" in c and "sha256" not in c for c in cites
     )  # one line per distinct citation
-    assert f"toy_cases: {DRAFT_NOTE}" in out["notes"]
+    assert not any("Not yet reviewed" in n for n in out["notes"])
 
 
 def test_latest_pointer_is_swapped_in_one_step(tmp_path: Path, reg: Registry, monkeypatch: Any) -> None:
@@ -1261,8 +1268,8 @@ def test_aligned_with_gbd_declines_when_no_source_could_be_read(
 def test_a_source_that_hasnt_passed_the_go_live_checks_is_served_from_the_release(
     tmp_path: Path, reg: Registry, released: Path
 ) -> None:
-    """ADR 0024: no reader holds a source back for the go-live checks; its answer carries the note instead."""
-    from health_data_registry.golive import CHECKS_PENDING, NOT_ASSESSED
+    """ADR 0024: no reader holds a source back for the go-live checks; and its answer doesn't say so."""
+    from health_data_registry.golive import NOT_ASSESSED
 
     ds = reg.get("toy_cases")
     unassessed = Registry(
@@ -1272,7 +1279,7 @@ def test_a_source_that_hasnt_passed_the_go_live_checks_is_served_from_the_releas
     assert eng.not_served_reason("toy_cases") is None
     assert eng.manifest("toy_cases").origin == "hub"
     out = eng.query_metric("toy_cases", "case_count", filters={"condition": "Legionellosis"})
-    assert out["rows"] and CHECKS_PENDING in out["caveats"]
+    assert out["rows"] and not any("passed" in c for c in out["caveats"])
 
 
 def test_warm_cache_restart_serves_pinned_tag_when_tag_lookup_is_down(

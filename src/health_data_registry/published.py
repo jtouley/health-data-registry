@@ -32,7 +32,6 @@ from health_data_registry.publisher_advice import (
     TREND,
     YEARS,
     Read,
-    advice_notes,
     compared_uses,
     group_change_notes,
     group_change_years,
@@ -51,8 +50,7 @@ from health_data_registry.registry import (
     Registry,
     Series,
     Uncertainty,
-    standing_notes,
-    unconfirmed_notes,
+    data_notes,
 )
 from health_data_registry.tools import (
     BREAKDOWN_KIND,
@@ -62,15 +60,22 @@ from health_data_registry.tools import (
     _match_places,
     _subgroup_phrase,
     elsewhere,
+    finding_notes,
     in_percent,
     is_share,
     message,
+    missing_year_notes,
+    named_advice_notes,
     not_listed_words,
     provenance_note,
+    region_note,
     series_for,
     split_unconfirmed,
+    synonym_notes,
+    synonym_notes_in,
     unconfirmed_clause,
     with_breakdowns,
+    years_fitted_note,
 )
 
 # The series measures a publisher computes itself (registry.SeriesMeasure): the ones this module answers.
@@ -155,10 +160,12 @@ def period(value: Any, grain: str | None, week_ends: str | None = None) -> Perio
     return Period(text, None, None)
 
 
-def _period_of(col: Column, value: Any, grain: str | None, week_ends: str | None) -> Period:
-    """The period of a row's time value: one printed with its publisher's mark ("2024*") is read as the period,
-    and the row's status keeps the mark."""
-    return period(col.period_value(value) if col.period_marks else value, grain, week_ends)
+def _as_printed(column: Column, value: Any, grain: str | None, week_ends: str | None) -> Period:
+    """`value` as a period, read without the footnote mark the contract declares for it (periodMarks: '2024*' is the
+    year 2024), its label kept as the publisher printed it, mark included; what the mark means is in the status."""
+    if column.period_mark(value) is None:
+        return period(value, grain, week_ends)
+    return replace(period(column.period_value(value), grain, week_ends), label=str(value).strip())
 
 
 def incomplete_period(status: str) -> str:
@@ -324,8 +331,8 @@ def read(
     at = {c: i for i, c in enumerate(out["columns"])}
     value_col = metric or s.metric
     time_dim = ds.semantic.dimension(s.time_dimension)
-    time_col = ds.contract.column(time_dim.column)
     grain = time_dim.grain
+    column = ds.contract.column(time_dim.column)
     breakdown = [c for c in out["columns"] if c.startswith(BREAKDOWN_PREFIX)]
 
     def get(r: Sequence[Any], name: str) -> Any:
@@ -345,7 +352,7 @@ def read(
         else:
             place = s.place_coverage or area or "as published"
         v, lo, hi = get(r, value_col), get(r, "lower"), get(r, "upper")
-        when = _period_of(time_col, r[at[s.time_dimension]], grain, time_dim.week_ends)
+        when = _as_printed(column, r[at[s.time_dimension]], grain, time_dim.week_ends)
         status = row_status(get(r, "period_mark"), get(r, "period_status"))
         points.append(
             Point(
@@ -442,19 +449,30 @@ def _flags(p: Point, ds: Dataset) -> str:
     return "; ".join(out)
 
 
+def _marked(p: Point, ds: Dataset, s: Series) -> str:
+    """The status of a figure whose period carries a declared mark, for an answer with no status column: the same
+    words the count answers give such a row. "" where _flags already says the status, or there is no mark."""
+    column = ds.contract.column(ds.semantic.dimension(s.time_dimension).column)
+    return p.status if column.period_mark(p.when.label) and not incomplete_period(p.status) else ""
+
+
 def _source_notes(
-    engine: Engine, used: Sequence[Dataset], conditions: Mapping[str, Iterable[str]] | None = None
+    engine: Engine,
+    used: Sequence[Dataset],
+    conditions: Mapping[str, Iterable[str]] | None = None,
+    reads: Sequence[Read] = (),
 ) -> list[str]:
     notes: list[str] = []
     for ds in {d.id: d for d in used}.values():
         m = engine.manifest(ds.id)
         notes.append(provenance_note(ds, m))
+        read_here = [r.series for r in reads if r.ds.id == ds.id]
+        notes += finding_notes(ds, m, conditions=(conditions or {}).get(ds.id, ()), series=read_here or None)
         # Every general caveat, never the first few (#289), and every caveat about the conditions this source
         # answered for (#763), beside its figures.
         own = (conditions or {}).get(ds.id, ())
         notes += [f"{ds.id}: {c}" for c in ds.entry.caveats_for(own)]
-        notes += [f"{ds.id}: {n}" for n in unconfirmed_notes(ds, own)]
-        notes += [f"{ds.id}: {n}" for n in standing_notes(ds)]
+        notes += [f"{ds.id}: {n}" for n in data_notes(ds, own)]
         if m.partial:
             notes.append(f"{ds.id}: the local copy is a partial sample, not the full dataset.")
         if any(x.newest_release for x in ds.semantic.metrics):
@@ -498,6 +516,7 @@ class _Run:
 
     def __init__(self) -> None:
         self.notes: list[str] = []
+        self.regions: list[str] = []  # which HHS region to ask for, said first
         self.used: list[Dataset] = []
         # Each series' years an answer uses together, for what the publisher advises about using them so.
         self.reads: list[Read] = []
@@ -509,16 +528,42 @@ class _Run:
         if got:
             self.reads.append(Read(ds, s, frozenset(years)))
 
-    def advice(self, engine: Engine, uses: Collection[AdviceUse], *, together: bool = False) -> list[str]:
-        """What the publisher advises, and the contract's constraints, about the figures read. These answers carry
-        every general caveat (_source_notes), so a constraint those say is left out."""
-        return advice_notes(engine, self.reads, uses, together=together, caveats_told=True)
+    def advice(
+        self,
+        registry: Registry,
+        engine: Engine,
+        condition: str,
+        uses: Collection[AdviceUse],
+        *,
+        together: bool = False,
+    ) -> list[str]:
+        """How the words asked were read, by every source read (one shown with no fit or signal worked out too), then
+        what the publisher advises and the contract's constraints, about the figures used together. These answers carry every general caveat (_source_notes), so a constraint those say is left
+        out."""
+        return named_advice_notes(
+            registry,
+            engine,
+            condition,
+            self.reads,
+            uses,
+            shown=self.used,
+            together=together,
+            caveats_told=True,
+        )
 
     def all_notes(
         self, engine: Engine, advice: Sequence[str], notes: Sequence[str], prior: Sequence[str]
     ) -> list[str]:
         """An answer's notes in order: the publisher's advice first, then the method, then the sources."""
-        return [*advice, *notes, *prior, *self.notes, *_source_notes(engine, self.used, self.conditions)]
+        said = [
+            *advice,
+            *self.regions,
+            *notes,
+            *prior,
+            *self.notes,
+            *_source_notes(engine, self.used, self.conditions, self.reads),
+        ]
+        return list(dict.fromkeys(said))  # prior may hold a note this answer gives too
 
     def read(
         self, engine: Engine, ds: Dataset, s: Series, locations: Sequence[str], start: int | None,
@@ -537,6 +582,8 @@ class _Run:
             self.notes.append(left_out_note(f"'{s.label}' ({ds.id})", e))
             return []
         self.notes += [f"'{s.label}': no figures for {m}." for m in missing]
+        if missing:
+            self.regions += [n for loc in locations for n in region_note(engine, ds, s, loc)]
         if got:
             self.used.append(ds)
             self.conditions.setdefault(ds.id, set()).add(s.condition)
@@ -636,7 +683,8 @@ def either(
         "names to analyse them."
     )
     if isinstance(out, Result) and not answered(out):
-        own = published([_count_rows_note(condition, out)])
+        # The count rows go along as a note, and so does how their source read the words asked.
+        own = published([_count_rows_note(condition, out), *synonym_notes_in(out.notes, condition)])
         if isinstance(own, Result) and own.rows:
             return own  # with nothing of the publisher's own to give, the count rows below stand
     if isinstance(out, Result):
@@ -693,8 +741,10 @@ def get_rate(
             "flags", "source_id"]  # fmt: skip
     rows: list[list[Any]] = []
     notes: list[str] = []
+    years_read: list[tuple[Dataset, Series, str, object]] = []
     for ds, s in pub:
         got = run.read(engine, ds, s, locations, year, last)
+        years_read += _yearly(ds, s, got)
         run.shows(ds, s, _years(got), got)
         for p, label in _rate_figures(ds, s, got):
             rows.append([p.place, _when_text(p), label, p.value, unit(ds, s), p.lower, p.upper,
@@ -704,15 +754,27 @@ def get_rate(
             "are the publisher's own figures, one row per period it publishes, never added together; no Census "
             "population is applied here."
         )
+    notes += missing_year_notes(engine, years_read, locations, year, last, group=bool(asked))
     if not rows:
         notes.insert(0, _nothing(condition, _places_text(locations), f"in {span}"))
-    advice = run.advice(engine, shown_uses({y for r in run.reads for y in r.years}))
+    advice = run.advice(registry, engine, condition, shown_uses({y for r in run.reads for y in r.years}))
     return _answer(
         cols,
         rows,
         run.all_notes(engine, advice, [*notes, *split_notes], prior),
         "as published: the publisher's own figure, not computed here",
     )
+
+
+def _yearly(ds: Dataset, s: Series, points: Sequence[Point]) -> list[tuple[Dataset, Series, str, object]]:
+    """Each yearly figure's place and year, for missing_year_notes."""
+    return [(ds, s, p.place, p.when.calendar_year) for p in points if not p.when.weekly]
+
+
+def _years_fitted(ds: Dataset, label: str, place: str, points: Sequence[Point]) -> list[str]:
+    """years_fitted_note for a yearly fit; a weekly one names no years."""
+    years = [p.when.calendar_year for p in points if not p.when.weekly]
+    return years_fitted_note(ds, label, place, years)
 
 
 def _raise_if_unreadable(
@@ -771,14 +833,18 @@ def add_own_rates(
     if len(worked_out) == len(out.rows) and len({r[place] for r in out.rows}) >= max(1, len(set(locations))):
         return
     run = _Run()
-    told = [
-        f"{p.place}, {_when_text(p)}: {p.value:g} {unit(ds, s)} ('{s.label}', {ds.id}"
-        + (f"; {flags}" if (flags := _flags(p, ds)) else "")
-        + ")"
+    shown = [
+        (ds, s, p)
         for ds, s in matches(registry, condition, source_id)
         if scale_kind(ds, s) == "rate"
         for p in run.read(engine, ds, s, locations, year, year if year_end is None else max(year, year_end))
         if p.value is not None and p.when.day is None and (p.place, _when_text(p)) not in worked_out
+    ]
+    told = [
+        f"{p.place}, {_when_text(p)}: {p.value:g} {unit(ds, s)} ('{s.label}', {ds.id}"
+        + (f"; {flags}" if (flags := _flags(p, ds)) else "")
+        + ")"
+        for ds, s, p in shown
     ]
     if not told:
         return
@@ -789,7 +855,13 @@ def add_own_rates(
         + more
         + ". These are the publisher's figures, not worked out here."
     )
-    out.notes[:] = dict.fromkeys([*out.notes, *_source_notes(engine, run.used, run.conditions)])
+    out.notes[:] = dict.fromkeys(
+        [
+            *out.notes,
+            *synonym_notes(registry, condition, [ds for ds, _, _ in shown[:MAX_OWN_RATES]]),
+            *_source_notes(engine, run.used, run.conditions, run.reads),
+        ]
+    )
 
 
 # ---------------------------------------------------------------------------------- compare_rates
@@ -860,7 +932,9 @@ def _compare_one(
         return " ".join(x for x in (p.place, side.group, _when_text(p)) if x)
 
     def figure(p: Point, side: _Side) -> list[Any]:
-        said = "; ".join(filter(None, (in_percent(u, p.value, p.lower, p.upper), _flags(p, ds))))
+        said = "; ".join(
+            filter(None, (in_percent(u, p.value, p.lower, p.upper), _marked(p, ds, s), _flags(p, ds)))
+        )
         return [name(p, side), s.label, what, p.value, p.lower, p.upper, u, said, ds.id]
 
     if not a_pts and not b_pts:
@@ -901,6 +975,7 @@ def _compare_one(
             diff_row[7] = why_none
     except stats.StatsError as e:
         diff_row[7] = f"no interval: {e}"
+    bounds: tuple[float, float] | None = None
     if bv <= 0 or av < 0:
         ratio_row[7] = f"not computed: {name_b} is {bv:g}, so a ratio has no meaning"
     else:
@@ -908,6 +983,7 @@ def _compare_one(
         try:
             if has_ci and av > 0:
                 r = stats.ratio_of_estimates(av, a_ci, bv, b_ci)
+                bounds = (r.lower, r.upper)
                 ratio_row[4:6] = [_sig(r.lower), _sig(r.upper)]
             else:
                 ratio_row[7] = why_none
@@ -921,11 +997,8 @@ def _compare_one(
                           ratio_row[7], ds.id]  # fmt: skip
     if ratio_row[3] is not None:
         pct_row[3] = _sig(100.0 * (av / bv - 1.0))
-        if ratio_row[4] is not None:
-            pct_row[4:6] = [
-                _sig(100.0 * (float(ratio_row[4]) - 1.0)),
-                _sig(100.0 * (float(ratio_row[5]) - 1.0)),
-            ]
+        if bounds is not None:  # from the unrounded bounds, never the ratio row's rounded text
+            pct_row[4:6] = [_sig(100.0 * (b - 1.0)) for b in bounds]
     rows += [ratio_row, diff_row, pct_row]
     if has_ci:
         # Whether the two published intervals overlap, as read: never a test (Schenker and Gentleman 2001).
@@ -1356,7 +1429,7 @@ def compare_rates(
         ),
     ]
     uses = compared_uses([_place_key(location), _place_key(loc_b)], [year, year_b])
-    advice = run.advice(engine, uses, together=True)
+    advice = run.advice(registry, engine, condition, uses, together=True)
     return _answer(
         cols,
         rows,
@@ -1397,10 +1470,12 @@ def get_trend(
     notes: list[str] = []
     weekly_any = False
     uses: list[AdviceUse] = [TREND]
+    years_read: list[tuple[Dataset, Series, str, object]] = []
     for ds, s in matches(registry, condition, source_id, limits=False):
         pts = run.read(engine, ds, s, [location], year_start, year_end)
         if not pts:
             continue
+        years_read += _yearly(ds, s, pts)
         u = unit(ds, s)
         log_scale = scale_kind(ds, s) != "percent"
         # A dated change in who the series' group counts splits the fit as a case definition change does (#824).
@@ -1414,7 +1489,9 @@ def get_trend(
                 ):
                     rows += got
                     run.shows(ds, s, _years(fitted), fitted)
+                    notes += _years_fitted(ds, _named(s.label, name), place, fitted)
                     uses += _sets_years_apart(fitted)
+        notes += fits.marked(ds)
         notes += _change_notes(ds, s, fits)
         notes.append(
             f"'{s.label}' ({ds.id}) is published as {_a(scale_kind(ds, s))} ({u}): {_what(ds, s)}. "
@@ -1442,6 +1519,7 @@ def get_trend(
                     else ""
                 )
             )
+    notes += missing_year_notes(engine, years_read, [location], year_start, year_end)
     if weekly_any:
         notes.append(
             f"A weekly series is fitted over its latest {span} published weeks in the years asked (weeks=<n> "
@@ -1455,7 +1533,7 @@ def get_trend(
     )
     if not rows:
         notes.insert(0, _nothing(condition, location, "for the years asked"))
-    advice = run.advice(engine, uses, together=True)
+    advice = run.advice(registry, engine, condition, uses, together=True)
     return _answer(
         cols,
         rows,
@@ -1516,6 +1594,11 @@ class _Fits:
         self.split_at: set[int] = set()
         self.crossed: set[int] = set()
         self.years: set[int] = set()  # the calendar years of the figures fitted
+        self.marks: dict[str, str] = {}  # a fitted period the publisher marks -> what the mark means
+
+    def marked(self, ds: Dataset) -> list[str]:
+        """What the publisher's marks on the periods fitted mean, for the notes."""
+        return [f"{ds.id}: the trend includes {label}, where {said}." for label, said in self.marks.items()]
 
     def of(
         self,
@@ -1536,7 +1619,9 @@ class _Fits:
         parts = _definition_parts(mine_all, changes, weekly=weekly)
         inside = _changes_inside(changes, mine_all, weekly=weekly)
         (self.split_at if len(parts) > 1 else self.crossed).update(inside)
-        return [_series_rows(engine, ds, s, place, name, mine, weekly, include_provisional) for mine in parts]
+        out = [_series_rows(engine, ds, s, place, name, mine, weekly, include_provisional) for mine in parts]
+        self.marks |= {p.when.label: said for _, used in out for p in used if (said := _marked(p, ds, s))}
+        return out
 
 
 def _latest_weeks(points: Sequence[Point], span: int) -> list[Point]:
@@ -1783,7 +1868,7 @@ def age_adjust(
     notes.insert(0, _age_adjust_method(found, beside))
     if not rows:
         notes.insert(0, _nothing(condition, location, f"in {year}"))
-    advice = run.advice(engine, shown_uses([year]))
+    advice = run.advice(registry, engine, condition, shown_uses([year]))
     return _answer(
         cols,
         rows,
@@ -1804,6 +1889,9 @@ def _signal_row(row: list[Any], mine: Sequence[Point], year: int, week: int) -> 
         row[11] = f"not checked: {REPEATED}"
         return row
     by_week = {stats.mmwr_week(p.when.day): p for p in mine if p.when.day}
+    if not by_week:
+        row[11] = "not checked: no week of this series is in the data"
+        return row
 
     def mean(y: int, first: int) -> float | str:
         got = [by_week.get((y, w)) for w in range(first, first + WINDOW)]
@@ -1897,7 +1985,7 @@ def check_signal(
         notes.insert(
             0, _nothing(condition, location, f"for the weeks of {year} and the {HISTORY_YEARS} years before")
         )
-    advice = run.advice(engine, [YEARS, TREND], together=True)
+    advice = run.advice(registry, engine, condition, [YEARS, TREND], together=True)
     return _answer(
         cols,
         rows,

@@ -145,7 +145,9 @@ class LocalHttpsSource:
         context.load_cert_chain(cert, key)
         self._server.socket = context.wrap_socket(self._server.socket, server_side=True)
         self.port: int = self._server.server_address[1]
-        self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
+        self._thread = threading.Thread(
+            target=self._server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
+        )
 
     def start(self) -> None:
         self._thread.start()
@@ -370,6 +372,8 @@ def test_validateUrl_allowlistCaseInsensitive() -> None:
         ("fc00::1", False),
         ("ff02::1", False),
         ("2001:db8::1", False),
+        ("4000::1", False),  # unassigned IPv6 space, which Python calls "global" and "reserved"
+        ("224.0.1.1", False),  # multicast that Python also calls "global"
         ("::ffff:127.0.0.1", False),
         ("::ffff:93.184.215.14", True),
         ("64:ff9b::7f00:1", False),

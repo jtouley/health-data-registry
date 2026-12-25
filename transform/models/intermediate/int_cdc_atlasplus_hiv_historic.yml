@@ -58,8 +58,8 @@ models:
           contract: contracts/cdc_atlasplus_hiv_historic.odcs.yaml
           checks: 'Every row has a count or CDC''s text in its place (''Data not available''): staging splits the
             one published field between cases and cases_flag, and the field was never empty on 2026-12-12. Both
-            empty is a gap with no reason given, reported for review; the row is still shown (ADR 0018), so it warns
-            rather than holding the build.'
+            empty is a gap with no reason given, reported for review; the row is still shown, so it warns rather
+            than holding the build.'
   - odcs_check:
       name: cdc_atlasplus_hiv_historic_a_rate_or_cdc_text
       arguments:

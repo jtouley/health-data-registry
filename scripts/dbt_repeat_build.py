@@ -32,6 +32,7 @@ from typing import Any
 import duckdb
 
 from health_data_registry import build_manifest
+from health_data_registry.sql_quoting import quote_ident
 
 TRANSFORM = Path(__file__).resolve().parent.parent / "transform"
 TARGET = TRANSFORM / "target"
@@ -70,7 +71,7 @@ def same_but_by_design(first: Path, second: Path, name: str) -> bool:
             "table_name = ?",
             [schema, table],
         ).fetchall()
-        kept = ", ".join('"' + c.replace('"', '""') + '"' for (c,) in held if c not in BY_DESIGN)
+        kept = ", ".join(quote_ident(c) for (c,) in held if c not in BY_DESIGN)
         first_rows, second_rows = (
             Counter(map(repr, con.table(f'{alias}."{schema}"."{table}"').project(kept).fetchall()))
             for alias in ("a", "b")

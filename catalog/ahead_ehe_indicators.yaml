@@ -1,6 +1,6 @@
 id: ahead_ehe_indicators
 title: "AHEAD: Ending the HIV Epidemic indicators by state (America's HIV Epidemic Analysis Dashboard, State totals)"
-summary: "AHEAD's six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage) by state and year. Listed, not hosted (until the maintainer confirms the terms of its IQVIA-derived PrEP counts)."
+summary: "AHEAD's six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage) by state and year. Listed, not hosted (its IQVIA-derived PrEP counts have their own terms)."
 agency: HHS
 publisher: "U.S. Department of Health and Human Services, Office of Infectious Disease and HIV/AIDS Policy (America's HIV Epidemic Analysis Dashboard, AHEAD), from CDC's National HIV Surveillance System and CDC's PrEP estimates"
 level: federal
@@ -20,13 +20,14 @@ licence:
   # "license": "https://creativecommons.org/publicdomain/zero/1.0/", creator U.S. Department of Health and Human
   # Services (Office of Infectious Disease and HIV/AIDS Policy). Its PrEP numerators are estimated from IQVIA
   # pharmacy data (note XIV.b), and whether CC0 covers republishing them is not confirmed. Until a maintainer
-  # decides, the source is read live from AHEAD per question and never stored or published (ADR 0009; the
-  # maintainer's ask that new sources stay private): every catalog entry is hosted exactly when its licence allows
+  # decides, the source is answered from privately saved tables, else read live from AHEAD; its raw data is
+  # never stored and nothing is published (ADR 0009; the maintainer's ask that new sources stay private): every
+  # catalog entry is hosted exactly when its licence allows
   # redistribution, so "stored but not hosted" is not a tier. A reviewed change sets redistribution: true and
   # hosting: public once CC0 is confirmed to cover the PrEP counts.
   id: cc0-iqvia-terms-pending
   # The plain name clinicians see with every result: it states the PrEP exception rather than a bare id.
-  name: "HHS's CC0 public-domain dedication; PrEP counts are estimated from IQVIA pharmacy data, whose reuse terms are not yet confirmed"
+  name: "HHS's CC0 public-domain dedication; PrEP counts are estimated from IQVIA pharmacy data, which has its own reuse terms"
   redistribution: false
   terms_url: https://creativecommons.org/publicdomain/zero/1.0/
 citation: "U.S. Department of Health and Human Services. America's HIV Epidemic Analysis Dashboard (AHEAD), 'Download All Data' workbook, State totals. https://ahead.hiv.gov/ (accessed <retrieved_at>)."
@@ -49,12 +50,11 @@ source:
     # Row 1 is AHEAD's preliminary-data note (one merged cell); the column names are on row 2 (read 2026-12-11).
     header_row: 2
     # The data end with two blank rows and AHEAD's technical notes I to XIV: 58 rows on every totals sheet, not
-    # data (read 2026-12-11). If the notes grow, a note row has no year and the load is refused; if they shrink,
-    # the contract's every_indicator_year_has_every_place rule fails on the rows that would be lost.
+    # data (read 2026-12-11). The first row skipped must be blank (footer_first_row), so notes that shrink,
+    # or grow by two rows or more, refuse the read. Notes that grow by one row leave one blank row read as data,
+    # which the contract's rules flag.
     skip_footer_rows: 58
-    # The workbook's parts expand to 488,002,038 bytes (2026-12-11; the strata sheets are most of it), over the
-    # 200,000,000-byte default, so the cap is raised to its ceiling. Little headroom: see the contract's openQuestions.
-    max_uncompressed_bytes: 500000000
+    footer_first_row: ""
   # A US federal host (HHS), read under the owner's government-host access policy (ADR 0013): honest user agent,
   # at least 10 s between requests. robots.txt was 404 (no rules) on ahead-files.hiv.gov and "Allow: /" on
   # ahead.hiv.gov on 2026-12-11, so nothing is overridden.
@@ -82,6 +82,8 @@ caveats:
   - "Puerto Rico is shown as a place here but is not in AHEAD's national figures; Idaho is in the national figures but not shown for linkage to care (note III.b)."
   - "Every count is of people aged 13 and over (16 and over for PrEP). A rate this server computes from the diagnoses count divides it by the Census population aged 13 and over where one is loaded (the 50 states and DC, 2020 on; not Puerto Rico), as AHEAD's own rate does (note V.a); for earlier years, and for Puerto Rico, it divides by the whole population and says so, and that rate is lower than AHEAD's. AHEAD's published rate is the HIV diagnosis rate series."
   - "Counts, rates and percentages of different places, years or indicators are never added."
+  - "On incidence rows the confidence bounds bracket the rate, but the workbook doesn't say they are the rate's 95% interval."
+  - "The 'Living diagnosed' count on viral suppression rows differs from the count of people living with diagnosed HIV although both carry that label, and AHEAD's notes don't say which people it includes. Don't use one for the other."
 gbd:
   location_column: state
   causes:

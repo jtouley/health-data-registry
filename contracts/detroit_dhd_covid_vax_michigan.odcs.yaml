@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_covid_vax_michigan
 name: Michigan COVID-19 vaccination figures on the Detroit citywide stats tab
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -13,6 +13,8 @@ description:
   - type: canonicalUrl
     url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
     description: Dashboard view read (fetched 2026-12-23)
+context:
+  instructions: "Michigan's COVID-19 vaccination initiation and completion, as Detroit's citywide stats tab shows them for comparison. These are not Detroit's figures."
 servers:
 - id: detroit_tableau
   server: codtableau.detroitmi.gov
@@ -27,6 +29,22 @@ schema:
   logicalType: object
   description: One row per Michigan chart.
   dataGranularityDescription: worksheet
+  context:
+    instructions: "Read Michigan's initiation or completion figure: a count of doses, or a share of the population."
+    constraints:
+      - id: not-mdhhs
+        constraint: "Do not call these figures from the state health department (MDHHS). They are the Michigan figures the Detroit dashboard shows."
+      - id: not-added-to-detroit
+        constraint: "Do not give these as Detroit's figures, or add them to Detroit's without saying that Detroit is part of Michigan."
+      - id: doses-not-people
+        constraint: "Do not give a count of doses as a number of people."
+      - id: share-of-one
+        constraint: "Do not read a percent column as a percent as it stands. It is a share of 1, which the dashboard shows as a percent."
+      - id: no-year
+        constraint: "Do not say which year or date the figure is for. The dashboard shows its as-of date without a year."
+    verifiedStatements:
+      - question: "How does Detroit's COVID-19 vaccination initiation compare with Michigan's on the city's dashboard?"
+      - question: "What is Michigan's COVID-19 vaccination completion on the Detroit dashboard?"
   customProperties:
   - property: conformedDimensions
     value:

@@ -42,8 +42,7 @@ models:
           checks: 'Fill rate. Every published estimate should come with its 95% interval (column description: ''The
             95% confidence interval of the estimate''). Live data on 2026-11-25 had 2 rows with an estimate and
             no interval (828 NA estimates, 830 empty intervals). The bound of 10 is provisional, chosen from that
-            pull, not from the codebook: a maintainer confirms it (open question ''Interval tolerance''). Why those
-            rows have none is an open question.'
+            pull, not from the codebook: a maintainer confirms it. Why those rows have none isn''t established.'
   - odcs_check:
       name: cdc_nis_teen_coverage_grain_unique
       arguments:
@@ -57,10 +56,9 @@ models:
           rule: grain_unique
           contract: contracts/cdc_nis_teen_coverage.odcs.yaml
           checks: 'Structural: vaccine x dose x geography x survey year x dimension_type x dimension was unique
-            over all 30,466 rows on 2026-11-25 (open question ''Grain''). A repeat means CDC published two estimates
-            for one group, for example a revision beside the old row, and every series would show both; it warns
-            until a maintainer declares the key. dose is empty when the vaccine name carries it, so it is compared
-            with empty as one value.'
+            over all 30,466 rows on 2026-11-25. A repeat means CDC published two estimates for one group, for example
+            a revision beside the old row, and every series would show both; it warns until a maintainer declares
+            the key. dose is empty when the vaccine name carries it, so it is compared with empty as one value.'
   - odcs_check:
       name: cdc_nis_teen_coverage_pooled_years_not_in_age_rows
       arguments:
@@ -209,8 +207,7 @@ models:
     data_type: varchar
     description: The dose or definition the coverage counts, for vaccines whose name doesn't carry it, for example
       '≥1 Dose Tdap', 'Up-to-Date, Males and Females' for HPV, '≥2 Doses or history of disease' for varicella. Empty
-      when the dose is in the vaccine name. What up to date means for each vaccine and year is an open question
-      (up_to_date_definition).
+      when the dose is in the vaccine name. What up to date means for each vaccine and year isn't established (up_to_date_definition).
     meta:
       logical_type: string
       physical_type: VARCHAR

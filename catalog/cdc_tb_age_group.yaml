@@ -63,6 +63,7 @@ caveats:
   - "Rates are CDC's: cases per 100,000 persons in the age group, crude within the band, from U.S. Census Bureau estimates (the table's notes name the series for 1993-1999, 2000-2009, 2010-2019 and 2020-2024; the 1993-1999 rates were updated with later estimates). CDC gives no confidence interval; in the youngest groups a rate moves a lot from a few cases more or fewer."
   - "The percentage column is CDC's share of that year's cases in the age group, printed in parentheses ('(2.6)') and kept as printed. 'Zero % (0.0) denotes <0.05%' (the table's note): 0.0 is not no cases."
   - "CDC prints no rate column for 'Unknown or missing' or for all ages in this table, so those rows have no rate; source cdc_tb_reporting_areas has CDC's all-ages U.S. rate for 2023 and 2024."
+  - "The table doesn't say whether age is age at diagnosis, report or verification."
 gbd:
   # Proposed GBD key, not reviewed (hard rules 1 and 3): the one condition, tuberculosis. No location column: every
   # row is the United States (the 50 states and DC), which a maintainer confirms on review.
