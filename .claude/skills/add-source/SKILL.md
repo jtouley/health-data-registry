@@ -40,6 +40,10 @@ without looking. Today:
 
 In step 9, compare a few raw records with the publisher's response and say in the PR what differs.
 
+**About 20 files per source.** In order: catalog (3), contract with context (4), rules (5), semantic model (6),
+generated models and the hand-written mart contract (7), then the fixtures, `STORED`, unit tests, source test, live
+test and changelog (8). Getting answers is the quick part; budget for the rest.
+
 Set up once: a branch from main, `make install`, `make hooks`. In a shallow clone, `git fetch --unshallow` first, or
 the contract-version check fails on history it can't see.
 
@@ -85,7 +89,7 @@ Pick the adapter type ([ADR 0016](../../../docs/adr/0016-crawler-factory.md); co
 |---|---|---|
 | `socrata` | a data.cdc.gov or other Socrata table (`/resource/<id>.json`) | `cdc_beam_report` |
 | `https_csv` | one CSV file at a fixed address | `census_county_pop` |
-| `https_file` | a CSV, xlsx or zip member | `cdc_arbonet_wnv`; xlsx: `cms_hai_state` |
+| `https_file` | a CSV, xlsx, zip member or JSON arrays | `cdc_arbonet_wnv`; xlsx: `cms_hai_state` |
 | `html_table` | a `<table>` on a page | `cdc_tb_age_group` (wide columns) |
 | `pdf_table` | a text PDF with tables | `cdc_nndss_annual_tables` |
 | `dashboard_export` | a Tableau dashboard, or CDC AtlasPlus | `detroit_dhd_measles_cases`, `cdc_atlasplus_sti` |
@@ -224,8 +228,22 @@ bid=$(HDR_LAKE=$L uv run health-data-registry pin-build --id-only --out transfor
   --select stg_$id int_$id fct_$id)
 ```
 
-Then ask it real questions (`HDR_LAKE=$L uv run health-data-registry get-series ...`) and compare a few loaded
-figures, a total among them, with the publisher's own page. `uv run health-data-registry --help` lists the commands.
+**Ask it questions** (`HDR_LAKE=$L uv run health-data-registry get-series ...`; `--help` lists the commands):
+
+- Compare a few loaded figures, a total among them, with the publisher's own page.
+- **Places:** ask for a county, a city and the United States, where the source holds them, and check each answer is
+  for that place.
+- **Before and after:** take the three most common questions on the topic and run the line below, plus `get-series`
+  where an existing source answers, in a checkout of main and on your branch. Explain every difference in the PR: a
+  new source can outrank an existing one, or add rows nobody asked for (pregnancy figures under a plain "influenza
+  vaccination").
+
+  ```bash
+  uv run python -c "from pathlib import Path; from health_data_registry import tools; \
+  from health_data_registry.registry import load_registry; r = load_registry(Path('.')); \
+  print(tools.suggest_datasets(r, '<question>')); print(tools.search_datasets(r, '<topic>'))" \
+    | grep -v ',no,' | cut -c1-200    # every source is listed; keep the ones that could answer
+  ```
 
 What turns CI red most often:
 
@@ -250,7 +268,7 @@ A contract changed after its first merge needs a version bump (`make contract-ve
 - The body says: each source (table id, what one row is, rows, years), licence and hosting, adapter type, what was
   not loaded and why, effect on answers, what you ran and its result, the **profile**, **every rule's result on the
   real data**, warnings included, which figures you compared with the publisher's page, open questions, and
-  anything only the maintainer can do.
+  anything only the maintainer can do, and the before-and-after questions with each difference explained.
 - Done when "CI result" is green on the head. Don't review, approve or merge your own PR.
 - Reviews are fresh agents ([review round](../../../CLAUDE.md#review-round)): `/code-review`, then for a new source
   the ODCS review, then data. A new host or adapter change brings sharp-edges ahead of those. Then one
