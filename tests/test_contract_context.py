@@ -79,6 +79,15 @@ def _sti(member: str, year: str, **cells: str) -> dict[str, Any]:
 CASES_BY_YEAR, GC_RATES = "STI - Cases by Year", "GC - Rates by Sex"
 WOMEN, MEN = (f"Syphilis - Cases {who} by Stage and Year" for who in ("Women", "Men"))
 
+
+def _like_first(dataset_id: str, **cells: str | None) -> dict[str, Any]:
+    """The source's first fixture row, with these cells given."""
+    return fixture_records(dataset_id)[0] | cells
+
+
+DX, SR = "cdc_hiv_diagnoses_characteristics", "cdc_hiv_surveillance_report"
+SUBTOTAL, FEMALE = "     Subtotal", "Female (≥\u200913 yrs at diagnosis)"
+
 # Made-up rows for each source with stored queries, and what each query says of them, in the contract's order. CDC
 # renamed its areas in 2025, so each place is there under both spellings.
 STORED_QUERIES: dict[str, tuple[list[dict[str, Any]], list[list[list[Any]]]]] = {
@@ -124,6 +133,23 @@ STORED_QUERIES: dict[str, tuple[list[dict[str, Any]], list[list[list[Any]]]]] = 
             [["Men", "2020", 4.5], ["Women", "2020", 3.5]],
             [["Primary and secondary", "2020", 7]],
         ],
+    ),
+    DX: (
+        [
+            _like_first(DX, characteristic=SUBTOTAL, transmission_group=FEMALE, sheet_row="40"),
+            _like_first(
+                DX, characteristic=SUBTOTAL, transmission_group=FEMALE.replace("Fem", "M"), sheet_row="33"
+            ),
+            _like_first(DX, characteristic="Female ", transmission_group=None, sheet_row="6"),
+        ],
+        [[[2024, 14]]],
+    ),
+    SR: (
+        [
+            _like_first(SR, **{"Area of residence": "Michigan", "sheet_row": "27"}),
+            _like_first(SR, **{"Area of residence": "Total", "sheet_row": "66"}),
+        ],
+        [[[2024, 10, 100]]],
     ),
 }
 

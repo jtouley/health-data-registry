@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_hiv_diagnoses_characteristics
 name: "HIV diagnoses by year and selected characteristics (sex, age, race/ethnicity, transmission category, region), United States, 2020-2024 (NHSS Table 1a)"
-version: 0.2.2
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -12,6 +12,8 @@ description:
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://www.cdc.gov/hiv-data/nhss/hiv-diagnoses-deaths-prevalence.html", description: "The data release page (read 2026-12-12)"}
     - {type: businessDefinition, url: "https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx", description: "The workbook: Table 1a's notes and the Technical Notes sheet (read 2026-12-12)"}
+context:
+  instructions: "HIV diagnoses in the United States (50 states and DC), 2020 to 2024, by sex, age, race/ethnicity, transmission category and region, from CDC's data release (Table 1a)."
 servers:
   - id: www_cdc_gov
     server: www.cdc.gov
@@ -25,6 +27,46 @@ schema:
     logicalType: object
     description: "One row per printed row of Table 1a and year (after the structural wide-to-long pivot described under servers): 44 printed rows on 2026-12-12 (2 sexes, 15 age groups, 7 race/ethnicity groups, 15 transmission rows under 3 sex and age headings including CDC's 3 subtotals, 4 regions and the Total), each for 2020 to 2024, so 220 rows. CDC's heading rows are not records; their text is on the rows under them."
     dataGranularityDescription: "printed row (sheet row) x year"
+    context:
+      instructions: "One row is one printed group and year. Choose the group by characteristic_group, and for a transmission category by transmission_group too."
+      constraints:
+        - id: diagnoses-are-not-infections
+          constraint: "Do not call diagnoses new infections. A diagnosis is at any stage of disease."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx"}
+        - id: latest-year-can-rise
+          constraint: "Do not call a fall into 2024 final without saying reporting delays mean recent counts may rise."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx"}
+        - id: sections-count-the-same-people
+          constraint: "Do not add groups from different sections without saying each section counts the same people again."
+        - id: subtotals-and-total
+          constraint: "Do not add CDC's Subtotal or Total rows to the groups beside them without saying they already include them."
+        - id: total-is-not-a-region
+          constraint: "Do not read the Total row as a region. It sits under the region heading but is the national total."
+        - id: transmission-is-adjusted
+          constraint: "Do not add transmission categories into a subtotal without saying CDC adjusts them for missing risk factors, so they may not sum."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx"}
+        - id: race-excludes-hispanic
+          constraint: "Do not read a race group as including Hispanic or Latino people. They are one group, of any race."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx"}
+        - id: 2020-caution
+          constraint: "Do not read a change from 2020 without saying CDC advises caution for that year (COVID-19)."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx"}
+        - id: national-only
+          constraint: "Do not give these as a state's figures, or as including the territories. They cover the 50 states and DC."
+        - id: numbers-under-12
+          constraint: "Do not give a number under 12, or a rate or trend based on one, without saying CDC advises caution."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx"}
+      verifiedStatements:
+        - question: "How many HIV diagnoses were there among females aged 13 and older in 2024?"
+          answer: "SELECT year, diagnoses FROM cdc_hiv_diagnoses_characteristics WHERE transmission_group LIKE '%Female%' AND trim(characteristic) = 'Subtotal' AND year = 2024"
+        - question: "How did HIV diagnoses by race and ethnicity change from 2020 to 2024?"
+        - question: "What share of diagnoses in 2024 were male-to-male sexual contact?"
     customProperties:
       - property: totalRows
         value: "trim(characteristic) IN ('Subtotal', 'Total')"

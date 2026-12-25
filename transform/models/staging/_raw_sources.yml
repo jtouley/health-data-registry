@@ -2756,7 +2756,7 @@ sources:
       as text: the file exactly as the publisher laid it out; staging reshapes it (wide_to_long). Only the full
       load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.2
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_hiv_diagnoses_characteristics.odcs.yaml
       load: snapshot
       load_key: []
@@ -2951,7 +2951,7 @@ sources:
       them on, every value as text: the file exactly as the publisher laid it out; staging reshapes it (wide_to_long).
       Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.2
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_hiv_prevalence_characteristics.odcs.yaml
       load: snapshot
       load_key: []
@@ -3145,7 +3145,7 @@ sources:
       publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.2
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_hiv_surveillance_report.odcs.yaml
       load: snapshot
       load_key: []

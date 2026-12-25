@@ -169,3 +169,11 @@ def test_each_printed_field_needs_a_typed_contract_column() -> None:
     )
     with pytest.raises(RegistryError, match="adds prevalence_year_end to every row"):
         registry._check_load_metadata(ds.entry, without)
+
+
+def test_the_caveats_say_which_row_is_the_50_states_and_dc() -> None:
+    reg = load_registry(ROOT)
+    rows = _table(tools.list_caveats(reg, source_id=DS, fmt="json"))
+    assert any(
+        "gives the 50 states and DC as its first 'Subtotal' row" in str(v) for r in rows for v in r.values()
+    )

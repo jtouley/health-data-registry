@@ -372,7 +372,7 @@ outputPorts:
   - name: cdc_hiv_diagnoses_characteristics
     description: HIV diagnoses in the United States, 2020-2024, by sex, age, race/ethnicity, transmission category and region, counts and CDC's rates, from CDC's NHSS data release (Table 1a).
     type: tables
-    version: 0.2.2
+    version: 0.3.0
     contractId: cdc_hiv_diagnoses_characteristics
     customProperties:
     - property: hosted
@@ -380,7 +380,7 @@ outputPorts:
   - name: cdc_hiv_prevalence_characteristics
     description: Persons living with diagnosed HIV in the United States at year-end 2020-2024, by sex, age, race/ethnicity, transmission category and region, counts and CDC's rates, from CDC's NHSS data release (Table 12a).
     type: tables
-    version: 0.2.2
+    version: 0.3.0
     contractId: cdc_hiv_prevalence_characteristics
     customProperties:
     - property: hosted
@@ -388,7 +388,7 @@ outputPorts:
   - name: cdc_hiv_surveillance_report
     description: HIV diagnoses (2024) and persons living with diagnosed HIV (year-end 2024) by state and territory, counts and CDC's rates, from CDC's NHSS data release (Table 16).
     type: tables
-    version: 0.2.2
+    version: 0.3.0
     contractId: cdc_hiv_surveillance_report
     customProperties:
     - property: hosted

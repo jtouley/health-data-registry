@@ -2,16 +2,18 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_hiv_surveillance_report
 name: "HIV diagnoses (2024) and persons living with diagnosed HIV (year-end 2024), by area of residence (NHSS Table 16)"
-version: 0.2.2
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
   purpose: "HIV diagnoses in 2024 and persons living with diagnosed HIV at year-end 2024 for each state, DC and U.S. territory or freely associated state, as counts and CDC's rates per 100,000, for persons aged 13 and older, children under 13 and in total, from CDC's National HIV Surveillance System data release."
   usage: "Read one area's count or rate. Never add CDC's Subtotal or Total rows to the areas they sum, and never add diagnoses to prevalence."
-  limitations: "One year (2024); diagnoses may rise in later releases (reporting delay); 2024 prevalence uses preliminary death data."
+  limitations: "No row is named 'United States': CDC's table gives the 50 states and DC as its first 'Subtotal' row (after Wyoming); the second is the territories and freely associated states, and 'Total' is both. This is read from the table's layout, not from a label. One year (2024); diagnoses may rise in later releases (reporting delay); 2024 prevalence uses preliminary death data."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://www.cdc.gov/hiv-data/nhss/hiv-diagnoses-deaths-prevalence.html", description: "The data release page (read 2026-12-05)"}
     - {type: businessDefinition, url: "https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx", description: "The workbook: Table 16's notes and the Technical Notes sheet (read 2026-12-05)"}
+context:
+  instructions: "HIV diagnoses in 2024 and people living with diagnosed HIV at the end of 2024, by state, DC and territory, from CDC's data release (Table 16)."
 servers:
   - id: www_cdc_gov
     server: www.cdc.gov
@@ -24,6 +26,32 @@ schema:
     logicalType: object
     description: "One row per printed row of Table 16: 51 rows for the states and DC, a Subtotal, a heading row for the territories and freely associated states (no figures), their 7 rows, a Subtotal and the Total; 62 rows on 2026-12-05."
     dataGranularityDescription: "area of residence (sheet row)"
+    context:
+      instructions: "One row is one printed area. Pick diagnoses or prevalence, then ages 13 and older, children, or the total, and give the count or CDC's rate."
+      constraints:
+        - id: us-is-the-first-subtotal
+          constraint: "Do not give the Total row as the United States. It includes the territories; the 50 states and DC are the first Subtotal row."
+        - id: subtotals-and-total
+          constraint: "Do not add Subtotal or Total rows to the areas they sum without saying they already include them."
+        - id: two-measures
+          constraint: "Do not add diagnoses to prevalence, or read one as the other. One counts new diagnoses, the other people living with HIV."
+        - id: diagnoses-are-not-infections
+          constraint: "Do not call diagnoses new infections. A diagnosis is at any stage of disease."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx"}
+        - id: 2024-preliminary-deaths
+          constraint: "Do not present 2024 prevalence without saying CDC used preliminary death data, with extra caution for Guam, Idaho and Utah."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx"}
+        - id: numbers-under-12
+          constraint: "Do not give a number under 12, or a rate or trend based on one, without saying CDC advises caution."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx"}
+      verifiedStatements:
+        - question: "How many people aged 13 and older had HIV diagnosed in 2024, and how many were living with diagnosed HIV, in the United States and its territories together?"
+          answer: "SELECT diagnosis_year, diagnoses_13_plus, prevalence_13_plus FROM cdc_hiv_surveillance_report WHERE trim(area) = 'Total'"
+        - question: "What was the rate of HIV diagnoses in Michigan in 2024?"
+        - question: "Which states had the highest rates of people living with diagnosed HIV at the end of 2024?"
     customProperties:
       - property: totalRows
         value: "trim(area) IN ('Subtotal', 'Total')"
