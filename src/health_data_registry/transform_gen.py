@@ -103,6 +103,7 @@ from health_data_registry.registry import (
     load_yaml,
     parse_contract,
     spelling_key,
+    visible_text,
     visible_text_sql,
 )
 from health_data_registry.source_config import DOCUMENT_FIELDS, FORMAT_SUFFIX, HttpsFileConfig
@@ -900,7 +901,7 @@ def model_layer(contract: Contract) -> str:
 # A condition is {column: c, <test>: <value>}, one test of: filled (true: c is not null; false: c is null), blank
 # (true: c is null or only spaces), equals (c, edge spaces trimmed, is the value), oneOf (c, edge spaces trimmed, is
 # one of a list of text values, written here or declared by the source contract as
-# {sourceContract: <property>}), below (c < value), at_most (c <= value), matches (c,
+# {sourceContract: <property>}), below (c < value), atMost (c <= value), matches (c,
 # exactly as sent and untrimmed, matches the whole regular expression: stricter than equals, so a value that passes
 # can go into a concat as it is), or {all: [<condition>, ...]} (every one holds). A value is a
 # literal from the contract, a {concat: ...}, {sourceContract: <property>.<key>} for a fact the source's own
@@ -1050,8 +1051,8 @@ def _one_of_sql(col: str, cond: Mapping[str, Any], ds: Dataset) -> str:
     return f"trim(cast({col} as varchar)) in ({', '.join(_lit(v) for v in value)})"
 
 
-# The numeric tests: below leaves the cut point itself out, at_most takes it in.
-_CUT_POINTS = {"below": "<", "at_most": "<="}
+# The numeric tests: below leaves the cut point itself out, atMost takes it in.
+_CUT_POINTS = {"below": "<", "atMost": "<="}
 
 
 def _condition_sql(cond: Mapping[str, Any], ds: Dataset) -> str:
@@ -1084,7 +1085,7 @@ def _condition_sql(cond: Mapping[str, Any], ds: Dataset) -> str:
             raise ValueError(f"a derivedBy matches gives its regular expression as text: {dict(cond)!r}")
         return f"regexp_full_match(cast({col} as varchar), {_lit(value)})"
     raise ValueError(
-        f"unknown derivedBy test {test!r} (filled, blank, equals, oneOf, below, at_most, matches, all)"
+        f"unknown derivedBy test {test!r} (filled, blank, equals, oneOf, below, atMost, matches, all)"
     )
 
 
@@ -1961,20 +1962,30 @@ def _holds_labels(mart: Contract, ds: Dataset, column: str) -> bool:
     return _source_column(mart, ds, column) == ds.semantic.dimension(dimension).column
 
 
+def _declared_values(mart: Contract, ds: Dataset, column: str) -> tuple[tuple[str, ...], str]:
+    """The values a mart column is declared to take, and where that is said: the catalog's condition labels, or the
+    source column's enum. Empty where nothing lists them."""
+    if _holds_labels(mart, ds, column):
+        return tuple(ds.entry.conditions.labels), f"a condition label catalog/{ds.id} lists"
+    source = _source_column(mart, ds, column)
+    listed = tuple(ds.contract.column(source).enum) if source else ()
+    return listed, f"a {column} value {ds.entry.contract} lists"
+
+
 def _check_where_values(
     contract: Contract, mart: Contract, ds: Dataset, column: str, values: Sequence[str]
 ) -> None:
-    """Refuse a where value the column can't hold, where a declared list says what it holds."""
-    if _holds_labels(mart, ds, column):
-        listed, said = set(ds.entry.conditions.labels), f"a condition label catalog/{ds.id} lists"
-    else:
-        source = _source_column(mart, ds, column)
-        listed = set(ds.contract.column(source).enum) if source else set()
-        said = f"a {column} value {ds.entry.contract} lists"
-        if not listed:
-            return
+    """Refuse a where value the column can't hold, where a declared list says what it holds, and a where on a key
+    made from a label (visibleText): no list holds its values, so a misspelt one would build an empty port."""
+    spec = _custom_props(_mart_prop(mart, column) or {}).get(DERIVED_BY)
+    if isinstance(spec, Mapping) and VISIBLE_TEXT in spec:
+        raise ValueError(
+            f"{contract.id}: a {VIEW} where reads the label as printed ({spec[VISIBLE_TEXT]}), not {column}, the "
+            "key made from it"
+        )
+    listed, said = _declared_values(mart, ds, column)
     unlisted = [v for v in values if v not in listed]
-    if unlisted:
+    if listed and unlisted:
         raise ValueError(f"{contract.id}: {unlisted[0]!r} is not {said}")
 
 
@@ -2220,12 +2231,13 @@ def view_sql(contract: Contract, contract_path: str, mart: Contract, ds: Dataset
 
 
 def _left_out_match(mart: Contract, ds: Dataset, column: str, values: Sequence[str]) -> str:
-    """The mart rows whose value matches a declared one once case and outer spaces are ignored. A label the catalog
-    lists is its own series, not a respelling, so one the view didn't choose is left out of the match."""
-    folded = [v.strip().lower() for v in values]
-    match = f"lower(trim({_q(column)})) in ({', '.join(_lit(v) for v in folded)})"
-    listed = ds.entry.conditions.labels if _holds_labels(mart, ds, column) else ()
-    others = [v for v in listed if v not in values and v.strip().lower() in folded]
+    """The mart rows whose value matches a declared one once case, outer spaces and zero-width characters are
+    ignored. A value the catalog or the source contract lists is its own, not a respelling, so one the view didn't
+    choose is left out of the match."""
+    folded = [visible_text(v).strip().lower() for v in values]
+    match = f"lower(trim({visible_text_sql(_q(column))})) in ({', '.join(_lit(v) for v in folded)})"
+    listed, _said = _declared_values(mart, ds, column)
+    others = [v for v in listed if v not in values and visible_text(v).strip().lower() in folded]
     if others:
         match += f" and {_q(column)} not in ({', '.join(_lit(v) for v in others)})"
     return match

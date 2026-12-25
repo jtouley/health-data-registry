@@ -3,10 +3,12 @@ version: 2
 models:
 - name: fct_cdc_nndss_annual_tables
   description: 'One row per printed cell of the annual tables: every row of int_cdc_nndss_annual_tables, none removed,
-    none added. Grain: place_label_key x condition_key x table_year, the source contract''s primary key (place_label_key
-    is the reporting area''s key). It is keyed like fct_cdc_nndss_annual (place_label_key, condition_key and a year)
-    so a model contract can later put this finalized figure beside that fact''s restated_* columns, once a reviewed
-    crosswalk maps these printed headers to the weekly labels.'
+    none added. Grain: place_label_key x condition_key x table_year: the source contract''s primary key, with the
+    reporting area and the condition as keys made from the printed text. Two headers that differed only by an invisible
+    character would share a key, and the primary-key test would fail on them. Its key columns are named like fct_cdc_nndss_annual''s
+    (place_label_key, condition_key and a year); that fact''s condition_key is the weekly label as CDC wrote it,
+    which holds no invisible character. A model contract can later put this finalized figure beside that fact''s
+    restated_* columns, once a reviewed crosswalk maps these printed headers to the weekly labels.'
   config:
     materialized: table
     contract:

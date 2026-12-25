@@ -12,7 +12,7 @@ import yaml
 
 from health_data_registry import transform_gen as tg
 from health_data_registry.product import Product, TopicPort, load_products, product_problems
-from health_data_registry.registry import Contract, load_registry, parse_contract
+from health_data_registry.registry import Contract, load_registry, parse_contract, visible_text_sql
 
 REPO = Path(__file__).resolve().parents[1]
 REGISTRY = load_registry(REPO)
@@ -132,7 +132,7 @@ def test_a_view_reads_its_mart_rows_by_its_declared_labels_and_passes_every_colu
     respelt = tests[1]["dbt_expectations.expect_table_row_count_to_equal_other_table"]
     assert respelt["name"] == "sti_nndss_weekly_no_respelt_condition_left_out"
     assert respelt["arguments"]["compare_row_condition"].startswith(
-        "lower(trim(\"condition\")) in ('chancroid', 'chlamydia trachomatis infection'"
+        f"lower(trim({visible_text_sql('"condition"')})) in ('chancroid', 'chlamydia trachomatis infection'"
     )
     assert respelt["config"] == {"severity": "warn"}
 
@@ -226,6 +226,33 @@ def test_a_misspelt_label_on_a_period_models_column_is_refused(column: str) -> N
     view, _mart, _ds = _where_view("fct_cdc_nndss_annual", column, "Mumpz")
     with pytest.raises(ValueError, match="'Mumpz' is not a condition label catalog/cdc_nndss_weekly lists"):
         tg.view_mart(view, MODELS, REGISTRY)
+
+
+def test_a_where_on_a_key_made_from_the_printed_label_is_refused() -> None:
+    # #1169's review: no list holds condition_key's values here, so a misspelt one would pass unnoticed.
+    printed = "Influenza-\u200bassociated pediatric mortality"
+    view, _mart, _ds = _where_view("fct_cdc_nndss_annual_tables", "condition", printed)
+    tg.view_mart(view, MODELS, REGISTRY)
+    view, _mart, _ds = _where_view("fct_cdc_nndss_annual_tables", "condition_key", "Mumps")
+    with pytest.raises(ValueError, match=r"reads the label as printed \(condition\), not condition_key"):
+        tg.view_mart(view, MODELS, REGISTRY)
+
+
+def test_a_respelling_by_an_invisible_character_alone_is_matched() -> None:
+    _view, mart, ds = _where_view("fct_cdc_nndss_annual_tables", "condition", "Mumps")
+    match = tg._left_out_match(mart, ds, "condition", ["Mumps"])
+    rows = "(VALUES ('Mumps'), (' mum\u200bps'), ('Mumpz')) AS t(condition)"
+    found = duckdb.connect().execute(f"SELECT count(*) FROM {rows} WHERE {match}").fetchone()
+    assert found == (2,) and match.isascii()
+
+
+def test_another_listed_spelling_of_an_enum_value_is_not_a_respelling() -> None:
+    # cdc_abcs_group_b_strep's topic lists both 'Death Rates' and 'Death rates' (#1169's review).
+    _view, mart, ds = _where_view("fct_cdc_abcs_group_b_strep", "topic", "Death Rates")
+    match = tg._left_out_match(mart, ds, "topic", ["Death Rates"])
+    rows = "(VALUES ('Death Rates'), ('Death rates'), ('DEATH RATES')) AS t(topic)"
+    found = duckdb.connect().execute(f"SELECT count(*) FROM {rows} WHERE {match}").fetchone()
+    assert found == (2,)
 
 
 def test_a_misspelt_value_of_a_column_with_an_enum_is_refused() -> None:

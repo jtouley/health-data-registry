@@ -73,7 +73,8 @@ token. A restricted source (WHO GHO, under WHO's Terms and Conditions for datase
 maintainers' lake: `live.py` reads it from the publisher per question, keeps the parsed records in memory for at
 most 10 minutes, and every answer carries the attribution, licence and terms URL. `refresh --all` skips it. The server reads
 only an immutable release: `HDR_HUB=hf://datasets/<org>/<name>@release-<run date>` pins one, and an unpinned
-hub resolves to its newest `release-*` tag, recorded in every result; a branch such as `main` is refused. A
+hub resolves to its newest `release-*` tag (the hosted server: the newest it can read,
+[hosting.md](hosting.md)), recorded in every result; a branch such as `main` is refused. A
 release built with a different contract version than the installed one is refused unless a maintainer's
 decision in force lets the installed contract read the exact contract text the release was built with
 ([Contract versions and owner decisions](#contract-versions-and-owner-decisions)). Published tags never move: a
@@ -720,9 +721,10 @@ live-only sources included, whose models run in memory on each live read:
   that other models join to, such as `dim_census_county_pop`. Write its model contract in `contracts/models/`
   (starting at 0.1.0) with `{property: source, value: <id>}`, and `make contracts` generates its SQL and tests:
   each column is the intermediate column its `sourceField` names, or is built from its `derivedBy` declaration
-  (`concat`, or `cases` with `otherwise`, whose conditions test `filled`, `blank`, `equals`, `oneOf`, `below` or `at_most` (`oneOf` takes a list of texts, or
-  `{sourceContract: <property>}` for a list the source contract declares), and whose
-  values can name a fact of the source contract as `{sourceContract: unreliableRule.threshold}`, or of its catalog
+  (`concat`, or `cases` with `otherwise`, whose conditions test `filled`, `blank`, `equals`, `oneOf`, `below`,
+  `atMost`, `matches` or `all`; `oneOf` takes a list of texts, or `{sourceContract: <property>}` for a list the
+  source contract declares), and whose values can name a fact of the source contract as
+  `{sourceContract: unreliableRule.threshold}`, or of its catalog
   entry as `{catalog: conditions.labels}`). A `cases` whose `otherwise` is a fallback the publisher's labels should
   never reach declares `otherwiseWarns: true`; every case and the `otherwise` must then be literal text, no case
   giving the `otherwise`'s text, and the mart gets a warning test, `<model>_<column>_never_otherwise`, that no row

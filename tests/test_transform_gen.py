@@ -1057,7 +1057,7 @@ def test_a_concat_reads_a_column_an_all_or_matches_branch_has_shown_is_filled(
     assert "then 'n=' || \"cases\"" in sql
 
 
-@pytest.mark.parametrize(("test", "sign"), [("below", "<"), ("at_most", "<=")])
+@pytest.mark.parametrize(("test", "sign"), [("below", "<"), ("atMost", "<=")])
 def test_a_cut_point_is_compiled_strict_for_below_and_inclusive_for_at_most(
     tmp_path: Path, test: str, sign: str
 ) -> None:

@@ -45,12 +45,12 @@ models:
       name: hepatitis_nndss_weekly_no_respelt_condition_left_out
       arguments:
         compare_model: ref('fct_cdc_nndss_weekly')
-        compare_row_condition: lower(trim("condition")) in ('hepatitis, a, acute', 'hepatitis a, confirmed', 'hepatitis
-          b, acute', 'hepatitis, b, acute', 'hepatitis b, acute, confirmed', 'hepatitis b, acute, probable', 'hepatitis
-          b, chronic, confirmed', 'hepatitis b, chronic, probable', 'hepatitis b, perinatal, confirmed', 'hepatitis
-          b, perinatal infection', 'hepatitis c, acute, confirmed', 'hepatitis c, acute, probable', 'hepatitis c,
-          chronic, confirmed', 'hepatitis c, chronic, probable', 'hepatitis c, perinatal, confirmed', 'hepatitis
-          c, perinatal infection')
+        compare_row_condition: lower(trim(regexp_replace("condition", '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]',
+          '', 'g'))) in ('hepatitis, a, acute', 'hepatitis a, confirmed', 'hepatitis b, acute', 'hepatitis, b, acute',
+          'hepatitis b, acute, confirmed', 'hepatitis b, acute, probable', 'hepatitis b, chronic, confirmed', 'hepatitis
+          b, chronic, probable', 'hepatitis b, perinatal, confirmed', 'hepatitis b, perinatal infection', 'hepatitis
+          c, acute, confirmed', 'hepatitis c, acute, probable', 'hepatitis c, chronic, confirmed', 'hepatitis c,
+          chronic, probable', 'hepatitis c, perinatal, confirmed', 'hepatitis c, perinatal infection')
       config:
         severity: warn
   columns:

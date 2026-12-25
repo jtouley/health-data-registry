@@ -13,9 +13,12 @@ server, and an answer from a dataset whose contract text hasn't passed carries o
 nothing more (ADR 0022). Readiness is per dataset and per exact contract text (its sha256); every part must hold:
 
     models     the contract and semantic model (the registry loads both), and each dbt layer the config names
-               (staging, intermediate, mart) exist. Checked where transform/ is (the release, the run tooling);
-               a run is recorded only after this and validate, the conformance tests and the guard passed for
-               the dataset (REQUIRED_CHECKS), so a passing run carries that proof to readers without transform/.
+               (staging, intermediate, mart) built in the judged dbt build with every test on it passing
+               (missing_models: dbt's own record when there is one, else the model files). Checked where
+               transform/ is (the release, the run tooling); a run is recorded only after this and validate, the
+               conformance tests (tests/conformance) and the no-hard-coding guard (scripts/hardcode_guard.py)
+               passed for the dataset (REQUIRED_CHECKS), so a passing run carries that proof to readers without
+               transform/.
     runs       `required_passing_sets` runs pass, each from a different sealed, newly written question set, each
                at least `min_correct_rate` correct and `min_answered_rate` answered (eval/README.md, "Go-live
                runs"). A set is used once, pass or fail; a new contract text needs new sets.
@@ -154,6 +157,20 @@ class Scoring(BaseModel):
         return self
 
 
+class Cooldown(BaseModel):
+    """ci.cooldown (optional; eval/golive_ci.plan, #459): a dataset whose last `failed_runs` runs at its current
+    contract text all failed is not planned again for `days` days after the latest, or until its contract changes."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    failed_runs: int = Field(ge=1)
+    days: int = Field(ge=1)
+
+
+# A model id goes into a URL path as it is (golive-eval.yml), so: no "/", "?", "#" or leading dot.
+MODEL_ID = r"^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+
+
 class Ci(BaseModel):
     """The CI pipeline (.github/workflows/golive-eval.yml): its models, and its cost and concurrency caps, are
     config, not code. The writer, answerer and judge named here are the only ones whose runs count (Run.passes),
@@ -161,9 +178,9 @@ class Ci(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    writer_model: str = Field(min_length=1, pattern=r"^\S+$")
-    answerer_model: str = Field(min_length=1, pattern=r"^\S+$")
-    judge_model: str = Field(min_length=1, pattern=r"^\S+$")
+    writer_model: str = Field(min_length=1, pattern=MODEL_ID)
+    answerer_model: str = Field(min_length=1, pattern=MODEL_ID)
+    judge_model: str = Field(min_length=1, pattern=MODEL_ID)
     max_datasets_per_run: int = Field(ge=1)
     max_parallel: int = Field(ge=1)
     max_issues_per_run: int = Field(ge=0)
@@ -178,6 +195,9 @@ class Ci(BaseModel):
     # not catalogued, already live or not eligible is reported in the plan's skipped list, never an error, so the
     # list can name a dataset before it lands.
     priority: list[str] = Field(default_factory=list)
+    # Absent (the default): no cool-down, every unready dataset is planned as before (#459). Its value is set in a
+    # config pull request of its own (hard rule 16).
+    cooldown: Cooldown | None = None
 
     @field_validator("priority")
     @classmethod
@@ -576,13 +596,82 @@ def assess(ds: Dataset, state: State) -> GoLive:
     return GoLive(not missing, tuple(missing), sets, entry, origin)
 
 
-def missing_models(ds: Dataset, root: Path, cfg: Config) -> list[str]:
-    """The dbt layers the config requires that this dataset has no model for, in plain words."""
-    return [
+# Where dbt writes its record of a build (run_results.json and manifest.json), under the checkout (#409).
+DBT_TARGET = Path("transform") / "target"
+
+
+def _is_build_record(target: Path) -> bool:
+    """Whether `target` holds the record of a `dbt build`: a compile, docs or test run writes the same files, and
+    says nothing about which models built. A record that can't be read is one (judge_models judges nothing built)."""
+    if not ((target / "run_results.json").is_file() and (target / "manifest.json").is_file()):
+        return False
+    try:
+        args = json.loads((target / "run_results.json").read_text(encoding="utf-8")).get("args") or {}
+    except (OSError, ValueError, AttributeError):
+        return True
+    return str(args.get("which", "build")) == "build"
+
+
+def missing_models(ds: Dataset, root: Path, cfg: Config, target: Path | None = None) -> list[str]:
+    """The dbt layers the config requires that this dataset lacks, in plain words.
+
+    With a dbt build's record (`target`, default transform/target under `root`), each layer's model (named by its
+    path's file name, so a model moved into a subfolder still counts) must have built with status success, and every
+    test attached to it must have passed or warned (#409): a model that failed, was skipped or left out of the run,
+    or whose test failed or was excluded, is missing. With no record, only the model files are checked, as a run in
+    a checkout that hasn't built transform/ can't judge more."""
+    paths = cfg.model_paths(ds.id)
+    out = [
         f"no {layer} model ({path.as_posix()})"
-        for layer, path in cfg.model_paths(ds.id).items()
+        for layer, path in paths.items()
         if not (root / path).is_file()
     ]
+    record = (root / DBT_TARGET) if target is None else target
+    if not _is_build_record(record):
+        return out
+    judged = judge_models(record)
+    for layer, path in paths.items():
+        if (root / path).is_file() and (why := judged.get(path.stem, "was not in the judged dbt build")):
+            out.append(f"the {layer} model {path.stem} {why}")
+    return out
+
+
+def _model_status(got: str | None) -> str:
+    """One model's dbt status in plain words: "" when it built."""
+    if got == "success":
+        return ""
+    return "was not in the judged dbt build" if got is None else f"did not build ({got})"
+
+
+def _blame(out: dict[str, str], nodes: Mapping[str, Any], test: Mapping[str, Any], got: str | None) -> None:
+    """A test that didn't pass, or didn't run, marks each model it tests that had built (the first reason kept)."""
+    why = f"has a test that {'was not run' if got is None else f'did not pass ({got})'}: {test.get('name')}"
+    for model in (test.get("depends_on") or {}).get("nodes") or []:
+        name = str((nodes.get(model) or {}).get("name") or "")
+        if out.get(name) == "":
+            out[name] = why
+
+
+def judge_models(target: Path) -> dict[str, str]:
+    """Each model in one dbt build's record (target/run_results.json and manifest.json), by name: "" when it built
+    and every test attached to it passed or warned, else why not, in plain words."""
+    try:
+        results = json.loads((target / "run_results.json").read_text(encoding="utf-8"))
+        manifest = json.loads((target / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}  # an unreadable record judges nothing as built: every layer reads as missing
+    status = {str(r.get("unique_id")): str(r.get("status")) for r in results.get("results") or []}
+    nodes: dict[str, Any] = manifest.get("nodes") or {}
+    out = {
+        str(node.get("name")): _model_status(status.get(uid))
+        for uid, node in nodes.items()
+        if node.get("resource_type") == "model"
+    }
+    for uid, node in nodes.items():
+        got = status.get(uid)
+        if node.get("resource_type") == "test" and got not in ("pass", "warn"):
+            _blame(out, nodes, node, got)
+    return out
 
 
 def at_release(ds: Dataset, root: Path) -> GoLive:
