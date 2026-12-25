@@ -60,6 +60,11 @@ whose licence allows redistribution to the open data hub (cards, licence text, P
 `HF_TOKEN` only for an `hf://` target. `validate` loads and cross-checks every catalog entry, contract and
 semantic model.
 
+`make refresh` leaves the conference abstracts out: they are kept only in private stores. For a local copy, run
+`uv run health-data-registry harvest-doi <conference> [--year YYYY]` (`idweek`, `shea`, `apic` or `icid`; without
+`--year`, the latest catalogued one) into the same lake the server reads. CROI is crawled instead, over days
+([automation.md](automation.md#croi-crawl-crawl-croiyml)).
+
 The lake lives at `$HDR_LAKE` when it is set to a full path, else in a per-user data folder (Linux
 `$XDG_DATA_HOME` or `~/.local/share`, macOS `~/Library/Application Support`, Windows `%LOCALAPPDATA%`, then
 `health-data-registry/lake`); never in the folder the tool is started from. Set `HDR_LAKE=$PWD/lake` to keep a
