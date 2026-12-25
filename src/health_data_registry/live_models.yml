@@ -4416,7 +4416,7 @@ datasets:
   # mdhhs_resp_imm_covid_state_coverage
   mdhhs_resp_imm_covid_state_coverage:
     contract: contracts/mdhhs_resp_imm_covid_state_coverage.odcs.yaml
-    contract_version: 0.1.3
+    contract_version: 0.1.4
     # what the live read of mdhhs_resp_imm_covid_state_coverage runs
     raw_fields:
     - AGG(Censor cvg text) (alias)
@@ -4536,7 +4536,7 @@ datasets:
   # mdhhs_resp_imm_covid_state_doses
   mdhhs_resp_imm_covid_state_doses:
     contract: contracts/mdhhs_resp_imm_covid_state_doses.odcs.yaml
-    contract_version: 0.1.2
+    contract_version: 0.1.3
     # what the live read of mdhhs_resp_imm_covid_state_doses runs
     raw_fields:
     - ATTR(Season) (alias)
@@ -4639,7 +4639,7 @@ datasets:
   # mdhhs_resp_imm_flu_state_coverage
   mdhhs_resp_imm_flu_state_coverage:
     contract: contracts/mdhhs_resp_imm_flu_state_coverage.odcs.yaml
-    contract_version: 0.1.3
+    contract_version: 0.1.4
     # what the live read of mdhhs_resp_imm_flu_state_coverage runs
     raw_fields:
     - AGG(Censor cvg text) (alias)
@@ -4759,7 +4759,7 @@ datasets:
   # mdhhs_resp_imm_flu_state_doses
   mdhhs_resp_imm_flu_state_doses:
     contract: contracts/mdhhs_resp_imm_flu_state_doses.odcs.yaml
-    contract_version: 0.1.2
+    contract_version: 0.1.3
     # what the live read of mdhhs_resp_imm_flu_state_doses runs
     raw_fields:
     - ATTR(Season) (alias)
