@@ -70,7 +70,7 @@ def test_a_value_that_is_not_the_declared_parts_is_left_empty_and_kept(bad: str)
         _part("lower", 1, parts=1),
         _part("lower", True),
         _part("lower", 1, sep=" "),
-        _part("lower", 1, sep="'"),
+        _part("lower", 1, sep="{"),
     ],
 )
 def test_a_text_part_that_does_not_name_one_part_of_several_is_refused(column: dict[str, Any]) -> None:

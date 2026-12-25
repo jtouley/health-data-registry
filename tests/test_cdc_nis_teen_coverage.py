@@ -15,7 +15,6 @@ import pytest
 from health_data_registry import tools
 from health_data_registry.query import Engine, compile_metric
 from health_data_registry.registry import Registry, load_registry
-from health_data_registry.staging import PublisherDataRefused
 from health_data_registry.store import Manifest, build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
 from tests.quality_helpers import failed_checks
@@ -276,12 +275,12 @@ def test_every_hand_written_rule_passes_on_rows_as_cdc_publishes_them(tmp_path: 
     )
 
 
-def test_a_value_that_is_not_two_numbers_joined_by_to_stops_the_load(tmp_path: Path) -> None:
-    """#172: the interval's two ends are read from CDC's text; one that isn't two parts is never guessed at."""
-    with pytest.raises(
-        PublisherDataRefused, match="_95_ci that isn't written as the parts the contract declares"
-    ):
-        _build(tmp_path, [*ROWS, row("Ohio", "2024", "61.0", "60.3-68.3")])
+def test_a_value_that_is_not_two_numbers_joined_by_to_is_kept_with_no_ends(tmp_path: Path) -> None:
+    """#172: the interval's two ends are read from CDC's text; one that isn't two parts is never guessed at. The row
+    is kept with its text, both ends empty, and the value is queued (ADR 0029)."""
+    _reg, _eng, manifest = _build(tmp_path, [*ROWS, row("Ohio", "2024", "61.0", "60.3-68.3")])
+    assert {(c, n) for c, _why, n in manifest.silver["problems"]} >= {("ci_95_lower", 1), ("ci_95_upper", 1)}
+    assert manifest.row_count == len(ROWS) + 1
 
 
 def test_the_interval_s_ends_come_back_beside_the_estimate(built: tuple[Registry, Engine]) -> None:
