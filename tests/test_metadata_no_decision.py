@@ -309,7 +309,7 @@ REBUILD = {
     "cdc_arln_cauris": ("0.1.0", "0.2.0", "5bfb1613fe4ad23d61f489a5203f4057127631f553a7fccbed6f3d68d0f4580b"),
     "cdc_nssp_ed_trajectories": (
         "0.1.1",
-        "0.2.0",
+        "0.2.1",
         "f9a56f4d03cc756a2189442432c1cadf807ec5589eac5ccd611626ecef3c2d92",
     ),
 }
