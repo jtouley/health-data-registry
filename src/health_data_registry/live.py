@@ -33,7 +33,14 @@ from typing import Any, Final
 import duckdb
 
 from health_data_registry import geo, history
-from health_data_registry.quality import GUARD_TABLE, QualityReport, Rule, object_sql, run_rules
+from health_data_registry.quality import (
+    GUARD_TABLE,
+    SAME_ROW_TWICE,
+    Rule,
+    duplicate_rows_sql,
+    object_sql,
+    run_rules,
+)
 from health_data_registry.registry import Dataset, load_yaml
 from health_data_registry.sql_guard import SqlRefused, guard_sql
 from health_data_registry.staging import Staged, check_rules, raw_fields, stage_checked, stage_entry
@@ -432,15 +439,7 @@ def _check_rule(mart: str, inter: str, check: dict[str, Any]) -> Rule:
         names = [str(c) for c in check.get("columns") or []]
         if not names:
             raise LiveModelsUnavailable(f"{mart}: its one-row-per-key check names no columns")
-        keys = ", ".join(map(_q, names))
-        query = " ".join(
-            (
-                "SELECT coalesce(sum(n), 0) FROM (SELECT count(*) AS n FROM {object} GROUP BY",
-                keys,
-                "HAVING count(*) > 1)",
-            )
-        )
-        what = f"Rows that share their key with another row (key: {', '.join(names)})"
+        query, what = duplicate_rows_sql(names), SAME_ROW_TWICE
     elif kind == "one_level_per_place":
         # dbt's one_level_per_place (transform/macros/generic_tests.sql): each place that is named is read at one
         # kind of place only, an empty level counting as a kind of its own. Counts the places read at more than one.
@@ -611,11 +610,7 @@ def run_models(
         quality = check_rules(con, ds.contract, inter["name"])  # on intermediate, as dbt runs them
         con.execute(f"CREATE TEMP TABLE {_q(ds.id)} AS {mart['sql']}")
         own = run_rules(con, ds.id, checks)  # before intermediate is dropped: the row count compares with it
-        quality = QualityReport(
-            (*quality.results, *own.results),
-            (*quality.rule_errors, *own.rule_errors),
-            (*quality.expected_checks, *own.expected_checks),
-        )
+        quality = quality.plus(own)
     except Exception:
         con.execute(f"DROP TABLE IF EXISTS {_q(ds.id)}")
         raise

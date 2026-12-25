@@ -59,7 +59,9 @@ from health_data_registry.quality import (
     QualityReport,
     blocked_message,
     expected_ids,
+    key_rules,
     person_level_message,
+    run_rules,
 )
 from health_data_registry.registry import CatalogEntry, Dataset
 from health_data_registry.staging import Staged, StagingReport, check_snapshot, write_parquet
@@ -496,6 +498,8 @@ def build_snapshot(
         )
         _promote(lake, ds, judged)
         return judged
+    from health_data_registry.transform_gen import primary_key  # imported here: only a new load needs it
+
     tmp = Path(tempfile.mkdtemp(prefix=f".{ds.id}-", dir=lake))
     try:
         sources = raw_fields(ds.entry, sorted({c.source_field for c in ds.contract.columns}))
@@ -511,10 +515,14 @@ def build_snapshot(
                 con, ds.entry, ds.contract, raw, table=ds.id, present=present, flag_person_level=True
             )
             write_parquet(con, ds.contract, ds.id, str(tmp / "data.parquet"))
+            keyed = run_rules(
+                con, ds.id, key_rules(primary_key(ds.contract))
+            )  # our own SQL, no contract text
         finally:
             con.close()
         # The contract's rules run only after the file is closed for writing, on a read-only connection.
-        staged = Staged(report, check_snapshot(str(tmp / "data.duckdb"), ds.contract, ds.id))
+        checked = check_snapshot(str(tmp / "data.duckdb"), ds.contract, ds.id)
+        staged = Staged(report, checked.plus(keyed))
         manifest = Manifest(
             dataset=ds.id,
             snapshot_id=snapshot_id,

@@ -470,6 +470,14 @@ class QualityReport:
     # (the bound the rule asks for).
     expected_checks: tuple[str, ...] = ()
 
+    def plus(self, other: QualityReport) -> QualityReport:
+        """This report and the checks another run made, as one."""
+        return QualityReport(
+            (*self.results, *other.results),
+            (*self.rule_errors, *other.rule_errors),
+            (*self.expected_checks, *other.expected_checks),
+        )
+
     def as_dict(self) -> dict[str, Any]:
         return {
             "tool": "contract-rules",
@@ -773,3 +781,37 @@ def run_rules(con: duckdb.DuckDBPyConnection, table: str, rules: Sequence[Rule])
             }
         )
     return QualityReport(tuple(results), tuple(errors), tuple(rule.id for rule in rules))
+
+
+# The contract's primaryKey held once per load, as dbt's one_row_per_key test holds it (transform/macros/
+# generic_tests.sql; rows with an empty key value group together in both). Not one of rules_for's: dbt and the live
+# read run their own, so this is added to a stored load only, and a record written before it never misses it.
+SAME_ROW_TWICE = (
+    "The publisher's table, or the registry's copy of it, has the same row more than once, so a total may count "
+    "it twice."
+)
+
+
+def duplicate_rows_sql(columns: Sequence[str]) -> str:
+    """How many rows share their key with another row, over {object}."""
+    keys = ", ".join(map(_q, columns))
+    start = "SELECT coalesce(sum(n), 0) FROM (SELECT count(*) AS n FROM {object} GROUP BY"
+    return " ".join((start, keys, "HAVING count(*) > 1)"))
+
+
+def key_rules(columns: Sequence[str]) -> tuple[Rule, ...]:
+    """The key check of a stored load; none for a contract that declares no key, so nothing says one passed."""
+    if not columns:
+        return ()
+    return (
+        Rule(
+            id="one_row_per_key",
+            kind="sql",
+            description=SAME_ROW_TWICE,
+            dimension="uniqueness",
+            severity="error",  # dbt's default
+            comparator="mustBe",
+            bound=0,
+            query=duplicate_rows_sql(columns),
+        ),
+    )
