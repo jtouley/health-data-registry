@@ -407,16 +407,15 @@ schema:
     logicalType: number
     required: false
     description: 'CDC''s change in weekly percent positive between this week and the week before, as published (column
-      perc_diff: ''Percent change in weekly % test positivity between current and prior week''). Whether it is a difference
-      in percentage points or a relative change is not confirmed (see openQuestions); nothing here computes or reads
-      it as either.'
+      perc_diff: ''Percent change in weekly % test positivity between current and prior week''). CDC''s description does not say whether it is a difference
+      in percentage points or a relative change, and it is read as neither.'
     customProperties:
     - property: role
       value: measure
     - property: sourceField
       value: perc_diff
     - property: unit
-      value: as published; percentage points or relative percent not confirmed
+      value: as published (CDC does not state percentage points or relative percent)
 slaProperties:
 - property: frequency
   value: 1

@@ -7049,8 +7049,8 @@ sources:
       data_type: varchar
       description: 'Publisher field perc_diff, as text; read into percent_change_from_prior_week (CDC''s change
         in weekly percent positive between this week and the week before, as published (column perc_diff: ''Percent
-        change in weekly % test positivity between current and prior week''). Whether it is a difference in percentage
-        points or a relative change isn''t established; nothing here computes or reads it as either.)'
+        change in weekly % test positivity between current and prior week''). CDC''s description does not say whether
+        it is a difference in percentage points or a relative change, and it is read as neither.)'
     - name: percent_pos
       data_type: varchar
       description: 'Publisher field percent_pos, as text; read into percent_positive (Weekly percent of SARS-CoV-2

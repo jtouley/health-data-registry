@@ -159,14 +159,13 @@ models:
   - name: percent_change_from_prior_week
     data_type: double
     description: 'CDC''s change in weekly percent positive between this week and the week before, as published (column
-      perc_diff: ''Percent change in weekly % test positivity between current and prior week''). Whether it is a
-      difference in percentage points or a relative change isn''t established; nothing here computes or reads it
-      as either.'
+      perc_diff: ''Percent change in weekly % test positivity between current and prior week''). CDC''s description
+      does not say whether it is a difference in percentage points or a relative change, and it is read as neither.'
     meta:
       logical_type: number
       physical_type: DOUBLE
       source_field: perc_diff
-      unit: as published; percentage points or relative percent not confirmed
+      unit: as published (CDC does not state percentage points or relative percent)
       codes: []
       missing_codes: []
   - name: _snapshot_id
