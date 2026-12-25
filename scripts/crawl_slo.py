@@ -38,6 +38,7 @@ from urllib.parse import urlencode
 
 # A sibling script: Python puts this script's own directory (scripts/) first on sys.path.
 import _github_api
+import fetch_group
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -52,6 +53,8 @@ REASON_CHARS = 300
 # The job of a refresh that saves each source's own notes (source_notes.py), and the title of its annotations.
 # The title of the annotation a job leaves when a publisher refused it (retries.REFUSED_TITLE).
 REFUSED_TITLE = "Publisher refused"
+# What a refresh's fetch job, which reads all of one host's sources, says of each (scripts/fetch_group.py).
+GROUP_JOB = re.compile(r"(\w+) \([\w. -]+\)")
 NOTES_FLOW, NOTES_JOB, NOTES_TITLE = "refresh.yml", "Save the publishers' notes", "Publisher notes"
 
 
@@ -131,16 +134,40 @@ def runs(get: Get, workflow: str, since: datetime, until: datetime) -> list[dict
 
 
 def jobs(get: Get, run: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
-    """The run's jobs by name. A job of a called workflow is shown as "caller / called (<source>)" and is kept as
-    "called <source>", so "Fetch <source>" is found whether or not the run called a workflow for it."""
-    found = _github_api.pages(get, f"actions/runs/{run['id']}/jobs", "jobs")
-    return {re.sub(r"^.* / (.+) \((\w+)\)$", r"\1 \2", j["name"]): j for j in found}
+    """The run's jobs by name. A fetch job reads all of one host's sources ("Fetch (<host>)") and is given as one job
+    per source, "Fetch <source>", each with its own result. In runs from before that, a source had a job of its own,
+    for a while in a called workflow ("caller / Fetch (<source>)"), which has the same name here."""
+    out: dict[str, dict[str, Any]] = {}
+    for job in _github_api.pages(get, f"actions/runs/{run['id']}/jobs", "jobs"):
+        if match := GROUP_JOB.fullmatch(job["name"]):
+            out |= by_source(get, job, match[1]) or {job["name"]: job}
+        else:
+            out[re.sub(r"^.* / (.+) \((\w+)\)$", r"\1 \2", job["name"])] = job
+    return out
+
+
+def by_source(get: Get, job: Mapping[str, Any], prefix: str) -> dict[str, dict[str, Any]]:
+    """One job per source from what a finished group job said of each; empty when it ended before saying it."""
+    out = {}
+    for note in get(f"check-runs/{job['id']}/annotations"):
+        if note.get("title") == fetch_group.PULLED_TITLE:
+            for source in note["message"].split(", "):
+                out[f"{prefix} {source}"] = {**job, "conclusion": "success"}
+        elif note.get("title") == fetch_group.NOT_PULLED_TITLE:
+            for line in note["message"].splitlines():
+                source, _, reason = line.partition(": ")
+                out[f"{prefix} {source}"] = {**job, "conclusion": "failure", "said": reason}
+    return out
 
 
 def why(get: Get, job: Mapping[str, Any]) -> str:
     """The reason a job gave for not passing, in its own words: its first error annotation, else the failed step."""
     notes = get(f"check-runs/{job['id']}/annotations")
-    said = [n["message"] for n in notes if n["annotation_level"] == "failure"]
+    said = (
+        [job["said"]]
+        if job.get("said")
+        else [n["message"] for n in notes if n["annotation_level"] == "failure"]
+    )
     if real := [m for m in said if not GENERIC.fullmatch(m.strip())]:
         text = " ".join(real[0].split())
         return text if len(text) <= REASON_CHARS else text[:REASON_CHARS].rstrip() + "…"

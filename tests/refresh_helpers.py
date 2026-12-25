@@ -7,6 +7,7 @@ fork server each command would pay the imports again.
 
 from __future__ import annotations
 
+import contextlib
 import importlib
 import json
 import os
@@ -166,5 +167,14 @@ def serve(address: str, ready: Event) -> None:
     ready.set()
     while True:
         conn, _ = server.accept()
-        with conn:
-            _answer(conn)
+        with contextlib.suppress(ChildProcessError):
+            while os.waitpid(-1, os.WNOHANG)[0]:
+                pass
+        if (
+            os.fork() == 0
+        ):  # a caller at a time each, because a command can run others (scripts/fetch_group.py)
+            server.close()
+            with conn:
+                _answer(conn)
+            os._exit(0)
+        conn.close()

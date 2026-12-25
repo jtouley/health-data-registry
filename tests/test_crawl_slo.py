@@ -81,7 +81,7 @@ def run(number: int, attempt: int = 1, day: int = 23, hour: int = 6, **jobs: str
     for i, (name, said) in enumerate(jobs.items()):
         conclusion, _, note = said.partition(": ")
         made.append({"id": number * 100 + i, "name": name.replace("_", " "), "conclusion": conclusion,
-                     "notes": [note, "Process completed with exit code 1."] if note else [],
+                     "notes": [*note.split(";;"), "Process completed with exit code 1."] if note else [],
                      "steps": [{"name": "Get the page", "conclusion": conclusion}]})  # fmt: skip
     ok = all(j["conclusion"] == "success" for j in made)
     return {"id": number, "run_attempt": attempt, "created_at": f"2026-12-{day:02}T{hour:02}:17:00Z", "jobs": made,
@@ -176,6 +176,29 @@ def test_a_called_workflows_job_is_found_by_its_own_name(slo: ModuleType) -> Non
     for name in ("Fetch one", "Host group (www.cdc.gov) / Fetch (one)"):
         hub = Hub(weekly=[run(1, **{name: "success"}, Publish="success")])
         assert slo.pull(hub, "weekly.yml", rule, "one", hub.runs["weekly.yml"]).ok
+
+
+def test_a_job_that_reads_a_whole_host_gives_each_source_its_own_result(slo: ModuleType) -> None:
+    said = "failure: Pulled|one, three;;Not pulled|two: FAIL two: it answered 503\nfour: it was stopped"
+    hub = Hub(weekly=[run(1, **{"Fetch (data.cdc.gov 2)": said}, Publish="success")])
+    rule, found = CONFIG["workflows"]["weekly.yml"], hub.runs["weekly.yml"]
+    got = {s: slo.pull(hub, "weekly.yml", rule, s, found) for s in ("one", "two", "three", "four", "five")}
+    assert got["one"].ok and got["three"].ok
+    assert got["two"].reason == "FAIL two: it answered 503" and got["four"].reason == "it was stopped"
+    assert got["five"].reason == 'the run had no job "Fetch five"'
+
+
+def test_a_later_pull_of_the_failed_source_alone_ends_the_retries(slo: ModuleType) -> None:
+    """Another run can group the sources otherwise, so what has passed since goes by source, not by job."""
+    failed = run(1, **{"Fetch (data.cdc.gov 2)": "failure: Pulled|one;;Not pulled|two: no answer"})
+    passed = run(2, **{"Fetch (data.cdc.gov)": "success: Pulled|two"})
+    hub = Hub(weekly=[failed, passed])
+    assert slo.unpassed(hub, [failed]) == [failed] and slo.unpassed(hub, [passed, failed]) == []
+
+
+def test_a_host_job_that_ended_before_it_could_say_is_kept_as_itself(slo: ModuleType) -> None:
+    hub = Hub(weekly=[run(1, **{"Fetch (www.cdc.gov)": "failure: the runner was lost"})])
+    assert slo.failed_jobs(hub, hub.runs["weekly.yml"][0]) == {"Fetch (www.cdc.gov)"}
 
 
 def test_a_run_for_another_source_doesnt_hide_the_reason(slo: ModuleType, catalog: Path) -> None:
@@ -353,9 +376,6 @@ def test_the_config_is_valid_and_names_jobs_that_exist(
     config = slo.settings(slo.CONFIG, ROOT / "catalog")
     for name, rule in config["workflows"].items():
         jobs = list(yaml.safe_load((slo.FLOWS / name).read_text(encoding="utf-8"))["jobs"].values())
-        called: list[dict[str, Any]] = []
-        for job in [j for j in jobs if j.get("uses", "").startswith("./")]:
-            called += yaml.safe_load((ROOT / job["uses"]).read_text(encoding="utf-8"))["jobs"].values()
         names = {j["name"].replace("${{ matrix.source }}", "{source}") for j in jobs}
         # GitHub adds the matrix value to a matrix job's literal name.
         names |= {
@@ -363,10 +383,8 @@ def test_the_config_is_valid_and_names_jobs_that_exist(
             for j in jobs
             if "source" in j.get("strategy", {}).get("matrix", {}) and "${{" not in j["name"]
         }
-        # A called workflow's job is "caller / name (<source>)", which slo.jobs keeps as "name <source>".
-        names |= {
-            f"{j['name']} {{source}}" for j in called if "source" in j.get("strategy", {}).get("matrix", {})
-        }
+        # A job that reads all of one host's sources says how each went, which slo.jobs gives as "name <source>".
+        names |= {f"{j['name']} {{source}}" for j in jobs if "fetch_group.py report" in str(j.get("steps"))}
         assert {rule["job"], rule.get("also", rule["job"])} <= names, name
     for name in (*config["workflows"], *config["checks"]):
         assert slo.last_due(name, AT) <= AT

@@ -73,18 +73,13 @@ def test_the_datasets_are_the_ones_the_jobs_use(monkeypatch: pytest.MonkeyPatch)
 
 
 def test_the_workflows_checked_are_the_ones_that_read_the_crawl_token() -> None:
-    """Every workflow that reads it, but the Space deploy, this check, and refresh.yml's fetch job (fetch-sources.yml),
-    which uses the private hand-off bucket alone; the check says it doesn't cover that."""
+    """Every workflow that reads it, but the Space deploy and this check."""
     reads = {
         p.name
         for p in (ROOT / ".github" / "workflows").glob("*.yml")
         if re.search(r"secrets\.HF_(CRAWL_)?TOKEN\b", p.read_text(encoding="utf-8"))
     }
-    assert set(script.datasets(load_registry())) == reads - {
-        "deploy-space.yml",
-        "check-crawl-keys.yml",
-        "fetch-sources.yml",
-    }
+    assert set(script.datasets(load_registry())) == reads - {"deploy-space.yml", "check-crawl-keys.yml"}
 
 
 @pytest.mark.parametrize(

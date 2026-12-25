@@ -86,7 +86,7 @@ class Run:
 
     def __init__(self, world: dict[str, str], tmp: Path, number: str, date: str) -> None:
         self.world, self.root = world, tmp / f"run-{number}"
-        self.values = {"GITHUB_RUN_ID": number, "RUN_DATE": date}
+        self.values = {"GITHUB_RUN_ID": number, "RUN_DATE": date, "GITHUB_REF": "refs/heads/main"}
         self.failed: list[str] = []
 
     def _env(self, spec: Any, step: Any, ws: Path, values: dict[str, str], status: str) -> dict[str, str]:
@@ -97,10 +97,6 @@ class Run:
             env.update(line.split("=", 1) for line in (ws / "env").read_text("utf-8").splitlines())
         for key, value in {**spec.get("env", {}), **step.get("env", {})}.items():
             value = str(value).replace("${{ github.workspace }}", str(ws))
-            if key == "KIND":  # test_refresh_workflow.py holds the expression itself
-                value = "pull" if status == "success" else "blocked"
-            if key == "FETCHED":
-                value = "success" if status == "success" else "failure"
             value = values.get(key, value)
             assert "${{" not in value, f"{step['name']!r} needs a value for {key}"
             env[key] = value
@@ -110,8 +106,6 @@ class Run:
         ws = self.root / (workspace or name)
         ws.mkdir(parents=True)
         spec, status = WORKFLOW["jobs"][name], "success"
-        if "uses" in spec:  # the fetch job calls a workflow whose job of the same name runs one source
-            spec = yaml.safe_load((ROOT / spec["uses"]).read_text("utf-8"))["jobs"][name]
         for step in spec["steps"]:
             title = step.get("name", "")
             after_a_failure = status != "success" and "!cancelled()" not in step.get("if", "")
@@ -127,21 +121,21 @@ class Run:
                 check=False,
             )
             if done.returncode:  # pytest shows what the step printed
-                assert name == "fetch" and values["SOURCE"] in self.failed, f"{title!r} failed"
+                assert name == "fetch" and title.startswith("Say which") and self.failed, f"{title!r} failed"
                 status = "failure"
         return ws
 
     def refresh(self, *, down: str = "") -> Path:
-        """plan, a fetch per source, last-good, raw, publish and clear. Returns the publish job's workspace."""
+        """plan, a fetch per host, last-good, raw, publish and clear. Returns the publish job's workspace."""
         self.failed = [down] if down else []
-        plan = self.job("plan", {"ONLY": ""})
+        plan = self.job("plan", {"ONLY": "", "SPLIT": "{}"})
         out = dict(line.split("=", 1) for line in (plan / "outputs").read_text().splitlines())
         common = COMMON
-        for source in [s for group in json.loads(out["groups"]).values() for s in group]:
-            fails = {"FAKE_DOWN": "toyc-toyc"} if source in self.failed else {}
-            self.world.update(fails)
-            self.job("fetch", {**common, "SOURCE": source}, workspace=f"fetch-{source}")
-            self.world.pop("FAKE_DOWN", None)
+        (sources,) = json.loads(out["groups"]).values()  # all on one host, so one job reads them
+        assert FAILS in sources[:-1] or not down  # a source after the one that fails is read all the same
+        self.world.update({"FAKE_DOWN": "toyc-toyc"} if down else {})
+        self.job("fetch", {**common, "SOURCES": json.dumps(sources)})
+        self.world.pop("FAKE_DOWN", None)
         listed = {**common, "PUBLIC": out["public"], "SOURCES": out["public"]}
         self.job("last-good", listed)
         self.job("raw", common)
@@ -189,13 +183,13 @@ def test_a_source_that_fails_is_published_at_its_earlier_pull(world: dict[str, s
     (streaks / f"{FAILS}.json").write_text(json.dumps(held))
     dormant = Run(world, tmp_path, "3", "2026-12-29")
     dormant.failed = [FAILS]
-    ws = dormant.job("fetch", {**COMMON, "SOURCE": FAILS})
-    assert not (ws / "lake" / "datasets").exists()
+    ws = dormant.job("fetch", {**COMMON, "SOURCES": json.dumps([FAILS])})
+    assert not (ws / "lakes" / FAILS / "datasets").exists()
     assert json.loads((streaks / f"{FAILS}.json").read_text()) == held
     # A recent failure doesn't stop the fetch, and a success ends the streak.
     held["first_failure_at"] = held["last_failure_at"] = datetime.now(UTC).isoformat()
     (streaks / f"{FAILS}.json").write_text(json.dumps(held))
-    Run(world, tmp_path, "4", "2027-01-05").job("fetch", {**COMMON, "SOURCE": FAILS})
+    Run(world, tmp_path, "4", "2027-01-05").job("fetch", {**COMMON, "SOURCES": json.dumps([FAILS])})
     assert not list(streaks.iterdir())
     # The failed run keeps its own hand-off folder, for a rerun of its failed jobs.
     assert (Path(world["FAKE_HUB"]) / "bucket" / "runs" / "2").is_dir()
