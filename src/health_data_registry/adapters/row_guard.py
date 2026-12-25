@@ -21,12 +21,25 @@ fields as much as ``Sex`` and ``ZIP``. A table is refused when any of these hold
 - it has two or more person-level fields and most of its counts (more than half of the values read) are 1: one
   row per case again. A count-like name ("Value", "Number", "Total") never silences this; only the values do.
 
+A field is a count or rate by its name, and when rows are read, only if at least one of its values on those rows
+stands where a figure belongs: a digit ("3", "<5", "12.3%", "5*"), a mark with no letters ("*", "-") or a word saying
+the figure is suppressed, so a small place whose every count is suppressed is still a table of counts. A "Value" or
+"Total" column of other words or blanks doesn't silence the "no count" rule. An aggregated caption ("SUM(...)",
+"CNT(...)") is a count by construction, and with no rows the name alone decides. One known edge, on the safe side
+(hard rule 4): a page whose only measures are blank is read as having no count, since a blank says nothing about
+what the column holds.
+
+The PDF reader's own fields are matched by their whole names (source_config): the fields it writes on each line,
+"page_number" and "row_number" among them, say where a value was printed and are never counts; "cell_text", the
+value as printed, is one.
+
 Aggregate tables pass: "Age Group, Sex, Cases" has grouped ages and real counts, and an age bound ("Age <5 years")
 or "All ages" is a group of ages too; "Year, Rate" has no person-level field; and a population estimate ("Age,
 Sex, Race, POPESTIMATE", Census's people per single year of age) is a count, whose values the last rule still
 reads. A population counts only when the field's whole name is one ("Population", "POPESTIMATE", "POPESTIMATE2021")
-and it holds numbers on the rows read: "Population Type" or a text "Population" column (Staff, Resident) is a
-category of people, not a count, and a population field with no rows to read never silences the "no count" rule.
+and it holds numbers on the rows read (so does a field named exactly "estimate", whose values the last rule reads too): "Population
+Type" or a text "Population" column (Staff, Resident) is a category of people, not a count, and a population field
+with no rows to read never silences the "no count" rule.
 The check reads field names (and, for the last two rules, the values), and a refusal names fields only, never a
 value.
 """
@@ -36,6 +49,8 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, Final
+
+from health_data_registry.source_config import LINE_FIELDS, LONG_FIELDS
 
 
 class RowLevelRefused(ValueError):
@@ -106,6 +121,8 @@ _MEASURE: Final = re.compile(
 # A population estimate, matched on the whole name only: "Population Type", "Special Population" and "Population
 # Group" are categories of people in a line list, never counts.
 _POPULATION: Final = re.compile(r"^(population|pop_?estimate)(_?\d{4})?$")
+# The value column of the PDF reader's long records, as printed.
+_PRINTED_VALUE: Final = LONG_FIELDS[1]
 # A measure that is a rate or share, not a count of people: its values are never read for "mostly ones".
 _NOT_A_COUNT: Final = re.compile(
     r"(^|_)(rate|rates|percent|pct|proportion|incidence|prevalence|share|ratio|per|avg|average|mean)($|_)"
@@ -141,6 +158,27 @@ def is_population_field(field: str) -> bool:
     return bool(_POPULATION.match(_norm(field)))
 
 
+def _shows_a_figure(value: Any) -> bool:
+    """Whether a value stands where a figure belongs: it holds a digit, is a mark with no letters ("*", "-"), or
+    says the figure is suppressed. Other words, and blanks, don't."""
+    text = "" if value is None else str(value).strip()
+    marked = bool(text) and not any(ch.isalpha() for ch in text)
+    return marked or any(ch.isdigit() for ch in text) or "suppress" in text.lower()
+
+
+def _is_measure_on(field: str, rows: Sequence[Mapping[str, Any]]) -> bool:
+    """Whether ``field`` counts or rates a group in this table: by its name, and on the rows read by its values."""
+    if field in LINE_FIELDS:  # where the PDF reader found a value, never a count of people
+        return False
+    if _AGGREGATED.match(str(field)):
+        return True
+    if is_population_field(field) or _norm(field) == "estimate":
+        return _ones_share(r.get(field) for r in rows)[1] > 0
+    if field != _PRINTED_VALUE and not is_measure_field(field):
+        return False
+    return not rows or any(_shows_a_figure(r.get(field)) for r in rows)
+
+
 def _ones_share(values: Iterable[Any]) -> tuple[int, int]:
     """(how many values read as exactly 1, how many numeric values were read); blanks and text are skipped."""
     ones = seen = 0
@@ -173,14 +211,9 @@ def check_grain(name: str, fields: Sequence[str], rows: Sequence[Mapping[str, An
     traits = [f for f, k in kinds.items() if k in ("age", "sex")]
     if len(person) < 2:
         return
-    # A population field is a count only when it holds numbers on the rows read; with no rows (the staged-fields
-    # check), or with text in it, it is a category of people and never silences the "no count" rule.
-    measures = [
-        f
-        for f in fields
-        if f not in kinds
-        and (is_measure_field(f) or (is_population_field(f) and _ones_share(r.get(f) for r in rows)[1] > 0))
-    ]
+    # A population or estimate field is a count only when it holds numbers on the rows read; with no rows (the
+    # staged-fields check), or with text in it, it never silences the "no count" rule.
+    measures = [f for f in fields if f not in kinds and _is_measure_on(f, rows)]
     if not measures:
         raise RowLevelRefused(
             f"{name} has one row per case ({', '.join(person)} for each row, and no count), so its rows aren't served: "
