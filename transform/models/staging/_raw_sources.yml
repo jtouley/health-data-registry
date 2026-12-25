@@ -12533,7 +12533,7 @@ sources:
       from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag cover
       every source whose models run in memory).'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.4.1
       contract: contracts/mdhhs_sti_county.odcs.yaml
       load: snapshot
       load_key: []
