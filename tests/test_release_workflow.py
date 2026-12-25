@@ -279,3 +279,12 @@ def test_no_third_party_package_runs_with_write_access_to_the_repository() -> No
     assert jobs["pack"]["permissions"] == {"contents": "read"}
     assert _needs(jobs["mcpb"]) == ["pack"] and jobs["mcpb"]["permissions"] == {"contents": "write"}
     assert not any("uses" in s and "checkout" in s["uses"] for s in jobs["mcpb"]["steps"])
+
+
+def test_the_tag_is_checked_against_every_version_that_is_published() -> None:
+    run = "\n".join(_runs(_load("npm-publish.yml")["jobs"]["test"]))
+    loop = re.search(r"^for v in (.*); do$", run, re.MULTILINE)
+    assert loop, run
+    for name in ("npm_v", "py_v", "srv_v", "mcpb_v", "pkg_v", "plugin_v"):
+        assert f"${name}" in loop[1], name
+    assert ".packages.map(" in run and "plugin/.claude-plugin/plugin.json" in run
