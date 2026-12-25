@@ -367,6 +367,11 @@ from {{ ref('int_who_gho_art_coverage_place_keys') }} as src
 where src."spatial_dim" is not null and src.place_key is null
 group by src."spatial_dim"
 union all
+select 'who_gho_congenital_syphilis_cases' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_who_gho_congenital_syphilis_cases_place_keys') }} as src
+where src."spatial_dim" is not null and src.place_key is null
+group by src."spatial_dim"
+union all
 select 'who_gho_country' as dataset, cast(src."country_code" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_who_gho_country_place_keys') }} as src
 where src."country_code" is not null and src.place_key is null
