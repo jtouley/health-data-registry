@@ -447,3 +447,14 @@ def test_the_range_and_completeness_rules_on_both_sides(
 ) -> None:
     rows = [{**r, **change} if i == row else r for i, r in enumerate(ROWS)]
     assert _statuses(_workbook(rows))[rule] == verdict
+
+
+def test_an_incidence_answer_says_what_its_bounds_are_is_not_confirmed(
+    real: tuple[Registry, Engine, Path],
+) -> None:
+    """AHEAD's notes don't say what the bounds beside the incidence rate are, so the answer quotes that (#597)."""
+    reg, eng, _ = real
+    out = tools.get_series(
+        reg, eng, condition="estimated new HIV infections", locations=["Michigan"], source_id=DS, fmt="json"
+    )
+    assert "AHEAD doesn't say what they are" in str(out)

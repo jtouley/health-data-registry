@@ -295,14 +295,14 @@ schema:
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "Lower bound of the published 95% interval. On knowledge of status rows it bounds the percentage. On incidence rows, where no percentage is published, it bounds the incidence rate per 100,000 (see openQuestions)."
+        description: "Lower bound of the published 95% interval. On knowledge of status rows it bounds the percentage. On incidence rows, where no percentage is published, AHEAD doesn't say what it bounds: it is read as the incidence rate per 100,000's, which isn't confirmed (see openQuestions)."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: percentage_lower_confidence_bound}
           - {property: unit, value: "% or per 100,000 (incidence rows)"}
           - property: measureMeaning
             value:
-              is: "The lower end of AHEAD's published 95% interval: of the knowledge-of-status percentage, or, on incidence rows, of the incidence rate per 100,000."
+              is: "The lower end of AHEAD's published 95% interval: of the knowledge-of-status percentage, or, on incidence rows, read as that of the incidence rate per 100,000, which AHEAD doesn't state."
               isNot: "Not a bound for linkage, viral suppression or PrEP, which have none. Its unit depends on the row's indicator, so never compared across indicators."
         quality:
           - id: incidence_interval_holds_the_rate
@@ -316,14 +316,14 @@ schema:
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "Upper bound of the published 95% interval: of the percentage on knowledge of status rows, of the incidence rate per 100,000 on incidence rows (see openQuestions)."
+        description: "Upper bound of the published 95% interval: of the percentage on knowledge of status rows. On incidence rows AHEAD doesn't say what it bounds: it is read as the incidence rate per 100,000's, which isn't confirmed (see openQuestions)."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: percentage_upper_confidence_bound}
           - {property: unit, value: "% or per 100,000 (incidence rows)"}
           - property: measureMeaning
             value:
-              is: "The upper end of AHEAD's published 95% interval: of the knowledge-of-status percentage, or, on incidence rows, of the incidence rate per 100,000."
+              is: "The upper end of AHEAD's published 95% interval: of the knowledge-of-status percentage, or, on incidence rows, read as that of the incidence rate per 100,000, which AHEAD doesn't state."
               isNot: "Not a bound for linkage, viral suppression or PrEP, which have none. Its unit depends on the row's indicator, so never compared across indicators."
       - name: relative_standard_error
         physicalType: DOUBLE
@@ -405,7 +405,8 @@ customProperties:
     value:
       - "PrEP and the licence: AHEAD declares CC0 for its whole dataset, but its PrEP numerators come from IQVIA pharmacy data (note XIV.b). Does CC0 cover republishing them? Until a maintainer decides, the source is read live from AHEAD per question and never stored or published (redistribution: false): the registry has no stored-but-unhosted tier, since every entry is hosted exactly when its licence allows redistribution. The rows are kept and qualified (hard rules 2 and 15), not withheld. Once CC0 is confirmed to cover them, a reviewed change makes it stored and public (redistribution: true, hosting: public)."
       - "Suppression flag: the workbook has no flag column; its only marker is the empty cell, which note IX.a defines as 'incomplete, not reported, or suppressed', three reasons the file can't tell apart."
-      - "Incidence interval: on incidence rows the percentage_*_confidence_bound columns are filled while percentage is empty, and they bracket rate_per_100000 in every row (228 on 2026-12-11). The workbook doesn't say so; maintainer to confirm these are the rate's 95% interval. Until then they are returned with the rate, labelled as such, never dropped."
+      - question: "Incidence interval: on incidence rows the percentage_*_confidence_bound columns are filled while percentage is empty, and they bracket rate_per_100000 in every row (228 on 2026-12-11). Neither the workbook's notes I to XIV nor AHEAD's data-methods pages (https://ahead.hiv.gov/about/methods/ and its sub-pages) say what they bound (read 2026-12-25); maintainer to confirm these are the rate's 95% interval. Until then they are returned with the rate, labelled as such, never dropped."
+        plain: "that the lower and upper bounds shown with the estimated HIV incidence rate are that rate's 95% interval. AHEAD doesn't say what they are; they are read that way because the rate falls between them."
       - "Part year: 2026 diagnoses are through June and linkage through March 2026 (note I.a). The year is kept and qualified from periodStatuses (hard rule 2); the series is not ended at the last full year."
       - "Viral suppression denominator: 'Living diagnosed' on viral suppression rows (Michigan 2017: 14,894) is not the knowledge-of-status count of people living with diagnosed HIV, though both carry the same label. Which people does the viral suppression denominator include? Not stated in notes XI."
       - "Linkage and viral suppression percentages match 100 x count / denominator to one decimal in every row (2026-12-11), but the notes state the formula only for PrEP (XIV.d); share_matches_counts asserts it as a warning until a maintainer confirms it from CDC's technical notes."
