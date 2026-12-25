@@ -7,6 +7,7 @@ import json
 import zipfile
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qsl, urlsplit
 
 import pytest
 
@@ -205,6 +206,31 @@ def test_a_record_too_deep_to_write_as_text_is_refused(module: Any, monkeypatch:
     body = b"[1]" if module is socrata else b'{"value": [1]}'
     with pytest.raises(LayoutError, match="nested too deeply"):
         list(module.pages(_socrata_entry(), _reply(body), max_rows=5))
+
+
+def test_socrata_over_delivery_is_cut_only_at_max_rows() -> None:
+    entry = _socrata_entry()
+    rows = [{"a": str(i)} for i in range(12)]
+
+    def publisher(extra: int) -> Any:
+        """Sends `extra` rows more than each $limit asks for."""
+
+        def fetch(url: str) -> Any:
+            q = dict(parse_qsl(urlsplit(url).query))
+            start, limit = int(q["$offset"]), int(q["$limit"])
+            return _reply(json.dumps(rows[start : start + limit + extra]).encode())(url)
+
+        return fetch
+
+    def got(**kw: Any) -> list[str]:
+        return [r["a"] for p in socrata.pages(entry, publisher(3), **kw) for r in p.records]
+
+    assert got(max_rows=5) == [str(i) for i in range(5)]
+    assert got(max_rows=9, page_size=2) == [str(i) for i in range(9)]
+    assert got(page_size=2) == [str(i) for i in range(12)]  # every row sent, none twice
+    mixed = _reply(b'[{"a": "1"}, 2, 3, {"a": "4"}, 5]')
+    (page,) = socrata.pages(entry, mixed, max_rows=2)
+    assert page.records == [{"a": "1"}] and len(page.rejected) == 1
 
 
 def test_socrata_max_pages_in_config_and_not_reported_as_layout_changed() -> None:

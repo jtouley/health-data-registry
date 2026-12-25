@@ -33,10 +33,6 @@ ENTRY = SimpleNamespace(
 )
 _WHEN = datetime(2026, 1, 1, tzinfo=UTC)
 
-# A known finding, filed with a reproducer; skipped so the harness keeps finding new ones. The skip matches only
-# its issue's exact failure; any other failure still crashes the run. Set it to False when its fix lands.
-KNOWN_SOCRATA_OVER_MAX_ROWS = True  # issue #73
-
 
 class Finding(AssertionError):
     """An adapter returned something outside its contract."""
@@ -57,11 +53,6 @@ def _check(pages: object) -> None:
             raise OverMaxRows(f"{total} records yielded with max_rows={MAX_ROWS}")
 
 
-def known_adapter_error(adapter: str, e: Exception) -> bool:
-    """Whether an exception escaping one adapter call is exactly the filed, unfixed finding (#73)."""
-    return KNOWN_SOCRATA_OVER_MAX_ROWS and type(e) is OverMaxRows and adapter == "socrata.pages"
-
-
 def TestOneInput(data: bytes) -> None:
     raw = RawFetch(url="https://data.example.gov/x", content=data, sha256=hashlib.sha256(data).hexdigest(),
                    retrieved_at=_WHEN)  # fmt: skip
@@ -69,21 +60,17 @@ def TestOneInput(data: bytes) -> None:
     def fetch(_url: str) -> RawFetch:
         return raw
 
-    runs: dict[str, Callable[[], object]] = {
-        "socrata.pages": lambda: _check(socrata.pages(ENTRY, fetch, max_rows=MAX_ROWS)),  # type: ignore[arg-type]
-        "socrata.publisher_fields": lambda: socrata.publisher_fields(ENTRY, fetch),  # type: ignore[arg-type]
-        "who_gho.pages": lambda: _check(who_gho.pages(ENTRY, fetch, max_rows=MAX_ROWS)),  # type: ignore[arg-type]
-        "who_gho.publisher_fields": lambda: who_gho.publisher_fields(ENTRY, fetch),  # type: ignore[arg-type]
-    }
-    for adapter, run in runs.items():
+    runs: tuple[Callable[[], object], ...] = (
+        lambda: _check(socrata.pages(ENTRY, fetch, max_rows=MAX_ROWS)),  # type: ignore[arg-type]
+        lambda: socrata.publisher_fields(ENTRY, fetch),  # type: ignore[arg-type]
+        lambda: _check(who_gho.pages(ENTRY, fetch, max_rows=MAX_ROWS)),  # type: ignore[arg-type]
+        lambda: who_gho.publisher_fields(ENTRY, fetch),  # type: ignore[arg-type]
+    )
+    for run in runs:
         try:
             run()
         except ValueError:
             continue
-        except Exception as e:
-            if known_adapter_error(adapter, e):
-                continue
-            raise
 
 
 def main() -> None:

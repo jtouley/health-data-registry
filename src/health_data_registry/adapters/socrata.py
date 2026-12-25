@@ -144,6 +144,10 @@ def pages(
         records = load_json(raw.content, entry.id, raw.url)
         if not isinstance(records, list):
             raise LayoutError(f"{entry.id}: expected a JSON array from {redact_url(raw.url)}")
+        if max_rows is not None:
+            # A publisher may send more than $limit; a read capped at max_rows keeps no more than that. An uncapped
+            # one keeps every row sent, and the offset below counts them all, so none is skipped or asked twice.
+            records = records[: max_rows - offset]
         rows, rejected = rows_of(records, _flat, entry.id, raw.url)
         yield Page(fetch=raw, records=rows, rejected=rejected)
         if len(records) < limit:

@@ -192,12 +192,10 @@ def test_json_wrong_shape_passes_with_no_allowance(load: Callable[[str], Any], b
     h.TestOneInput(body)
 
 
-def test_json_socrata_over_max_rows_is_skipped_only_while_flagged(load: Callable[[str], Any]) -> None:
+def test_json_socrata_over_delivery_passes_with_no_allowance(load: Callable[[str], Any]) -> None:
     h = load("fuzz_json_adapters")
-    h.TestOneInput(TWELVE)  # issue #73
-    h.KNOWN_SOCRATA_OVER_MAX_ROWS = False
-    with pytest.raises(h.OverMaxRows, match="12 records"):
-        h.TestOneInput(TWELVE)
+    assert not hasattr(h, "KNOWN_SOCRATA_OVER_MAX_ROWS")  # issue #73, fixed
+    h.TestOneInput(TWELVE)
 
 
 def test_json_over_max_rows_from_who_gho_still_fails(
