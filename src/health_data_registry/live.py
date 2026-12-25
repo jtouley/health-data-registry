@@ -35,7 +35,7 @@ import duckdb
 from health_data_registry import geo, history
 from health_data_registry.quality import (
     GUARD_TABLE,
-    SAME_ROW_TWICE,
+    SAME_KEY_TWICE,
     Rule,
     duplicate_rows_sql,
     object_sql,
@@ -439,7 +439,7 @@ def _check_rule(mart: str, inter: str, check: dict[str, Any]) -> Rule:
         names = [str(c) for c in check.get("columns") or []]
         if not names:
             raise LiveModelsUnavailable(f"{mart}: its one-row-per-key check names no columns")
-        query, what = duplicate_rows_sql(names), SAME_ROW_TWICE
+        query, what = duplicate_rows_sql(names), SAME_KEY_TWICE
     elif kind == "one_level_per_place":
         # dbt's one_level_per_place (transform/macros/generic_tests.sql): each place that is named is read at one
         # kind of place only, an empty level counting as a kind of its own. Counts the places read at more than one.

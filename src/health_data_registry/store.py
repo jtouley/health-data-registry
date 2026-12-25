@@ -61,7 +61,7 @@ from health_data_registry.quality import (
     expected_ids,
     key_rules,
     person_level_message,
-    run_rules,
+    rules_for,
 )
 from health_data_registry.registry import CatalogEntry, Dataset
 from health_data_registry.staging import Staged, StagingReport, check_snapshot, write_parquet
@@ -498,8 +498,6 @@ def build_snapshot(
         )
         _promote(lake, ds, judged)
         return judged
-    from health_data_registry.transform_gen import primary_key  # imported here: only a new load needs it
-
     tmp = Path(tempfile.mkdtemp(prefix=f".{ds.id}-", dir=lake))
     try:
         sources = raw_fields(ds.entry, sorted({c.source_field for c in ds.contract.columns}))
@@ -515,14 +513,10 @@ def build_snapshot(
                 con, ds.entry, ds.contract, raw, table=ds.id, present=present, flag_person_level=True
             )
             write_parquet(con, ds.contract, ds.id, str(tmp / "data.parquet"))
-            keyed = run_rules(
-                con, ds.id, key_rules(primary_key(ds.contract))
-            )  # our own SQL, no contract text
         finally:
             con.close()
         # The contract's rules run only after the file is closed for writing, on a read-only connection.
-        checked = check_snapshot(str(tmp / "data.duckdb"), ds.contract, ds.id)
-        staged = Staged(report, checked.plus(keyed))
+        staged = Staged(report, _checked(tmp / "data.duckdb", ds))
         manifest = Manifest(
             dataset=ds.id,
             snapshot_id=snapshot_id,
@@ -686,6 +680,16 @@ def keep_raw_records(
     return target
 
 
+def _checked(db: Path, ds: Dataset) -> QualityReport:
+    """A stored copy's checks: the contract's rules, and that no two rows share its key."""
+    from health_data_registry.transform_gen import (
+        primary_key,
+    )  # imported here: only a check of a copy needs it
+
+    keyed = key_rules(primary_key(ds.contract), rules_for(ds.contract))
+    return check_snapshot(str(db), ds.contract, ds.id, keyed)
+
+
 def judge_snapshot(snapshot: Path, ds: Dataset) -> dict[str, Any]:
     """The contract's current quality rules, run again read-only on a kept snapshot's data.duckdb, as a manifest's
     `quality` record. Promotion and export-public decide from this, never from the record stored at build time,
@@ -695,7 +699,7 @@ def judge_snapshot(snapshot: Path, ds: Dataset) -> dict[str, Any]:
     try:
         if not db.is_file():
             raise FileNotFoundError(f"{db.name} is missing from the snapshot")
-        return check_snapshot(str(db), ds.contract, ds.id).as_dict()
+        return _checked(db, ds).as_dict()
     except (OSError, duckdb.Error) as e:
         error = {"test": WHOLE_RUN, "error": (str(e).splitlines() or [type(e).__name__])[0]}
         return QualityReport((), (error,), expected_ids(ds.contract)).as_dict()

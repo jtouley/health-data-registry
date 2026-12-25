@@ -786,9 +786,15 @@ def run_rules(con: duckdb.DuckDBPyConnection, table: str, rules: Sequence[Rule])
 # The contract's primaryKey held once per load, as dbt's one_row_per_key test holds it (transform/macros/
 # generic_tests.sql; rows with an empty key value group together in both). Not one of rules_for's: dbt and the live
 # read run their own, so this is added to a stored load only, and a record written before it never misses it.
-SAME_ROW_TWICE = (
-    "The publisher's table, or the registry's copy of it, has the same row more than once, so a total may count "
-    "it twice."
+SAME_KEY_TWICE = (
+    "More than one row has the same identifying details (such as place, period and group), which should belong to one "
+    "row only. Their figures may differ, and a total may count them twice."
+)
+# A contract's own rule for repeats, as contracts write one: over every row (no WHERE), grouped by columns it names, or
+# by ALL those it selects.
+_REPEATS = re.compile(
+    r"\(SELECT (?P<chosen>[^()]*?) FROM \{object\} GROUP BY (?P<by>[^()]*?) HAVING COUNT\(\*\) > 1\b",
+    re.IGNORECASE,
 )
 
 
@@ -799,15 +805,24 @@ def duplicate_rows_sql(columns: Sequence[str]) -> str:
     return " ".join((start, keys, "HAVING count(*) > 1)"))
 
 
-def key_rules(columns: Sequence[str]) -> tuple[Rule, ...]:
-    """The key check of a stored load; none for a contract that declares no key, so nothing says one passed."""
-    if not columns:
+def _checks_repeats_of(rule: Rule, columns: Sequence[str]) -> bool:
+    found = _REPEATS.search(" ".join((rule.query or "").split()))
+    if found is None:
+        return False
+    by = found["chosen"] if found["by"].strip().upper() == "ALL" else found["by"]
+    return {c.strip(' "') for c in by.split(",")} == set(columns)
+
+
+def key_rules(columns: Sequence[str], own: Sequence[Rule] = ()) -> tuple[Rule, ...]:
+    """The key check of a stored load; none for a contract that declares no key, so nothing says one passed, and
+    none when one of its ``own`` rules checks the same columns, so one repeat is said once."""
+    if not columns or any(_checks_repeats_of(rule, columns) for rule in own):
         return ()
     return (
         Rule(
             id="one_row_per_key",
             kind="sql",
-            description=SAME_ROW_TWICE,
+            description=SAME_KEY_TWICE,
             dimension="uniqueness",
             severity="error",  # dbt's default
             comparator="mustBe",

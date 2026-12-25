@@ -1,4 +1,5 @@
 ### Added
 
-- A refreshed copy of a source is now checked for the same row appearing more than once. If it does, answers
-  say a total may count it twice; no row is removed.
+- When a source's description says which details identify one row, a refreshed copy is now checked for two rows that
+  share them. If it finds any, answers say the figures may differ and a total may count them twice; no row is
+  removed.
