@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -36,6 +37,7 @@ NOT_RUN = (
     "Keep the release gate's state",
 )
 FAILS = "toy_c"
+COMMON = {"HF_TOKEN": "fake", "HDR_PRIVATE_HF_OWNER": "", "HDR_HF_OWNER": "", "OPS_REPO": ""}
 
 
 @pytest.fixture
@@ -90,10 +92,15 @@ class Run:
     def _env(self, spec: Any, step: Any, ws: Path, values: dict[str, str], status: str) -> dict[str, str]:
         """The step's environment; a `${{ }}` this test doesn't fill in fails, so a new one can't pass unseen."""
         env = {**self.world, **self.values, "GITHUB_OUTPUT": str(ws / "outputs"), "RUNNER_TEMP": str(ws)}
+        env["GITHUB_ENV"] = str(ws / "env")  # what a step sets for the steps after it
+        if (ws / "env").is_file():
+            env.update(line.split("=", 1) for line in (ws / "env").read_text("utf-8").splitlines())
         for key, value in {**spec.get("env", {}), **step.get("env", {})}.items():
             value = str(value).replace("${{ github.workspace }}", str(ws))
             if key == "KIND":  # test_refresh_workflow.py holds the expression itself
                 value = "pull" if status == "success" else "blocked"
+            if key == "FETCHED":
+                value = "success" if status == "success" else "failure"
             value = values.get(key, value)
             assert "${{" not in value, f"{step['name']!r} needs a value for {key}"
             env[key] = value
@@ -129,7 +136,7 @@ class Run:
         self.failed = [down] if down else []
         plan = self.job("plan", {"ONLY": ""})
         out = dict(line.split("=", 1) for line in (plan / "outputs").read_text().splitlines())
-        common = {"HF_TOKEN": "fake", "HDR_PRIVATE_HF_OWNER": "", "HDR_HF_OWNER": "", "OPS_REPO": ""}
+        common = COMMON
         for source in [s for group in json.loads(out["groups"]) for s in group]:
             fails = {"FAKE_DOWN": "toyc-toyc"} if source in self.failed else {}
             self.world.update(fails)
@@ -173,5 +180,22 @@ def test_a_source_that_fails_is_published_at_its_earlier_pull(world: dict[str, s
     assert log.startswith(f"{FAILS} ")
     assert (run.root / "last-good" / "again" / "datasets" / FAILS / "LATEST").is_file()
     assert (publish / "release-tag").read_text() == "release-2026-12-22\n"
+    # The failure is on record for the next run, though every fetch starts from an empty lake.
+    streaks = Path(world["FAKE_HUB"]) / "bucket" / "streaks"
+    assert [p.name for p in streaks.iterdir()] == [f"{FAILS}.json"]
+    # Eight weeks of that and the source is dormant: not asked even with its publisher back, and the record kept.
+    held = json.loads((streaks / f"{FAILS}.json").read_text())
+    held["first_failure_at"] = "2026-01-01T00:00:00+00:00"
+    (streaks / f"{FAILS}.json").write_text(json.dumps(held))
+    dormant = Run(world, tmp_path, "3", "2026-12-29")
+    dormant.failed = [FAILS]
+    ws = dormant.job("fetch", {**COMMON, "SOURCE": FAILS})
+    assert not (ws / "lake" / "datasets").exists()
+    assert json.loads((streaks / f"{FAILS}.json").read_text()) == held
+    # A recent failure doesn't stop the fetch, and a success ends the streak.
+    held["first_failure_at"] = held["last_failure_at"] = datetime.now(UTC).isoformat()
+    (streaks / f"{FAILS}.json").write_text(json.dumps(held))
+    Run(world, tmp_path, "4", "2027-01-05").job("fetch", {**COMMON, "SOURCE": FAILS})
+    assert not list(streaks.iterdir())
     # The failed run keeps its own hand-off folder, for a rerun of its failed jobs.
     assert (Path(world["FAKE_HUB"]) / "bucket" / "runs" / "2").is_dir()

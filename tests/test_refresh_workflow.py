@@ -134,3 +134,17 @@ def test_no_two_sources_on_one_host_are_fetched_at_once(
     assert FETCH["strategy"]["max-parallel"] == 1 and FETCH["strategy"]["fail-fast"] is False
     assert FETCH["name"] == "Fetch ${{ matrix.source }}"  # scripts/crawl_slo.py finds a source's job by this
     assert set(JOBS["fetch"]["secrets"]) == {"HF_TOKEN", "HF_CRAWL_TOKEN"}  # by name, never `inherit`
+
+
+def test_the_failure_streak_is_taken_before_the_fetch_and_never_stored_over_what_wasnt_read() -> None:
+    names = [s.get("name", "") for s in FETCH["steps"]]
+    take, read = step("fetch", "Take this source's failure streak"), step("fetch", "Fetch the source")
+    assert names.index(take["name"]) < names.index(read["name"])
+    # Only main carries it, and the step that reads the publisher holds no token.
+    assert take["if"] == "${{ github.ref == 'refs/heads/main' }}" and "env" not in read
+    assert (
+        'echo "STREAK_READ=true"' in take["run"] and "::warning::" in take["run"]
+    )  # unreadable: fetch anyway
+    kept = step("fetch", "Hand this source's lake")
+    assert kept["env"]["FETCHED"] == "${{ steps.fetch.outcome }}"
+    assert kept["run"].index('if [ "${STREAK_READ:-}" = true ]') < kept["run"].index("keep-streak")

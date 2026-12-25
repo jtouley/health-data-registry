@@ -70,7 +70,10 @@ ends green with a notice and does nothing. Each starts working on its next run a
    broken publisher doesn't stop the others. `plan` groups the sources by host (a Socrata source is a group of its
    own, since many share one API portal) and `fetch` calls `fetch-sources.yml` once per group, which runs the
    group's sources one at a time, so our pace for a host holds across sources. "Re-run failed jobs" reruns only the
-   sources that failed. Each job starts from an empty lake, fetches fresh from the publisher, checks that the publisher still
+   sources that failed. On main each job takes the source's failure streak from the hand-off bucket
+   (`streaks/<source>.json`) before the fetch, and keeps or removes it afterwards, so that 8 weeks of continuous
+   failure makes the source dormant: it is then not asked, and the release holds its last good pull until someone
+   deletes that file. Each job starts from an empty lake, fetches fresh from the publisher, checks that the publisher still
    serves every field the contract reads, and hands its lake to the later jobs through a private Hugging Face
    bucket (below). A blocked or failed load is handed on too, under `blocked/`: the raw archive keeps it for a
    maintainer to inspect, and it is never built, published or kept as a last good pull. Nothing is restored from
