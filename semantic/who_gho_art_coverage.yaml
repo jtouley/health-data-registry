@@ -1,0 +1,58 @@
+dataset: who_gho_art_coverage
+version: 0.1.0
+dimensions:
+- name: place
+  column: spatial_dim
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries beside them
+  description: Country (ISO3) or WHO aggregate.
+- name: place_type
+  column: spatial_dim_type
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries
+  description: COUNTRY or WHO's aggregate kind.
+- name: year
+  column: time_dim
+  type: time
+  grain: year
+  non_additive: false
+  description: Calendar year.
+measures:
+- name: art_coverage
+  column: numeric_value
+  kind: estimate
+  unit: percent of people living with HIV
+  description: The estimated percentage of adults and children with HIV who are receiving antiretroviral therapy.
+- name: art_coverage_low
+  column: low
+  kind: lower_bound
+  unit: percent of people living with HIV
+  description: Lower bound of WHO's range.
+- name: art_coverage_high
+  column: high
+  kind: upper_bound
+  unit: percent of people living with HIV
+  description: Upper bound of WHO's range.
+metrics:
+- name: art_coverage
+  description: Antiretroviral therapy coverage among people with HIV (WHO estimate, %).
+  measure: art_coverage
+  aggregation: none
+  exclude_total_rows: false
+  filters: []
+  uncertainty:
+    lower: art_coverage_low
+    upper: art_coverage_high
+    level_stated: false
+series:
+- condition: HIV_ARTCOVERAGE
+  label: Antiretroviral therapy coverage among people with HIV (WHO estimate, %)
+  metric: art_coverage
+  measure: percent
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - coverage
+  - therapy
