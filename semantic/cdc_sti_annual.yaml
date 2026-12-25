@@ -2,7 +2,7 @@ dataset: cdc_sti_annual
 # 0.1.0: first draft. One national count per infection and year, read from its one published cell and never
 # added across infections. The year is CDC's text ('2024*' marks the provisional year), so the time dimension is
 # the year as written; the contract's periodMarks gives '2024*' its provisional status and lets the analyses read it as
-# 2024. No series sets place_coverage: each covers the whole nation the catalog declares (geography: [nation]), so its
+# 2024. Each series covers the whole nation the catalog declares (geography: [nation]; place_is since 0.3.0), so its
 # place is the United States (50 states and DC, the contract's geographyBasis) and the Census denominator applies.
 # 0.2.0: five more spreadsheets of the same zip, each row naming its file (data_file). CDC's own rates per 100,000
 # for chlamydia, gonorrhea and primary and secondary syphilis, read from CDC's Total row, with CDC's Men and Women
@@ -13,7 +13,8 @@ dataset: cdc_sti_annual
 # all of syphilis and is told the stages exist. A stage count is of one sex (count_of_group), so the count tools give
 # it no rate against the whole population. Every
 # figure is read from its one published cell: nothing is added across files, infections, sexes or stages.
-version: 0.2.0
+# 0.3.0: place_is: each figure is the United States' own, so a question naming it reads the figure.
+version: 0.3.0
 dimensions:
   - {name: data_file, column: data_file, type: categorical, non_additive: true, non_additive_reason: "each spreadsheet is a different table: counts by infection, rates by sex, or counts by stage for one sex", description: "The spreadsheet in CDC's zip the row was read from."}
   - {name: sti, column: sti, type: categorical, non_additive: true, non_additive_reason: "chlamydia, gonorrhea and syphilis are different infections; one person can have more than one, and primary and secondary syphilis is part of total syphilis", description: "Chlamydia, Gonorrhea, Total syphilis or Primary and secondary syphilis; empty in the stage files."}
@@ -55,36 +56,48 @@ series:
     measure: cases
     filters: {sti: "Chlamydia"}
     time_dimension: year
+    place_is: "United States"
+    place_coverage: "the United States (50 states and DC, CDC's national figure)"
   - condition: "Gonorrhea"
     label: "Gonorrhea, reported cases, United States (CDC STI Surveillance; 2024 provisional)"
     metric: annual_cases
     measure: cases
     filters: {sti: "Gonorrhea"}
     time_dimension: year
+    place_is: "United States"
+    place_coverage: "the United States (50 states and DC, CDC's national figure)"
   - condition: "Total syphilis"
     label: "Syphilis, all stages and congenital, reported cases, United States (CDC STI Surveillance; 2024 provisional)"
     metric: annual_cases
     measure: cases
     filters: {sti: "Total syphilis"}
     time_dimension: year
+    place_is: "United States"
+    place_coverage: "the United States (50 states and DC, CDC's national figure)"
   - condition: "Chlamydia"
     label: "Chlamydia, rate per 100,000 (CDC's own), United States (CDC STI Surveillance; 2024 provisional)"
     metric: published_rates
     measure: rate
     filters: {sti: "Chlamydia", sex: "Total"}
     time_dimension: year
+    place_is: "United States"
+    place_coverage: "the United States (50 states and DC, CDC's national figure)"
   - condition: "Gonorrhea"
     label: "Gonorrhea, rate per 100,000 (CDC's own), United States (CDC STI Surveillance; 2024 provisional)"
     metric: published_rates
     measure: rate
     filters: {sti: "Gonorrhea", sex: "Total"}
     time_dimension: year
+    place_is: "United States"
+    place_coverage: "the United States (50 states and DC, CDC's national figure)"
   - condition: "Primary and secondary syphilis"
     label: "Primary and secondary syphilis, rate per 100,000 (CDC's own), United States (CDC STI Surveillance; 2024 provisional)"
     metric: published_rates
     measure: rate
     filters: {sti: "Primary and secondary syphilis", sex: "Total"}
     time_dimension: year
+    place_is: "United States"
+    place_coverage: "the United States (50 states and DC, CDC's national figure)"
     # One stage's rate, not syphilis's: a plain "syphilis" question gets CDC's total syphilis counts and is told
     # this rate exists, never given it as the rate of syphilis.
     asked_with: ["rate", "rates", "primary", "secondary", "stage", "stages"]
@@ -94,6 +107,8 @@ series:
     measure: cases
     filters: {syphilis_stage: "Primary and secondary", sex: "Female"}
     time_dimension: year
+    place_is: "United States"
+    place_coverage: "the United States (50 states and DC, CDC's national figure)"
     count_of_group: "Female"
     asked_with: ["stage", "stages", "primary", "secondary"]
   - condition: "Early non-primary non-secondary syphilis"
@@ -102,6 +117,8 @@ series:
     measure: cases
     filters: {syphilis_stage: "Early non-primary non-secondary", sex: "Female"}
     time_dimension: year
+    place_is: "United States"
+    place_coverage: "the United States (50 states and DC, CDC's national figure)"
     count_of_group: "Female"
     asked_with: ["stage", "stages", "early", "non-primary", "non-secondary"]
   - condition: "Unknown duration or late syphilis"
@@ -110,6 +127,8 @@ series:
     measure: cases
     filters: {syphilis_stage: "Unknown duration or late", sex: "Female"}
     time_dimension: year
+    place_is: "United States"
+    place_coverage: "the United States (50 states and DC, CDC's national figure)"
     count_of_group: "Female"
     asked_with: ["stage", "stages", "unknown", "duration", "late", "unknown duration or late"]
   - condition: "Primary and secondary syphilis"
@@ -118,6 +137,8 @@ series:
     measure: cases
     filters: {syphilis_stage: "Primary and secondary", sex: "Male"}
     time_dimension: year
+    place_is: "United States"
+    place_coverage: "the United States (50 states and DC, CDC's national figure)"
     count_of_group: "Male"
     asked_with: ["stage", "stages", "primary", "secondary"]
   - condition: "Early non-primary non-secondary syphilis"
@@ -126,6 +147,8 @@ series:
     measure: cases
     filters: {syphilis_stage: "Early non-primary non-secondary", sex: "Male"}
     time_dimension: year
+    place_is: "United States"
+    place_coverage: "the United States (50 states and DC, CDC's national figure)"
     count_of_group: "Male"
     asked_with: ["stage", "stages", "early", "non-primary", "non-secondary"]
   - condition: "Unknown duration or late syphilis"
@@ -134,6 +157,8 @@ series:
     measure: cases
     filters: {syphilis_stage: "Unknown duration or late", sex: "Male"}
     time_dimension: year
+    place_is: "United States"
+    place_coverage: "the United States (50 states and DC, CDC's national figure)"
     count_of_group: "Male"
     asked_with: ["stage", "stages", "unknown", "duration", "late", "unknown duration or late"]
 generic_series:

@@ -367,23 +367,27 @@ def with_census(loaded: tuple[Registry, Engine], tmp_path: Path) -> tuple[Regist
 
 
 def test_each_count_tool_answers_plain_tb_once_per_source(with_census: tuple[Registry, Engine]) -> None:
-    """#882: both tables print CDC's U.S. total, and each series declares what its one figure covers (place_coverage:
-    the 50 states and DC), so the count tools never key it to the United States on their own (hard rule 1). Asked
-    of the whole area, get_rate gives one row per table and year, each saying what it covers (#771), never merged
-    or doubled;
-    asked of the United States, neither table's figure is given as that place's."""
+    """#882: both tables print CDC's U.S. total, and each series declares it is the United States' own figure
+    (place_is). Asked of no place or of the United States, get_rate gives one row per table and year, never merged
+    or doubled."""
     reg, eng = with_census
     cases = {AGE: 1100.0, RACE: 1000.0}
     for source in (AGE, RACE):
-        rate = _named(
-            analysis.get_rate(reg, eng, condition="tuberculosis", year=2024, source_id=source, fmt="json")
-        )
-        assert [(r["case_source"], r["year"], r["cases"], r["location"]) for r in rate] == [
-            (source, 2024, cases[source], reg.get(source).semantic.series[0].place_coverage)
-        ]
-    us = analysis.get_rate(reg, eng, condition="tuberculosis", year=2024, locations=["United States"],
-                           source_id=AGE, fmt="json")  # fmt: skip
-    assert isinstance(us, dict) and not any(r[us["columns"].index("source_id")] == AGE for r in us["rows"])
+        for places in ({}, {"locations": ["United States"]}):
+            rate = _named(
+                analysis.get_rate(
+                    reg,
+                    eng,
+                    condition="tuberculosis",
+                    year=2024,
+                    **places,
+                    source_id=source,
+                    fmt="json",
+                )
+            )
+            assert [(r["case_source"], r["year"], r["cases"], r["location"]) for r in rate] == [
+                (source, 2024, cases[source], "United States")
+            ]
 
 
 def test_the_asian_groups_definition_break_is_said_across_2002_and_2003(

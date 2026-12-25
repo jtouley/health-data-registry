@@ -3114,6 +3114,9 @@ class Dimension(_Strict):
     # which never names a series. Neither: its values are apart only where two of them share a period.
     separates: bool = False
     per_figure: bool = False
+    # A figure means nothing without it (a wastewater sample's identifier): an answer grouped by it says every
+    # breakdown on every row, a lone row included.
+    said_always: bool = False
     # Set when one row holds several values of this dimension in one text value, joined by this separator (a
     # research abstract's word-rule tags: 'hiv; tuberculosis'). A metric grouped by it counts each row once under
     # each of its values, and one filtered to a value reads the rows that hold it among others; never the whole

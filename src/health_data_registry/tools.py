@@ -33,7 +33,7 @@ from health_data_registry.gbd_relation import RowFacts, relate
 from health_data_registry.golive import CHECKS_PENDING
 from health_data_registry.live import SCOPE_NOTE, asking, asks_places
 from health_data_registry.paging import paged, respond
-from health_data_registry.period_status import row_status
+from health_data_registry.period_status import PART_YEARS, row_status, year_not_over
 from health_data_registry.private import CAVEAT_NOTE
 from health_data_registry.publisher_advice import Figures, Read, advice_notes, same_figure_notes
 from health_data_registry.query import (
@@ -1107,7 +1107,19 @@ def catalogued_labels(registry: Registry, ds: Dataset, condition: str) -> list[s
     hits = {n.label for n in names if every <= set(n.name_words.split())} or {
         n.label for n in names if words <= set(n.name_words.split())
     }
-    return [n.label for n in own if n.label in hits]
+    return [n.label for n in own if n.label in hits and not _other_letter(want, n.name_words)]
+
+
+def _other_letter(want: str, name: str) -> bool:
+    """Whether the words asked say one letter after a word ("group A", "hepatitis B") and the name says another
+    letter there and not that one ("group B"): a different organism, never a looser match of the same words."""
+    asked, named = want.split(), name.split()
+    said = set(zip(asked, asked[1:], strict=False))
+    held = set(zip(named, named[1:], strict=False))
+    return any(
+        len(letter) == 1 and (word, letter) not in held and any(w == word and len(x) == 1 for w, x in held)
+        for word, letter in said
+    )
 
 
 def sources(datasets: Iterable[Dataset]) -> list[Dataset]:
@@ -3040,6 +3052,19 @@ def _labels_asked(ds: Dataset, hits: set[str], asked: set[str]) -> tuple[list[st
     return named, picked or named
 
 
+def _what_it_supports(registry: Registry, ds: Dataset, specific: set[str], hits: Iterable[str]) -> str:
+    """The labels a question's words name, then a few of the source's series: never only another condition's series
+    beside a condition the source was matched on ("legionella" on NNDSS, whose first series are C. auris)."""
+    labels = [x for x in ds.condition_labels if coverage.words(x) & specific][:6]
+    series = list(ds.semantic.series[:4])
+    # Only the words this source matched, and only where its first series aren't all it has: a long question stays fast.
+    more = len(ds.semantic.series) > len(series)
+    named = [s for w in sorted(hits)[:6] for _, s in series_for(registry, w, None, ds.id)] if more else []
+    if named and not any(s in named for s in series):
+        series = named[:4]
+    return "; ".join(dict.fromkeys([*labels, *(f"{s.label} ({s.measure})" for s in series)]))
+
+
 def _series_names(ds: Dataset, labels: Sequence[str]) -> list[str]:
     """The named series' own words for condition labels ("C. auris (clinical cases)"), else the label."""
     return list(
@@ -3522,12 +3547,10 @@ def suggest_datasets(
         if not why_not and engine is not None and (reason := engine.not_served_reason(ds.id)):
             why_not.append(reason)
             not_served.add(e.id)
-        listed = [f"{s.label} ({s.measure})" for s in ds.semantic.series[:4]]
-        labels = [x for x in ds.condition_labels if coverage.words(x) & specific][:6]
-        supports = "; ".join(dict.fromkeys(labels + listed))
         # What it contributes (ROLES), from its declarations: the condition labels named, which of them the question
         # picks, whether they count people, and the level it reports at.
         named_labels, picked = _labels_asked(ds, set(hits), asked) if hits else ([], [])
+        supports = _what_it_supports(registry, ds, specific, hits)
         picked_by_source[e.id] = picked
         role = "none"
         if picked and not why_not and COVARIATE not in e.research_areas:
@@ -3813,12 +3836,46 @@ def suggest_datasets(
             "Sources marked as not served here are in the registry but not in this server's data; a copy of the "
             "server on your own computer can load them (see the setup guide)."
         )
+    columns = ["source_id", "can_answer", "why", "what_it_supports", "role", *PROVENANCE_COLUMNS]
+    short, cut_note = _briefly(
+        columns, [[*r[:4], roles[r[0]], *r[5:]] for r in rows], _about(registry, hits_by_source, specific)
+    )
     return Result(
-        ["source_id", "can_answer", "why", "what_it_supports", "role", *PROVENANCE_COLUMNS],
-        [[*r[:4], roles[r[0]], *r[5:]] for r in rows],
-        notes,
+        columns,
+        short,
+        [*notes, *cut_note],
         extra=extra,
     ).render(fmt)
+
+
+# Every source is in the table. A "no" one that doesn't cover the condition asked is given without its series, citation
+# and record: with them the answer to one question ran past what a client can read. Its licence and review state stay.
+BRIEF_NO_ROWS = (
+    "To keep this answer readable, a source marked no comes without what it supports and its citation, unless it "
+    "covers a condition you asked about. None is left out: describing a source gives the rest."
+)
+_BRIEF_DROPS = frozenset(
+    {"what_it_supports", "source_url", "retrieved_at", "citation", "audit_raw_sha256", "audit_snapshot_id",
+     "audit_contract_version"}
+)  # fmt: skip
+
+
+def _about(registry: Registry, hits: Mapping[str, set[str]], specific: set[str]) -> set[str]:
+    """The sources that cover a condition asked, by the same words their verdict was judged on."""
+    return {ds.id for ds in registry if _hits_or_asked_with(ds, hits[ds.id], specific)}
+
+
+def _briefly(
+    columns: Sequence[str], rows: list[list[Any]], about: Collection[str]
+) -> tuple[list[list[Any]], list[str]]:
+    """Each "no" row for a source not `about` the condition asked, without the columns in _BRIEF_DROPS; and the note
+    that says so, where any was cut."""
+    drop = {i for i, c in enumerate(columns) if c in _BRIEF_DROPS}
+    short = [
+        ["" if i in drop else v for i, v in enumerate(r)] if r[1] == "no" and r[0] not in about else r
+        for r in rows
+    ]
+    return short, [BRIEF_NO_ROWS] if short != rows else []
 
 
 # The county note of #922, said by the feasibility sentences instead whenever they speak (never twice).
@@ -4521,6 +4578,23 @@ def not_by_place(s: Series, locations: Sequence[str]) -> bool:
     return s.location_dimension is None and bool(locations) and len(elsewhere(s, locations)) == len(locations)
 
 
+def _fetched_in_a_year(engine: Engine, ds: Dataset, s: Series, rows: Sequence[object]) -> str:
+    """When the copy of a yearly read was fetched; "" for a read that isn't by year or holds no rows, a population
+    (one day's estimate) and a running total (which says so itself)."""
+    grain = next((d.grain for d in ds.semantic.dimensions if d.name == s.time_dimension), None)
+    by_year = grain == "year" and s.measure != "population"
+    running = ds.semantic.metric(s.metric).aggregation == "cumulative_latest"
+    return engine.manifest(ds.id).retrieved_at if by_year and not running and rows else ""
+
+
+def _part_year(status: str, year: object, fetched: str) -> str:
+    """The status, a year still running when the copy was fetched marked as a part year (period_status)."""
+    # get_series joins several marks into one status, so a part year may be said after another of them.
+    if not fetched or not str(year).isdigit() or any(m in status.lower() for m in PART_YEARS):
+        return status
+    return year_not_over(status, int(str(year)), fetched)
+
+
 def _count_as_whole(ds: Dataset, s: Series) -> Callable[[Any], Any]:
     """How a series' value is given: a whole number of a count never as a float (14119, not 14119.0: a count held
     in a decimal column). A rate, percent or estimate, and a number with a fraction, is left exactly as it is."""
@@ -4616,7 +4690,12 @@ def series_rows(
     running = ds.semantic.metric(s.metric).aggregation == "cumulative_latest"
     # Running totals come back keyed by the label key, other metrics by the raw label: map both to the place.
     by_key = {loc_col.canonical_label(str(k)): v for k, v in places.items()} if loc_col else {}
-    told = breakdown_notes(out["rows"], out["columns"], n_keys)
+    told = breakdown_notes(
+        out["rows"], out["columns"], n_keys, [d.name for d in ds.semantic.dimensions if d.said_always]
+    )
+    # A year still running when the copy was fetched holds part of its cases, whether or not the publisher says so
+    # (as the analysis tools mark it). A running total says so itself; a population is one day's estimate.
+    fetched = _fetched_in_a_year(engine, ds, s, out["rows"])
     for r, apart in zip(out["rows"], told, strict=True):
         label, partial = s.place_coverage or "as published", None
         if loc_col is not None:
@@ -4660,7 +4739,9 @@ def series_rows(
                 f"; from {ds.entry.agency}'s newest release that has this period ({str(get(r, 'release'))[:10]}); "
                 "earlier releases' figures for it are in the table (query_sql)"
             )
-        status += apart  # which of two published figures for one place and year this is
+        status = (
+            _part_year(status, year, fetched) + apart
+        )  # which of two published figures for one place and year this is
         rows.append(
             SeriesRow(label, year, counted(r[n_keys]), status, get(r, "lower"), get(r, "upper"),
                       get(r, "flag"), "year_end_ytd" if running else "as_published", partial)
@@ -5991,6 +6072,19 @@ class _SaidAs(str):
         return out
 
 
+def _places_said(ds: Dataset, col: Column, places: Sequence[str]) -> str:
+    """The values a decline lists for a source's place column. Sampling sites known only by an anonymous ID are no
+    use as a list: where the table says which counties each serves, the answer says how to find them."""
+    # Sites are values no place list knows. A source keyed by state has the same county column and lists its states.
+    if "counties_served" in ds.contract.column_names and not any(geo.place(p) for p in places):
+        return (
+            f"{len(places)} sampling sites, each known only by an ID, not by name. To find the sites serving a "
+            f"county, ask query_sql for the columns {col.name}, state_territory and counties_served of the "
+            f"table {ds.id}, keeping the rows whose counties_served names your county."
+        )
+    return _SaidAs(_first(places), _first(one_per_casing(places)))
+
+
 def matched_nothing(
     engine: Engine,
     ran: Sequence[tuple[Dataset, Series, list[str]]],
@@ -6018,7 +6112,7 @@ def matched_nothing(
             # A state row that covers only part of the state (NNDSS New York leaves out New York City) may not
             # hold the place asked for, so it is never offered as the nearest thing served.
             partial = {name for raw, name in by_raw.items() if col.partial_note(str(raw))}
-            available[f"{ds.id} places"] = _SaidAs(_first(places), _first(one_per_casing(places)))
+            available[f"{ds.id} places"] = _places_said(ds, col, places)
         available[f"{ds.id} years"] = _years(ds)
         for loc in unmatched:
             nearest += near_hospitals(engine, ds, s, loc)
