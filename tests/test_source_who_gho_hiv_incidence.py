@@ -16,11 +16,12 @@ from typing import Any
 import duckdb
 import pytest
 
-from health_data_registry import tools, transform_gen
+from health_data_registry import tools
 from health_data_registry.live import load_live
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import RawFetch
+from tests.live_only_helpers import assert_read_live_never_stored
 
 ROOT = Path(__file__).resolve().parents[1]
 DS = "who_gho_hiv_incidence"
@@ -76,15 +77,8 @@ def _table(out: Any) -> list[dict[str, Any]]:
 
 
 def test_read_live_never_stored_and_its_models_run_only_in_memory() -> None:
-    """Never stored, so its staging, intermediate and mart models are generated but switched off on the lake (the
-    maintainer's decision of 2 Dec 2026): they run in memory on each live read, from live_models.yml."""
-    reg = load_registry(ROOT)
-    ds = reg.get(DS)
-    assert ds.entry.tier == "live" and not ds.entry.licence.redistribution and not ds.entry.hosted
-    names = {f"stg_{DS}", f"int_{DS}", f"fct_{DS}"}
-    assert {p.stem for p in transform_gen.generate(reg) if p.suffix == ".sql"} >= names
-    assert transform_gen.live_model_names(reg) >= names
-    assert DS not in {d.id for d in transform_gen.stored(reg)}
+    """Never stored (the maintainer's decision of 2 Dec 2026)."""
+    assert_read_live_never_stored(DS)
 
 
 def test_both_sexes_with_its_bounds_and_whos_terms_on_every_answer(
