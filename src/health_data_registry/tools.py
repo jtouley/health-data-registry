@@ -7202,10 +7202,7 @@ def find_prior_work(
     titles_only: list[str] = []  # conferences whose text we don't hold, so words were matched in titles alone
     for ds in sources:
         name = _conference_name(ds)
-        seen = scope.setdefault(
-            name,
-            {"read": False, "asked": set(), "held": set(), "searched": set(), "part": set(), "hit": set()},
-        )
+        seen = scope.setdefault(name, _new_search_record(ds))
         seen["noun"] = partial_noun(ds)
         table = _q(ds.id)
         try:
@@ -7456,6 +7453,21 @@ def partial_noun(ds: Dataset) -> Callable[[int], str]:
     return lambda n: _noun(ds, n)
 
 
+def _new_search_record(ds: Dataset) -> dict[str, Any]:
+    """One conference's empty search record. `of` keeps a count from passing for one over a whole meeting that
+    is served by infection tag."""
+    of = " about an infection (the only ones searched)" if ds.entry.served_by_infection_tag else ""
+    return {
+        "read": False,
+        "asked": set(),
+        "held": set(),
+        "searched": set(),
+        "part": set(),
+        "hit": set(),
+        "of": of,
+    }
+
+
 def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]:
     """One plain sentence per conference saying what was searched and what matched, and whether any part of what
     was asked for went unsearched (a store that couldn't be read, or a year the index doesn't hold, or holds only in
@@ -7478,9 +7490,8 @@ def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]
             lines.append(f"{name}: not searched{lacks or '; the index holds no abstracts for it yet'}.")
         else:
             n = len(c["hit"])
-            lines.append(
-                f"{name}: {n} matching {c.get('noun', _abstracts)(n)} in {_year_runs(sorted(c['searched']))}{lacks}."
-            )
+            years = _year_runs(sorted(c["searched"]))
+            lines.append(f"{name}: {n} matching {c.get('noun', _abstracts)(n)}{c['of']} in {years}{lacks}.")
         partial = partial or not c["read"] or not c["searched"] or bool(gap) or bool(part)
     return lines, partial
 
