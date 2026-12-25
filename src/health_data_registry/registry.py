@@ -3496,6 +3496,18 @@ class GenericSeries(_Strict):
         return Series(condition=label, label=shown, **fields)
 
 
+def label_parts(label: str) -> tuple[str, str]:
+    """A series label as (head, aside): the aside is its closing parenthetical, parentheses kept ("(BRFSS, by
+    year)"), or "" when it has none, so a breakdown label can name a group before it."""
+    if label.endswith(")"):
+        depth = 0
+        for i in range(len(label) - 1, -1, -1):
+            depth += {")": 1, "(": -1}.get(label[i], 0)
+            if depth == 0:
+                return label[:i].rstrip(), label[i:]
+    return label, ""
+
+
 BreakdownKind = Literal["sex", "age_group", "race_ethnicity"]
 BREAKDOWN_KINDS: tuple[str, ...] = get_args(BreakdownKind)
 # get_series' sex, age_group and race_ethnicity arguments, in this order
@@ -3524,6 +3536,8 @@ class Breakdown(_Strict):
     filters: dict[str, str] = Field(default_factory=dict)
     metrics: dict[str, str] = Field(default_factory=dict)
     # How a subgroup row names itself, with {label} (the series' label), {condition} and {value} (the subgroup).
+    # {label_head} and {label_aside} are the series' label without its closing parenthetical and that parenthetical,
+    # so the group can sit before a long method aside ("{label_head}, {value} {label_aside}").
     label: str = "{label}, {value}"
     # Where the breakdown comes from: the publisher's own grouping columns (hard rule 1).
     source: str
@@ -3581,12 +3595,20 @@ class Breakdown(_Strict):
 
         The subgroup keeps s's `ages` unchanged: that band names the ages of the all-groups row s reads, not the
         subgroup's own ages or population (one age group, one sex or one race and ethnicity group), and nothing
-        that reads a bound subgroup (get_series) reads `ages`. The rate tools read only unbound series."""
+        that reads a bound subgroup (get_series) reads `ages`. The rate tools read only unbound series. Its
+        `covers_ages` is dropped where the subgroup's rows come from another grouping of the table (an age series
+        read for a race and ethnicity group), since those ages are not theirs."""
         fields = s.model_dump()
         fields["filters"] = {**s.filters, **self.filters, self.dimension: value}
         fields["metric"] = self.metrics.get(s.metric, s.metric)
+        if any(k in s.filters and s.filters[k] != v for k, v in self.filters.items()):
+            fields["covers_ages"] = None
+        head, aside = label_parts(s.label)
         fields["label"] = (
             self.label.replace("{label}", s.label)
+            .replace("{label_head}", head)
+            .replace(" {label_aside}", f" {aside}" if aside else "")
+            .replace("{label_aside}", aside)
             .replace("{condition}", s.condition)
             .replace("{value}", self.said(value))
         )

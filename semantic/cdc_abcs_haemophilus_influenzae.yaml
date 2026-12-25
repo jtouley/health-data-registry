@@ -2,7 +2,8 @@ dataset: cdc_abcs_haemophilus_influenzae
 # 0.2.0: what the publisher advises about comparing or trending these figures (publisher_advice), in its own words.
 # 0.1.0: first draft. Every figure is read from its one published cell; nothing is added (rates never; counts only
 # as published). The time dimension declares its grain (year), as the pneumococcal model's 0.2.0 does.
-version: 0.2.0
+# 0.3.0: CDC's case rates by race (its Race view, under CDC's own labels, which don't say whether they count Hispanic patients), declared as a breakdown read through the by-race metric. The by-age, by-race and by-sex metrics pin units = 'Per 100,000 population', as the overall metric does (#833).
+version: 0.3.0
 dimensions:
   - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Surveillance year (1997 onward; the serotype-by-age rows are 2024 only)."}
   - {name: bacterium, column: bacteria, type: categorical, non_additive: false, description: "The bacterium: Haemophilus influenzae."}
@@ -50,7 +51,7 @@ metrics:
     measure: hi_rate
     aggregation: none
     exclude_total_rows: true
-    filters: ["topic = 'Case rates'", "viewby = 'Age'"]
+    filters: ["topic = 'Case rates'", "viewby = 'Age'", "units = 'Per 100,000 population'"]
     uncertainty: none
     uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
   - name: hi_case_rate_by_race
@@ -58,7 +59,7 @@ metrics:
     measure: hi_rate
     aggregation: none
     exclude_total_rows: true
-    filters: ["topic = 'Case rates'", "viewby = 'Race'"]
+    filters: ["topic = 'Case rates'", "viewby = 'Race'", "units = 'Per 100,000 population'"]
     uncertainty: none
     uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
   - name: hi_case_rate_by_sex
@@ -66,7 +67,7 @@ metrics:
     measure: hi_rate
     aggregation: none
     exclude_total_rows: true
-    filters: ["topic = 'Case rates'", "viewby = 'Sex'"]
+    filters: ["topic = 'Case rates'", "viewby = 'Sex'", "units = 'Per 100,000 population'"]
     uncertainty: none
     uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
   - name: hi_death_rate
@@ -152,6 +153,12 @@ breakdowns:
     metrics: {hi_case_rate: hi_case_rate_by_sex}
     label: "{label}, {value}"
     source: "the contract's viewby column (value Sex) and viewby2 column (Female, Male)"
+  - by: race_ethnicity
+    dimension: stratum
+    filters: {view: "Race"}
+    metrics: {hi_case_rate: hi_case_rate_by_race}
+    label: "{label}, {value} (CDC's race label; the data don't say whether it counts Hispanic patients)"
+    source: "the contract's viewby column (value Race) and viewby2 column (Overall, Black, White, Other races: CDC's race groups as CDC labels them, checked by the contract's race_view_labels_are_known; whether they count Hispanic patients is one of the contract's open questions)"
 publisher_advice:
   - limits: [trend]
     kind: caution
