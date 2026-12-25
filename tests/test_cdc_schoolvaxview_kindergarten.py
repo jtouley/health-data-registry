@@ -163,7 +163,7 @@ def test_a_coverage_question_is_routed_here(built: tuple[Registry, Engine]) -> N
         ),
     ],
 )
-def test_a_repeated_row_or_a_missing_dose_is_a_warning_and_keeps_every_row(
+def test_a_repeated_row_or_a_missing_dose_is_reported_and_keeps_every_row(
     tmp_path: Path, extra: dict[str, Any], failed: str
 ) -> None:
     """One row per vaccine, dose, place and school year, and an empty dose always as empty text: each is watched,

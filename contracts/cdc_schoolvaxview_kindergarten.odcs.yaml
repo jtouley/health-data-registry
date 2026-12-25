@@ -27,7 +27,7 @@ schema:
     physicalName: cdc_schoolvaxview_kindergarten
     physicalType: table
     logicalType: object
-    description: "One row per vaccine and dose (or exemption type), place and school year (unique over the whole table on 2026-12-25; not yet declared as a key, open question 'Grain'; rule grain_unique watches it)."
+    description: "One row per vaccine and dose (or exemption type), place and school year (the key: unique over the whole table, 8,753 rows, on 2026-12-25)."
     dataGranularityDescription: "vaccine x dose x geography x school year"
     context:
       instructions: "Read one place, school year, and one vaccine and dose or exemption type, with its survey type and footnotes."
@@ -107,11 +107,11 @@ schema:
         description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact). It guards the generated intermediate model, which today is a view with no join, filter or aggregation, so it checks our code, not the publisher's data. The marts keep every row too, and each mart has its own row-count test against the intermediate model."
       - id: grain_unique
         dimension: uniqueness
-        severity: warn
+        severity: error
         type: sql
         query: "SELECT COUNT(*) - COUNT(DISTINCT vaccine || '|' || coalesce(dose, '') || '|' || geography || '|' || year_season) FROM {object}"
         mustBe: 0
-        description: "Structural: vaccine x dose x geography x school year was unique over all 8,753 rows on 2026-12-25 (open question 'Grain'). A repeat means CDC published two estimates for one group, and both would be shown; it warns until a maintainer declares the key. An empty dose and a missing one are compared as one value."
+        description: "The key, an exact structural fact: vaccine x dose x geography x school year was unique over all 8,753 rows on 2026-12-25. A repeat means CDC published two estimates for one group. Every row is still kept and shown. An empty dose and a missing one are compared as one value."
       - id: load_within_refresh
         type: custom
         engine: dbt-expectations
@@ -124,6 +124,8 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
+        primaryKey: true
+        primaryKeyPosition: 1
         description: "The vaccine the row is for, as CDC names it, or 'Exemption' for exemption rows (column 'Vaccine/Exemption'). 'MMR (PAC)' is a separate MMR measure whose meaning is an open question ('MMR (PAC)')."
         examples: ["MMR", "DTP, DTaP, or DT", "Varicella", "Polio", "Hepatitis B", "Exemption", "MMR (PAC)"]
         customProperties:
@@ -142,6 +144,8 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: false
+        primaryKey: true
+        primaryKeyPosition: 2
         description: "The varicella dose counted ('1 Dose (or disease history)', '2 Doses (or disease history)', 'UTD (or disease history)'), the exemption type on exemption rows ('Any Exemption', 'Medical Exemption', 'Non-Medical Exemption'), or 'MMR (PAC)' on MMR (PAC) rows. Empty for MMR, DTaP, polio and hepatitis B. For MMR, DTaP and polio in the 2023-24 school year, an empty dose means the number of doses the state requires for school entry (CDC's MMWR; see the contract's evidence), except in nine states where a kindergartner counts as up to date with any vaccine only if they had all doses of all required vaccines: Alabama, Delaware, Florida, Georgia, Iowa, Mississippi, New Hampshire and New Jersey, and in Kentucky most private schools (public schools there reported each vaccine). In those states a 2023-24 MMR, DTaP or polio percent is an all-required-vaccines percent, so it is not the same measure as another state's. Hepatitis B and other school years are open question 'Empty dose'. CDC's column description says this column holds the dose (≥1 to ≥4) and applies only to coverage rows; what is published differs (no ≥n values, exemption types here), so the description follows what is published."
         examples: ["", "2 Doses (or disease history)", "Any Exemption", "Non-Medical Exemption", "MMR (PAC)"]
         customProperties:
@@ -177,6 +181,8 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
+        primaryKey: true
+        primaryKeyPosition: 3
         description: "The place: a state or DC; a city or part of a state that reports separately ('NY-City of New York', 'NY-Rest of state', 'TX-City of Houston'), published beside its state's own row and never added to it (for 2023-24 the MMWR says Houston's and New York City's data 'were also included in data submitted by their state'; other years are open question 'Places'); 'United States' (for the 2023-24 school year the MMWR: 'National estimates measure coverage and exemptions among all kindergartners', from 49 states and DC); or 'U.S. Median', a median as CDC labels it, never a national estimate (for 2023-24 the MMWR: medians 'indicate the midpoint of state-level estimates', from 49 states and DC). Other school years are open question 'National row'. No territory was published on 2026-11-25."
         examples: ["Michigan", "NY-City of New York", "TX-City of Houston", "United States", "U.S. Median"]
         customProperties:
@@ -186,6 +192,8 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
+        primaryKey: true
+        primaryKeyPosition: 4
         description: "The school year, as CDC writes it ('2024-25')."
         examples: ["2023-24", "2024-25", "2025-26"]
         customProperties:
@@ -328,7 +336,7 @@ customProperties:
       - "No intervals: CDC publishes no confidence interval for these percents; the metrics say so. Does CDC publish standard errors for sample-based states elsewhere (SchoolVaxView methods)? None is computed here."
       - "Estimate codes: NR (25 rows) and Nreq (1 row) are published in the estimate column but not defined; NA and NReq are. Is Nreq the same as NReq, and what is NR (not reported)? Until answered each is stored as no value, with its code kept as published in estimate_as_published."
       - "Differences from the MMWR, 2023-24: CDC's table (https://data.cdc.gov/resource/ijqb-a7ye.json, read 2026-12-25, last updated 2026-08-28) and MMWR 2024;73(41) (see evidence) print different figures. MMWR, then table: United States polio 92.6 and 92.7, 2-dose varicella 92.4 and 92.3; U.S. Median DTaP 91.3 and 91.7, 2-dose varicella 91.8 and 91.2; Indiana polio 81.8 and 87.6; any exemption, Nevada 6.7 and 7.1, Wisconsin 8.0 and 7.7. CDC's erratum (https://www.cdc.gov/mmwr/volumes/74/wr/mm7425a3.htm, 74(25), read 2026-12-25) names none of these figures. Why they differ is not stated, so each is given as its source prints it."
-      - "Grain: vaccine x dose x geography x school year was unique over the whole table on 2026-11-25 and 2026-12-25 (8,753 rows). A maintainer confirms it as the key before one is declared."
+      - "Grain: vaccine x dose x geography x school year was unique over the whole table on 2026-11-25 and 2026-12-25 (8,753 rows) and is declared as the key."
       - "Licence: CDC's general public-domain statement (see licenceSource and evidence) covers most, not all, of what its websites hold and does not name this dataset. Left for a maintainer: whether it covers these figures, which state and local programs reported to CDC, when the page says works of state and local governments may be protected by copyright."
       - "GBD mapping: review the GBD cause proposals in gbdCauseProposals (vaccine to cause). None is asserted until a maintainer approves it."
   - property: evidence

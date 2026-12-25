@@ -16,7 +16,7 @@ schema:
     physicalName: fct_cdc_schoolvaxview_kindergarten
     physicalType: table
     logicalType: object
-    description: "One row per published estimate of cdc_schoolvaxview_kindergarten: every row of the latest load, none removed, none added. Grain: vaccine x dose or exemption type x place x school year, unique over the full table (8,753 rows, checked live 2026-12-02) but not declared as a key until a maintainer confirms it (the source contract's open question 'Grain'); its candidateKey is watched by a warning-level dbt test."
+    description: "One row per published estimate of cdc_schoolvaxview_kindergarten: every row of the latest load, none removed, none added. Grain: vaccine x dose or exemption type x place x school year, unique over the full table (8,753 rows, checked live 2026-12-02) which the source contract declares as its key; the same columns here (candidateKey) are watched by a warning-level dbt test."
     customProperties:
       - {property: layer, value: marts}
       - property: conformedDimensions
@@ -26,7 +26,7 @@ schema:
           condition: {column: vaccine, keyedBy: label}
           time: {column: school_year, grain: school_year}
       - {property: source, value: cdc_schoolvaxview_kindergarten}
-      - {property: candidateKey, value: [vaccine, dose_or_exemption_type, place, school_year], description: "Unique over the whole table on 2026-11-25 and 2026-12-02, but the source contract leaves the key undeclared until a maintainer confirms it (open question 'Grain'); a warning-level test watches it."}
+      - {property: candidateKey, value: [vaccine, dose_or_exemption_type, place, school_year], description: "Unique over the whole table on 2026-11-25 and 2026-12-02, and declared as the source contract's key; a warning-level test watches it."}
       - {property: totalRows, value: none}
       - {property: tableShape, value: estimate_table}
     properties:
@@ -184,4 +184,4 @@ customProperties:
   - property: openQuestions
     value:
       - "Every open question of contracts/cdc_schoolvaxview_kindergarten.odcs.yaml applies here: this fact only re-keys and qualifies the published estimates."
-      - "Grain: once a maintainer confirms vaccine x dose x place x school year as the key, declare it here (primaryKey) in place of candidateKey."
+      - "Grain: the source contract declares vaccine x dose x place x school year as its key. Declaring it here too (primaryKey in place of candidateKey) changes this fact's columns and those of every view over it, so it is left for a change to those views."
