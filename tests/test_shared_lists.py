@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from health_data_registry import transform_gen as tg
+from health_data_registry.ratchet import GitError
 from health_data_registry.registry import Registry, load_registry
 from tests.contract_compatibility_helpers import _git
 
@@ -48,20 +49,35 @@ def _coverage(*bumped: str, without: tuple[str, ...] = ()) -> str:
 
 
 def _live(*bumped: str, without: tuple[str, ...] = ()) -> str:
-    """The committed live models with these sources' versions moved, laid out as make contracts writes them."""
+    """The committed live models, with these sources' first and last changing lines moved (the contract version and
+    the last check's column) and without those."""
     text = (REGISTRY.root / tg.LIVE_MODELS_FILE).read_text(encoding="utf-8")
-    for dataset_id in bumped:
-        head, rest = text.split(f"\n  {dataset_id}:\n")
+    for dataset_id in (*bumped, *without):
+        start, end = f"  # {dataset_id}\n", f"  # end of {dataset_id}\n"
+        head, rest = text.split(start)
+        block, tail = rest.split(end)
+        if dataset_id in without:
+            text = head + tail
+            continue
         version = f"contract_version: {REGISTRY.get(dataset_id).contract.version}\n"
-        assert version in rest
-        text = f"{head}\n  {dataset_id}:\n{rest.replace(version, 'contract_version: 99.0.0' + chr(10), 1)}"
-    for dataset_id in without:
-        head, rest = text.split(f"  # {dataset_id}\n  {dataset_id}:\n")
-        text = head + rest.split(f"  # end of {dataset_id}\n")[1]
+        assert version in block
+        before, last = block.replace(version, "contract_version: 99.0.0\n", 1).rsplit("column: ", 1)
+        text = f"{head}{start}{before}column: moved_{last}{end}{tail}"
     return text
 
 
-@pytest.mark.parametrize(("made", "ids"), [(_coverage, COVERAGE), (_live, LIVE)], ids=["coverage", "live"])
+def _unmarked(text: str) -> str:
+    """The file without the lines that keep sources apart."""
+    ours = ("    -- ", "  # ", "    # ")
+    return "".join(x for x in text.splitlines(keepends=True) if not x.startswith(ours))
+
+
+BOTH = pytest.mark.parametrize(
+    ("made", "ids"), [(_coverage, COVERAGE), (_live, LIVE)], ids=["coverage", "live"]
+)
+
+
+@BOTH
 def test_neighbouring_sources_changed_on_two_branches_merge(
     tmp_path: Path, made: Callable[..., str], ids: list[str]
 ) -> None:
@@ -71,7 +87,7 @@ def test_neighbouring_sources_changed_on_two_branches_merge(
         assert _merged(repo, made(), made(pair[0]), made(pair[1])) == made(*pair)
 
 
-@pytest.mark.parametrize(("made", "ids"), [(_coverage, COVERAGE), (_live, LIVE)], ids=["coverage", "live"])
+@BOTH
 @pytest.mark.parametrize("at", [0, 1, -1], ids=["first", "between", "last"])
 def test_a_source_added_beside_one_that_changes_merges(
     tmp_path: Path, made: Callable[..., str], ids: list[str], at: int
@@ -79,3 +95,27 @@ def test_a_source_added_beside_one_that_changes_merges(
     new, neighbour = ids[at], ids[1] if at == 0 else ids[at - 1]
     without = made(without=(new,))
     assert _merged(tmp_path, without, made(), made(neighbour, without=(new,))) == made(neighbour)
+
+
+@BOTH
+def test_without_the_lines_between_them_the_same_change_conflicts(
+    tmp_path: Path, made: Callable[..., str], ids: list[str]
+) -> None:
+    without = (ids[1],)
+    texts = (made(without=without), made(), made(ids[0], without=without))
+    with pytest.raises(GitError):
+        _merged(tmp_path, *(_unmarked(t) for t in texts))
+
+
+@pytest.mark.parametrize("marked", [True, False])
+def test_a_field_added_after_the_version_merges_with_a_new_version(tmp_path: Path, marked: bool) -> None:
+    """A change to what every source records there (#1087) beside any contract's version bump."""
+    base, bumped = _live(), _live(LIVE[0])
+    after = f"    # what the live read of {LIVE[0]} runs\n"
+    added = base.replace(after, f"{after}    another_field: 1\n")
+    texts = [base, bumped, added]
+    if marked:
+        assert "contract_version: 99.0.0\n" + after + "    another_field: 1\n" in _merged(tmp_path, *texts)
+        return
+    with pytest.raises(GitError):
+        _merged(tmp_path, *(_unmarked(t) for t in texts))
