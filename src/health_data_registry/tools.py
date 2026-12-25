@@ -3628,12 +3628,32 @@ def suggest_datasets(
             "Sources marked as not served here are in the registry but not in this server's data; a copy of the "
             "server on your own computer can load them (see the setup guide)."
         )
+    short, cut_note = _briefly([[*r[:4], roles[r[0]], *r[5:]] for r in rows], hits_by_source)
     return Result(
         ["source_id", "can_answer", "why", "what_it_supports", "role", *PROVENANCE_COLUMNS],
-        [[*r[:4], roles[r[0]], *r[5:]] for r in rows],
-        notes,
+        short,
+        [*notes, *cut_note],
         extra=extra,
     ).render(fmt)
+
+
+# Every source is in the table. A "no" one that doesn't cover the condition asked is given without its series, citation
+# and record: with them the answer to one question ran past what a client can read.
+BRIEF_NO_ROWS = (
+    "A source marked no that doesn't cover the condition asked has its reason and name only, to keep this answer "
+    "readable. None is left out: describing a source gives what it holds, its citation and licence."
+)
+
+
+def _briefly(rows: list[list[Any]], hits: Mapping[str, object]) -> tuple[list[list[Any]], list[str]]:
+    """Each "no" row for a source with no `hits` on the condition asked, cut to its id, verdict, reason, role and
+    name; and the note that says so, where any was cut."""
+    keep = {0, 1, 2, 4, 5}
+    short = [
+        [v if i in keep else "" for i, v in enumerate(r)] if r[1] == "no" and not hits.get(r[0]) else r
+        for r in rows
+    ]
+    return short, [BRIEF_NO_ROWS] if short != rows else []
 
 
 # The county note of #922, said by the feasibility sentences instead whenever they speak (never twice).

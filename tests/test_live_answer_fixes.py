@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from health_data_registry import geo, live, tools
 from health_data_registry.query import breakdown_notes
 from health_data_registry.registry import load_registry
@@ -60,3 +62,19 @@ def test_anonymous_sampling_sites_are_not_listed_but_found_by_county() -> None:
     ds = REGISTRY.get("cdc_nwss_wval")
     said = tools._places_said(ds, ds.contract.column("site"), ["ID:10", "ID:100"])
     assert "ID:10" not in said and "counties_served" in said and "2 sampling sites" in said
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Detroit COVID vaccine by age and sex compared with Wayne County",
+        "Is COVID going up in the sewage in Washtenaw County",
+    ],
+)
+def test_suggest_datasets_fits_in_what_a_client_can_read(question: str) -> None:
+    out = tools.suggest_datasets(REGISTRY, question)
+    assert isinstance(out, str) and len(out) < 100_000, len(out)
+    listed = tools.suggest_datasets(REGISTRY, question, fmt="json")
+    assert isinstance(listed, dict)
+    assert {r[0] for r in listed["rows"]} == {ds.id for ds in REGISTRY}  # every source is still listed
+    assert tools.BRIEF_NO_ROWS in listed["notes"]
