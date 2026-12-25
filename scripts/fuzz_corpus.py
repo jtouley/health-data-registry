@@ -5,10 +5,12 @@
 ClusterFuzzLite's own lookup lists every artifact of the repository, 100 a page, once per harness, and on 25 Dec 2026
 one listing never ended (page 1,647 of 74): it used up the hourly API allowance every workflow here shares. So each
 harness's artifact (`cifuzz-corpus-<harness>`, which the weekly run on main uploads) is asked for by name: one lookup
-and one download. Its inputs are added to a copy of the harness's own seed file, which the harness starts from.
+and at most two downloads. Its inputs, without duplicates, are added to a copy of the harness's own seed file, which
+the harness starts from.
 
 A lookup that fails never stops the fuzzing: the harness keeps the repository's seeds, and a warning on the run says
-so. Only an artifact made by a run on this repository's main is used.
+so. A weekly run that had to do that uploads a small set, so the two newest sets are used together: the next run
+still starts from the full one. Only an artifact made by a run on this repository's main is used.
 
 Standard library only; `gh` makes the requests.
 """
@@ -16,6 +18,7 @@ Standard library only; `gh` makes the requests.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import json
 import shutil
@@ -24,18 +27,26 @@ import sys
 import tarfile
 import urllib.parse
 import zipfile
+import zlib
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-SEEDS = "_seed_corpus.zip"
-MAX_BYTES = 200_000_000  # of one harness's saved inputs, packed or unpacked; today's largest is about 1 MB
-
-Get = Callable[[str], bytes]
-
 
 class NoCorpus(Exception):
     """No saved inputs can be used; the message says why."""
+
+
+SEEDS = "_seed_corpus.zip"
+MAX_BYTES = 200_000_000  # of one harness's saved inputs, packed or unpacked; today's largest is about 1 MB
+SETS = 2  # the newest saved sets used together
+# What a damaged or unexpected answer raises: JSON, zip, deflate and tar errors, a cut-off stream, a member it can't read.
+UNUSABLE = (
+    NoCorpus, OSError, ValueError, KeyError, EOFError, RuntimeError,
+    zipfile.BadZipFile, zlib.error, tarfile.TarError,
+)  # fmt: skip
+
+Get = Callable[[str], bytes]
 
 
 def gh(path: str) -> bytes:
@@ -56,17 +67,27 @@ def _from_main(artifact: dict[str, Any]) -> bool:
 
 
 def saved_inputs(get: Get, repo: str, harness: str) -> list[bytes]:
-    """The inputs in the newest `cifuzz-corpus-<harness>` artifact that a run on main made."""
+    """The inputs in the newest `cifuzz-corpus-<harness>` artifacts that runs on main made. One that can't be used is
+    reported and left out; with none left, NoCorpus."""
     name = f"cifuzz-corpus-{harness}"
     query = urllib.parse.urlencode({"name": name, "per_page": 100})
     listed = json.loads(get(f"repos/{repo}/actions/artifacts?{query}"))["artifacts"]
     usable = [a for a in listed if a["name"] == name and _from_main(a)]
-    if not usable:
-        raise NoCorpus("no saved inputs from a run on main")
-    newest = max(usable, key=lambda a: str(a["created_at"]))
-    if newest["size_in_bytes"] > MAX_BYTES:
-        raise NoCorpus("the saved inputs are larger than expected")
-    return unpack(get(f"repos/{repo}/actions/artifacts/{int(newest['id'])}/zip"))
+    newest = sorted(usable, key=lambda a: str(a["created_at"]), reverse=True)[:SETS]
+    inputs: list[bytes] = []
+    read = 0
+    for artifact in newest:
+        try:
+            if artifact["size_in_bytes"] > MAX_BYTES:
+                raise NoCorpus("larger than expected")
+            inputs += unpack(get(f"repos/{repo}/actions/artifacts/{int(artifact['id'])}/zip"))
+            read += 1
+        except UNUSABLE as e:
+            made = str(artifact["created_at"])[:10]
+            print(f"::warning::{harness}: the inputs saved on {made} can't be used: {type(e).__name__}: {e}")
+    if not read:
+        raise NoCorpus("no usable saved inputs from a run on main")
+    return inputs
 
 
 def unpack(artifact: bytes) -> list[bytes]:
@@ -81,12 +102,15 @@ def unpack(artifact: bytes) -> list[bytes]:
         return [f.read() for f in files if f is not None]
 
 
-def add(seeds: Path, inputs: list[bytes], out: Path) -> None:
-    """A copy of the seed file with the saved inputs added."""
+def add(seeds: Path, inputs: list[bytes], out: Path) -> int:
+    """A copy of the seed file with each saved input it doesn't already hold. Returns how many were added."""
     shutil.copyfile(seeds, out)
     with zipfile.ZipFile(out, "a", zipfile.ZIP_DEFLATED) as z:
-        for n, data in enumerate(inputs):
+        held = {hashlib.sha256(z.read(n)).digest() for n in z.namelist()}
+        new = {d: data for data in inputs if (d := hashlib.sha256(data).digest()) not in held}
+        for n, data in enumerate(new.values()):
             z.writestr(f"saved-{n:06d}", data)
+    return len(new)
 
 
 def main(argv: Sequence[str] | None = None, get: Get = gh) -> int:
@@ -111,11 +135,11 @@ def main(argv: Sequence[str] | None = None, get: Get = gh) -> int:
         harness = seeds.name.removesuffix(SEEDS)
         try:
             inputs = saved_inputs(counted, a.repo, harness)
-        except (NoCorpus, OSError, ValueError, KeyError, zipfile.BadZipFile, tarfile.TarError) as e:
+        except UNUSABLE as e:
             print(f"::warning::{harness} fuzzes from the repository's seeds only: {type(e).__name__}: {e}")
             continue
-        add(seeds, inputs, a.out / seeds.name)
-        print(f"{harness}: {len(inputs)} saved inputs added to the repository's seeds")
+        added = add(seeds, inputs, a.out / seeds.name)
+        print(f"{harness}: {added} saved inputs added to the repository's seeds")
     print(f"GitHub API calls made: {calls}")
     return 0
 

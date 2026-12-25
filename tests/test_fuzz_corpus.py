@@ -40,7 +40,7 @@ def _packed(*inputs: bytes) -> bytes:
             info = tarfile.TarInfo(f"./{n:016d}")
             info.size = len(data)
             tar.addfile(info, io.BytesIO(data))
-    with zipfile.ZipFile(zip_bytes, "w") as z:
+    with zipfile.ZipFile(zip_bytes, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("corpus.tar", tar_bytes.getvalue())
     return zip_bytes.getvalue()
 
@@ -84,15 +84,22 @@ def _run(build: Path, get: Any) -> tuple[int, dict[str, list[bytes]]]:
     return code, found
 
 
-def test_the_newest_saved_inputs_join_the_seeds_in_two_calls_a_harness(build: Path) -> None:
+def test_the_two_newest_sets_join_the_seeds_once_each_in_three_calls_a_harness(build: Path) -> None:
+    """The newest set may come from a run that had only the seeds, so the one before it is used too."""
     hub = Hub(
         _artifact(1, "cifuzz-corpus-fuzz_a"),
+        _artifact(3, "cifuzz-corpus-fuzz_a"),
         _artifact(2, "cifuzz-corpus-fuzz_a"),
-        _artifact(3, "cifuzz-corpus-fuzz_b"),
-        zips={1: _packed(b"old"), 2: _packed(b"new", b"newer"), 3: _packed(b"b")},
+        _artifact(4, "cifuzz-corpus-fuzz_b"),
+        zips={
+            1: _packed(b"old"),
+            2: _packed(b"new", b"newer"),
+            3: _packed(b"seed", b"new"),
+            4: _packed(b"b"),
+        },
     )
     code, seeds = _run(build, hub)
-    assert code == 0 and len(hub.asked) == 4
+    assert code == 0 and len(hub.asked) == 5
     assert seeds == {
         "fuzz_a_seed_corpus.zip": sorted([b"seed", b"", b"new", b"newer"]),
         "fuzz_b_seed_corpus.zip": sorted([b"seed", b"", b"b"]),
@@ -115,18 +122,32 @@ def test_inputs_that_are_not_mains_are_never_downloaded(build: Path, changes: di
     assert code == 0 and seeds == {} and not [p for p in hub.asked if p.endswith("/zip")]
 
 
-@pytest.mark.parametrize("bad", [b"not a zip", _packed(b"x")[:-30], b""])
-def test_a_failed_lookup_warns_and_leaves_the_other_harness_alone(
+def _damaged(at: int) -> bytes:
+    good = bytearray(_packed(bytes(range(256)) * 40))
+    good[at] ^= 0xFF
+    return bytes(good)
+
+
+# Every byte tried lies in the compressed data, where the zip's own checksum or the decompressor must notice it.
+DAMAGED = {"not-a-zip": b"not a zip", "empty": b"", "cut-off": _packed(b"x")[:-30]} | {
+    f"byte-{at}": _damaged(at) for at in range(41, 470, 13)
+}
+
+
+@pytest.mark.parametrize("bad", DAMAGED.values(), ids=DAMAGED.keys())
+def test_a_damaged_set_warns_and_costs_only_itself(
     build: Path, bad: bytes, capsys: pytest.CaptureFixture[str]
 ) -> None:
     hub = Hub(
         _artifact(1, "cifuzz-corpus-fuzz_a"),
         _artifact(2, "cifuzz-corpus-fuzz_b"),
-        zips={1: bad, 2: _packed(b"b")},
+        _artifact(3, "cifuzz-corpus-fuzz_b"),
+        zips={1: bad, 2: _packed(b"b"), 3: bad},
     )
     code, seeds = _run(build, hub)
-    assert code == 0 and list(seeds) == ["fuzz_b_seed_corpus.zip"]
-    assert [line for line in capsys.readouterr().out.splitlines() if line.startswith("::warning::fuzz_a ")]
+    assert code == 0 and seeds == {"fuzz_b_seed_corpus.zip": sorted([b"seed", b"", b"b"])}
+    warned = [line for line in capsys.readouterr().out.splitlines() if line.startswith("::warning::")]
+    assert {w.split("::")[2].split(":")[0].split()[0] for w in warned} == {"fuzz_a", "fuzz_b"}
 
 
 def test_a_refused_request_is_a_warning_for_every_harness(

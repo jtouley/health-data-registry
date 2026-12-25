@@ -49,22 +49,26 @@ jobs:
             exit 1
           fi
           # GitHub's answer. When the answer is that the hourly API allowance all workflows share is used up, wait and
-          # ask again, up to five times. Any other failure, or a sixth refusal, fails this step (bash -e).
+          # ask again, up to five times over both questions. Any other failure, or a sixth refusal, fails this step
+          # (bash -e). The waits are counted in a file, because each question runs in a subshell.
+          waits=(60 120 240 480 960)
+          echo 0 > "$RUNNER_TEMP/waited.txt"
           ask() {
-            local answer waits=(60 120 240 480 960)
+            local answer waited
             while true; do
               if answer=$(gh api "$@" 2> "$RUNNER_TEMP/refusal.txt"); then
                 printf '%s\n' "$answer"
                 return 0
               fi
               cat "$RUNNER_TEMP/refusal.txt" >&2
-              if ! grep -qi 'rate limit' "$RUNNER_TEMP/refusal.txt" || [ "${#waits[@]}" -eq 0 ]; then
+              waited=$(cat "$RUNNER_TEMP/waited.txt")
+              if ! grep -qi 'rate limit' "$RUNNER_TEMP/refusal.txt" || [ "$waited" -ge "${#waits[@]}" ]; then
                 echo "::error::GitHub could not be asked about $GITHUB_SHA. $OUTCOME" >&2
                 return 1
               fi
-              echo "The API allowance is used up. Asking again in ${waits[0]} seconds." >&2
-              sleep "${waits[0]}"
-              waits=("${waits[@]:1}")
+              echo "The API allowance is used up. Asking again in ${waits[waited]} seconds." >&2
+              sleep "${waits[waited]}"
+              echo "$((waited + 1))" > "$RUNNER_TEMP/waited.txt"
             done
           }
           # "identical" or "behind": the commit is main's head or one of its ancestors.

@@ -664,8 +664,9 @@ fuzz/corpus/fuzz_sql_guard`. Point libFuzzer at an empty scratch directory first
 inputs to the seed corpus.
 
 **The inputs earlier runs saved.** The weekly run on main uploads each harness's grown corpus as the artifact
-`cifuzz-corpus-<harness>`. Before either workflow fuzzes, `scripts/fuzz_corpus.py` asks for the newest one by name
-and adds its inputs to the harness's seeds: two API calls a harness. ClusterFuzzLite's own lookup is turned off
+`cifuzz-corpus-<harness>`. Before either workflow fuzzes, `scripts/fuzz_corpus.py` asks for the two newest by
+name and adds their inputs, without duplicates, to the harness's seeds: three API calls a harness. Two, because a
+weekly run whose lookup failed uploads a set grown from the seeds alone, which must not replace the full one. ClusterFuzzLite's own lookup is turned off
 (`github-token: none` on the fuzzing step, `keep-unaffected-fuzz-targets: true` on a pull request's build), because
 it lists every artifact in the repository, once per harness and once for a coverage report no workflow here makes. On
 25 Dec 2026 those listings used up the hourly API allowance that every workflow shares, so CodeQL's uploads and the

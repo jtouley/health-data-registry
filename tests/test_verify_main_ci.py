@@ -68,9 +68,11 @@ def test_a_used_up_allowance_is_waited_out_on_either_question(tmp_path: Path) ->
     assert len(waits) == 3 and all(w > 0 for w in waits)
 
 
-def test_waiting_ends_and_fits_the_jobs_time_limit(tmp_path: Path) -> None:
-    code, asked, waits = _verify(tmp_path, *[LIMIT] * 20)
-    assert code != 0 and asked == len(waits) + 1
+@pytest.mark.parametrize("before", [(), (LIMIT, LIMIT, "identical"), (LIMIT,) * 5 + ("identical",)])
+def test_waiting_ends_and_fits_the_jobs_time_limit(tmp_path: Path, before: tuple[str, ...]) -> None:
+    """Whichever question is refused, and with waits already spent on the first one."""
+    code, _, waits = _verify(tmp_path, *before, *[LIMIT] * 20)
+    assert code != 0 and len(waits) == 5
     (check,) = yaml.safe_load(STEP.read_text(encoding="utf-8"))["jobs"].values()
     assert sum(waits) < check["timeout-minutes"] * 60
 
