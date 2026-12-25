@@ -79,6 +79,7 @@ from health_data_registry.tools import (
     unconfirmed_clause,
     unknown_condition,
     with_breakdowns,
+    years_fitted_note,
 )
 
 PER = 100_000.0
@@ -1475,6 +1476,7 @@ def _rate_gap_notes(
     locations: Sequence[str],
     year: int,
     year_end: int | None,
+    unmatched: Sequence[str],
 ) -> list[str]:
     series = {(ds.id, s.label): s for ds, s in _with_comparison_series(_with_counterparts(list(matches)))}
     read = [
@@ -1482,7 +1484,9 @@ def _rate_gap_notes(
         for r in rows
         if (r.case_ds.id, r.label) in series
     ]
-    return missing_year_notes(engine, read, locations, year, year if year_end is None else year_end)
+    no_rows = {(ds.id, place) for ds, _, _, _ in read for place in unmatched}
+    last = year if year_end is None else year_end
+    return missing_year_notes(engine, read, locations, year, last, unmatched=no_rows)
 
 
 def _get_rate_counts(
@@ -1553,7 +1557,7 @@ def _get_rate_counts(
     if unmatched:
         out_notes.append(f"No rows for: {', '.join(unmatched)}.")
         out_notes += _whole_area_notes(matches, unmatched)
-    out_notes += _rate_gap_notes(engine, matches, rows, locations, year, year_end)
+    out_notes += _rate_gap_notes(engine, matches, rows, locations, year, year_end, unmatched)
     if not rows:
         when = str(year) if year_end in (None, year) else f"{year}-{year_end}"
         out_notes.append(
@@ -2018,15 +2022,6 @@ class _TrendRow:
         ]  # fmt: skip
 
 
-def _years_fitted_note(ds: Dataset, label: str, pts: Sequence[Obs]) -> list[str]:
-    """Which years a fit used, when it skips one inside its own span."""
-    years = sorted({o.year for o in pts})
-    if len(years) == years[-1] - years[0] + 1:
-        return []
-    used = ", ".join(map(str, years))
-    return [f"{ds.id}: the trend for '{label}' in {pts[0].place} uses the years {used}."]
-
-
 def _fits(
     engine: Engine,
     row: _TrendRow,
@@ -2150,7 +2145,7 @@ def _get_trend_counts(
     used: list[Dataset] = []
     conditions: dict[str, set[str]] = {}  # each source's conditions whose series answered
     too_few: list[str] = []
-    years_read: list[tuple[Dataset, Series, str, int | None]] = []
+    years_read: list[tuple[Dataset, Series, str, object]] = []
     read: dict[tuple[str, str], Figures] = {}  # what each series gave, for figures two tables print (#882)
     no_denominator: dict[str, dict[str, None]] = {}  # each place, and its years with no population
     unread = Unread()
@@ -2271,7 +2266,7 @@ def _get_trend_counts(
                     table += rows
                     notes += not_shown
                     fitted.append(Read(ds, s, frozenset(o.year for o in pts)))
-                    notes += _years_fitted_note(ds, s.label + told, pts)
+                    notes += years_fitted_note(ds, s.label + told, pts[0].place, [o.year for o in pts])
             if changes:
                 notes.append(
                     f"{ds.id}: the case definition changed in {', '.join(str(y) for y, _ in changes)}; the trend is "

@@ -12,7 +12,7 @@ from health_data_registry.query import Engine
 from health_data_registry.registry import Registry
 from tests.source_cdc_lyme_county_helpers import MID, _lake, _rec
 
-GAP = "CDC's file (cdc_lyme_county_2008_2021) has no figure for Michigan for 2017."
+GAP = "CDC's file (cdc_lyme_county_2008_2021) has no figure for Michigan for 2017 ("
 # Michigan has no 2017 row and no 2021 row; Ohio's rows show the file holds both years.
 ROWS = [
     *(
@@ -30,8 +30,10 @@ def lyme_lake(tmp_path: Path) -> tuple[Registry, Engine]:
 
 
 def _notes(out: Any) -> list[str]:
+    """The year notes, each cut before the series it names."""
     assert isinstance(out, dict), out
-    return [n for n in out["notes"] if "has no figure for" in n or "uses the years" in n]
+    said = [n for n in out["notes"] if "has no figure for" in n or "uses the years" in n]
+    return sorted({n[: n.index(" (Lyme") + 2] if " (Lyme" in n else n for n in said})
 
 
 @pytest.mark.parametrize(
@@ -75,3 +77,39 @@ def test_a_trend_over_a_missing_year_says_the_years_it_used(lyme_lake: tuple[Reg
     said = _notes(out)
     assert GAP in said
     assert any(n.endswith("uses the years 2015, 2016, 2018, 2019, 2020.") for n in said), said
+
+
+@pytest.mark.parametrize("tool", ["series", "rate"])
+def test_a_single_year_a_state_has_no_row_for_is_said_beside_one_that_has(
+    lyme_lake: tuple[Registry, Engine], tool: str
+) -> None:
+    places = ["MI", "Ohio"]
+    if tool == "series":
+        out = tools.get_series(
+            *lyme_lake, condition="Lyme disease", locations=places, year_start=2021, year_end=2021, fmt="json"
+        )
+    else:
+        out = analysis.get_rate(*lyme_lake, condition="Lyme disease", year=2021, locations=places, fmt="json")
+    assert _notes(out) == [GAP.replace("2017", "2021")]
+
+
+def test_a_group_asked_is_named_so_the_note_never_denies_another_groups_figure(
+    lyme_lake: tuple[Registry, Engine],
+) -> None:
+    out = tools.get_series(
+        *lyme_lake, condition="Lyme disease", locations=["Michigan"], year_start=2015, year_end=2020,
+        sex="Male", fmt="json",
+    )  # fmt: skip
+    assert isinstance(out, dict), out
+    [said] = [n for n in out["notes"] if "has no figure for" in n]
+    assert said.endswith(", for the group asked).")
+
+
+@pytest.mark.parametrize("period", ["2023-24", "All Time", "2024-01-06", None])
+def test_a_period_that_is_not_a_year_is_left_alone(
+    lyme_lake: tuple[Registry, Engine], period: str | None
+) -> None:
+    reg, engine = lyme_lake
+    ds = reg.get(MID)
+    got = [(ds, ds.semantic.series[0], "Michigan", period)]
+    assert tools.missing_year_notes(engine, got, ["Michigan"], 2015, 2020) == []
