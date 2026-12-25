@@ -14,7 +14,6 @@ models:
     contract: contracts/shea_abstracts.odcs.yaml
     contract_id: shea_abstracts
     contract_version: 0.4.0
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: shea_abstracts_has_rows

@@ -22,7 +22,7 @@ grain: One row is one vaccine and either one age group (coverage) or one week (c
 refresh: weekly
 licence:
   id: no-terms-stated
-  name: no reuse terms stated by the publisher, so it is read live and never copied
+  name: no reuse terms stated by the publisher
   redistribution: false
   terms_url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Immunization
 citation: City of Detroit Health Department. Detroit respiratory virus immunization coverage and doses
@@ -50,13 +50,12 @@ codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashb
 caveats:
 - 'No race or ethnicity breakdown is served: the dashboard says validation of race and ethnicity data
   for the 2026-2027 season is ongoing and will be posted as soon as it is available.'
-- Coverage is the fraction the chart's data carry; the chart labels it as a percent. Coverage is cumulative
+- Coverage is in percent (0 to 100), as the chart's data carry it and the chart labels it. Coverage is cumulative
   and is never added across weeks or age groups.
 - Doses in a week are counts of doses, not of people.
 - The Coverage by Age chart uses different age bands from the Illness tab, and does not show the infant
   RSV antibody.
-- The Detroit Health Department states no terms for reuse, so this source is read live from the city and
-  never stored or published.
+- The Detroit Health Department states no terms for reuse.
 gbd:
   location_column: null
   causes:

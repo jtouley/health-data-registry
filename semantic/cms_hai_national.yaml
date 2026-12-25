@@ -1,11 +1,13 @@
 dataset: cms_hai_national
+# 0.3.0: condition_synonyms (the 14 condition names), moved here from the catalog's aliases (#781).
 # 0.1.0: first draft. One national SIR per infection and period, read from its one published row, never added,
 # averaged or pooled. An SIR is not a rate or a count, so the series' measure is "estimate" and the rate tools read it
 # as published. CMS publishes no limits for the national rows (uncertainty: none). Every value was 1 on 2026-12-11,
 # and whether that is the observed national SIR or the benchmark is an open question in the contract, which every
 # answer carries (measureMeaning). Series answer only a question about hospitals, predicted infections, SIRs or CMS
-# (asked_with). No series sets place_coverage: each covers the nation the catalog declares (geography: [nation]).
-version: 0.1.0
+# (asked_with). Each series' figure is the nation's (place_coverage, place_is).
+# 0.2.0: place_is: each figure is the United States' own, so a question naming it reads the figure.
+version: 0.3.0
 dimensions:
   - {name: measure, column: measure_name, type: categorical, non_additive: true, non_additive_reason: "each measure is a different infection", description: "CMS's measure name (the infection)."}
   - {name: measure_id, column: measure_id, type: categorical, non_additive: true, non_additive_reason: "each code is a different infection", description: "CMS's Measure ID (HAI_1_SIR to HAI_6_SIR)."}
@@ -28,6 +30,8 @@ series:
     measure: estimate
     filters: {measure: "Central Line Associated Bloodstream Infection (ICU + select Wards)"}
     time_dimension: period
+    place_is: "United States"
+    place_coverage: "the United States (CMS's national figure)"
     asked_with: ["SIR", "standardized infection ratio", "standardised infection ratio", "infection ratio", "predicted", "expected", "benchmark", "hospital", "hospitals", "hospital-acquired", "hospital-onset", "healthcare-associated", "HAI", "HAIs", "CMS", "Care Compare", "NHSN"]
   - condition: "Catheter Associated Urinary Tract Infections (ICU + select Wards) SIR"
     label: "CAUTI (catheter-associated urinary tract infection, ICUs and select wards): national standardized infection ratio, CMS Care Compare (1 for every measure on 2026-12-11; whether that is the observed result or the benchmark is not stated)"
@@ -35,6 +39,8 @@ series:
     measure: estimate
     filters: {measure: "Catheter Associated Urinary Tract Infections (ICU + select Wards)"}
     time_dimension: period
+    place_is: "United States"
+    place_coverage: "the United States (CMS's national figure)"
     asked_with: ["SIR", "standardized infection ratio", "standardised infection ratio", "infection ratio", "predicted", "expected", "benchmark", "hospital", "hospitals", "hospital-acquired", "hospital-onset", "healthcare-associated", "HAI", "HAIs", "CMS", "Care Compare", "NHSN"]
   - condition: "SSI - Colon Surgery SIR"
     label: "surgical site infection after colon surgery: national standardized infection ratio, CMS Care Compare (1 for every measure on 2026-12-11; whether that is the observed result or the benchmark is not stated)"
@@ -42,6 +48,8 @@ series:
     measure: estimate
     filters: {measure: "SSI - Colon Surgery"}
     time_dimension: period
+    place_is: "United States"
+    place_coverage: "the United States (CMS's national figure)"
     asked_with: ["SIR", "standardized infection ratio", "standardised infection ratio", "infection ratio", "predicted", "expected", "benchmark", "hospital", "hospitals", "hospital-acquired", "hospital-onset", "healthcare-associated", "HAI", "HAIs", "CMS", "Care Compare", "NHSN"]
   - condition: "SSI - Abdominal Hysterectomy SIR"
     label: "surgical site infection after abdominal hysterectomy: national standardized infection ratio, CMS Care Compare (1 for every measure on 2026-12-11; whether that is the observed result or the benchmark is not stated)"
@@ -49,6 +57,8 @@ series:
     measure: estimate
     filters: {measure: "SSI - Abdominal Hysterectomy"}
     time_dimension: period
+    place_is: "United States"
+    place_coverage: "the United States (CMS's national figure)"
     asked_with: ["SIR", "standardized infection ratio", "standardised infection ratio", "infection ratio", "predicted", "expected", "benchmark", "hospital", "hospitals", "hospital-acquired", "hospital-onset", "healthcare-associated", "HAI", "HAIs", "CMS", "Care Compare", "NHSN"]
   - condition: "MRSA Bacteremia SIR"
     label: "MRSA bacteremia (laboratory-identified MRSA bloodstream infection): national standardized infection ratio, CMS Care Compare (1 for every measure on 2026-12-11; whether that is the observed result or the benchmark is not stated)"
@@ -56,6 +66,8 @@ series:
     measure: estimate
     filters: {measure: "MRSA Bacteremia"}
     time_dimension: period
+    place_is: "United States"
+    place_coverage: "the United States (CMS's national figure)"
     asked_with: ["SIR", "standardized infection ratio", "standardised infection ratio", "infection ratio", "predicted", "expected", "benchmark", "hospital", "hospitals", "hospital-acquired", "hospital-onset", "healthcare-associated", "HAI", "HAIs", "CMS", "Care Compare", "NHSN"]
   - condition: "Clostridium Difficile (C.Diff) SIR"
     label: "C. difficile (laboratory-identified C. difficile infection): national standardized infection ratio, CMS Care Compare (1 for every measure on 2026-12-11; whether that is the observed result or the benchmark is not stated)"
@@ -63,4 +75,98 @@ series:
     measure: estimate
     filters: {measure: "Clostridium Difficile (C.Diff)"}
     time_dimension: period
+    place_is: "United States"
+    place_coverage: "the United States (CMS's national figure)"
     asked_with: ["SIR", "standardized infection ratio", "standardised infection ratio", "infection ratio", "predicted", "expected", "benchmark", "hospital", "hospitals", "hospital-acquired", "hospital-onset", "healthcare-associated", "HAI", "HAIs", "CMS", "Care Compare", "NHSN"]
+
+# Other names physicians use for the publisher's labels, each with the publisher's own page and words
+# (registry.ConditionSynonym; `kind` codes are the condition_synonyms model contract's codeList).
+# CMS's own names are from its data dictionary (October 2026, 'Healthcare_Associated_Infections–Hospital.csv' Measure ID
+# table, p. 87). "Hospital-onset" is from CDC's NHSN SIR guide (https://www.cdc.gov/nhsn/pdfs/ps-analysis-resources/nhsn-sir-guide.pdf):
+# "The SIRs for MRSA bacteremia include only healthcare facility-onset (HO), non-duplicate MRSA blood LabID events in the
+# numerator" (p. 37), and the same of incident C. difficile events (p. 39).
+condition_synonyms:
+  - synonym: "CLABSI"
+    labels: ["Central Line Associated Bloodstream Infection (ICU + select Wards)"]
+    kind: abbreviation
+    source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf"
+    quote: "Central line-associated bloodstream infections (CLABSI) in ICUs and select wards"
+    note: "This figure covers central line-associated bloodstream infections in ICUs and select wards only, not the whole hospital."
+  - synonym: "central line-associated bloodstream infection"
+    labels: ["Central Line Associated Bloodstream Infection (ICU + select Wards)"]
+    kind: other_name
+    source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf"
+    quote: "Central line-associated bloodstream infections (CLABSI) in ICUs and select wards"
+    note: "This figure covers central line-associated bloodstream infections in ICUs and select wards only, not the whole hospital."
+  - synonym: "CAUTI"
+    labels: ["Catheter Associated Urinary Tract Infections (ICU + select Wards)"]
+    kind: abbreviation
+    source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf"
+    quote: "Catheter-associated urinary tract infections (CAUTI) in ICUs and select wards"
+    note: "This figure covers catheter-associated urinary tract infections in ICUs and select wards only, not the whole hospital."
+  - synonym: "catheter-associated urinary tract infection"
+    labels: ["Catheter Associated Urinary Tract Infections (ICU + select Wards)"]
+    kind: other_name
+    source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf"
+    quote: "Catheter-associated urinary tract infections (CAUTI) in ICUs and select wards"
+    note: "This figure covers catheter-associated urinary tract infections in ICUs and select wards only, not the whole hospital."
+  - synonym: "SSI: Colon"
+    labels: ["SSI - Colon Surgery"]
+    kind: abbreviation
+    source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf"
+    quote: "Surgical Site Infection from colon surgery (SSI: Colon)"
+    note: "This figure covers surgical site infections from colon surgery only, not other operations."
+  - synonym: "surgical site infection from colon surgery"
+    labels: ["SSI - Colon Surgery"]
+    kind: other_name
+    source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf"
+    quote: "Surgical Site Infection from colon surgery (SSI: Colon)"
+    note: "This figure covers surgical site infections from colon surgery only, not other operations."
+  - synonym: "SSI: Hysterectomy"
+    labels: ["SSI - Abdominal Hysterectomy"]
+    kind: abbreviation
+    source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf"
+    quote: "Surgical Site Infection from abdominal hysterectomy (SSI: Hysterectomy)"
+    note: "This figure covers surgical site infections from abdominal hysterectomy only, not other operations."
+  - synonym: "surgical site infection from abdominal hysterectomy"
+    labels: ["SSI - Abdominal Hysterectomy"]
+    kind: other_name
+    source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf"
+    quote: "Surgical Site Infection from abdominal hysterectomy (SSI: Hysterectomy)"
+    note: "This figure covers surgical site infections from abdominal hysterectomy only, not other operations."
+  - synonym: "MRSA bloodstream infection"
+    labels: ["MRSA Bacteremia"]
+    kind: other_name
+    source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf"
+    quote: "Methicillin-resistant Staphylococcus aureus (or MRSA) blood laboratory-identified events (bloodstream infections)"
+    note: "This ratio compares observed with predicted hospital-onset, laboratory-identified MRSA events in blood (CDC's NHSN SIR guide, page 37), so it doesn't reflect every clinical case of MRSA infection."
+  - synonym: "Methicillin-resistant Staphylococcus aureus bacteremia"
+    labels: ["MRSA Bacteremia"]
+    kind: other_name
+    source: "https://www.cdc.gov/nhsn/pdfs/ps-analysis-resources/nhsn-sir-guide.pdf"
+    quote: "Methicillin-resistant Staphylococcus aureus (MRSA) Bacteremia Laboratory-Identified Events"
+    note: "This ratio compares observed with predicted hospital-onset, laboratory-identified MRSA events in blood (CDC's NHSN SIR guide, page 37), so it doesn't reflect every clinical case of MRSA infection."
+  - synonym: "C. diff"
+    labels: ["Clostridium Difficile (C.Diff)"]
+    kind: organism
+    source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf"
+    quote: "Clostridium difficile (C.diff.) laboratory identified events (intestinal infections)"
+    note: "This ratio compares observed with predicted hospital-onset, laboratory-identified C. difficile events (CDC's NHSN SIR guide, page 39), so it doesn't reflect every clinical case."
+  - synonym: "C. difficile"
+    labels: ["Clostridium Difficile (C.Diff)"]
+    kind: organism
+    source: "https://www.cdc.gov/c-diff/about/index.html"
+    quote: "also known as Clostridium difficile and often called C. difficile or C. diff"
+    note: "This ratio compares observed with predicted hospital-onset, laboratory-identified C. difficile events (CDC's NHSN SIR guide, page 39), so it doesn't reflect every clinical case."
+  - synonym: "Clostridium difficile"
+    labels: ["Clostridium Difficile (C.Diff)"]
+    kind: organism
+    source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf"
+    quote: "Clostridium difficile (C.diff.) laboratory identified events (intestinal infections)"
+    note: "This ratio compares observed with predicted hospital-onset, laboratory-identified C. difficile events (CDC's NHSN SIR guide, page 39), so it doesn't reflect every clinical case."
+  - synonym: "Clostridioides difficile infection"
+    labels: ["Clostridium Difficile (C.Diff)"]
+    kind: other_name
+    source: "https://www.cdc.gov/c-diff/hcp/clinical-guidance/index.html"
+    quote: "Clostridioides (also known as Clostridium) difficile infection (CDI)"
+    note: "This ratio compares observed with predicted hospital-onset, laboratory-identified C. difficile events (CDC's NHSN SIR guide, page 39), so it doesn't reflect every clinical case."

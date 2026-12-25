@@ -15,10 +15,11 @@ Run from the repo root. Python 3.13, managed with [uv](https://docs.astral.sh/uv
 | Command | What it does |
 |---|---|
 | `make install` | `uv sync` |
-| `make check` | lint, typecheck, test: the quick local loop, not all of CI |
+| `make check` | Optional: lint, typecheck, every test; not all of CI |
 | `make precheck` | Optional: the full CI run locally (the CI checks plus a generated-files drift check, stopping at the first failure) |
-| `make hooks` | Install the pre-commit hooks (`uv run pre-commit install`); once per checkout |
+| `make hooks` | Install the pre-commit hooks (`uv run pre-commit install`); once per checkout. They run the tests a commit affects |
 | `make test` | Offline tests with coverage, one worker per core (pytest-xdist; floor 85%) |
+| `make source ID=<id>` | Check one new source before its PR (`ID="a b c"` for several): generate, validate, fixture draft, its tests, its dbt models on the fixtures, a live read into a scratch lake, answers and routing before and after ([docs/dev/README.md](docs/dev/README.md#the-short-path)). Gates nothing; CI runs everything |
 | `make test-network` | Live publisher checks in `tests/integration` (marker `network`) |
 | `make smoke` | The C. auris in Michigan journey through the MCP server on a synthetic lake, scored with `eval/scorer.py` (marker `smoke`; [docs/dev/README.md](docs/dev/README.md#smoke-journey)) |
 | `make sprawl` | No new test-to-test imports, duplicate fixture names, dead code, dead fixtures or copy-paste, against `.sprawl-baseline.json` and `.jscpd-baseline.json`; hooks and CI run the same checks. Shared test setup goes in a `tests/*_helpers.py` module, not a `test_*.py`. After fixing a finding, `make sprawl-update` (only drops entries); adding debt or changing the checks' settings takes `make sprawl-accept-new`, said why in the PR |
@@ -28,13 +29,13 @@ Run from the repo root. Python 3.13, managed with [uv](https://docs.astral.sh/uv
 | `make refresh` / `make serve` | Fetch every source into the lake / run the MCP server on stdio |
 | `make serve-http` | The hosted read-only server (Streamable HTTP, hub releases only; [docs/dev/hosting.md](docs/dev/hosting.md)) |
 | `make check-contracts` | Check each publisher still serves the fields its contract reads |
-| `make contracts` | Regenerate `transform/`'s raw sources, staging models and every model's schema from `contracts/`, and the parts of `contracts/` that repeat another file (the data products' ports, each view's columns); CI fails if the committed files differ |
+| `make contracts` | Regenerate `transform/`'s raw sources, staging models and every model's schema from `contracts/` (writing a plain mart for a source with none), and the parts of `contracts/` that repeat another file (the data products' ports, each view's columns); CI fails if the committed files differ |
 | `make transform` | `dbt build` (models and tests) on the synthetic fixtures in `tests/fixtures/transform/`, as CI runs it, then its checks on that build: the bad-fixture scenarios, a corrupt raw object stopping its staging model, and the live mart checks matching dbt's tests |
 | `make contract-versions` | Check that every contract changed since `BASE` carries the bump its change class needs (`contracts/_change_classes.yaml`) and every new owner decision matches git history; CI's Checks job runs the same check |
 | `make ratchet` | The Trusted gate's ratchet on `HEAD` against `BASE`, without the required-check rule ([docs/dev/README.md](docs/dev/README.md#the-trusted-gate)) |
 | `make eval` | Verify the sealed sets; never run or read the held-out pool while developing |
 | `uv run health-data-registry refresh <id> [--max-rows N]` | One dataset; `--max-rows` marks the snapshot partial |
-| `uv run health-data-registry validate` | Cross-check every catalog entry, contract and semantic model, and check each contract against the official ODCS schema |
+| `uv run health-data-registry validate` | Cross-check every catalog entry, contract and semantic model, check each contract against the official ODCS schema, and check the output-format rubric (`format_rubric.yaml`) loads |
 | `uv run health-data-registry decide <compatibility\|review\|export> ...` | The maintainer only, never an agent: record an owner decision in the append-only control-plane log (audited) and write the export in `control_plane/` |
 | `uv run health-data-registry gate --run-date D`, then `gate --confirm <tag>` | Serve a hub release only if its dbt build ran every check (a failed data check qualifies, it does not hold): run it before the upload and confirm after; `--commit` defaults to `$GITHUB_SHA`; logs to `lake/ops/` |
 
@@ -73,8 +74,9 @@ agent that built a PR or ran its fix round never approves or merges it: someone 
 checks that they were answered.
 
 The pre-commit hooks run the fast steps of CI's Checks job at commit (ruff, mypy, the lock file, contract versions
-and generated files), refuse a commit on main, and run the quick test that new sources most often
-failed in CI (model completeness). There is no push hook. The rest
+and generated files), refuse a commit on main, and run the tests the staged files affect
+(`scripts/impacted_tests.py`; model completeness has its own hook). There is no push hook, and nobody needs to run the
+full suite before a PR: the PR's CI is the one full run. The rest
 of the tests, dbt (`make transform`) and the Projects kit (`make kit`) run only in CI, so a clean commit can still go
 red there. A merge commit runs no commit hooks, so after merging main, `make docs`, `make contracts` and
 `make contract-versions` save a red run. `make precheck`, the full CI run locally, is optional and slow on a 4-core
@@ -181,6 +183,8 @@ src/health_data_registry/
                   semantic model (publisher_advice) and said once beside an analysis answer
   stats.py        pure statistics for analysis.py (standard library only, each method with its published source)
   publication.py  publication outlook: per-conference base rates from publication_base_rates.yaml
+  format_choice.py  choose_output_format: a repeatable choice between output formats from format_rubric.yaml (status
+                  draft): every rule sourced, unknowns named, never a prediction of publication
   ratchet.py      CI only, not used by the server: the Trusted gate's ratchet (docs/dev/README.md#the-trusted-gate)
   helpers.py      the clinician workflows: MCP prompts, and the source of docs/helpers.md and the
                   template's Claude Code skills (template/.claude/skills/)
@@ -201,6 +205,8 @@ src/health_data_registry/
                   every model schema, the contract rules as dbt tests and the unmapped-labels queue, and in contracts/
                   each view's columns (its mart's) and the ODPS ports that repeat another file (product.py); deletes
                   only its own stale files in staging/ and refuses on anything hand-written there
+  mart_contract.py  `make contracts`: the plain mart contract (contracts/models/fct_<id>) for a source with no
+                  hand-written mart
   dbt_raw.py      the dbt-duckdb plugin: each raw source is the full load the build's pin names (HDR_BUILD_PIN,
                   with its build id in DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID; without a pin, the one LATEST names),
                   read from a scratch copy hashed as it was made, with snapshot id and raw sha256 on every row;
@@ -249,7 +255,9 @@ src/health_data_registry/
   contract_check.py  make contract-versions: every contract changed since the merge base is bumped as its
                   class requires (the stricter of main's and the change's config); new decisions reclassified
                   from git history; the export and the config change only in PRs of their own
-  live.py         restricted sources (WHO GHO) read live per question, in memory only, never stored
+  live.py         restricted sources (WHO GHO) read live per question, in memory; the server stores nothing
+  kept_live.py    live sources' intermediate and mart tables, saved privately by keep-live.yml (never raw, never
+                  public); the server answers from the newest mart, and reads the publisher only without one
   editions.py     read one published file, keep each new edition by sha256, log it (the two jobs below)
   source_notes.py  each refresh: save the notes the catalog and contracts declare, private; counts and ids only
   document_watch.py  the weekly check of saved publisher documents for new editions and new documents, from the
@@ -423,7 +431,9 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
    ([ADR 0006](docs/adr/0006-no-llm-extraction.md)).
 10. **Licences decide what is mirrored.** Public-domain US federal data may be snapshotted and published;
     restricted terms (e.g. WHO, non-commercial) are never published and their terms show with every result
-    ([ADR 0009](docs/adr/0009-licences-decide-mirroring.md)).
+    ([ADR 0009](docs/adr/0009-licences-decide-mirroring.md)). Of a source read live, no raw response, raw record or
+    staging row is saved; its intermediate and mart tables are saved privately (the maintainer's decision of
+    25 Dec 2026; ADR 0009's note).
 11. **Infectious disease, its denominators, its covariates and place-code reference lists** for now
     ([ADR 0019](docs/adr/0019-covariates-for-infectious-disease-rates.md),
     [ADR 0030](docs/adr/0030-place-code-reference-lists.md)). Don't add datasets from other fields
@@ -516,11 +526,11 @@ Rules for every skill:
 - A skill is a review agent only in the [review round](#review-round), in a fresh agent started as
   `/<skill> <PR number>`. The builder's [fix round](#fix-round) uses the fix-round skill and any skill that matches
   the files it touches.
-- Three skills are versioned in the repo, under `.claude/skills/`: our own fix-round, and odcs-data-contracts and
-  odcs-context ([docs/dev/outside-skills.md](docs/dev/outside-skills.md#the-odcs-skills)). The other outside skills
+- Four skills are versioned in the repo, under `.claude/skills/`: our own add-source and fix-round, and
+  odcs-data-contracts and odcs-context ([docs/dev/outside-skills.md](docs/dev/outside-skills.md#the-odcs-skills)). The other outside skills
   are installed in each session's `~/.claude/skills`, outside the repo, from the sources in the table below: their
   markdown files only, with their `allowed-tools` lines removed. They are never committed; `.gitignore` ignores
-  everything under `.claude/skills/` except those three as a guard (the `.claude/skills/*` form is needed so the
+  everything under `.claude/skills/` except those four as a guard (the `.claude/skills/*` form is needed so the
   exceptions can re-include their directories).
 - Builders use odcs-data-contracts for every contract and odcs-context for every `context` block. A question only a
   person can answer becomes an open question in the contract (hard rules 1 and 9), and the work doesn't wait for it.
@@ -530,6 +540,7 @@ Rules for every skill:
 | README and docs | good-readme ([adewale/good-readme](https://github.com/adewale/good-readme)) | Every change to the README, design docs, runbooks, SECURITY, CONTRIBUTING or CHANGELOG; checks that docs match the code. Rated 4.5 |
 | README and docs | better-writing ([jakubkrehel/skills](https://github.com/jakubkrehel/skills)) | Wording of docs, tool descriptions and every user-facing answer template. Rated 4 |
 | README and docs | readme-roast ([hidai25/readme-roast](https://github.com/hidai25/readme-roast)) | README structure and install steps only; ignore its growth-hacking advice. Rated 3.5 |
+| New source | add-source (this repo, [.claude/skills/add-source/](.claude/skills/add-source/SKILL.md)) | Every new dataset, from the publisher's link to a PR ready for review: `/add-source <link>` |
 | Contracts and models | using-dbt-for-analytics-engineering ([dbt-labs/dbt-agent-skills](https://github.com/dbt-labs/dbt-agent-skills)) | Every dbt model and semantic-model change; run its column-level impact check. Rated 4.5 |
 | Contracts and models | adding-dbt-unit-test (dbt Labs) | Unit tests for metric logic: totals never summed, rates never summed, snapshot changes. Rated 4.5 |
 | Contracts and models | maintaining-dbt-documentation (dbt Labs) | Describe every column in clinical words, never restate its name. Rated 2.5; docs only |

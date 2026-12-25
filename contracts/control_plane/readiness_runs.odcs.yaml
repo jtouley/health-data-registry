@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: readiness_runs
 name: Go-live readiness runs (control-plane export)
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:
@@ -123,7 +123,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The sha256 of the three role prompts together (eval/golive/prompts/, golive_eval.prompts_sha256), as the run used them."
+        description: "The sha256 of the three role prompts (eval/golive/prompts/) and the CI answerer's prompt (eval/drive_prompt.md) together (golive_run.prompts_sha256), as the run used them."
         customProperties: [{property: role, value: attribute}]
       - name: rubric_sha256
         physicalType: VARCHAR

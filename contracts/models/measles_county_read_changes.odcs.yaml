@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: measles_county_read_changes
 name: Michigan measles county totals by read date, with the change between reads (MDHHS dashboard)
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -112,14 +112,19 @@ schema:
     customProperties:
     - property: role
       value: attribute
+    - property: mayBeEmpty
+      value: true
   - name: previous_total_cases_flag
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: The dashboard's suppression mark on previous_total_cases, on previous_read_date.
+    description: The dashboard's suppression mark on previous_total_cases, on previous_read_date; empty
+      when it showed none, and on a county's first stored read.
     customProperties:
     - property: role
       value: attribute
+    - property: mayBeEmpty
+      value: true
   - name: outbreak_cases
     physicalType: BIGINT
     logicalType: integer
@@ -144,14 +149,19 @@ schema:
     customProperties:
     - property: role
       value: attribute
+    - property: mayBeEmpty
+      value: true
   - name: previous_outbreak_cases_flag
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: The dashboard's suppression mark on the outbreak-associated count on previous_read_date.
+    description: The dashboard's suppression mark on the outbreak-associated count on previous_read_date;
+      empty when it showed none, and on a county's first stored read.
     customProperties:
     - property: role
       value: attribute
+    - property: mayBeEmpty
+      value: true
   - name: change_meaning
     physicalType: VARCHAR
     logicalType: string

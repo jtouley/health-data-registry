@@ -15,7 +15,6 @@ models:
     contract: contracts/models/fct_research_abstracts.odcs.yaml
     contract_id: fct_research_abstracts
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: &id001
     - source_id
     - doi
@@ -34,6 +33,19 @@ models:
       name: fct_research_abstracts_one_row_per_source_id_doi
       arguments:
         columns: *id001
+  - rows_match_sum:
+      name: fct_research_abstracts_rows_match_stacked_sources
+      arguments:
+        parts:
+        - ref('int_apic_abstracts')
+        - ref('int_bashh_abstracts')
+        - ref('int_hivglasgow_abstracts')
+        - ref('int_icid_abstracts')
+        - ref('int_idweek_abstracts')
+        - ref('int_ipasc_abstracts')
+        - ref('int_shea_abstracts')
+        - ref('int_stihiv_abstracts')
+        - ref('int_stjude_abstracts')
   columns:
   - name: source_id
     data_type: varchar

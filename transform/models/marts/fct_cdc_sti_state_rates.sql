@@ -6,6 +6,7 @@ select
   "condition" as "condition",
   "year" as "year",
   "state_name" as "place",
+  case when trim(cast("state_name" as varchar)) in ('American Samoa', 'Guam', 'Northern Mariana Islands', 'Puerto Rico', 'US Virgin Islands') then 'territory' when trim(cast("state_name" as varchar)) in ('Alabama', 'Alaska', 'Arizona', 'Arkansas', 'California', 'Colorado', 'Connecticut', 'Delaware', 'District of Columbia', 'Florida', 'Georgia', 'Hawaii', 'Idaho', 'Illinois', 'Indiana', 'Iowa', 'Kansas', 'Kentucky', 'Louisiana', 'Maine', 'Maryland', 'Massachusetts', 'Michigan', 'Minnesota', 'Mississippi', 'Missouri', 'Montana', 'Nebraska', 'Nevada', 'New Hampshire', 'New Jersey', 'New Mexico', 'New York', 'North Carolina', 'North Dakota', 'Ohio', 'Oklahoma', 'Oregon', 'Pennsylvania', 'Rhode Island', 'South Carolina', 'South Dakota', 'Tennessee', 'Texas', 'Utah', 'Vermont', 'Virginia', 'Washington', 'West Virginia', 'Wisconsin', 'Wyoming') then 'state' else 'not stated' end as "place_level",
   "state_usps" as "state_usps",
   "state_fips" as "state_fips",
   case when regexp_full_match(cast("state_fips" as varchar), '[0-9]{2}') then 'US-' || "state_fips" else 'not keyed (state FIPS code ' || "state_fips" || ')' end as "place_key",

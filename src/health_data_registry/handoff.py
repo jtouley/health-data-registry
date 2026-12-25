@@ -9,6 +9,7 @@ first checks that Hugging Face reports it private (naming.assert_private_bucket)
     runs/<run id>/blocked/<source>/...  a blocked or failed load, for the raw archive only
     runs/<run id>/kept/...              the pulls reused from earlier refreshes (scripts/last_good.py)
     good/<source>/...                   the last pull of that source that was published, with pulled.json
+    streaks/<source>.json               the source's failure streak (access.FailureStreaks), until it next succeeds
 
 A run's folder is cleared when the run succeeds, and otherwise by the next run, so that re-running its failed jobs
 still finds it. ``good/`` is written only by the publish job, after the release is uploaded.
@@ -17,6 +18,8 @@ still finds it. ``good/`` is written only by the publish job, after the release 
     python -m health_data_registry.handoff pull --from runs/1/pull --lake lake [--strip 1] [--require]
     python -m health_data_registry.handoff keep-good --lake lake --sources '["a"]'
     python -m health_data_registry.handoff sweep --run-id 1 --done true
+    python -m health_data_registry.handoff take-streak --lake lake --source a
+    python -m health_data_registry.handoff keep-streak --lake lake --source a --read true --fetched success
 
 It reads HF_TOKEN.
 """
@@ -33,6 +36,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Final
 
 from health_data_registry import naming
+from health_data_registry.access import FailureStreaks
 from health_data_registry.landing import ingestion
 from health_data_registry.registry import default_root
 from health_data_registry.retries import again, hub_passing
@@ -41,6 +45,7 @@ JOB: Final = "refresh-handoff"
 PULLED: Final = "pulled.json"
 RUNS: Final = "runs"
 GOOD: Final = "good"
+STREAKS: Final = "streaks"
 BATCH: Final = 500  # files per bucket call
 
 
@@ -170,6 +175,32 @@ def keep_good(bucket: Bucket, lake: Path, sources: Sequence[str], scratch: Path)
     return kept
 
 
+def take_streak(bucket: Bucket, lake: Path, source: str) -> bool:
+    """The source's failure streak, into the lake: each refresh fetches into an empty one, so without this the
+    8-week stop rule would never act. False when none is kept."""
+    held = f"{STREAKS}/{source}.json"
+    if held not in bucket.files(STREAKS):
+        return False
+    target = FailureStreaks(lake).path(source)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    bucket.api.download_bucket_files(bucket._checked(), [(held, target)], raise_on_missing_files=True)
+    return True
+
+
+def keep_streak(bucket: Bucket, lake: Path, source: str, *, read: bool, fetched: bool) -> None:
+    """After the fetch, make the bucket's streak match the lake's: the load has already decided there whether the
+    streak ended (a load stored but flagged ends it, though its step fails). When take_streak couldn't ``read`` the
+    bucket's, the lake's lacks the earlier failures, so nothing is stored over it; only a source that was ``fetched``
+    ends it."""
+    held = f"{STREAKS}/{source}.json"
+    path = FailureStreaks(lake).path(source)
+    if path.is_file():
+        if read:
+            bucket.upload([(path, held)])
+    elif read or fetched:
+        bucket.delete([held] if held in bucket.files(STREAKS) else [])
+
+
 def sweep(bucket: Bucket, run_id: str, *, done: bool) -> int:
     """Delete earlier runs' folders, and this run's too when it succeeded. Every other run's folder goes, which is
     safe only because refreshes run one at a time (refresh.yml's concurrency group)."""
@@ -186,6 +217,16 @@ def client() -> Any:
     if not token:
         raise HandoffFailed("no HF_TOKEN is set, so the lake can't be handed over")
     return HfApi(token=token)
+
+
+def _streak(bucket: Bucket, args: argparse.Namespace) -> None:
+    if args.command == "take-streak":
+        found = take_streak(bucket, args.lake, args.source)
+        print("earlier failures on record" if found else "no earlier failure on record")
+    else:
+        keep_streak(
+            bucket, args.lake, args.source, read=args.read == "true", fetched=args.fetched == "success"
+        )
 
 
 def main(argv: Sequence[str] | None = None, *, api: Any = None) -> int:
@@ -209,6 +250,15 @@ def main(argv: Sequence[str] | None = None, *, api: Any = None) -> int:
     sweeping = sub.add_parser("sweep")
     sweeping.add_argument("--run-id", required=True)
     sweeping.add_argument("--done", choices=["true", "false"], required=True)
+    for name in ("take-streak", "keep-streak"):
+        streak = sub.add_parser(name)
+        streak.add_argument("--lake", type=Path, required=True)
+        streak.add_argument("--source", required=True)
+    streak.add_argument(
+        "--read", required=True, choices=("true", "false")
+    )  # whether take-streak could read it
+    # The fetch step's outcome, as GitHub names it.
+    streak.add_argument("--fetched", required=True, choices=("success", "failure", "cancelled", "skipped"))
     args = ap.parse_args(argv)
     try:
         bucket = Bucket(api or client())
@@ -232,6 +282,8 @@ def main(argv: Sequence[str] | None = None, *, api: Any = None) -> int:
             with tempfile.TemporaryDirectory() as tmp:
                 kept = keep_good(bucket, args.lake, args.sources, Path(tmp))
             print("kept as the last good pull:", ", ".join(kept) or "nothing")
+        elif args.command in ("take-streak", "keep-streak"):
+            _streak(bucket, args)
         else:
             print(f"{sweep(bucket, args.run_id, done=args.done == 'true')} files cleared")
     except (HandoffFailed, naming.BadName, naming.NotPrivate) as e:
