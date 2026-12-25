@@ -4,6 +4,6 @@ SELECT unusable.* FROM (
   SELECT unnest([
     CASE WHEN (TRY_CAST(TRY_CAST(NULLIF(trim("week_end"), '') AS TIMESTAMP) AS DATE)) IS NULL THEN struct_pack(column_name := 'week_end', reason := 'a value is always expected here, and the publisher sent none that can be read', value_as_sent := CAST("week_end" AS VARCHAR)) END,
     CASE WHEN (CASE WHEN trim("pathogen") <> '' THEN "pathogen" END) IS NULL THEN struct_pack(column_name := 'pathogen', reason := 'a value is always expected here, and the publisher sent none that can be read', value_as_sent := CAST("pathogen" AS VARCHAR)) END,
-    CASE WHEN (TRY_CAST(NULLIF(trim("percent_test_positivity"), '') AS DOUBLE)) IS NULL AND trim("percent_test_positivity") NOT IN ('') THEN struct_pack(column_name := 'percent_test_positivity', reason := 'the publisher sent something here that isn''t a number', value_as_sent := CAST("percent_test_positivity" AS VARCHAR)) END
+    CASE WHEN (nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("percent_test_positivity"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("percent_test_positivity") END AS DOUBLE), 'inf'), '-inf')) IS NULL AND trim("percent_test_positivity") NOT IN ('') THEN struct_pack(column_name := 'percent_test_positivity', reason := 'the publisher sent something here that isn''t a number', value_as_sent := CAST("percent_test_positivity" AS VARCHAR)) END
   ]) AS unusable FROM {{ source('raw', 'cdc_nrevss_positivity') }}
 ) WHERE unusable IS NOT NULL

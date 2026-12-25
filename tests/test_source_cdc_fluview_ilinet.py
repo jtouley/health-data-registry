@@ -6,7 +6,6 @@ CDC's own.
 
 from __future__ import annotations
 
-import csv
 import hashlib
 import io
 import json
@@ -25,6 +24,7 @@ from health_data_registry.source_config import MAX_BODY_BYTES, HttpsFileConfig
 from health_data_registry.store import RawFetch, build_snapshot, write_ndjson
 from tests.adapters.helpers import fetch_of
 from tests.conftest import raw_fetch
+from tests.csv_answer_helpers import rows_of as _rows
 
 ROOT = Path(__file__).resolve().parents[1]
 DS = "cdc_fluview_ilinet"
@@ -69,11 +69,6 @@ def real(tmp_path: Path) -> tuple[Registry, Engine, Path]:
     write_ndjson(f, RECORDS)
     build_snapshot(lake, reg.get(DS), [raw_fetch(API, RECORDS)], [f])
     return reg, Engine(registry=reg, lake=lake), lake
-
-
-def _rows(out: Any) -> list[dict[str, str]]:
-    text = out if isinstance(out, str) else out.render("csv")
-    return list(csv.DictReader(line for line in io.StringIO(text) if not line.startswith("#")))
 
 
 def _sql(eng: Engine, sql: str) -> list[list[Any]]:
@@ -422,3 +417,30 @@ def test_lake_live_and_dbt_staging_give_the_same_rows_and_week_dates(
     dbt_rows = sorted(raw.execute(f"SELECT {names} FROM ({sql})").fetchall(), key=str)
     assert lake_rows == live_rows == dbt_rows
     assert {r[2:5] for r in lake_rows} >= {(2026, 46, date(2026, 11, 21)), (2026, 1, date(2026, 1, 10))}
+
+
+def test_the_united_states_asked_by_name_reads_cdcs_weighted_percent(
+    real: tuple[Registry, Engine, Path],
+) -> None:
+    # #672: the answer used to say the source had no rows for the United States.
+    reg, eng, _ = real
+    got = _series(eng, reg, locations=["United States"])
+    assert {r["value"] for r in got} == {4.5, 2.5}
+    assert all(str(r["location"]).startswith("the United States as a whole") for r in got)
+
+
+def test_the_united_states_beside_a_state_is_not_told_the_state_has_no_rows(
+    real: tuple[Registry, Engine, Path],
+) -> None:
+    reg, eng, _ = real
+    out = tools.get_series(
+        reg,
+        eng,
+        condition="influenza-like illness",
+        locations=["United States", "Region 5"],
+        source_id=DS,
+        fmt="json",
+    )
+    assert isinstance(out, dict) and not any("has no rows for: Region 5" in n for n in out["notes"]), out[
+        "notes"
+    ]

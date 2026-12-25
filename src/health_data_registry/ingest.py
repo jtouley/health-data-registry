@@ -155,6 +155,9 @@ class Run:
     done: bool
     said: list[str]
     failed: str | None = None  # why it didn't finish, when a publisher or a check stopped it
+    # Every page was asked for, though some couldn't be read: the next run asks for them all afresh, since a saved
+    # page that can't be read would otherwise be read again, unchanged, every time.
+    asked_all: bool = False
 
 
 Reader = Callable[["Job", checkpoint.Crawl], Run]
@@ -300,6 +303,12 @@ def _fill(job: Job, crawl: checkpoint.Crawl) -> Run:
     said += [f"::warning::{job.ds.id}: {w}" for w in summary.warnings]
     if summary.failed is not None:
         return Run(False, said, failed=f"stopped at partition {summary.failed}: {summary.reason}")
+    if summary.unread:
+        said += [
+            f"::warning::{job.ds.id}: {name} couldn't be read: {why}" for name, why in summary.unread.items()
+        ]
+        failed = f"{len(summary.unread)} partitions couldn't be read ({', '.join(summary.unread)})"
+        return Run(False, said, failed=failed, asked_all=True)
     if dashboard:
         from health_data_registry.derived_marts import materialize
 
@@ -355,6 +364,13 @@ def ingest(job: Job, *, api: Any = None, sleep: Callable[[float], None] = time.s
             held.save()
     if run.done:
         return 0
+    if run.asked_all:
+        said = (
+            f"FAIL {job.ds.id}: {run.failed}. The others are stored; the next run asks for every page again"
+        )
+        print(said, file=sys.stderr)
+        _summary([said])
+        return 1
     error = next(iter(crawl.errors.values()), None)
     said = (
         f"FAIL {job.ds.id}: {run.failed}. {len(crawl.units)} responses saved; the next run goes on from there"
@@ -379,7 +395,7 @@ def _attempts(job: Job, read: Reader, crawl: checkpoint.Crawl, sleep: Callable[[
         except CrawlStopped as e:  # another crawler holds the host
             run = Run(False, [], failed=str(e))
         _say(run.said)
-        if run.done:
+        if run.done or run.asked_all:
             crawl.complete()
             return run
         if not waits or not crawl.errors or crawl.blocked:

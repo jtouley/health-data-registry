@@ -63,7 +63,7 @@ hand-off bucket is created the same way.
 | `jtouley/health-data-registry-ops-release-gate` | The release gate's `SERVING`, `builds.jsonl` and `serving_log.jsonl`; created private by `refresh.yml` on its first run with a token |
 | `jtouley/health-data-registry-ops-sitemaps` | Weekly sitemap copies, latest page lists and diffs; created by `sitemaps.yml` on its first run |
 | `jtouley/health-data-registry-ops-source-index` | Dataset discovery runs, the maintainer's Michigan source list, and the weekly dashboard scan |
-| `jtouley/health-data-registry-private-<conference>-abstracts` | DOI-harvested abstracts (IDWeek, SHEA, APIC, ICID), one per conference: `idweek`, `shea`, `apic`, `icid`. Created private on 17 Dec 2026, each holding only a dataset card until `crawl-doi.yml` uploads |
+| `jtouley/health-data-registry-private-<conference>-abstracts` | DOI-harvested abstracts (IDWeek, SHEA, APIC, ICID and others), one per conference: `idweek`, `shea`, `apic`, `icid` (created private on 17 Dec 2026), and `stjude`, `ipasc`, `stihiv`, `bashh`, `hivglasgow` (created private on their first harvest, or by the maintainer where the token cannot create) |
 | `jtouley/health-data-registry-private-mdhhs-measles-county` | Dated reads of that dashboard, as rows the dashboard shows (no raw answers). Filled by `fill-dashboards.yml`; **to be created** |
 | `jtouley/health-data-registry-private-detroit-dhd-covid-archive-daily` | Dated reads of that dashboard, as rows the dashboard shows (no raw answers). Filled by `fill-dashboards.yml`; **to be created** |
 | `jtouley/health-data-registry-private-detroit-dhd-covid-deaths-daily` | Dated reads of that dashboard, as rows the dashboard shows (no raw answers). Filled by `fill-dashboards.yml`; **to be created** |
@@ -77,7 +77,8 @@ The three CROI datasets were created private on 24 Nov 2026, each holding only a
 
 The workflows use one secret, `HF_TOKEN`, with write access to the repositories above. Three optional secrets
 can override it for one use each, if narrower tokens are wanted later; each would be fine-grained and name its
-repositories one by one.
+repositories one by one. The crawl, sitemap and dashboard jobs are moving to the token in the `crawl` GitHub
+environment; [automation.md](automation.md#github-environments-maintainer-once) has the order.
 
 | Token | Repositories | Access |
 |---|---|---|
