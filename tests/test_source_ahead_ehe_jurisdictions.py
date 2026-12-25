@@ -187,7 +187,7 @@ def test_read_live_and_never_stored_until_a_maintainer_decides(tmp_path: Path) -
     assert ds.entry.id_areas == ["hiv"] and ds.entry.conditions.labels == ["HIV"]
     assert {m.aggregation for m in ds.semantic.metrics} == {"none"}
     lake = tmp_path / "lake"
-    with pytest.raises(LiveOnly, match="no copy is ever stored"):
+    with pytest.raises(LiveOnly, match="not refreshed into the public lake"):
         refresh_dataset(ds, lake, _get(_workbook(ROWS)), max_rows=200)
     assert not lake.exists() or not any(lake.rglob("*"))
 
@@ -273,11 +273,13 @@ def test_a_longer_footer_leaves_a_blank_row_as_data_and_it_is_flagged(tmp_path: 
     assert any("no usable value in state" in n for n in notes)
 
 
-def test_a_shorter_footer_cuts_a_data_row_and_the_completeness_rule_fails() -> None:
-    """AHEAD's notes shrink by one row: the last data row is skipped as if it were a note, and the rule names it.
-    A live read serves what it has with the failed check as a caveat (as for WHO's live sources), never silently."""
+def test_a_shorter_footer_refuses_the_read_before_a_data_row_is_cut() -> None:
+    """AHEAD's notes shrink by one row: the fixed footer would take the last data row, so the first row skipped is no
+    longer blank and the read is refused (#599). The completeness rule still names a row missing from the data."""
     assert _statuses(_workbook(ROWS))["every_indicator_year_has_every_place"] == "pass"
-    assert _statuses(_workbook(ROWS, footer=57))["every_indicator_year_has_every_place"] == "fail"
+    with pytest.raises(ValueError, match="first of the 58 footer rows"):  # a LayoutError
+        _records(_workbook(ROWS, footer=57))
+    assert _statuses(_workbook(ROWS[:-1]))["every_indicator_year_has_every_place"] == "fail"
 
 
 # ------------------------------------------------------------------------- each contract rule, on its row

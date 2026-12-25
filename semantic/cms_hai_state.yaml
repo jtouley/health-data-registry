@@ -12,7 +12,8 @@ dataset: cms_hai_state
 # for it by name reaches it. Each limit series says limit_of: sir, so compare_rates, get_trend and
 # check_signal read the SIR alone and never a ratio or trend of a limit. The period is a date (dateFormat in the
 # contract) with grain period_end: a year asked means the 12-month period that ends in it.
-version: 0.2.0
+# 0.2.1: the MRSA and C. difficile notes link the NHSN SIR guide they cite.
+version: 0.2.1
 dimensions:
   - {name: place, column: state, type: categorical, non_additive: true, non_additive_reason: "each state's SIR has its own predicted infections; SIRs are never added or averaged across states", description: "A state, DC or territory by its postal code."}
   - {name: measure, column: measure_name, type: categorical, non_additive: true, non_additive_reason: "each measure is a different infection or statistic (an SIR and its two limits)", description: "CMS's measure and statistic name: the bare infection name is the SIR; ': Lower/Upper Confidence Limit' names its limits."}
@@ -255,34 +256,34 @@ condition_synonyms:
     kind: other_name
     source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf"
     quote: "Methicillin-resistant Staphylococcus aureus (or MRSA) blood laboratory-identified events (bloodstream infections)"
-    note: "This ratio compares observed with predicted hospital-onset, laboratory-identified MRSA events in blood (CDC's NHSN SIR guide, page 37), so it doesn't reflect every clinical case of MRSA infection."
+    note: "This ratio compares observed with predicted hospital-onset, laboratory-identified MRSA events in blood (CDC's NHSN SIR guide, page 37: https://www.cdc.gov/nhsn/pdfs/ps-analysis-resources/nhsn-sir-guide.pdf), so it doesn't reflect every clinical case of MRSA infection."
   - synonym: "Methicillin-resistant Staphylococcus aureus bacteremia"
     labels: ["MRSA Bacteremia"]
     kind: other_name
     source: "https://www.cdc.gov/nhsn/pdfs/ps-analysis-resources/nhsn-sir-guide.pdf"
     quote: "Methicillin-resistant Staphylococcus aureus (MRSA) Bacteremia Laboratory-Identified Events"
-    note: "This ratio compares observed with predicted hospital-onset, laboratory-identified MRSA events in blood (CDC's NHSN SIR guide, page 37), so it doesn't reflect every clinical case of MRSA infection."
+    note: "This ratio compares observed with predicted hospital-onset, laboratory-identified MRSA events in blood (CDC's NHSN SIR guide, page 37: https://www.cdc.gov/nhsn/pdfs/ps-analysis-resources/nhsn-sir-guide.pdf), so it doesn't reflect every clinical case of MRSA infection."
   - synonym: "C. diff"
     labels: ["Clostridium Difficile (C.Diff)"]
     kind: organism
     source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf"
     quote: "Clostridium difficile (C.diff.) laboratory identified events (intestinal infections)"
-    note: "This ratio compares observed with predicted hospital-onset, laboratory-identified C. difficile events (CDC's NHSN SIR guide, page 39), so it doesn't reflect every clinical case."
+    note: "This ratio compares observed with predicted hospital-onset, laboratory-identified C. difficile events (CDC's NHSN SIR guide, page 39: https://www.cdc.gov/nhsn/pdfs/ps-analysis-resources/nhsn-sir-guide.pdf), so it doesn't reflect every clinical case."
   - synonym: "C. difficile"
     labels: ["Clostridium Difficile (C.Diff)"]
     kind: organism
     source: "https://www.cdc.gov/c-diff/about/index.html"
     quote: "also known as Clostridium difficile and often called C. difficile or C. diff"
-    note: "This ratio compares observed with predicted hospital-onset, laboratory-identified C. difficile events (CDC's NHSN SIR guide, page 39), so it doesn't reflect every clinical case."
+    note: "This ratio compares observed with predicted hospital-onset, laboratory-identified C. difficile events (CDC's NHSN SIR guide, page 39: https://www.cdc.gov/nhsn/pdfs/ps-analysis-resources/nhsn-sir-guide.pdf), so it doesn't reflect every clinical case."
   - synonym: "Clostridium difficile"
     labels: ["Clostridium Difficile (C.Diff)"]
     kind: organism
     source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf"
     quote: "Clostridium difficile (C.diff.) laboratory identified events (intestinal infections)"
-    note: "This ratio compares observed with predicted hospital-onset, laboratory-identified C. difficile events (CDC's NHSN SIR guide, page 39), so it doesn't reflect every clinical case."
+    note: "This ratio compares observed with predicted hospital-onset, laboratory-identified C. difficile events (CDC's NHSN SIR guide, page 39: https://www.cdc.gov/nhsn/pdfs/ps-analysis-resources/nhsn-sir-guide.pdf), so it doesn't reflect every clinical case."
   - synonym: "Clostridioides difficile infection"
     labels: ["Clostridium Difficile (C.Diff)"]
     kind: other_name
     source: "https://www.cdc.gov/c-diff/hcp/clinical-guidance/index.html"
     quote: "Clostridioides (also known as Clostridium) difficile infection (CDI)"
-    note: "This ratio compares observed with predicted hospital-onset, laboratory-identified C. difficile events (CDC's NHSN SIR guide, page 39), so it doesn't reflect every clinical case."
+    note: "This ratio compares observed with predicted hospital-onset, laboratory-identified C. difficile events (CDC's NHSN SIR guide, page 39: https://www.cdc.gov/nhsn/pdfs/ps-analysis-resources/nhsn-sir-guide.pdf), so it doesn't reflect every clinical case."

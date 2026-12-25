@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_heptracker
 name: HepTracker Dashboard
-version: 0.4.0
+version: 0.4.1
 status: draft
 domain: infectious_disease
 description:
@@ -300,7 +300,7 @@ schema:
         mustBe: 0
 customProperties:
   - {property: licence, value: public-domain-us-federal}
-  - {property: licenceSource, value: "No licence field in the Socrata metadata (read 2026-11-25; Common Core Public Access Level: public). A CDC work on data.cdc.gov, a US federal work under 17 USC 105. A maintainer confirms the wording (see openQuestions)."}
+  - {property: licenceSource, value: "No licence field (read 2026-11-25; Common Core Public Access Level: public) and no copyright statement (read 2026-12-25) in the Socrata metadata. CDC's 'Use of Agency Materials' page, https://www.cdc.gov/other/agencymaterials.html, says most information on CDC's websites is in the public domain, and lists exceptions (see evidence). Read as public domain on that basis; not confirmed for this dataset (see openQuestions)."}
   - {property: citation, value: "Centers for Disease Control and Prevention, Division of Viral Hepatitis. HepTracker Dashboard. https://data.cdc.gov/d/jkcx-ndu8"}
   - {property: refresh, value: annual}
   - property: rawLoad
@@ -311,7 +311,7 @@ customProperties:
   - {property: unreliableRule, value: {kind: none, description: "No threshold in the data: CDC writes its own code where it publishes no number, suppressed (S) or unreliable (UR) among them (Count column description), and the rules behind those codes are in CDC's Technical Notes. The code is kept and shown with every row."}}
   - property: openQuestions
     value:
-      - "Licence: no licence field in the Socrata metadata (2026-11-25); public-domain-us-federal is assumed from its being a CDC work. A maintainer confirms the wording."
+      - "Licence: CDC's general public-domain statement (see licenceSource and evidence) covers most, not all, of what its websites hold and does not name this dataset. Left for a maintainer: whether it covers this one, since these counts come from cases and deaths that states report (NNDSS, National Vital Statistics System), when the page says works of state and local governments may be protected by copyright."
       - "The codes: CDC's Count column description lists not reported (—), unavailable (U), not reportable (N), suppressed (S) and unreliable (UR) for case or death data. The Rate column carries the same codes (—, U, N, UR) without its own description. What threshold makes a death count suppressed or a rate unreliable? Not in the data; a maintainer reads it in the Technical Notes before any rule uses it."
       - "Are rates crude or age-adjusted, and from which census population estimates? Not stated in the data; until confirmed, no rate here is compared with an age-standardised rate."
       - "Is a case placed by the reporting jurisdiction or by residence, and does CDC's 'Total' include cases reported by territories or non-residents? Until confirmed, 'Total' is shown as CDC labels it (nationwide), never relabelled United States."
@@ -325,3 +325,16 @@ customProperties:
       - "Spelling: risk exposures use both 'Missing/Unknown' and 'Missing/unknown', and some age groups use an en dash (45–64) where others use a hyphen (0-19). Kept as published; filters copy the label exactly."
       - "Are recent years revised in later releases (rowsUpdatedAt 2026-01-29)?"
       - "Proposed GBD keys (catalog gbd.causes): Hepatitis A, Acute Hepatitis B and Acute Hepatitis C to GBD's acute hepatitis causes. Chronic and perinatal infection and viral hepatitis deaths span GBD's cirrhosis and liver cancer causes, so they are left unmapped. A maintainer reviews the mapping."
+  - property: evidence
+    value:
+      - retrieved_at: "2026-12-25"
+        url: https://www.cdc.gov/other/agencymaterials.html
+        document: "CDC, Use of Agency Materials (page marked Last Reviewed October 28, 2026)"
+        route: "Direct HTTPS fetch of the page; quotes are verbatim with HTML tags removed"
+        raw_sha256: a739f909f94854345557e3a92767848ba3ab07e77629dad34cc36b8181b9977b
+        quotes:
+          - "Most of the information on the CDC and ATSDR websites is not subject to copyright, is in the public domain, and may be freely used or reproduced without obtaining copyright permission."
+          - "some resources, as well as images, on the CDC and ATSDR websites are restricted in their use because they were developed by government contractors or grantees, or have been licensed by a third party."
+          - "the U.S. government work designation does not apply to works of state and local governments; works of state and local governments may be protected by copyright."
+          - "Copyright-protected materials featured on the CDC and ATSDR websites should include a copyright statement."
+        settles: "CDC's general statement for its websites, with its exceptions. It does not name this dataset or data.cdc.gov, and 'should include' a copyright statement is not a promise that every protected item carries one. This dataset's metadata (read 2026-12-25) has no licence field and no copyright statement."

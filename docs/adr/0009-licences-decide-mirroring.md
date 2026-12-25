@@ -57,6 +57,23 @@ and this decision holds:
 - `make transform` checks that the SQL dbt compiled for these models is the SQL the live read runs, apart from
   relation names, and the tests prove a live read writes nothing.
 
+## Note, 25 December 2026: CDC datasets with no licence field
+
+Some CDC datasets on data.cdc.gov have no `license` in their Socrata metadata. The text their contracts cite for them
+is CDC's [Use of Agency Materials](https://www.cdc.gov/other/agencymaterials.html) page (read 25 December 2026):
+
+- Most information on the CDC and ATSDR websites is not subject to copyright, is in the public domain, and may be
+  used or reproduced without permission.
+- The exceptions it names: materials developed by government contractors or grantees or licensed from a third party;
+  works of state and local governments, which may be protected by copyright; and copyright law in other countries.
+  Copyright-protected materials should include a copyright statement.
+- For public-domain content it asks for attribution to CDC, a clear statement of no endorsement, no change to the
+  substantive content, and a statement that the material is otherwise available on the agency website for no charge.
+
+The page speaks of CDC's websites in general and names no dataset. A contract that relies on it should cite it in
+`licenceSource` and evidence, say whether its dataset's metadata carries a copyright statement, and keep what is
+left as an open question, as `cdc_fluvaxview_coverage` and `cdc_heptracker` do.
+
 ## Note, 25 December 2026: live sources' intermediate and mart tables are saved, privately, and answer from there
 
 The maintainer's decisions of 25 December 2026, relayed in the lead session session_01TipAHLZan3wdSdyhFTcNzr: "we
