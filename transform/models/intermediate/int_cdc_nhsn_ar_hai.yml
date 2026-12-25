@@ -99,6 +99,48 @@ models:
           checks: 'Pairing. Publisher: the bounds are given only when percent resistant is calculated, so a row
             with no percent has no bounds.'
   - odcs_check:
+      name: cdc_nhsn_ar_hai_enum_source
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("source" IS NULL OR trim(CAST("source" AS VARCHAR))
+          = '') AND "source" NOT IN ('national', 'region', 'state')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_source
+          contract: contracts/cdc_nhsn_ar_hai.odcs.yaml
+          checks: 'A value of source is not one the contract lists for it: a new value to review, never read as
+            one of the listed ones.'
+  - odcs_check:
+      name: cdc_nhsn_ar_hai_enum_event_type
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("event_type" IS NULL OR trim(CAST("event_type" AS
+          VARCHAR)) = '') AND "event_type" NOT IN ('All Infectious Event Type Data', 'CLABSI', 'CAUTI', 'SSI')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_event_type
+          contract: contracts/cdc_nhsn_ar_hai.odcs.yaml
+          checks: 'A value of event_type is not one the contract lists for it: a new value to review, never read
+            as one of the listed ones.'
+  - odcs_check:
+      name: cdc_nhsn_ar_hai_enum_age_category
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("age_category" IS NULL OR trim(CAST("age_category"
+          AS VARCHAR)) = '') AND "age_category" NOT IN ('All Ages Data', 'Adults', 'Pediatric')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_age_category
+          contract: contracts/cdc_nhsn_ar_hai.odcs.yaml
+          checks: 'A value of age_category is not one the contract lists for it: a new value to review, never read
+            as one of the listed ones.'
+  - odcs_check:
       name: cdc_nhsn_ar_hai_fill_rate_isolates_tested
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("isolates_tested" IS NULL
@@ -438,7 +480,7 @@ models:
       the exact bytes the publisher sent.'
   - name: is_total_row
     data_type: boolean
-    description: True on the publisher's total and summary rows (the contract's totalRows). They are kept as rows;
-      adding one to the rows it totals counts those cases twice.
+    description: True on the publisher's own total and summary rows. They are kept as rows; adding one to the rows
+      it totals would count those cases twice.
     meta:
       derived_from_contract: true

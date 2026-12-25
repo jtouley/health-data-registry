@@ -38,7 +38,8 @@ models:
       name: respnet_hospitalization_rates_no_respelt_unit_left_out
       arguments:
         compare_model: ref('fct_cdc_respnet')
-        compare_row_condition: lower(trim("unit")) in ('rate per 100,000')
+        compare_row_condition: lower(trim(regexp_replace("unit", '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '',
+          'g'))) in ('rate per 100,000')
       config:
         severity: warn
   columns:
