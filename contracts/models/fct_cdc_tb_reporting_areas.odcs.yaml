@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_tb_reporting_areas
 name: Fact - Tuberculosis cases and incidence rates by reporting area
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -69,7 +69,7 @@ schema:
               cases:
                 - {when: {column: reporting_area, blank: true}, then: "not keyed: a blank spacer row in CDC's table"}
                 - {when: {column: is_total_row, equals: true}, then: nation}
-                - {when: {column: reporting_area, oneOf: [American Samoa, Federated States of Micronesia, Guam, Republic of the Marshall Islands, Northern Mariana Islands, Puerto Rico, Republic of Palau, U.S. Virgin Islands]}, then: territory or freely associated state}
+                - {when: {column: reporting_area, oneOf: {sourceContract: areasOutsideUsTotal}}, then: territory or freely associated state}
                 - {when: {column: reporting_area_partial_note, filled: true}, then: part of a state}
                 - {when: {column: reporting_area, equals: New York City}, then: city}
               otherwise: state

@@ -59,7 +59,7 @@ def real(request: pytest.FixtureRequest, tmp_path: Path) -> tuple[Registry, Engi
     write_ndjson(f, recs)
     build_snapshot(lake, reg.get(ds_id), [raw_fetch("https://www.cdc.gov/x.csv", recs)], [f])
     pop = [{"SUMLEV": "040", "REGION": "1", "DIVISION": "2", "STATE": fips, "COUNTY": "000", "STNAME": state,
-            "CTYNAME": state, "YEAR": str(y), "POPESTIMATE": "1000000"} for y in range(2023, 2026)]  # fmt: skip
+            "CTYNAME": state, **{f"POPESTIMATE{y}": "1000000" for y in range(2020, 2026)}}]  # fmt: skip
     p = tmp_path / "pop.ndjson"
     write_ndjson(p, pop)
     build_snapshot(lake, reg.get(CENSUS), [raw_fetch(CENSUS_URL, pop)], [p])

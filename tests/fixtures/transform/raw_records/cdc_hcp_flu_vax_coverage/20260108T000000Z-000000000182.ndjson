@@ -1,0 +1,4 @@
+{"vaccine": "Seasonal Influenza", "geography_type": "National", "geography": "United States", "year_season": "2018-19", "dimension": "All Health Care Personnel", "coverage_estimate": "90.0", "population_sample_size": "5000000"}
+{"vaccine": "Seasonal Influenza", "geography_type": "States", "geography": "Michigan", "year_season": "2018-19", "dimension": "All Health Care Personnel", "coverage_estimate": "88.0", "population_sample_size": "200000"}
+{"vaccine": "Seasonal Influenza", "geography_type": "States", "geography": "Michigan", "year_season": "2018-19", "dimension": "Employees", "coverage_estimate": "91.0", "population_sample_size": "150000"}
+{"vaccine": "Seasonal Influenza", "geography_type": "States", "geography": "Michigan", "year_season": "2018-19", "dimension": "Licensed Independent Practitioners", "coverage_estimate": "NR", "population_sample_size": "20000"}

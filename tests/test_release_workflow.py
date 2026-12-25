@@ -202,7 +202,7 @@ def test_every_dispatched_workflow_refuses_a_ref_that_is_not_a_release_tag() -> 
             {"check-ref"} | CUT_JOBS | RELEASE_JOBS,
             "(github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))",
         ),
-        ("deploy-space.yml", "Space deploy failed", {"verify", "deploy"}, TAG_REF),
+        ("deploy-space.yml", "Space deploy failed", {"verify", "deploy", "keep-live"}, TAG_REF),
     ],
 )
 def test_a_failed_release_or_deploy_opens_or_updates_one_issue(

@@ -1,0 +1,18 @@
+# Hand-written dbt unit test of the generated stg_cdc_hcp_flu_vax_coverage typing (staging.typed_select): a number
+# stays as CDC sent it; NR is no value, never zero, and is kept in estimate_flag; the interval column, which CDC
+# sends on no row, stays empty. The input is SQL so the raw source needn't be loaded first.
+version: 2
+unit_tests:
+- name: stg_cdc_hcp_flu_vax_coverage_keeps_numbers_and_texts
+  model: stg_cdc_hcp_flu_vax_coverage
+  given:
+  - input: source('raw', 'cdc_hcp_flu_vax_coverage')
+    format: sql
+    rows: |
+      select 'Seasonal Influenza' as "vaccine", 'States' as "geography_type", 'Toy State' as "geography", '2018-19' as "year_season", 'Employees' as "dimension", '92.5' as "coverage_estimate", cast(null as varchar) as "_95_ci", '1000' as "population_sample_size", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select 'Seasonal Influenza' as "vaccine", 'States' as "geography_type", 'Toy State' as "geography", '2018-19' as "year_season", 'Licensed Independent Practitioners' as "dimension", 'NR' as "coverage_estimate", cast(null as varchar) as "_95_ci", '' as "population_sample_size", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+  expect:
+    rows:
+    - {dimension: Employees, coverage_estimate: 92.5, estimate_flag: null, ci_95: null, population_sample_size: 1000}
+    - {dimension: Licensed Independent Practitioners, coverage_estimate: null, estimate_flag: NR, ci_95: null, population_sample_size: null}

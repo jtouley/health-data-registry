@@ -8,6 +8,9 @@ the routing check), so it holds no query, rule or statistics logic of its own.
 dbt builds the source's own models and tests on the synthetic fixtures. The live read, and the answers, use a
 scratch lake under lake/source-check/ (git ignores it, and it is kept between runs), never your own lake. Answers are
 asked twice, of the registry without the new sources and with them, with the open data hub and run-time fetching off.
+The public sources that hold the same conditions are read into the scratch lake first, so there is something to compare
+with. ASK="one question; another" adds questions whose ranking is compared too. ONLY=answers runs generate, validate and
+the answers alone, for edits between full runs; the last run before a pull request is the full one.
 
 `--part` is how the script runs its own Python steps in a process of their own.
 """
@@ -15,6 +18,7 @@ asked twice, of the registry without the new sources and with them, with the ope
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import subprocess
@@ -29,7 +33,7 @@ from functools import cached_property, partial
 from pathlib import Path
 from typing import Any
 
-from health_data_registry import context_pack, geo, tools
+from health_data_registry import analysis, context_pack, geo, tools
 from health_data_registry import transform_gen as tg
 from health_data_registry.query import Engine
 from health_data_registry.registry import Dataset, Registry, Series, load_registry
@@ -65,6 +69,8 @@ PLACE_LEVELS = ("state", "county", "city")
 TIMEOUT_S = 900
 MAX_PAGES = 20
 TAIL = 15
+MAX_LABELS = 200  # place labels asked one by one, per source; the rest are counted, not asked
+MAX_SERIES = 6  # series lines shown for one comparison or trend
 
 Runner = Callable[[Sequence[str], Mapping[str, str], Path], tuple[int, str]]
 
@@ -267,6 +273,9 @@ class Check:
                         name, start, code, lines, fix=f"{files_of(dataset_id)[0]}, or your network"
                     )
                 lines.append("the report below is of an earlier read kept in the scratch lake")
+            else:
+                self.catalog_mark(dataset_id).parent.mkdir(parents=True, exist_ok=True)
+                self.catalog_mark(dataset_id).write_text(self.catalog_sha256(dataset_id), encoding="utf-8")
         else:
             lines = ["read live only (no copy may be kept): read into memory, nothing stored"]
         with ThreadPoolExecutor(max_workers=2) as pool:
@@ -282,6 +291,50 @@ class Check:
             [*lines, *tail(out, 200)],
             fix=f"contracts/{dataset_id}.odcs.yaml or catalog/{dataset_id}.yaml",
         )
+
+    def catalog_mark(self, dataset_id: str) -> Path:
+        """Where the scratch lake notes which text of the catalog entry its read was made with."""
+        return self.lake / "catalog_sha256" / dataset_id
+
+    def catalog_sha256(self, dataset_id: str) -> str:
+        return hashlib.sha256((self.root / files_of(dataset_id)[0]).read_bytes()).hexdigest()
+
+    def stale(self, dataset_id: str) -> bool:
+        """No read of this source in the scratch lake, or one made with an earlier text of its catalog entry or
+        contract."""
+        ds = self.registry.datasets.get(dataset_id)
+        if ds is None or ds.entry.tier == "private" or not ds.entry.licence.redistribution:
+            return False
+        if (found := latest_snapshot(self.lake, dataset_id)) is None:
+            return True
+        mark = self.catalog_mark(dataset_id)
+        if not mark.is_file() or mark.read_text(encoding="utf-8") != self.catalog_sha256(dataset_id):
+            return True
+        manifest = json.loads((found[0] / "manifest.json").read_text(encoding="utf-8"))
+        return bool(manifest.get("contract_sha256") != ds.contract_sha256)
+
+    def others(self) -> None:
+        """Read the public sources that hold the new sources' conditions and aren't in the scratch lake yet."""
+        start = time.monotonic()
+        served = self.registry.served()
+        before = replace(served, datasets={k: v for k, v in served.datasets.items() if k not in self.ids})
+        wanted = dict.fromkeys(
+            other
+            for dataset_id in self.ids
+            if compared(self.registry.datasets.get(dataset_id))
+            for other in not_compared(before, self.lake, self.registry.datasets[dataset_id])
+            if before.datasets[other].entry.licence.redistribution
+            and before.datasets[other].entry.tier != "private"
+        )
+        if not wanted:
+            return
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            read = dict(zip(wanted, pool.map(partial(self.cli, "refresh"), wanted), strict=True))
+        failed = [i for i, (code, _out) in read.items() if code]
+        lines = [f"read into {LAKE.as_posix()}: {', '.join(i for i in read if i not in failed) or 'none'}"]
+        if failed:  # theirs, not the new source's: the answers say they were not compared
+            lines.append(f"could not be read, so not compared: {', '.join(failed)}")
+        self.done("sources to compare with", start, 0, lines)
 
     def dbt(self) -> None:
         """This source's own models and tests, and what they read, on the synthetic fixtures."""
@@ -323,10 +376,15 @@ class Check:
         )
 
     def answers(self) -> None:
+        self.others()
         start = time.monotonic()
         code, out = self.part("answers", self.ids)
         self.done(
-            "answers, before and after", start, code, tail(out, 400), fix="the semantic model or catalog"
+            "answers, before and after",
+            start,
+            code,
+            tail(out, sys.maxsize),
+            fix="the semantic model or catalog",
         )
 
     def routing(self) -> None:
@@ -342,16 +400,37 @@ class Check:
 
     # the whole run -------------------------------------------------------------------------------------
 
-    def all(self) -> int:
+    def answers_only(self) -> int:
+        """For an edit between full runs: generate, validate and the answers, reading a source again only when its
+        catalog entry or contract changed since the scratch lake's copy of it."""
         start = time.monotonic()
+        if not self.ready():
+            return self.summary(start)
+        self.validate()
+        for dataset_id in self.ids:
+            if self.stale(dataset_id):
+                self.live(dataset_id)
+        self.answers()
+        code = self.summary(start, left=False)
+        print(f'Answers only. Before the pull request, run it all: make source ID="{" ".join(self.ids)}"')
+        return code
+
+    def ready(self) -> bool:
+        """The hand-written files are there, the generated ones are written and the registry loads."""
         self.check_files()
         if not self.ids:
-            return self.summary(start)
+            return False
         self.generate()
         try:
             _ = self.registry
         except ValueError as e:  # a catalog, contract or semantic file the registry refuses
             self.done("registry", time.monotonic(), 1, str(e).splitlines()[:8], fix="the file named above")
+            return False
+        return True
+
+    def all(self) -> int:
+        start = time.monotonic()
+        if not self.ready():
             return self.summary(start)
         with ThreadPoolExecutor(max_workers=4) as pool:
             chains = [
@@ -377,11 +456,11 @@ class Check:
             list(pool.map(self.live, self.ids))
         self.answers()
 
-    def summary(self, start: float) -> int:
+    def summary(self, start: float, left: bool = True) -> int:
         failed = [s.name for s in self.steps if s.status == "FAIL"]
         print(f"\n{'FAIL' if failed else 'PASS'} {len(self.steps) - len(failed)}/{len(self.steps)} steps "
               f"in {time.monotonic() - start:.0f}s" + (f"; failed: {', '.join(failed)}" if failed else ""))  # fmt: skip
-        if self.ids:
+        if self.ids and left:
             for line in commit_list(self.changed(), self.ids, self.root):
                 print(line)
             print(
@@ -497,6 +576,11 @@ def dbt_report(registry: Registry) -> int:
         if r["status"] not in ("success", "pass"):
             print(f"{r['status']}: {r['unique_id']}: {str(r.get('message') or '')[:300]}")
     return 0
+
+
+def compared(ds: Dataset | None) -> bool:
+    """Whether a new source's figures are compared with other sources': not a private or read-live-only one's."""
+    return ds is not None and ds.entry.tier != "private" and bool(ds.entry.licence.redistribution)
 
 
 def place_key(ds: Dataset, label: str) -> str | None:
@@ -632,7 +716,7 @@ def answers(registry: Registry, lake: Path, ids: Sequence[str]) -> int:
     for dataset_id in ids:
         ds = registry.get(dataset_id)
         conditions = asked_conditions(ds.semantic.series)
-        _rank(pair, ds, conditions)
+        _rank(pair, ds, conditions, extra_questions(os.environ.get("ASK", "")))
         if not conditions:
             print(f"{dataset_id}: its semantic model declares no series, so get_series has nothing to ask")
         elif ds.entry.tier == "private":
@@ -644,13 +728,20 @@ def answers(registry: Registry, lake: Path, ids: Sequence[str]) -> int:
     return int(bool(silent))
 
 
-def _rank(pair: Sequence[tuple[Registry, Engine]], ds: Dataset, conditions: Sequence[str]) -> None:
+def extra_questions(ask: str) -> list[str]:
+    """ASK's questions, one between each pair of semicolons."""
+    return [q.strip() for q in ask.split(";") if q.strip()]
+
+
+def _rank(
+    pair: Sequence[tuple[Registry, Engine]], ds: Dataset, conditions: Sequence[str], extra: Sequence[str] = ()
+) -> None:
     """Which source both search tools name first for this source's questions, without it and with it."""
     from eval.routing_rank import SEARCH, SUGGEST, ranked_ids
 
     print(f"{ds.id}: ranking")
     for question in dict.fromkeys(
-        [*declared_questions(ds), *(conditions or ds.condition_labels or [ds.entry.title])]
+        [*declared_questions(ds), *(conditions or ds.condition_labels or [ds.entry.title]), *extra]
     ):
         for tool, call in ((SUGGEST, suggest), (SEARCH, search)):
             was, now = (ranked_ids(call(r, e, question), tool, r.datasets) for r, e in pair)
@@ -669,8 +760,8 @@ def _sides(
     if unread := not_compared(before, lake, ds):
         print(
             f"NOT COMPARED: these hold the same conditions but have no data in {LAKE}: {', '.join(unread)}. "
-            f"Read those that matter (HDR_LAKE=$PWD/{LAKE} uv run health-data-registry refresh <id>) and "
-            "run this again to see whether their answers change"
+            "A private or live-only source can't be read here; for one that failed to read, "
+            f"HDR_LAKE=$PWD/{LAKE} uv run health-data-registry refresh <id> says why"
         )
     return pair
 
@@ -736,18 +827,32 @@ def _ask(
     return now
 
 
+def own_rows(
+    side: tuple[Registry, Engine], ds: Dataset, condition: str, ids: Sequence[str]
+) -> dict[str, Any]:
+    """This source's rows for one condition with no place, asked of it alone."""
+    answer = summarise(every_page(*side, condition, [], ds.id), ids)
+    if answer["cut"]:
+        print(
+            f"  CHECK: longer than {MAX_PAGES} pages: a place label on a later page is not asked: ask for those yourself"
+        )
+    return {**answer, "rows": [r for r in answer["rows"] if r[0] == ds.id]}
+
+
 def _ask_series(
     pair: Sequence[tuple[Registry, Engine]], ds: Dataset, conditions: Sequence[str], ids: Sequence[str]
 ) -> bool:
-    """Each condition with no place first: the places its rows name are the ones asked about next. True when any
-    answer held a row of this source."""
+    """Each condition with no place first: the places its rows name are the ones asked about next, one of each level
+    beside the other sources, then every label of this source's own. True when any answer held a row of it."""
     named: set[str] = set()
+    by_condition: dict[str, list[list[Any]]] = {}
     answered = False
     for condition in conditions:
         now = _ask(pair, ds, condition, [], ids)
         # Asked of this source alone: with others, its rows may be on a page past the last one read.
-        answer = summarise(every_page(*pair[-1], condition, [], ds.id), ids)
-        named.update(str(r[1]) for r in answer["rows"] if r[0] == ds.id)
+        answer = own_rows(pair[-1], ds, condition, ids)
+        by_condition[condition] = answer["rows"]
+        named.update(str(r[1]) for r in answer["rows"])
         answered = answered or ds.id in (answer if now["cut"] else now)["sources"]
     held = held_places([(label, key) for label in named if (key := place_key(ds, label))])
     for condition, places in place_questions(conditions, held):
@@ -764,7 +869,114 @@ def _ask_series(
         )
     if conditions and missing:
         print(f"{ds.id}: no matched place at: {', '.join(missing)}")
+    _ask_every_label(pair[-1], ds, by_condition)
+    for condition, rows in by_condition.items():
+        _analyse(pair[-1], ds, condition, rows)
     return answered
+
+
+def other_places(rows: Sequence[Sequence[Any]], label: str, ds: Dataset) -> list[str]:
+    """The places in an answer about `label` that are not it: another label with another key."""
+    key = place_key(ds, label)
+    return sorted(
+        {str(r[1]) for r in rows if str(r[1]) != label and (key is None or place_key(ds, str(r[1])) != key)}
+    )
+
+
+def _ask_every_label(
+    side: tuple[Registry, Engine], ds: Dataset, by_condition: Mapping[str, Sequence[Sequence[Any]]]
+) -> None:
+    """Every place label the source's rows carry, asked of it alone: each must get its own rows and no other's."""
+    asks: dict[str, str] = {}  # label: the first condition whose rows name it
+    for condition, rows in by_condition.items():
+        for r in rows:
+            asks.setdefault(str(r[1]), condition)
+    wrong = 0
+    for label in sorted(asks)[:MAX_LABELS]:
+        answer = summarise(every_page(*side, asks[label], [label], ds.id), [ds.id])
+        others = other_places(answer["rows"], label, ds)
+        if not answer["rows"]:
+            wrong += 1
+            print(f"  CHECK: {label!r} returns no row ({answer['refused'] or 'nothing matched'})")
+        elif others:
+            wrong += 1
+            print(f"  CHECK: {label!r} also returns {', '.join(map(repr, others[:5]))}")
+    asked = min(len(asks), MAX_LABELS)
+    left = f"; {len(asks) - asked} more not asked" if len(asks) > asked else ""
+    print(f"{ds.id}: {asked} place label(s) asked one by one, {wrong} to check{left}")
+
+
+def years_with_figures(rows: Sequence[Sequence[Any]]) -> dict[str, list[int]]:
+    """Each place's years with a figure, in order, from (source, place, year, value) rows."""
+    years: dict[str, set[int]] = {}
+    for _source, place, year, value in rows:
+        if value not in (None, "") and str(year)[:4].isdigit():
+            years.setdefault(str(place), set()).add(int(str(year)[:4]))
+    return {place: sorted(found) for place, found in years.items()}
+
+
+def asking_order(ds: Dataset, label: str, years: Sequence[int]) -> tuple[bool, int, int, str]:
+    """A series of two years or more first; then the nation, Michigan, states and the rest; then the longest."""
+    key = place_key(ds, label) or ""
+    level = geo.level_of(key) if key else None
+    rank = 0 if level == "nation" else 1 if key == "US-26" else 2 if level == "state" else 3
+    return (len(years) < 2, rank, -len(years), label)
+
+
+def analysis_asks(rows: Sequence[Sequence[Any]], ds: Dataset) -> tuple[str, str | None, list[int]] | None:
+    """A place to compare and trend, a second one (another place, with a figure in the first's latest year), and
+    the first's years with a figure."""
+    if not (years := years_with_figures(rows)):
+        return None
+    first, *rest = sorted(years, key=lambda label: asking_order(ds, label, years[label]))
+    key = place_key(ds, first)
+    other = next(
+        (p for p in rest if years[first][-1] in years[p] and (key is None or place_key(ds, p) != key)), None
+    )
+    return first, other, years[first]
+
+
+def outcome(answer: Any) -> list[str]:
+    """A compare_rates or get_trend answer in short: why it refused, else one line per series (a comparison's
+    difference rows, a trend's rows)."""
+    if not isinstance(answer, Mapping):
+        return [str(answer)[:300]]
+    said = [str(n) for n in answer.get("notes") or []] or [str(answer.get("message") or "")]
+    if refused := answer.get("refused"):
+        why = refused[0] if isinstance(refused, list) else refused
+        return [f"refused ({why}): {str(answer.get('message') or said[0])[:300]}"]
+    rows = [dict(zip(answer.get("columns") or [], r, strict=False)) for r in answer.get("rows") or []]
+    if not rows:
+        return [f"no rows: {said[0][:300]}"]
+    kept = [r for r in rows if str(r.get("what", "")).startswith("difference")] or rows
+    shown = {"condition": 170, "period": 30, "estimate": 30, "change_is": 70, "flags": 60}
+    lines = [
+        "; ".join(f"{k}: {str(r[k])[:n]}" for k, n in shown.items() if r.get(k) not in (None, ""))
+        for r in kept
+    ]
+    return [f"{len(rows)} row(s)", *lines[:MAX_SERIES]]
+
+
+def _analyse(
+    side: tuple[Registry, Engine], ds: Dataset, condition: str, rows: Sequence[Sequence[Any]]
+) -> None:
+    """compare_rates (two places, two years) and get_trend on this source's series, refusals included."""
+    if (found := analysis_asks(rows, ds)) is None:
+        print(f"{ds.id}: {condition!r} has no figure to compare or trend")
+        return
+    place, other, years = found
+    ask = partial(analysis.compare_rates, *side, condition=condition, location=place, year=years[-1],
+                  source_id=ds.id, fmt="json")  # fmt: skip
+    print(f"{ds.id}: comparing {condition!r}, {place}, {years[-1]}")
+    asked: list[tuple[str, Any]] = []
+    if other:
+        asked.append((f"compare_rates with {other}", ask(other_location=other)))
+    if len(years) > 1:
+        asked.append((f"compare_rates with {years[-2]}", ask(other_year=years[-2])))
+    trend = analysis.get_trend(*side, condition=condition, location=place, source_id=ds.id, fmt="json")
+    for name, answer in [*asked, ("get_trend", trend)]:
+        first, *more = outcome(answer)
+        print("\n".join([f"  {name}: {first}", *(f"    {line}" for line in more)]))
 
 
 def rank_side(root: Path, questions: Sequence[tuple[str, str]], without: Sequence[str]) -> bytes:
@@ -823,11 +1035,20 @@ def run_part(part: str, ids: Sequence[str], root: Path, lake: Path) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="source_check", description=(__doc__ or "").splitlines()[0])
     ap.add_argument("ids", nargs="+", help="dataset ids, as in catalog/<id>.yaml")
+    ap.add_argument(
+        "--only",
+        choices=("answers",),
+        default=os.environ.get("ONLY") or None,
+        help="run only generate, validate and the answers (after an edit)",
+    )
     ap.add_argument("--part", choices=("live", "dbt-report", "answers", "routing"), help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
+    if a.only not in (None, "answers"):  # argparse doesn't check a default against choices
+        ap.error(f"ONLY={a.only!r}: the one value is ONLY=answers")
     if a.part:
         return run_part(a.part, a.ids, ROOT, ROOT / LAKE)
-    return Check(ROOT, a.ids).all()
+    check = Check(ROOT, a.ids)
+    return check.answers_only() if a.only else check.all()
 
 
 if __name__ == "__main__":
