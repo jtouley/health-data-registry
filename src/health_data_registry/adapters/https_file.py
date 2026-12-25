@@ -403,7 +403,7 @@ def _check_row(
 ) -> None:
     if cfg.format == "csv" and len(row) != width:
         raise LayoutError(f"{where}: line {i + 1} does not have one value per column")
-    if any(v not in (None, "") for v in row[len(header) :]):
+    if "".join(filter(None, row[len(header) :])).strip():  # white space alone is no value
         raise LayoutError(f"{where}: row {i + 1} has a value past the last labelled column")
 
 

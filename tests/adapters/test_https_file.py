@@ -1164,3 +1164,28 @@ def test_a_csv_value_past_the_size_limit_is_a_layout_refusal() -> None:
     e = entry("https_file", {"format": "csv"})
     with pytest.raises(LayoutError, match="line 2 can't be read as csv"):
         list(pages(e, Site({URL: b'A\n"' + b"x" * 200_000})))
+
+
+@pytest.mark.parametrize(
+    ("block", "content", "with_text"),
+    [
+        ({"format": "csv"}, b"A,B,\n1,2, \n", b"A,B,\n1,2, x\n"),
+        (
+            {"format": "xlsx", "sheet": "Table 1"},
+            xlsx_bytes(
+                [[("str", "A", 0), ("str", "B", 0)], [("n", "1", 0), ("n", "2", 0), ("str", " \n", 0)]]
+            ),
+            xlsx_bytes([[("str", "A", 0), ("str", "B", 0)], [("n", "1", 0), ("n", "2", 0), ("n", "0", 0)]]),
+        ),
+    ],
+    ids=["csv", "xlsx"],
+)
+def test_white_space_past_the_last_labelled_column_is_blank(
+    block: dict[str, Any], content: bytes, with_text: bytes
+) -> None:
+    """One cell holding only a space used to refuse the whole sheet; a real value there still does."""
+    e = entry("https_file", block)
+    (got,) = published(list(pages(e, Site({URL: content})))[0])
+    assert (got["A"], got["B"]) == ("1", "2")
+    with pytest.raises(LayoutError, match="has a value past the last labelled column"):
+        list(pages(e, Site({URL: with_text})))
