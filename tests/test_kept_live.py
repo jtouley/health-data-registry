@@ -187,6 +187,7 @@ def test_a_saved_copy_answers_without_reading_the_publisher(tmp_path: Path) -> N
     assert not any(
         word in said for word in ("fetched live", "not stored", "unreachable", "could not be reached")
     )
+    assert engine.provenance(DS)["data_from"].startswith("the registry's saved copy, read from ")
     assert _files(tmp_path) == before  # the server only reads
 
 
