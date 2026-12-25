@@ -11,7 +11,13 @@ import duckdb
 import pytest
 import yaml
 
-from health_data_registry.registry import Dataset, GenericSeries, RegistryError, load_registry
+from health_data_registry.registry import (
+    Dataset,
+    GenericSeries,
+    RegistryError,
+    _check_left_out_labels,
+    load_registry,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 DS = "cdc_sti_state_rates"
@@ -93,3 +99,13 @@ def test_a_template_offers_no_label_its_metric_filters_out(ds: Dataset, g: Gener
     assert served <= reads
     if g.except_labels:  # and leaves out no label its metric does read
         assert served == reads
+
+
+def test_a_label_left_out_by_mistake_fails_the_load() -> None:
+    """Gonorrhea has series of its own, so only its metric's filters can show that the template should serve it."""
+    semantic = load_registry(ROOT).get("cdc_atlasplus_sti").semantic
+    _check_left_out_labels("x", semantic)
+    g = next(x for x in semantic.generic_series if x.except_labels)
+    wrong = g.model_copy(update={"except_labels": [*g.except_labels, "Gonorrhea"]})
+    with pytest.raises(RegistryError, match="leaves out 'Gonorrhea'"):
+        _check_left_out_labels("x", semantic.model_copy(update={"generic_series": [wrong]}))

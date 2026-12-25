@@ -36,6 +36,7 @@ from health_data_registry.registry import (
     Contract,
     Dataset,
     Dimension,
+    Measure,
     Metric,
     Registry,
     Uncertainty,
@@ -321,13 +322,20 @@ def _beside(ds: Dataset, column: str) -> tuple[Column | None, Column | None, *tu
     return c.display_column(column), c.margin_column(column), *c.note_columns(column)
 
 
-def no_number_columns(ds: Dataset, column: str) -> tuple[list[Column], Column | None]:
+def measure_flag(ds: Dataset, measure: Measure) -> Column | None:
+    """The publisher's flag column for a measure: the one the contract ties to its column, else the row's own flag
+    the semantic model names (row_flag)."""
+    own = ds.contract.flag_column(measure.column)
+    return own if own is not None or measure.row_flag is None else ds.contract.column(measure.row_flag)
+
+
+def no_number_columns(ds: Dataset, measure: Measure) -> tuple[list[Column], Column | None]:
     """Where a publisher's code for "no number" is kept for a measure column: the text columns holding what was
     written in the number's own place (read from the same publisher field, or declared as its printed text), the
     flag first; and a text flag with declared codes kept in another field, if that is where the contract has it."""
-    c = ds.contract
+    c, column = ds.contract, measure.column
     field = c.column(column).source_field
-    flag, shown = c.flag_column(column), c.display_column(column)
+    flag, shown = measure_flag(ds, measure), c.display_column(column)
     texts = [
         x
         for x in c.columns
@@ -340,10 +348,10 @@ def no_number_columns(ds: Dataset, column: str) -> tuple[list[Column], Column | 
     return texts, flag if apart else None
 
 
-def _select_no_number(sel: list[str], out_cols: list[str], ds: Dataset, column: str, m_col: str) -> None:
+def _select_no_number(sel: list[str], out_cols: list[str], ds: Dataset, measure: Measure, m_col: str) -> None:
     """Add what the publisher wrote where there is no number (printed, marked), so a printed code is never called an
     empty cell."""
-    texts, mark = no_number_columns(ds, column)
+    texts, mark = no_number_columns(ds, measure)
     for name, columns in (("printed", texts), ("marked", [mark] if mark else [])):
         if columns:
             text = ", ".join(f"nullif(trim({_q(c.name)}), '')" for c in columns)
@@ -625,7 +633,7 @@ def compile_metric(
     table = multi_valued_from(
         _q(ds.id), [(_multi_alias(g), dim(g), str(dims[g].separator)) for g in multi_grouped]
     )
-    flag = ds.contract.flag_column(measure.column)
+    flag = measure_flag(ds, measure)
     # A row-level note that says some count on the row was suppressed (NCHS's footnote, the semantic model's
     # suppressed.flag) names no cell, so it is this measure's flag only where this measure's own cell is empty.
     note = (
@@ -778,7 +786,7 @@ def compile_metric(
         # row, beside the publisher's flag where the contract has one.
         sel.append(f"{m_col} IS NULL AS not_published")
         out_cols = [*out_cols, "not_published"]
-        _select_no_number(sel, out_cols, ds, measure.column, m_col)
+        _select_no_number(sel, out_cols, ds, measure, m_col)
         if mark_sel:
             sel += mark_sel
             out_cols = [*out_cols, "period_mark"]

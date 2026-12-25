@@ -43,6 +43,7 @@ from health_data_registry.query import (
     QueryRefused,
     _q,
     breakdown_notes,
+    measure_flag,
     next_step_for,
     no_number_columns,
 )
@@ -4359,8 +4360,8 @@ def _no_number_words(ds: Dataset, metric: str, printed: str | None, marked: str 
     """Why a published figure has no number, as far as the registry's copy shows (hard rules 1 and 2): the code the
     publisher wrote, with its meaning only where the contract's flag codes give one; else that the cell is empty, or,
     where the contract has codes for no number that the copy doesn't keep, that it can't tell which."""
-    column = ds.semantic.measure(ds.semantic.metric(metric).measure).column
-    flag = ds.contract.flag_column(column)
+    measure = ds.semantic.measure(ds.semantic.metric(metric).measure)
+    flag = measure_flag(ds, measure)
     meanings = dict(flag.flag_codes) if flag else {}
     meaning = meanings.get(printed or marked or "")
     # A meaning the contract or catalog gives only in prose is in the answer's notes, so none is denied here.
@@ -4371,8 +4372,8 @@ def _no_number_words(ds: Dataset, metric: str, printed: str | None, marked: str 
         # A flag kept in another field: only a declared code is read as one (a free note stays in the flag column). It
         # is given as the publisher's mark, never as the reason: some declared codes don't mean "no number".
         return f'no number is published for this row; the publisher marks it "{marked}"; {means}'
-    codes = [c for c in ds.contract.column(column).missing_codes if c.strip()]
-    if codes and not no_number_columns(ds, column)[0]:
+    codes = [c for c in ds.contract.column(measure.column).missing_codes if c.strip()]
+    if codes and not no_number_columns(ds, measure)[0]:
         listed = ", ".join(f'"{c}"' for c in codes)
         return (
             "suppressed or not published: no number for this row. The publisher's cell is empty or holds a code "
