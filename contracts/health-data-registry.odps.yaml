@@ -1281,6 +1281,16 @@ outputPorts:
       value: false
     - property: tier
       value: live
+  - name: who_gho_yellow_fever_cases
+    description: Yellow fever cases that countries reported to WHO each year. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_yellow_fever_cases
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
 # END generated ports
 customProperties:
   - property: hub
