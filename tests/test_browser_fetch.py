@@ -14,7 +14,9 @@ from typing import Any
 import pytest
 
 from health_data_registry import browser_fetch as bf
+from health_data_registry import crawl
 from health_data_registry.fetch import USER_AGENT, FetchRefused
+from health_data_registry.registry import load_registry
 
 HOSTS = frozenset({"dash.example.gov"})
 VIEW = "https://dash.example.gov/views/Toy/TB?:embed=y"
@@ -44,6 +46,7 @@ class Resp:
     headers: dict[str, str] = field(default_factory=lambda: {"content-type": "text/html"})
     gone: bool = False
     evicted: bool = False  # Playwright can't read it, but a DevTools session with a larger buffer can
+    chunks: list[int] = field(default_factory=list)  # the sizes a DevTools session hears as the body arrives
 
     def body(self) -> bytes:
         if self.evicted:
@@ -132,7 +135,12 @@ class FakeSession:
         self.seen: dict[str, Resp] = {}
 
     def on(self, event: str, handler: Callable[[Any], None]) -> None:
-        assert event in ("Network.responseReceived", "Page.downloadWillBegin", "Page.downloadProgress")
+        assert event in (
+            "Network.responseReceived",
+            "Network.dataReceived",
+            "Page.downloadWillBegin",
+            "Page.downloadProgress",
+        )
         self.handlers[event] = handler
 
     def tell(self, event: str, said: dict[str, Any]) -> None:
@@ -141,14 +149,20 @@ class FakeSession:
 
     def hear(self, r: Resp) -> None:
         self.seen[f"id{len(self.seen)}"] = r
-        self.tell(
-            "Network.responseReceived", {"requestId": f"id{len(self.seen) - 1}", "response": {"url": r.url}}
-        )
+        request_id = f"id{len(self.seen) - 1}"
+        kind = "Document" if r.request.resource_type == "document" else "Fetch"
+        said = {"requestId": request_id, "type": kind, "response": {"url": r.url}}
+        self.tell("Network.responseReceived", said)
+        for size in r.chunks:
+            if self.record.get("stopped"):
+                return
+            if "Network.dataReceived" in self.handlers:
+                self.record["chunks_heard"] = self.record.get("chunks_heard", 0) + 1
+                self.tell("Network.dataReceived", {"requestId": request_id, "dataLength": size})
 
     def send(self, method: str, params: dict[str, Any] | None = None) -> Any:
-        if method == "Page.enable":
+        if params is None:  # Page.enable, and the byte counter's plain Network.enable
             return {}
-        assert params is not None
         self.record.setdefault("devtools", []).append((method, params))
         if method == "Network.enable":
             return {}
@@ -166,6 +180,7 @@ class FakePage:
         self.handler: Callable[[Any], None] = lambda r: None
         self.download_handler: Callable[[Any], None] = lambda d: None
         self.sessions: list[FakeSession] = []
+        self.main = False  # the page the load opens, not a popup
 
     def on(self, event: str, handler: Callable[[Any], None]) -> None:
         # As Playwright does to every handler: a built-in such as list.append refuses it.
@@ -182,11 +197,17 @@ class FakePage:
             for session in self.sessions:
                 session.hear(r)
             handler(r)
+            self._still_open()  # a closed page hears nothing more
 
         self.handler = heard
 
     def close(self) -> None:
-        self.record["popups_closed"] = self.record.get("popups_closed", 0) + 1
+        key = "stopped" if self.main else "popups_closed"
+        self.record[key] = self.record.get(key, 0) + 1
+
+    def _still_open(self) -> None:
+        if self.record.get("stopped"):
+            raise RuntimeError("Target page, context or browser has been closed")
 
     def _start_download(self, download: FakeDownload | None) -> None:
         """Chromium reports the file's response, then starts a download and goto raises."""
@@ -226,6 +247,7 @@ class FakePage:
         return self.script.dom
 
     def wait_for_timeout(self, ms: float) -> None:
+        self._still_open()
         self.record["waits"] = self.record.get("waits", 0) + 1
         while self.script.late:
             self.handler(self.script.late.pop(0))
@@ -266,6 +288,7 @@ def fake_playwright(script: Script, record: dict[str, Any]) -> Callable[[], Any]
 
         def new_page(self) -> FakePage:
             page = FakePage(script, record, self)
+            page.main = True
             self.page_handler(page)  # Playwright announces every new page, the first one too
             return page
 
@@ -1107,3 +1130,89 @@ def test_a_browser_that_will_not_start_is_refused_in_plain_words() -> None:
     assert e.value.code == "browser_unavailable" and e.value.__cause__ is raw
     assert "maintains this installation" in e.value.message
     assert "playwright install" not in e.value.message and "Executable" not in e.value.message
+
+
+CHALLENGE = b"<html><title>Just a moment...</title></html>"
+CAPTURE = ["/bootstrapSession/"]
+
+
+@pytest.mark.parametrize(
+    ("status", "body"), [(200, CHALLENGE), (401, b"no"), (403, b""), (407, b"proxy"), (429, b"slow down")]
+)
+def test_a_block_in_a_captured_answer_refuses_the_whole_load(status: int, body: bytes) -> None:
+    data = Resp(DATA.url, status=status, content=body, request=DATA.request)
+    with pytest.raises(FetchRefused) as e:
+        run(Script(responses=[Resp(VIEW), data]), capture=CAPTURE)
+    assert (e.value.code, e.value.status, e.value.final) == ("blocked", status, False)
+
+
+def test_a_redirect_on_the_captured_path_is_not_a_refusal() -> None:
+    hop = Resp(DATA.url + "?old", status=302, request=DATA.request, gone=True)
+    got = run(Script(responses=[Resp(VIEW), hop, DATA]), capture=CAPTURE)
+    assert [c.status for c in got.captured] == [302, 200]
+
+
+def test_a_captured_challenge_blocks_the_host_for_the_run() -> None:
+    view = "https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Cases"
+    host = "codtableau.detroitmi.gov"
+    answer = f"https://{host}/x/bootstrapSession/1"
+    data = Resp(answer, content=CHALLENGE, request=Req(answer, "xhr", False))
+    loads: list[str] = []
+
+    def browser(url: str, **kw: Any) -> bf.BrowserResult:
+        loads.append(url)
+        script = Script(responses=[Resp(url, request=Req(url)), data])
+        return bf.browser_fetch(
+            url, allowed_hosts=frozenset({host}), capture=kw["capture"],
+            playwright=fake_playwright(script, {}), resolve=resolver(),
+        )  # fmt: skip
+
+    get = crawl.fetcher(load_registry(), None, robots=False, browser=browser, sleep=lambda s: None)
+    for _ in range(2):
+        with pytest.raises(FetchRefused) as e:
+            get(view)
+        assert e.value.code == "blocked"
+    assert loads == [view]
+
+
+@pytest.mark.parametrize("which", ["page", "data"])
+def test_a_body_over_the_cap_stops_the_load_part_way(which: str) -> None:
+    rec: dict[str, Any] = {}
+    big = [40, 40, 40, 40]
+    responses = [
+        Resp(VIEW, content=b"ok", chunks=big if which == "page" else []),
+        Resp(DATA.url, content=b"x", request=DATA.request, chunks=big if which == "data" else []),
+    ]
+    with pytest.raises(FetchRefused) as e:
+        run(Script(responses=responses), rec, capture=CAPTURE, max_bytes=100)
+    assert e.value.code == "too_large"
+    assert rec["stopped"] == 1 and rec["chunks_heard"] == 3 and rec["closed"] is True
+
+
+def test_the_bodies_of_one_load_together_have_a_cap_as_they_arrive() -> None:
+    data = [Resp(f"{DATA.url}{n}", content=b"x", request=DATA.request, chunks=[90]) for n in range(3)]
+    assert len(run(Script(responses=[Resp(VIEW), *data[:2]]), capture=CAPTURE, max_bytes=100).captured) == 2
+    rec: dict[str, Any] = {}
+    with pytest.raises(FetchRefused) as e:
+        run(Script(responses=[Resp(VIEW), *data]), rec, capture=CAPTURE, max_bytes=100)
+    assert e.value.code == "too_large" and rec["stopped"] == 1
+
+
+def test_the_total_cap_also_counts_the_bodies_read() -> None:
+    data = [Resp(f"{DATA.url}{n}", content=b"x" * 9, request=DATA.request) for n in range(2)]
+    with pytest.raises(FetchRefused) as e:
+        run(Script(responses=[Resp(VIEW, content=b"ok"), *data]), capture=CAPTURE, max_bytes=9)
+    assert e.value.code == "too_large"
+
+
+def test_an_answer_that_is_not_kept_is_not_counted() -> None:
+    other = Resp(DATA.url, content=b"x", request=DATA.request, chunks=[500])
+    assert run(Script(responses=[Resp(VIEW), other]), max_bytes=100).page.content
+
+
+def test_a_block_outranks_the_size_cap() -> None:
+    refused = Resp(DATA.url + "a", status=403, content=b"no", request=DATA.request)
+    big = Resp(DATA.url + "b", content=b"x", request=DATA.request, chunks=[500])
+    with pytest.raises(FetchRefused) as e:
+        run(Script(responses=[Resp(VIEW), refused, big]), capture=CAPTURE, max_bytes=100)
+    assert e.value.code == "blocked"
