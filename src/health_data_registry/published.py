@@ -1139,6 +1139,7 @@ def get_trend(
                     run.shows(ds, s, _years(fitted), fitted)
                     uses += _sets_years_apart(fitted)
         split_at, crossed = fits.split_at, fits.crossed
+        notes += fits.marked(ds)
         if split_at:
             notes.append(
                 f"{ds.id}: the case definition changed in {', '.join(map(str, sorted(split_at)))}; the trend is "
@@ -1227,6 +1228,11 @@ class _Fits:
     def __init__(self) -> None:
         self.split_at: set[int] = set()
         self.crossed: set[int] = set()
+        self.marks: dict[str, str] = {}  # a fitted period the publisher marks -> what the mark means
+
+    def marked(self, ds: Dataset) -> list[str]:
+        """What the publisher's marks on the periods fitted mean, for the notes."""
+        return [f"{ds.id}: the trend includes {label}, where {said}." for label, said in self.marks.items()]
 
     def of(
         self,
@@ -1246,7 +1252,9 @@ class _Fits:
         parts = _definition_parts(mine_all, changes, weekly=weekly)
         inside = _changes_inside(changes, mine_all, weekly=weekly)
         (self.split_at if len(parts) > 1 else self.crossed).update(inside)
-        return [_series_rows(engine, ds, s, place, name, mine, weekly, include_provisional) for mine in parts]
+        out = [_series_rows(engine, ds, s, place, name, mine, weekly, include_provisional) for mine in parts]
+        self.marks |= {p.when.label: said for _, used in out for p in used if (said := _marked(p, ds, s))}
+        return out
 
 
 def _latest_weeks(points: Sequence[Point], span: int) -> list[Point]:

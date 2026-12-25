@@ -85,7 +85,11 @@ def _trend(reg: Registry, eng: Engine) -> Any:
 
 
 def test_a_marked_season_is_fitted_under_its_printed_label(seasons: tuple[Registry, Engine]) -> None:
-    (row,) = _rows(_trend(*seasons))
+    out = _trend(*seasons)
+    (row,) = _rows(out)
+    for season, mark in (("2023–24***", "***"), ("2008–09*†", "*†")):
+        (note,) = [n for n in out.notes if f"the trend includes {season}, where" in n]
+        assert _said(mark) in note
     assert (row["period"], row["points_used"], row["left_out"]) == ("2008–09*† to 2023–24***", 4, "")
 
 
