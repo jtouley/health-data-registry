@@ -45,6 +45,7 @@ PER_SOURCE_TESTS = (
     "tests/test_rules_seen_failing.py",
     "tests/test_model_completeness.py",
     "tests/test_contract_context.py",
+    "tests/test_mart_contract.py",
 )
 # Whole-catalog tests, chosen by trial: with three new sources added, the full suite's one failure outside them was
 # the xlsx number-format test in test_transform_gen.py; test_core.py and test_publish.py read every catalogued and
@@ -497,9 +498,14 @@ def dbt_report(registry: Registry) -> int:
 
 
 def place_key(ds: Dataset, label: str) -> str | None:
-    """The key of a place an answer names: the one the contract's places map declares, else geo's."""
+    """The key of a place an answer names: the one the contract's places map declares, else geo's. None for a
+    smaller place geo knows only by the state it is written in ("Alcona County, Michigan" is not Michigan)."""
     declared = {p.label: p.key for p in ds.contract.conformed_places if p.label and p.key}
-    return declared.get(label) or geo.key_for(label)
+    if key := declared.get(label):
+        return key
+    found = geo.key_for(label)
+    inside_a_state = geo.place(label) is None and found is not None and geo.level_of(found) == "state"
+    return None if inside_a_state else found
 
 
 def held_places(keys: Sequence[tuple[str, str]]) -> dict[str, str]:
@@ -610,26 +616,71 @@ def ranking_lines(question: str, before: Sequence[str], after: Sequence[str], to
 
 
 def answers(registry: Registry, lake: Path, ids: Sequence[str]) -> int:
-    """The new sources' questions, asked of the registry without them and with them."""
-    from eval.routing_rank import SEARCH, SUGGEST, ranked_ids
-
+    """The new sources' questions, asked of the registry without them and with them. Fails when a source answers
+    none of its own."""
     after = registry.served()
     before = replace(after, datasets={k: v for k, v in after.datasets.items() if k not in ids})
     pair = [(r, Engine(registry=r, lake=lake, hub=None, fetch_at_run_time=False)) for r in (before, after)]
+    silent = []
     for dataset_id in ids:
         ds = registry.get(dataset_id)
-        series: Sequence[Series] = ds.semantic.series
-        conditions = asked_conditions(series)
-        asked = declared_questions(ds) + (conditions or ds.condition_labels or [ds.entry.title])
-        print(f"{dataset_id}: ranking")
-        for question in dict.fromkeys(asked):
-            for tool, call in ((SUGGEST, suggest), (SEARCH, search)):
-                was, now = (ranked_ids(call(r, e, question), tool, r.datasets) for r, e in pair)
-                print(ranking_lines(question, was, now, tool))
-        if not series:
+        conditions = asked_conditions(ds.semantic.series)
+        _rank(pair, ds, conditions)
+        if not conditions:
             print(f"{dataset_id}: its semantic model declares no series, so get_series has nothing to ask")
-        _ask_series(pair, ds, conditions, ids)
-    return 0
+        elif ds.entry.tier == "private":
+            print(f"{dataset_id}: kept in its private store only, so no figures were asked for here")
+        elif not _ask_series(_sides(pair, lake, ds), ds, conditions, ids):
+            silent.append(dataset_id)
+    for dataset_id in silent:
+        print(f"NO FIGURES: get_series returned no row of {dataset_id} for any of its own conditions")
+    return int(bool(silent))
+
+
+def _rank(pair: Sequence[tuple[Registry, Engine]], ds: Dataset, conditions: Sequence[str]) -> None:
+    """Which source both search tools name first for this source's questions, without it and with it."""
+    from eval.routing_rank import SEARCH, SUGGEST, ranked_ids
+
+    print(f"{ds.id}: ranking")
+    for question in dict.fromkeys(
+        [*declared_questions(ds), *(conditions or ds.condition_labels or [ds.entry.title])]
+    ):
+        for tool, call in ((SUGGEST, suggest), (SEARCH, search)):
+            was, now = (ranked_ids(call(r, e, question), tool, r.datasets) for r, e in pair)
+            print(ranking_lines(question, was, now, tool))
+
+
+def _sides(
+    pair: Sequence[tuple[Registry, Engine]], lake: Path, ds: Dataset
+) -> Sequence[tuple[Registry, Engine]]:
+    """What to ask for figures: the registry without and with the new sources, or a live-only source by itself.
+    Says which existing sources could not be compared."""
+    (before, _), (after, _) = pair
+    if not ds.entry.licence.redistribution:
+        print(f"{ds.id}: read live and asked alone, so its figures are not compared with other sources'")
+        return [read_live_alone(after, lake, ds)]
+    if unread := not_compared(before, lake, ds):
+        print(
+            f"NOT COMPARED: {', '.join(unread)} also hold these conditions, but their data isn't in {LAKE}. "
+            f"Read those that matter (HDR_LAKE=$PWD/{LAKE} uv run health-data-registry refresh <id>) and "
+            "run this again to see whether their answers change"
+        )
+    return pair
+
+
+def read_live_alone(registry: Registry, lake: Path, ds: Dataset) -> tuple[Registry, Engine]:
+    """A source whose terms forbid a copy, by itself, so asking about it fetches nothing else."""
+    one = replace(registry, datasets={ds.id: ds})
+    return one, Engine(registry=one, lake=lake, hub=None, fetch_at_run_time=True)
+
+
+def not_compared(before: Registry, lake: Path, ds: Dataset) -> list[str]:
+    """The existing sources that hold one of this source's conditions and have no data in the scratch lake."""
+
+    def held(d: Dataset) -> set[str]:
+        return {c.lower() for c in (*d.condition_labels, *(s.condition for s in d.semantic.series))}
+
+    return sorted(d.id for d in before if held(d) & held(ds) and latest_snapshot(lake, d.id) is None)
 
 
 def suggest(registry: Registry, engine: Engine, question: str) -> Any:
@@ -658,30 +709,41 @@ def _ask(
     places: Sequence[str],
     ids: Sequence[str],
 ) -> dict[str, Any]:
-    """One get_series question, without the new sources and with them, printed."""
-    was, now = (summarise(every_page(r, e, condition, places), ids) for r, e in pair)
+    """One get_series question, without the new sources and with them (or, for a source asked alone, once), printed."""
+    *earlier, now = (summarise(every_page(r, e, condition, places), ids) for r, e in pair)
     print(f"{ds.id}: get_series({condition!r}, {', '.join(places) or 'no place'})")
-    print("\n".join([*show_answer(now), *(f"  {c}" for c in answer_changes(was, now, ids))]))
+    changes = [c for was in earlier for c in answer_changes(was, now, ids)]
+    print("\n".join([*show_answer(now), *(f"  {c}" for c in changes)]))
     return now
 
 
 def _ask_series(
     pair: Sequence[tuple[Registry, Engine]], ds: Dataset, conditions: Sequence[str], ids: Sequence[str]
-) -> None:
-    """Each condition with no place first: the places its rows name are the ones asked about next."""
+) -> bool:
+    """Each condition with no place first: the places its rows name are the ones asked about next. True when any
+    answer held a row of this source."""
     named: set[str] = set()
+    answered = False
     for condition in conditions:
         answer = _ask(pair, ds, condition, [], ids)
         named.update(str(r[1]) for r in answer["rows"] if r[0] == ds.id)
+        answered = answered or ds.id in answer["sources"]
     held = held_places([(label, key) for label in named if (key := place_key(ds, label))])
     for condition, places in place_questions(conditions, held):
         if places:
             now = _ask(pair, ds, condition, places, ids)
+            answered = answered or ds.id in now["sources"]
             for line in held_but_not_returned(places, held, now, ds.id):
                 print(f"  {line}")
     missing = [level for level in PLACE_LEVELS if level not in held]
+    unkeyed = sorted(label for label in named if place_key(ds, label) is None)
+    if unkeyed:
+        print(
+            f"{ds.id}: {len(unkeyed)} place label(s) not matched to a place here, so ask yourself, e.g. {unkeyed[0]!r}"
+        )
     if conditions and missing:
-        print(f"{ds.id}: not held: {', '.join(missing)}")
+        print(f"{ds.id}: no matched place at: {', '.join(missing)}")
+    return answered
 
 
 def rank_side(root: Path, questions: Sequence[tuple[str, str]], without: Sequence[str]) -> bytes:

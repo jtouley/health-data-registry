@@ -81,10 +81,12 @@ def test_every_source_could_have_a_plain_mart(dataset_id: str) -> None:
                 assert mine["required"] == theirs["required"], f"{hand.id}.{field}"
 
 
-def test_nothing_is_written_where_every_source_has_a_mart() -> None:
+def test_only_a_source_with_no_hand_written_mart_gets_one_written() -> None:
     models, texts = mart_contract.with_default_marts(REGISTRY, MODELS)
-    assert texts == {}
-    assert models == MODELS
+    generated = {path for path, _c in MODELS if tg.is_generated(REPO / path)}
+    assert set(texts) == generated
+    by_hand = [(path, c) for path, c in MODELS if path not in generated]
+    assert [(path, c) for path, c in models if path not in generated] == by_hand
 
 
 def test_an_optional_number_has_a_status_beside_it_and_a_bound_has_none() -> None:

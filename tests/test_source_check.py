@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import functools
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -114,6 +115,27 @@ def test_a_place_is_keyed_by_the_contract_s_places_first() -> None:
     assert check.place_key(nndss, "US RESIDENTS") == "USA"
     assert check.place_key(nndss, "Ohio") == "US-39"
     assert check.place_key(nndss, "Nowhere") is None
+    assert check.place_key(nndss, "Alcona County, Michigan") is None  # not Michigan
+
+
+def test_an_existing_source_with_no_data_here_is_named_as_not_compared(tmp_path: Path) -> None:
+    others = replace(_registry(), datasets={k: v for k, v in _registry().datasets.items() if k != SOURCE})
+    assert "cdc_nndss_annual_tables" in check.not_compared(others, tmp_path, _registry().get(SOURCE))
+
+
+def test_a_source_that_answers_none_of_its_questions_fails(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[int] = []
+    monkeypatch.setattr(check, "_ask_series", lambda sides, *_a: bool(asked.append(len(sides))))
+    monkeypatch.setattr(check, "ranking_lines", lambda *_a: "")
+    monkeypatch.setattr(check, "suggest", lambda *_a: {})
+    monkeypatch.setattr(check, "search", lambda *_a: {})
+    monkeypatch.setattr("eval.routing_rank.ranked_ids", lambda *_a: [])
+    assert check.answers(_registry(), tmp_path, [SOURCE, "ahead_ehe_indicators"]) == 1
+    out = capsys.readouterr().out
+    assert asked == [2, 1]  # stored: without it and with it; read live only: by itself
+    assert f"NO FIGURES: get_series returned no row of {SOURCE}" in out and "NOT COMPARED" in out
 
 
 def test_only_what_the_new_source_did_to_others_is_reported() -> None:

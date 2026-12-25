@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -61,3 +63,12 @@ def test_a_source_with_a_staging_extension_is_refused() -> None:
     assert EXTENDED
     with pytest.raises(ValueError, match="by hand"):
         draft_fixture.draft(REGISTRY.get(EXTENDED[0]))
+
+
+@pytest.mark.parametrize(("declared", "example", "share"), [({"percent_sign": True}, "45.2%", False),
+    ({"thousands_separator": ","}, "1,234.5", False), ({}, "0.4", True)])  # fmt: skip
+def test_an_example_reads_as_its_column_declares(declared: dict[str, Any], example: str, share: bool) -> None:
+    drafter = draft_fixture._Drafter(REGISTRY.get("cdc_svi_county"))
+    column = replace(REGISTRY.get("cdc_svi_county").contract.column("rank_overall"), **declared)
+    drafter.examples = {column.name: [example]}
+    assert drafter._shares(column) is share

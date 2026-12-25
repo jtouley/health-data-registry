@@ -143,7 +143,7 @@ class _Drafter:
     def _shares(self, c: Column) -> bool:
         """True where every example of a decimal column is at most 1: a share or a rank, not a count or percent."""
         given = [v for v in self.examples.get(c.name, []) if _reads(c, v)]
-        return c.physical_type == "DOUBLE" and bool(given) and all(abs(float(v)) <= 1 for v in given)
+        return c.physical_type == "DOUBLE" and bool(given) and all(abs(_number(c, v)) <= 1 for v in given)
 
     def _conditions(self, c: Column) -> list[str]:
         conditions = self.ds.entry.conditions
@@ -207,6 +207,11 @@ def _labels_of(predicate: str | None) -> set[tuple[str, str]]:
     return found
 
 
+def _number(c: Column, text: str) -> float:
+    """The number an example gives, without the grouping and percent sign its column declares."""
+    return float(staging.ungroup(text, c.thousands_separator).removesuffix("%" if c.percent_sign else ""))
+
+
 def _reads(c: Column, text: str) -> bool:
     """Whether an example reads as the column's type (the draft is checked by staging itself afterwards)."""
     if c.physical_type == "VARCHAR":
@@ -215,7 +220,7 @@ def _reads(c: Column, text: str) -> bool:
         return text.lower() in ("true", "false")
     try:
         if c.physical_type not in ("DATE", "TIMESTAMP"):
-            float(staging.ungroup(text, c.thousands_separator).removesuffix("%" if c.percent_sign else ""))
+            _number(c, text)
         elif c.date_format:
             time.strptime(text, c.date_format)
         else:
