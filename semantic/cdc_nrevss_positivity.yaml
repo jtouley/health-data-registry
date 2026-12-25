@@ -2,7 +2,8 @@ dataset: cdc_nrevss_positivity
 # 0.1.0: first draft. Each figure is read from its one published cell, for the United States as a whole; nothing is
 # added (a percent never is).
 # 0.2.0: the time dimension declares its grain (week), so the analysis tools read the period as declared.
-version: 0.2.0
+# 0.3.0: place_is: each figure is the United States' own, so a question naming it reads the figure.
+version: 0.3.0
 dimensions:
   - {name: virus, column: pathogen, type: categorical, non_additive: true, non_additive_reason: "each virus's percent comes from its own set of tests, so two viruses' percents can't be added", description: "The virus tested for: COVID-19, Influenza or RSV, as CDC names it."}
   - {name: week_ending, column: week_end, type: time, grain: week, non_additive: true, non_additive_reason: "a percent for one week can't be added to the next week's", description: "The Saturday that ends the MMWR week; for COVID-19 and RSV, the week the tests were performed."}
@@ -26,6 +27,7 @@ series:
     filters: {virus: "COVID-19"}
     place_coverage: "the United States as a whole (this table has no state or regional breakdown)"
     time_dimension: week_ending
+    place_is: "United States"
   - condition: "Influenza"
     label: "Influenza percent of tests positive (NREVSS and influenza collaborating laboratories, national)"
     metric: weekly_percent_tests_positive
@@ -33,6 +35,7 @@ series:
     filters: {virus: "Influenza"}
     place_coverage: "the United States as a whole (this table has no state or regional breakdown)"
     time_dimension: week_ending
+    place_is: "United States"
   - condition: "RSV"
     label: "RSV percent of tests positive (NREVSS, national)"
     metric: weekly_percent_tests_positive
@@ -40,6 +43,7 @@ series:
     filters: {virus: "RSV"}
     place_coverage: "the United States as a whole (this table has no state or regional breakdown)"
     time_dimension: week_ending
+    place_is: "United States"
 # Any virus in the catalog (conditions.labels): the weekly national percent, as published, never added.
 generic_series:
   - metric: weekly_percent_tests_positive

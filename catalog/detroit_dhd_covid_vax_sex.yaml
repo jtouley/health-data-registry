@@ -21,7 +21,7 @@ grain: One row is one sex label, or the chart's unlabelled row, on the initiatio
 refresh: irregular
 licence:
   id: no-terms-stated
-  name: no reuse terms stated by the publisher, so it is read live and never copied
+  name: no reuse terms stated by the publisher
   redistribution: false
   terms_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
 citation: City of Detroit Health Department. COVID-19 vaccination initiation and completion by sex (Detroit
@@ -48,8 +48,7 @@ codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicC
 caveats:
 - A share the chart shows as '< 0.1' is kept as that marker, never as zero.
 - A row with no sex label is kept; whether it is a total is not stated.
-- The Detroit Health Department states no terms for reuse, so this source is read live from the city and
-  never stored or published.
+- The Detroit Health Department states no terms for reuse.
 gbd:
   location_column: null
   causes:

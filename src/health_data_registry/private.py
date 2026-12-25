@@ -15,6 +15,10 @@ be deleted on its own. The owner comes from ``HDR_PRIVATE_HF_OWNER`` and the rea
 from ``HDR_PRIVATE_HF_TOKEN`` (a Space secret): it is never shown to users and nobody signs in. This module
 never creates or uploads to a Hugging Face dataset; the maintainer does that.
 
+``python -m health_data_registry.private --lake DIR --release DIR --wait-s N`` copies each text store into DIR's hub
+cache (``HF_TOKEN``) and prints how many strings of a staged release match one, by file and source: the weekly
+publish job's report (publish.private_text_matches), which stops nothing. DIR is a throwaway folder, never the lake.
+
 Read order: the local private area, then the source's private hub dataset, then nothing, in which case each
 tool falls back to the source's live links with a plain note. ``purge`` deletes one source's private copies.
 
@@ -24,6 +28,7 @@ undeclared field (a poster PDF, a page's HTML) can never slip into a store.
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import logging
@@ -33,7 +38,8 @@ import shutil
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterable, Iterator, Mapping
+import warnings
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -42,7 +48,7 @@ from typing import Any, Final, Literal
 from health_data_registry import __version__, deadline, history, naming, research_tags
 from health_data_registry.fetch import require_installed
 from health_data_registry.history import METADATA, Read
-from health_data_registry.registry import CatalogEntry, Dataset
+from health_data_registry.registry import CatalogEntry, Dataset, Registry, load_registry
 from health_data_registry.store import RawFetch, sha256_file
 
 PRIVATE_DIR = "private"
@@ -135,6 +141,12 @@ def hf_repo(source_id: str, owner: str | None = None) -> str | None:
 
 def is_private(ds: Dataset) -> bool:
     return ds.entry.tier == "private"
+
+
+def text_column(ds: Dataset) -> str | None:
+    """The column of a private-tier store that holds its text (research_columns.text, #1066), or None."""
+    columns = ds.entry.research_columns
+    return columns.text if is_private(ds) and columns is not None else None
 
 
 def require_private(ds: Dataset) -> None:
@@ -482,6 +494,33 @@ def write_mart(
         tmp.chmod(0o600)
         tmp.replace(path)
     return True
+
+
+KEPT_DIR = "kept"  # saved tables of a source read live (kept_live.py): no read of a private store opens it
+
+
+def kept_area(lake: Path, source_id: str) -> Path:
+    """Where one live source's saved tables are, one folder per saved copy."""
+    return area(lake, source_id) / KEPT_DIR
+
+
+def write_kept(lake: Path, dataset_id: str, copy: str, files: Mapping[str, str]) -> Path:
+    """Write one saved copy's files, owner-only, into a new folder that appears whole. A copy is never rewritten."""
+    if not _PARTITION.fullmatch(copy):
+        raise PrivateRefused("bad_partition", f"{copy!r} is not a valid copy name")
+    _private_dir(private_root(lake))
+    _private_dir(area(lake, dataset_id))
+    folder = _private_dir(kept_area(lake, dataset_id))
+    target, fresh = folder / copy, folder / f".{copy}.tmp"
+    if target.exists():
+        raise PrivateRefused("bad_partition", f"{dataset_id}: the saved copy {copy} is already there")
+    shutil.rmtree(fresh, ignore_errors=True)
+    _private_dir(fresh)
+    for name, text in files.items():
+        (fresh / name).write_text(text, encoding="utf-8")
+        (fresh / name).chmod(0o600)
+    fresh.rename(target)
+    return target
 
 
 def _write_manifest(folder: Path, partition: str, manifest: Mapping[str, Any]) -> None:
@@ -1148,6 +1187,23 @@ def notes(ds: Dataset) -> list[str]:
 # ------------------------------------------------------------------------------------------------ purge
 
 
+def _purge_kept(api: Any, source_id: str, owner: str | None) -> list[str]:
+    """Delete a live source's folder of the shared saved-tables dataset (kept_live), and squash the dataset's
+    history so the files are gone for good."""
+    shared = hf_repo("saved_live_tables", owner)
+    if (
+        shared is None
+        or not hasattr(api, "list_repo_files")
+        or not api.repo_exists(shared, repo_type="dataset")
+    ):
+        return []
+    if not any(f.startswith(f"{source_id}/") for f in api.list_repo_files(shared, repo_type="dataset")):
+        return []
+    api.delete_folder(path_in_repo=source_id, repo_id=shared, repo_type="dataset")
+    api.super_squash_history(shared, repo_type="dataset")
+    return [f"deleted {source_id}'s saved tables from {shared}, and its history"]
+
+
 def purge(lake: Path, source_id: str, *, api: Any = None, owner: str | None = None) -> list[str]:
     """Delete every private copy of one source: its local area, its hub cache and its private hub dataset.
 
@@ -1166,6 +1222,11 @@ def purge(lake: Path, source_id: str, *, api: Any = None, owner: str | None = No
             shutil.rmtree(folder)
             done.append(f"deleted the {what} {folder}")
     repo = hf_repo(source_id, owner)
+    if repo is not None and api is None and os.environ.get("HF_TOKEN"):
+        from huggingface_hub import HfApi
+
+        api = HfApi(token=os.environ["HF_TOKEN"])
+    done += _purge_kept(api, source_id, owner)
     if repo is not None:
         if api is None and os.environ.get("HF_TOKEN"):
             from huggingface_hub import HfApi
@@ -1180,3 +1241,83 @@ def purge(lake: Path, source_id: str, *, api: Any = None, owner: str | None = No
             )
     _hub_read_at.pop(repo or "", None)
     return done or [f"{source_id} had no private copy on this computer"]
+
+
+# ------------------------------------------------------------------------------------------------ the leak check's copy
+
+
+class _NotCopied(RuntimeError):
+    """Why one text store wasn't copied, in words that are safe to print."""
+
+
+def _fetch_text_store(
+    lake: Path, ds: Dataset, token: str, wait_s: float, downloader: Downloader
+) -> str | None:
+    """Copy one text store into the hub cache; why its text isn't held, or None. The reason never repeats an
+    error's message, which can name the dataset."""
+
+    def fetch() -> None:
+        repo = str(hf_repo(ds.id, naming.private_owner()))
+        swap_in(hub_cache(lake, ds.id), private_root(lake), repo, token, downloader)
+
+    if not token:
+        return "there is no Hugging Face token"
+    try:
+        _within(fetch, wait_s)
+    except PrivateRefused:  # require_private_repo's
+        return "it is not a private dataset"
+    except Exception as e:  # huggingface_hub's and httpx's errors: only the type is kept
+        raise _NotCopied(f"it couldn't be read ({type(e).__name__})") from e
+    try:
+        return None if held_rows(lake, ds) else "it holds no rows"
+    except (OSError, ValueError) as e:
+        return f"its copy can't be read ({type(e).__name__})"
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    registry: Registry | None = None,
+    downloader: Downloader = _hf_download,
+) -> int:
+    """Copy every text store, saying which can't be read, then count the staged release's possible matches, never
+    printing text. Always 0: neither a match nor an unreadable store stops a release. Nothing on the hub changes."""
+    from huggingface_hub.utils import logging as hub_logging
+
+    from health_data_registry.publish import private_text_matches  # publish reads this module's stores
+
+    parser = argparse.ArgumentParser(prog="python -m health_data_registry.private", description=main.__doc__)
+    parser.add_argument("--lake", type=Path, required=True)
+    parser.add_argument("--release", type=Path, required=True, help="the staged release to search")
+    parser.add_argument("--wait-s", type=float, required=True, help="the longest to wait for one store")
+    args = parser.parse_args(argv)
+    hub_logging.set_verbosity(
+        logging.CRITICAL
+    )  # its warnings carry the request's URL, which names the dataset
+    token = os.environ.get("HF_TOKEN", "").strip()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        registry = registry if registry is not None else load_registry()
+        for ds in registry:
+            if text_column(ds) is None:
+                continue
+            try:
+                why = _fetch_text_store(args.lake, ds, token, args.wait_s, downloader)
+            except _NotCopied as e:
+                why = str(e)
+            if why:
+                print(
+                    f"::warning::The private text report does not cover {ds.id}: {why}. The release is checked "
+                    "only for links into the private area there."
+                )
+            else:
+                print(f"{ds.id}: its text is held for the release's private text report.")
+    matches = private_text_matches(registry, args.lake, args.release)
+    for (name, source), count in sorted(matches.items()):
+        print(f"::warning::{name}: {count} value(s) may hold text from {source}. Nothing was stopped.")
+    print(f"{len(matches)} possible match(es) between a release file and a private text store.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

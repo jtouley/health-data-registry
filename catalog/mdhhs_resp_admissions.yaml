@@ -19,8 +19,7 @@ grain: One row is one illness's chart and one week, with the hospital admissions
 refresh: weekly
 licence:
   id: michigan-gov-policies
-  name: michigan.gov's terms, which forbid copying without the State's written permission, so it is read live
-    and never stored
+  name: michigan.gov's terms, which forbid copying without the State's written permission
   redistribution: false
   terms_url: https://www.michigan.gov/som/footer/policies
 citation: Michigan Department of Health and Human Services. Michigan Seasonal Respiratory Viruses, Dashboard Summary.
@@ -49,8 +48,7 @@ caveats:
   All data are self-reported by hospitals and rely on consistent participation. They may not represent the entire
   state population.
 - Only the latest five weeks are shown; older weeks drop off and are not kept here.
-- michigan.gov's terms forbid copying its content without the State's written permission, so this source is read
-  live from MDHHS for each question, never stored or published, and the terms are shown with every answer.
+- michigan.gov's terms forbid copying its content without the State's written permission; the terms are shown with every answer.
 gbd:
   location_column: null
   causes:

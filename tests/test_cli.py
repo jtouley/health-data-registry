@@ -178,6 +178,30 @@ def test_check_contracts_reads_only_the_named_source(
     assert cli.main(["check-contracts", "--source", first]) == 0
 
 
+def test_check_contracts_skips_a_listing_its_own_crawl_reads(
+    monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    # CROI's contract fields are made from saved item pages, so asking the publisher for them reported drift every
+    # week. The catalog's own entries, so the rule follows the real `listing` block.
+    import dataclasses
+
+    from health_data_registry import adapters
+
+    monkeypatch.delenv("HDR_REGISTRY", raising=False)
+    reg = load_registry()
+    listings = {k: reg.datasets[k] for k in ("croi_abstracts_index", "croi_abstracts_text")}
+    asked: list[str] = []
+    monkeypatch.setattr(adapters, "publisher_fields", lambda entry, get: asked.append(entry.id) or set())
+    for source in listings:
+        assert cli.check_contracts(reg, source=source) == 0
+    out = capsys.readouterr().out
+    assert "skip croi_abstracts_index: a listing of item pages, not read here" in out and "DRIFT" not in out
+    # Skipped is still not checked: a run of nothing else fails.
+    assert cli.check_contracts(dataclasses.replace(reg, datasets=listings)) == 1
+    assert "no publisher was checked" in capsys.readouterr().err
+    assert asked == []
+
+
 def test_check_contracts_hosting_choices_are_the_catalog_values() -> None:
     # argparse needs plain values; if `Hosting` stopped being a bare Literal, `--hosting public` would be refused.
     from typing import get_args

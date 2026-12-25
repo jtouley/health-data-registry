@@ -1428,8 +1428,15 @@ class Column:
     place_names: tuple[tuple[str, str], ...] = ()
 
     def place_name(self, label: str) -> str | None:
-        """The place the contract says this label stands for, or None when it maps none."""
-        return {label_key(a): b for a, b in self.place_names}.get(label_key(label))
+        """The place the contract says this label stands for, or None when it maps none.
+
+        A bare code the contract renames (renamedLabels) is read by its new name, never as a state's own code: CDC's
+        "10" is HHS Region 10, not Delaware's FIPS code, and its "NE" is the Northeast, not Nebraska."""
+        key = label_key(label)
+        mapped = {label_key(a): b for a, b in self.place_names}.get(key)
+        if mapped is not None or not _BARE_CODE.fullmatch(key):
+            return mapped
+        return {label_key(a): b for a, b in self.renamed_labels}.get(key)
 
     def canonical_label(self, label: str) -> str:
         """The label key a renamed label continues (compared ignoring case, edge spaces and dots)."""
@@ -1441,6 +1448,10 @@ class Column:
         of that area reads the same; any other label shows as published."""
         names = {label_key(x): b for a, b in self.renamed_labels for x in (a, b)}
         return self.place_name(label) or names.get(label_key(label), str(label))
+
+
+# A label that is only a code: digits, or two letters.
+_BARE_CODE = re.compile(r"\d+|[a-z]{2}", re.IGNORECASE)
 
 
 # The edge characters label_key trims, in Python and in SQL alike: space, tab, newline, vertical tab, form feed,
@@ -2310,6 +2321,16 @@ class Contract:
         """The publisher's flag column for a measure column, if the contract declares one."""
         return next((c for c in self.columns if c.flag_for == column), None)
 
+    def suppression_marker(self, column: str) -> str | None:
+        """The flag the publisher shows in place of a small value of this column, e.g. '<16': only where the
+        unreliableRule is publisher_suppressed with a threshold and the column's flag column declares that very
+        code. Any other rule of that kind may withhold a label or an estimate, not this count, so None."""
+        rule, flag = self.unreliable, self.flag_column(column)
+        if rule.kind != "publisher_suppressed" or rule.threshold is None or flag is None:
+            return None
+        marker = f"<{rule.threshold:g}"
+        return marker if marker in dict(flag.flag_codes) else None
+
     def margin_column(self, column: str) -> Column | None:
         """The column of the unexplained number the publisher prints beside a measure column, if there is one."""
         return next((c for c in self.columns if c.printed_beside == column), None)
@@ -3137,6 +3158,9 @@ class Dimension(_Strict):
     # which never names a series. Neither: its values are apart only where two of them share a period.
     separates: bool = False
     per_figure: bool = False
+    # A figure means nothing without it (a wastewater sample's identifier): an answer grouped by it says every
+    # breakdown on every row, a lone row included.
+    said_always: bool = False
     # Set when one row holds several values of this dimension in one text value, joined by this separator (a
     # research abstract's word-rule tags: 'hiv; tuberculosis'). A metric grouped by it counts each row once under
     # each of its values, and one filtered to a value reads the rows that hold it among others; never the whole
@@ -3200,6 +3224,9 @@ class Measure(_Strict):
     # without the flag is left out too and counted with the other values that have no number (ADR 0018). validate
     # checks the range against the contract's unreliableRule and the flag against its columns.
     suppressed: Suppression | None = None
+    # A flag column whose code is, by the contract's own description, for the whole row, though the contract ties it
+    # to another measure (flagFor names one): CDC AtlasPlus's suppression, tied to the cases, is the rate's too.
+    row_flag: str | None = None
     # For a record_count whose records are keyed by more than one column (a CROI abstract: its number and its
     # meeting year): the model's primary entity, whose columns are counted together, each distinct key once. Its
     # column is then one of the entity's columns. Unset, a record_count counts its one-column primary key.
@@ -3503,6 +3530,26 @@ class PublisherAgeAdjusted(_Strict):
     by: str | None = None
 
 
+class GroupChange(_Strict):
+    """A dated change in who a series' group counts (#824): from `year` on, `change` in plain words, from the
+    publisher's own footnote at `source` (an exact structural fact, hard rule 1). get_trend is split there and
+    compare_rates(other_year) across it says so."""
+
+    year: int
+    change: str = Field(min_length=1)
+    source: str = Field(pattern=r"^https://")
+
+
+class SameFigure(_Strict):
+    """Another source's series that prints the same figure as this one (#882): the dataset and series label, and
+    the publisher's pages or the checked structural fact that says so. An answer that shows both says they are one
+    figure printed twice, never two counts to add or compare."""
+
+    dataset: str
+    series: str
+    source: str = Field(min_length=1)
+
+
 class Series(_Strict):
     """How a clinical question ("legionellosis cases in Michigan by year") maps onto one metric.
 
@@ -3566,6 +3613,10 @@ class Series(_Strict):
     # pin it to that group and no population of that group is loaded: the count tools give it no rate per 100,000,
     # since a group's count divided by everyone's population would understate its rate. None: the whole population.
     count_of_group: str | None = None
+    # Dated changes in who the series' group counts (#824), oldest first.
+    group_changes: list[GroupChange] = Field(default_factory=list)
+    # Series of other sources that print the same figure (#882).
+    same_figure_as: list[SameFigure] = Field(default_factory=list)
     # The one place this series' single figure is for, where the publisher says so (e.g. "Detroit" for the city's own
     # health department): a question naming that place reads the figure. Its place_coverage says the same in words.
     place_is: str | None = None
@@ -3836,12 +3887,14 @@ class Breakdown(_Strict):
 
         The subgroup keeps s's `ages` unchanged: that band names the ages of the all-groups row s reads, not the
         subgroup's own ages or population (one age group, one sex or one race and ethnicity group), and nothing
-        that reads a bound subgroup (get_series) reads `ages`. The rate tools read only unbound series. Its
+        that reads a bound subgroup reads `ages`: get_series, and get_rate and compare_rates, which read only the
+        publisher's own figures for one. No rate is computed from a bound count. Its
         `covers_ages` is dropped where the subgroup's rows come from another grouping of the table (an age series
         read for a race and ethnicity group), since those ages are not theirs."""
         fields = s.model_dump()
         fields["filters"] = {**s.filters, **self.filters, self.dimension: value}
         fields["metric"] = self.metrics.get(s.metric, s.metric)
+        fields["same_figure_as"] = []  # one group's figure is not the figure the series prints for all groups
         if any(k in s.filters and s.filters[k] != v for k, v in self.filters.items()):
             fields["covers_ages"] = None
         head, aside = label_parts(s.label)
@@ -3960,6 +4013,16 @@ class SemanticModel(_Strict):
                 raise ValueError(
                     f"series {ser.condition} reads one value a row of {found[0]}, which holds several values a row"
                 )
+        return self
+
+    @model_validator(mode="after")
+    def _group_changes_in_order(self) -> SemanticModel:
+        for s in self.series:
+            if s.group_changes and s.measure in ("cases", "deaths", "hospitalized"):
+                raise ValueError(f"series {s.label!r}: the count tools don't read group_changes")
+            years = [c.year for c in s.group_changes]
+            if years != sorted(set(years)):
+                raise ValueError(f"series {s.label!r}: group_changes are oldest first, one per year")
         return self
 
     @model_validator(mode="after")
@@ -4824,6 +4887,22 @@ def check_predicate(sql: str, columns: frozenset[str], *, where: str) -> None:
                 raise RegistryError(f"{where}: predicate function {name!r} is not allowed")
 
 
+def _check_row_flag(dataset: str, contract: Contract, m: Measure) -> None:
+    """A measure's row_flag is a contract column with declared codes, and the measure has no flag of its own."""
+    if m.row_flag is None:
+        return
+    flag = next((c for c in contract.columns if c.name == m.row_flag), None)
+    if flag is None or not flag.flag_codes:
+        raise RegistryError(
+            f"{dataset}: measure {m.name} names row_flag {m.row_flag!r}, which is not a contract column with flagCodes"
+        )
+    if (own := contract.flag_column(m.column)) is not None:
+        raise RegistryError(
+            f"{dataset}: measure {m.name} names row_flag {m.row_flag!r}, but the contract gives its column the flag "
+            f"{own.name!r}"
+        )
+
+
 def _check_suppressed(dataset: str, contract: Contract, m: Measure) -> None:
     """A measure's suppressed range is the contract's own rule, so the two can't drift: the contract declares
     unreliableRule publisher_suppressed, the range ends just below its threshold, and the flag is a contract
@@ -4921,20 +5000,37 @@ def _check_history_key(entry: CatalogEntry, contract: Contract) -> None:
 
 
 def _check_template_labels(
-    dataset_id: str, labels: Sequence[str], templates: Sequence[GenericSeries]
+    dataset_id: str, labels: Sequence[str], templates: Sequence[GenericSeries], named: Sequence[Series]
 ) -> None:
-    """A template's labels and except_labels name catalogued labels, and every catalogued label has a template."""
+    """A template's labels and except_labels name catalogued labels, and every catalogued label has a template or a
+    series of its own."""
     for g in templates:
         if unknown := sorted((set(g.labels) | set(g.except_labels)) - set(labels)):
             raise RegistryError(
                 f"{dataset_id}: generic series {g.metric} names {', '.join(map(repr, unknown))}, which "
                 "conditions.labels doesn't list; a template's labels and except_labels name catalogued labels"
             )
-    if templates and (unserved := [x for x in labels if not any(g.serves(x) for g in templates)]):
+    own = {n.condition for n in named}
+    if templates and (
+        unserved := [x for x in labels if x not in own and not any(g.serves(x) for g in templates)]
+    ):
         raise RegistryError(
-            f"{dataset_id}: no generic series serves {', '.join(map(repr, unserved))}; every catalogued label "
-            "needs one"
+            f"{dataset_id}: no generic series serves {', '.join(map(repr, unserved))}, and no series of its own "
+            "is named for it; every catalogued label needs one or the other"
         )
+
+
+def _check_left_out_labels(dataset_id: str, semantic: SemanticModel) -> None:
+    """A template leaves a label out only where its metric's own filters name that label, so none is dropped by
+    mistake (tests compare the two lists in full)."""
+    for g in semantic.generic_series:
+        filters = " ".join(semantic.metric(g.metric).filters)
+        for label in g.except_labels:
+            if "'" + label.replace("'", "''") + "'" not in filters:
+                raise RegistryError(
+                    f"{dataset_id}: generic series {g.metric} leaves out {label!r}, which its metric's filters don't "
+                    "name; a label its metric reads is served"
+                )
 
 
 def _text_is_readable_in_the_store(entry: CatalogEntry) -> None:
@@ -5070,6 +5166,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
                 f"{entry.id}: measure {m.name} column {m.column} is not a measure in the contract"
             )
         _check_suppressed(entry.id, contract, m)
+        _check_row_flag(entry.id, contract, m)
     years = {d.column for d in semantic.dimensions if d.type == "time" and d.grain == "year"}
     for c in contract.columns:
         if c.period_through is not None and c.name not in years:
@@ -5097,7 +5194,8 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
             raise RegistryError(
                 f"{entry.id}: a generic series may not fix {cond.dimension}; the label asked for pins it"
             )
-    _check_template_labels(entry.id, cond.labels, semantic.generic_series)
+    _check_template_labels(entry.id, cond.labels, semantic.generic_series, semantic.series)
+    _check_left_out_labels(entry.id, semantic)
     # Every series of a summed metric pins or groups each non-additive dimension, so no question routed through
     # it can add overlapping labels; the compiler refuses the same at run time for any other caller.
     templates = [g.bind("(any catalogued condition)", cond.dimension) for g in semantic.generic_series]
@@ -5522,6 +5620,7 @@ def load_registry(root: Path | None = None) -> Registry:
     _check_hosts_agree(datasets.values())
     _check_entities(datasets.values())
     _check_finalizes(datasets)
+    _check_same_figures(datasets)
     _check_beside_sources(datasets)
     _check_label_groups(root, datasets.values())
     log, problems = _owner_decisions(root)
@@ -5587,6 +5686,19 @@ def _check_entities(datasets: Iterable[Dataset]) -> None:
                     f"{owner.id}'s is {', '.join(keyed)} ({', '.join(other)}); the same columns, of the same "
                     "types, in the same order"
                 )
+
+
+def _check_same_figures(datasets: Mapping[str, Dataset]) -> None:
+    """A series' same_figure_as names another catalogued source's series by its label, never one of its own source."""
+    labels = {ds.id: {s.label for s in ds.semantic.series} for ds in datasets.values()}
+    for ds in datasets.values():
+        for s in ds.semantic.series:
+            for same in s.same_figure_as:
+                if same.dataset == ds.id or same.series not in labels.get(same.dataset, set()):
+                    raise RegistryError(
+                        f"{ds.id}: series {s.label!r} says it prints the same figure as {same.dataset}'s "
+                        f"{same.series!r}, which is not another catalogued source's series"
+                    )
 
 
 def _check_finalizes(datasets: Mapping[str, Dataset]) -> None:

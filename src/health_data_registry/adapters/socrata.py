@@ -170,6 +170,27 @@ def metadata_url(entry: CatalogEntry) -> str:
     return f"https://{entry.source.host}{metadata_path(entry)}"
 
 
+def count_url(api_url: str) -> str:
+    """The link that asks how many rows the source's own link selects: its filter is kept, its paging and columns
+    are not. A grouped or whole-query link is refused, since its pages are not rows of the table."""
+    parts = urlsplit(api_url)
+    query = [(k, v) for k, v in parse_qsl(parts.query) if k not in ("$limit", "$offset", "$order", "$select")]
+    if any(k in ("$group", "$having", "$query") for k, _ in query):
+        raise ValueError("a grouped Socrata link has no row count to compare with")
+    query.append(("$select", "count(*) AS n"))
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), ""))
+
+
+def load_state(entry: CatalogEntry, fetcher: Fetcher) -> tuple[int, int]:
+    """When the publisher last changed the table's rows (rowsUpdatedAt) and how many rows it says the source's
+    link selects now. Raises when either can't be read."""
+    meta = fetcher(metadata_url(entry))
+    updated = load_json(meta.content, entry.id, meta.url)["rowsUpdatedAt"]
+    counted = fetcher(count_url(entry.source.api_url))
+    [row] = load_json(counted.content, entry.id, counted.url)
+    return int(updated), int(row["n"])
+
+
 def publisher_fields(entry: CatalogEntry, fetcher: Fetcher) -> set[str]:
     """The field names the publisher serves today, for the contract drift check."""
     raw = fetcher(metadata_url(entry))

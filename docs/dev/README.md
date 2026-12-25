@@ -13,11 +13,11 @@ root.
 git clone https://github.com/jtouley/health-data-registry.git
 cd health-data-registry
 make install            # uv sync, dev tools included
-make check              # what CI runs
 make hooks              # once: uv run pre-commit install (the commit hooks)
 ```
 
-Every commit, by people and agents, goes through these hooks; `--no-verify` is never used. Unfinished
+Every commit, by people and agents, goes through these hooks, which run the tests your change affects;
+the pull request's CI is the one full run, and `make check` and `make precheck` are optional. `--no-verify` is never used. Unfinished
 work is not committed to the PR branch: it stays uncommitted or goes on a separate WIP branch until it passes the hooks.
 
 The outside skills the review round and the builders use (CLAUDE.md's skills table) are installed per session,
@@ -36,6 +36,7 @@ The README's images (`assets/readme/*.svg`, light and dark) come from one token 
 | `make install` | `uv sync` |
 | `make check` | `lint`, `typecheck` and `test`: the quick local loop, not all of CI |
 | `make precheck` | Optional: the full CI run locally, plus a generated-files drift check, stopping at the first failure ([below](#the-pr-gate)) |
+| `make source ID=<id>` | Check one new source before its PR, or several (`ID="a b c"`) ([The short path](#the-short-path)); gates nothing |
 | `make ratchet` | The Trusted gate's ratchet on `HEAD` against `BASE` (default `origin/main`), as the PR check will run it, without the required-check rule ([below](#the-trusted-gate)) |
 | `make lint` / `make fmt` | Ruff lint and format check / fix |
 | `make typecheck` | mypy, strict |
@@ -60,6 +61,11 @@ whose licence allows redistribution to the open data hub (cards, licence text, P
 `HF_TOKEN` only for an `hf://` target. `validate` loads and cross-checks every catalog entry, contract and
 semantic model.
 
+`make refresh` leaves the conference abstracts out: they are kept only in private stores. For a local copy, run
+`uv run health-data-registry harvest-doi <conference> [--year YYYY]` (`idweek`, `shea`, `apic` or `icid`; without
+`--year`, the latest catalogued one) into the same lake the server reads. CROI is crawled instead, over days
+([automation.md](automation.md#croi-crawl-crawl-croiyml)).
+
 The lake lives at `$HDR_LAKE` when it is set to a full path, else in a per-user data folder (Linux
 `$XDG_DATA_HOME` or `~/.local/share`, macOS `~/Library/Application Support`, Windows `%LOCALAPPDATA%`, then
 `health-data-registry/lake`); never in the folder the tool is started from. Set `HDR_LAKE=$PWD/lake` to keep a
@@ -69,8 +75,8 @@ attempt under `fetch_log/source=<id>/`. `refresh --max-rows N` takes a developme
 partial. The lake is for maintainers and CI: the server reads a hosted source from the hub release in `$HDR_HUB`
 (checked against its sha256), cached under `$HDR_CACHE` (default `~/.cache/health-data-registry`, bounded by `$HDR_CACHE_MAX_GB`, default 5, least
 recently used first out; publishers' raw bytes are never kept there); `hub.py` has the order. Reading the hub needs no sign-in or
-token. A restricted source (WHO GHO, under WHO's Terms and Conditions for datasets) is never stored anywhere, not even in the
-maintainers' lake: `live.py` reads it from the publisher per question, keeps the parsed records in memory for at
+token. A restricted source (WHO GHO, under WHO's Terms and Conditions for datasets) is never published, and its raw
+responses are never stored; its intermediate and mart tables are saved privately (`kept_live.py`): `live.py` reads it from the publisher per question, keeps the parsed records in memory for at
 most 10 minutes, and every answer carries the attribution, licence and terms URL. `refresh --all` skips it. The server reads
 only an immutable release: `HDR_HUB=hf://datasets/<org>/<name>@release-<run date>` pins one, and an unpinned
 hub resolves to its newest `release-*` tag (the hosted server: the newest it can read,
@@ -113,7 +119,9 @@ abstract to its result and checks it (#906).
 `OPENALEX_API_KEY`. Its deployment branches must be set to `main` (Settings → Environments → `crawl`): that rule
 is what keeps the keys off other branches, because a run on another branch uses that branch's copy of the
 workflow, which can drop the workflow's own main-only check. To check the keys, open the Actions tab, choose
-"Check crawl API keys", then "Run workflow" with the branch set to `main`. It makes one request each to the
+"Check crawl API keys", then "Run workflow" with the branch set to `main`. A second job checks that the Hugging
+Face token the crawl jobs get can reach their datasets ([automation.md](automation.md#secrets-and-variables)).
+The first makes one request each to the
 Census API, data.cdc.gov and OpenAlex, and reports each key as rejected (the publisher's bad-key answer) or
 not checked (no answer, a rate limit or an outage: try again later, and don't replace the key). Otherwise the
 Census key and the Socrata token are reported as not rejected: both APIs also answer without a key, so a 200
@@ -214,6 +222,7 @@ At commit (`.pre-commit-config.yaml`):
 | `uv-lock` (`uv lock --check`) | `pyproject.toml`, `uv.lock` | Install dependencies (locked) |
 | `contract-versions` (`contract_check`) | every commit; checks only when the branch changes `contracts/` (with `_change_classes.yaml`), `catalog/` or `control_plane/` | Contract versions bumped |
 | `model-completeness` (`commit_checks.py model-completeness`: `pytest tests/test_model_completeness.py`, about 4 seconds) | `catalog/`, `contracts/`, `semantic/`, `control_plane/`, `transform/models/`, the package | Tests: every catalogued source has staging, intermediate and a keyed mart |
+| `impacted-tests` (`commit_checks.py impacted-tests`; [below](#what-blocks-at-commit-and-what-in-ci)) | every commit; stands aside in GitHub Actions | none: the Tests jobs run every test |
 | `generated-current` (`commit_checks.py generated`: `transform_gen --check`, `write_template.py --check` and `health-data-registry validate` on an empty lake, side by side) | each check when the files it reads change: `contracts/`, `catalog/`, `semantic/`, `control_plane/`, `transform/models/`, the package, README, CLAUDE.md, the generated docs, `template/`, `plugin/`, the marketplace, `pyproject.toml` | Hooks and kit, where CI runs this same hook (the separate "Generated files are current" step was a duplicate and is gone); validate has no CI step of its own (the tests reach it) |
 | `complexipy` (`complexipy --diff` against the merge base of `origin/main`, or of the pull request's base in CI; limit 15 in `[tool.complexipy]`; under a second on the whole repo) | Python | Hooks |
 
@@ -230,11 +239,26 @@ so `git fetch origin main` when main has moved. When `generated-current` fails, 
 of its checks reads: stage it if the commit needs it, or move it aside; `model-completeness` refuses the same way. Its three checks each load the whole registry, so they run at once: a commit that touches
 Python source waits for the slowest (about 3 seconds), not the sum.
 
+`impacted-tests` works out which test files the staged files affect, from their imports and names
+(`scripts/impacted_tests.py`), and runs them in parallel:
+
+- a changed test file;
+- for a changed Python module, the tests that import it directly and the tests named for it;
+- for a source's catalog, contract, semantic model or fixture, the tests named for the source, or else the tests
+  that quote its id; for another fixture, the tests that quote its name;
+- for a dbt file under `transform/models/`, the tests named for the model or quoting its name;
+- for any other file, such as a workflow or the ratchet allowlist, the tests that quote its name.
+
+A change that reaches more than a twentieth of the test files (`broad-share` in `[tool.impacted-tests]`), such as
+`registry.py`, runs only the tests named for it, and a `conftest.py` runs none; the hook says so. Tests that run dbt
+and the live checks are left to CI. It has no time limit. A merge commit runs no hooks; a conflicted merge
+committed by hand runs the tests of the files that differ from both sides.
+
 In CI only (too slow for a commit): the rest of the tests, the dbt build on the fixtures (`make transform`) and the
 Projects kit (`make kit`). Mutation tests block no commit or merge: they are an optional manual run
 ([Manual mutation tests](#manual-mutation-tests)).
 
-Not checked by the hooks: CodeQL (CI only) and the test suite with its coverage floor (`make precheck` runs it).
+Not checked by the hooks: CodeQL (CI only), the tests a commit doesn't affect and the coverage floor.
 
 The actionlint and shellcheck hooks need `uv sync` first: both tools come from the locked dev environment
 (`actionlint-py` and `shellcheck-py`, pinned in `uv.lock`), and the `shellcheck-present` hook fails if shellcheck
@@ -369,18 +393,16 @@ It runs only after the pull request is open, not in `make precheck`
 
 The gate fails closed, and every pull request, a fix to the gate included, is judged by `main`'s copy. So a false
 positive on most diffs, a change in the ruleset API's answer, a broken action pin or a `uv sync --locked` failure
-on main's lock blocks every pull request. When every run ends in `startup_failure` with no job, check the event
-policy first, in Policy insights ([above](#the-trusted-gate)). Only the maintainer can lift it:
+on main's lock turns the gate red on every pull request. When every run ends in `startup_failure` with no job,
+check the event policy first, in Policy insights ([above](#the-trusted-gate)). The gate is not a required check, so
+a red one blocks no merge:
 
 1. Open an issue recording what broke and the failing run.
-2. Stop requiring the check: Settings → Rules → Rulesets → `main`, remove `Trusted gate` from the required status
-   checks (or set the ruleset's enforcement to "Evaluate" for a broader outage). With the CLI, fetch the ruleset
-   (`gh api repos/jtouley/health-data-registry/rulesets/<id> > main-ruleset.json`), edit it, and write it back
-   (`gh api -X PUT repos/jtouley/health-data-registry/rulesets/<id> --input main-ruleset.json`).
-3. Land the fix through the normal cycle (the hooks, the PR's CI, one review round, one fix round).
-4. Put the check back the same way, confirm the next pull request gets a `Trusted gate` result, and close the
-   issue. [#130](https://github.com/jtouley/health-data-registry/issues/130) tracks committing the ruleset JSON
-   with its forward and rollback states.
+2. Land the fix through the normal cycle (the hooks, the PR's CI, one review round, one fix round).
+3. Confirm the next pull request gets a `Trusted gate` result, and close the issue.
+
+The rulesets themselves are in [rulesets/](rulesets/README.md), with the maintainer's commands to compare, change
+and roll them back.
 
 ## Architecture
 
@@ -639,7 +661,39 @@ Every table's provenance line must be complete and carry the sha256 of the raw b
 
 ## Adding a dataset
 
-One pull request, four parts. Scope is infectious disease, the population denominators of its rates,
+### The short path
+
+The [add-source skill](../../.claude/skills/add-source/SKILL.md) gives the whole order of work; this is its core.
+
+A source that only needs configuration takes three files, written by hand: `catalog/<id>.yaml`,
+`contracts/<id>.odcs.yaml` and `semantic/<id>.yaml`. `make contracts` writes a plain mart for it (below).
+
+1. Write the files. Start from a catalogued source of the same `source.type` and shape: for a weekly percentage
+   from Socrata, `cdc_covid_adult_coverage`; for a table on a web page, `cdc_tb_age_group`. An `html_table`,
+   `https_file` or `pdf_table` source also declares the columns the adapter adds (`document_url`, `document_sha256`,
+   `document_retrieved_at`); `make source` names any that are missing.
+2. Run `make source ID=<id>`. It generates what follows from them and prints PASS or FAIL for each step: validate,
+   contract versions, the fixture, the tests about this source, its dbt models and their tests on the fixtures, a
+   live read into a scratch lake under `lake/source-check/` (where the contract's rules run on the real data), what
+   the tools answer with and without the source, and the DEV routing questions. It takes the place of running those
+   commands one by one.
+3. Read the fixture rows it drafted, and correct them, with `row_count` in the fixture's `manifest.json`. It never
+   overwrites a fixture. Read the answers too: a `CHANGED` line is a question that now reaches your source first.
+   Where your source covers only part of what was asked (pregnant women, for a question about flu vaccination),
+   give its condition a narrower name.
+4. Add a `changelog.d/` note, commit and open the PR.
+
+The PR's CI is the one full run. `make source` gates nothing and CI doesn't run it. It doesn't list place labels on
+the real data that reach no `dim_place` key; only the dbt build does. A source whose terms forbid keeping a copy is
+read into memory only, and dbt is skipped for it.
+
+For several sources in one PR, name them all (`make source ID="a b c"`), make one commit per source, and let the PR
+have one CI run and one review round.
+
+### The parts
+
+One pull request; the [add-source skill](../../.claude/skills/add-source/SKILL.md) gives the order of work, and this
+section the facts. Scope is infectious disease, the population denominators of its rates,
 area-level covariates that explain its rates, such as social vulnerability
 ([ADR 0019](../adr/0019-covariates-for-infectious-disease-rates.md)), and place-code lists that match place names and
 codes between sources ([ADR 0030](../adr/0030-place-code-reference-lists.md): `research_areas: [reference]`, no
@@ -689,21 +743,16 @@ location crosswalk), so it never answers a question on its own.
    the conformed `dim_condition` and `dim_condition_link` marts (generated by `make contracts`), and the tools look
    conditions up there. How words are matched (general words, misspelling tolerance) is control-plane config, in
    `config/condition_matching.yaml`; the registry validates it at load.
-4. Blind questions: 8–10 clinician questions by an author who has not seen the connector or written the contract,
-   each answer computed twice, sealed with a hash under `eval/sealed/`.
+
+The pull request carries no question sets. After it merges, the go-live eval, when it is enabled, writes and runs
+them for `hosting: public` datasets ([go-live eval](automation.md#go-live-eval-golive-evalyml), hard rule 17).
 
 For a covariate: step 1's crosswalk is the GBD location crosswalk only, with no GBD cause; the catalog entry and
-semantic model declare no conditions or series; and the blind questions are infectious-disease questions that set
+semantic model declare no conditions or series; and questions asked of it are infectious-disease questions that set
 the covariate beside a rate (county Lyme rates by SVI quartile), never questions about the covariate alone.
 
-Then:
-
-```bash
-uv run health-data-registry validate
-make check-contracts
-uv run health-data-registry refresh <id> --max-rows 500
-make check
-```
+Then run the new source's own checks: the commands are in the skill's
+[step 9](../../.claude/skills/add-source/SKILL.md#9-run-in-this-order). The PR's CI runs the full suite.
 
 What repeats those files is generated or read from them, never written again: `make contracts` writes the dataset's
 output port in `contracts/health-data-registry.odps.yaml`, and `refresh.yml` (`hosting: public`) and `fill-private.yml`
@@ -718,8 +767,15 @@ live-only sources included, whose models run in memory on each live read:
 
 - staging and intermediate: `stg_<id>` and `int_<id>`, generated by `make contracts`;
 - a mart that reads `int_<id>`: a fact (`fct_<id>`), or a dimension (`dim_<id>`) for a denominator or covariate
-  that other models join to, such as `dim_census_county_pop`. Write its model contract in `contracts/models/`
-  (starting at 0.1.0) with `{property: source, value: <id>}`, and `make contracts` generates its SQL and tests:
+  that other models join to, such as `dim_census_county_pop`. With nothing written by hand, `make contracts` writes
+  a plain mart, contract and all (`fct_<id>`): every column with the source contract's type, key, unit, value list and
+  description, a `<column>_status`
+  beside each optional number, and the snapshot id and raw sha256. Don't edit that file: declare the fact in the
+  source contract instead. The one exception is its `version`: it follows the source contract's, but a change that comes from
+  the catalog, the semantic model or the generator has no bump there, so raise it by hand when `make contract-versions` asks
+  (`make contracts` keeps the higher of the two). A denominator, covariate or place-code list gets no plain mart:
+  `make contracts` stops and names the `dim_<id>` to write. To take it over, or for a mart that derives or renames columns, write the model contract
+  in `contracts/models/` yourself (starting at 0.1.0, without the generated header) with `{property: source, value: <id>}`, and `make contracts` generates its SQL and tests:
   each column is the intermediate column its `sourceField` names, or is built from its `derivedBy` declaration
   (`concat`, or `cases` with `otherwise`, whose conditions test `filled`, `blank`, `equals`, `oneOf`, `below`,
   `atMost`, `matches` or `all`; `oneOf` takes a list of texts, or `{sourceContract: <property>}` for a list the
@@ -744,8 +800,9 @@ live-only sources included, whose models run in memory on each live read:
   with the `level` column; time with its `grain`; condition on the catalog's condition column, time on the
   semantic model's time dimension), or `{none: <reason>}`. Until the conformed dimensions exist this is a checked
   declaration, not a tested join. A grain the source contract doesn't declare as a key is a `candidateKey` (a
-  warning-level test), never a `primaryKey`, until a maintainer confirms it. Add dbt unit tests for each
-  derivation and synthetic rows in `tests/fixtures/transform/`. It keeps every row with its flag and what it
+  warning-level test), never a `primaryKey`, until a maintainer confirms it. Add synthetic rows in
+  `tests/fixtures/transform/`, and dbt unit tests for logic of the source's own (a derivation of a new kind, a
+  hand-written model, a staging extension). It keeps every row with its flag and what it
   means, marks total rows and never sums them, and keeps published uncertainty ranges
   ([ADR 0018](../adr/0018-show-everything-qualify-dont-decide.md)).
 
@@ -754,13 +811,25 @@ declared in the source's own catalog entry, with its reason: `dbt_models: {statu
 reason: ...}` while the models are on their way (the test fails once they exist, so the entry is removed), or
 `status: exempt` for a maintainer's decision that the source never gets them.
 
-Add `tests/integration/test_live_<id>.py` for the live check. Hand-written dbt unit tests for a new source go in
-their own files under `transform/models/unit_tests/`, one per model they test (`staging_typing_<id>.yml`,
+For a new source, `uv run python -m scripts.draft_fixture <id>` drafts those synthetic rows from the contract, only
+where there are none, and names the rules they don't meet. It is a draft: read it, and add the rows the source's own
+quirks need.
+
+A plain source needs no dbt unit test: `tests/test_every_source_read.py` reads every stored source's fixture through
+its staging, intermediate and mart SQL, and checks cell types, row counts, `published` statuses and total rows.
+
+A plain source needs no live test either: `tests/integration/test_live_every_source.py` reads each source with none of
+its own as a refresh does and runs its contract's quality rules and its key, so put a plausibility range in a contract
+rule. It leaves out sources read with a browser. Add `tests/integration/test_live_<id>.py` where the source has
+something more to check. Hand-written dbt unit tests, where a source needs them,
+go in their own files under `transform/models/unit_tests/`, one per model they test (`staging_typing_<id>.yml`,
 `total_rows_<id>.yml`), so source pull requests running side by side don't edit one shared file;
-`staging_typing.yml` keeps the tests written before this layout. A contract merges only after a maintainer reviews it
-against the publisher's documentation. The maintainer records that review with `health-data-registry decide review`
+`staging_typing.yml` keeps the tests written before this layout. A new contract merges as `status: draft`. For a `hosting: public`
+dataset the passing question sets are its review (hard rule 17); any other dataset gets none, so the maintainer
+reviews its contract before it merges (hard rule 3). The maintainer may record a review with
+`health-data-registry decide review`
 ([Contract versions and owner decisions](#contract-versions-and-owner-decisions)); never by editing `status:` in the
-catalog, which without a recorded review is shown as a draft and fails `validate`. Sources whose terms forbid redistribution are "listed, not hosted": they get a
+catalog, which claims a review no decision records and fails `validate`. Sources whose terms forbid redistribution are "listed, not hosted": they get a
 catalog entry and a contract, are fetched from the publisher at run time, and are never published as snapshots
 ([ADR 0009](../adr/0009-licences-decide-mirroring.md)).
 
@@ -829,8 +898,8 @@ any edit or removal of a file there.
 **Metadata-only changes need no decision** (the maintainer's decision of 20 Dec 2026,
 [ADR 0026](../adr/0026-metadata-changes-need-no-decision.md)). When every path that differs between the text a hub
 release or lake snapshot was built with and the installed text is metadata, the server reads it with no decision.
-This is computed at load, never trusted from a label (`contract_history.py`): the kept text's sha256, id and version
-must match its file name, and the diff is classified path by path with the same config as this check. Anything
+This is computed at load, never trusted from a label (`contract_history.py`): the kept text (or, on the hub, the
+release's own `<source>/contract.odcs.yaml` where no text is kept) must match its sha256, id and version, and the diff is classified path by path with the same config as this check. Anything
 else, including an unclassified path or a missing kept text, fails closed. The server logs each such read once,
 with the dataset and both versions only.
 

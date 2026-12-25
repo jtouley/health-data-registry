@@ -6,6 +6,7 @@ select
   "year" as "year",
   "year_label" as "year_label",
   "geography" as "place",
+  case when trim(cast("geography" as varchar)) = 'United States' then 'nation' when trim(cast("geography" as varchar)) in ('American Samoa', 'Guam', 'Northern Mariana Islands', 'Puerto Rico', 'U.S. Virgin Islands') then 'territory' when trim(cast("geography" as varchar)) in ('Alabama', 'Alaska', 'Arizona', 'Arkansas', 'California', 'Colorado', 'Connecticut', 'Delaware', 'District of Columbia', 'Florida', 'Georgia', 'Hawaii', 'Idaho', 'Illinois', 'Indiana', 'Iowa', 'Kansas', 'Kentucky', 'Louisiana', 'Maine', 'Maryland', 'Massachusetts', 'Michigan', 'Minnesota', 'Mississippi', 'Missouri', 'Montana', 'Nebraska', 'Nevada', 'New Hampshire', 'New Jersey', 'New Mexico', 'New York', 'North Carolina', 'North Dakota', 'Ohio', 'Oklahoma', 'Oregon', 'Pennsylvania', 'Rhode Island', 'South Carolina', 'South Dakota', 'Tennessee', 'Texas', 'Utah', 'Vermont', 'Virginia', 'Washington', 'West Virginia', 'Wisconsin', 'Wyoming') then 'state' else 'not stated' end as "place_level",
   "race_ethnicity" as "race_ethnicity",
   "sex" as "sex",
   "age_group" as "age_group",

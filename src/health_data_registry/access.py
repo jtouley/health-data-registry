@@ -27,7 +27,9 @@ import json
 import math
 import os
 import posixpath
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -215,7 +217,10 @@ class RequestBudget:
     """The requests one run of a long crawl may send (a slice): shared by every partition and source the run reads,
     so a scheduled job ends well inside its time limit and the next run resumes from the checkpoints.
 
-    ``take`` is asked before each request and says whether one more may go; it never sleeps or sends anything."""
+    ``take`` is asked before each request and says whether one more may go; it never sleeps or sends anything.
+    Every HTTP attempt is charged: a fetcher that asks the same request again inside ``charging`` (after a 429, a
+    503 or a timeout) says so with ``charge_retry``. A retry under way is never cut short, so ``sent`` can pass the
+    budget, and the next request is then refused."""
 
     left: int
     sent: int = 0
@@ -230,6 +235,26 @@ class RequestBudget:
         self.left -= 1
         self.sent += 1
         return True
+
+    @contextmanager
+    def charging(self) -> Iterator[None]:
+        """Charge this budget for each retry made while the body runs (``charge_retry``)."""
+        token = _CHARGING.set(self)
+        try:
+            yield
+        finally:
+            _CHARGING.reset(token)
+
+
+_CHARGING: ContextVar[RequestBudget | None] = ContextVar("charging", default=None)
+
+
+def charge_retry() -> None:
+    """Note one more attempt at a request already taken, on the budget being charged, if any."""
+    budget = _CHARGING.get()
+    if budget is not None:
+        budget.left -= 1
+        budget.sent += 1
 
 
 @dataclass
@@ -422,7 +447,8 @@ class FailureStreaks:
             raise CrawlStopped(
                 "state_unreadable",
                 f"the saved failure streak of {source} ({p}) can't be read, so the 8-week rule can't be applied; "
-                "delete that file to start the streak again",
+                f"delete that file (for the weekly refresh, streaks/{source}.json in the private hand-off bucket) "
+                "to start the streak again",
             ) from e
         return s
 
@@ -444,8 +470,9 @@ class FailureStreaks:
         if s.dormant(now):
             raise Dormant(
                 f"{source} has failed on every run since {str(s.first_failure_at)[:10]} ({s.failed_runs} runs; last: "
-                f"{s.last_status}), 8 weeks or more, so it is not crawled again until the owner reactivates it "
-                f"(delete {self.path(source)}). Answers keep using its last good snapshot and say it is stale."
+                f"{s.last_status}), 8 weeks or more, so it is not crawled again until the owner reactivates it by "
+                f"deleting its streak file: {self.path(source)}, or for the weekly refresh streaks/{source}.json in "
+                "the private hand-off bucket. Answers keep using its last good snapshot and say it is stale."
             )
         return s
 

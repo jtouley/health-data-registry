@@ -116,8 +116,14 @@ class AdapterType:
     scoped_pages: bool = False
     # Its config may declare a POST request (ADR 0021): the core sends it, and the type picks a body by position.
     takes_request: bool = False
+    # Our own read timeout on a declared request is retried like any read's. False: the publisher may still be working
+    # on it, so it is not sent again, as after its own gateway timeout (ADR 0023 section 6).
+    resends_timed_out_request: bool = True
     # Parses a large file from disk in chunks (RawFetch.path), so it is never held whole in memory.
     reads_files: bool = False
+    # (when the publisher last changed its rows, how many it says there are), asked before and after a full load
+    # to tell whether the table changed while it was paged; None: the type has no such check.
+    load_state: Callable[[CatalogEntry, Fetcher], tuple[int, int]] | None = None
     # A harvest type that reads what one search term selects, a publication year at a time (eutils_harvest), rather
     # than a conference's catalogued supplements (doi_harvest).
     selects_by_term: bool = False
