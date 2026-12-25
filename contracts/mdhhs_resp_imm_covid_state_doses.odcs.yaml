@@ -14,8 +14,6 @@ description:
   - type: canonicalUrl
     url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/TrendAdminState
     description: Dashboard view read (fetched 2026-12-23)
-context:
-  instructions: "COVID-19 vaccine doses given in Michigan by week, this season and earlier ones, from MDHHS's immunization dashboard."
 servers:
 - id: mdhhs_tableau
   server: mdhhstableau-public.michigan.gov
@@ -28,26 +26,8 @@ schema:
   physicalName: mdhhs_resp_imm_covid_state_doses
   physicalType: table
   logicalType: object
-  description: One row is one week of statewide COVID-19 doses, on the current-season chart or the earlier-seasons
-    chart.
-  dataGranularityDescription: One row is one week of statewide COVID-19 doses, on the current-season chart
-    or the earlier-seasons chart.
-  context:
-    instructions: "Read one week ending date. doses is that week's figure; cumulative_doses is the running count the chart carries."
-    constraints:
-      - id: doses-are-not-people
-        constraint: "Do not call the doses in a week a number of people."
-      - id: running-count-not-added
-        constraint: "Do not add cumulative_doses across weeks without saying that it is a running count, so the sum counts doses again."
-      - id: running-count-wording
-        constraint: "Do not call cumulative_doses doses or people without saying that the dashboard words it both ways."
-      - id: marked-is-not-zero
-        constraint: "Do not read a figure the dashboard marks in place of a number as 0."
-      - id: counts-can-rise
-        constraint: "Do not call a week's count final without saying that it may increase later, when doses are reported late."
-    verifiedStatements:
-      - question: "How many COVID-19 vaccine doses were given in Michigan in the latest week?"
-      - question: "How do this season's weekly COVID-19 doses compare with an earlier season's?"
+  description: One row is one week of statewide COVID-19 doses; a week belongs to the season MDHHS labels it with, and one chart holds every season shown.
+  dataGranularityDescription: One row is one week of statewide COVID-19 doses; a week belongs to the season MDHHS labels it with, and one chart holds every season shown.
   customProperties:
   - property: conformedDimensions
     value:

@@ -2,8 +2,8 @@
 version: 2
 models:
 - name: stg_mdhhs_resp_imm_covid_state_doses
-  description: One row is one week of statewide COVID-19 doses, on the current-season chart or the earlier-seasons
-    chart.
+  description: One row is one week of statewide COVID-19 doses; a week belongs to the season MDHHS labels it with,
+    and one chart holds every season shown.
   config:
     materialized: table
     contract:
