@@ -6959,7 +6959,7 @@ sources:
       data_type: varchar
       description: Publisher field number_tested_2_week, as text; read into tests_2_week (Number of tests for the
         past 2 weeks, as published (column number_tested_2_week). It does not always equal the sum of the weekly
-        test counts in this table (see openQuestions), so it is never checked against or rebuilt from them.)
+        test counts in this table, so it is never checked against or rebuilt from them.)
     - name: number_tested_4_week
       data_type: varchar
       description: Publisher field number_tested_4_week, as text; read into tests_4_week (Number of tests for the
@@ -6969,7 +6969,7 @@ sources:
       description: 'Publisher field perc_diff, as text; read into percent_change_from_prior_week (CDC''s change
         in weekly percent positive between this week and the week before, as published (column perc_diff: ''Percent
         change in weekly % test positivity between current and prior week''). Whether it is a difference in percentage
-        points or a relative change is not confirmed (see openQuestions); nothing here computes or reads it as either.)'
+        points or a relative change isn''t established; nothing here computes or reads it as either.)'
     - name: percent_pos
       data_type: varchar
       description: 'Publisher field percent_pos, as text; read into percent_positive (Weekly percent of SARS-CoV-2
@@ -6979,7 +6979,7 @@ sources:
       data_type: varchar
       description: Publisher field percent_pos_2_week, as text; read into percent_positive_2_week (CDC's percent
         positive for the past 2 weeks, as published (column percent_pos_2_week). How CDC pools the two weeks is
-        not stated (see openQuestions).)
+        not stated.)
     - name: percent_pos_4_week
       data_type: varchar
       description: Publisher field percent_pos_4_week, as text; read into percent_positive_4_week (CDC's percent
@@ -7413,9 +7413,9 @@ sources:
       description: 'Publisher field coverage_estimate, as text; read into coverage_estimate (The estimated percent
         of the residents in the group who were vaccinated (column ''Estimate (%)'', column description: the estimated
         vaccination coverage), as CDC published it. Empty where CDC wrote text in place of the number, kept in estimate_flag,
-        never a zero. CDC writes some values above 100 (open question ''Above 100'').); estimate_flag (CDC''s text
-        where it published no number, as written; empty beside a published estimate. Any text in the Estimate field
-        that isn''t a number is kept here, so a new one is reported, never lost.)'
+        never a zero. CDC writes some values above 100.); estimate_flag (CDC''s text where it published no number,
+        as written; empty beside a published estimate. Any text in the Estimate field that isn''t a number is kept
+        here, so a new one is reported, never lost.)'
     - name: dimension
       data_type: varchar
       description: 'Publisher field dimension, as text; read into dimension (The resident group (column ''Dimension''):

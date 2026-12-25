@@ -39,9 +39,9 @@ models:
   columns:
   - name: place_key
     data_type: varchar
-    description: 'The conformed place key in dim_place''s grammar (ADR 0020): USA, US-<2-digit state FIPS> for a
-      state or the District of Columbia, US-36/nyc for New York City. New York here lacks New York City and an HHS
-      region is a group of states, so neither has a key.'
+    description: 'The conformed place key in dim_place''s grammar: USA, US-<2-digit state FIPS> for a state or the
+      District of Columbia, US-36/nyc for New York City. New York here lacks New York City and an HHS region is
+      a group of states, so neither has a key.'
     meta:
       logical_type: string
       physical_type: VARCHAR

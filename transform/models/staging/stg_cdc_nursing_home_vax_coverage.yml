@@ -125,8 +125,7 @@ models:
     data_type: double
     description: 'The estimated percent of the residents in the group who were vaccinated (column ''Estimate (%)'',
       column description: the estimated vaccination coverage), as CDC published it. Empty where CDC wrote text in
-      place of the number, kept in estimate_flag, never a zero. CDC writes some values above 100 (open question
-      ''Above 100'').'
+      place of the number, kept in estimate_flag, never a zero. CDC writes some values above 100.'
     meta:
       logical_type: number
       physical_type: DOUBLE

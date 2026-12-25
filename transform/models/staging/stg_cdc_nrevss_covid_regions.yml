@@ -117,7 +117,7 @@ models:
   - name: percent_positive_2_week
     data_type: double
     description: CDC's percent positive for the past 2 weeks, as published (column percent_pos_2_week). How CDC
-      pools the two weeks is not stated (see openQuestions).
+      pools the two weeks is not stated.
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -128,8 +128,7 @@ models:
   - name: tests_2_week
     data_type: bigint
     description: Number of tests for the past 2 weeks, as published (column number_tested_2_week). It does not always
-      equal the sum of the weekly test counts in this table (see openQuestions), so it is never checked against
-      or rebuilt from them.
+      equal the sum of the weekly test counts in this table, so it is never checked against or rebuilt from them.
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -161,8 +160,8 @@ models:
     data_type: double
     description: 'CDC''s change in weekly percent positive between this week and the week before, as published (column
       perc_diff: ''Percent change in weekly % test positivity between current and prior week''). Whether it is a
-      difference in percentage points or a relative change is not confirmed (see openQuestions); nothing here computes
-      or reads it as either.'
+      difference in percentage points or a relative change isn''t established; nothing here computes or reads it
+      as either.'
     meta:
       logical_type: number
       physical_type: DOUBLE
