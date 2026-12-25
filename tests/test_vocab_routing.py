@@ -243,8 +243,8 @@ def test_filter_matched_nothing_lists_what_exists(
         "message": "'Tularemia' is served here, but no row matches 'Travis County, Texas', 'Lake County, Ohio'.",
         "refused": "filter_matched_nothing",
         "next_step": "Ask again with one of the values listed below.",
-        "nearest_served": ["Ohio: Toy notifiable condition cases by state and year reports by state, not by "
-                           "county or city"],
+        "nearest_served": ["Ohio: the state's own rows of Toy notifiable condition cases by state and year, not "
+                           "Lake County, Ohio"],
         # Only the places this series has rows for (the US RESIDENTS total row is not one of its places).
         "available": {"toy_cases places": "Michigan, Ohio", "toy_cases years": "2022-2024"},
     }  # fmt: skip
