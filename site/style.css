@@ -85,6 +85,7 @@ footer ul { display: flex; flex-wrap: wrap; gap: 0 1.25rem; padding: 0; list-sty
 .when { margin: 0; color: var(--muted); font-size: .85rem; }
 .news p:last-child { margin-bottom: 0; }
 .question { font-size: 1.1rem; }
+.cite { padding: .75rem; border: 1px solid var(--line); border-radius: 6px; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
 .contents { margin-top: .75rem; border: 1px solid var(--line); border-radius: 8px; padding: 0 1rem; }
 .contents ul, .side ul { list-style: none; padding: 0; }
 .contents a, .side a { display: flex; gap: .5rem; align-items: center; min-height: 36px; color: var(--ink);

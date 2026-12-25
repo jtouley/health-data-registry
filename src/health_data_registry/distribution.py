@@ -37,6 +37,7 @@ from health_data_registry.registry import labelled_caveats, load_yaml
 NAME = "health-data-registry"
 MARKETPLACE_PATH = ".claude-plugin/marketplace.json"
 PLUGIN_DIR = "plugin"
+CITATION_PATH = "CITATION.cff"
 KIT_DIR = "dist/projects-kit"
 
 # Project instructions: 16,000 characters is the documented limit for the new version of Projects
@@ -71,6 +72,17 @@ def settings(root: Path) -> Settings:
         repository=project["urls"]["Repository"],
         owner=project["authors"][0]["name"],
     )
+
+
+def citation_file(root: Path) -> str:
+    """CITATION.cff with the version being released (pyproject.toml) and its date (that version's CHANGELOG.md
+    heading), which `make docs` writes so neither is set twice. A version with no heading yet keeps its date."""
+    version = settings(root).version
+    text = (root / CITATION_PATH).read_text(encoding="utf-8")
+    text = re.sub(r"(?m)^version: .*$", f"version: {version}", text)
+    changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
+    released = re.search(rf"(?m)^## \[{re.escape(version)}\] - (\d{{4}}-\d\d-\d\d)", changelog)
+    return re.sub(r"(?m)^date-released: .*$", f'date-released: "{released[1]}"', text) if released else text
 
 
 def _json(obj: Any) -> str:

@@ -336,6 +336,12 @@ def test_the_package_reports_the_version_it_is_released_as() -> None:
     pyproject.toml is the one place a release sets it."""
     import health_data_registry
 
+    cited = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
+    assert distribution.citation_file(ROOT) == cited, (
+        "CITATION.cff has another version or date: run make docs"
+    )
+    assert f"version: {distribution.settings(ROOT).version}\n" in cited
+
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     assert health_data_registry.__version__ == project["version"], (
         f"src/health_data_registry/__init__.py has {health_data_registry.__version__}, pyproject.toml has "
