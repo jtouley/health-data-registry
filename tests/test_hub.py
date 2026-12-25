@@ -690,7 +690,7 @@ def test_restricted_source_is_live_only_and_never_written(
     before = _files(tmp_path)
     eng = engine(reg, tmp_path, None, fetch_at_run_time=True, getter=get)
     assert eng.provenance("toy_listed")["data_from"] == (
-        "Centers for Disease Control and Prevention, read live when asked (never stored)"
+        "Centers for Disease Control and Prevention, read live when asked (never published)"
     )
     out = eng.query_metric("toy_listed", "case_count", filters={"condition": "Syphilis"})
     assert out["rows"][0][0] == 1000

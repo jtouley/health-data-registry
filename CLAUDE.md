@@ -249,7 +249,9 @@ src/health_data_registry/
   contract_check.py  make contract-versions: every contract changed since the merge base is bumped as its
                   class requires (the stricter of main's and the change's config); new decisions reclassified
                   from git history; the export and the config change only in PRs of their own
-  live.py         restricted sources (WHO GHO) read live per question, in memory only, never stored
+  live.py         restricted sources (WHO GHO) read live per question, in memory; the server stores nothing
+  kept_live.py    live sources' intermediate and mart tables, saved privately by keep-live.yml (never raw, never
+                  public); the server reads the newest mart only when the publisher can't be reached
   editions.py     read one published file, keep each new edition by sha256, log it (the two jobs below)
   source_notes.py  each refresh: save the notes the catalog and contracts declare, private; counts and ids only
   document_watch.py  the weekly check of saved publisher documents for new editions and new documents, from the
@@ -419,7 +421,9 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
    ([ADR 0006](docs/adr/0006-no-llm-extraction.md)).
 10. **Licences decide what is mirrored.** Public-domain US federal data may be snapshotted and published;
     restricted terms (e.g. WHO, non-commercial) are never published and their terms show with every result
-    ([ADR 0009](docs/adr/0009-licences-decide-mirroring.md)).
+    ([ADR 0009](docs/adr/0009-licences-decide-mirroring.md)). Of a source read live, no raw response, raw record or
+    staging row is saved; its intermediate and mart tables are saved privately (the maintainer's decision of
+    25 Dec 2026; ADR 0009's note).
 11. **Infectious disease, its denominators, its covariates and place-code reference lists** for now
     ([ADR 0019](docs/adr/0019-covariates-for-infectious-disease-rates.md),
     [ADR 0030](docs/adr/0030-place-code-reference-lists.md)). Don't add datasets from other fields

@@ -217,6 +217,10 @@ def private_command(registry: Registry, a: argparse.Namespace) -> int:
     """The private-store jobs: ingest (ingest.py), fill a source's reads, or build the marts over them."""
     if a.cmd in ("ingest", "ingest-jobs"):
         return ingest_command(registry, a)
+    if a.cmd == "keep-live":
+        from health_data_registry.kept_live import command
+
+        return command(registry, lake_root(), a.dataset, listing=a.list, store=not a.no_store)
     if a.cmd == "build-private-marts":
         return build_private_marts(registry, a.dataset, lake=lake_root())
     return fill_private(registry, a.dataset, only=a.only, lake=lake_root(), if_due=a.if_due)
@@ -1194,6 +1198,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     ig.add_argument("--scheduled", action="store_true", help="read a dashboard only when it is due")
     ig.add_argument("--max-requests", type=int, help="one slice of a listing crawl (default: the config's)")
     ig.add_argument("--no-store", action="store_true", help="read without restoring or keeping anything")
+    kl = sub.add_parser(
+        "keep-live",
+        help="read one live source and save its intermediate and mart tables privately (never public, never raw)",
+    )
+    kl.add_argument("dataset", nargs="?")
+    kl.add_argument("--list", action="store_true", help="print the live sources, for the workflow's job list")
+    kl.add_argument("--no-store", action="store_true", help="save on this machine only")
     fp = sub.add_parser(
         "fill-private",
         help="the maintainer's fill: read a private-store source's pages into its own private store (never public)",
@@ -1603,7 +1614,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     if a.cmd == "discover":
         return discover(registry, a.out, a.previous, a.settings)
-    if a.cmd in ("fill-private", "build-private-marts", "ingest", "ingest-jobs"):
+    if a.cmd in ("fill-private", "build-private-marts", "ingest", "ingest-jobs", "keep-live"):
         return private_command(registry, a)
     if a.cmd in ONE_SOURCE:
         return ONE_SOURCE[a.cmd](registry, a, lake_root())

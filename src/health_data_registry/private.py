@@ -458,6 +458,33 @@ def write_mart(
     return True
 
 
+KEPT_DIR = "kept"  # saved tables of a source read live (kept_live.py): no read of a private store opens it
+
+
+def kept_area(lake: Path, source_id: str) -> Path:
+    """Where one live source's saved tables are, one folder per saved copy."""
+    return area(lake, source_id) / KEPT_DIR
+
+
+def write_kept(lake: Path, dataset_id: str, copy: str, files: Mapping[str, str]) -> Path:
+    """Write one saved copy's files, owner-only, into a new folder that appears whole. A copy is never rewritten."""
+    if not _PARTITION.fullmatch(copy):
+        raise PrivateRefused("bad_partition", f"{copy!r} is not a valid copy name")
+    _private_dir(private_root(lake))
+    _private_dir(area(lake, dataset_id))
+    folder = _private_dir(kept_area(lake, dataset_id))
+    target, fresh = folder / copy, folder / f".{copy}.tmp"
+    if target.exists():
+        raise PrivateRefused("copy_exists", f"{dataset_id}: the saved copy {copy} is already there")
+    shutil.rmtree(fresh, ignore_errors=True)
+    _private_dir(fresh)
+    for name, text in files.items():
+        (fresh / name).write_text(text, encoding="utf-8")
+        (fresh / name).chmod(0o600)
+    fresh.rename(target)
+    return target
+
+
 def _write_manifest(folder: Path, partition: str, manifest: Mapping[str, Any]) -> None:
     tmp = folder / f".{partition}{MANIFEST_SUFFIX}.tmp"
     tmp.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")

@@ -56,3 +56,20 @@ and this decision holds:
   `make contracts`.
 - `make transform` checks that the SQL dbt compiled for these models is the SQL the live read runs, apart from
   relation names, and the tests prove a live read writes nothing.
+
+## Note, 25 December 2026: live sources' intermediate and mart tables are saved, privately
+
+The maintainer's decision of 25 December 2026, relayed in the lead session session_01TipAHLZan3wdSdyhFTcNzr: "we
+don't save the raw, we do save the intermediates, since they're now our data". It replaces the parts of the note
+above that say nothing of a live-only source is written to disk.
+
+- For every source read live, a scheduled job (`keep-live.yml`) reads it once a week and saves its intermediate and
+  mart tables in that source's private Hugging Face dataset (`kept_live.py`). The raw response, the raw records and
+  the staging rows are never saved.
+- Each copy carries the pages it was read from, when, the sha256 of their bytes (not the bytes), the contract
+  version, the licence and attribution, and the data checks. A copy is never rewritten, and a read that found the
+  same figures adds none.
+- The copies are never published or mirrored. WHO's, Michigan's and Stanford's terms still hold for them.
+- The server writes nothing. It answers from the publisher as before; only when the publisher can't be reached does
+  it answer from the newest saved mart that the current contract reads, saying the period it runs through
+  ([ADR 0022](0022-data-currency-declared-observed-derived.md) section 4).

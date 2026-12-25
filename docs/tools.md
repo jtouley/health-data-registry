@@ -82,7 +82,8 @@ The same list, as the server itself describes each tool to Claude:
   `period_status`, on every row, says how final it is (provisional, a running total so far, incomplete, or what the
   publisher marks). See [Data conventions](data-conventions.md).
 - **Restricted sources are read live.** Sources whose terms don't allow anyone to host a copy (today, WHO) are
-  read from the publisher when you ask, held in memory for a few minutes and never stored. Each answer starts with
+  read from the publisher when you ask, held in memory for a few minutes and never republished. If the publisher can't be reached, the answer comes from
+  a private saved copy and says the period it runs through. Each answer starts with
   a line saying so, with WHO's terms and how to cite it.
 - **Computed numbers say so.** Rows from the analysis tools end with a `computed` column naming the method, so a
   rate or interval worked out here can't be mistaken for a published one.
