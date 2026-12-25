@@ -76,6 +76,7 @@ from health_data_registry.tools import (
     synonym_notes_in,
     unconfirmed_clause,
     with_breakdowns,
+    with_groups,
     years_fitted_note,
 )
 
@@ -721,7 +722,7 @@ def get_rate(
     pub = matches(registry, condition, source_id)
     split_notes: list[str] = []
     if asked:
-        pub, split_notes, available = with_breakdowns(registry, engine, pub, asked, tool="get_rate")
+        pub, split_notes, available = with_groups(registry, engine, pub, asked, tool="get_rate")
         if not pub:
             _raise_if_unreadable(engine, matches(registry, condition, source_id), locations, year, last)
             said = " and ".join(_subgroup_phrase(k, v) for k, v in asked.items())

@@ -116,6 +116,11 @@ from {{ ref('int_cdc_hiv_surveillance_report_place_keys') }} as src
 where src."area" is not null and src.place_key is null
 group by src."area"
 union all
+select 'cdc_iis_covid_doses' as dataset, cast(src."jurisdiction" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_iis_covid_doses_place_keys') }} as src
+where src."jurisdiction" is not null and src.place_key is null and src."jurisdiction_partial_note" is null
+group by src."jurisdiction"
+union all
 select 'cdc_lyme_county' as dataset, cast(src."fips" as varchar) as label, count(*) as row_count from (select case when regexp_full_match(cast("fips" as varchar), '[0-9]{5}') then 'US-' || "fips" else 'not keyed: fips holds no five-digit county FIPS code (county_status says why)' end as candidate, src.* from {{ ref('int_cdc_lyme_county') }} as src) as src
 where src."fips" is not null and trim(src."fips") not in ('Suppressed', 'Unknown')
 and not exists (select 1 from {{ ref('dim_place') }} as p where p."place_key" = src.candidate)

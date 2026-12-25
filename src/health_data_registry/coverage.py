@@ -59,6 +59,7 @@ class Vocabulary:
     search_filler: frozenset[str]
     search_names: tuple[tuple[tuple[str, ...], str, str], ...]  # (names searched together, relation, source)
     spread_names: Mapping[str, int]  # a name whose words are also found this many words apart (words_between)
+    general_words: tuple[tuple[tuple[str, ...], tuple[str, ...], str], ...]  # (names, condition tags, kinds)
     literature_connectors: tuple[tuple[str, str], ...]  # (id, name)
     not_a_meeting: frozenset[str]
     place_lead: frozenset[str]
@@ -126,6 +127,19 @@ def _spread_names(raw: Mapping[str, Any]) -> dict[str, int]:
     return out
 
 
+def _general_words(raw: Mapping[str, Any]) -> tuple[tuple[tuple[str, ...], tuple[str, ...], str], ...]:
+    groups = raw.get("general_words")
+    if (
+        not isinstance(groups, list)
+        or not groups
+        or not all(isinstance(g, Mapping) and isinstance(g.get("kinds"), str) and g["kinds"] for g in groups)
+    ):
+        raise VocabularyError(
+            f"{VOCABULARY_FILE}: 'general_words' must list each group's names, tags and kinds"
+        )
+    return tuple((_words_of(g, "names"), _words_of(g, "tags"), g["kinds"]) for g in groups)
+
+
 def parse_vocabulary(raw: Any) -> Vocabulary:
     """Check a loaded routing vocabulary and type it; refuses anything missing or malformed (fail closed)."""
     if not isinstance(raw, Mapping) or not isinstance(raw.get("version"), int):
@@ -164,6 +178,7 @@ def parse_vocabulary(raw: Any) -> Vocabulary:
         search_filler=frozenset(_words_of(raw, "search_filler")),
         search_names=_name_groups(raw),
         spread_names=_spread_names(raw),
+        general_words=_general_words(raw),
         literature_connectors=tuple((c["id"], c["name"]) for c in connectors),
         not_a_meeting=frozenset(_words_of(raw, "not_a_meeting")),
         place_lead=frozenset(_words_of(raw, "place_lead")),
