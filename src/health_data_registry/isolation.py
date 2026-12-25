@@ -80,7 +80,7 @@ import signal
 import sys
 import threading
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -563,6 +563,8 @@ class Isolation:
     )
     method: str = field(default_factory=start_method)
     kill_wait_s: float = KILL_WAIT_S
+    # What the child process runs: a query, or a live read's PDF report (adapters/pdf_table.py).
+    child: Callable[[Job, Any, int | None], None] = child_main
     _unreaped: list[Any] = field(default_factory=list)
     _lock: threading.Lock = field(default_factory=threading.Lock)
     _ctx: Any = None
@@ -682,7 +684,7 @@ class Isolation:
             raise IsolationRefused("engine_failed", NOT_STARTED) from None
         try:
             args = (job, writer, self.memory_mb * MIB)
-            proc = ctx.Process(target=child_main, args=args, daemon=True, name="hdr-query")
+            proc = ctx.Process(target=self.child, args=args, daemon=True, name="hdr-query")
             proc.start()
         except Exception:  # noqa: BLE001 - fork refused (EAGAIN, ENOMEM) or the forkserver gone
             reader.close()

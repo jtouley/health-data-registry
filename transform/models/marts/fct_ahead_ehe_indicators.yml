@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/models/fct_ahead_ehe_indicators.odcs.yaml
     contract_id: fct_ahead_ehe_indicators
-    contract_version: 0.2.0
+    contract_version: 0.3.1
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -235,8 +235,9 @@ models:
   - name: percentage_lower_95
     data_type: double
     description: 'Lower bound of AHEAD''s published 95% interval, under AHEAD''s own column name: of the percentage
-      on knowledge-of-status rows, of the rate per 100,000 on incidence rows (an open question in the source contract
-      until a maintainer confirms it). Its unit follows the row''s indicator, so it is never compared across indicators.'
+      on knowledge-of-status rows, and on incidence rows read as that of the rate per 100,000, which AHEAD doesn''t
+      state (an open question in the source contract until a maintainer confirms it). Its unit follows the row''s
+      indicator, so it is never compared across indicators.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -252,8 +253,8 @@ models:
   - name: percentage_upper_95
     data_type: double
     description: 'Upper bound of AHEAD''s published 95% interval, under AHEAD''s own column name: of the percentage
-      on knowledge-of-status rows, of the rate per 100,000 on incidence rows. Its unit follows the row''s indicator,
-      so it is never compared across indicators.'
+      on knowledge-of-status rows, and on incidence rows read as that of the rate per 100,000, which AHEAD doesn''t
+      state. Its unit follows the row''s indicator, so it is never compared across indicators.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -307,7 +308,7 @@ models:
           then: meets AHEAD's standard of reliability (relative standard error under 30%)
         - when:
             column: relative_standard_error
-            below: 50.000001
+            atMost: 50
           then: 'lower reliability: relative standard error 30-50%, use with caution (AHEAD note X.a)'
         otherwise: 'unreliable: relative standard error over 50%, which AHEAD does not display (note X.a)'
     data_tests:

@@ -23,8 +23,8 @@ models:
       state), or Overall / a network name for all sites combined.
   - name: state_partial_note
     data_type: varchar
-    description: Why the state label covers only part of the place it is named after (the contract's partialPlaces);
-      empty for a whole place.
+    description: Why this label covers only part of the place it is named after, as this registry's contract for
+      the source explains it; empty for a whole place.
   - name: row_count
     data_type: bigint
     description: How many of the source's rows carry this label.

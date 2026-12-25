@@ -585,8 +585,8 @@ def test_changed_models_carry_a_new_version() -> None:
     )  # 0.4.0: a series per patient group; 0.5.0: grain; 0.6.0: condition synonyms
     # 0.3.0: weeks non-additive, '-' never 0 (#173); 0.4.0: sums across weeks qualified, not refused (#226);
     # 0.5.0: condition synonyms, after 0.3.1's grains; 0.6.0: 0.4.0's changes merged on top of 0.5.0; 0.6.1: a
-    # dimension description (#299); 0.6.2: a declared publication stage (#903)
-    assert reg.get("cdc_nndss_weekly").semantic.version == "0.6.2"
+    # dimension description (#299); 0.6.2: a declared publication stage (#903); 0.7.0: constraint_notes
+    assert reg.get("cdc_nndss_weekly").semantic.version == "0.7.0"
     # 0.2.0: declared time grain; detroit_dhd_epi_annual 0.2.1: a sum with a suppressed row gives the reported
     # rows' sum (#226)
     assert reg.get("detroit_dhd_epi_annual").semantic.version == "0.2.1"

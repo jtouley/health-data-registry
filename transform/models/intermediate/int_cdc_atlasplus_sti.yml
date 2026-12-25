@@ -187,6 +187,20 @@ models:
             for, on 2026-12-12). Every plain series reads that label, so a relabelled category would empty them;
             the rows are still served under CDC's label, so a warning.
   - odcs_check:
+      name: cdc_atlasplus_sti_enum_record_kind
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("record_kind" IS NULL OR trim(CAST("record_kind" AS
+          VARCHAR)) = '') AND "record_kind" NOT IN ('sourcedata')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_record_kind
+          contract: contracts/cdc_atlasplus_sti.odcs.yaml
+          checks: 'A value of record_kind is not one the contract lists for it: a new value to review, never read
+            as one of the listed ones.'
+  - odcs_check:
       name: cdc_atlasplus_sti_fill_rate_indicator_code
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("indicator_code" IS NULL
@@ -724,7 +738,9 @@ models:
       the exact bytes the publisher sent.'
   - name: is_total_row
     data_type: boolean
-    description: 'Always false: the contract declares that this table has no total rows.'
+    description: 'Always false: the contract declares no total rows for this table, so no row is set apart as a
+      total. Whether a row covers others, such as an all-groups row beside its groups, is read from its labels,
+      not from this column.'
     meta:
       derived_from_contract: true
   - name: suppression_meaning

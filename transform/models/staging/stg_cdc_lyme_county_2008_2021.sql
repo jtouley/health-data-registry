@@ -2,13 +2,13 @@
 -- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 select
-  CASE WHEN TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
+  CASE WHEN regexp_full_match(trim("year"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("year") AS BIGINT) WHEN regexp_full_match(trim("year"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("year") AS DOUBLE) = trunc(TRY_CAST(trim("year") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("year") AS DOUBLE) AS BIGINT) END END AS "year",
   CASE WHEN trim("state") <> '' THEN "state" END AS "state",
   CASE WHEN trim("fips") <> '' THEN "fips" END AS "fips",
   CASE WHEN trim("case_status") <> '' THEN "case_status" END AS "case_status",
   CASE WHEN trim("sex") <> '' THEN "sex" END AS "sex",
   CASE WHEN trim("age_cat_yrs") <> '' THEN "age_cat_yrs" END AS "age_cat_yrs",
-  CASE WHEN TRY_CAST(NULLIF(trim("frequency"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("frequency"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("frequency"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "frequency",
+  CASE WHEN regexp_full_match(trim("frequency"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("frequency") AS BIGINT) WHEN regexp_full_match(trim("frequency"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("frequency") AS DOUBLE) = trunc(TRY_CAST(trim("frequency") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("frequency") AS DOUBLE) AS BIGINT) END END AS "frequency",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'cdc_lyme_county_2008_2021') }}
