@@ -1384,8 +1384,15 @@ class Column:
     place_names: tuple[tuple[str, str], ...] = ()
 
     def place_name(self, label: str) -> str | None:
-        """The place the contract says this label stands for, or None when it maps none."""
-        return {label_key(a): b for a, b in self.place_names}.get(label_key(label))
+        """The place the contract says this label stands for, or None when it maps none.
+
+        A bare code the contract renames (renamedLabels) is read by its new name, never as a state's own code: CDC's
+        "10" is HHS Region 10, not Delaware's FIPS code, and its "NE" is the Northeast, not Nebraska."""
+        key = label_key(label)
+        mapped = {label_key(a): b for a, b in self.place_names}.get(key)
+        if mapped is not None or not _BARE_CODE.fullmatch(key):
+            return mapped
+        return {label_key(a): b for a, b in self.renamed_labels}.get(key)
 
     def canonical_label(self, label: str) -> str:
         """The label key a renamed label continues (compared ignoring case, edge spaces and dots)."""
@@ -1397,6 +1404,10 @@ class Column:
         of that area reads the same; any other label shows as published."""
         names = {label_key(x): b for a, b in self.renamed_labels for x in (a, b)}
         return self.place_name(label) or names.get(label_key(label), str(label))
+
+
+# A label that is only a code: digits, or two letters.
+_BARE_CODE = re.compile(r"\d+|[a-z]{2}", re.IGNORECASE)
 
 
 # The edge characters label_key trims, in Python and in SQL alike: space, tab, newline, vertical tab, form feed,
