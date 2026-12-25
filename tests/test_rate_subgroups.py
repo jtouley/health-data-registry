@@ -14,8 +14,8 @@ from typing import Any
 import pytest
 
 from health_data_registry import analysis, cli
-from health_data_registry.published import _breakdown_split
-from health_data_registry.query import Engine
+from health_data_registry.published import _breakdown_caveats, _breakdown_split
+from health_data_registry.query import Engine, QueryRefused
 from tests import mdhhs_pdf_helpers as mdhhs
 from tests import published_measures_helpers as resp
 from tests import source_cdc_abcs_group_a_strep_helpers as gas
@@ -276,3 +276,46 @@ def test_the_command_line_takes_the_subgroup_arguments(
     monkeypatch.setenv("HDR_LAKE", str(tmp_path / "lake"))
     assert cli.main([*argv, "--source-id", gas.DS, "--json"]) == 0
     assert said in capsys.readouterr().out
+
+
+def test_age_groups_that_are_series_of_their_own_compare_and_race_rows_compare_once(tmp_path: Path) -> None:
+    def row(level: str, group: str, estimate: float) -> dict[str, Any]:
+        return {
+            "vaccine": "COVID", "geographic_level": "National", "geographic_name": "National",
+            "demographic_level": level, "demographic_name": group, "indicator_label": "Up-to-date",
+            "indicator_category_label": "Yes", "week_ending": "2025-11-01T00:00:00.000",
+            "estimate": str(estimate), "suppression_flag": "0",
+        }  # fmt: skip
+
+    eng = _engine(tmp_path, {"cdc_covid_adult_coverage": [
+        row("Overall", "18+ years", 12.0), row("Age (3 Level)", "65+ years", 30.0),
+        row("Race and Ethnicity", "Hispanic", 8.0), row("Race and Ethnicity", "White, Non-Hispanic", 16.0),
+    ]})  # fmt: skip
+    ask: dict[str, Any] = {"condition": "COVID-19 vaccination", "location": "United States", "year": 2025,
+                           "source_id": "cdc_covid_adult_coverage", "fmt": "json"}  # fmt: skip
+    ages = analysis.compare_rates(REG, eng, **ask, group_by="age_group", group="65+", other_group="18+")
+    assert [r["estimate"] for r in _rows(ages)][:2] == [30.0, 12.0], ages
+    races = analysis.compare_rates(
+        REG, eng, **ask, group_by="race_ethnicity", group="Hispanic", other_group="White, Non-Hispanic"
+    )
+    assert [r["estimate"] for r in _rows(races) if r["what"].startswith("ratio")] == [0.5], races
+
+
+def test_a_source_that_cannot_be_read_is_never_said_to_lack_the_group(tmp_path: Path) -> None:
+    eng = Engine(registry=REG, lake=tmp_path / "lake", hub=None, fetch_at_run_time=False)
+    with pytest.raises(QueryRefused) as down:
+        analysis.get_rate(REG, eng, condition=gas.BUG, year=2022, source_id=gas.DS, sex="women")
+    assert down.value.code == "no_snapshot"
+
+
+def test_get_rate_never_offers_get_series_for_a_group_no_count_has(tmp_path: Path) -> None:
+    eng = _engine(tmp_path, {})
+    out = analysis.get_rate(REG, eng, condition="pertussis", year=2023, sex="women", fmt="json")
+    assert isinstance(out, dict) and out["refused"] == "no_breakdown", out
+    assert "get_series with" not in out["next_step"]
+
+
+def test_labels_typed_as_printed_keep_the_breakdowns_caveat() -> None:
+    sti = REG.get("mdhhs_sti_trends")
+    said = _breakdown_caveats([(sti, s) for s in sti.semantic.series], "age_group")
+    assert any("unknown age" in n for n in said) and len(said) == len(set(said)), said

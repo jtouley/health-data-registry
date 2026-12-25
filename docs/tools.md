@@ -542,7 +542,7 @@ difference and percent change of the two published figures.
 | `other_location` | one of these | A second place, same year |
 | `other_year` | one of these | A second year, same place |
 | `group_by` | one of these | For a publisher's own figures: `sex`, `age_group` or `race_ethnicity`, wherever the source publishes figures by that group, or a group dimension `describe_dataset` lists, with `group` and `other_group` |
-| `group`, `other_group` | with `group_by` | The two groups to compare, in your words or the publisher's (for example "women" and "men"). Each is read as the publisher's own group, matched as `get_series` matches it. Words that name more than one of the publisher's groups compare nothing and list the labels to ask with |
+| `group`, `other_group` | with `group_by` | The two groups to compare, in your words or the publisher's (for example "women" and "men"). Each is read as the publisher's own group, matched as `get_series` matches it. Words that name more than one of the publisher's groups compare nothing and list the labels to ask with. Where plain words don't match (RESP-NET by race and ethnicity), give the publisher's exact label, such as "Black, NH". To compare one group between two places, years or weeks, give `group` alone with `other_location`, `other_year` or `other_week` |
 | `week` | no | For a weekly series: the MMWR week to compare on each side (default: the latest week both sides have) |
 | `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
 
@@ -750,6 +750,7 @@ The common ones:
 | "No loaded source reports '…'. Conditions available now: …" | The condition isn't in any loaded source, or is spelt differently | Use one of the listed names, or ask `suggest_datasets` |
 | "… has no rows for: …" | That place isn't in the source (for example, a state in a source that covers EIP sites only) | Check `describe_dataset` for the places it covers |
 | "No source that reports '…' publishes it for sex '…'" | The publisher gives no figures for that subgroup; the groups it does give are listed | Ask for a listed group, or without `sex` or `age_group` |
+| "… no rate per … group is worked out from counts here …" | A group's rate needs that group's own population | Use `get_series` for the group's count |
 | "'…' names N different conditions here, and the rows of each are below …" | A broad term ("hepatitis") matches several conditions; each one's rows are shown, labelled in the condition column | Read each condition on its own, or ask again with one of the names listed to see only that one |
 | "… are modelled estimates from the Global Burden of Disease study …" | DALYs, YLLs, YLDs and rankings of causes come from GBD, not from surveillance | Run the listed call with the IHME GBD connector |
 | "'…' matches more than one series …" | `compare_rates` needs the same series on both sides | Use the full name of one series |

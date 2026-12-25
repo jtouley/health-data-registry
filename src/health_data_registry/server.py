@@ -125,7 +125,9 @@ or "Close spellings" (did_you_mean) listing each matching condition with its sou
 then ask for it by that name. Rows of a chosen series are never hidden.
   a subgroup ("in women", "aged 65 and older", "in Hispanic adults"): pass sex, age_group or race_ethnicity to \
 get_series; the publisher's own subgroup rows come back where it publishes them, under its own labels (each \
-source names its race and ethnicity groups its own way; never treat one source's group as another's).
+source names its race and ethnicity groups its own way; never treat one source's group as another's). For how \
+common it is in one group, pass the same to get_rate; to compare two groups, use compare_rates with group_by, \
+group and other_group.
 
 ━━━ WHEN A TOOL DECLINES ━━━
   Follow its "What to do next:" (next_step in JSON). Each part comes under its own heading (the JSON key in \
@@ -524,7 +526,9 @@ def build_server(
         week to compare (default: the latest week both sides have); with other_week, that week against another. Two
         groups of a published rate: group_by (sex, age_group or race_ethnicity, or a dimension describe_dataset
         lists), group and other_group (e.g. "women" and "men"), each read as the publisher's own group, under its own
-        label.
+        label. Where plain words don't match (RESP-NET by race and ethnicity), give the publisher's exact label, such
+        as "Black, NH". To compare one group between two places, years or weeks, give group alone with
+        other_location, other_year or other_week.
 
         source_id: limit the answer to one source (from search_datasets) when several report the condition."""
         return safe(

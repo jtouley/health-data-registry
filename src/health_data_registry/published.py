@@ -649,13 +649,17 @@ def get_rate(
     if asked:
         pub, split_notes, available = with_breakdowns(registry, engine, pub, asked, tool="get_rate")
         if not pub:
+            _raise_if_unreadable(engine, matches(registry, condition, source_id), locations, year, last)
             said = " and ".join(_subgroup_phrase(k, v) for k, v in asked.items())
             return message(
-                f"No source that publishes its own figures for '{condition}' publishes them for {said}"
-                + (" (the groups each one publishes are listed below)." if available else "."),
+                f"get_rate can't read '{condition}' for {said} yet"
+                + (" (the groups it can read are listed below)." if available else "."),
                 fmt,
                 refused="no_breakdown",
-                next_step=None if available else "Ask again without that subgroup.",
+                next_step=None
+                if available
+                else "Ask get_series for it, or compare_rates with group_by and the publisher's own group labels "
+                "(describe_dataset lists them), or ask again without that subgroup.",
                 available=available,
                 nearest_served=[*prior, *split_notes][:8],
             )
@@ -684,6 +688,31 @@ def get_rate(
         run.all_notes(engine, advice, [*notes, *split_notes], prior),
         "as published: the publisher's own figure, not computed here",
     )
+
+
+def _raise_if_unreadable(
+    engine: Engine,
+    found: Sequence[tuple[Dataset, Series]],
+    locations: Sequence[str],
+    start: int,
+    end: int,
+) -> None:
+    """Raise the first source's own refusal when none of the matched sources can be read just now: a source that
+    can't be read is never said to lack a group."""
+    from health_data_registry.analysis import SOURCE_UNAVAILABLE  # analysis imports this module
+
+    failed: list[QueryRefused] = []
+    for ds, s in found:
+        try:
+            read(engine, ds, s, locations, start, end)
+        except QueryRefused as e:
+            if e.code not in SOURCE_UNAVAILABLE:
+                raise
+            failed.append(e)
+        else:
+            return
+    if failed:
+        raise failed[0]
 
 
 def _rate_figures(ds: Dataset, s: Series, points: Sequence[Point]) -> list[tuple[Point, str]]:
@@ -886,9 +915,9 @@ def _compare_one(
     return rows, notes
 
 
-def _group_key(ds: Dataset, s: Series, dim: str) -> tuple[str, str, str, str]:
-    """A series with its filter on ``dim`` left out: series of one condition that differ only in that filter."""
-    rest = sorted((k, repr(v)) for k, v in s.filters.items() if k != dim)
+def _group_key(ds: Dataset, s: Series, *dims: str) -> tuple[str, str, str, str]:
+    """A series with its filters on ``dims`` left out: series of one condition that differ only in those filters."""
+    rest = sorted((k, repr(v)) for k, v in s.filters.items() if k not in dims)
     return (ds.id, s.condition, s.metric, repr(rest))
 
 
@@ -1027,6 +1056,17 @@ def _named_as_written(engine: Engine, ds: Dataset, s: Series, group_by: str, lab
     return set(labels) <= {str(v) for v in values}
 
 
+def _breakdown_caveats(found: Sequence[tuple[Dataset, Series]], group_by: str) -> list[str]:
+    """The notes declared on the breakdowns of a dimension, once each: they hold however the group is typed."""
+    said = [
+        f"{ds.id}: {b.note}"
+        for ds, s in found
+        for k in BREAKDOWN_KIND.values()
+        if (b := _breakdown_of(ds, s, k)) and b.dimension == group_by and b.note
+    ]
+    return list(dict.fromkeys(said))
+
+
 def _breakdown_split(
     found: Sequence[tuple[Dataset, Series]], group_by: str
 ) -> tuple[dict[str, list[tuple[Dataset, Series]]], list[tuple[Dataset, Series]]]:
@@ -1087,7 +1127,9 @@ def _compare_breakdown(
     splits: dict[tuple[str, str, str, str], Breakdown] = {}
     for ds, s in found:  # series that are each one group's figure (own_groups) are one figure split by group
         if b := _breakdown_of(ds, s, kind):
-            key = _group_key(ds, s, b.dimension)
+            # The grouping columns a breakdown filters on (age and race rows of one table) don't make another
+            # figure: each group may sit under its own, and binding would otherwise repeat one comparison.
+            key = _group_key(ds, s, b.dimension, *(d for o in ds.semantic.breakdowns for d in o.filters))
             figures.setdefault(key, []).append((ds, s))
             splits[key] = b
     paired = [
@@ -1095,6 +1137,11 @@ def _compare_breakdown(
         for key, series in figures.items()
     ]
     return any(paired)
+
+
+def _own_filters(s: Series) -> dict[str, Any]:
+    """A group's series pinned to its own rows: every single value it filters on."""
+    return {d: v for d, v in s.filters.items() if not isinstance(v, list)}
 
 
 def _compare_groups(
@@ -1134,8 +1181,8 @@ def _compare_groups(
         return False
     base = sa if va == vb else sa.model_copy(update={"label": f"{sa.label} vs {b.said(vb)}"})
     pinned = (
-        replace(a_side, pin={b.dimension: va}, group=b.said(va)),
-        replace(b_side, pin={b.dimension: vb}, group=b.said(vb)),
+        replace(a_side, pin=_own_filters(sa), group=b.said(va)),
+        replace(b_side, pin=_own_filters(sb), group=b.said(vb)),
     )
     _compare_series(run, engine, ds, base, pinned, None, b.dimension, rows, notes)
     return True
@@ -1182,6 +1229,7 @@ def compare_rates(
             for ds, s in found
             if _named_as_written(engine, ds, s, str(group_by), [str(group), str(other_group)])
         ]
+        notes += _breakdown_caveats(written, str(group_by))
         via, others = _breakdown_split([x for x in found if x not in written], str(group_by))
         others += written
         sides = (

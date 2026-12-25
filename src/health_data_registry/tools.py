@@ -4846,7 +4846,7 @@ class _OwnGroups:
             )
         return (
             f"{no_series}; its series by {said} are for {_listed_labels(self.held[(source, kind)])} only. What to do "
-            f"next: Ask again with {kind} set to one of these as written, if it is close enough to the group you "
+            f"next: {_with_one_of(tool, kind)}, if it is close enough to the group you "
             "mean (it is not the same group), or use describe_dataset to see every group the table holds."
         )
 
@@ -4865,7 +4865,7 @@ def _table_labels(
 
 
 def _other_groups_note(
-    ds: Dataset, kind: str, b: Breakdown, unmatched: set[tuple[str, str, str]]
+    ds: Dataset, kind: str, b: Breakdown, unmatched: set[tuple[str, str, str]], tool: str
 ) -> list[str]:
     """Once per source and kind: it publishes other groups as series of their own (own_groups says it otherwise)."""
     if b.own_groups or (ds.id, kind, "") in unmatched:
@@ -4874,16 +4874,35 @@ def _other_groups_note(
     said = breakdown_words(kind)
     return [
         f"{ds.id}: {ds.entry.title} also publishes series of its own for other groups by {said}, read side by side, "
-        f"not through {kind}, so they aren't shown here. What to do next: To see every group side by side, ask again "
-        f"without {kind}, with '{said}' in the question."
+        f"not through {kind}, so they aren't shown here. What to do next: To see every group side by side: "
+        f"{_without(tool, kind)}, with '{said}' in the question."
     ]
+
+
+def _without(tool: str, kind: str) -> str:
+    """The next step that drops a subgroup, in the arguments the reading tool takes (compare_rates has none)."""
+    return f"Ask get_series without {kind}" if tool == "compare_rates" else f"Ask again without {kind}"
+
+
+def _with_one_of(tool: str, kind: str) -> str:
+    """The next step that picks from the labels listed, in the arguments the reading tool takes."""
+    if tool == "compare_rates":
+        return "Ask again with group and other_group set to two of these as written"
+    return f"Ask again with {kind} set to one of these as written"
+
+
+def _pick_from_labels(tool: str) -> str:
+    """Asking again with a label listed, in the arguments the reading tool takes."""
+    if tool == "compare_rates":
+        return "ask again with group and other_group set to two of these labels as written"
+    return "ask again with one of these labels as written"
 
 
 def _cant_split(ds: Dataset, s: Series, kind: str, tool: str) -> str:
     """A series with no such split. It is never said to be everyone's: many are one age's or one group's figure."""
     return (
         f"{ds.id}: {tool} can't read {s.label} by {breakdown_words(kind)}, so it isn't shown. What to do next: "
-        f"Ask again without {kind} to see its figures; each label says whom they cover."
+        f"{_without(tool, kind)} to see its figures; each label says whom they cover."
     )
 
 
@@ -4949,7 +4968,7 @@ def with_breakdowns(
                     if matched:
                         taken |= {o.dimension: (kind, value)}
                         continue
-                    notes += _other_groups_note(ds, kind, o, unmatched)
+                    notes += _other_groups_note(ds, kind, o, unmatched, tool)
                 else:
                     notes.append(_cant_split(ds, s, kind, tool))
                 bound = []
@@ -5013,11 +5032,11 @@ def with_breakdowns(
                     notes.append(
                         f"{ds.id}: {ds.entry.title} publishes figures by {said} under its own labels "
                         f"({_listed_labels(shown)}). None of them names the same group as '{text}', so its rows "
-                        f"for {s.label} aren't shown. What to do next: To see them, ask again with one of these labels "
-                        "as written."
+                        f"for {s.label} aren't shown. What to do next: To see them, "
+                        f"{_pick_from_labels(tool)}."
                         if values
                         else f"{ds.id}: the loaded copy of {ds.entry.title} has no rows by {said} for {s.label}, so "
-                        f"none of its rows is shown for '{text}'. What to do next: Ask again without {kind} to see its "
+                        f"none of its rows is shown for '{text}'. What to do next: {_without(tool, kind)} to see its "
                         "figures; each label says whom they cover."
                     )
                 bound = []
@@ -5300,6 +5319,7 @@ def get_series(
     matches = with_linked(registry, matches, measure)
     hints = gated_hints(registry, condition, source_id, measure)
     notes: list[str] = _conditions_named(condition, matches, hints)
+    notes += age_mismatch_notes(registry, condition, matches)
     asked = subgroups_asked(registry, sex, age_group, race_ethnicity)
     if asked:
         matches, split_notes, available = with_breakdowns(registry, engine, matches, asked)
