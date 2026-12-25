@@ -45,6 +45,15 @@ SOURCES = (
     "who_gho_rr_tb_incidence",
     "who_gho_rr_tb_testing_new",
     "who_gho_rr_tb_treatment_success",
+    "who_gho_pertussis_cases",
+    "who_gho_diphtheria_cases",
+    "who_gho_yellow_fever_cases",
+    "who_gho_leprosy_new_cases",
+    "who_gho_congenital_syphilis_cases",
+    "who_gho_rabies_deaths",
+    "who_gho_hpv_coverage",
+    "who_gho_pcv_coverage",
+    "who_gho_hib3_coverage",
 )
 PROV = ("live-20260101T000000Z-test", "a" * 64)
 
@@ -140,6 +149,14 @@ def test_a_measles_row_with_no_number_is_kept_and_is_not_zero(who_registry: Regi
         ("antiretroviral therapy coverage in South Africa", "who_gho_art_coverage"),
         ("gonorrhoea resistance to azithromycin", "who_gho_gonorrhoea_resistance"),
         ("new hepatitis C infections in Egypt", "who_gho_hcv_new_infections"),
+        ("whooping cough cases in the United Kingdom", "who_gho_pertussis_cases"),
+        ("diphtheria cases in Nigeria", "who_gho_diphtheria_cases"),
+        ("yellow fever cases in Africa", "who_gho_yellow_fever_cases"),
+        ("leprosy new cases in India", "who_gho_leprosy_new_cases"),
+        ("human rabies deaths in the Philippines", "who_gho_rabies_deaths"),
+        ("HPV vaccine coverage in Rwanda", "who_gho_hpv_coverage"),
+        ("pneumococcal vaccine coverage in Nigeria", "who_gho_pcv_coverage"),
+        ("Hib vaccine coverage in Ethiopia", "who_gho_hib3_coverage"),
     ],
 )
 def test_a_plain_question_finds_the_source(who_registry: Registry, question: str, ds: str) -> None:
@@ -183,6 +200,9 @@ def test_every_range_code_and_interval_rule_can_fail(who_registry: Registry, ds:
     ("asked", "sources"),
     [
         ("HIV deaths", []),
+        ("rabies deaths", ["who_gho_rabies_deaths"]),
+        ("Hansen disease", ["who_gho_leprosy_new_cases"]),
+        ("congenital syphilis", ["who_gho_congenital_syphilis_cases"]),
         ("HIV mortality", []),
         ("TB deaths", ["who_gho_tb_deaths"]),
         ("TB coverage", ["who_gho_tb_treatment_coverage"]),
@@ -215,13 +235,20 @@ def test_a_phrase_reaches_what_it_names_and_nothing_else(
 
 def test_only_a_reported_count_is_typed_as_a_count(who_registry: Registry) -> None:
     """A count gets an interval worked out from the number of events, which would stand in for WHO's own range on a
-    modelled figure. Measles cases are the one reported count of cases or deaths."""
+    modelled figure. Only figures national authorities reported are counts."""
     counts = {
         ds.id
         for ds in who_registry
         if ds.id.startswith("who_gho_") and any(m.kind in COUNT_KINDS for m in ds.semantic.measures)
     }
-    assert counts == {"who_gho_measles_cases"}
+    reported = (
+        "measles_cases",
+        "pertussis_cases",
+        "diphtheria_cases",
+        "yellow_fever_cases",
+        "leprosy_new_cases",
+    )
+    assert counts == {f"who_gho_{n}" for n in (*reported, "congenital_syphilis_cases", "rabies_deaths")}
 
 
 def test_malaria_deaths_keep_whos_own_range_in_a_rate_question(

@@ -107,6 +107,7 @@ def test_hai_abbreviations_reach_every_source_that_publishes_them(catalogue: Reg
             [
                 "Pertussis",
                 "Diphtheria tetanus toxoid and pertussis third-dose  (DTP3) immunization coverage among 1-year-olds (%) (WUENIC)",
+                "Pertussis - number of reported cases",
             ],
         ),
         # DEV q22; NNDSS's annual Table 2 prints its label with CDC's footnote mark, kept as published.
