@@ -6152,9 +6152,12 @@ def _declared_years(ds: Dataset) -> list[int]:
     sups = sorted({s.year for s in ds.entry.source.supplements})
     if sups:
         return sups
-    listing = getattr(ds.entry.source.config(), "listing", None)
+    cfg = ds.entry.source.config()
+    listing = getattr(cfg, "listing", None)
     if listing is not None:
         return list(range(listing.years.first, listing.years.last + 1))
+    if first := getattr(cfg, "first_year", None):
+        return list(range(first, datetime.now(UTC).year + 1))
     end = ds.entry.years.end or ds.entry.years.start
     return list(range(ds.entry.years.start, end + 1))
 
@@ -6182,6 +6185,7 @@ def _conference_names(ds: Dataset) -> set[str]:
     names = {str(ds.entry.source.conference or ""), name, bare, ds.id, ds.entry.title}
     names |= {re.sub(r"\s+(annual\s+)?conference$", "", n, flags=re.I) for n in (name, bare)}
     names |= set(re.findall(r"\(([^)]*)\)", name))
+    names |= set(getattr(ds.entry.source.config(), "also_known_as", []))
     return {_norm_words(n) for n in names if _norm_words(n)}
 
 
@@ -6196,6 +6200,22 @@ def _abstract_col(ds: Dataset, name: str, otherwise: str = "NULL") -> str:
     return _q(name) if name in ds.contract.column_names else otherwise
 
 
+def _record_type(ds: Dataset) -> str:
+    cols = ds.entry.research_columns
+    return cols.record_type if cols is not None else "meeting_abstract"
+
+
+def _noun(ds: Dataset, n: int = 2) -> str:
+    """What one row of a research-index source is called."""
+    word = "case report" if _record_type(ds) == "published_paper" else "abstract"
+    return word if n == 1 else f"{word}s"
+
+
+def _collection_col(ds: Dataset) -> str:
+    """The column naming the collection a row belongs to: the conference, or a paper collection's own."""
+    return _abstract_col(ds, "conference", _abstract_col(ds, "collection"))
+
+
 def _key_sql(ds: Dataset) -> str:
     """The source's contract key as one text value, its parts joined with '/' (e.g. abstract 1739 of 2025)."""
     from health_data_registry import private
@@ -6203,14 +6223,36 @@ def _key_sql(ds: Dataset) -> str:
     return " || '/' || ".join(f"CAST({_q(k)} AS VARCHAR)" for k in private.primary_key(ds))
 
 
-def _term_sql(term: str, text: str = "abstract_text", *, store: bool = False) -> tuple[str, list[Any], bool]:
+def _searched(text: str, extra: Sequence[str] = (), *, store: bool = False) -> str:
+    """The SQL of what a search reads for one row: the title (a text store has none), the text, and the source's own
+    extra columns (research_columns.search, a paper's subject headings)."""
+    cols = [*([] if store else ["title"]), text, *(_q(c) for c in extra)]
+    return " || ' ' || ".join(f"coalesce({c}, '')" for c in cols) or "''"
+
+
+def _words_of(term: str) -> list[str]:
+    """The words of a search term that each have to be found when the term itself isn't: filler and connecting words
+    ("due to") are left out. Fewer than two words leaves nothing to loosen."""
+    found = re.findall(r"[\w-]*\w", term.casefold())
+    kept = list(dict.fromkeys(w for w in found if w not in _VOCAB.search_filler))
+    return kept if len(kept) > 1 else []
+
+
+def _word_pattern(word: str) -> str:
+    """One word, whole, in any case, also in the plural."""
+    return rf"(?i)\b{re.escape(word)}(?:e?s)?\b"
+
+
+def _term_sql(
+    term: str, text: str = "abstract_text", *, store: bool = False, extra: Sequence[str] = ()
+) -> tuple[str, list[Any], bool]:
     """One search term as SQL over an abstract table: the tag it names (stored tag, and the same fixed word rule
     read over the title and the text we hold, ``text``: its column, or NULL where the table holds none), or else the
     words themselves. Returns (predicate, params, whether a word rule named it). ``store``: the table is a text
     store, which holds the text and no title or tags."""
     from health_data_registry.research_tags import rules_for
 
-    words = f"coalesce({'NULL' if store else 'title'}, '') || ' ' || coalesce({text}, '')"
+    words = _searched(text, extra, store=store)
     parts: list[str] = []
     params: list[Any] = []
     named = rules_for(term)
@@ -6267,10 +6309,10 @@ def _joined_key(columns: Sequence[str]) -> str:
 
 
 def _store_text(
-    engine: Engine, store: Dataset, columns: Sequence[str], terms: Sequence[str]
-) -> tuple[dict[str, str], list[list[str]]]:
-    """From a text store that may be read whole: every abstract's text by its joined key, and for each search term
-    the keys whose text matches it."""
+    engine: Engine, store: Dataset, columns: Sequence[str], terms: Sequence[str], words: Sequence[str]
+) -> tuple[dict[str, str], list[list[str]], dict[str, list[str]]]:
+    """From a text store that may be read whole: every abstract's text by its joined key, for each search term the
+    keys whose text matches it, and for each loose word the keys whose text holds it."""
     text = _q(_text_column(store))
     key, table = _joined_key(columns), _q(store.id)
     _, got = engine.select(store.id, _sql("SELECT", key + ",", text, "FROM", table))
@@ -6279,7 +6321,12 @@ def _store_text(
         pred, ps, _ = _term_sql(term, text, store=True)
         _, hits = engine.select(store.id, _sql("SELECT", key, "FROM", table, "WHERE", pred), ps)
         matched.append([str(r[0]) for r in hits])
-    return {str(k): str(v) for k, v in got if v}, matched
+    by_word: dict[str, list[str]] = {}
+    for word in words:
+        sql = _sql("SELECT", key, "FROM", table, "WHERE regexp_matches(coalesce(", text, ", ''), ?)")
+        _, hits = engine.select(store.id, sql, [_word_pattern(word)])
+        by_word[word] = [str(r[0]) for r in hits]
+    return {str(k): str(v) for k, v in got if v}, matched, by_word
 
 
 def _text_store(registry: Registry, ds: Dataset) -> tuple[Dataset, list[str]] | None:
@@ -6302,18 +6349,23 @@ def _attribution(store: Dataset) -> list[str]:
 
 
 def _linked_text(
-    registry: Registry, engine: Engine, ds: Dataset, terms: Sequence[str], notes: list[str]
-) -> tuple[tuple[Dataset, list[str]] | None, dict[str, str] | None, list[list[str]]]:
+    registry: Registry,
+    engine: Engine,
+    ds: Dataset,
+    terms: Sequence[str],
+    words: Sequence[str],
+    notes: list[str],
+) -> tuple[tuple[Dataset, list[str]] | None, dict[str, str] | None, list[list[str]], dict[str, list[str]]]:
     """An index read from its own site (CROI) holds no text: a second store does, named by the same entity, read and
     searched with the index. Returns that store (_text_store, or None when the source has none), its text by joined
     key (None when it has none or can't be read, which notes then say) and, per search term, the keys whose text
     matches it."""
     linked = _text_store(registry, ds)
     if linked is None:
-        return None, None, []
+        return None, None, [], {}
     name = _conference_name(ds)
     try:
-        held = _store_text(engine, linked[0], linked[1], terms)
+        held = _store_text(engine, linked[0], linked[1], terms, words)
         notes += _attribution(linked[0])  # the line the text is always given with
         return linked, *held
     except DeadlineExceeded:
@@ -6325,7 +6377,7 @@ def _linked_text(
             f"{name}'s abstract text was not searched or shown, because the store holding it could not be read "
             "now. Read each abstract at its link."
         )
-    return linked, None, []
+    return linked, None, [], {}
 
 
 def _unread_note(engine: Engine, ds: Dataset, name: str, lo: int, hi: int) -> list[str]:
@@ -6342,6 +6394,131 @@ def _unread_note(engine: Engine, ds: Dataset, name: str, lo: int, hi: int) -> li
     ]
 
 
+class _Asked(NamedTuple):
+    """The search of one source: its conditions and values, the same for "found as written", and which terms a word
+    rule named."""
+
+    where: list[str]
+    params: list[Any]
+    exact: list[str]
+    exact_params: list[Any]
+    ruled: dict[str, bool]
+
+
+def _asked_sql(
+    asked: Sequence[tuple[str, str]],
+    held_text: str,
+    extra: Sequence[str],
+    store_text: dict[str, str] | None,
+    linked: tuple[Dataset, list[str]] | None,
+    in_text: list[list[str]],
+    word_keys: dict[str, list[str]],
+) -> _Asked:
+    out = _Asked([], [], [], [], {})
+    store = _joined_key(linked[1]) if store_text is not None and linked is not None else None
+    for i, (kind, term) in enumerate(asked):
+        pred, ps, out.ruled[term] = _term_sql(term, held_text, extra=extra)
+        if store is not None:
+            pred, ps = f"({pred} OR list_contains(?, {store}))", [*ps, in_text[i]]
+        out.exact.append(pred)
+        out.exact_params.extend(ps)
+        # A condition of several words that no word rule names is also found when all its words are there, apart
+        # or in another order ("endocarditis due to X").
+        if kind == "condition" and not out.ruled[term] and (words := _words_of(term)):
+            loose, loose_params = _all_words_sql(words, held_text, extra, store, word_keys)
+            pred, ps = f"({pred} OR ({loose}))", [*ps, *loose_params]
+        out.where.append(pred)
+        out.params.extend(ps)
+    return out
+
+
+def _all_words_sql(
+    words: Sequence[str],
+    held_text: str,
+    extra: Sequence[str],
+    store: str | None,
+    word_keys: dict[str, list[str]],
+) -> tuple[str, list[Any]]:
+    """Every word found, each in the row's own title and text or in the text store's."""
+    found: list[str] = []
+    params: list[Any] = []
+    for word in words:
+        one = f"regexp_matches({_searched(held_text, extra)}, ?)"
+        params.append(_word_pattern(word))
+        if store is not None:
+            one = f"({one} OR list_contains(?, {store}))"
+            params.append(word_keys[word])
+        found.append(one)
+    return " AND ".join(found), params
+
+
+def _held_years(engine: Engine, ds: Dataset, got: Sequence[Sequence[Any]]) -> list[int]:
+    """The years a source's store holds. For published papers a year read in full that holds nothing is held too:
+    it was searched, and had no record."""
+    from health_data_registry.private import partition_year
+
+    held = {int(r[1]) for r in got if r[1] is not None}
+    if _record_type(ds) == "published_paper":
+        partitions = engine.private_partitions(ds.id).items()
+        held |= {y for p, whole in partitions if whole and (y := partition_year(p))}
+    return sorted(held)
+
+
+def _record_label(ds: Dataset) -> str:
+    return "published case report" if _record_type(ds) == "published_paper" else "meeting abstract"
+
+
+def _match_notes(
+    asked: Sequence[tuple[str, str]], ruled: Mapping[str, bool], exact: Sequence[bool], *, counting: bool
+) -> list[str]:
+    """How each term was matched, and for a loosened condition how many rows matched each way."""
+    notes = [
+        f"'{term}' was matched by our word rule for it, in each record's word-rule tags, its title and the text we "
+        "hold, and as the words themselves."
+        if is_ruled
+        else f"'{term}' was matched as written in each record's title and the text we hold; no word rule names it, "
+        "so word-rule tags weren't used."
+        for term, is_ruled in ruled.items()
+    ]
+    for kind, term in asked:
+        if kind != "condition" or ruled.get(term, True) or not (words := _words_of(term)):
+            continue
+        said = _listed([f"'{w}'" for w in words])
+        whole, loose = sum(exact), len(exact) - sum(exact)
+        if counting:
+            notes.append(
+                f"A record also counts when it holds all of {said} somewhere in its title or text, not together."
+            )
+        elif loose:
+            notes.append(
+                f"{whole} listed here hold '{term}' as written; {loose} more hold all of {said} somewhere in the "
+                "title or text, not together, so check that they are about it. Those as written are listed first."
+            )
+    return notes
+
+
+def _paper_notes(
+    searched: Sequence[Dataset], asked: Sequence[tuple[str, str]], rows: Sequence[Sequence[Any]]
+) -> list[str]:
+    """What an answer that searched published papers says of them: what is held, the publisher's acknowledgment,
+    and any retracted one listed."""
+    notes: list[str] = []
+    for ds in searched:
+        if _record_type(ds) != "published_paper":
+            continue
+        cols = ds.entry.research_columns
+        if asked and cols is not None and cols.search:
+            notes.append(f"For {_conference_name(ds)}, subject headings and keywords were searched too.")
+        notes.append(f"{_conference_name(ds)} holds only: {ds.entry.summary or ds.entry.title}")
+        notes += _attribution(ds)
+    if retracted := sum(any("Retracted Publication" in str(v) for v in row) for row in rows):
+        notes.append(
+            f"{retracted} listed here {'is' if retracted == 1 else 'are'} marked by PubMed as a retracted "
+            "publication (see publication_types): don't rely on it."
+        )
+    return notes
+
+
 @paged("find_prior_work")
 def find_prior_work(
     registry: Registry,
@@ -6356,8 +6533,8 @@ def find_prior_work(
     with_text: bool = True,
     fmt: Fmt = "csv",
 ) -> Result | Out:
-    """Conference abstracts in the research index (every catalog source in the research_landscape area, each read
-    from its own private store), found by condition or topic or tag, the data set used, place, conference and
+    """Conference abstracts and published case reports in the research index (every catalog source in the
+    research_landscape area, each read from its own private store), found by condition or topic or tag, the data set used, place, conference and
     years; or counted by conference, year or tag. Every matching abstract comes with the text held for it, whatever
     its abstract_tier, unless with_text is false, and always with its authors, journal, licence and link (the
     maintainer's decision of 23 Dec 2026: the abstracts are on public websites, and researchers cite and paraphrase
@@ -6434,6 +6611,8 @@ def find_prior_work(
     # abstracts that matched; so a failed or partial search never passes for "nothing has been studied".
     scope: dict[str, dict[str, Any]] = {}
     years_status: list[dict[str, Any]] = []  # per source and year asked: its index status (JSON only)
+    exact_flags: list[bool] = []  # per row: whether every term was found as written (never loosened)
+    loose_words = [w for k, term in asked if k == "condition" for w in _words_of(term)]
     gaps: list[str] = []  # conferences with a year asked, and catalogued, that the index doesn't hold in full
     titles_only: list[str] = []  # conferences whose text we don't hold, so words were matched in titles alone
     for ds in sources:
@@ -6442,13 +6621,14 @@ def find_prior_work(
             name,
             {"read": False, "asked": set(), "held": set(), "searched": set(), "part": set(), "hit": set()},
         )
+        seen["noun"] = partial_noun(ds)
         table = _q(ds.id)
         try:
-            _, got = engine.select(ds.id, _sql("SELECT DISTINCT conference, year FROM", table))
+            _, got = engine.select(ds.id, _sql("SELECT DISTINCT", _collection_col(ds) + ", year FROM", table))
         except QueryRefused as err:
             unread.append((ds, err))
             continue
-        held = sorted({int(r[1]) for r in got if r[1] is not None})
+        held = _held_years(engine, ds, got)
         held_by[ds.id] = held
         lo, hi = span if span is not None else (min(held, default=0), max(held, default=0))
         missing = [y for y in range(lo, hi + 1) if y not in held] if span is not None else []
@@ -6468,6 +6648,8 @@ def find_prior_work(
         ):
             gaps.append(name)
         searched |= {(str(r[0]), int(r[1])) for r in got if r[1] is not None and lo <= int(r[1]) <= hi}
+        rowless = set(held) - {int(r[1]) for r in got if r[1] is not None}
+        searched |= {(name, y) for y in rowless if lo <= y <= hi}
         seen["read"] = True
         seen["asked"] |= set(range(lo, hi + 1) if span is not None else _declared_years(ds))
         seen["held"] |= set(held)
@@ -6477,38 +6659,47 @@ def find_prior_work(
         where = ["year BETWEEN ? AND ?"]
         params: list[Any] = [lo, hi]
         held_text = _abstract_col(ds, "abstract_text")
-        linked, store_text, in_text = _linked_text(registry, engine, ds, [term for _, term in asked], notes)
+        declared_columns = ds.entry.research_columns
+        extra = declared_columns.search if declared_columns is not None else []
+        linked, store_text, in_text, word_keys = _linked_text(
+            registry, engine, ds, [term for _, term in asked], loose_words, notes
+        )
         if asked and held_text == "NULL" and store_text is None:
             titles_only.append(name)
         notes += _unread_note(engine, ds, name, lo, hi)
-        for i, (_, term) in enumerate(asked):
-            pred, ps, ruled[term] = _term_sql(term, held_text)
-            if store_text is not None and linked is not None:
-                pred, ps = f"({pred} OR list_contains(?, {_joined_key(linked[1])}))", [*ps, in_text[i]]
-            where.append(pred)
-            params += ps
+        matched = _asked_sql(asked, held_text, extra, store_text, linked, in_text, word_keys)
+        where += matched.where
+        params += matched.params
+        exact, exact_params = matched.exact, matched.exact_params
+        ruled.update(matched.ruled)
         entity = ", ".join(_q(c) for c in linked[1]) if linked else "NULL"  # the key into the text store
         # One abstract: its DOI, or its contract's key where it has none (CROI: its page's address), so the
         # count follows the declared grain whatever page the abstract was read from; its link is its page.
-        abstract = _abstract_col(ds, "doi", _key_sql(ds))
+        abstract = f"coalesce({_abstract_col(ds, 'doi')}, {_key_sql(ds)})"
+        papers_source = _record_type(ds) == "published_paper"
+        licence_col = (declared_columns.text_licence if declared_columns else None) or "abstract_licence"
         sql = _sql(
-            "SELECT conference, year, title,", _abstract_col(ds, "doi") + ",",
+            "SELECT", _collection_col(ds) + ", year, title,", _abstract_col(ds, "doi") + ",",
             _abstract_col(ds, "doi_url", _q("page_url")) + ",",
             "condition_tags, design_tags, data_source_tags, geography_tags,",
             (held_text if with_text and not by else "NULL") + ",",
             _abstract_col(ds, "authors") + ",", _abstract_col(ds, "journal") + ",",
-            _abstract_col(ds, "abstract_licence") + ",", _abstract_col(ds, "metadata_sources") + ",",
-            "retrieved_at, source_url, raw_sha256,", abstract + ",", entity,
+            _abstract_col(ds, licence_col) + ",",
+            _abstract_col(ds, "metadata_sources", f"'{ds.entry.source.dataset}'" if papers_source else "NULL") + ",",
+            "retrieved_at, source_url, raw_sha256,", abstract + ",",
+            _abstract_col(ds, "pmid", _abstract_col(ds, "pubmed_pmid")) + ",",
+            _abstract_col(ds, "publication_types") + ",",
+            ("CASE WHEN " + " AND ".join(exact) + " THEN 1 ELSE 0 END" if exact else "1") + ",", entity,
             "FROM", table, "WHERE", " AND ".join(where), "ORDER BY year DESC,", abstract,
         )  # fmt: skip
-        _, found = engine.select(ds.id, sql, params)
+        _, found = engine.select(ds.id, sql, [*exact_params, *params])
         # An empty text cell says why, in plain words (a gap is data, hard rule 2): no text is held for the
         # abstract, or the store that holds it could not be read for this answer.
         unread_store = linked is not None and store_text is None
         no_text = "none shown (read it at the link)" if unread_store else "none held (read it at the link)"
         for r in found:
             (conf, y, title, doi, link, c_tags, d_tags, s_tags, g_tags, text, authors, journal, licence,
-             apis, when, src, sha, one, *key) = r  # fmt: skip
+             apis, when, src, sha, one, pmid, types, as_written, *key) = r  # fmt: skip
             seen["hit"].add(str(one))
             if by:
                 for (kind, _), tags in zip(_TAG_KINDS, (c_tags, d_tags, s_tags, g_tags), strict=True):
@@ -6521,10 +6712,12 @@ def find_prior_work(
                 licence = linked[0].entry.licence.id
             row = [
                 ds.id,
+                _record_label(ds),
                 conf,
                 y,
                 title,
                 doi,
+                pmid,
                 link,
                 c_tags,
                 d_tags,
@@ -6533,10 +6726,12 @@ def find_prior_work(
                 authors,
                 journal,
                 licence,
+                types,
             ]
             if with_text:
                 row.append(text or no_text)
             rows.append([*row, apis, when, src, sha])
+            exact_flags.append(bool(as_written))
     if unread and len(unread) == len(sources):
         return message(
             "No conference abstracts could be read for this question: "
@@ -6573,14 +6768,8 @@ def find_prior_work(
                 for ds in sources
             ],
         )
-    for term, is_ruled in ruled.items():
-        notes.append(
-            f"'{term}' was matched by our word rule for it, in each abstract's word-rule tags, its title and the "
-            "text we hold, and as the words themselves."
-            if is_ruled
-            else f"'{term}' was matched as words in each abstract's title and the text we hold; no word rule names "
-            "it, so word-rule tags weren't used."
-        )
+    notes += _match_notes(asked, ruled, exact_flags, counting=bool(by))
+    notes += _paper_notes([ds for ds in sources if ds.id in held_by], asked, rows)
     if titles_only:
         notes.append(
             f"For {_listed(titles_only)}, the search index holds only titles, not abstract text, so search words "
@@ -6592,8 +6781,9 @@ def find_prior_work(
         "a missing tag doesn't mean the topic is absent, and a tag doesn't mean the study used it."
     )
     notes.append(
-        "Cite any abstract you use (authors, title, conference, year and link) and put its findings in your own "
-        "words. Conference abstracts are usually preliminary and not peer-reviewed."
+        "Cite any abstract or paper you use (authors, title, journal or conference, year and link) and put its "
+        "findings in your own words. record_type says which is which: meeting abstracts are usually preliminary and "
+        "not peer-reviewed; a published case report describes one or a few patients."
     )
     none_matched = (
         "No abstract in the index matched in the years searched. That doesn't show the topic is unstudied: only the "
@@ -6643,9 +6833,11 @@ def find_prior_work(
         if not counted:
             notes.insert(0, none_matched)
         return Result(cols, out, notes, extra=record(bool(counted)))
-    cols = ["source_id", "conference", "year", "title", "doi", "link", "condition_tags", "design_tags",
-            "data_source_tags", "geography_tags", "authors", "journal", "abstract_licence",
-            *(["abstract_text"] if with_text else []),
+    # Those found as written first; the order within each set stays as read.
+    rows = [r for _, r in sorted(zip(exact_flags, rows, strict=True), key=lambda pair: not pair[0])]
+    cols = ["source_id", "record_type", "conference", "year", "title", "doi", "pmid", "link", "condition_tags",
+            "design_tags", "data_source_tags", "geography_tags", "authors", "journal", "abstract_licence",
+            "publication_types", *(["abstract_text"] if with_text else []),
             "metadata_from", "retrieved_at", "metadata_url", "metadata_sha256"]  # fmt: skip
     notes.append(
         "metadata_from names the services an abstract's record and text came from; metadata_url and "
@@ -6672,6 +6864,14 @@ def find_prior_work(
     return Result(cols, rows, notes, extra=record(bool(rows)))
 
 
+def _abstracts(n: int) -> str:
+    return "abstract" if n == 1 else "abstracts"
+
+
+def partial_noun(ds: Dataset) -> Callable[[int], str]:
+    return lambda n: _noun(ds, n)
+
+
 def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]:
     """One plain sentence per conference saying what was searched and what matched, and whether any part of what
     was asked for went unsearched (a store that couldn't be read, or a year the index doesn't hold, or holds only in
@@ -6694,7 +6894,7 @@ def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]
         else:
             n = len(c["hit"])
             lines.append(
-                f"{name}: {n} matching abstract{'' if n == 1 else 's'} in {_year_runs(sorted(c['searched']))}{lacks}."
+                f"{name}: {n} matching {c.get('noun', _abstracts)(n)} in {_year_runs(sorted(c['searched']))}{lacks}."
             )
         partial = partial or not c["read"] or not c["searched"] or bool(gap) or bool(part)
     return lines, partial
