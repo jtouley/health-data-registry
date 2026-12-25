@@ -45,8 +45,7 @@ Figures that were there but not found:
   rate per 100,000 population that CDC doesn't publish. One about kindergarten vaccine exemptions finds the exemption
   figures.
 - A label that CDC prints with hidden characters, such as "Non-U.S. Residents", is found when you type it normally.
-- ICID's 2020 and 2024 meetings can be searched in full once the online server's copy has been filled again. Each was
-  held to a single abstract before.
+- ICID's 2020 and 2024 meetings can now be searched in full. Each was held to a single abstract before.
 
 What an answer says about its figures:
 
