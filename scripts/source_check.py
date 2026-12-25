@@ -661,7 +661,7 @@ def _sides(
         return [read_live_alone(after, lake, ds)]
     if unread := not_compared(before, lake, ds):
         print(
-            f"NOT COMPARED: {', '.join(unread)} also hold these conditions, but their data isn't in {LAKE}. "
+            f"NOT COMPARED: these hold the same conditions but have no data in {LAKE}: {', '.join(unread)}. "
             f"Read those that matter (HDR_LAKE=$PWD/{LAKE} uv run health-data-registry refresh <id>) and "
             "run this again to see whether their answers change"
         )
