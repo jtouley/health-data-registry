@@ -505,6 +505,14 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cdc_nrevss_covid_regions
+    description: NREVSS weekly percent of COVID-19 NAATs positive with test counts, the United States and HHS regions, every release CDC has kept since July 2026.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nrevss_covid_regions
+    customProperties:
+    - property: hosted
+      value: true
   - name: cdc_nrevss_positivity
     description: NREVSS weekly national percent of laboratory tests positive for COVID-19, influenza and RSV.
     type: tables

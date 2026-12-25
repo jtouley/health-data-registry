@@ -6547,6 +6547,85 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_nrevss_covid_regions
+    description: 'Raw records of COVID-19 NAAT Percent Positivity by HHS Region (NREVSS) as the adapter hands them
+      on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
+      of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_nrevss_covid_regions.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - level
+      - mmwrweek_end
+      - number_tested
+      - number_tested_2_week
+      - number_tested_4_week
+      - perc_diff
+      - percent_pos
+      - percent_pos_2_week
+      - percent_pos_4_week
+      - posted
+      live_only: false
+    columns:
+    - name: level
+      data_type: varchar
+      description: 'Publisher field level, as text; read into level (Geographic level: National for the United States,
+        or HHS Region 1 to Region 10 (column level: ''Geographic level (national or HHS Region)''). Which states
+        make up each region is not in this table.)'
+    - name: mmwrweek_end
+      data_type: varchar
+      description: Publisher field mmwrweek_end, as text; read into week_end (The Saturday that ends the reported
+        week (column mmwrweek_end).)
+    - name: number_tested
+      data_type: varchar
+      description: 'Publisher field number_tested, as text; read into tests (Number of tests in the week (column
+        number_tested: ''Test volume for current week'').)'
+    - name: number_tested_2_week
+      data_type: varchar
+      description: Publisher field number_tested_2_week, as text; read into tests_2_week (Number of tests for the
+        past 2 weeks, as published (column number_tested_2_week). It does not always equal the sum of the weekly
+        test counts in this table (see openQuestions), so it is never checked against or rebuilt from them.)
+    - name: number_tested_4_week
+      data_type: varchar
+      description: Publisher field number_tested_4_week, as text; read into tests_4_week (Number of tests for the
+        past 4 weeks, as published (column number_tested_4_week).)
+    - name: perc_diff
+      data_type: varchar
+      description: 'Publisher field perc_diff, as text; read into percent_change_from_prior_week (CDC''s change
+        in weekly percent positive between this week and the week before, as published (column perc_diff: ''Percent
+        change in weekly % test positivity between current and prior week''). Whether it is a difference in percentage
+        points or a relative change is not confirmed (see openQuestions); nothing here computes or reads it as either.)'
+    - name: percent_pos
+      data_type: varchar
+      description: 'Publisher field percent_pos, as text; read into percent_positive (Weekly percent of SARS-CoV-2
+        NAATs positive for the week (column percent_pos; dataset description: positive NAATs divided by all NAATs,
+        times 100). Tests, not people.)'
+    - name: percent_pos_2_week
+      data_type: varchar
+      description: Publisher field percent_pos_2_week, as text; read into percent_positive_2_week (CDC's percent
+        positive for the past 2 weeks, as published (column percent_pos_2_week). How CDC pools the two weeks is
+        not stated (see openQuestions).)
+    - name: percent_pos_4_week
+      data_type: varchar
+      description: Publisher field percent_pos_4_week, as text; read into percent_positive_4_week (CDC's percent
+        positive for the past 4 weeks, as published (column percent_pos_4_week).)
+    - name: posted
+      data_type: varchar
+      description: 'Publisher field posted, as text; read into posted (When CDC published this set to COVID Data
+        Tracker (column posted: ''Date that this dataset was published to COVID Data Tracker''). CDC sends a date
+        and time; each release publishes earlier weeks again. One day''s publication can carry more than one time.)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_nrevss_positivity
     description: 'Raw records of Percent of Tests Positive for Viral Respiratory Pathogens (NREVSS) as the adapter
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural

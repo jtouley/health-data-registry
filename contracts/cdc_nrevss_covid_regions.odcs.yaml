@@ -1,0 +1,465 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_nrevss_covid_regions
+name: COVID-19 NAAT Percent Positivity by HHS Region (NREVSS)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: CDC's weekly percent of SARS-CoV-2 (COVID-19) nucleic acid amplification tests positive and the number of
+    tests, for the United States and each HHS region, in every release kept in the table (dataset description).
+  usage: Read one place and week from its newest release, or follow one place over the weeks. Never add releases, percents
+    or places.
+  limitations: A percent of tests, not of people; national and HHS region only; a voluntary sentinel laboratory network;
+    all data provisional; reporting less complete for the past week.
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://data.cdc.gov/d/gvsb-yw6g
+    description: Publisher dataset page
+  - type: businessDefinition
+    url: https://data.cdc.gov/api/views/gvsb-yw6g.json
+    description: Socrata metadata (dataset description, footnotes, column descriptions), read 2026-12-25
+  - type: businessDefinition
+    url: https://www.cdc.gov/mmwr/volumes/75/wr/mm7506a2.htm
+    description: 'CDC MMWR, Respiratory Virus Activity, July 2024 to June 2025: national SARS-CoV-2 NREVSS peaks and
+      troughs the verified answers were compared with (read 2026-12-25)'
+  - type: businessDefinition
+    url: https://www.cdc.gov/mmwr/volumes/75/wr/mm7545a2.htm
+    description: 'CDC MMWR, Respiratory Virus Activity, July 2025 to June 2026: the same for the following year (read
+      2026-12-25)'
+context:
+  instructions: Weekly SARS-CoV-2 NAAT percent positive and test counts from a voluntary laboratory network, for the
+    United States and HHS regions. Use it for how COVID-19 test positivity stands or has moved, and say which week a
+    figure is for.
+  constraints:
+  - id: not-prevalence
+    constraint: Do not present a percent positive as prevalence or incidence of COVID-19. It is a share of tests from
+      a sentinel laboratory network.
+    authoritativeDefinitions:
+    - type: businessDefinition
+      url: https://data.cdc.gov/api/views/gvsb-yw6g.json
+  - id: tests-not-people
+    constraint: Do not read a test count as a number of patients. One patient can give several samples.
+    authoritativeDefinitions:
+    - type: businessDefinition
+      url: https://data.cdc.gov/api/views/gvsb-yw6g.json
+  - id: recent-week-incomplete
+    constraint: Do not give the latest week as final without saying it is provisional and less complete.
+    authoritativeDefinitions:
+    - type: businessDefinition
+      url: https://data.cdc.gov/api/views/gvsb-yw6g.json
+servers:
+- id: data_cdc_gov
+  server: data.cdc.gov
+  type: api
+  location: https://data.cdc.gov/resource/gvsb-yw6g.json
+schema:
+- name: cdc_nrevss_covid_regions
+  physicalName: cdc_nrevss_covid_regions
+  physicalType: table
+  logicalType: object
+  description: 'Long table: one row per release, place and week.'
+  dataGranularityDescription: posted (release) x level (National or HHS region) x MMWR week (its Saturday)
+  context:
+    instructions: 'Each release publishes earlier weeks again: for each place and week read the row with the latest posted,
+      and do not mix releases.'
+    constraints:
+    - id: releases-not-added
+      constraint: Do not add, average or count rows across releases without saying they restate the same weeks.
+      authoritativeDefinitions:
+      - type: businessDefinition
+        url: https://data.cdc.gov/api/views/gvsb-yw6g.json
+    - id: percents-not-added
+      constraint: Do not add or average percents across weeks or places without saying that the result is not a percent
+        positive.
+      authoritativeDefinitions:
+      - type: businessDefinition
+        url: https://data.cdc.gov/api/views/gvsb-yw6g.json
+    verifiedStatements:
+    - question: What percent of COVID-19 NAATs were positive in HHS Region 5 in the latest week?
+    - question: How many COVID-19 tests were reported nationally in the latest week?
+    - question: Is COVID-19 test positivity rising nationally over the past weeks?
+    - question: In which week did national COVID-19 NAAT positivity peak between July 2024 and June 2025, and how high
+        was it?
+      answer: SELECT week_end, arg_max(percent_positive, posted) AS percent_positive FROM cdc_nrevss_covid_regions WHERE
+        level = 'National' AND week_end BETWEEN DATE '2024-07-06' AND DATE '2025-06-28' GROUP BY week_end ORDER BY percent_positive
+        DESC LIMIT 1
+    - question: In which week did national COVID-19 NAAT positivity peak between July 2025 and June 2026, and how high
+        was it?
+      answer: SELECT week_end, arg_max(percent_positive, posted) AS percent_positive FROM cdc_nrevss_covid_regions WHERE
+        level = 'National' AND week_end BETWEEN DATE '2025-07-05' AND DATE '2026-06-27' GROUP BY week_end ORDER BY percent_positive
+        DESC LIMIT 1
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: https://data.cdc.gov/api/views/gvsb-yw6g.json
+  customProperties:
+  - property: totalRows
+    value: none
+    description: 'No total row is added up: National is CDC''s own national figure beside the ten regions, never summed
+      here; no metric adds anything.'
+  - property: tableShape
+    value: surveillance_series
+  - property: conformedDimensions
+    value:
+      place:
+        match: state_name
+        matchOnly: true
+        column: level
+        places:
+          National:
+            key: USA
+            level: nation
+    description: National is the nation; Region 1 to Region 10 are queued.
+  - property: idDimensions
+    value:
+      condition: null
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: week_end
+      provisionalFlag: null
+    description: One virus (SARS-CoV-2), so no condition column. A positive test is a laboratory result, not a case.
+      Period is the week, by its Saturday; posted says which release a figure is from. CDC says all data are provisional
+      and subject to change; datasetStatus is not declared because a newest-release read can't carry it.
+  quality:
+  - id: rows_raw_to_staging
+    type: custom
+    engine: dbt-expectations
+    implementation:
+      check: row_count_matches
+      model: staging
+      compare: raw
+    dimension: consistency
+    severity: error
+    description: 'Staging has exactly as many rows as the raw load it types: staging drops and adds no row (an exact
+      structural fact of the generated staging model).'
+  - id: rows_staging_to_intermediate
+    type: custom
+    engine: dbt-expectations
+    implementation:
+      check: row_count_matches
+      model: intermediate
+      compare: staging
+    dimension: consistency
+    severity: error
+    description: 'The intermediate model has exactly as many rows as staging: it only adds columns beside each staging
+      row (an exact structural fact of the generated model).'
+  - id: load_within_refresh
+    type: custom
+    engine: dbt-expectations
+    implementation:
+      check: load_within_sla
+      model: staging
+      sla: frequency
+    dimension: timeliness
+    severity: warn
+    description: The latest load is no older than the weekly cadence in slaProperties frequency. It times our copy, not
+      CDC's last update; a warning, never a hold.
+  - id: one_row_per_cell
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: 'Grain: one row per place, week and release (true of all 101,963 rows on 2026-12-25). A repeat would
+      mean two figures for one cell.'
+    query: SELECT COUNT(*) FROM (SELECT level, week_end, posted FROM {object} GROUP BY level, week_end, posted HAVING
+      COUNT(*) > 1)
+    mustBe: 0
+  - id: every_place_published
+    dimension: completeness
+    severity: warn
+    type: sql
+    description: 'Fill rate by place: National and each of the ten HHS regions has at least one week with a percent.
+      A place with none would leave its questions unanswered while every value check still passes.'
+    query: SELECT COUNT(DISTINCT level) FROM {object} WHERE percent_positive IS NOT NULL AND level IN ('National', 'Region
+      1', 'Region 2', 'Region 3', 'Region 4', 'Region 5', 'Region 6', 'Region 7', 'Region 8', 'Region 9', 'Region 10')
+    mustBe: 11
+  - id: weekly_values_filled
+    dimension: completeness
+    severity: warn
+    type: sql
+    description: Every row held a percent and a test count on 2026-12-25; CDC does not say what an empty one would mean,
+      so a row without one is reported.
+    query: SELECT COUNT(*) FROM {object} WHERE percent_positive IS NULL OR tests IS NULL
+    mustBe: 0
+  properties:
+  - name: level
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 1
+    description: 'Geographic level: National for the United States, or HHS Region 1 to Region 10 (column level: ''Geographic
+      level (national or HHS Region)''). Which states make up each region is not in this table.'
+    examples:
+    - National
+    - Region 5
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: level
+    quality:
+    - id: levels_known
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - National
+        - Region 1
+        - Region 2
+        - Region 3
+        - Region 4
+        - Region 5
+        - Region 6
+        - Region 7
+        - Region 8
+        - Region 9
+        - Region 10
+      mustBe: 0
+      description: National and the ten HHS regions, every value published on 2026-12-25. Another value is a place to
+        review before a question can read it.
+  - name: week_end
+    physicalType: DATE
+    logicalType: date
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 2
+    description: The Saturday that ends the reported week (column mmwrweek_end).
+    examples:
+    - '2026-12-12'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: mmwrweek_end
+    quality:
+    - id: week_end_is_a_saturday
+      dimension: conformity
+      severity: warn
+      type: sql
+      description: 'Column description: the date of the last day (Saturday) of the reported week. Every value published
+        on 2026-12-25 was a Saturday; another weekday would break the join to the MMWR calendar.'
+      query: SELECT COUNT(*) FROM {object} WHERE dayofweek(week_end) <> 6
+      mustBe: 0
+  - name: posted
+    physicalType: TIMESTAMP
+    logicalType: timestamp
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 3
+    description: 'When CDC published this set to COVID Data Tracker (column posted: ''Date that this dataset was published
+      to COVID Data Tracker''). CDC sends a date and time; each release publishes earlier weeks again. One day''s publication
+      can carry more than one time.'
+    examples:
+    - '2026-12-17T11:10:17.360'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: posted
+  - name: percent_positive
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'Weekly percent of SARS-CoV-2 NAATs positive for the week (column percent_pos; dataset description:
+      positive NAATs divided by all NAATs, times 100). Tests, not people.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: percent_pos
+    - property: unit
+      value: '%'
+    quality:
+    - id: percent_between_0_and_100
+      dimension: conformity
+      severity: error
+      type: sql
+      description: 'Dataset description: percent positive is (positive tests / total tests) x 100, so it lies from 0
+        to 100.'
+      query: SELECT COUNT(*) FROM {object} WHERE percent_positive < 0 OR percent_positive > 100
+      mustBe: 0
+    - id: some_percents_present
+      dimension: completeness
+      severity: error
+      type: sql
+      description: 'Presence check: at least one row holds percent_positive. A renamed publisher field would load every
+        value empty and pass the range checks.'
+      query: SELECT COUNT(*) FROM {object} WHERE percent_positive IS NOT NULL
+      mustBeGreaterThan: 0
+  - name: tests
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'Number of tests in the week (column number_tested: ''Test volume for current week'').'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: number_tested
+    - property: unit
+      value: tests
+    quality:
+    - id: tests_not_negative
+      dimension: conformity
+      severity: error
+      type: sql
+      description: A number of tests can't be negative (the column is a test volume).
+      query: SELECT COUNT(*) FROM {object} WHERE tests < 0
+      mustBe: 0
+    - id: some_test_counts_present
+      dimension: completeness
+      severity: error
+      type: sql
+      description: 'Presence check: at least one row holds tests. A renamed publisher field would load every value empty
+        and pass the range checks.'
+      query: SELECT COUNT(*) FROM {object} WHERE tests IS NOT NULL
+      mustBeGreaterThan: 0
+  - name: percent_positive_2_week
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: CDC's percent positive for the past 2 weeks, as published (column percent_pos_2_week). How CDC pools
+      the two weeks is not stated (see openQuestions).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: percent_pos_2_week
+    - property: unit
+      value: '%'
+    quality:
+    - id: percent_2_week_between_0_and_100
+      dimension: conformity
+      severity: error
+      type: sql
+      description: 'Dataset description: percent positive is (positive tests / total tests) x 100, so it lies from 0
+        to 100.'
+      query: SELECT COUNT(*) FROM {object} WHERE percent_positive_2_week < 0 OR percent_positive_2_week > 100
+      mustBe: 0
+  - name: tests_2_week
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Number of tests for the past 2 weeks, as published (column number_tested_2_week). It does not always
+      equal the sum of the weekly test counts in this table (see openQuestions), so it is never checked against or rebuilt
+      from them.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: number_tested_2_week
+    - property: unit
+      value: tests
+    quality:
+    - id: tests_2_week_not_negative
+      dimension: conformity
+      severity: error
+      type: sql
+      description: A number of tests can't be negative (the column is a test volume).
+      query: SELECT COUNT(*) FROM {object} WHERE tests_2_week < 0
+      mustBe: 0
+  - name: percent_positive_4_week
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: CDC's percent positive for the past 4 weeks, as published (column percent_pos_4_week).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: percent_pos_4_week
+    - property: unit
+      value: '%'
+    quality:
+    - id: percent_4_week_between_0_and_100
+      dimension: conformity
+      severity: error
+      type: sql
+      description: 'Dataset description: percent positive is (positive tests / total tests) x 100, so it lies from 0
+        to 100.'
+      query: SELECT COUNT(*) FROM {object} WHERE percent_positive_4_week < 0 OR percent_positive_4_week > 100
+      mustBe: 0
+  - name: tests_4_week
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Number of tests for the past 4 weeks, as published (column number_tested_4_week).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: number_tested_4_week
+    - property: unit
+      value: tests
+    quality:
+    - id: tests_4_week_not_negative
+      dimension: conformity
+      severity: error
+      type: sql
+      description: A number of tests can't be negative (the column is a test volume).
+      query: SELECT COUNT(*) FROM {object} WHERE tests_4_week < 0
+      mustBe: 0
+  - name: percent_change_from_prior_week
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'CDC''s change in weekly percent positive between this week and the week before, as published (column
+      perc_diff: ''Percent change in weekly % test positivity between current and prior week''). Whether it is a difference
+      in percentage points or a relative change is not confirmed (see openQuestions); nothing here computes or reads
+      it as either.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: perc_diff
+    - property: unit
+      value: as published; percentage points or relative percent not confirmed
+slaProperties:
+- property: frequency
+  value: 1
+  unit: w
+  driver: analytics
+customProperties:
+- property: licence
+  value: public-domain-us-federal
+- property: licenceSource
+  value: No licence field in the Socrata metadata (read 2026-12-25). A CDC work on data.cdc.gov, a US federal work under
+    17 USC 105. A maintainer confirms the wording (see openQuestions).
+- property: citation
+  value: Centers for Disease Control and Prevention, National Respiratory and Enteric Virus Surveillance System. Percent
+    Positivity of COVID-19 Nucleic Acid Amplification Tests by HHS Region. https://data.cdc.gov/d/gvsb-yw6g. Accessed
+    on <date>.
+- property: refresh
+  value: weekly
+- property: rawLoad
+  value:
+    mode: snapshot
+  description: Each refresh stores the complete table, every release it holds, as a dated, append-only load (101,963
+    rows on 2026-12-25).
+- property: geographyBasis
+  value: the United States and HHS regions as CDC writes them; whether a laboratory's location or the patient's residence
+    places a test is not stated (the description says laboratories may receive samples from several states)
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None stated in the dataset metadata: no percent is marked unreliable or suppressed for a small number
+      of tests.'
+- property: openQuestions
+  value:
+  - 'perc_diff: the column says ''Percent change in weekly % test positivity between current and prior week''. Is it
+    a difference in percentage points or a relative change? Most rows match a percentage-point difference of the published
+    percents, but not all (checked 2026-12-25), so it is kept as published and read as neither.'
+  - '2-week and 4-week columns: how are they pooled, and why does number_tested_2_week differ from the sum of the two
+    weekly counts (National week ending 14 March 2020: 9,540 tests for the past 2 weeks, 38,401 for the week; read 2026-12-25)?
+    Kept as published; no series reads them.'
+  - 'Releases: posted holds 114 distinct times over 26 days (2026-12-25), several on one day each covering part of the
+    places and weeks. A series reads each place and week from its latest posted time; does CDC intend that reading?'
+  - Does CDC keep releases only from July 2026, or were earlier ones removed? The earliest posted is 16 July 2026.
+  - 'Licence: the Socrata metadata has no licence field; a maintainer confirms the wording.'
+  - No empty value was seen on 2026-12-25; the metadata does not say what an empty value would mean.
+  - Does the national percent here agree with cdc_nrevss_positivity (seuz-s2cv)? Not checked; the two are never combined.
+  - 'Proposed GBD key (catalog gbd.causes): COVID-19; a test percent is not a GBD measure. A maintainer reviews it.'
+  - HHS region rows name no dim_place place, so they are queued in flag_unmapped_places with an empty place_key.

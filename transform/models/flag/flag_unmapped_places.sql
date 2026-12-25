@@ -171,6 +171,11 @@ from {{ ref('int_cdc_nors_outbreaks_place_keys') }} as src
 where src."state" is not null and src.place_key is null and regexp_replace(upper(trim(CAST(src."state" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('MULTISTATE')
 group by src."state"
 union all
+select 'cdc_nrevss_covid_regions' as dataset, cast(src."level" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_nrevss_covid_regions_place_keys') }} as src
+where src."level" is not null and src.place_key is null
+group by src."level"
+union all
 select 'cdc_nssp_ed_demographics' as dataset, cast(src."geography" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_cdc_nssp_ed_demographics_place_keys') }} as src
 where src."geography" is not null and src.place_key is null
