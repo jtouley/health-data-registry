@@ -457,7 +457,8 @@ customProperties:
     Kept as published; no series reads them.'
   - 'Releases: posted holds 114 distinct times over 26 days (2026-12-25), several on one day each covering part of the
     places and weeks. A series reads each place and week from its latest posted time; does CDC intend that reading?'
-  - Does CDC keep releases only from July 2026, or were earlier ones removed? The earliest posted is 16 July 2026.
+  - Does CDC keep releases only from July 2026, or were earlier ones removed? The earliest posted is 16 July 2026, while the metadata says the data are "posted starting 2023-06-06" (Temporal Applicability).
+  - 'MMWR 75(45) prints the 2025 summer peak (week ending 23 August 2025) as 12.1; the newest release here holds 12.02. The 2024 peak agrees (17.9 printed, 17.87 here). MMWR may analyse a different set of laboratories or an earlier copy; CDC does not say.'
   - 'Licence: the Socrata metadata has no licence field; a maintainer confirms the wording.'
   - No empty value was seen on 2026-12-25; the metadata does not say what an empty value would mean.
   - Does the national percent here agree with cdc_nrevss_positivity (seuz-s2cv)? Not checked; the two are never combined.

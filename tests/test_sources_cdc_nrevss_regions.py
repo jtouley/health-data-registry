@@ -73,7 +73,6 @@ def test_each_covid_week_is_read_from_its_newest_release(tmp_path: Path) -> None
     ("condition", "place", "value"),
     [
         ("Norovirus", "United States", 12.5),
-        ("Norovirus", "Midwest", 14.1),
         ("Enteric adenovirus", "United States", 2.0),
     ],
 )

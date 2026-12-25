@@ -472,7 +472,8 @@ models:
       missing_codes: []
   - name: week_ending_date
     data_type: date
-    description: The Saturday that ends the week (column 'Week Ending Date').
+    description: 'The Saturday that ends the week (column ''Week Ending Date'': "Week-ending date for the week of
+      reporting").'
     meta:
       logical_type: date
       physical_type: DATE
@@ -622,6 +623,12 @@ models:
     description: 'jurisdiction as a key for matching the same place across years: upper case, edge whitespace and
       dots removed, and a renamed label mapped to the label it continues (the read path''s label key), so ''MINNESOTA''
       in one year and ''Minnesota'' in the next match.'
+    meta:
+      derived_from_contract: true
+  - name: jurisdiction_label
+    data_type: varchar
+    description: jurisdiction with a renamed label shown as the earlier label it continues (the contract's renamedLabels),
+      so every year of it reads the same.
     meta:
       derived_from_contract: true
   - name: jurisdiction_partial_note

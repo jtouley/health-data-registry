@@ -12,7 +12,7 @@ years: {start: 2013, end: null}
 geography: [nation, state]
 shape: estimate_table
 grain: "One row is one place (United States, state or the District of Columbia), influenza season and personnel group (all health care personnel, employees, licensed independent practitioners, or adult students/trainees and volunteers) at hospitals, with the percent vaccinated against seasonal influenza and the sample size."
-refresh: annual
+refresh: irregular
 licence:
   # No licence field in the dataset's Socrata metadata (read 2026-12-25). A CDC work on data.cdc.gov (17 USC 105);
   # the contract carries this as an open question for the maintainer.

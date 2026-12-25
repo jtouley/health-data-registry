@@ -94,13 +94,6 @@ schema:
         dimension: consistency
         severity: error
         description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact of the generated model)."
-      - id: load_within_refresh
-        type: custom
-        engine: dbt-expectations
-        implementation: {check: load_within_sla, model: staging, sla: frequency}
-        dimension: timeliness
-        severity: warn
-        description: "The latest load is no older than the annual cadence in slaProperties frequency. It times our copy, not the publisher's last update; a warning, never a hold."
       - id: one_row_per_cell
         dimension: uniqueness
         severity: error
@@ -313,13 +306,11 @@ schema:
             description: "A sample size counts people, so it is never negative."
             query: "SELECT COUNT(*) FROM {object} WHERE population_sample_size < 0"
             mustBe: 0
-slaProperties:
-  - {property: frequency, value: 1, unit: y, driver: analytics}
 customProperties:
   - {property: licence, value: public-domain-us-federal}
   - {property: licenceSource, value: "No licence field in the Socrata metadata (read 2026-12-25); public-domain-us-federal is assumed from its being a CDC work (17 USC 105), https://www.usa.gov/government-works."}
   - {property: citation, value: "Centers for Disease Control and Prevention, National Center for Immunization and Respiratory Diseases. Vaccination coverage among health care personnel [Data set]. https://data.cdc.gov/d/xerk-pcm8"}
-  - {property: refresh, value: annual}
+  - {property: refresh, value: irregular}
   - property: rawLoad
     value: {mode: snapshot}
     description: "Each refresh stores the complete table as a dated, append-only load, so a change to an earlier period shows as a difference between snapshots."

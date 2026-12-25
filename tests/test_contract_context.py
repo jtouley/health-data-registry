@@ -102,7 +102,7 @@ def _burden(kind: str, week: str, low: str, high: str) -> dict[str, Any]:
 # Made-up rows for each source with stored queries, and what each query says of them, in the contract's order. CDC
 # renamed its areas in 2025, so each place is there under both spellings.
 STORED_QUERIES: dict[str, tuple[list[dict[str, Any]], list[list[list[Any]]]]] = {
-    "cdc_covid_burden_estimates": (
+    "cdc_preliminary_covid_burden_estimates": (
         [
             _burden(kind, week, low, high)
             for week, kind, low, high in [
@@ -122,7 +122,7 @@ STORED_QUERIES: dict[str, tuple[list[dict[str, Any]], list[list[list[Any]]]]] = 
             ]
         ],
     ),
-    "cdc_rsv_burden_estimates": (
+    "cdc_preliminary_rsv_burden_estimates": (
         [
             _burden(kind, week, low, high)
             for week, kind, low, high in [

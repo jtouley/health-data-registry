@@ -161,14 +161,21 @@ schema:
       so a row without one is reported.
     query: SELECT COUNT(*) FROM {object} WHERE percent_positive_3wma IS NULL OR tests IS NULL
     mustBe: 0
+  - id: surveillance_year_form
+    dimension: conformity
+    severity: warn
+    type: sql
+    description: 'Column description: a surveillance year names its two years (2022-23). Another form is reported.'
+    query: SELECT COUNT(*) FROM {object} WHERE surveillance_year IS NOT NULL AND NOT regexp_full_match(surveillance_year, '[0-9]{4}-[0-9]{2}')
+    mustBe: 0
   - id: week_in_its_surveillance_year
     dimension: consistency
     severity: warn
     type: sql
     description: 'Column description: a surveillance year runs from August to September and names its two years (2022-23).
       A week before August of the first year or after September of the second is reported.'
-    query: SELECT COUNT(*) FROM {object} WHERE surveillance_year IS NOT NULL AND (week_end < make_date(CAST(left(surveillance_year,
-      4) AS INTEGER), 8, 1) OR week_end > make_date(CAST(left(surveillance_year, 4) AS INTEGER) + 1, 9, 30))
+    query: SELECT COUNT(*) FROM {object} WHERE surveillance_year IS NOT NULL AND (week_end < make_date(TRY_CAST(left(surveillance_year,
+       4) AS INTEGER), 8, 1) OR week_end > make_date(TRY_CAST(left(surveillance_year,  4) AS INTEGER) + 1, 9, 30))
     mustBe: 0
   properties:
   - name: pathogen
@@ -179,7 +186,7 @@ schema:
     primaryKeyPosition: 1
     description: 'The virus tested for, as CDC writes it (column pathogen): Enteric_Adenovirus, Norovirus or Rotavirus.
       Answers show Enteric_Adenovirus as Enteric adenovirus.'
-    examples: &id001
+    examples:
     - Enteric_Adenovirus
     - Norovirus
     - Rotavirus
@@ -200,7 +207,10 @@ schema:
       type: library
       metric: invalidValues
       arguments:
-        validValues: *id001
+        validValues:
+        - Enteric_Adenovirus
+        - Norovirus
+        - Rotavirus
       mustBe: 0
       description: The three viruses the dataset description names, every value published on 2026-12-25. A new virus
         is reviewed before a question reads it.
@@ -325,6 +335,10 @@ schema:
       of this week and the weeks just before and after it (column percent_positive_3wma; dataset description). Not this
       week''s own percent. Tests, not people.'
     customProperties:
+    - property: measureMeaning
+      value:
+        is: "The percent of laboratory NAAT tests for one enteric virus that were positive, as CDC's 3-week centred moving average."
+        isNot: "Not a count or rate of illness in people, and not a respiratory adenovirus figure."
     - property: role
       value: measure
     - property: sourceField

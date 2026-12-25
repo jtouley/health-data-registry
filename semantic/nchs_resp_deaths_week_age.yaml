@@ -1,9 +1,7 @@
 dataset: nchs_resp_deaths_week_age
 # 0.1.0: first draft. Every figure is one published cell for one jurisdiction of residence, age group and MMWR week.
-# Every row of the table is weekly (the contract's period_group and indicator rules), so a week's deaths are that
-# week's only and query_sql may add them up across weeks with jurisdiction, age group and cause pinned
-# (additive_measures). Nothing is added across causes, into All Ages or into the United States and HHS region rows.
-# No yearly series: a year is never built silently from provisional weeks.
+# Every row of the table is weekly (the contract's period_group and indicator rules). Nothing is added: not weeks into
+# a year (a year is never built from provisional weeks), not causes, not into All Ages or the US and region rows.
 version: 0.1.0
 dimensions:
 - name: place
@@ -25,15 +23,7 @@ dimensions:
   type: time
   grain: week
   non_additive: true
-  non_additive_reason: each week is its own count; a year is added up only when asked, as a lower bound where weeks
-    were suppressed
-  additive_measures:
-  - covid_deaths
-  - influenza_deaths
-  - pneumonia_deaths
-  - pneumonia_or_influenza_deaths
-  - pic_deaths
-  - all_cause_deaths
+  non_additive_reason: each week is its own count
   description: The Saturday that ends the week.
 measures:
 - name: covid_deaths
@@ -99,43 +89,37 @@ measures:
 metrics:
 - name: weekly_covid_deaths
   description: Deaths involving COVID-19 (U07.1) for one jurisdiction of residence, age group and week, as published
-    (empty where suppressed); never added across causes, jurisdictions or age groups. Added across weeks only when
-    asked, as a lower bound where weeks were suppressed.
+    (empty where suppressed); never added across causes, jurisdictions or age groups.
   measure: covid_deaths
   aggregation: none
   exclude_total_rows: false
 - name: weekly_influenza_deaths
   description: Deaths involving influenza (J09-J11) for one jurisdiction of residence, age group and week, as published
-    (empty where suppressed); never added across causes, jurisdictions or age groups. Added across weeks only when
-    asked, as a lower bound where weeks were suppressed.
+    (empty where suppressed); never added across causes, jurisdictions or age groups.
   measure: influenza_deaths
   aggregation: none
   exclude_total_rows: false
 - name: weekly_pneumonia_deaths
   description: Deaths involving pneumonia (J12.0-J18.9) for one jurisdiction of residence, age group and week, as
-    published (empty where suppressed); never added across causes, jurisdictions or age groups. Added across weeks
-    only when asked, as a lower bound where weeks were suppressed.
+    published (empty where suppressed); never added across causes, jurisdictions or age groups.
   measure: pneumonia_deaths
   aggregation: none
   exclude_total_rows: false
 - name: weekly_pneumonia_or_influenza_deaths
   description: Deaths involving pneumonia or influenza for one jurisdiction of residence, age group and week, as
-    published (empty where suppressed); never added across causes, jurisdictions or age groups. Added across weeks
-    only when asked, as a lower bound where weeks were suppressed.
+    published (empty where suppressed); never added across causes, jurisdictions or age groups.
   measure: pneumonia_or_influenza_deaths
   aggregation: none
   exclude_total_rows: false
 - name: weekly_pic_deaths
   description: Deaths involving pneumonia, influenza or COVID-19 for one jurisdiction of residence, age group and
-    week, as published (empty where suppressed); never added across causes, jurisdictions or age groups. Added across
-    weeks only when asked, as a lower bound where weeks were suppressed.
+    week, as published (empty where suppressed); never added across causes, jurisdictions or age groups.
   measure: pic_deaths
   aggregation: none
   exclude_total_rows: false
 - name: weekly_all_cause_deaths
   description: Deaths from all causes for one jurisdiction of residence, age group and week, as published (empty
-    where suppressed); never added across causes, jurisdictions or age groups. Added across weeks only when asked,
-    as a lower bound where weeks were suppressed.
+    where suppressed); never added across causes, jurisdictions or age groups.
   measure: all_cause_deaths
   aggregation: none
   exclude_total_rows: false
@@ -149,13 +133,11 @@ series:
     age: All Ages
   location_dimension: place
   time_dimension: week_ending
-  # A frozen table (weeks to October 2023) beside current ones: it answers a question that asks about age or
-  # residence, or one that names this source.
   asked_with:
-  - by age
-  - age group
-  - age groups
-  - residence
+  - death
+  - deaths
+  - died
+  - mortality
 - condition: Influenza deaths
   label: Influenza deaths by week and jurisdiction of residence, all ages (NCHS death certificates, weeks of 2020
     to October 2023, provisional)
@@ -165,13 +147,11 @@ series:
     age: All Ages
   location_dimension: place
   time_dimension: week_ending
-  # A frozen table (weeks to October 2023) beside current ones: it answers a question that asks about age or
-  # residence, or one that names this source.
   asked_with:
-  - by age
-  - age group
-  - age groups
-  - residence
+  - death
+  - deaths
+  - died
+  - mortality
 - condition: Pneumonia deaths
   label: Pneumonia deaths by week and jurisdiction of residence, all ages (NCHS death certificates, weeks of 2020
     to October 2023, provisional)
@@ -181,13 +161,11 @@ series:
     age: All Ages
   location_dimension: place
   time_dimension: week_ending
-  # A frozen table (weeks to October 2023) beside current ones: it answers a question that asks about age or
-  # residence, or one that names this source.
   asked_with:
-  - by age
-  - age group
-  - age groups
-  - residence
+  - death
+  - deaths
+  - died
+  - mortality
 - condition: Deaths with pneumonia or influenza
   label: Deaths with pneumonia or influenza by week and jurisdiction of residence, all ages (NCHS death certificates,
     weeks of 2020 to October 2023, provisional)
@@ -197,13 +175,11 @@ series:
     age: All Ages
   location_dimension: place
   time_dimension: week_ending
-  # A frozen table (weeks to October 2023) beside current ones: it answers a question that asks about age or
-  # residence, or one that names this source.
   asked_with:
-  - by age
-  - age group
-  - age groups
-  - residence
+  - death
+  - deaths
+  - died
+  - mortality
 - condition: Deaths with pneumonia, influenza or COVID-19
   label: Deaths with pneumonia, influenza or COVID-19 by week and jurisdiction of residence, all ages (NCHS death
     certificates, weeks of 2020 to October 2023, provisional)
@@ -213,13 +189,11 @@ series:
     age: All Ages
   location_dimension: place
   time_dimension: week_ending
-  # A frozen table (weeks to October 2023) beside current ones: it answers a question that asks about age or
-  # residence, or one that names this source.
   asked_with:
-  - by age
-  - age group
-  - age groups
-  - residence
+  - death
+  - deaths
+  - died
+  - mortality
 breakdowns:
 - by: age_group
   dimension: age

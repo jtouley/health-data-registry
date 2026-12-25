@@ -9,7 +9,7 @@ research_areas: [infectious_disease]
 id_areas: [enteric]
 # Weeks from 4 August 2018 (metadata Temporal Applicability: "Data from 2018-08-04 to present").
 years: {start: 2018, end: null}
-geography: [nation, region]
+geography: [nation]
 shape: surveillance_series
 grain: "One row is one virus (enteric adenovirus, norovirus or rotavirus), one place (National or one of the four Census regions) and one week (the Saturday that ends it), holding the number of tests in that week and the percent positive as a 3-week centred moving average."
 refresh: weekly
@@ -31,6 +31,7 @@ source:
   api_url: https://data.cdc.gov/resource/yewv-3x24.json
 codebook_url: https://data.cdc.gov/api/views/yewv-3x24.json
 caveats:
+  - "get_series gives the United States only. CDC writes the four Census regions as NE, MID, SOUTH and WEST; read them with query_sql (NE is the Northeast, not Nebraska)."
   - "Each percent is a 3-week centred moving average: the average of the weekly percent positive for that week, the week before and the week after (dataset description). It is not that one week's percent, so a short peak is flattened, and it can't be turned back into weekly figures or numbers of positive tests."
   - "The number of tests is for that one week (column description), not for the 3 weeks the percent covers, so the two are never multiplied into a number of positives."
   - "A percent of laboratory tests, not of people: several specimens may come from one patient, and CDC says these data can't be used to work out how common infection is (dataset description)."

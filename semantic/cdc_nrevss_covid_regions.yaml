@@ -28,7 +28,7 @@ metrics:
     newest_release: release
 series:
   - condition: "COVID-19"
-    label: "COVID-19 percent of NAAT tests positive (NREVSS, national and regional)"
+    label: "COVID-19 percent of NAAT tests positive (NREVSS, national and regional; CDC calls all these data provisional)"
     metric: weekly_percent_tests_positive
     measure: percent
     location_dimension: place

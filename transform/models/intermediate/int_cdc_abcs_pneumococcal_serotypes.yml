@@ -34,7 +34,7 @@ models:
           HAVING count(*) > 1)
         condition: measured = 0
       config:
-        severity: warn
+        severity: error
         meta:
           dimension: uniqueness
           rule: one_row_per_year_age_site_serotype

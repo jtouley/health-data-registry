@@ -104,7 +104,8 @@ models:
         name: stg_nchs_resp_deaths_week_age_mmwr_week_not_null
   - name: week_ending_date
     data_type: date
-    description: The Saturday that ends the week (column 'Week Ending Date').
+    description: 'The Saturday that ends the week (column ''Week Ending Date'': "Week-ending date for the week of
+      reporting").'
     meta:
       logical_type: date
       physical_type: DATE

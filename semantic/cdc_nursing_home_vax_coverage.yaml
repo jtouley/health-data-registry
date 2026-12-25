@@ -10,6 +10,7 @@ dimensions:
   - {name: place_type, column: geography_type, type: categorical, non_additive: true, non_additive_reason: "regions and the nation include the states", description: "HHS Regions/National or States."}
   - {name: place, column: geography, type: categorical, non_additive: true, non_additive_reason: "the nation and HHS regions include the states", description: "United States, an HHS region, a state or the District of Columbia."}
   - {name: season, column: year_season, type: time, grain: season, non_additive: false, description: "Influenza season such as 2019-20, or pneumococcal survey year such as 2019."}
+  - {name: survey_year, column: year_season, type: time, grain: year, non_additive: false, description: "Pneumococcal survey year such as 2019."}
   - {name: group_type, column: dimension_type, type: categorical, non_additive: true, non_additive_reason: "each kind of group splits the same residents a different way", description: "All Residents, Age, Sex, Race and Ethnicity, Marital Status or Education."}
   - {name: group, column: dimension, type: categorical, non_additive: true, non_additive_reason: "All Residents contains the other groups, and percentages are never added", description: "The resident group."}
 measures:
@@ -37,5 +38,21 @@ series:
     measure: percent
     filters: {vaccine: "Pneumococcal", group_type: "All Residents", group: ">=18 Years"}
     location_dimension: place
-    time_dimension: season
+    time_dimension: survey_year
     asked_with: *who
+breakdowns:
+  - by: sex
+    dimension: group
+    filters: {group_type: "Sex"}
+    metrics: {nursing_home_vaccination_coverage: nursing_home_vaccination_coverage}
+    source: "the contract's dimension_type column (value Sex) and dimension column, as CDC labels the groups"
+  - by: age_group
+    dimension: group
+    filters: {group_type: "Age"}
+    metrics: {nursing_home_vaccination_coverage: nursing_home_vaccination_coverage}
+    source: "the contract's dimension_type column (value Age) and dimension column, as CDC labels the groups"
+  - by: race_ethnicity
+    dimension: group
+    filters: {group_type: "Race and Ethnicity"}
+    metrics: {nursing_home_vaccination_coverage: nursing_home_vaccination_coverage}
+    source: "the contract's dimension_type column (value Race and Ethnicity) and dimension column, as CDC labels the groups"

@@ -64,7 +64,7 @@ schema:
         required: true
         primaryKey: true
         primaryKeyPosition: 4
-        description: "The influenza season, or survey year, as CDC writes it (year_season in the source)."
+        description: "The influenza season as CDC writes it (year_season in the source)."
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: year_season}

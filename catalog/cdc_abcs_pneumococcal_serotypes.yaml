@@ -32,6 +32,7 @@ source:
 codebook_url: https://data.cdc.gov/api/views/qvzb-qs6p.json
 caveats:
   - "Case counts in the ABCs surveillance areas (catchments, in some states selected counties), never a state's or the United States' total, and counts, not rates."
+  - "Figures for one serotype (for example serotype 3) or one site are in this table but are not read by get_series: use query_sql, filtering ipd_serotype, age_group and site."
   - "All_Sites is the sites combined, a total row: never add it to the site rows."
   - "MISS is a case with no isolate available or with mixed serotypes reported; NT is a non-typeable case (dataset footnote). A serotype's share of typed cases is not its share of all cases."
   - "Combinations with zero cases have no row (dataset footnote), so a missing serotype, age group, site and year is no case recorded in a site that was under surveillance, not a gap to fill; a site with no rows in a year may not have been under surveillance."

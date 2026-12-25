@@ -15,6 +15,8 @@ metrics:
     measure: test_positivity_3wma
     aggregation: none
     exclude_total_rows: false
+    # CDC's region code NE reads as Nebraska's postal code, so the series give the national figure only.
+    filters: ["level = 'National'"]
     uncertainty: none
     uncertainty_reason: "CDC publishes no confidence interval for these averaged percents, and none is computed here."
   - name: weekly_tests
@@ -24,30 +26,41 @@ metrics:
     exclude_total_rows: false
 series:
   - condition: "Norovirus"
-    label: "Norovirus percent of NAAT tests positive, 3-week centred moving average (NREVSS, United States and Census regions)"
+    label: "Norovirus percent of NAAT tests positive, 3-week centred moving average (NREVSS, United States)"
     metric: percent_tests_positive_3_week_average
     measure: percent
     filters: {virus: "Norovirus"}
     location_dimension: place
     time_dimension: week_ending
   - condition: "Rotavirus"
-    label: "Rotavirus percent of NAAT tests positive, 3-week centred moving average (NREVSS, United States and Census regions)"
+    label: "Rotavirus percent of NAAT tests positive, 3-week centred moving average (NREVSS, United States)"
     metric: percent_tests_positive_3_week_average
     measure: percent
     filters: {virus: "Rotavirus"}
     location_dimension: place
     time_dimension: week_ending
   - condition: "Enteric adenovirus"
-    label: "Enteric adenovirus percent of NAAT tests positive, 3-week centred moving average (NREVSS, United States and Census regions)"
+    label: "Enteric adenovirus percent of NAAT tests positive, 3-week centred moving average (NREVSS, United States)"
     metric: percent_tests_positive_3_week_average
     measure: percent
     filters: {virus: "Enteric_Adenovirus"}
     location_dimension: place
     time_dimension: week_ending
-# Any virus in the catalog (conditions.labels): the same published 3-week average, never added.
+    # A bare "adenovirus" question is usually respiratory: this stool-test figure answers only when gut illness is meant.
+    asked_with: ["enteric", "gastroenteritis", "stool"]
+# Any other virus the catalog names: the same published 3-week average, never added. Adenovirus is left to its own
+# series above, which answers only when gut illness is meant.
 generic_series:
   - metric: percent_tests_positive_3_week_average
     measure: percent
-    label_template: "{label} percent of NAAT tests positive, 3-week centred moving average (NREVSS, United States and Census regions)"
+    label_template: "{label} percent of NAAT tests positive, 3-week centred moving average (NREVSS, United States)"
+    except_labels: ["Enteric adenovirus"]
+    location_dimension: place
+    time_dimension: week_ending
+  - metric: percent_tests_positive_3_week_average
+    measure: percent
+    label_template: "{label} percent of NAAT tests positive, 3-week centred moving average (NREVSS, United States)"
+    labels: ["Enteric adenovirus"]
+    asked_with: ["enteric", "gastroenteritis", "stool"]
     location_dimension: place
     time_dimension: week_ending

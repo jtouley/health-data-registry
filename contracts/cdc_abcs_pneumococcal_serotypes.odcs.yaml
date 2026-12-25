@@ -87,7 +87,7 @@ schema:
       - id: one_row_per_year_age_site_serotype
         type: sql
         dimension: uniqueness
-        severity: warn
+        severity: error
         description: "An exact structural fact of the full table on 2026-12-25 (30,049 rows): one row per year, age group, site and serotype."
         query: "SELECT COUNT(*) FROM (SELECT site FROM {object} GROUP BY year, age_group, site, ipd_serotype HAVING count(*) > 1)"
         mustBe: 0
@@ -131,6 +131,8 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
+        primaryKey: true
+        primaryKeyPosition: 2
         description: "Age group of the case, one of six mutually exclusive groups: under 2 years, 2 to 4, 5 to 17, 18 to 49, 50 to 64, and 65 and older (dataset description), written as CDC writes them."
         enum: [{value: "Age <2"}, {value: "Age 2-4"}, {value: "Age 5-17"}, {value: "Age 18-49"}, {value: "Age 50-64"}, {value: "Age 65+"}]
         customProperties:
@@ -149,13 +151,15 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
+        primaryKey: true
+        primaryKeyPosition: 3
         description: "ABCs surveillance site, by CDC's two-letter state abbreviation, or All_Sites for the sites combined. A site is a surveillance catchment in that state, not necessarily the whole state."
         enum: [{value: "All_Sites"}, {value: "CA"}, {value: "CO"}, {value: "CT"}, {value: "GA"}, {value: "MD"}, {value: "MN"}, {value: "NM"}, {value: "NY"}, {value: "OR"}, {value: "TN"}]
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: site}
           - property: partialPlaces
-            value: {"*": "an ABCs surveillance catchment in that state (selected counties in some states), not necessarily the whole state; the dataset doesn't list the counties"}
+            value: {"*": "ABCs surveillance catchments (selected counties in some states), not whole states; All_Sites is the sites combined; the dataset doesn't list the counties"}
             description: "The description calls these ABCs surveillance sites and links CDC's page of surveillance areas, which lists counties or county counts for several states; no site is keyed to a whole state."
         quality:
           - id: site_codes
@@ -170,6 +174,8 @@ schema:
         physicalType: BIGINT
         logicalType: integer
         required: true
+        primaryKey: true
+        primaryKeyPosition: 1
         description: "Surveillance calendar year, 1998 through 2024 (dataset description)."
         customProperties:
           - {property: role, value: dimension}
@@ -186,6 +192,8 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
+        primaryKey: true
+        primaryKeyPosition: 4
         description: "Pneumococcal serotype of the case as CDC writes it, or MISS (no isolate available, or mixed serotypes reported) or NT (non-typeable) (dataset footnote)."
         examples: ["3", "19A", "MISS", "NT"]
         customProperties:
@@ -238,8 +246,10 @@ customProperties:
       - "Which counties made up each site's catchment in each year? Not in the data; CDC's surveillance-area page gives current populations only in a table, so no population denominator is attached and no rate is worked out."
       - "Do the sites' catchments cover a whole state in any year (for example MN, NM or CT)? The table does not say, so every site is treated as part of a state."
       - "A missing combination is a zero case count only where the site was under surveillance that year (footnote on zero rows). Which site-years were under surveillance is not listed; a site with no rows in a year is left unknown."
-      - "What do the letter-only serotype labels mean next to their lettered forms (for example 16 and 16F, 12 and 12F)? CDC does not say whether they are separate or coarser results, so each label is kept as sent."
+      - "What do the number-only serotype labels mean next to their lettered forms (for example 16 and 16F, 12 and 12F)? CDC does not say whether they are separate or coarser results, so each label is kept as sent."
       - "All_Sites equals the sum of the site rows for every year, age group and serotype (checked 2026-12-25); CDC describes it as the combined data. A maintainer confirms that no site is left out of the site rows."
       - "Which vaccine serotype groups to report (PCV13 and others) is not in this table and is not formed here."
       - "The GBD cause mapping is missing on purpose: the cases span several GBD causes."
       - "How does this table's total case count compare with the rounded case numbers in the ABCs summary table (cdc_abcs_pneumococcal)? The two are different datasets; CDC does not say they agree."
+      - "CDC's ABCs pneumococcal surveillance reports print 3,488 cases for 2023 and 2,920 for 2022 (cdc.gov/abcs/downloads/SPN_Surveillance_Report_2023.pdf and _2022.pdf, read 2026-12-25); All_Sites here adds to 3,486 and 2,921. CDC's footnote says earlier years change slightly; whether that is the whole difference is not stated."
+      - "Cadence: the metadata states no update frequency. annual is inferred from the yearly data (1998 to 2024, updated May 2026)."

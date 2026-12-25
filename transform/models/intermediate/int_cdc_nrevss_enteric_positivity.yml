@@ -68,10 +68,24 @@ models:
           checks: Every row held a percent and a test count on 2026-12-25; CDC does not say what an empty one would
             mean, so a row without one is reported.
   - odcs_check:
+      name: cdc_nrevss_enteric_positivity_surveillance_year_form
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE surveillance_year IS NOT NULL AND NOT regexp_full_match(surveillance_year,
+          '[0-9]{4}-[0-9]{2}')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: surveillance_year_form
+          contract: contracts/cdc_nrevss_enteric_positivity.odcs.yaml
+          checks: 'Column description: a surveillance year names its two years (2022-23). Another form is reported.'
+  - odcs_check:
       name: cdc_nrevss_enteric_positivity_week_in_its_surveillance_year
       arguments:
-        measure_sql: SELECT COUNT(*) FROM {object} WHERE surveillance_year IS NOT NULL AND (week_end < make_date(CAST(left(surveillance_year,
-          4) AS INTEGER), 8, 1) OR week_end > make_date(CAST(left(surveillance_year, 4) AS INTEGER) + 1, 9, 30))
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE surveillance_year IS NOT NULL AND (week_end < make_date(TRY_CAST(left(surveillance_year,
+          4) AS INTEGER), 8, 1) OR week_end > make_date(TRY_CAST(left(surveillance_year,  4) AS INTEGER) + 1, 9,
+          30))
         condition: measured = 0
       config:
         severity: warn

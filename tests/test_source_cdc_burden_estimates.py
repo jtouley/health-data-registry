@@ -1,4 +1,4 @@
-"""cdc_covid_burden_estimates and cdc_rsv_burden_estimates (data.cdc.gov ahrf-yqdt and sumd-iwm8) through the real
+"""cdc_preliminary_covid_burden_estimates and cdc_preliminary_rsv_burden_estimates (data.cdc.gov ahrf-yqdt and sumd-iwm8) through the real
 catalog: modelled ranges with no point estimate, read with query_sql, never offered as one figure.
 
 Synthetic records only (hard rule 5): the values below are made up; the field names and codes are the publisher's.
@@ -30,7 +30,10 @@ RECORDS = [
         "high": "340",
     },
 ]
-SOURCES = {"cdc_covid_burden_estimates": "COVID-19", "cdc_rsv_burden_estimates": "RSV"}
+SOURCES = {
+    "cdc_preliminary_covid_burden_estimates": "COVID-19",
+    "cdc_preliminary_rsv_burden_estimates": "RSV",
+}
 
 
 @pytest.mark.parametrize("source_id", sorted(SOURCES))

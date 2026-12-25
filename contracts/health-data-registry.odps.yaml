@@ -297,14 +297,6 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
-  - name: cdc_covid_burden_estimates
-    description: CDC's preliminary modelled ranges of cumulative US COVID-19 illnesses, outpatient visits, hospitalizations and deaths since the start of each respiratory season.
-    type: tables
-    version: 0.1.0
-    contractId: cdc_covid_burden_estimates
-    customProperties:
-    - property: hosted
-      value: true
   - name: cdc_covid_variants
     description: SARS-CoV-2 variant proportions, the United States and HHS regions, every CDC release since May 2021, unweighted empiric, weighted and Nowcast estimates kept apart, with CDC's 95% intervals and reliability flags.
     type: tables
@@ -633,6 +625,22 @@ outputPorts:
       value: false
     - property: tier
       value: live
+  - name: cdc_preliminary_covid_burden_estimates
+    description: CDC's preliminary modelled ranges of cumulative US COVID-19 illnesses, outpatient visits, hospitalizations and deaths since the start of each respiratory season.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_preliminary_covid_burden_estimates
+    customProperties:
+    - property: hosted
+      value: true
+  - name: cdc_preliminary_rsv_burden_estimates
+    description: CDC's preliminary modelled ranges of cumulative US RSV outpatient visits, hospitalizations and deaths (no illnesses) since the start of each respiratory season.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_preliminary_rsv_burden_estimates
+    customProperties:
+    - property: hosted
+      value: true
   - name: cdc_respnet
     description: RESP-NET hospitalization rates and clinical data (COVID-NET, FluSurv-NET, RSV-NET).
     type: tables
@@ -646,14 +654,6 @@ outputPorts:
     type: tables
     version: 0.3.0
     contractId: cdc_rsv_adult_coverage
-    customProperties:
-    - property: hosted
-      value: true
-  - name: cdc_rsv_burden_estimates
-    description: CDC's preliminary modelled ranges of cumulative US RSV outpatient visits, hospitalizations and deaths (no illnesses) since the start of each respiratory season.
-    type: tables
-    version: 0.1.0
-    contractId: cdc_rsv_burden_estimates
     customProperties:
     - property: hosted
       value: true

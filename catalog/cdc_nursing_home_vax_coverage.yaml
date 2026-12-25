@@ -12,7 +12,7 @@ years: {start: 2005, end: null}
 geography: [nation, region, state]
 shape: estimate_table
 grain: "One row is one vaccine (seasonal influenza or pneumococcal), place (United States, HHS region, state or the District of Columbia), influenza season or survey year, and one resident group (all residents, or a group by age, sex, race and ethnicity, marital status or education), with the percent vaccinated (or CDC's text where it gave no number) and the number of residents counted."
-refresh: annual
+refresh: irregular
 licence:
   # No licence field in the dataset's Socrata metadata (read 2026-12-25). A CDC work on data.cdc.gov (17 USC 105);
   # the contract carries this as an open question for the maintainer.

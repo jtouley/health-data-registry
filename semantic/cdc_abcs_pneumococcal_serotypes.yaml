@@ -14,7 +14,7 @@ measures:
   - {name: ipd_cases_by_serotype, column: frequency_count, kind: count, unit: "cases", description: "Number of invasive pneumococcal disease cases."}
 metrics:
   - name: ipd_serotype_cases_all_sites
-    description: "Invasive pneumococcal disease cases in the ABCs surveillance areas combined, added across serotypes (MISS and NT included) and age groups from CDC's All_Sites rows; ask for one serotype or age group to see it alone."
+    description: "Invasive pneumococcal disease cases in the ABCs surveillance areas combined, added across serotypes (MISS and NT included) and age groups from CDC's All_Sites rows; an age group can be asked for alone. One serotype or one site is not read by a series: use query_sql."
     measure: ipd_cases_by_serotype
     aggregation: sum
     exclude_total_rows: false

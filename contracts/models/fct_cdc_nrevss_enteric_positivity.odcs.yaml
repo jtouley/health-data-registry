@@ -28,8 +28,7 @@ schema:
   - property: layer
     value: marts
   - property: conformedDimensions
-    description: Place is CDC's code (National, NE, MID, SOUTH, WEST), with place_level saying which kind; dim_place
-      (#223) joins on it once it lands.
+    description: Place is CDC's code (National, NE, MID, SOUTH, WEST), with place_level saying which kind; place_key is its dim_place key, empty for a region.
     value:
       place:
         column: level

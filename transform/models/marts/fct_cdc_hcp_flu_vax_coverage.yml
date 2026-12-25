@@ -90,7 +90,7 @@ models:
         name: fct_cdc_hcp_flu_vax_coverage_place_not_null
   - name: season
     data_type: varchar
-    description: The influenza season, or survey year, as CDC writes it (year_season in the source).
+    description: The influenza season as CDC writes it (year_season in the source).
     meta:
       logical_type: string
       physical_type: VARCHAR

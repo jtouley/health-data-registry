@@ -5,6 +5,6 @@ select
   stg.*,
   coalesce((site = 'All_Sites'), false) AS "is_total_row",
   regexp_replace(upper(trim(CAST("site" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') AS "site_key",
-  CASE WHEN "site" IS NULL THEN NULL ELSE 'an ABCs surveillance catchment in that state (selected counties in some states), not necessarily the whole state; the dataset doesn''t list the counties' END AS "site_partial_note",
+  CASE WHEN "site" IS NULL THEN NULL ELSE 'ABCs surveillance catchments (selected counties in some states), not whole states; All_Sites is the sites combined; the dataset doesn''t list the counties' END AS "site_partial_note",
   'may be revised: the publisher says of the whole dataset "Minor changes to previous years'' serotype data can occur as additional isolates and serotype data become available."' AS "period_status"
 from {{ ref('stg_cdc_abcs_pneumococcal_serotypes') }} as stg

@@ -14,8 +14,16 @@ models:
     contract_id: cdc_abcs_pneumococcal_serotypes
     contract_version: 0.1.0
     contract_status: draft
-    primary_key: []
+    primary_key: &id001
+    - year
+    - age_group
+    - site
+    - ipd_serotype
   data_tests:
+  - one_row_per_key:
+      name: stg_cdc_abcs_pneumococcal_serotypes_one_row_per_year_age_group_site_ipd_serotype
+      arguments:
+        columns: *id001
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
       name: cdc_abcs_pneumococcal_serotypes_rows_raw_to_staging
       arguments:

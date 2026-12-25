@@ -235,7 +235,7 @@ schema:
     required: true
     primaryKey: true
     primaryKeyPosition: 3
-    description: The Saturday that ends the week (column 'Week Ending Date').
+    description: 'The Saturday that ends the week (column ''Week Ending Date'': "Week-ending date for the week of reporting").'
     examples:
     - '2022-12-31'
     customProperties:
@@ -308,6 +308,9 @@ schema:
       value: dimension
     - property: sourceField
       value: jurisdiction
+    - property: renamedLabels
+      value: {"HHS Region 1": "Region 1", "HHS Region 2": "Region 2", "HHS Region 3": "Region 3", "HHS Region 4": "Region 4", "HHS Region 5": "Region 5", "HHS Region 6": "Region 6", "HHS Region 7": "Region 7", "HHS Region 8": "Region 8", "HHS Region 9": "Region 9", "HHS Region 10": "Region 10"}
+      description: 'NCHS writes these ten regions "HHS Region 1" to "HHS Region 10"; other CDC tables name the same regions "Region 1" to "Region 10", so one spelling works across them. The raw value stays as NCHS sent it.'
     - property: partialPlaces
       value:
         New York: New York State excluding New York City, which NCHS reports as its own jurisdiction; not the whole
@@ -450,7 +453,7 @@ schema:
       value: deaths
     - property: measureMeaning
       value:
-        is: Deaths with COVID-19 (ICD-10 U07.1) on the death certificate, by week of death and where the person
+        is: Deaths with COVID-19 (ICD-10 U07.1) on the death certificate, by week (as NCHS dates it) and where the person
           lived. NCHS's provisional counts.
         isNot: Not COVID-19 cases, and not only deaths COVID-19 caused (it can be any cause on the certificate);
           not final.
@@ -510,7 +513,7 @@ schema:
       value: deaths
     - property: measureMeaning
       value:
-        is: Deaths from all causes, by week of death and where the person lived. NCHS's provisional counts.
+        is: Deaths from all causes, by week (as NCHS dates it) and where the person lived. NCHS's provisional counts.
         isNot: Not deaths from any one infection; not final.
       description: From the column descriptions and NCHS's provisional notes. Shown with every answer that reads
         it.
@@ -569,7 +572,7 @@ schema:
       value: deaths
     - property: measureMeaning
       value:
-        is: Deaths with pneumonia (ICD-10 J12.0-J18.9) on the death certificate, by week of death and where the
+        is: Deaths with pneumonia (ICD-10 J12.0-J18.9) on the death certificate, by week (as NCHS dates it) and where the
           person lived. NCHS's provisional counts.
         isNot: Not pneumonia cases, not only deaths pneumonia caused, and not apart from COVID-19 or influenza;
           not final.
@@ -590,7 +593,7 @@ schema:
       value: deaths
     - property: measureMeaning
       value:
-        is: Deaths with influenza (ICD-10 J09-J11) on the death certificate, by week of death and where the person
+        is: Deaths with influenza (ICD-10 J09-J11) on the death certificate, by week (as NCHS dates it) and where the person
           lived. NCHS's provisional counts.
         isNot: Not influenza cases or laboratory-confirmed influenza deaths, and not only deaths influenza caused;
           not final.
@@ -612,7 +615,7 @@ schema:
       value: deaths
     - property: measureMeaning
       value:
-        is: NCHS's own count of deaths with pneumonia or influenza, by week of death and where the person lived.
+        is: NCHS's own count of deaths with pneumonia or influenza, by week (as NCHS dates it) and where the person lived.
           NCHS's provisional counts.
         isNot: Not the pneumonia and influenza columns added together (one death can be in both); not final.
       description: From the column descriptions and NCHS's provisional notes. Shown with every answer that reads
@@ -633,7 +636,7 @@ schema:
       value: deaths
     - property: measureMeaning
       value:
-        is: NCHS's own count of deaths with any of pneumonia, influenza or COVID-19, by week of death and where
+        is: NCHS's own count of deaths with any of pneumonia, influenza or COVID-19, by week (as NCHS dates it) and where
           the person lived. NCHS's provisional counts.
         isNot: 'Not the three cause columns added together: NCHS counts this itself; not final.'
       description: From the column descriptions and NCHS's provisional notes. Shown with every answer that reads
@@ -690,6 +693,7 @@ customProperties:
       zero.'
 - property: openQuestions
   value:
+  - 'Week of death or week of reporting? The column says "Week-ending date for the week of reporting" and the dataset description "deaths reported to NCHS by week ending date". Nothing about this table says the week is the week of death, so it is not read as one.'
   - 'Whether NCHS still updates this table: the metadata says the update frequency is ''irregular'' and the rows
     were last updated 2 November 2023, with no notice that it stopped, so none is declared.'
   - 'Provisional or final: the counts are as drawn on 2 November 2023; whether NCHS has since finalised any year,
