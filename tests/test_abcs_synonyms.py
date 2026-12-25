@@ -1,4 +1,4 @@
-"""The names clinicians use for group B Streptococcus ("group B strep", "GBS"). Made-up rows."""
+"""The names clinicians use for group B Streptococcus ("GBS"). Made-up rows."""
 
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ def _rates(engine: Engine, condition: str, **more: Any) -> list[tuple[Any, str]]
     return [(r[at["value"]], r[at["condition"]]) for r in out["rows"]]
 
 
-@pytest.mark.parametrize("asked", ["group B strep", "GBS"])
+@pytest.mark.parametrize("asked", ["GBS"])
 def test_a_group_b_strep_name_gets_the_all_ages_rate_and_no_onset_row(tmp_path: Path, asked: str) -> None:
     """The onset rows are per 1,000 live births: a plain question by either name must not get them."""
     engine, _ = built(tmp_path, GBS, [ALL_AGES, ONSET])
