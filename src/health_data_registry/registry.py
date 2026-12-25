@@ -945,6 +945,8 @@ class CatalogEntry(_Strict):
     # Set only when the publisher says the source's "Region N" places are the HHS regions (never Census divisions or
     # a network's own regions): a question about a state with no figure is told which region holds it.
     region_scheme: Literal["hhs"] | None = None
+    # States or territories the publisher's own region list for this source leaves out: no region is named for them.
+    region_left_out: list[str] = Field(default_factory=list)
     shape: Shape
     grain: str
     refresh: Literal["daily", "weekly", "monthly", "quarterly", "annual", "irregular"]

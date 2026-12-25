@@ -115,8 +115,11 @@ def hhs_region(asked: str) -> HhsMember | None:
     state = place(text)
     named = {t[0]: t[1] for t in _load().named}
     postal = {str(n).casefold(): str(c) for n, c, _f in [*declared["states"], *declared["territories"]]}
+    if text in declared["hhsRegions"]["labelOnly"]:
+        return None
     name = state.name if state and state.level == "state" else other.get(text) or named.get(text, text)
-    for number, members in declared["hhsRegions"]["regions"].items():
+    for row in declared["hhsRegions"]["regions"]:
+        number, members = row["region"], row["members"]
         for member in members:
             if member.casefold() != name.casefold() and postal.get(member.casefold(), "").casefold() != text:
                 continue

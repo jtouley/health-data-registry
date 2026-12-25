@@ -32,7 +32,7 @@ def _engine(tmp_path: Path) -> Engine:
             "creation_date": "2026-11-20 00:00:00",
         }
         for region in ("3", "5", "9", "USA")
-        for variant in ("XFG", "KP.3.1.1")
+        for variant in ("XFG", "KP.3.1.1", "BA.1.1")
     ]
     return built(tmp_path, VARIANTS, rows)[0]
 
@@ -71,7 +71,7 @@ def test_a_variant_name_alone_is_read_as_the_variant(tmp_path: Path, variant: st
     assert "0.3125" in national, national
 
 
-@pytest.mark.parametrize("words", ["Other", "NA", "XFG deaths"])
+@pytest.mark.parametrize("words", ["Other", "NA", "XFG deaths", "BA.1", "KP.3.1"])
 def test_words_that_are_not_a_variant_name_alone_stay_closed(tmp_path: Path, words: str) -> None:
     engine = _engine(tmp_path)
     out = str(tools.get_series(engine.registry, engine, condition=words, locations=["United States"]))
@@ -129,3 +129,38 @@ def test_only_sources_with_region_places_declare_a_scheme() -> None:
     declared = [d for d in registry().datasets.values() if d.entry.region_scheme]
     assert declared
     assert all("region" in d.entry.geography for d in declared)
+
+
+def test_a_bare_variant_name_opens_with_the_series_own_measure(tmp_path: Path) -> None:
+    engine = _engine(tmp_path)
+    out = str(
+        tools.get_series(
+            engine.registry, engine, condition="XFG", measure="estimate", locations=["United States"]
+        )
+    )
+    assert "0.3125" in out, out
+
+
+def test_suggest_datasets_reads_a_bare_variant_name_as_get_series_does() -> None:
+    out = str(tools.suggest_datasets(registry(), "XFG"))
+    line = next(x for x in out.splitlines() if x.startswith(VARIANTS))
+    assert "answers only a question" not in line, line
+
+
+def test_a_territory_fluview_leaves_out_of_its_region_is_told_no_region() -> None:
+    ilinet = registry().get("cdc_fluview_ilinet").entry
+    assert ilinet.region_left_out == ["American Samoa", "Guam"]
+
+
+@pytest.mark.parametrize(
+    "words", ["Northern Mariana Islands", "Commonwealth of the Northern Mariana Islands"]
+)
+def test_a_publishers_long_territory_name_is_one_of_its_spellings(words: str) -> None:
+    found = geo.hhs_region(words)
+    assert found is not None
+    assert "commonwealth of the northern mariana islands" in found.spellings
+
+
+def test_virgin_islands_alone_is_not_read_in_a_question() -> None:
+    assert geo.hhs_region("Virgin Islands") is None
+    assert geo.hhs_region("US Virgin Islands") is not None
