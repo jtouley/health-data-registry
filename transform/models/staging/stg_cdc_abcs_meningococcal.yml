@@ -107,15 +107,15 @@ models:
         name: stg_cdc_abcs_meningococcal_units_not_null
   - name: value
     data_type: double
-    description: 'The published figure, in the row''s unit: a rate per 100,000 population, a count, or a Syndromes
-      share labelled Percent (between 0.05 and 0.58 on 2026-12-11, so whether it is a fraction or a percent is an
-      open question; never rescaled). Every one of the 756 rows had a value on 2026-12-11; an empty one would be
-      kept empty, never read as zero.'
+    description: 'The published figure, in the row''s unit: a rate per 100,000 population, a count, or (Syndromes)
+      a share of 1 that CDC labels Percent (0.38 is 38%), as CDC''s annual reports print the same figures; never
+      rescaled. Every one of the 756 rows had a value on 2026-12-11; an empty one would be kept empty, never read
+      as zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
       source_field: value
-      unit: 'see units: /100000, labelled Percent (0 to 1 as published) or count'
+      unit: 'see units: /100000, a share of 1 labelled Percent (0.5 is 50%) or count'
       codes: []
       missing_codes: []
     data_tests:

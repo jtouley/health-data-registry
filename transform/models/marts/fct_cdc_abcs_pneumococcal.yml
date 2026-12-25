@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_abcs_pneumococcal.odcs.yaml
     contract_id: fct_cdc_abcs_pneumococcal
-    contract_version: 0.4.0
+    contract_version: 0.5.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -198,9 +198,9 @@ models:
         name: fct_cdc_abcs_pneumococcal_is_total_row_not_null
   - name: unit_note
     data_type: varchar
-    description: 'What is not yet confirmed about the row''s unit, on every row: a figure labelled Percent is published
-      from 0 to 1, so its scale is open; every other row''s unit is as CDC labels it. It qualifies the row and changes
-      no value (#692).'
+    description: 'What is not yet confirmed about the row''s unit, on every row: a figure labelled Percent is a
+      share of 1 (0.5 is 50%) in the topics CDC''s reports print as percents; every other row''s unit is as CDC
+      labels it. It qualifies the row and changes no value (#692).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -210,6 +210,15 @@ models:
       missing_codes: []
       derived_by:
         cases:
+        - when:
+            all:
+            - column: units
+              equals: Percent
+            - column: topic
+              oneOf:
+              - Syndromes
+              - Antibiotic resistance
+          then: 'a share of 1 that CDC labels Percent: 0.735 is 73.5%; shown as sent, never rescaled'
         - when:
             column: units
             equals: Percent
@@ -223,6 +232,7 @@ models:
         name: fct_cdc_abcs_pneumococcal_unit_note_declared
         arguments:
           values:
+          - '''a share of 1 that CDC labels Percent: 0.735 is 73.5%; shown as sent, never rescaled'''
           - '''labelled Percent by CDC but published from 0 to 1: shown as sent, never rescaled; whether 0.25 means
             25% is not yet confirmed'''
           - '''as CDC labels it'''
@@ -232,9 +242,10 @@ models:
     description: 'Where the figure comes from. A rate, a share or a number of isolates: the ABCs surveillance areas,
       CDC''s Emerging Infections Program sites for Active Bacterial Core surveillance pooled into one figure (which
       counties are in the areas each year is not in the data). A count of cases, deaths or survivals (topic Number
-      of Cases and Deaths): the ABCs surveillance areas or the United States, CDC does not say which (#683, #703).
-      Any other row (none in the source contract''s full-table checks): not stated, pointing to coverage_note, and
-      a warning test counts such rows (#705).'
+      of Cases and Deaths): the ABCs surveillance areas or the United States, CDC does not say which (#683, #703),
+      except the case and death counts of 2020, 2022 and 2024, which CDC''s annual reports print as national estimates:
+      the United States. Any other row (none in the source contract''s full-table checks): not stated, pointing
+      to coverage_note, and a warning test counts such rows (#705).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -244,6 +255,20 @@ models:
       missing_codes: []
       derived_by:
         cases:
+        - when:
+            all:
+            - column: topic
+              equals: Number of Cases and Deaths
+            - column: year
+              oneOf:
+              - '2020'
+              - '2022'
+              - '2024'
+            - column: viewby2
+              oneOf:
+              - Total cases
+              - Number of deaths
+          then: United States (CDC's national estimate)
         - when:
             column: topic
             equals: Number of Cases and Deaths
@@ -272,6 +297,7 @@ models:
         name: fct_cdc_abcs_pneumococcal_place_declared
         arguments:
           values:
+          - '''United States (CDC''''s national estimate)'''
           - '''ABCs surveillance areas or the United States (CDC does not say which)'''
           - '''ABCs surveillance areas'''
           - '''not stated (a figure the coverage note does not yet describe: read coverage_note)'''
@@ -288,8 +314,9 @@ models:
     data_type: varchar
     description: 'What kind of place the place column names: ''pooled surveillance sites'' for a rate, a share or
       a number of isolates, never a state (the catalog''s geography, surveillance_sites); ''pooled surveillance
-      sites or the nation (CDC does not say which)'' for a count of cases, deaths or survivals (#683, #703). Not
-      stated, pointing to coverage_note, for any row the coverage note does not yet describe (#705).'
+      sites or the nation (CDC does not say which)'' for a count of cases, deaths or survivals (#683, #703), except
+      the case and death counts of 2020, 2022 and 2024: ''nation''. Not stated, pointing to coverage_note, for any
+      row the coverage note does not yet describe (#705).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -299,6 +326,20 @@ models:
       missing_codes: []
       derived_by:
         cases:
+        - when:
+            all:
+            - column: topic
+              equals: Number of Cases and Deaths
+            - column: year
+              oneOf:
+              - '2020'
+              - '2022'
+              - '2024'
+            - column: viewby2
+              oneOf:
+              - Total cases
+              - Number of deaths
+          then: nation
         - when:
             column: topic
             equals: Number of Cases and Deaths
@@ -327,6 +368,7 @@ models:
         name: fct_cdc_abcs_pneumococcal_place_level_declared
         arguments:
           values:
+          - '''nation'''
           - '''pooled surveillance sites or the nation (CDC does not say which)'''
           - '''pooled surveillance sites'''
           - '''not stated (read coverage_note)'''
@@ -342,13 +384,14 @@ models:
   - name: coverage_note
     data_type: varchar
     description: 'Where the figure comes from, on every row so no answer leaves it out. A count of cases, deaths
-      or survivals (topic Number of Cases and Deaths): whether it is for the surveillance areas or CDC''s estimate
-      for the United States is not stated (#683). A figure labelled Percent: a share of cases or isolates from ABCs,
-      not by state. A number of isolates (Counts in the view Number of isolates): from ABCs, not by state. A rate
-      (unit Per 100,000 population): the ABCs surveillance areas, selected counties in some states pooled, not by
-      state, with whether the rates are crude for the areas or projected not yet confirmed. Any other row (none
-      in the source contract''s full-table checks) gets a neutral note pointing to its own labels, and a warning
-      test counts such rows (#705).'
+      or survivals (topic Number of Cases and Deaths): the 2020, 2022 and 2024 case and death counts are CDC''s
+      national estimates (its annual reports print the same figures); for other years, and for survivals, it is
+      not stated whether a count is for the surveillance areas or the United States (#683). A figure labelled Percent:
+      a share of cases or isolates from ABCs, not by state. A number of isolates (Counts in the view Number of isolates):
+      from ABCs, not by state. A rate (unit Per 100,000 population): the ABCs surveillance areas, selected counties
+      in some states pooled, not by state, with whether the rates are crude for the areas or projected not yet confirmed.
+      Any other row (none in the source contract''s full-table checks) gets a neutral note pointing to its own labels,
+      and a warning test counts such rows (#705).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -358,6 +401,21 @@ models:
       missing_codes: []
       derived_by:
         cases:
+        - when:
+            all:
+            - column: topic
+              equals: Number of Cases and Deaths
+            - column: year
+              oneOf:
+              - '2020'
+              - '2022'
+              - '2024'
+            - column: viewby2
+              oneOf:
+              - Total cases
+              - Number of deaths
+          then: 'CDC''s national estimate for the United States: its annual ABCs report for this year prints the
+            same figure under National Estimates of Invasive Disease; not by state'
         - when:
             column: topic
             equals: Number of Cases and Deaths
@@ -391,6 +449,8 @@ models:
         name: fct_cdc_abcs_pneumococcal_coverage_note_declared
         arguments:
           values:
+          - '''CDC''''s national estimate for the United States: its annual ABCs report for this year prints the
+            same figure under National Estimates of Invasive Disease; not by state'''
           - '''a count CDC published from ABCs: whether for the ABCs surveillance areas or CDC''''s estimate for
             the United States is not stated; not by state'''
           - '''a figure labelled Percent, a share of cases or isolates CDC published from ABCs (surveillance sites

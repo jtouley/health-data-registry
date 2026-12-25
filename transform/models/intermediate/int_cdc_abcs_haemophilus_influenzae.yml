@@ -266,7 +266,8 @@ models:
           rule: fill_rate_value
           contract: contracts/cdc_abcs_haemophilus_influenzae.odcs.yaml
           checks: 'No row has a value for the published figure, in the row''s unit, never rescaled: a rate per 100,000
-            population, a count, or (Syndromes, labelled Percent) a proportion of cases between 0 and 1.'
+            population, a count, or (Syndromes) a share of 1 that CDC labels Percent (0.562 is 56.2%), as CDC''s
+            annual reports print the same figures.'
   columns:
   - name: year
     data_type: bigint
@@ -291,8 +292,8 @@ models:
   - name: topic
     data_type: varchar
     description: 'What the figure measures: Case rates, Death rates, Serotypes or Age and Serotypes (rates per 100,000),
-      Number of cases and deaths (counts), or Syndromes (share of cases with the syndrome, labelled Percent but
-      published as a proportion between 0 and 1).'
+      Number of cases and deaths (counts), or Syndromes (share of cases with the syndrome, a share of 1 that CDC
+      labels Percent: 0.562 is 56.2%).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -329,7 +330,7 @@ models:
   - name: units
     data_type: varchar
     description: 'The unit of the figure as CDC labels it: Per 100,000 population, Percent, or Counts. The Percent
-      rows (Syndromes) hold proportions between 0 and 1.'
+      rows (Syndromes) are shares of 1: 0.562 is 56.2%.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -340,13 +341,13 @@ models:
   - name: value
     data_type: double
     description: 'The published figure, in the row''s unit, never rescaled: a rate per 100,000 population, a count,
-      or (Syndromes, labelled Percent) a proportion of cases between 0 and 1. Every row had a value on 2026-12-11;
-      an empty one would never be read as zero.'
+      or (Syndromes) a share of 1 that CDC labels Percent (0.562 is 56.2%), as CDC''s annual reports print the same
+      figures. Every row had a value on 2026-12-11; an empty one would never be read as zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
       source_field: value
-      unit: 'see units: /100000, proportion (labelled %) or count'
+      unit: 'see units: /100000, a share of 1 labelled Percent (0.5 is 50%) or count'
       codes: []
       missing_codes: []
   - name: _snapshot_id

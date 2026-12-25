@@ -7,8 +7,8 @@ status: draft
 domain: infectious_disease
 description:
   purpose: "Annual figures for invasive Neisseria meningitidis (meningococcal) disease from CDC's Active Bacterial Core surveillance since 1997: case rates (overall and by age, race and sex), the overall death rate, serogroup rates, counts of cases, deaths and survivals, and syndromes (dataset description, https://data.cdc.gov/api/views/8bda-nhxv.json)."
-  usage: "Read one topic, stratum and year as published, or follow one over the years. Never add across topics, age, race or sex groups or serogroups, and never add rates. Name the place as the ABCs surveillance areas, never the United States, and never compare the NNDSS Total cases row with the ABCs counts."
-  limitations: "A surveillance catchment, not the whole country; the areas and the methods changed over time (missing data handled by multiple imputation from 2010); whether rates and counts are for the areas or projected, the denominator population, what the NNDSS Total cases row covers and whether the Syndromes values are fractions or percents are not in the data."
+  usage: "Read one topic, stratum and year as published, or follow one over the years. Never add across topics, age, race or sex groups or serogroups, and never add rates. Name the place as the ABCs surveillance areas, never the United States, and never compare the NNDSS Total cases row (cases reported nationally to NNDSS in the years checked) with the ABCs counts."
+  limitations: "A surveillance catchment, not the whole country; the areas and the methods changed over time (missing data handled by multiple imputation from 2010); whether rates and counts are for the areas or projected, the denominator population, and what the NNDSS Total cases row covers outside 2020, 2022 and 2024 are not in the data."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/8bda-nhxv", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/8bda-nhxv.json", description: "Socrata metadata (dataset description, footnotes, column names), read 2026-12-11"}
@@ -31,22 +31,22 @@ schema:
     description: "Long table: one published figure for invasive Neisseria meningitidis disease per year x topic x view x stratum, with its unit. The table has no place column: the rates are read as the ABCs surveillance areas (a catchment of selected counties, not the United States), and what the count rows cover is an open question."
     dataGranularityDescription: "year x topic x viewby x viewby2. The unit follows from the topic (Case rates, Death rates and Serogroups are Per 100,000 population, Number of Cases and Deaths is Counts, Syndromes is Percent), so it is not part of the key."
     context:
-      instructions: "Pick one topic, year and stratum. The overall case or death rate is viewby 'Overall' with an empty viewby2. A serogroup rate has the serogroup in viewby. Read a count by viewby2, since viewby is written 'All' or 'ALL'. Syndrome figures are labelled Percent and run from 0 to 1."
+      instructions: "Pick one topic, year and stratum. The overall case or death rate is viewby 'Overall' with an empty viewby2. A serogroup rate has the serogroup in viewby. Read a count by viewby2, since viewby is written 'All' or 'ALL'. Figures labelled Percent are shares of 1: 0.38 is 38%."
       constraints:
         - id: catchment-not-nation
           constraint: "Do not present a rate as a United States or state figure without saying that ABCs collects cases only in its surveillance areas in 10 states and that whether its rates are projected to the United States is not stated."
           authoritativeDefinitions:
             - {type: businessDefinition, url: "https://www.cdc.gov/abcs/methodology/index.html"}
         - id: count-area-not-stated
-          constraint: "Do not call a count of cases, deaths or survivals the surveillance areas' own count without saying that CDC's table does not say which area it is for, and that CDC's 2024 report prints the 2024 case and death figures as national estimates."
+          constraint: "Do not give a count of cases, deaths or survivals without saying which area it is for: the 2020, 2022 and 2024 case and death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States."
           authoritativeDefinitions:
             - {type: businessDefinition, url: "https://www.cdc.gov/abcs/media/pdfs/2026/04/NMEN_Surveillance_Report_2024.pdf"}
         - id: nndss-row-is-not-abcs
-          constraint: "Do not compare the 'NNDSS Total cases' row with the ABCs 'Total cases' without saying that CDC's table does not say what the NNDSS row covers."
+          constraint: "Do not compare the 'NNDSS Total cases' row with the ABCs 'Total cases' without saying that they count different things: in 2020, 2022 and 2024 it is the confirmed and probable cases reported nationally to NNDSS."
         - id: strata-not-added
           constraint: "Do not add rates or shares across topics, age, race or sex groups, serogroups or syndromes without saying that the sum is not a figure CDC publishes."
-        - id: percent-scale-not-stated
-          constraint: "Do not turn a figure labelled Percent into a percentage without saying that CDC's table does not state its scale."
+        - id: percent-is-a-share-of-one
+          constraint: "Do not read a value labelled Percent as that many percent: it is a share of 1, so 0.38 is 38%."
         - id: race-groups-may-count-hispanic
           constraint: "Do not read a race group (Black, White, Other races) as non-Hispanic without saying that CDC does not say whether it counts Hispanic patients."
         - id: trend-with-publisher-caution
@@ -179,11 +179,11 @@ schema:
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "The published figure, in the row's unit: a rate per 100,000 population, a count, or a Syndromes share labelled Percent (between 0.05 and 0.58 on 2026-12-11, so whether it is a fraction or a percent is an open question; never rescaled). Every one of the 756 rows had a value on 2026-12-11; an empty one would be kept empty, never read as zero."
+        description: "The published figure, in the row's unit: a rate per 100,000 population, a count, or (Syndromes) a share of 1 that CDC labels Percent (0.38 is 38%), as CDC's annual reports print the same figures; never rescaled. Every one of the 756 rows had a value on 2026-12-11; an empty one would be kept empty, never read as zero."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: value}
-          - {property: unit, value: "see units: /100000, labelled Percent (0 to 1 as published) or count"}
+          - {property: unit, value: "see units: /100000, a share of 1 labelled Percent (0.5 is 50%) or count"}
         quality:
           - id: percents_between_0_and_100
             dimension: conformity
@@ -277,21 +277,21 @@ customProperties:
   - property: rawLoad
     value: {mode: snapshot}
     description: "Each refresh stores the complete table as a dated, append-only load. Incremental loading waits for a reviewed row key and the publisher's update field."
-  - {property: geographyBasis, value: "ABCs surveillance areas: the catchment of the Active Bacterial Core surveillance sites combined, not the United States and not a GBD location; which counties, and when they changed, is not in the data, and what the count rows (above all NNDSS Total cases) cover is not stated (see openQuestions)"}
+  - {property: geographyBasis, value: "ABCs surveillance areas: the catchment of the Active Bacterial Core surveillance sites combined, not the United States and not a GBD location; which counties, and when they changed, is not in the data, for the counts, the 2020, 2022 and 2024 case and death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States; NNDSS Total cases is, in 2020, 2022 and 2024, the confirmed and probable cases reported to NNDSS (see openQuestions)"}
   - {property: rateDenominator, value: "unresolved: per 100,000 population (units column), but which population (the surveillance-area population, or a projection to the United States) and which census estimates are not stated in the data (see openQuestions)"}
   - {property: unreliableRule, value: {kind: none, description: "None with a threshold: the dataset footnote says small numbers for some topics or filters may make year-to-year changes difficult to interpret, but states no cut-off and marks no value."}}
   - property: openQuestions
     value:
       - "One table mixes rates, counts and shares (topic and units). Each topic is its own measure and is never added. Is every value in a topic the same kind of figure?"
-      - "The Syndromes rows are labelled Percent, but every value lies between 0.05 and 0.58 and each year's three syndromes add up to between 0.71 and 0.97 (2026-12-11). Are they fractions of cases (0.38 meaning 38%) or percents (0.38%)? Until CDC's methods say, they are shown exactly as sent, never rescaled, and no answer converts them. CDC's 2024 ABCs surveillance report (https://www.cdc.gov/abcs/media/pdfs/2026/04/NMEN_Surveillance_Report_2024.pdf, read 2026-12-25) prints 2024 syndrome figures marked 'Percent of cases' with 38.3 for meningitis and 22.2 for bacteremia without focus, where this table's 2024 rows hold 0.38 and 0.22. A maintainer decides whether the scale is declared."
+      - "Scale of the figures labelled Percent. Settled for topic Syndromes, the only Percent topic (e.g. 0.529, 0.51 and 0.38 for meningitis printed as 52.9, 51.2 and 38.3): CDC's annual reports (https://www.cdc.gov/abcs/downloads/NMEN_Surveillance_Report_2020.pdf and https://www.cdc.gov/abcs/downloads/NMEN_Surveillance_Report_2022.pdf, https://www.cdc.gov/abcs/media/pdfs/2026/04/NMEN_Surveillance_Report_2024.pdf, read 2026-12-25) print the same figures as percents, so a share of 1 (0.5 is 50%). Values stay as sent. Why each year's three syndromes add to less than 1 is not stated."
       - "The viewby/viewby2 strata and their total rows: do the age, race and sex groups add up to Overall, and do Number of deaths and Number of survivals add up to Total cases? Not stated; totalRows marks the labelled totals and nothing is added."
-      - "NNDSS Total cases (NNDSS Total cases† from 1997 to 2018): what place and case definition does it cover (the name suggests cases notified nationally to NNDSS, but the table does not say), and what does the dagger mean? Until confirmed it is shown as labelled, never called the surveillance areas' count or a national count, and never compared with Total cases. CDC's 2024 ABCs surveillance report (https://www.cdc.gov/abcs/media/pdfs/2026/04/NMEN_Surveillance_Report_2024.pdf, read 2026-12-25) says 'In 2024, 522 cases of meningococcal disease (confirmed and probable) were reported to the NNDSS' and that the 2024 NNDSS data are provisional; this table's 2024 row holds 522. The dagger and the earlier years are still not explained."
+      - "What the NNDSS Total cases row covers before 2020 and in 2021 and 2023, and what the dagger (1997 to 2018) means. Settled for 2020, 2022 and 2024: CDC's ABCs reports (https://www.cdc.gov/abcs/downloads/NMEN_Surveillance_Report_2020.pdf and https://www.cdc.gov/abcs/downloads/NMEN_Surveillance_Report_2022.pdf, https://www.cdc.gov/abcs/media/pdfs/2026/04/NMEN_Surveillance_Report_2024.pdf, read 2026-12-25) say 242, 309 and 522 'cases of meningococcal disease (confirmed and probable) were reported to the NNDSS' (2024 provisional), the figures this table holds. It is never compared with the ABCs Total cases."
       - "Which ABCs sites and counties make up the surveillance areas each year, and when did they change? Must come from the ABCs methods (surveillance areas and populations page), not inferred."
-      - "Are the rates crude rates for the surveillance areas, and are the Total cases, Number of deaths and Number of survivals counts observed in the areas or estimated for the United States? The dataset description says ABCs reports describe how rates and estimated numbers in the United States are calculated. Which ones is this table? Until confirmed, nothing here is called a national figure. CDC's 2024 ABCs surveillance report (https://www.cdc.gov/abcs/media/pdfs/2026/04/NMEN_Surveillance_Report_2024.pdf, read 2026-12-25) prints this table's 2024 figures under 'National Estimates of Invasive Disease': 'Total Cases: 590 (0.2/100,000 population)' and 'Deaths: 60 (0.02/100,000 population)'. That is one year's report: whether every year's counts are national estimates is for a maintainer to decide."
+      - "Are the rates crude rates for the surveillance areas or projected to the United States? Nothing here calls a rate national. Are the counts of cases, deaths and survivals in the other years national estimates too (#683)? Settled for some: CDC's annual ABCs reports print this table's 2020, 2022 and 2024 case and death counts under 'National Estimates of Invasive Disease' (https://www.cdc.gov/abcs/downloads/NMEN_Surveillance_Report_2020.pdf and https://www.cdc.gov/abcs/downloads/NMEN_Surveillance_Report_2022.pdf, https://www.cdc.gov/abcs/media/pdfs/2026/04/NMEN_Surveillance_Report_2024.pdf, read 2026-12-25). No report before 2020 was read (CDC's reports page lists 2020 to 2024), 2021 and 2023 were not compared, and the reports print no national count of survivals."
       - "Is the denominator the bridged-race or a Vintage Census population, and which vintage for each year?"
       - "The revision policy for recent years: are the latest years revised in later releases?"
       - "viewby is 'All' from 1997 to 2018 and 'ALL' from 2019 for the syndrome rows and for NNDSS Total cases, while Total cases, Number of deaths and Number of survivals stay 'All' in every year, 1997 to 2024 (2026-12-11). Kept as sent (hard rule 15); every metric filters on viewby2 so it reads both. Is the change only a relabel?"
-      - "What the serogroup 'Other' includes (for example serogroup W, nongroupable and unknown isolates) is not in the data. For 2024, CDC's ABCs surveillance report (https://www.cdc.gov/abcs/media/pdfs/2026/04/NMEN_Surveillance_Report_2024.pdf, read 2026-12-25) footnotes it: 'Other includes serogroup W and non-groupables'."
+      - "What the serogroup 'Other' includes outside 2020, 2022 and 2024. For those years CDC's ABCs reports (https://www.cdc.gov/abcs/downloads/NMEN_Surveillance_Report_2020.pdf and https://www.cdc.gov/abcs/downloads/NMEN_Surveillance_Report_2022.pdf, https://www.cdc.gov/abcs/media/pdfs/2026/04/NMEN_Surveillance_Report_2024.pdf, read 2026-12-25) footnote it: 'Other includes serogroup W and non-groupables'."
       - "The topic and units value lists (quality rules topic_is_a_known_topic and units_is_a_known_unit) are every distinct value on the full table on 2026-12-11, not a list the publisher publishes. A maintainer confirms they are the intended sets."
       - "Case definition: invasive meningococcal disease as ABCs defines it and its effective years are in the ABCs reports, not the data; add as caseDefinitions after a maintainer reads them."
       - "Licence: the Socrata metadata has no licence field (2026-12-11). public-domain-us-federal is assumed from its being a CDC work; a maintainer confirms the wording."

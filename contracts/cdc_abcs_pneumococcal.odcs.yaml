@@ -6,9 +6,9 @@ version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
-  purpose: "Annual figures for invasive Streptococcus pneumoniae disease from CDC's Active Bacterial Core surveillance since 1997: case and death rates, serotype-group rates, syndromes and antibiotic resistance for the ABCs surveillance areas, and rounded counts of cases and deaths that may be the areas' or CDC's US estimates (see openQuestions) (dataset description, https://data.cdc.gov/api/views/en3s-hzsr.json)."
-  usage: "Read one topic, stratum and year as published, or follow one over the years. Never add across topics, age groups, race groups or serotype groups, and never add rates. Name the place of a rate or share as the ABCs surveillance areas, never the United States; for a count of cases, deaths or survivals, say it is not stated whether it is the areas' count or CDC's US estimate (see openQuestions)."
-  limitations: "A surveillance catchment, not the whole country (the rounded counts may be CDC's US estimates; not stated); the areas and the methods changed over time (missing data handled by imputation from 2010); whether rates are crude or projected, the denominator population and the antibiotic footnotes are not in the data."
+  purpose: "Annual figures for invasive Streptococcus pneumoniae disease from CDC's Active Bacterial Core surveillance since 1997: case and death rates, serotype-group rates, syndromes and antibiotic resistance for the ABCs surveillance areas, and rounded counts of cases and deaths, CDC's national estimates in the years checked (see openQuestions) (dataset description, https://data.cdc.gov/api/views/en3s-hzsr.json)."
+  usage: "Read one topic, stratum and year as published, or follow one over the years. Never add across topics, age groups, race groups or serotype groups, and never add rates. Name the place of a rate or share as the ABCs surveillance areas, never the United States; for a count, the 2020, 2022 and 2024 case and death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States (see openQuestions)."
+  limitations: "A surveillance catchment, not the whole country (the rounded counts are CDC's national estimates in the years checked); the areas and the methods changed over time (missing data handled by imputation from 2010); whether rates are crude or projected, the denominator population and the antibiotic footnotes are not in the data."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/en3s-hzsr", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/en3s-hzsr.json", description: "Socrata metadata (dataset description, footnotes, column names), read 2026-11-25"}
@@ -28,25 +28,25 @@ schema:
     physicalName: cdc_abcs_pneumococcal
     physicalType: table
     logicalType: object
-    description: "Long table: one published figure from ABCs per year x topic x view x stratum, with its unit. The rates and shares are for the ABCs surveillance areas (a catchment of selected counties, not the United States); whether the rounded counts of cases, deaths and survivals are the areas' or CDC's US estimates is not stated (see openQuestions). The table has no place column."
+    description: "Long table: one published figure from ABCs per year x topic x view x stratum, with its unit. The rates and shares are for the ABCs surveillance areas (a catchment of selected counties, not the United States); for the rounded counts, the 2020, 2022 and 2024 case and death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States (see openQuestions). The table has no place column."
     dataGranularityDescription: "year x topic x viewby x viewby2. The unit follows from topic and viewby (inside Antibiotic resistance, Number of isolates is Counts and every antibiotic is Percent), so it is not part of the key."
     context:
-      instructions: "Pick one topic, year, view (viewby) and stratum (viewby2). The overall case or death rate is viewby 'Overall' with an empty viewby2. In topic 'Serotypes' viewby is an age group and viewby2 a vaccine serotype group. In 'Syndromes' and 'Antibiotic resistance' viewby names the syndrome or drug. Figures labelled Percent run from 0 to 1 as published."
+      instructions: "Pick one topic, year, view (viewby) and stratum (viewby2). The overall case or death rate is viewby 'Overall' with an empty viewby2. In topic 'Serotypes' viewby is an age group and viewby2 a vaccine serotype group. In 'Syndromes' and 'Antibiotic resistance' viewby names the syndrome or drug. Figures labelled Percent are shares of 1: 0.735 is 73.5%."
       constraints:
         - id: catchment-not-nation
           constraint: "Do not present a rate as a United States or state figure without saying that ABCs collects cases only in its surveillance areas in 10 states and that whether its rates are projected to the United States is not stated."
           authoritativeDefinitions:
             - {type: businessDefinition, url: "https://www.cdc.gov/abcs/methodology/index.html"}
         - id: count-area-not-stated
-          constraint: "Do not call a count of cases, deaths or survivals the surveillance areas' own count without saying that CDC's table does not say which area it is for, and that CDC's 2024 report prints the 2024 case and death figures as national estimates."
+          constraint: "Do not give a count of cases, deaths or survivals without saying which area it is for: the 2020, 2022 and 2024 case and death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States."
           authoritativeDefinitions:
             - {type: businessDefinition, url: "https://www.cdc.gov/abcs/media/pdfs/2026/04/SPN_Surveillance_Report_2024.pdf"}
         - id: serotype-groups-overlap
           constraint: "Do not add vaccine serotype groups (PCV13, PCV15, PCV20, PCV21, PPSV23, All Serotypes) without saying that they overlap."
         - id: strata-not-added
           constraint: "Do not add rates or shares across topics, age or race groups, syndromes or antibiotics without saying that the sum is not a figure CDC publishes."
-        - id: percent-scale-not-stated
-          constraint: "Do not turn a figure labelled Percent into a percentage without saying that CDC's table does not state its scale."
+        - id: percent-is-a-share-of-one
+          constraint: "Do not read a value labelled Percent as that many percent: it is a share of 1, so 0.735 is 73.5%."
         - id: two-penicillin-rows
           constraint: "Do not report Penicillin1 or Penicillin2 as the penicillin figure without saying that CDC's table does not say what the footnote numbers mean."
         - id: empty-is-not-zero
@@ -183,11 +183,11 @@ schema:
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "The published figure, in the row's unit: a rate per 100,000 population, a figure CDC labels Percent (published from 0 to 1; see openQuestions), or a count. Empty in 5 of the 216 antibiotic resistance percents on 2026-11-25 (Tetracycline3, 1998 to 2002), which are never read as zero."
+        description: "The published figure, in the row's unit: a rate per 100,000 population, (Syndromes and Antibiotic resistance) a share of 1 that CDC labels Percent (0.735 is 73.5%), as CDC's annual reports print the same figures, or a count. Empty in 5 of the 216 antibiotic resistance percents on 2026-11-25 (Tetracycline3, 1998 to 2002), which are never read as zero."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: value}
-          - {property: unit, value: "see units: /100000, labelled Percent (0 to 1 as published) or count"}
+          - {property: unit, value: "see units: /100000, a share of 1 labelled Percent (0.5 is 50%) or count"}
         quality:
           - id: percents_between_0_and_100
             dimension: conformity
@@ -272,11 +272,11 @@ customProperties:
   - {property: unreliableRule, value: {kind: none, description: "None with a threshold: the dataset footnote says small numbers for some topics or filters may make year-to-year changes difficult to interpret, but states no cut-off and marks no value."}}
   - property: openQuestions
     value:
-      - "One table mixes rates, counts and percents (topic and units). Each topic is its own measure and is never added. Is every value in a topic the same kind of figure, and does 'Antibiotic resistance' Percent mean resistant or nonsusceptible (for penicillin these differ, since nonsusceptible includes intermediate isolates)? Until confirmed, every description says 'not susceptible as CDC reports it'. CDC's 2024 ABCs surveillance report (https://www.cdc.gov/abcs/media/pdfs/2026/04/SPN_Surveillance_Report_2024.pdf, read 2026-12-25) prints intermediate and resistant percents for 2024 that add to this table's shares (cefotaxime 1.5 and 0.3 against 0.018; TMP-SMX 12.0 and 7.6 against 0.196; penicillin 1.1 and 1.5 against the Penicillin2 row's 0.026), which points to nonsusceptible. A maintainer decides."
+      - "One table mixes rates, counts and percents (topic and units). Each topic is its own measure and is never added. Is every value in a topic the same kind of figure, and does 'Antibiotic resistance' Percent mean resistant or nonsusceptible (for penicillin these differ, since nonsusceptible includes intermediate isolates)? Until confirmed, every description says 'not susceptible as CDC reports it'. CDC's 2020, 2022 and 2024 reports print intermediate and resistant percents that add to this table's shares; the 2024 ABCs surveillance report (https://www.cdc.gov/abcs/media/pdfs/2026/04/SPN_Surveillance_Report_2024.pdf, read 2026-12-25) prints intermediate and resistant percents for 2024 that add to this table's shares (cefotaxime 1.5 and 0.3 against 0.018; TMP-SMX 12.0 and 7.6 against 0.196; penicillin 1.1 and 1.5 against the Penicillin2 row's 0.026), which points to nonsusceptible. A maintainer decides."
       - "The viewby/viewby2 strata and their total rows: do the age groups and race groups add up to Overall, and do Number of deaths and Number of survivals add up to Total cases? Not stated; totalRows marks the labelled totals and nothing is added."
       - "Which ABCs sites and counties make up the surveillance areas each year, and when did they change? Must come from the ABCs methods (surveillance areas and populations page), not inferred."
-      - "Are the figures CDC labels Percent shares from 0 to 1 or percents? Every one lay between 0 and 0.735 on 2026-12-11 (300 rows); they are shown as sent and never rescaled, and whether 0.25 means 25% is not stated in the dataset. CDC's 2024 ABCs surveillance report (https://www.cdc.gov/abcs/media/pdfs/2026/04/SPN_Surveillance_Report_2024.pdf, read 2026-12-25) prints 2024 syndromes marked 'Percent of Cases' with 6.6, 11.1 and 73.5 for meningitis, bacteremia without focus and bacteremia with pneumonia, where this table's 2024 rows hold 0.066, 0.111 and 0.735. A maintainer decides whether the scale is declared."
-      - "Are the numbers of cases, deaths and survivals counts from the surveillance areas, or CDC's estimates for the United States? They are rounded to tens (34,350 cases in 2024), and the dataset description says ABCs reports describe 'estimated numbers in the United States'. Until confirmed, they are neither called the areas' counts nor national figures (#683). CDC's 2024 ABCs surveillance report (https://www.cdc.gov/abcs/media/pdfs/2026/04/SPN_Surveillance_Report_2024.pdf, read 2026-12-25) prints this table's 2024 figures under 'National Estimates of Invasive Disease': 'Total Cases: 34,350 (10.1/100,000 population)' and 'Deaths: 3,430 (1.01/100,000 population)'. That is one year's report: whether every year's counts are national estimates is for a maintainer to decide."
+      - "Scale of the figures labelled Percent. Settled for topics Syndromes and Antibiotic resistance, the two Percent topics (e.g. 0.694, 0.707 and 0.735 for bacteremia with pneumonia; 0.293, 0.261 and 0.239 for erythromycin): CDC's annual reports (https://www.cdc.gov/abcs/downloads/SPN_Surveillance_Report_2020.pdf and https://www.cdc.gov/abcs/downloads/SPN_Surveillance_Report_2022.pdf, https://www.cdc.gov/abcs/media/pdfs/2026/04/SPN_Surveillance_Report_2024.pdf, read 2026-12-25) print the same figures as percents, so a share of 1 (0.5 is 50%). Values stay as sent. One 2022 syndrome differs by 0.1 of a point (13.2 printed, 0.131 in the table)."
+      - "Are the counts of cases, deaths and survivals in the other years national estimates too (#683)? Settled for some: CDC's annual ABCs reports print this table's 2020, 2022 and 2024 case and death counts under 'National Estimates of Invasive Disease' (https://www.cdc.gov/abcs/downloads/SPN_Surveillance_Report_2020.pdf and https://www.cdc.gov/abcs/downloads/SPN_Surveillance_Report_2022.pdf, https://www.cdc.gov/abcs/media/pdfs/2026/04/SPN_Surveillance_Report_2024.pdf, read 2026-12-25). No report before 2020 was read (CDC's reports page lists 2020 to 2024), 2021 and 2023 were not compared, and the reports print no national count of survivals."
       - "Are the rates crude rates for the surveillance areas, or projected to the United States? ABCs reports publish both kinds. Which one is this table? Until confirmed, nothing here is called a national rate."
       - "Is the denominator the bridged-race or a Vintage Census population, and which vintage for each year?"
       - "The revision policy for recent years: are the latest years revised in later releases (rowsUpdatedAt 2026-04-22)?"
