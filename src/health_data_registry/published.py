@@ -61,6 +61,7 @@ from health_data_registry.tools import (
     _match_places,
     _subgroup_phrase,
     elsewhere,
+    finding_notes,
     in_percent,
     is_share,
     message,
@@ -68,6 +69,7 @@ from health_data_registry.tools import (
     named_advice_notes,
     not_listed_words,
     provenance_note,
+    region_note,
     series_for,
     split_unconfirmed,
     synonym_notes,
@@ -456,12 +458,17 @@ def _marked(p: Point, ds: Dataset, s: Series) -> str:
 
 
 def _source_notes(
-    engine: Engine, used: Sequence[Dataset], conditions: Mapping[str, Iterable[str]] | None = None
+    engine: Engine,
+    used: Sequence[Dataset],
+    conditions: Mapping[str, Iterable[str]] | None = None,
+    reads: Sequence[Read] = (),
 ) -> list[str]:
     notes: list[str] = []
     for ds in {d.id: d for d in used}.values():
         m = engine.manifest(ds.id)
         notes.append(provenance_note(ds, m))
+        read_here = [r.series for r in reads if r.ds.id == ds.id]
+        notes += finding_notes(ds, m, conditions=(conditions or {}).get(ds.id, ()), series=read_here or None)
         # Every general caveat, never the first few (#289), and every caveat about the conditions this source
         # answered for (#763), beside its figures.
         own = (conditions or {}).get(ds.id, ())
@@ -511,6 +518,7 @@ class _Run:
 
     def __init__(self) -> None:
         self.notes: list[str] = []
+        self.regions: list[str] = []  # which HHS region to ask for, said first
         self.used: list[Dataset] = []
         # Each series' years an answer uses together, for what the publisher advises about using them so.
         self.reads: list[Read] = []
@@ -549,7 +557,14 @@ class _Run:
         self, engine: Engine, advice: Sequence[str], notes: Sequence[str], prior: Sequence[str]
     ) -> list[str]:
         """An answer's notes in order: the publisher's advice first, then the method, then the sources."""
-        said = [*advice, *notes, *prior, *self.notes, *_source_notes(engine, self.used, self.conditions)]
+        said = [
+            *advice,
+            *self.regions,
+            *notes,
+            *prior,
+            *self.notes,
+            *_source_notes(engine, self.used, self.conditions, self.reads),
+        ]
         return list(dict.fromkeys(said))  # prior may hold a note this answer gives too
 
     def read(
@@ -569,6 +584,8 @@ class _Run:
             self.notes.append(left_out_note(f"'{s.label}' ({ds.id})", e))
             return []
         self.notes += [f"'{s.label}': no figures for {m}." for m in missing]
+        if missing:
+            self.regions += [n for loc in locations for n in region_note(engine, ds, s, loc)]
         if got:
             self.used.append(ds)
             self.conditions.setdefault(ds.id, set()).add(s.condition)
@@ -844,7 +861,7 @@ def add_own_rates(
         [
             *out.notes,
             *synonym_notes(registry, condition, [ds for ds, _, _ in shown[:MAX_OWN_RATES]]),
-            *_source_notes(engine, run.used, run.conditions),
+            *_source_notes(engine, run.used, run.conditions, run.reads),
         ]
     )
 

@@ -20,7 +20,18 @@ def _raw() -> dict[str, Any]:
         "outlook": {"verbs": list(v.outlook_verbs), "outcomes": list(v.outlook_outcomes)},
         "literature_words": sorted(v.literature_words),
         "search_filler": sorted(v.search_filler),
-        "search_names": [{"names": list(n), "relation": r, "source": s} for n, r, s in v.search_names],
+        "search_names": [
+            {"names": list(n), "relation": r, "source": s}
+            | next(
+                (
+                    {"words_between": v.spread_names[x.casefold()]}
+                    for x in n
+                    if x.casefold() in v.spread_names
+                ),
+                {},
+            )
+            for n, r, s in v.search_names
+        ],
         "literature_connectors": [{"id": i, "name": n} for i, n in v.literature_connectors],
         "not_a_meeting": sorted(v.not_a_meeting),
         "place_lead": sorted(v.place_lead),

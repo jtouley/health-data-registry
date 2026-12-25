@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_hiv_causes_of_death
 name: Leading causes of death among persons with HIV in Michigan (MDHHS HIV Mortality Dashboard)
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -13,6 +13,8 @@ description:
   - type: canonicalUrl
     url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard/HOME
     description: Dashboard view read (fetched 2026-12-23)
+context:
+  instructions: "Causes of death among persons with HIV in Michigan, by year, as the front-page chart of MDHHS's HIV Mortality Dashboard shows them. Deaths are from any cause, not only HIV."
 servers:
 - id: michigan_tableau
   server: mdhhstableau-public.michigan.gov
@@ -27,6 +29,22 @@ schema:
   logicalType: object
   description: One row is one cause of death and one year.
   dataGranularityDescription: cause x year
+  context:
+    instructions: "Read one cause and year. Only the causes that chart shows are here."
+    constraints:
+      - id: not-all-hiv-deaths
+        constraint: "Do not call these HIV deaths. They are deaths among persons with HIV, whatever caused them."
+      - id: not-every-cause
+        constraint: "Do not read the causes listed for a year as every cause of death that year."
+      - id: year-total-repeats
+        constraint: "Do not add total_deaths across rows without saying that it is the year's total, repeated on each cause's row."
+      - id: shares-not-added
+        constraint: "Do not add shares without saying that the sum is not a published share."
+      - id: underlying-or-contributing
+        constraint: "Do not call a cause underlying or contributing without saying that the dashboard page read does not say which."
+    verifiedStatements:
+      - question: "What were the leading causes of death among persons with HIV in Michigan in the latest year?"
+      - question: "How has the share of one cause of death among persons with HIV changed from year to year?"
   customProperties:
   - property: conformedDimensions
     value:

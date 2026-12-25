@@ -8,8 +8,9 @@ The statistics themselves live in stats.py, with their published sources.
 
 from __future__ import annotations
 
+import functools
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
@@ -63,6 +64,7 @@ from health_data_registry.tools import (
     Result,
     _match_places,
     elsewhere,
+    finding_notes,
     link_notes,
     linked_labels,
     message,
@@ -641,6 +643,7 @@ def _source_notes(
     for ds in _unique(datasets):
         m = engine.manifest(ds.id)
         notes += provenance_notes(ds, m)
+        notes += finding_notes(ds, m, conditions=(conditions or {}).get(ds.id, ()))
         notes += [f"{ds.id}: {c}" for c in ds.entry.condition_caveats_of((conditions or {}).get(ds.id, ()))]
         notes += [f"{ds.id}: {n}" for n in unconfirmed_notes(ds, (conditions or {}).get(ds.id, ()))]
         notes += [f"{ds.id}: {n}" for n in standing_notes(ds)]
@@ -817,6 +820,31 @@ def _other_labels(registry: Registry, matches: Sequence[tuple[Dataset, Series]])
             )
             out += link_notes(registry, ds, [*asked, *others])
     return out
+
+
+# Columns of an analysis answer that hold people or reports counted. A whole one is printed whole; an estimate with
+# a fraction, and every rate, interval and statistic, is left as it is.
+_COUNT_COLUMNS = frozenset({"cases", "population", "current_4_week_total"})
+
+
+def _whole_counts[**P](body: Callable[P, Result | Out]) -> Callable[P, Result | Out]:
+    """An analysis tool whose whole counts and populations read 420, not 420.0, in CSV and JSON."""
+
+    @functools.wraps(body)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> Result | Out:
+        got = body(*args, **kwargs)
+        if isinstance(got, Result):
+            at = {i for i, name in enumerate(got.columns) if name in _COUNT_COLUMNS}
+            got.rows = [
+                [
+                    int(v) if i in at and isinstance(v, float) and v.is_integer() else v
+                    for i, v in enumerate(row)
+                ]
+                for row in got.rows
+            ]
+        return got
+
+    return wrapper
 
 
 # The measure kinds a count of people comes in (registry.MeasureKind): a period's own count, or a running total
@@ -3121,6 +3149,7 @@ def _group_rate(
 
 @asks_places("locations")
 @paged("get_rate")
+@_whole_counts
 def get_rate(
     registry: Registry,
     engine: Engine,
@@ -3194,6 +3223,7 @@ def _count_group_dimension(
 
 @asks_places("location", "other_location")
 @paged("compare_rates")
+@_whole_counts
 def compare_rates(
     registry: Registry,
     engine: Engine,
@@ -3273,6 +3303,7 @@ def compare_rates(
 
 @asks_places("location")
 @paged("get_trend")
+@_whole_counts
 def get_trend(
     registry: Registry,
     engine: Engine,
@@ -3306,6 +3337,7 @@ def get_trend(
 
 @asks_places("location")
 @paged("age_adjust")
+@_whole_counts
 def age_adjust(
     registry: Registry,
     engine: Engine,
@@ -3338,6 +3370,7 @@ def age_adjust(
 
 @asks_places("location")
 @paged("check_signal")
+@_whole_counts
 def check_signal(
     registry: Registry,
     engine: Engine,

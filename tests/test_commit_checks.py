@@ -95,7 +95,7 @@ def test_no_merge_base_refuses_locally_and_defers_to_ci_s_own_step(
 
     monkeypatch.setattr(cc.subprocess, "run", no_base)
     assert cc.main(["contract-versions"]) == 1
-    assert "git fetch origin main" in capsys.readouterr().err
+    assert "git fetch origin +main:refs/remotes/origin/main" in capsys.readouterr().err
     monkeypatch.setenv("GITHUB_ACTIONS", "true")  # a shell exporting it (act, a devcontainer) is not CI
     assert cc.main(["contract-versions"]) == 1
     capsys.readouterr()

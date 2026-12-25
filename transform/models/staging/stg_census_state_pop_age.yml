@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/census_state_pop_age.odcs.yaml
     contract_id: census_state_pop_age
-    contract_version: 0.2.2
+    contract_version: 0.2.3
     primary_key: []
   data_tests:
   - dbt_expectations.expect_table_row_count_to_equal_other_table:

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_covid_vax_age
 name: COVID-19 vaccination coverage by age
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -13,6 +13,8 @@ description:
   - type: canonicalUrl
     url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
     description: Dashboard view read (fetched 2026-12-23)
+context:
+  instructions: "COVID-19 vaccination coverage in Detroit by age group, from the citywide stats tab of the city's COVID-19 dashboard."
 servers:
 - id: detroit_tableau
   server: codtableau.detroitmi.gov
@@ -27,6 +29,20 @@ schema:
   logicalType: object
   description: One row per administration level and age group.
   dataGranularityDescription: administration level x age group
+  context:
+    instructions: "Read one age group at one administration level."
+    constraints:
+      - id: coverage-not-added
+        constraint: "Do not add coverage across age groups or administration levels without saying that the sum is not a coverage figure."
+      - id: all-level
+        constraint: "Do not give the '%all%' level as a total without saying that whether it is one is not confirmed."
+      - id: share-of-one
+        constraint: "Do not read coverage as a percent as it stands. It is a share of 1, which the dashboard shows as a percent."
+      - id: no-year
+        constraint: "Do not say which year or date the figure is for. The dashboard shows its as-of date without a year."
+    verifiedStatements:
+      - question: "What share of each age group in Detroit has had at least one COVID-19 vaccine dose?"
+      - question: "What is the updated COVID-19 vaccine coverage for one age group in Detroit?"
   customProperties:
   - property: conformedDimensions
     value:

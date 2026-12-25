@@ -741,6 +741,12 @@ def test_the_drift_check_reads_the_columns_a_pivot_reads(tmp_path: Path, monkeyp
     monkeypatch.setattr(cli, "_fetcher", lambda registry, log=None: None)
     monkeypatch.setattr(adapters, "publisher_fields", lambda entry, get: served)
     assert cli.check_contracts(reg) == 0
+    said = capsys.readouterr().out
+    assert (
+        f"ok   toy_cases: all {len(served)} fields it reads are served; not checked, because a staging "
+        in said
+    )
+    assert "step makes them: m1, year\n" in said
     monkeypatch.setattr(adapters, "publisher_fields", lambda entry, get: served - {"m12024"})
     assert cli.check_contracts(reg) == 1
     assert "DRIFT toy_cases: publisher no longer serves m12024" in capsys.readouterr().err
