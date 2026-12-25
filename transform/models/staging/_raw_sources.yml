@@ -3415,7 +3415,7 @@ sources:
       description: 'Publisher field population, as text; read into population (The denominator: the U.S. Census
         Bureau population estimate for the age group and jurisdiction. CDC''s footnote says states and localities
         use the estimate of the year before the season (2025 for 2026-27), and territories and freely associated
-        states the Census International Database; which year the earlier seasons here use is an open question. Empty
+        states the Census International Database; which year the earlier seasons here use isn''t established. Empty
         where CDC shows no data.)'
     - name: _snapshot_id
       data_type: varchar
