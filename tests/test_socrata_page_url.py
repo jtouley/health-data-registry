@@ -8,9 +8,10 @@ import pytest
 
 from health_data_registry.access import normalise
 from health_data_registry.adapters import method_digest
+from health_data_registry.adapters import pages as every_page
 from health_data_registry.adapters.socrata import PAGE_SIZE, page_url, pages, selected_fields
 from health_data_registry.fetch import MAX_URL_LENGTH
-from health_data_registry.registry import CatalogEntry
+from health_data_registry.registry import CatalogEntry, load_registry
 from health_data_registry.source_config import SocrataConfig
 from health_data_registry.store import RawFetch
 from tests.adapters.helpers import entry
@@ -20,8 +21,8 @@ from tests.conftest import raw_fetch
 WIDE = [f"field_number_{i:04d}_with_a_long_name" for i in range(200)]
 
 
-def _socrata(**block: str) -> CatalogEntry:
-    return entry("socrata", block or None)
+def _socrata(select: str = "contract") -> CatalogEntry:
+    return entry("socrata", {"select": select})
 
 
 def test_selected_fields_are_backtick_quoted_and_pages_keep_their_order() -> None:
@@ -44,9 +45,9 @@ def test_a_backtick_in_a_field_name_is_refused() -> None:
         page_url("https://data.cdc.gov/resource/abcd-1234.json", limit=5, offset=0, fields=["a`,b"])
 
 
-def test_a_contract_too_wide_for_one_link_is_refused_unless_the_catalog_says_select_all() -> None:
+def test_a_contract_too_wide_for_one_link_is_refused_unless_every_column_is_asked_for() -> None:
     """The fetcher refuses a link over MAX_URL_LENGTH; fetching every column instead is a declared choice."""
-    with pytest.raises(ValueError, match="select: all"):
+    with pytest.raises(ValueError, match="remove `select: contract`"):
         selected_fields(_socrata(), WIDE)
     assert selected_fields(_socrata(select="all"), WIDE, select="all") is None
 
@@ -110,9 +111,28 @@ def test_a_backtick_is_refused_even_in_a_select_too_long_for_one_link() -> None:
         selected_fields(_socrata(), [*WIDE, "a`,b"])
 
 
-def test_the_default_select_leaves_the_method_digest_as_it_was() -> None:
-    """Existing Socrata sources keep their snapshot identity; declaring select: all is a new method."""
-    assert "select" not in SocrataConfig().model_dump(mode="json")
-    assert SocrataConfig(select="all").model_dump(mode="json")["select"] == "all"
-    assert method_digest(_socrata()) == method_digest(_socrata(select="contract"))
-    assert method_digest(_socrata()) != method_digest(_socrata(select="all"))
+def test_every_column_is_the_default_and_part_of_the_method_digest() -> None:
+    """A source that names its columns keeps its snapshot identity; asking for every column is another."""
+    assert "select" not in SocrataConfig(select="contract").model_dump(mode="json")
+    assert SocrataConfig().model_dump(mode="json")["select"] == "all"
+    assert method_digest(entry("socrata", None)) == method_digest(_socrata("all"))
+    assert method_digest(_socrata()) != method_digest(_socrata("all"))
+
+
+@pytest.mark.parametrize(
+    ("dataset", "named"),
+    [("cdc_nndss_weekly", False), ("cdc_nwss_h5", True), ("cdc_nwss_measles", True), ("cdc_nwss_mpox", True)],
+)
+def test_a_catalogued_source_asks_for_every_column_unless_it_says_otherwise(
+    dataset: str, named: bool
+) -> None:
+    seen: list[str] = []
+
+    def fake(url: str) -> RawFetch:
+        seen.append(url)
+        return raw_fetch(url, [])
+
+    ds = load_registry().get(dataset)
+    scope = {"state_territory": frozenset({"mi"})} if named else None  # nwss is asked by state
+    list(every_page(ds.entry, fake, fields=[c.source_field for c in ds.contract.columns], scope=scope))
+    assert ("$select" in parse_qs(urlsplit(seen[0]).query)) is named

@@ -32,7 +32,7 @@ def page_url(api_url: str, *, limit: int, offset: int, fields: list[str] | None 
         # The names are quoted with backticks below, so one inside a name would end the quote (SoQL injection).
         raise ValueError("a Socrata field name can't contain a backtick")
     paging = [("$order", ":id"), ("$limit", str(limit)), ("$offset", str(offset))]
-    # Only the columns the contract reads: the rest are never used, so they aren't fetched. Each name is quoted with
+    # For a source that names its columns (selected_fields). Each name is quoted with
     # backticks, so a publisher field named after a SoQL keyword (NHANES's `group`) is read as a field.
     select = [("$select", ",".join(f"`{f}`" for f in sorted(fields)))] if fields else []
     return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query + select + paging), ""))
@@ -43,8 +43,8 @@ def selected_fields(
 ) -> list[str] | None:
     """The columns every page of one load names in ``$select``, decided once, before the first page.
 
-    ``select: all`` (declared in the catalog's ``socrata`` block) sends no ``$select``: every publisher column is
-    fetched, and staging still reads only the contract's. Otherwise the contract's columns are named, and a list
+    ``select: all`` (the catalog's default) sends no ``$select``: every publisher column is fetched, and staging
+    still reads only the contract's. With ``select: contract`` the contract's columns are named, and a list
     too long for one link the fetcher accepts (fetch.MAX_URL_LENGTH) at any offset the load can reach is refused,
     never widened quietly.
     """
@@ -55,7 +55,7 @@ def selected_fields(
     ):
         raise ValueError(
             f"{entry.id}: the contract reads {len(fields)} columns, too many to name in one link. To fetch every "
-            "column the publisher serves instead, set `socrata: {select: all}` in its catalog entry."
+            "column the publisher serves instead, remove `select: contract` from its catalog entry."
         )
     return fields
 

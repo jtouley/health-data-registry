@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: nchs_resp_deaths_pct
 name: Provisional Percent of Deaths for COVID-19, Influenza, and RSV by Select Characteristics
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
@@ -17,7 +17,7 @@ servers:
     server: data.cdc.gov
     type: api
     location: https://data.cdc.gov/resource/53g5-jf7x.json
-    description: "Socrata SODA API; the adapter keeps only the columns listed in the schema."
+    description: "Socrata SODA API; every column it returns is kept as sent; staging reads only the columns listed in the schema."
 schema:
   - name: nchs_resp_deaths_pct
     physicalName: nchs_resp_deaths_pct

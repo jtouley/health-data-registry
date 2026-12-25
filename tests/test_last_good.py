@@ -204,6 +204,20 @@ def test_a_pull_that_cant_be_read_again_as_it_was_is_not_rebuilt(
     assert not (tmp_path / "again").exists()
 
 
+def test_a_pull_that_named_its_columns_is_left_to_a_fetch_once_every_column_is_asked_for(
+    lg: ModuleType, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    named = CATALOG.replace("codebook_url:", "  socrata: {select: contract}\ncodebook_url:")
+    old = load_registry(write_registry(tmp_path / "named", catalog=named, contract=CONTRACT))
+
+    def get(url: str) -> RawFetch:
+        return raw_fetch(url, RECORDS if "offset=0" in url else [], PULLED)
+
+    refresh_dataset(old.get("toy_cases"), tmp_path / "kept", get)
+    assert rebuild(lg, monkeypatch, toy(tmp_path, CONTRACT), tmp_path / "kept") == 1
+    assert "not among the kept load's saved fetches" in capsys.readouterr().err
+
+
 def test_a_listing_is_never_rebuilt(tmp_path: Path, kept: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ds = toy(tmp_path, CONTRACT).get("toy_cases")
     monkeypatch.setattr(type(ds.entry.source), "config", lambda _self: SimpleNamespace(listing=object()))

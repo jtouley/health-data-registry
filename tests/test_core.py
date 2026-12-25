@@ -335,7 +335,7 @@ def test_who_gho_follows_next_link(registry: Registry) -> None:
         "https://x/next": {"value": [{"Id": 2}]},
     }
     pages = list(who_gho.pages(entry, lambda u: raw_fetch(u, docs[u])))
-    assert [p.records for p in pages] == [[{"Id": 1}], [{"Id": 2}]]
+    assert [p.records for p in pages] == [[{"Id": "1", "nested": '{"a": 1}'}], [{"Id": "2"}]]
 
 
 def test_cli_refresh_and_validate(

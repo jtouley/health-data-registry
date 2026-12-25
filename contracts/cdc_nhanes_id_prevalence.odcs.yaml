@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nhanes_id_prevalence
 name: DQS NHANES Select Infectious Diseases Prevalence Estimates
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:

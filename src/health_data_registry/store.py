@@ -745,15 +745,30 @@ def load_json(content: bytes | str) -> Any:
     return json.loads(content, parse_float=JsonNumber, parse_int=JsonNumber)
 
 
+def _opened(item: dict[str, Any] | list[Any]) -> list[tuple[bool, Any]]:
+    """An object or array as json_text's stack holds it: (already text, the text or the value still to write)."""
+    named = isinstance(item, dict)
+    parts: list[tuple[bool, Any]] = [(True, "{" if named else "[")]
+    for i, (key, inner) in enumerate(item.items() if isinstance(item, dict) else enumerate(item)):
+        name = f"{json.dumps(key, ensure_ascii=False)}: " if named else ""
+        parts += [(True, (", " if i else "") + name), (False, inner)]
+    return [*parts, (True, "}" if named else "]")]
+
+
 def json_text(value: Any) -> str:
-    """A value as JSON text: the publisher's key order, its numbers as sent (JsonNumber), nothing escaped to ASCII."""
-    if isinstance(value, JsonNumber):
-        return str(value)
-    if isinstance(value, dict):
-        return "{" + ", ".join(f"{json_text(k)}: {json_text(v)}" for k, v in value.items()) + "}"
-    if isinstance(value, list):
-        return "[" + ", ".join(map(json_text, value)) + "]"
-    return json.dumps(value, ensure_ascii=False)
+    """A value as JSON text: the publisher's key order, its numbers as sent (JsonNumber), nothing escaped to ASCII.
+    Written from a stack rather than by recursion, so a deeply nested value is never too deep to keep."""
+    out: list[str] = []
+    todo: list[tuple[bool, Any]] = [(False, value)]
+    while todo:
+        written, item = todo.pop()
+        if written or isinstance(item, JsonNumber):
+            out.append(str(item))
+        elif isinstance(item, dict | list):
+            todo += reversed(_opened(item))
+        else:
+            out.append(json.dumps(item, ensure_ascii=False))
+    return "".join(out)
 
 
 def as_sent(value: Any) -> str | None:

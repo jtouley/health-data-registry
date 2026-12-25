@@ -87,7 +87,8 @@ ends green with a notice and does nothing. Each starts working on its next run a
    on it; the publisher is not asked, so `check-contracts` does not. It is pulled again instead, and the run stops
    if that fails too, when the rebuild can't be done: a check fails, a saved file is left unread, or the raw records
    would differ from the kept ones (hard rule 15). Some sources always need their publisher for this: a Socrata
-   source whose contract adds, drops or renames a source field (its `$select`, and so its address, changes), one
+   source that names its columns (`select: contract`) and whose contract adds, drops or renames a source field (its
+   `$select`, and so its address, changes), one that stopped naming them, one
    whose type follows redirects itself (only the last address is saved), and a listing. A kept pull the row guard
    flags as person-level (hard rule 4) is left out of this release with a warning; nothing is deleted and the run
    goes on ([ADR 0029](../adr/0029-ingestion-gets-the-data-in.md)).

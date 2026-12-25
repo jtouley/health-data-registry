@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nndss_weekly
 name: NNDSS Weekly Data
-version: 0.8.0
+version: 0.8.1
 status: draft
 domain: infectious_disease
 description:
@@ -33,7 +33,7 @@ servers:
     server: data.cdc.gov
     type: api
     location: https://data.cdc.gov/resource/x9gk-5huc.json
-    description: "Socrata SODA API; the adapter keeps only the columns listed in the schema (geocode and the :@computed_region_* columns are dropped)."
+    description: "Socrata SODA API; every column it returns is kept as sent, geocode included (it does not return its own :@computed_region_* columns unless they are named); staging reads only the columns listed in the schema."
 schema:
   - name: cdc_nndss_weekly
     physicalName: cdc_nndss_weekly

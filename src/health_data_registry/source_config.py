@@ -228,18 +228,17 @@ class SocrataConfig(Strict):
     """SODA 2.x: rows per page (this repo's default, 50,000; SODA itself returns 1,000 when no $limit is sent)."""
 
     page_size: int = cap(50_000, ceiling=50_000)
-    # Which columns each page asks for. "contract" names the contract's columns in $select, and a list too long for
-    # one link is refused. "all" sends no $select and fetches every column the publisher serves, for a contract too
-    # wide for one link (NHSN's 322); staging still reads only the contract's columns. Declared here, so a reviewer
-    # sees it and it is part of the source's method digest.
-    select: Literal["contract", "all"] = "contract"
+    # Which columns each page asks for. "all" sends no $select and fetches every column the publisher serves (hard
+    # rule 15); staging reads only the contract's columns. "contract" names the contract's columns in $select, and a
+    # list too long for one link is refused. Part of the source's method digest.
+    select: Literal["contract", "all"] = "all"
     max_pages: int = cap(10_000, ceiling=10_000)
     ask_by: SocrataAskBy | None = None
 
     @model_serializer(mode="wrap")
     def _default_select_left_out(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        # The defaults aren't written out, so the method digest (and so the snapshot identity) of every Socrata
-        # source that doesn't set them stays what it was before the settings existed.
+        # Left out so the method digest (and so the snapshot identity) of a source that names its columns, or keeps
+        # the other defaults, stays what it was before the settings existed. "all" is written out.
         data: dict[str, Any] = handler(self)
         if self.select == "contract":
             data.pop("select", None)
