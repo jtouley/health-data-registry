@@ -117,6 +117,9 @@ class AdapterType:
     takes_request: bool = False
     # Parses a large file from disk in chunks (RawFetch.path), so it is never held whole in memory.
     reads_files: bool = False
+    # (when the publisher last changed its rows, how many it says there are), asked before and after a full load
+    # to tell whether the table changed while it was paged; None: the type has no such check.
+    load_state: Callable[[CatalogEntry, Fetcher], tuple[int, int]] | None = None
 
 
 TYPES: dict[str, AdapterType] = {}
