@@ -6826,6 +6826,11 @@ def _nothing_read(
     )
 
 
+# An empty text cell in find_prior_work, in plain words: the store that holds it couldn't be read, or none is held.
+NO_TEXT_SHOWN = "none shown (read it at the link)"
+NO_TEXT_HELD = "none held (read it at the link)"
+
+
 @paged("find_prior_work")
 def find_prior_work(
     registry: Registry,
@@ -7006,7 +7011,7 @@ def find_prior_work(
         # An empty text cell says why, in plain words (a gap is data, hard rule 2): no text is held for the
         # abstract, or the store that holds it could not be read for this answer.
         unread_store = linked is not None and store_text is None
-        no_text = "none shown (read it at the link)" if unread_store else "none held (read it at the link)"
+        no_text = NO_TEXT_SHOWN if unread_store else NO_TEXT_HELD
         for r in found:
             (conf, y, title, doi, link, c_tags, d_tags, s_tags, g_tags, text, authors, journal, licence,
              apis, when, src, sha, one, pmid, types, fixes, retracted, as_written, *key) = r  # fmt: skip
@@ -7148,6 +7153,7 @@ def find_prior_work(
         "metadata_from names the services an abstract's record and text came from; metadata_url and "
         "metadata_sha256 are the record's."
     )
+    notes += _raised_text_note([dict(zip(cols, r, strict=True)) for r in rows])
     if not rows and gaps:
         # Never "no match" for a year the index doesn't hold in full: say which years were searched, and how, for
         # every conference searched (each line once), with the same search record a found answer carries.
@@ -7167,6 +7173,29 @@ def find_prior_work(
     if not rows:
         notes.insert(0, none_matched)
     return Result(cols, rows, [*unloaded, *notes], extra=record(bool(rows)))
+
+
+def _raised_text_note(rows: Sequence[Mapping[str, Any]]) -> list[str]:
+    """One sentence when an answer shows abstract text from OpenAlex, which drops raised and lowered characters, so
+    10 to the 5th can read 105; the value is never guessed. A row doesn't record which service gave its text, but the
+    text and its licence come from the same one (doi_abstracts.merge): Crossref's licence is a web address,
+    OpenAlex's a short code. With no licence the text may be either's, and the sentence says so."""
+    held = [
+        r
+        for r in rows
+        if r.get("abstract_text") not in (None, NO_TEXT_SHOWN, NO_TEXT_HELD)
+        and "openalex" in str(r.get("metadata_from") or "").split("; ")
+        and not str(r.get("abstract_licence") or "").startswith("http")
+    ]
+    if not held:
+        return []
+    unsure = any(not r.get("abstract_licence") for r in held)
+    named = [str(r["doi"]) for r in held[:3]] + ([f"{len(held) - 3:,} more"] if len(held) > 3 else [])
+    return [
+        f"The text of {len(held):,} {_abstracts(len(held))} here {'may come' if unsure else 'comes'} from a copy that "
+        "loses raised and lowered characters, so 10\u2075 can appear as 105: check such numbers in the linked "
+        f"original ({_listed(named)})."
+    ]
 
 
 def _abstracts(n: int) -> str:
