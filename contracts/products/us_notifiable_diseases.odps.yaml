@@ -15,8 +15,8 @@ description:
     Answers "Cases of a reportable disease this week and year, by state?" from CDC's NNDSS weekly tables: every
     nationally notifiable condition's provisional cases by reporting area and MMWR week, with the year-to-date
     count, each with CDC's flag, its meaning and its status, and the row's source and snapshot; and each label's
-    year read at its last week with a number, labelled year-end, running total, incomplete or not published, in a
-    port of its own.
+    year read at its last week with a number, labelled year-end, running total, incomplete, not published or only
+    in next year's table, in a port of its own.
   usage: >-
     Read one condition, area and week from nndss_weekly_cases. For a year's count, read nndss_annual_cases and its
     value_kind; never take it from the last week of the weekly port. Never add conditions together, never add weekly
@@ -31,7 +31,7 @@ inputPorts:
     version: 0.5.1
     contractId: fct_cdc_nndss_weekly
   - name: fct_cdc_nndss_annual
-    version: 0.5.2
+    version: 0.6.0
     contractId: fct_cdc_nndss_annual
 # END generated ports
 outputPorts:
@@ -52,7 +52,7 @@ outputPorts:
       restated figure beside it. The US and regional total rows are in the port too, marked by is_total_row and never
       added to their parts. Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality, the counts are deaths of children under 18, not cases.
     type: tables
-    version: 0.4.2
+    version: 0.5.0
     contractId: nndss_annual_cases
 customProperties:
   - property: question

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_nndss_annual
 name: Fact - NNDSS cases by MMWR year
-version: 0.5.2
+version: 0.6.0
 status: draft
 domain: infectious_disease
 description:
@@ -28,7 +28,8 @@ schema:
   physicalType: table
   logicalType: object
   description: 'One row per reporting area, condition label and MMWR year: every row of int_cdc_nndss_weekly_by_mmwr_year,
-    none removed, none added. Grain: place_label_key x condition_key x mmwr_year, watched as a candidate key (warn) until the source
+    none removed, none added. An area and condition that only the next year''s tables print for a year has a row too, with
+    value_kind only_in_next_year_table and the year''s own columns empty; only years whose own tables are held have rows. Grain: place_label_key x condition_key x mmwr_year, watched as a candidate key (warn) until the source
     contract declares a row key.'
   customProperties:
   - property: layer
@@ -42,7 +43,7 @@ schema:
         keyedBy: key
         level: place_level
       condition:
-        column: condition_key
+        column: condition
         keyedBy: label
       time:
         column: mmwr_year
@@ -78,10 +79,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'The reporting area as CDC wrote it at its last week in the year, with only a renamed area shown under its
-      earlier name (the 2025 ''Commonwealth of Northern Mariana Islands'' reads as Northern Mariana Islands). Its case can change
-      between years (''MICHIGAN'' in 2024, ''Michigan'' in 2025), so match an area across years on place_label_key, never on this
-      column.'
+    description: 'The reporting area as CDC wrote it at its last week in the year (in next year''s tables where value_kind is only_in_next_year_table), with only a renamed area shown under its earlier name (the 2025 ''Commonwealth of Northern Mariana Islands'' reads as Northern Mariana Islands). Its case can change between years (''MICHIGAN'' in 2024, ''Michigan'' in 2025), so match an area across years on place_label_key, never on this column.'
     customProperties:
     - property: role
       value: attribute
@@ -132,10 +130,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: The condition label the year is read for, exactly as CDC wrote it; a spelling CDC changed is its own series
-      until a maintainer declares the two one condition (the source contract's open question). dim_condition
-      joins here. fct_cdc_nndss_annual_tables' condition_key is instead the printed label without invisible characters (that
-      mart joins dim_condition on condition); the weekly labels hold none, so the two are made alike in effect.
+    description: 'The condition label as the key it is matched on across years: upper case, without dots, edge spaces or invisible characters. So ''Coccidioidomycosis, total'' (2024) and ''Coccidioidomycosis, Total'' (2025) are one condition. Nothing looser is matched: a label CDC spelled with a different space or comma is its own series. Match a condition across years on this column; dim_condition lists the printed label, so it joins on condition.'
     customProperties:
     - property: role
       value: dimension
@@ -143,8 +138,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: The notifiable condition as CDC labels it. Case status is in the label where CDC writes one (', Confirmed',
-      ', Probable', ', Total'); every other label counts reported cases, status unspecified (the source contract's idDimensions).
+    description: 'The notifiable condition exactly as CDC labels it in the year''s tables (in next year''s tables where value_kind is only_in_next_year_table). Case status is in the label where CDC writes one ('', Confirmed'', '', Probable'', '', Total''); every other label counts reported cases, status unspecified (the source contract''s idDimensions).'
     customProperties:
     - property: role
       value: attribute
@@ -227,8 +221,8 @@ schema:
   - name: label_last_week
     physicalType: BIGINT
     logicalType: integer
-    required: true
-    description: The area and label's last MMWR week in the year's tables, with a number or not.
+    required: false
+    description: 'The area and label''s last MMWR week in the year''s tables, with a number or not. Empty where value_kind is only_in_next_year_table: the year''s tables have no row.'
     customProperties:
     - property: role
       value: attribute
@@ -292,10 +286,8 @@ schema:
   - name: rows_per_week
     physicalType: BIGINT
     logicalType: integer
-    required: true
-    description: 'The most rows the area and label have at any one MMWR week of the year: 1 when each week is one row. More
-      means two published spellings share one area key in one week; the year is then read from one of them in a fixed order,
-      and the period model''s data test warns.'
+    required: false
+    description: 'The most rows the area and label have at any one MMWR week of the year''s tables: 1 when each week is one row. More means two published spellings share one area and condition key in one week; the year is then read from one of them in a fixed order, and the period model''s data test warns. Empty where value_kind is only_in_next_year_table.'
     customProperties:
     - property: role
       value: attribute
@@ -337,10 +329,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'What ytd_cases is: ''year_end'' (the year is complete and the label has a number at the table''s last week:
-      the year''s own provisional total); ''running_total'' (the year is not complete, so this is the count so far); ''incomplete''
-      (the label''s last number is from before the table''s last week, so it is not the year''s total); or ''not_published''
-      (no number in the year).'
+    description: 'What ytd_cases is: ''year_end'' (the year is complete and the label has a number at the table''s last week: the year''s own provisional total); ''running_total'' (the year is not complete, so this is the count so far); ''incomplete'' (the label''s last number is from before the table''s last week, so it is not the year''s total); ''not_published'' (no number in the year); or ''only_in_next_year_table'' (the year''s own tables have no row for this area and condition; only next year''s tables print it, so the year''s own columns are empty and only restated_cases, if any, was published).'
     customProperties:
     - property: role
       value: attribute
@@ -449,8 +438,9 @@ schema:
     description: 'What restated_cases is: ''published''; ''partial'' (it is read at an earlier week than this year''s own
       tables reach, which includes a 52-week year after a 53-week one: the source contract says the prior-year column runs
       ''up to the same week'', and CDC''s notes don''t say whether week 53 is folded in); ''not_published'' (next year''s
-      tables have a row for this area and label with no number); ''no_matching_row'' (next year''s tables have no row for this
-      area and label as written, which is also how a label CDC respelled between years reads); or ''no_next_table'' (CDC has
+      tables have a row for this area and label with no number); ''no_matching_row'' (next year''s
+      tables have no row for this area and condition, matched on place_label_key and condition_key, which is also how a label CDC
+      reworded between years reads); or ''no_next_table'' (CDC has
       published no table for the next year yet). Never a final count.'
     customProperties:
     - property: role
@@ -498,7 +488,9 @@ customProperties:
   value:
   - 'Every open question of contracts/cdc_nndss_weekly.odcs.yaml applies here, among them whether next year''s prior-year
     count (restated_cases) counts the same cases as the year''s own year-to-date (resolution_policy: require_domain_review).'
-  - dim_place joins on place_key; dim_condition with the label crosswalk (the conditions work) joins on condition_key once it lands; until then a spelling CDC changed is its own series, within a year (two groups, each with a partial
-    year-to-date) and across years (the restatement reads 'no_matching_row').
-  - A restatement for an area and label with rows only in next year's tables (a label CDC first published that year) has
-    no row here, since a row is one of this year's groups; it is in fct_cdc_nndss_weekly's prior_year_ytd_cases.
+  - dim_place joins on place_key; dim_condition with the label crosswalk (the conditions work) joins on condition once it lands.
+  - A label CDC reworded or respaced between years (SalmonellaParatyphi and Salmonella Paratyphi; Hepatitis, B, acute and
+    Hepatitis B, acute) stays two series, since nothing CDC states says they are one condition; the older one then reads
+    'no_matching_row' and the newer one gets an only_in_next_year_table row for the year before.
+  - The first year CDC's weekly data holds for is 2022; its 2022 tables' prior-year counts for 2021 have no row here, since
+    there are no 2021 tables to set them beside (they are in fct_cdc_nndss_weekly's prior_year_ytd_cases).

@@ -1052,7 +1052,8 @@ def test_the_nndss_year_model_carries_the_heading_each_area_is_printed_under() -
     sql = files[tg.MODELS_DIR / "intermediate" / "int_cdc_nndss_weekly_by_mmwr_year.sql"]
     # The heading of the last week as printed, empty included (arg_max would skip to an earlier week's heading).
     assert 'arg_max_null("states_printed_under", _ord) as "reporting_area_printed_under"' in sql
-    assert 'cur."reporting_area_printed_under",' in sql
+    # Read from the next year's row only where the year's own tables have none (#433).
+    assert 'else cur."reporting_area_printed_under" end as "reporting_area_printed_under",' in sql
 
 
 @pytest.mark.parametrize(
@@ -1188,8 +1189,11 @@ def test_a_running_total_metric_gets_a_period_model_from_the_semantic_model() ->
     assert "ncal" not in sql and "when nxt.p is null then 'no_matching_row'" in sql
     kinds = {c["name"]: c.get("data_tests") for c in model["columns"]}
     assert kinds["value_kind"][0]["accepted_values"]["arguments"]["values"] == [
-        "year_end", "running_total", "incomplete", "not_published"
+        "year_end", "running_total", "incomplete", "not_published", "only_in_next_year_table"
     ]  # fmt: skip
+    # A group only the next year's table prints keeps a row (#433), and the condition is matched on the label key
+    # (#435), never loosened.
+    assert "union select" in sql and 'CAST("label" AS VARCHAR)' in sql
     assert kinds["cases_prior_year_to_date_kind"][0]["accepted_values"]["arguments"]["values"] == list(
         tg.RESTATED_KINDS
     )

@@ -79,7 +79,7 @@ import sys
 import textwrap
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 
 import yaml
 
@@ -3501,6 +3501,76 @@ VALUE_KINDS = ("running_total", "incomplete", "not_published")
 RESTATED_KINDS = ("published", "partial", "not_published", "no_matching_row", "no_next_table")
 
 
+def _group_key_sql(contract: Contract, column: str, derived: set[str]) -> str:
+    """SQL over int_<id> for the key a group is matched on across periods: int_<id>'s own <column>_key where the
+    contract derives one (renamed labels included), else registry.label_key of a text column, so a label the
+    publisher re-cased or re-dotted between years stays one group (#435). Nothing looser."""
+    if f"{column}_key" in derived:
+        return _q(f"{column}_key")
+    return _key_sql(column) if contract.column(column).physical_type.upper() == "VARCHAR" else _q(column)
+
+
+def _only_next_kind(grain: str | None) -> str:
+    """The value_kind of a group only the next period's tables print (#433)."""
+    return f"only_in_next_{grain or 'period'}_table"
+
+
+class _Grid(NamedTuple):
+    """Which rows the period model keeps: the period's own groups, or, where the next period's table restates the
+    measure, the groups of both (#433). A group only the next table prints has empty own-period columns, and what
+    describes it (its names, total mark and snapshot) is read from the next period's rows."""
+
+    both: bool
+    keys: list[str]  # the group's key columns and p
+
+    @property
+    def base(self) -> str:
+        return "grid" if self.both else "cur"
+
+    def own(self, name: str) -> str:
+        if not self.both:
+            return f"cur.{_q(name)}"
+        return f"case when cur.p is null then nxt.{_q(name)} else cur.{_q(name)} end as {_q(name)}"
+
+    def when_only_next(self, grain: str | None) -> str:
+        return f"when cur.p is null then {_lit(_only_next_kind(grain))} " if self.both else ""
+
+    def cte(self) -> list[str]:
+        if not self.both:
+            return []
+        cols = ", ".join(_q(n) for n in self.keys)
+        return ["grid as (" + _select(cols, "cur") + " union " + _select(cols, "nxt") + ")"]
+
+    def joins(self, calendar: bool) -> str:
+        """The joins onto the base rows. Only periods whose own tables are held: the first loaded period's figures
+        for the one before it have no table of their own to be left out of."""
+
+        def side(name: str) -> str:
+            match = " and ".join(f"{name}.{_q(n)} is not distinct from grid.{_q(n)}" for n in self.keys)
+            return f" left join {name} on {match}"
+
+        base = self.base
+        joins = f" join tbl on tbl.p = {base}.p left join tbl as nx on nx.p = {base}.p + 1"
+        joins += f" left join cal on cal.p = {base}.p" if calendar else ""
+        return side("cur") + joins + side("nxt") if self.both else joins
+
+
+def _kind_with_only_next(
+    cols: list[tuple[str, str, str]], grid: _Grid, period: str, grain: str | None
+) -> None:
+    """value_kind's description, with the kind of a row only the next period's tables print."""
+    if not grid.both:
+        return
+    at = next(i for i, c in enumerate(cols) if c[0] == "value_kind")
+    cols[at] = (
+        "value_kind",
+        "varchar",
+        cols[at][2].removesuffix(".")
+        + f"; or '{_only_next_kind(grain)}' (the {period}'s own tables have no row for this group: only the next "
+        f"{period}'s tables print it, so the {period}'s own columns are empty).",
+    )
+
+
 def _period_specs(ds: Dataset) -> list[tuple[str, str, str, str | None]]:
     """(period dimension, order_by dimension, measure, restating measure) for each running-total metric."""
     sem = ds.semantic
@@ -3569,15 +3639,21 @@ def _period_columns(
     for d in sem.dimensions:
         if d.type != "categorical":
             continue
-        key = f"{d.column}_key" if f"{d.column}_key" in derived else d.column
+        key = _group_key_sql(contract, d.column, derived)
         label = f"{d.column}_label" if f"{d.column}_label" in derived else d.column
         keys.append((f"{d.name}_key", key))
         cols.append(
             (
                 f"{d.name}_key",
                 typ[d.column],
-                f"The {d.name} as the key it is matched on across "
-                f"{period} values ({key} of int_{ds.id}): the group this row is read for.",
+                f"The {d.name} as the key it is matched on across {period} values ("
+                + (
+                    f"{d.column}_key of int_{ds.id}"
+                    if f"{d.column}_key" in derived
+                    else f"the {d.column} of int_{ds.id} without regard to capital letters, dots, edge spaces or "
+                    "invisible characters"
+                )
+                + "): the group this row is read for.",
             )
         )
         shown.append(f"arg_max({_q(label)}, _ord) as {_q(d.name)}")
@@ -3586,7 +3662,8 @@ def _period_columns(
                 d.name,
                 typ[d.column],
                 f"The {d.name} as the publisher wrote it at the group's last "
-                f"{order_by} in the {period} ({label}).",
+                f"{order_by} in the {period} ({label}); where the {period}'s own tables have no row, as the next "
+                f"{period}'s tables wrote it.",
             )
         )
         if f"{d.column}_partial_note" in derived:
@@ -3614,7 +3691,7 @@ def _period_columns(
                     "that table." + _out_of_order_words(contract.column(d.column).printed_under),
                 )
             )
-    group = ", ".join(_q(k) + " as " + _q(n) for n, k in keys)
+    group = ", ".join(k + " as " + _q(n) for n, k in keys)
     gnames = [n for n, _ in keys]
     cols += [
         (period, typ[pdim.column], f"The {period} the running total is read for."),
@@ -3748,7 +3825,7 @@ def _period_columns(
     # One fixed order of a group's rows in a period: by order_by, then by the whole row, so a read never depends on
     # how the engine breaks a tie. Two rows of one group at one order_by value (two published labels sharing one
     # key) are counted, shown in rows_per_<order_by> and tested, never silently merged.
-    part = ", ".join([*(_q(k) for _, k in keys), t])
+    part = ", ".join([*(k for _, k in keys), t])
     sql_parts = [
         "base as ("
         + _select(
@@ -3784,10 +3861,13 @@ def _period_columns(
         complete = "nx.p is not null"
     end = f"{pdim.grain or 'period'}_end"
     ca = _q(f"{measure}_{order_by}")
-    sel = [*(f"cur.{_q(n)}" for n in gnames)]
-    sel += [f"cur.{_q(d.name)}" for d in sem.dimensions if d.type == "categorical"]
-    sel += [f"cur.{_q(c[0])}" for c in cols if c[0].endswith(("_partial_note", "_printed_under"))]
-    sel += [f"cur.p as {_q(period)}", "cur.is_total_row"]
+
+    grid = _Grid(restating is not None, [*gnames, "p"])
+    named = [d.name for d in sem.dimensions if d.type == "categorical"]
+    named += [c[0] for c in cols if c[0].endswith(("_partial_note", "_printed_under"))]
+    sel = [*(f"{grid.base}.{_q(n)}" for n in gnames)]
+    sel += [grid.own(n) for n in named]
+    sel += [f"{grid.base}.p as {_q(period)}", grid.own("is_total_row")]
     if pdim.grain:
         sel.append(f"{_lit(pdim.grain)} as period_grain")
     if calendar:
@@ -3801,20 +3881,24 @@ def _period_columns(
     sel += [
         f"tbl.table_last as {_q('table_last_' + order_by)}",
         f"coalesce({complete}, false) as period_complete",
-        f"case when cur.{_q(measure)} is null then 'not_published'"
+        f"case {grid.when_only_next(pdim.grain)}when cur.{_q(measure)} is null then 'not_published'"
         f" when cur.{ca} < tbl.table_last then 'incomplete'"
         f" when coalesce({complete}, false) then {_lit(end)} else 'running_total' end as value_kind",
     ]
     # The next period's table, over every group: whether the publisher has started it.
-    joins = " join tbl on tbl.p = cur.p left join tbl as nx on nx.p = cur.p + 1"
-    joins += " left join cal on cal.p = cur.p" if calendar else ""
     if restating:
         rmeas = sem.measure(restating)
         r_sql, r_cols = running(rmeas.column, restating)
         sql_parts.append(
-            "nxt as (" + _select(f"{group}, {t} - 1 as p, {r_sql}", "base", " group by ALL") + ")"
+            "nxt as ("
+            + _select(
+                f"{group}, {t} - 1 as p, {', '.join(shown)}, bool_or(is_total_row) as is_total_row, {r_sql}, "
+                "max(_snapshot_id) as snapshot_id, max(_raw_sha256) as raw_sha256",
+                "base",
+                " group by ALL",
+            )
+            + ")"
         )
-        joins += " left join nxt on " + " and ".join(f"nxt.{_q(n)} = cur.{_q(n)}" for n in [*gnames, "p"])
         sel += [f"nxt.{_q(c[0])}" for c in r_cols]
         rl = _q(f"{restating}_{order_by}")
         # Partial whenever the figure is read at an earlier order_by value than this period's table reaches. That
@@ -3847,12 +3931,20 @@ def _period_columns(
                 "place.",
             )
         )
-    sel += ["cur.snapshot_id", "cur.raw_sha256"]
+    sql_parts += grid.cte()
+    sel += [grid.own("snapshot_id"), grid.own("raw_sha256")]
+    _kind_with_only_next(cols, grid, period, pdim.grain)
     cols += [
         ("snapshot_id", "varchar", PROVENANCE_DOCS["_snapshot_id"]),
         ("raw_sha256", "varchar", PROVENANCE_DOCS["_raw_sha256"]),
     ]
-    sql = "with " + ",\n".join(sql_parts) + "\n" + _select(",\n  ".join(sel) + "\n", "cur" + joins) + "\n"
+    sql = (
+        "with "
+        + ",\n".join(sql_parts)
+        + "\n"
+        + _select(",\n  ".join(sel) + "\n", grid.base + grid.joins(calendar is not None))
+        + "\n"
+    )
     return cols, sql
 
 
@@ -3891,7 +3983,11 @@ def period_models(ds: Dataset) -> dict[Path, str]:
             f"rows_per_{spec[1]}": (f"{name}_one_row_per_group_and_{spec[1]}", [1], False, "warn"),
             "value_kind": (
                 f"{name}_value_kind_declared",
-                [f"{grain or 'period'}_end", *VALUE_KINDS],
+                [
+                    f"{grain or 'period'}_end",
+                    *VALUE_KINDS,
+                    *filter(None, [spec[3] and _only_next_kind(grain)]),
+                ],
                 True,
                 "error",
             ),
@@ -4013,16 +4109,14 @@ def publication_pairs(
     keys: list[tuple[str, str]] = []  # (output name, SQL over a row of `rows`)
     chosen: list[tuple[str, str]] = []  # the chosen row's descriptive columns: (output name, SQL over a row)
     for d in cats:
-        # The key int_<id> derives (renamed labels included). A place with none is matched on registry.label_key's
-        # own SQL, the read path's canonical_label for a column with no renamed labels; any other dimension on its
-        # value as written, as int_<id>_by_<period> keys it.
-        key = (
-            _q(f"{d.column}_key") if f"{d.column}_key" in derived
-            else _key_sql(d.column) if d.name in places else _q(d.column)
-        )  # fmt: skip
+        # As int_<id>_by_<period> keys it: int_<id>'s derived key, else registry.label_key's own SQL (#435).
+        key = _group_key_sql(contract, d.column, derived)
         keys.append((f"{d.name}_key", key))
+        keyed_on = (f"{d.column}_key of int_{ds.id}" if f"{d.column}_key" in derived
+                    else f"the {d.column} of int_{ds.id} without regard to capital letters, dots, edge spaces or "
+                    "invisible characters")  # fmt: skip
         cols.append((f"{d.name}_key", typ[d.column], f"The {d.name} as the key both tables are matched on "
-                     f"({key.strip(chr(34))} of int_{ds.id}): one row per key, whatever spellings share it."))  # fmt: skip
+                     f"({keyed_on}): one row per key, whatever spellings share it."))  # fmt: skip
         if f"{d.column}_label" in derived:
             label, label_doc = _q(f"{d.column}_label"), f"({d.column}_label)"
         elif d.name in places:  # the read path shows the contract's display label (registry.display_label)

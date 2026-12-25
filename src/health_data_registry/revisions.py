@@ -43,6 +43,7 @@ from health_data_registry.registry import (
     Registry,
     Series,
     label_key,
+    label_key_sql,
 )
 from health_data_registry.tools import (
     Fmt,
@@ -228,6 +229,7 @@ class Fetched(NamedTuple):
     level_ok: bool  # whether the weekly mart's place_level could be read here
     later_table_last: int | None  # the later year's tables' last week, over every condition
     weeks: list[int]  # the reference year's weeks that print this condition, in any place
+    spellings: list[tuple[int, str]]  # (year, the label as printed) read as this condition, in year order
 
 
 def _fetch(
@@ -268,8 +270,12 @@ def _fetch(
         known[r.week] = (week,)
     # Trusted SQL from parts built here (tools._sql): quoted contract identifiers, the contract's own declared
     # expressions, whole numbers computed here, and bound values.
+    # The condition is matched as the pair model keys it (registry.label_key), so a label the publisher re-cased
+    # between the two years is read from both (#435).
+    same = label_key_sql(_q(r.condition))
+    key = label_key(label)
     prelude = [
-        _sql("t AS (SELECT * FROM", _q(ds.id), "WHERE", _q(r.condition), "= ? AND", _q(r.year), "IN (?, ?))"),
+        _sql("t AS (SELECT * FROM", _q(ds.id), "WHERE", same, "= ? AND", _q(r.year), "IN (?, ?))"),
         *_headed(ds, exprs, prov, known),
         _sql("i2 AS (SELECT i.*,", level if level_ok and level else "NULL", "AS _level FROM i)"),
         _sql("i3 AS (SELECT * FROM i2", ("WHERE " + _q(r.area) + " IN (" + ", ".join("?" for _ in asked) + "))")
@@ -281,22 +287,28 @@ def _fetch(
         ds, rows="i3", reach="rr", calendar="cc", printed="i2", carry=["_level"], prelude=prelude,
         where=" where k.p = ?",
     )  # fmt: skip
-    got_cols, got = engine.select(ds.id, sql, [label, year, year + 1, *asked, year, year + 1, year])
+    got_cols, got = engine.select(ds.id, sql, [key, year, year + 1, *asked, year, year + 1, year])
     rows = [dict(zip(got_cols, row, strict=True)) for row in got]
     # How far the later tables reach (every condition) and which weeks the year prints this condition (every
     # place): the default week and the answer's notes, whatever places were asked for.
     sql = _sql(
         "SELECT max(", _q(r.week), ") FILTER (WHERE", _q(r.year), "= ?), list(DISTINCT", _q(r.week),
-        ") FILTER (WHERE", _q(r.year), "= ? AND", _q(r.condition), "= ?) FROM", _q(ds.id), "WHERE", _q(r.year),
+        ") FILTER (WHERE", _q(r.year), "= ? AND", same, "= ?) FROM", _q(ds.id), "WHERE", _q(r.year),
         "IN (?, ?)",
     )  # fmt: skip
-    _c, reach = engine.select(ds.id, sql, [year + 1, year, label, year, year + 1])
+    _c, reach = engine.select(ds.id, sql, [year + 1, year, key, year, year + 1])
     last, own = reach[0] if reach else (None, None)
+    sql = _sql(
+        "SELECT DISTINCT", _q(r.year) + ",", _q(r.condition), "FROM", _q(ds.id), "WHERE", same, "= ? AND",
+        _q(r.year), "IN (?, ?) ORDER BY 1, 2",
+    )  # fmt: skip
+    _c, printed = engine.select(ds.id, sql, [key, year, year + 1])
     return Fetched(
         rows,
         level_ok,
         int(last) if last is not None else None,
         sorted(int(w) for w in own or [] if w is not None),
+        [(int(y), str(x)) for y, x in printed],
     )
 
 
@@ -938,6 +950,16 @@ def _and(words: Sequence[str]) -> str:
     return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
 
 
+def _spelling_note(ds: Dataset, spelled: Sequence[tuple[int, str]]) -> list[str]:
+    """Said when the two years' tables write the condition differently (#435), with each year's own label."""
+    if len({label for _year, label in spelled}) < 2:
+        return []
+    said = "; ".join(f"{year}'s tables print {label!r}" for year, label in spelled)
+    return [
+        f"{ds.id}: {said}. They differ only in capital letters, spaces or dots, so they are read as one condition."
+    ]
+
+
 def _ask_again(
     condition: str,
     year: int,
@@ -968,11 +990,16 @@ def _matches(
 ) -> list[tuple[Dataset, Series, Roles]]:
     seen: set[tuple[str, str]] = set()
     out: list[tuple[Dataset, Series, Roles]] = []
-    for ds, s in series_for(registry, condition, None, source_id):
+    asked = condition.strip()
+    # The spelling asked for first: labels that differ only as registry.label_key ignores are one condition (#435),
+    # so one series answers for them and no pair is shown twice.
+    for ds, s in sorted(
+        series_for(registry, condition, None, source_id), key=lambda m: m[1].condition != asked
+    ):
         r = roles(ds, s)
-        if r is None or (ds.id, s.condition) in seen:
+        if r is None or (ds.id, label_key(s.condition)) in seen:
             continue
-        seen.add((ds.id, s.condition))
+        seen.add((ds.id, label_key(s.condition)))
         out.append((ds, s, r))
     return out
 
@@ -1044,7 +1071,9 @@ def compare_publications(
                 if not places:
                     continue
             label = str(s.filters[r.label_key])
-            got, level_ok, later_table_last, own = _fetch(registry, engine, ds, r, label, year, places, week)
+            got, level_ok, later_table_last, own, spelled = _fetch(
+                registry, engine, ds, r, label, year, places, week
+            )
             m = engine.manifest(ds.id)
         except DeadlineExceeded:
             raise
@@ -1076,6 +1105,7 @@ def compare_publications(
         notes.append(
             _method(ds, r, year=year, week=w, default_week=week is None, later_table_last=later_table_last)
         )
+        notes += _spelling_note(ds, spelled)
         if any(p.status == LABEL_NOT_PRINTED for p in pairs):
             later_labels = [
                 x

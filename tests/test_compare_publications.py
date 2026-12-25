@@ -585,3 +585,21 @@ def test_the_year_models_heading_description_says_when_a_table_is_out_of_order(t
         models = transform_gen.period_models(reg.get("cdc_nndss_weekly"))
         schema = next(text for path, text in models.items() if path.name.endswith("_by_mmwr_year.yml"))
         assert ("outOfOrder" in schema) is listed
+
+
+def test_a_label_respelled_in_capitals_between_years_is_one_condition(tmp_path: Path) -> None:
+    """#435: 'Coccidioidomycosis, total' (2024) and '..., Total' (2025) differ only in a capital letter."""
+    old, new = "Coccidioidomycosis, total", "Coccidioidomycosis, Total"
+    served = _serve(tmp_path, [
+        *_table(2024, 52, {"OHIO": ("50", None)}, label=old),
+        *_table(2025, 52, {"Ohio": (None, "55")}, label=new),
+    ])  # fmt: skip
+    for asked in (old, new):
+        out = _ask(served, condition=asked, year=2024)
+        got = rows(out)
+        assert [r["reporting_area"] for r in got].count("OHIO") == 1, asked
+        ohio = _by_area(out)["OHIO"]
+        assert ohio["pairing_status"] == "both tables have a figure"
+        assert (ohio["original_value"], ohio["later_value"]) == (50, 55)
+        said = " ".join(out["notes"])
+        assert f"2024's tables print '{old}'; 2025's tables print '{new}'" in said
