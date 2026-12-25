@@ -7472,6 +7472,10 @@ def _reports_missing(
             said = "aren't loaded here yet, so none were searched"
         elif gap := sorted(seen["asked"] - seen["held"]):
             said = f"are only partly loaded here ({_year_runs(gap)} not yet), so not all were searched"
+        elif seen["narrower"]:
+            said = (
+                f"are only partly loaded here ({_narrower_words(seen['narrower'])}), so not all were searched"
+            )
         else:
             continue
         return [
@@ -7616,6 +7620,7 @@ def find_prior_work(
                 "part": set(),
                 "gone": set(),
                 "so_far": set(),
+                "narrower": set(),
                 "hit": set(),
             },
         )
@@ -7639,6 +7644,7 @@ def find_prior_work(
         cover = _year_coverage(ds, engine, held, span)
         years_status += [{"source_id": ds.id, "conference": name, "year": y, "status": st} for y, st in cover]
         _note_shortfall(seen, cover, engine.private_missing(ds.id), engine.private_so_far(ds.id))
+        seen["narrower"] |= {y for y, _ in cover} & engine.private_narrower(ds.id)
         # A year asked that the catalog says the index covers, but the store holds only in part or not at all: the
         # index is incomplete there (a year the catalog doesn't list is only named as not in the index).
         declared = set(_declared_years(ds))
@@ -7910,7 +7916,18 @@ def _note_shortfall(
 
 
 def _unfinished(scope: dict[str, dict[str, Any]]) -> set[tuple[str, int]]:
-    return {(name, y) for name, c in scope.items() for y, _, _ in c["so_far"]}
+    """The conference years that never count 0: still being read, or read before the collection was widened."""
+    return {(name, y) for name, c in scope.items() for y, _, _ in c["so_far"]} | {
+        (name, y) for name, c in scope.items() for y in c["narrower"]
+    }
+
+
+def _narrower_words(years: Iterable[int]) -> str:
+    runs = _year_runs(sorted(years))
+    return (
+        f"{runs} {'was' if len(set(years)) == 1 else 'were'} read before this collection was widened, so a report "
+        "only the wider selection covers may be missing there"
+    )
 
 
 def _read_so_far(year: int, n: int, total: int | None) -> str:
@@ -7919,11 +7936,13 @@ def _read_so_far(year: int, n: int, total: int | None) -> str:
 
 def _counts_incomplete(scope: dict[str, dict[str, Any]]) -> list[str]:
     said = [f"{name}: {_read_so_far(*year)}" for name, c in scope.items() for year in sorted(c["so_far"])]
-    if not said:
-        return []
-    return [
-        f"These counts are not complete. A year still being read counts only what is in: {'; '.join(said)}."
-    ]
+    narrower = [f"{name}: {_narrower_words(c['narrower'])}" for name, c in scope.items() if c["narrower"]]
+    out = []
+    if said:
+        out.append(f"A year still being read counts only what is in: {'; '.join(said)}.")
+    if narrower:
+        out.append(f"{'; '.join(narrower)}, and its count is a lower bound.")
+    return ["These counts are not complete. " + " ".join(out)] if out else []
 
 
 def _gone_words(gone: Iterable[tuple[int, int]]) -> str:
@@ -7941,6 +7960,22 @@ def _so_far_words(years: Iterable[tuple[int, int, int | None]]) -> str:
     )
 
 
+def _lacks(c: Mapping[str, Any]) -> tuple[list[int], str]:
+    """The years asked that the index doesn't hold, and the words for everything it lacks of one conference."""
+    gap = sorted(c["asked"] - c["held"])
+    narrower = c.get("narrower", set()) & c["searched"]
+    part = sorted((c.get("part", set()) - narrower) & c["searched"])
+    lacks = (
+        f"; only part of {_year_runs(part)} is in the index (a sample, not every abstract of the year), so an "
+        "abstract not listed there may still have been presented"
+        if part
+        else ""
+    ) + (f"; {_narrower_words(narrower)}" if narrower else "")
+    lacks += f"; {_year_runs(gap)} {'is' if len(gap) == 1 else 'are'} not in the index" if gap else ""
+    lacks += _gone_words(c.get("gone", ())) + _so_far_words(c.get("so_far", ()))
+    return gap, lacks
+
+
 def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]:
     """One plain sentence per conference saying what was searched and what matched, and whether any part of what
     was asked for went unsearched (a store that couldn't be read, or a year the index doesn't hold, or holds only in
@@ -7948,15 +7983,7 @@ def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]
     lines: list[str] = []
     partial = False
     for name, c in scope.items():
-        gap = sorted(c["asked"] - c["held"])
-        part = sorted(c.get("part", set()) & c["searched"])
-        lacks = (
-            f"; only part of {_year_runs(part)} is in the index (a sample, not every abstract of the year), so an "
-            "abstract not listed there may still have been presented"
-            if part
-            else ""
-        ) + (f"; {_year_runs(gap)} {'is' if len(gap) == 1 else 'are'} not in the index" if gap else "")
-        lacks += _gone_words(c.get("gone", ())) + _so_far_words(c.get("so_far", ()))
+        gap, lacks = _lacks(c)
         if not c["read"]:
             why = "nothing is stored for it yet" if c.get("empty") else "its store could not be read now"
             lines.append(f"{name}: not searched, because {why}.")
@@ -7967,7 +7994,7 @@ def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]
             lines.append(
                 f"{name}: {n} matching {c.get('noun', _abstracts)(n)} in {_year_runs(sorted(c['searched']))}{lacks}."
             )
-        short = any(c.get(k) for k in ("part", "gone", "so_far"))
+        short = any(c.get(k) for k in ("part", "gone", "so_far", "narrower"))
         partial = partial or not c["read"] or not c["searched"] or bool(gap) or bool(short)
     return lines, partial
 

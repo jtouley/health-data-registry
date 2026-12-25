@@ -546,8 +546,9 @@ def write_rows(
     rows are projected onto the current contract's columns. A key already stored in another partition of the
     source is refused (the primary key is unique across the source). A manifest beside the partition
     (``<partition>.manifest.json``) records its row count, sha256, whether it was read in full, the time and the
-    contract and harvester versions: its sha256 is the partition's version. ``selection`` names what the source
-    selected when the partition was read whole (selection_of); None keeps the one already recorded.
+    contract and harvester versions: its sha256 is the partition's version. ``selection`` names what the source's
+    search selected when the partition was last read through (selection_of), whether or not every record came
+    back; None keeps the one already recorded.
     """
     require_private(ds)
     require_installed()  # the manifest names the build that wrote it (harvester_version)
@@ -651,11 +652,13 @@ class Partitions:
         return "private-" + hashlib.sha256(joined.encode()).hexdigest()[:12]
 
 
-def complete_partitions(lake: Path, source_id: str, *, kind: str) -> Partitions:
+def complete_partitions(lake: Path, source_id: str, *, kind: str, selection: str | None = None) -> Partitions:
     """The partitions of one source's local private store that a dbt build reads: only those whose manifest says
     they were read in full and that hold `kind` (what the catalog declares the store holds, #768), each with the
     sha256 of its bytes. Raises PrivateStoreChanged when a complete partition's bytes don't match the sha256 its
-    manifest records. Reads the local area only, never the hub."""
+    manifest records. Reads the local area only, never the hub. With ``selection`` (selection_of), a partition read under
+    another search term is left out too; a pinned build gives it.
+    """
     if kind not in _KIND_WORDS:
         # Only a dbt build or a pin reaches this, never a question: a raw source or catalog entry gone wrong.
         raise ValueError(
@@ -670,6 +673,9 @@ def complete_partitions(lake: Path, source_id: str, *, kind: str) -> Partitions:
         partition = path.name.removesuffix(".jsonl")
         manifest = read_manifest(folder, partition)
         if manifest is None or manifest.get("complete") is not True:
+            left_out.append(partition)
+            continue
+        if selection is not None and manifest.get("selection") != selection:  # read under an earlier term
             left_out.append(partition)
             continue
         if stored_kind(manifest) != kind:  # never pinned or built as the kind the store holds

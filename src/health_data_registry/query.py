@@ -1796,6 +1796,8 @@ class Engine:
     # dataset id -> each partition of a private store of rows last read, and whether it was read in full
     _private_complete: dict[str, dict[str, bool]] = field(default_factory=dict)
     _private_missing: dict[str, dict[int, int]] = field(default_factory=dict)
+    # dataset id -> the years of its store read before its search term last changed
+    _private_narrower: dict[str, set[int]] = field(default_factory=dict)
     # dataset id -> each unfinished year of a listing's store: (abstracts held, the listing's total)
     _private_so_far: dict[str, dict[int, tuple[int, int | None]]] = field(default_factory=dict)
     # dataset id -> the partitions its private store held when last read (a store of the publisher's pages)
@@ -2403,6 +2405,7 @@ class Engine:
             return records, self._private_pages_manifest(ds, got)
         narrower = _narrower_years(ds, got.manifests)
         self._private_complete[ds.id] = _read_in_full(got.manifests, narrower)
+        self._private_narrower[ds.id] = {y for p in narrower if (y := private.partition_year(p))}
         # A store of contract rows (private.write_rows) holds each column under its own name; staging reads each
         # from the field its sourceField names, so hand each value on under that field (the same name, unless the
         # contract maps a printed label such as CROI's "Abstract Number" to it), each read from the one column the
@@ -2494,6 +2497,10 @@ class Engine:
         """Per year of a private store of rows as last read, how many listed pages it lacks because the publisher's
         site no longer had them (the manifest's missing_pages); empty until the store is read."""
         return dict(self._private_missing.get(dataset_id, {}))
+
+    def private_narrower(self, dataset_id: str) -> set[int]:
+        """The years of a store as last read that were read before its search term last changed."""
+        return set(self._private_narrower.get(dataset_id, ()))
 
     def private_so_far(self, dataset_id: str) -> dict[int, tuple[int, int | None]]:
         """Per unfinished year of a listing's private store as last read, the abstracts held and the listing's

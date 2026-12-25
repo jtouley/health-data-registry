@@ -686,3 +686,20 @@ def test_a_year_read_before_the_selection_changed_is_read_in_part(
     later = _engine(catalogue, tmp_path)
     later.manifest(SOURCE)
     assert later.private_partitions(SOURCE) == {"year=2024": False}
+
+
+def test_a_search_of_a_year_read_before_the_widening_says_so_and_counts_no_zero(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    _harvest(catalogue, tmp_path, {"1": (2024, article("1"))})
+    record = private.area(tmp_path, SOURCE) / f"year=2024{private.MANIFEST_SUFFIX}"
+    record.write_text(json.dumps({**json.loads(record.read_text()), "selection": "an-earlier-term"}))
+    engine = _engine(catalogue, tmp_path)
+    out = tools.find_prior_work(catalogue, engine, condition="toxoplasmosis", conference="PubMed", fmt="json")
+    assert "read before this collection was widened" in json.dumps(out)
+    said = json.dumps(
+        tools.find_prior_work(
+            catalogue, engine, condition="toxoplasmosis", conference="PubMed", count_by=["year"], fmt="json"
+        )
+    )
+    assert "These counts are not complete" in said and "[2024, 0]" not in said
