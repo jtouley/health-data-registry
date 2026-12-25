@@ -6,6 +6,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
+from datetime import UTC, datetime
 from fnmatch import fnmatch
 from pathlib import Path
 from types import SimpleNamespace
@@ -25,12 +26,13 @@ from health_data_registry import (
     private_listing,
 )
 from health_data_registry import crawl as crawl_module
+from health_data_registry import fetch as fetch_module
 from health_data_registry.access import CrawlStopped
 from health_data_registry.adapters import doi_abstracts as doi
-from health_data_registry.fetch import FetchRefused
+from health_data_registry.fetch import FetchRefused, FetchResult
 from health_data_registry.landing import ingestion
 from health_data_registry.registry import Registry
-from health_data_registry.store import RawFetch
+from health_data_registry.store import RawFetch, read_fetch_log
 from tests.doi_abstracts_helpers import FakeApis, two_pages
 from tests.ingest_helpers import Recording, crawl, response
 
@@ -667,14 +669,25 @@ def test_a_harvest_given_no_getter_reads_with_its_own_sources_polite_one(
     assert made == [(catalogue, tmp_path, ds)] and asked.urls == ["u"]
 
 
-def test_the_polite_getter_of_a_harvest_is_held_to_its_sources_hosts_and_pace(
-    catalogue: Registry, tmp_path: Path
+def test_the_polite_getter_of_a_harvest_is_held_to_its_sources_hosts_and_pace_and_logs_them(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ds = ingest.dataset(catalogue, "idweek")
     get = doi_harvest.getter(catalogue, tmp_path, ds)
     assert get.policy is not None
     assert (get.policy.hosts, get.policy.budget) == (ds.entry.source.hosts, doi_harvest.CRAWL_DELAY_BUDGET_S)
     assert {host: get.pace_for(host) for host in doi.MIN_INTERVAL_S} == dict(doi.MIN_INTERVAL_S)
+    reach: list[Any] = []
+
+    def answer(url: str, **kw: Any) -> FetchResult:
+        reach.append(kw["allowed_hosts"])
+        return FetchResult(url, url, 200, b"{}", None, "0" * 64, datetime(2026, 1, 1, tzinfo=UTC))
+
+    monkeypatch.setattr(fetch_module, "fetch", answer)
+    monkeypatch.setattr(get.policy, "sleep", lambda _s: None)
+    get(f"https://{doi.OPENALEX_HOST}/works")  # no catalogued source's own address
+    assert reach and set(reach) == {ds.entry.source.hosts}
+    assert [row["status"] for row in read_fetch_log(tmp_path, ds.id)] == ["ok"]
 
 
 def test_every_year_asked_for_is_reported_and_one_that_stops_fails_the_run(
