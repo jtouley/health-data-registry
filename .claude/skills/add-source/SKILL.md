@@ -9,8 +9,8 @@ From a publisher's link to a PR with a green "CI result", in config, contracts a
 hard rules and "How changes land" hold throughout. This skill is the order of work; the facts live in the linked
 docs.
 
-**Stop and ask** whoever gave you the task (don't work around it) when: the table has one row per person; the
-licence or scope is unclear; no adapter type can read it; or it needs Python in `src/`. A question only a publisher
+**Stop and ask** whoever gave you the task (don't work around it) when: the table has one row per person; you
+can find no licence statement at all, or the scope is unclear; no adapter type can read it; or it needs Python in `src/`. A question only a publisher
 or maintainer can answer is not a reason to stop: it becomes an open question in the contract.
 
 ## The one path: load, then transform
@@ -35,14 +35,12 @@ without looking. Today:
 | `https_file` | header labels trimmed; header rows joined, footers dropped, section headings filled down |
 | `html_table` | whitespace collapsed; a page that isn't UTF-8 is corrupted |
 | `pdf_table` | cell text rebuilt from page geometry (spacing, joins, filled groups) |
-| `dashboard_export` (Tableau) | suppressed values such as `<6` emptied and flagged; undeclared fields dropped |
+| `tableau` | suppressed values such as `<6` emptied and flagged; undeclared fields dropped |
 | `odata` | nested fields dropped; numbers re-written (1.50 → 1.5) |
 
-In step 9, compare a few raw records with the publisher's response and say in the PR what differs.
-
-**About 20 files per source.** In order: catalog (3), contract with context (4), rules (5), semantic model (6),
-generated models and the hand-written mart contract (7), then the fixtures, `STORED`, unit tests, source test, live
-test and changelog (8). Getting answers is the quick part; budget for the rest.
+**About 20 files per source.** In order: catalog (step 3), contract with context (step 4), rules (step 5),
+semantic model (step 6), generated models and the hand-written mart contract (step 7), then the fixtures, `STORED`,
+unit tests, source test, live test and changelog (step 8). Getting answers is the quick part; budget for the rest.
 
 Set up once: a branch from main, `make install`, `make hooks`. In a shallow clone, `git fetch --unshallow` first, or
 the contract-version check fails on history it can't see.
@@ -56,13 +54,14 @@ the contract-version check fails on history it can't see.
 - **One row per person?** Ask before going on (hard rule 4).
 - **Licence** (hard rule 10, [licenses/README.md](../../../licenses/README.md),
   [ADR 0027](../../../docs/adr/0027-every-source-served-off-switch-per-source.md)). Read the publisher's own
-  statement; check the description for rows under other terms. When in doubt it is not redistributable.
+  statement; check the description for rows under other terms. A statement that doesn't clearly allow redistribution
+  means `hosting: private`.
 
 | Terms | Catalog | What happens |
 |---|---|---|
 | Redistribution allowed (most US federal) | `hosting: public` | Weekly refresh publishes it |
 | Forbidden or unclear | `hosting: private`, no `private_store` | Read live per question, never stored |
-| Forbidden, and too slow or fragile to read live | `private_store: records` | Kept in the source's own private store ([private branch](#private-stores)) |
+| Forbidden, and too slow or fragile to read live | `private_store: records` | Kept in the source's own private store ([Private stores](#private-stores)) |
 
 ## 2. Look at the real source
 
@@ -92,7 +91,8 @@ Pick the adapter type ([ADR 0016](../../../docs/adr/0016-crawler-factory.md); co
 | `https_file` | a CSV, xlsx, zip member or JSON arrays | `cdc_arbonet_wnv`; xlsx: `cms_hai_state` |
 | `html_table` | a `<table>` on a page | `cdc_tb_age_group` (wide columns) |
 | `pdf_table` | a text PDF with tables | `cdc_nndss_annual_tables` |
-| `dashboard_export` | a Tableau dashboard, or CDC AtlasPlus | `detroit_dhd_measles_cases`, `cdc_atlasplus_sti` |
+| `tableau` | a Tableau dashboard (older entries write `portal: tableau`) | `detroit_dhd_measles_cases` |
+| `dashboard_export` | CDC AtlasPlus (`flavour: atlasplus`, its only flavour) | `cdc_atlasplus_sti` |
 | `odata` | an OData API | `who_gho_country` |
 | `eutils` | PubMed records, by search term ([ADR 0031](../../../docs/adr/0031-pubmed-through-eutilities.md)) | `pubmed_case_reports` |
 
@@ -160,6 +160,8 @@ rests on. Go down this list and, for each line, write the rule or say in the PR 
 - "Say why none" means a line in the PR body for **every** row of this table you wrote no rule for.
 - Severity `error` only for what the codebook or the table's structure guarantees. Something odd in the data is
   `warn` or an open question.
+- `custom` rules are for redistributable sources only: the registry refuses them on any other, so those use `sql`
+  or `library` rules.
 - What a rule becomes: a named dbt test; `sql` and `library` rules also run on every snapshot and live read
   (`quality.py`). `custom` rules run in dbt only (`dq_checks.py`). Has-rows and fill-rate checks are generated.
 - A failed check qualifies answers with a caveat. It never drops or changes a row (hard rules 2, 15). A check that
@@ -212,7 +214,9 @@ total row if the source has them.
 - `tests/integration/test_live_<id>.py` (marker `network`; `_live.py` has the checks).
 - `changelog.d/<short-name>.md` ([format](../../../changelog.d/README.md)).
 
-No question sets: CI writes and runs them after merge. Never add to or read `eval/sealed/`.
+No question sets come with the PR. After merge, the go-live eval (when enabled) writes and runs them for
+`hosting: public` sources; a private source gets none, so hard rule 3's maintainer review is its review. Never add
+to or read `eval/sealed/`.
 
 ## 9. Run, in this order
 
@@ -222,49 +226,61 @@ Don't run the full suite or the full dbt build locally: the PR's CI runs everyth
 make contracts && make docs
 uv run health-data-registry validate
 uv run health-data-registry check-contracts --source <id>        # live
-HDR_LAKE=<scratchpad>/lake uv run health-data-registry refresh <id>   # live; --max-rows 500 if large
+HDR_LAKE=<scratchpad>/lake uv run health-data-registry refresh <id>   # live; add --max-rows 500 for a quick first look
 uv run pytest tests/integration/test_live_<id>.py               # live
 uv run pytest tests/test_source_<id>.py
 uv run pytest tests/test_raw_layer.py tests/test_rules_seen_failing.py -k <id>
 ```
 
 Then build only your source's models on the fixtures. Install the dbt packages once, checked against their
-reviewed hashes:
+reviewed hashes. Every dbt command runs with usage statistics off (hard rule 6):
 
 ```bash
+export DBT_SEND_ANONYMOUS_USAGE_STATS=false
 (cd transform && uv run dbt deps --profiles-dir . --project-dir .) && uv run python scripts/dbt_packages.py
 id=<id>
+mart=fct_$id    # dim_$id for a denominator or covariate; fct_research_abstracts for conference abstracts
+tests="source:raw.$id stg_$id int_$id $mart int_${id}_place_keys dim_place mmwr_calendar"
 bid=$(HDR_LAKE=$PWD/tests/fixtures/transform uv run health-data-registry pin-build --id-only \
   --live-only-fixtures --private-tier --out transform/target/one-pin.json | tail -1)
 (cd transform && export HDR_LAKE=../tests/fixtures/transform HDR_BUILD_PIN=target/one-pin.json \
    DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID=$bid HDR_TRANSFORM_DB=target/one.duckdb &&
- uv run dbt run --profiles-dir . --project-dir . --select +fct_$id &&
- uv run dbt test --profiles-dir . --project-dir . --indirect-selection cautious \
-   --select stg_$id int_$id fct_$id int_${id}_place_keys)
+ vars='{live_only_models: true, private_tier: true}' &&
+ uv run dbt run --profiles-dir . --project-dir . --vars "$vars" --select +$mart +int_${id}_place_keys +dim_place mmwr_calendar &&
+ uv run dbt test --profiles-dir . --project-dir . --vars "$vars" --indirect-selection cautious \
+   --select $(echo $tests))
 ```
 
-A private-tier source also needs `--vars '{private_tier: true}'` on both dbt commands. Then commit (`git add -A &&
-git commit`, through the hooks; never `--no-verify`).
+Both vars are needed: without them a live-only or private source builds nothing and reports no failure.
+`--indirect-selection cautious` keeps other sources' tests out, so every node your tests read must be in the list.
+For a private-tier source, the raw source is `source:private_raw.<id>`.
 
-**Results on the real data.** The refresh writes the `sql` and `library` results, and `partial` if sampled, to
-`datasets/<id>/run_date=*/*/manifest.json` under `quality`. For the dbt tests, build your source and what it reads
-over the scratch lake, then test your source alone. A mart keyed to a place joins `dim_place`, so load the Census lists it is built from too. For live and private sources the
-fixtures are all dbt reads.
+**Results on the real data** (redistributable sources). The refresh must be a full one: dbt reads a `--max-rows`
+sample as an empty table, and every row test would pass on nothing. If a full pull is too large, say in the PR that
+the dbt rules were not run on real data. The refresh writes the `sql` and `library` results to
+`datasets/<id>/run_date=*/*/manifest.json` under `quality`. For the dbt tests, reuse `id`, `mart` and `tests` from
+above; the Census lists build `dim_place`:
 
 ```bash
-export HDR_LAKE=<scratchpad>/lake; id=<id>
-uv run health-data-registry refresh census_ansi_state census_ansi_county census_ansi_place census_county_pop \
+export HDR_LAKE=<scratchpad>/lake DBT_SEND_ANONYMOUS_USAGE_STATS=false
+uv run health-data-registry refresh $id census_ansi_state census_ansi_county census_ansi_place census_county_pop \
   census_state_pop_age
 bid=$(uv run health-data-registry pin-build --id-only --out transform/target/dq-pin.json | tail -1)
-export HDR_BUILD_PIN=target/dq-pin.json DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID=$bid HDR_TRANSFORM_DB=target/dq.duckdb
-cd transform
-uv run dbt run --profiles-dir . --project-dir . --select +fct_$id        # models only
-uv run dbt test --profiles-dir . --project-dir . --indirect-selection cautious \
-  --select stg_$id int_$id fct_$id int_${id}_place_keys                  # your source's tests
-cd ..
+(cd transform && export HDR_BUILD_PIN=target/dq-pin.json DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID=$bid \
+   HDR_TRANSFORM_DB=target/dq.duckdb &&
+ uv run dbt run --profiles-dir . --project-dir . --select +$mart +int_${id}_place_keys +dim_place mmwr_calendar &&
+ uv run dbt test --profiles-dir . --project-dir . --indirect-selection cautious --select $(echo $tests))
 ```
 
-**Ask it questions** (`HDR_LAKE=$L uv run health-data-registry get-series ...`; `--help` lists the commands):
+**A source that may not be redistributed** has no snapshot, so no manifest, and dbt reads only its fixtures. Ask it
+questions instead (below): a live read runs the `sql` and `library` rules and adds a failed one to the answer as a
+caveat. The PR says which caveats came back and that the dbt rules ran on fixtures only.
+
+**Ask it questions** (`HDR_LAKE=<scratchpad>/lake uv run health-data-registry get-series ...`; `--help` lists the
+commands):
+
+- Compare a few raw records (`raw_records/<id>/` in the scratch lake) with the publisher's response, and say in the
+  PR what differs ([the one path](#the-one-path-load-then-transform)).
 
 - Compare a few loaded figures, a total among them, with the publisher's own page or report. Say in the PR what you
   compared with; if it was only the API you loaded from, say that (a dashboard drawn by script gives you no figure to
@@ -283,6 +299,8 @@ cd ..
   print(tools.suggest_datasets(r, '<question>')); print(tools.search_datasets(r, topic='<topic>'))" \
     | grep -v ',no,' | cut -c1-200    # every source is listed; keep the ones that could answer
   ```
+
+Then commit (`git add -A && git commit`, through the hooks; never `--no-verify`).
 
 What turns CI red most often:
 
@@ -304,20 +322,24 @@ A contract changed after its first merge needs a version bump (`make contract-ve
 
 - One commit per source. Branch pushed, PR opened as a draft, filled from the template.
 - Labels, from the existing ones: `type: data`, `area: data`, a `priority:`.
-- The body says: each source (table id, what one row is, rows, years), licence and hosting, adapter type, what was
-  not loaded and why, effect on answers, what you ran and its result, the **profile**, **every rule's result on the
-  real data**, warnings included, which figures you compared with the publisher's page, open questions, and
-  anything only the maintainer can do, and the before-and-after questions with each difference explained.
+- The body says:
+  - each source: table id, what one row is, rows, years;
+  - licence and hosting, adapter type, what was not loaded and why;
+  - the effect on answers, and the before-and-after questions with each difference explained;
+  - what you ran and its result;
+  - the **profile**, and **every rule's result on the real data**, warnings included;
+  - which figures you compared with the publisher's page, and what the raw records differ in;
+  - open questions, and anything only the maintainer can do.
 - Done when "CI result" is green on the head. Don't review, approve or merge your own PR.
 - Reviews are fresh agents ([review round](../../../CLAUDE.md#review-round)): `/code-review`, then for a new source
-  the ODCS review, then data. A new host or adapter change brings sharp-edges ahead of those. Then one
-  `/fix-round`.
+  the ODCS review, then data. A new host or adapter change brings sharp-edges ahead of those, and the data review
+  drops out (a round is at most three). Then one `/fix-round`.
 
 After merge, with nothing for you to run:
 
 | What | Who |
 |---|---|
-| Question sets (hard rule 17); failures become issues, readiness lands by a bot PR | `golive-eval.yml`, on the push to main, **if the workflow is enabled**; until it passes, answers carry a "hasn't yet passed" note |
+| Question sets (hard rule 17), `hosting: public` sources only; failures become issues, readiness lands by a bot PR | `golive-eval.yml`, on the push to main, **if the workflow is enabled**; until a source passes, its answers carry a "hasn't yet passed" note |
 | First pull and publication (public) | `refresh.yml`, Tuesdays ([automation](../../../docs/dev/automation.md)) |
 | First private fill | `fill-private.yml`, `fill-dashboards.yml` or `crawl-doi.yml`, on schedule or by the maintainer. The source's private dataset must exist: say so in the PR |
 | Server release | the release process ([distribution](../../../docs/dev/distribution.md#releasing)) |

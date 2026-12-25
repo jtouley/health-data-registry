@@ -46,8 +46,8 @@ text, so a session installs only their markdown, with nothing that grants tools 
 [.claude/skills/add-source/SKILL.md](../../.claude/skills/add-source/SKILL.md).
 A session opened on the repository loads them from there as project skills, so they are never copied into
 `~/.claude/skills/`. That way they can't fall out of step with the repo: a change to one lands through a pull
-request like any other file. If `~/.claude/skills/fix-round/` exists from an older session, delete it, so the repo's
-copy is the only one.
+request like any other file. If either is in
+`~/.claude/skills/` from an older session, delete it there, so the repo's copy is the only one.
 
 ## The ODCS skills
 
