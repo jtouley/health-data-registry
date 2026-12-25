@@ -3,6 +3,7 @@ live read of it is refused, and a stored load carries the flag."""
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +11,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from health_data_registry.adapters.extensions import resolved
 from health_data_registry.adapters.row_guard import (
     RowLevelRefused,
     _ones_share,
@@ -20,7 +22,10 @@ from health_data_registry.adapters.row_guard import (
     person_kind,
     unwrap,
 )
+from health_data_registry.registry import load_registry
+from health_data_registry.staging import staged_source
 from tests.conftest import RECORDS, raw_fetch
+from tests.raw_layer_helpers import FIXTURES, REPO
 
 # Shaped like Macomb County's ArcGIS layer Recovered_Cases_0902: its fields, with made-up values. One row per
 # recovered case. It must never be ingested.
@@ -93,7 +98,10 @@ def test_a_real_count_next_to_person_fields_passes() -> None:
 
 def test_counts_that_are_all_empty_do_not_read_as_ones() -> None:
     rows = [{"Age": 30, "Sex": "F", "Count": None}, {"Age": 31, "Sex": "M", "Count": ""}]
-    check_grain("t", ["Age", "Sex", "Count"], rows)
+    check_grain("t", ["Age", "Sex", "Count"], [*rows, {"Age": 32, "Sex": "F", "Count": 40}])
+    # With no number at all the column is no count: the known edge, on the safe side.
+    with pytest.raises(RowLevelRefused, match="no count"):
+        check_grain("t", ["Age", "Sex", "Count"], rows)
 
 
 def test_a_census_population_by_single_year_of_age_passes() -> None:
@@ -373,3 +381,90 @@ def test_a_person_level_load_keeps_its_bytes_and_is_flagged(tmp_path: Path, regi
     assert flagged.row_count == len(persons)
     latest = latest_snapshot(lake, "toy_cases")
     assert latest is not None and latest[1].snapshot_id == clean.snapshot_id
+
+
+# ------------------------------------------------------------------------------- a count by name needs numbers
+
+MEASURE_WORDS = [
+    "count", "counts", "cases", "case_count", "deaths", "number", "num", "n", "total", "totals", "sum", "cnt",
+    "freq", "frequency", "rate", "rates", "percent", "pct", "proportion", "incidence", "prevalence", "records",
+    "number_of_records", "value", "visits", "admissions", "hospitalizations", "share", "ratio",
+]  # fmt: skip
+
+
+def _with(field: str, *values: Any) -> tuple[list[str], list[dict[str, Any]]]:
+    return ["Age", "Sex", field], [{"Age": 47, "Sex": "F", field: v} for v in values]
+
+
+@pytest.mark.parametrize("word", [*MEASURE_WORDS, "cell_text"])
+def test_a_measure_named_column_counts_only_when_it_holds_a_digit(word: str) -> None:
+    with pytest.raises(RowLevelRefused, match="no count"):
+        check_grain("t", *_with(word, "Recovered", "", None, "*"))
+    for value in ("<5", "1-4", "12.3%", "1,234", "5*", 7):
+        check_grain("t", *_with(word, value, "*"))
+    check_grain("t", ["Age", "Sex", word])  # no rows read: the name decides
+
+
+@pytest.mark.parametrize("caption", ["SUM(Cases)", "CNT(Value)"])
+def test_an_aggregated_caption_is_a_count_whatever_it_holds(caption: str) -> None:
+    check_grain("t", *_with(caption, "", None))
+
+
+def test_an_estimate_counts_only_by_its_whole_name_and_with_numbers() -> None:
+    check_grain("t", *_with("estimate", "14.0", ""))
+    for field, value in (("estimate", "Percent"), ("estimate_type", "14.0")):
+        with pytest.raises(RowLevelRefused, match="no count"):
+            check_grain("t", *_with(field, value))
+    with pytest.raises(RowLevelRefused, match="no count"):
+        check_grain("t", ["Age", "Sex", "estimate"])
+
+
+@pytest.mark.parametrize("field", ["page_number", "row_number"])
+def test_where_the_pdf_reader_found_a_value_is_never_a_count(field: str) -> None:
+    with pytest.raises(RowLevelRefused, match="no count"):
+        check_grain("t", *_with(field, "1", "2"))
+    with pytest.raises(RowLevelRefused, match="no count"):
+        check_grain("t", ["Age", "Sex", field])
+    check_grain("t", *_with(f"case_{field}", "3"))  # matched whole: another field of this name is a number
+
+
+def test_the_printed_value_is_matched_whole_and_read_for_ones() -> None:
+    with pytest.raises(RowLevelRefused, match="no count"):
+        check_grain("t", *_with("cell_text_note", "3"))
+    with pytest.raises(RowLevelRefused, match="counts 1 on most rows"):
+        check_grain("t", *_with("cell_text", "1", "1", "4"))
+
+
+def test_every_sources_fixture_records_pass_the_guard() -> None:
+    """Over the whole catalog, so the next source whose columns the guard misreads fails here: its raw records
+    with their values, and the fields its staging extensions make, by name (as staging.stage_entry checks them)."""
+    refused, checked = [], 0
+    for ds in load_registry(REPO):
+        files = sorted((FIXTURES / ds.id).glob("*.ndjson"))
+        if not files:
+            continue
+        checked += 1
+        rows = [
+            json.loads(line) for p in files for line in p.read_text(encoding="utf-8").splitlines() if line
+        ]
+        keys = list(dict.fromkeys(k for r in rows for k in r))
+        tables: list[tuple[str, list[str], list[dict[str, Any]]]] = [(ds.id, keys, rows)]
+        if resolved(ds.entry.source.extensions, "staging"):
+            made = staged_source(ds.entry, "raw", set(keys))[1]
+            assert made is not None
+            tables.append((f"{ds.id} (staged)", sorted(made), []))
+        for name, fields, held in tables:
+            try:
+                check_grain(name, fields, held)
+            except RowLevelRefused as e:
+                refused.append(str(e))
+    assert checked > 100 and not refused, refused
+
+
+@pytest.mark.parametrize("zero", [0, 0.0, "0"])
+def test_a_count_column_of_zeros_is_a_count(zero: object) -> None:
+    check_grain("t", ["Sex", "Race", "Cases"], [{"Sex": "F", "Race": "A", "Cases": zero}])
+
+
+def test_an_estimate_of_one_is_a_rate_not_one_case() -> None:
+    check_grain("t", ["sex", "race", "estimate"], [{"sex": "F", "race": "A", "estimate": "1"}] * 3)
