@@ -6,12 +6,13 @@ import copy
 from pathlib import Path
 from typing import Any
 
+import duckdb
 import pytest
 import yaml
 
 from health_data_registry import transform_gen as tg
 from health_data_registry.product import Product, TopicPort, load_products, product_problems
-from health_data_registry.registry import Contract, load_registry, parse_contract
+from health_data_registry.registry import Contract, load_registry, parse_contract, visible_text_sql
 
 REPO = Path(__file__).resolve().parents[1]
 REGISTRY = load_registry(REPO)
@@ -98,7 +99,7 @@ def test_the_vector_borne_product_serves_lyme_county_cases_as_a_view_of_every_ma
     # Every mart column is selected under its own name, the snapshot and raw sha256 included.
     for column in mart.columns:
         assert f'"{column.name}" as "{column.name}"' in sql
-    tests, columns = tg.view_tests(view, mart)
+    tests, columns = tg.view_tests(view, mart, ds)
     args = tests[0]["dbt_expectations.expect_table_row_count_to_equal_other_table"]["arguments"]
     assert args == {"compare_model": "ref('fct_cdc_lyme_county')"} and columns == {}
 
@@ -116,7 +117,7 @@ def test_a_view_reads_its_mart_rows_by_its_declared_labels_and_passes_every_colu
     assert not any(word in sql.lower() for word in ("sum(", "case ", "cast(", "group by", "coalesce("))
     for name in ("week_cases_flag_meaning", "week_cases_status", "is_total_row", "snapshot_id", "raw_sha256"):
         assert f'"{name}" as "{name}"' in sql
-    tests, columns = tg.view_tests(view, mart)
+    tests, columns = tg.view_tests(view, mart, ds)
     args = tests[0]["dbt_expectations.expect_table_row_count_to_equal_other_table"]["arguments"]
     assert args["compare_model"] == "ref('fct_cdc_nndss_weekly')"
     assert args["compare_row_condition"].startswith('"condition" in (')
@@ -131,9 +132,38 @@ def test_a_view_reads_its_mart_rows_by_its_declared_labels_and_passes_every_colu
     respelt = tests[1]["dbt_expectations.expect_table_row_count_to_equal_other_table"]
     assert respelt["name"] == "sti_nndss_weekly_no_respelt_condition_left_out"
     assert respelt["arguments"]["compare_row_condition"].startswith(
-        "lower(trim(\"condition\")) in ('chancroid', 'chlamydia trachomatis infection'"
+        f"lower(trim({visible_text_sql('"condition"')})) in ('chancroid', 'chlamydia trachomatis infection'"
     )
     assert respelt["config"] == {"severity": "warn"}
+
+
+def test_the_respelling_warning_passes_over_another_label_the_catalog_lists() -> None:
+    # The catalog lists two Coccidioidomycosis totals that differ only in letter case, each its own series: a view
+    # that keeps one must not count the other as a respelling, and must still count a real one.
+    kept, other = "Coccidioidomycosis, Total", "Coccidioidomycosis, total"
+    labels = REGISTRY.get("cdc_nndss_weekly").entry.conditions.labels
+    assert kept in labels and other in labels
+    doc = _doc("sti_nndss_weekly")
+    _custom(doc, "view")["value"]["where"]["in"] = [kept]
+    view = _contract(doc)
+    mart, ds = tg.view_mart(view, MODELS, REGISTRY)
+    tests, _columns = tg.view_tests(view, mart, ds)
+    condition = tests[1]["dbt_expectations.expect_table_row_count_to_equal_other_table"]["arguments"][
+        "compare_row_condition"
+    ]
+    db = duckdb.connect()
+
+    def matched(*rows: str) -> int:
+        db.execute("create or replace table mart (condition varchar)")
+        db.executemany("insert into mart values (?)", [[r] for r in rows])
+        found = db.execute("select count(*) from mart where " + condition).fetchone()
+        assert found is not None
+        return int(found[0])
+
+    # The view holds the one kept row: the counts agree, so nothing warns.
+    assert matched(kept, other) == 1
+    # A respelt label matches too, so the counts differ and the test warns.
+    assert matched(kept, other, "COCCIDIOIDOMYCOSIS, TOTAL ") == 2
 
 
 def test_a_view_without_a_where_keeps_every_row_and_tests_the_whole_count() -> None:
@@ -142,7 +172,7 @@ def test_a_view_without_a_where_keeps_every_row_and_tests_the_whole_count() -> N
     sql = tg.view_sql(view, "x", mart, ds)
     assert "where" not in sql.split("from")[-1]
     assert "-- A data product view: every row of fct_cdc_sti_annual, none changed, added or summed" in sql
-    tests, columns = tg.view_tests(view, mart)
+    tests, columns = tg.view_tests(view, mart, ds)
     args = tests[0]["dbt_expectations.expect_table_row_count_to_equal_other_table"]["arguments"]
     assert args == {"compare_model": "ref('fct_cdc_sti_annual')"} and columns == {}
     # The mart's candidate key is carried onto the view, as a warning.
@@ -165,6 +195,79 @@ def test_a_label_the_catalog_does_not_list_is_refused() -> None:
     doc = _doc("sti_nndss_weekly")
     _custom(doc, "view")["value"]["where"]["in"].append("gonorrhea")
     _refused(doc, "'gonorrhea' is not a condition label catalog/cdc_nndss_weekly lists")
+
+
+def _where_view(mart_id: str, column: str, value: str) -> tuple[Contract, Contract, Any]:
+    """A synthetic view of every column of a real mart, keeping one value of one column; its mart and source."""
+    mart = MODELS[mart_id]
+    schema = copy.deepcopy(mart.raw["schema"][0])
+    for prop in schema["properties"]:
+        custom = [c for c in prop.get("customProperties") or [] if c["property"] != "derivedBy"]
+        prop["customProperties"] = [c for c in custom if c["property"] != "sourceField"]
+    where = {"column": column, "in": [value]}
+    kept = [
+        c
+        for c in schema["customProperties"]
+        if c["property"] in ("layer", "totalRows", "conformedDimensions")
+    ]
+    schema["customProperties"] = [*kept, {"property": "view", "value": {"model": mart_id, "where": where}}]
+    schema["name"] = schema["physicalName"] = "synthetic_view"
+    doc = {**copy.deepcopy(mart.raw), "id": "synthetic_view", "schema": [schema]}
+    view = _contract(doc)
+    return view, mart, REGISTRY.get(str(tg.mart_source(mart)))
+
+
+@pytest.mark.parametrize("column", ["condition", "condition_key"])
+def test_a_misspelt_label_on_a_period_models_column_is_refused(column: str) -> None:
+    # fct_cdc_nndss_annual's conformed condition column is condition_key; both columns hold the source's labels,
+    # read through the period model.
+    view, _mart, _ds = _where_view("fct_cdc_nndss_annual", column, "Mumps")
+    tg.view_mart(view, MODELS, REGISTRY)
+    view, _mart, _ds = _where_view("fct_cdc_nndss_annual", column, "Mumpz")
+    with pytest.raises(ValueError, match="'Mumpz' is not a condition label catalog/cdc_nndss_weekly lists"):
+        tg.view_mart(view, MODELS, REGISTRY)
+
+
+def test_a_where_on_a_key_made_from_the_printed_label_is_refused() -> None:
+    # #1169's review: no list holds condition_key's values here, so a misspelt one would pass unnoticed.
+    printed = "Influenza-\u200bassociated pediatric mortality"
+    view, _mart, _ds = _where_view("fct_cdc_nndss_annual_tables", "condition", printed)
+    tg.view_mart(view, MODELS, REGISTRY)
+    view, _mart, _ds = _where_view("fct_cdc_nndss_annual_tables", "condition_key", "Mumps")
+    with pytest.raises(ValueError, match=r"reads the label as printed \(condition\), not condition_key"):
+        tg.view_mart(view, MODELS, REGISTRY)
+
+
+def test_a_respelling_by_an_invisible_character_alone_is_matched() -> None:
+    _view, mart, ds = _where_view("fct_cdc_nndss_annual_tables", "condition", "Mumps")
+    match = tg._left_out_match(mart, ds, "condition", ["Mumps"])
+    rows = "(VALUES ('Mumps'), (' mum\u200bps'), ('Mumpz')) AS t(condition)"
+    found = duckdb.connect().execute(f"SELECT count(*) FROM {rows} WHERE {match}").fetchone()
+    assert found == (2,) and match.isascii()
+
+
+def test_another_listed_spelling_of_an_enum_value_is_not_a_respelling() -> None:
+    # cdc_abcs_group_b_strep's topic lists both 'Death Rates' and 'Death rates' (#1169's review).
+    _view, mart, ds = _where_view("fct_cdc_abcs_group_b_strep", "topic", "Death Rates")
+    match = tg._left_out_match(mart, ds, "topic", ["Death Rates"])
+    rows = "(VALUES ('Death Rates'), ('Death rates'), ('DEATH RATES')) AS t(topic)"
+    found = duckdb.connect().execute(f"SELECT count(*) FROM {rows} WHERE {match}").fetchone()
+    assert found == (2,)
+
+
+def test_a_misspelt_value_of_a_column_with_an_enum_is_refused() -> None:
+    ds = REGISTRY.get("cdc_heptracker")
+    column = next(c for c in ds.contract.columns if c.name == "count_flag")
+    view, _mart, _ds = _where_view("fct_cdc_heptracker", "count_flag", column.enum[0])
+    tg.view_mart(view, MODELS, REGISTRY)
+    view, _mart, _ds = _where_view("fct_cdc_heptracker", "count_flag", "Z")
+    with pytest.raises(ValueError, match="'Z' is not a count_flag value contracts/cdc_heptracker"):
+        tg.view_mart(view, MODELS, REGISTRY)
+
+
+def test_a_where_on_a_column_with_no_declared_list_is_left_unchecked() -> None:
+    view, _mart, _ds = _where_view("fct_cdc_nndss_annual", "reporting_area", "Nowhere")
+    tg.view_mart(view, MODELS, REGISTRY)
 
 
 @pytest.mark.parametrize(
@@ -329,6 +432,54 @@ def test_only_the_where_column_may_describe_itself() -> None:
     doc = _doc("sti_nndss_weekly")
     _prop(doc, "condition")["description"] = "The STI, as CDC labels it."
     tg.view_mart(_contract(doc), MODELS, REGISTRY)
+
+
+def test_a_views_note_follows_the_marts_unchanged_description() -> None:
+    view = MODELS["us_hepatitis_cases"]
+    tg.view_mart(view, MODELS, REGISTRY)
+    mart = {p["name"]: p for p in MODELS["fct_cdc_heptracker"].raw["schema"][0]["properties"]}
+    doc = _doc("us_hepatitis_cases")
+    note = next(c["value"] for c in _prop(doc, "rate")["customProperties"] if c["property"] == "viewNote")
+    assert _prop(doc, "rate")["description"] == f"{mart['rate']['description']} {note}"
+
+    path = REPO / tg.MODEL_CONTRACTS / "us_hepatitis_cases.odcs.yaml"
+    text = path.read_text(encoding="utf-8")
+    once = tg.view_contract_text("x", text, view, MODELS["fct_cdc_heptracker"])
+    again = tg.view_contract_text("x", once, _contract(yaml.safe_load(once)), MODELS["fct_cdc_heptracker"])
+    assert once == text == again
+
+
+@pytest.mark.parametrize(
+    "description",
+    ["mart only", "note only", "note first", "other words"],
+)
+def test_a_noted_column_carries_the_mart_description_then_the_note(description: str) -> None:
+    doc = _doc("us_hepatitis_cases")
+    rate = _prop(doc, "rate")
+    note = next(c["value"] for c in rate["customProperties"] if c["property"] == "viewNote")
+    mart_text = rate["description"].removesuffix(f" {note}")
+    rate["description"] = {
+        "mart only": mart_text,
+        "note only": note,
+        "note first": f"{note} {mart_text}",
+        "other words": f"{mart_text} {note} And more.",
+    }[description]
+    _refused(doc, "rate must carry fct_cdc_heptracker's rate description unchanged")
+
+
+@pytest.mark.parametrize(
+    ("column", "note", "message"),
+    [
+        ("source_id", "Cases.", "source_id takes no viewNote"),
+        ("case_or_death", "Cases.", "case_or_death takes no viewNote"),
+        ("year", "", "year's viewNote is a short text"),
+        ("year", 3, "year's viewNote is a short text"),
+    ],
+)
+def test_a_note_the_view_cannot_take_is_refused(column: str, note: Any, message: str) -> None:
+    doc = _doc("us_hepatitis_cases")
+    _prop(doc, column)["customProperties"].append({"property": "viewNote", "value": note})
+    _refused(doc, message)
 
 
 def test_a_view_must_select_the_column_its_where_reads() -> None:
@@ -518,8 +669,8 @@ def test_a_view_candidate_key_is_its_marts_or_its_own_when_the_mart_has_none() -
     )
     # The mart declares none: the view's own key is watched.
     view = MODELS["cauris_nndss_weekly"]
-    mart, _ds = tg.view_mart(view, MODELS, REGISTRY)
-    tests, _columns = tg.view_tests(view, mart)
+    mart, ds = tg.view_mart(view, MODELS, REGISTRY)
+    tests, _columns = tg.view_tests(view, mart, ds)
     key = next(t["one_row_per_key"] for t in tests if "one_row_per_key" in t)
     assert key["arguments"]["columns"] == ["reporting_area", "mmwr_year", "mmwr_week", "condition"]
     assert key["config"] == {"severity": "warn"}

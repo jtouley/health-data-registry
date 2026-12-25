@@ -480,3 +480,12 @@ def test_a_catch_all_scope_path_is_refused_when_the_catalog_loads(pattern: str, 
 )
 def test_a_scope_path_naming_the_publishers_own_folder_is_kept(pattern: str) -> None:
     assert entry("socrata", scope_paths=[pattern]).source.scope_paths == [pattern]
+
+
+@pytest.mark.parametrize("front", [f"https://{HOST}/", f"https://{HOST}"])
+def test_a_front_page_landing_url_puts_only_that_address_in_scope(front: str) -> None:
+    s = entry("html_table", {"shape": "table", "table_selector": "table"}, landing_url=front).source
+    assert in_scope(s, f"https://{HOST}/")  # the landing page itself
+    assert in_scope(s, f"https://{HOST}/toy/data/page2")  # still under api_url
+    assert not in_scope(s, f"https://{HOST}/anything/else")
+    assert not in_scope(s, f"https://{HOST}/?page=2")

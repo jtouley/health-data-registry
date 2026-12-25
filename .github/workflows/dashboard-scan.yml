@@ -10,7 +10,8 @@
 # A run that is refused, loads nothing or matches no page fails and opens its issue. A failed or timed-out scan
 # still uploads what it recorded.
 #
-# Secrets: HF_TOKEN (HF_CRAWL_TOKEN, if set, overrides it). Set only on the fetch, download and upload steps.
+# Secrets: HF_TOKEN (HF_CRAWL_TOKEN, if set, overrides it). Set only on the fetch, download and upload steps. The
+# job runs in the GitHub environment `crawl`, which allows main only (docs/dev/automation.md).
 name: Weekly dashboard scan
 
 on:
@@ -31,6 +32,7 @@ jobs:
     name: Scan health pages for dashboards
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    environment: crawl
     timeout-minutes: 120
     container:
       image: mcr.microsoft.com/playwright/python:v1.66.0-noble@sha256:3bf4f79ee1a783259b966e0b6f5ec2275c50090afdcb08b12bb4cc03d53396d0

@@ -34,7 +34,7 @@ from health_data_registry import editions, private_settings
 from health_data_registry.adapters.html import PageTooLarge, parse_html
 from health_data_registry.crawl import Robots
 from health_data_registry.editions import Row, host_of
-from health_data_registry.registry import Dataset, Registry, load_registry
+from health_data_registry.registry import Dataset, Registry, definitions, load_registry
 
 TITLE: Final = "Publisher notes"  # the annotations' title, which crawl_slo.py looks for
 # The longest a run may take: far more than every declared page needs at the pace.
@@ -46,7 +46,7 @@ def addresses(ds: Dataset) -> list[str]:
     out = [ds.entry.codebook_url]
     if cfg := ds.entry.source.dashboard_export:
         out += [cfg.atlasplus.codebook_url, cfg.atlasplus.notes_url]
-    out += editions.definitions(ds.contract.raw, kinds=("businessDefinition",))
+    out += definitions(ds.contract.raw, kinds=("businessDefinition",))
     return list(dict.fromkeys(out))
 
 
