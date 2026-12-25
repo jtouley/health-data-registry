@@ -287,7 +287,9 @@ def test_the_tag_is_checked_against_every_version_that_is_published() -> None:
     assert loop, run
     for name in ("npm_v", "py_v", "srv_v", "mcpb_v", "pkg_v", "plugin_v"):
         assert f"${name}" in loop[1], name
-    assert ".packages.map(" in run and "plugin/.claude-plugin/plugin.json" in run
+    assert (
+        '.packages.map((p) => p.version || "missing")' in run and "plugin/.claude-plugin/plugin.json" in run
+    )
 
 
 def test_npm_publish_grants_each_job_only_what_it_names() -> None:

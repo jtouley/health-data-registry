@@ -68,7 +68,7 @@ jobs:
           py_v=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -n1)
           srv_v=$(node -p 'require("./packaging/server.json").version')
           mcpb_v=$(node -p 'require("./packaging/mcpb/manifest.json").version')
-          pkg_v=$(node -p 'require("./packaging/server.json").packages.map((p) => p.version).join(" ")')
+          pkg_v=$(node -p 'require("./packaging/server.json").packages.map((p) => p.version || "missing").join(" ")')
           plugin_v=$(node -p 'require("./plugin/.claude-plugin/plugin.json").version')
           # pkg_v is unquoted on purpose: one word per package.
           for v in "$npm_v" "$py_v" "$srv_v" "$mcpb_v" $pkg_v "$plugin_v"; do
