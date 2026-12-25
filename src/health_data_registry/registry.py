@@ -20,7 +20,7 @@ from typing import IO, TYPE_CHECKING, Any, Final, Literal, cast, get_args
 from urllib.parse import unquote, urlsplit
 
 import yaml
-from pydantic import Field, ValidationError, field_validator, model_validator
+from pydantic import Field, ValidationError, ValidationInfo, field_validator, model_validator
 
 from health_data_registry import geo, golive
 from health_data_registry.decisions import DecisionError, DecisionLog, load_export
@@ -37,6 +37,7 @@ from health_data_registry.source_config import (
     PORTAL_TYPES,
     REQUIRED_LEGACY,
     DashboardExportConfig,
+    EutilsConfig,
     ExtensionUse,
     HtmlTableConfig,
     HttpsFileConfig,
@@ -241,6 +242,9 @@ class Supplement(_Strict):
     # unverified year harvests one record at most (a route check), never a full year. Which conference year a
     # supplement holds stays the maintainer's to confirm (an open question in the contract) either way.
     verified: bool = False
+    # A regular expression for text the APIs give in place of an abstract (e.g. only the congress name and dates).
+    # A text it matches whole is stored as sent but tags nothing, so the congress's name and city don't tag the study.
+    placeholder_pattern: str | None = None
 
     @field_validator("issn")
     @classmethod
@@ -256,15 +260,15 @@ class Supplement(_Strict):
             raise ValueError("publication dates are YYYY-MM-DD")
         return v
 
-    @field_validator("doi_pattern")
+    @field_validator("doi_pattern", "placeholder_pattern")
     @classmethod
-    def _pattern(cls, v: str | None) -> str | None:
+    def _pattern(cls, v: str | None, info: ValidationInfo) -> str | None:
         if v is not None:
             try:
                 re.compile(v)
             except re.error as e:
-                raise ValueError(f"doi_pattern is not a regular expression: {e}") from e
-            if v != v.lower():
+                raise ValueError(f"{info.field_name} is not a regular expression: {e}") from e
+            if info.field_name == "doi_pattern" and v != v.lower():
                 raise ValueError("doi_pattern matches lower-case DOIs, so write it in lower case")
         return v
 
@@ -407,6 +411,7 @@ class Source(_Strict):
     html_table: HtmlTableConfig | None = None
     pdf_table: PdfTableConfig | None = None
     dashboard_export: DashboardExportConfig | None = None
+    eutils: EutilsConfig | None = None
     # Named extensions this source opts in to (adapters.extensions.EXTENSIONS), in the order they run.
     extensions: list[ExtensionUse] = Field(default_factory=list)
     # A slower pace for this source than the access policy's own (e.g. a site whose terms ask for 120 s). It can
@@ -628,6 +633,7 @@ TYPE_BLOCKS: tuple[str, ...] = (
     "html_table",
     "pdf_table",
     "dashboard_export",
+    "eutils",
 )
 
 
@@ -856,6 +862,14 @@ class ResearchColumns(_Strict):
     text: str  # the abstract's text, private unless its licence allows a public copy (publish.private_text)
     text_tier: str | None = None  # public, private or link_only, kept with the text
     text_licence: str | None = None  # the article licence the tier was read from, kept with the text
+    # What a row of this research-index source is: find_prior_work says it beside each result, and never passes a
+    # meeting abstract off as a published paper.
+    record_type: Literal["meeting_abstract", "published_paper"] = "meeting_abstract"
+    # Columns searched for a condition, data set or place besides the title and text (a paper's subject headings).
+    search: list[str] = Field(default_factory=list)
+    # Where ``text`` is made on each read, the stored column it is made from (a JSON value of the publisher's own
+    # parts), so the release leak check can read what the store holds.
+    text_stored: str | None = None
     ids: list[str] = Field(
         default_factory=list
     )  # PubMed ids an enriching API gave, kept when it can't be read
@@ -868,7 +882,15 @@ class ResearchColumns(_Strict):
 
     def named(self) -> list[str]:
         """Every column named here."""
-        out = [self.text, self.text_tier, self.text_licence, *self.ids, *self.index]
+        out = [
+            self.text,
+            self.text_tier,
+            self.text_licence,
+            *self.ids,
+            *self.index,
+            *self.search,
+            self.text_stored,
+        ]
         if self.attribution is not None:
             out += [getattr(self.attribution, f) for f in ATTRIBUTION_FIELDS]
         out += [
@@ -4593,7 +4615,9 @@ def _check_place_is(entry: CatalogEntry, contract: Contract, semantic: SemanticM
     """Which place a figure is for is the contract's fact (conformedDimensions.place); a series only names it."""
     from health_data_registry import geo  # geo loads the registry's places
 
-    known = {p.key for p in contract.conformed_places}
+    # A matchOnly declaration ("X" on national rows is the United States) claims no coverage, but it does say which
+    # place those rows are, so a series' place_is may rest on it.
+    known = {p.key for p in (contract.conformed.places if contract.conformed else ())}
     if odd := sorted(
         {s.place_is for s in semantic.series if s.place_is and geo.key_for(s.place_is) not in known}
     ):
@@ -4633,6 +4657,21 @@ def _check_template_labels(
         raise RegistryError(
             f"{dataset_id}: no generic series serves {', '.join(map(repr, unserved))}; every catalogued label "
             "needs one"
+        )
+
+
+def _text_is_readable_in_the_store(entry: CatalogEntry) -> None:
+    """A source whose text a staging step makes on each read says which stored column the text is in
+    (research_columns.text_stored), or the release leak check would have nothing to compare."""
+    from health_data_registry.staging import made_fields, raw_fields
+
+    cols = entry.research_columns
+    if cols is None or cols.text_stored is not None or cols.text not in made_fields(entry):
+        return
+    if cols.text not in raw_fields(entry, [cols.text]):
+        raise RegistryError(
+            f"{entry.id}: {cols.text} is made on each read, so research_columns.text_stored names the stored column "
+            "it is made from"
         )
 
 
@@ -4680,6 +4719,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
         raise RegistryError(
             f"{entry.id}: research_columns names {', '.join(map(repr, stray))}, which the contract doesn't declare"
         )
+    _text_is_readable_in_the_store(entry)
     top = _custom(contract.raw.get("customProperties"))
     if "redistribution" in top and bool(top["redistribution"]) != entry.licence.redistribution:
         raise RegistryError(f"{entry.id}: the contract and the catalog disagree on redistribution")
