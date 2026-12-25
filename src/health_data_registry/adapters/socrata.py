@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
+from health_data_registry.access import redact_url
 from health_data_registry.adapters import Fetcher, LayoutError, Page, not_objects
 from health_data_registry.fetch import MAX_URL_LENGTH
 from health_data_registry.registry import CatalogEntry
@@ -101,11 +102,22 @@ class SocrataPageLimitError(LayoutError):
     )
 
 
-def _load_json(content: bytes, source_id: str, url: str) -> Any:
+def load_json(content: bytes, source_id: str, url: str) -> Any:
+    """A publisher's JSON reply (also read by the OData type); anything that isn't readable JSON is refused."""
     try:
         return json.loads(content)
-    except (json.JSONDecodeError, UnicodeDecodeError, RecursionError) as e:
-        raise LayoutError(f"{source_id}: invalid JSON from {url}") from e
+    except (ValueError, RecursionError) as e:  # not JSON, not text, a number too long, or nested too deeply
+        raise LayoutError(f"{source_id}: invalid JSON from {redact_url(url)}") from e
+
+
+def rows_of(
+    values: list[Any], row: Callable[[dict[str, Any]], dict[str, Any]], source_id: str, url: str
+) -> tuple[list[dict[str, Any]], tuple[dict[str, str], ...]]:
+    """The rows of a JSON array (each made by ``row``) and the entries set aside because they aren't objects."""
+    try:
+        return [row(v) for v in values if isinstance(v, dict)], not_objects(values)
+    except RecursionError as e:  # readable, but too deep to write back out as text
+        raise LayoutError(f"{source_id}: a record nested too deeply from {redact_url(url)}") from e
 
 
 def pages(
@@ -118,10 +130,8 @@ def pages(
     select: str = "contract",
     max_pages: int = MAX_PAGES,
     where: str | None = None,
-    api_url: str | None = None,
 ) -> Iterator[Page]:
-    api_url = api_url or entry.source.api_url
-    api_url = api_url if where is None else narrowed(api_url, where)
+    api_url = entry.source.api_url if where is None else narrowed(entry.source.api_url, where)
     size = PAGE_SIZE if page_size is None else page_size
     fields = selected_fields(entry, fields, select=select, page_size=size)
     offset = 0
@@ -134,11 +144,15 @@ def pages(
             raise SocrataPageLimitError(f"{entry.id}: Socrata pagination exceeded {max_pages} pages")
         raw = fetcher(page_url(api_url, limit=limit, offset=offset, fields=fields))
         fetched += 1
-        records = _load_json(raw.content, entry.id, raw.url)
+        records = load_json(raw.content, entry.id, raw.url)
         if not isinstance(records, list):
-            raise LayoutError(f"{entry.id}: expected a JSON array from {raw.url}")
-        rows = [_flat(r) for r in records if isinstance(r, dict)]
-        yield Page(fetch=raw, records=rows, rejected=not_objects(records))
+            raise LayoutError(f"{entry.id}: expected a JSON array from {redact_url(raw.url)}")
+        if max_rows is not None:
+            # A publisher may send more than $limit; a read capped at max_rows keeps no more than that. An uncapped
+            # one keeps every row sent, and the offset below counts them all, so none is skipped or asked twice.
+            records = records[: max_rows - offset]
+        rows, rejected = rows_of(records, _flat, entry.id, raw.url)
+        yield Page(fetch=raw, records=rows, rejected=rejected)
         if len(records) < limit:
             return
         offset += len(records)
@@ -163,13 +177,13 @@ TABLE_FIELDS = (
 
 def _column_records(table: str, fetcher: Fetcher, host: str) -> tuple[RawFetch, list[dict[str, Any]]]:
     raw = fetcher(f"https://{host}/api/views/{table}.json")
-    meta = _load_json(raw.content, table, raw.url)
+    meta = load_json(raw.content, table, raw.url)
     columns = meta.get("columns") if isinstance(meta, dict) else None
     keys = ("fieldName", "name", "dataTypeName")
     if not isinstance(columns, list) or any(
         not isinstance(c, dict) or any(k not in c for k in keys) for c in columns
     ):
-        raise LayoutError(f"{table}: malformed columns list from {raw.url}")
+        raise LayoutError(f"{table}: malformed columns list from {redact_url(raw.url)}")
     records = [
         dict(
             zip(
@@ -203,10 +217,10 @@ def table_pages(
         raw, columns = _column_records(table.id, fetcher, host)
         yield Page(fetch=raw, records=columns)
         where = None if table.mmwr_year is None else f"mmwr_year='{table.mmwr_year}'"
-        url = f"https://{host}/resource/{table.id}.json"
+        source = entry.source.model_copy(update={"api_url": f"https://{host}/resource/{table.id}.json"})
         for page in pages(
-            entry, fetcher, max_rows=left, page_size=page_size, select="all", max_pages=max_pages,
-            where=where, api_url=url,
+            entry.model_copy(update={"source": source}), fetcher, max_rows=left, page_size=page_size,
+            select="all", max_pages=max_pages, where=where,
         ):  # fmt: skip
             left = None if left is None else left - len(page.records)
             yield replace(
@@ -244,10 +258,10 @@ def publisher_fields(entry: CatalogEntry, fetcher: Fetcher) -> set[str]:
     if isinstance(config, SocrataConfig) and config.tables:
         return table_fields(entry, fetcher, config.tables)
     raw = fetcher(metadata_url(entry))
-    meta = _load_json(raw.content, entry.id, raw.url)
+    meta = load_json(raw.content, entry.id, raw.url)
     if not isinstance(meta, dict):
-        raise LayoutError(f"{entry.id}: expected a JSON object from {raw.url}")
+        raise LayoutError(f"{entry.id}: expected a JSON object from {redact_url(raw.url)}")
     columns = meta.get("columns", [])
     if not isinstance(columns, list) or any(not isinstance(c, dict) or "fieldName" not in c for c in columns):
-        raise LayoutError(f"{entry.id}: malformed columns list from {raw.url}")
+        raise LayoutError(f"{entry.id}: malformed columns list from {redact_url(raw.url)}")
     return {str(c["fieldName"]) for c in columns if not str(c["fieldName"]).startswith(":")}

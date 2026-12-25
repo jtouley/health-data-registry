@@ -68,7 +68,7 @@ def test_tool_call_end_to_end_returns_csv(registry: Registry, lake: Path) -> Non
     s = build_server(registry, Engine(registry=registry, lake=lake))
     out = asyncio.run(s.call_tool("get_series", {"condition": "syphilis", "locations": ["Michigan"]}))
     text = out.content[0].text  # type: ignore[union-attr]
-    assert text.startswith("location,year,value")
+    assert text.startswith("Place,Year,Reported value")  # plain headers (#951)
 
 
 def test_unexpected_failure_is_plain_words(
@@ -118,7 +118,7 @@ def test_publication_outlook_over_mcp(registry: Registry, lake: Path) -> None:
     s = build_server(registry, Engine(registry=registry, lake=lake))
     out = asyncio.run(s.call_tool("get_publication_outlook", {"conference": "IDWeek"}))
     text = out.content[0].text  # type: ignore[union-attr]
-    assert text.startswith("conference,stage,step") and "24–30%" in text and "base rate only" in text
+    assert text.startswith("Conference,Stage,Step") and "24–30%" in text and "base rate only" in text
 
 
 def _text(result: object) -> str:
@@ -133,7 +133,7 @@ def test_choose_output_format_over_mcp(registry: Registry, lake: Path) -> None:
     args = {"contribution": "methods_standard", "data_maturity": "frozen_dataset", "worked_examples": 7,
             "needs_methods_section": True}  # fmt: skip
     text = _text(asyncio.run(s.call_tool("choose_output_format", args)))
-    assert text.startswith("row,format,criterion") and "full original manuscript ranks first" in text
+    assert text.startswith("Row,Format,Criterion") and "full original manuscript ranks first" in text
     words = _text(asyncio.run(s.call_tool("choose_output_format", {**args, "contribution": "opinion"})))
     assert "contribution must be one of" in words and "Traceback" not in words
 

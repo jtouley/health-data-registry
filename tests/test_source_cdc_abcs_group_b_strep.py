@@ -6,8 +6,6 @@ both spellings of the bacterium and both death-rate topic labels included.
 
 from __future__ import annotations
 
-import csv
-import io
 import json
 from pathlib import Path
 from typing import Any
@@ -40,7 +38,7 @@ def real(tmp_path: Path) -> tuple[Registry, Engine, Path]:
 
 def _rows(out: Any) -> list[dict[str, str]]:
     text = out if isinstance(out, str) else out.render("csv")
-    return list(csv.DictReader(line for line in io.StringIO(text) if not line.startswith("#")))
+    return tools.csv_records(text)
 
 
 def test_a_plain_question_about_group_b_strep_routes_here() -> None:

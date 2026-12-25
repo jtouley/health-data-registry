@@ -1098,12 +1098,29 @@ class PageParameters(Strict):
     values: list[list[str]] = Field(min_length=1, max_length=MAX_PARAMETER_VALUES)
     # The place each value tuple's page holds, as the publisher names it on that page (e.g. "Wayne County,
     # Michigan"), one per value tuple in order: a live read then fetches only the pages for the places a question
-    # asks about. A declaration, checked against the page itself by the source's contract.
+    # asks about. A declaration, checked against the page itself by place_field, where set.
     places: list[str] | None = None
+    # The page field (page_fields) that prints the page's place: each page's text there must be the place listed
+    # for its values, exactly, or nothing from the page is used (a publisher that renumbered its page codes).
+    place_field: str | None = None
     # Places read with every place-scoped live read, for comparison (e.g. the state beside its county). At least one
     # when places are declared: a question naming none of them then reads these alone, and its answer says which
     # places the source has, rather than having no page to read.
     always: list[str] = Field(default_factory=list, max_length=4)
+
+    @model_validator(mode="after")
+    def _place_field(self) -> PageParameters:
+        if self.place_field is not None and self.places is None:
+            raise ValueError("place_field checks each page against places, so the set declares places too")
+        return self
+
+    @model_serializer(mode="wrap")
+    def _unset_left_out(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        # As HtmlTableConfig's: an unset place_field leaves a source's method digest what it was.
+        data: dict[str, Any] = handler(self)
+        if data.get("place_field") is None:
+            data.pop("place_field", None)
+        return data
 
     @field_validator("fields")
     @classmethod
@@ -1321,6 +1338,14 @@ class HtmlTableConfig(Strict):
             raise ValueError(
                 "row_field, the page parameter fields, the section field and the page fields each need their own name"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _place_field_is_read(self) -> HtmlTableConfig:
+        pset = None if self.pages is None else self.pages.place_set()
+        named = None if pset is None else pset.place_field
+        if named is not None and named not in (self.page_fields or {}):
+            raise ValueError(f"place_field {named!r} is not one of the page_fields")
         return self
 
     def added_fields(self) -> list[str]:
