@@ -5,7 +5,7 @@
 
 A source's kind is read from its catalog entry, so a new source of an existing kind needs no code and no workflow:
 
-    harvest    DOI-published conference abstracts (type doi)
+    harvest    DOI-published conference abstracts (type doi) and PubMed records (type eutils)
     listing    a paged listing of item pages, into a private store
     fill       a private store of records, read a partition at a time
     dashboard  a dashboard the publisher overwrites (`history`)
@@ -201,21 +201,65 @@ def _harvest_years(job: Job) -> list[int | None]:
     return [s.year for s in sups if s.year == int(job.years)]
 
 
+def _by_year(
+    years: Sequence[int | None], read: Callable[[int | None], Any], refused: tuple[type[Exception], ...]
+) -> Run:
+    """Harvest a year at a time, stopping at the first year a publisher or a check refuses."""
+    run = Run(done=True, said=[])
+    for year in years:
+        try:
+            summary = read(year)
+        except refused as e:
+            return Run(False, run.said, failed=getattr(e, "message", str(e)))
+        run.said += summary.lines()
+    return run
+
+
+def _pubmed(job: Job, crawl: checkpoint.Crawl) -> Run:
+    from health_data_registry import eutils_harvest
+    from health_data_registry.adapters.eutils import EutilsLayoutError
+    from health_data_registry.fetch import FetchRefused
+
+    get = crawl.wrap(
+        job.get if job.get is not None else eutils_harvest.getter(job.registry, job.lake, job.ds)
+    )
+    try:
+        asked = eutils_harvest.years(job.ds, job.years)
+    except eutils_harvest.HarvestRefused as e:
+        raise IngestRefused(str(e)) from e
+    refused = (eutils_harvest.HarvestRefused, EutilsLayoutError, FetchRefused)
+
+    def read(year: int | None) -> Any:
+        return eutils_harvest.harvest(job.registry, job.lake, job.ds, int(year or 0), get=get)
+
+    try:
+        run = _by_year(asked, read, refused)
+        if (
+            run.done and job.years is None
+        ):  # the weekly run reads recent years: fetch retractions elsewhere too
+            run.said += eutils_harvest.sweep_retractions(job.registry, job.lake, job.ds, get=get)
+    except refused as e:
+        run = Run(False, [], failed=getattr(e, "message", str(e)))
+    if not run.done:
+        # A saved answer that can't be read would be replayed, and fail every later run the same way.
+        crawl.forget()
+    return run
+
+
 def _harvest(job: Job, crawl: checkpoint.Crawl) -> Run:
+    if capabilities(job.ds.entry).selects_by_term:
+        return _pubmed(job, crawl)
     from health_data_registry import doi_harvest
     from health_data_registry.adapters.doi_abstracts import ApiLayoutError
     from health_data_registry.fetch import FetchRefused
 
     get = crawl.wrap(job.get if job.get is not None else doi_harvest.getter(job.registry, job.lake, job.ds))
     conference = str(job.ds.entry.source.conference)
-    run = Run(done=True, said=[])
-    for year in _harvest_years(job):
-        try:
-            summary = doi_harvest.harvest(job.registry, job.lake, conference, year=year, get=get, enrich=True)
-        except (doi_harvest.HarvestRefused, ApiLayoutError, FetchRefused) as e:
-            return Run(False, run.said, failed=getattr(e, "message", str(e)))
-        run.said += summary.lines()
-    return run
+    return _by_year(
+        _harvest_years(job),
+        lambda year: doi_harvest.harvest(job.registry, job.lake, conference, year=year, get=get, enrich=True),
+        (doi_harvest.HarvestRefused, ApiLayoutError, FetchRefused),
+    )
 
 
 def _listing(job: Job, crawl: checkpoint.Crawl) -> Run:

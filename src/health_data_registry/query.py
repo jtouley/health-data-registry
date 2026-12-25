@@ -11,7 +11,7 @@ import logging
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
@@ -184,6 +184,8 @@ NEXT_STEPS: dict[str, str] = {
     "no_breakdown": "Ask again without that subgroup, or for one of the groups listed below.",
     "private_store_unavailable": "Open the abstracts on the publisher's page named above, and search PubMed for "
     "the published papers.",
+    "private_store_empty": "Open the abstracts on the publisher's page named above, search PubMed, and ask again "
+    "in a few days.",
     "private_store_refused": "Open the abstracts on the publisher's page named above, and tell the maintainer.",
     "private_store_token_refused": "Open the abstracts on the publisher's page named above, and tell the maintainer.",
 }
@@ -1495,6 +1497,27 @@ def _one_worker_each(datasets: Sequence[Dataset]) -> list[list[Dataset]]:
     return [g[1] for g in groups]
 
 
+def _no_private_rows(lake: Path, ds: Dataset, step: str | None) -> QueryRefused:
+    """Why a private store gave no rows: reached and still empty, or not reached."""
+    from health_data_registry import private
+
+    e = ds.entry
+    if not e.models_in_memory and private.reached_and_empty(lake, ds):
+        return QueryRefused(
+            "private_store_empty",
+            f"{e.title} is kept in a private store, and nothing is stored in it yet: the first copy isn't "
+            f"finished, so no rows are shown. Open {e.publisher}'s own page, {e.source.landing_url}, instead.",
+            step,
+        )
+    return QueryRefused(
+        "private_store_unavailable",
+        f"{e.title} is kept in a private store because its terms don't allow a public copy, and this "
+        f"setup can't reach that store, so no rows are shown. Open {e.publisher}'s own page, "
+        f"{e.source.landing_url}, instead, or ask the maintainer to connect the private store.",
+        step,
+    )
+
+
 def _dashboard_live(ds: Dataset, refused: QueryRefused) -> str:
     """What an answer says when it reads a dashboard live because no stored read is usable. A dashboard the catalog
     marks blocked isn't read: the question is told the figures aren't available here."""
@@ -1559,7 +1582,7 @@ class Engine:
     _live: dict[str, Any] = field(default_factory=dict)  # dataset id -> live.LiveTable (memory only)
     _live_failed: set[str] = field(default_factory=set)  # live tables that could not be loaded (refused once)
     _live_layout: set[str] = field(default_factory=set)  # ...of which the publisher's fields no longer match
-    # Live reads that failed in this question's prefetched_live (dataset id -> its failure): raised when the source is read.
+    # Reads (a private store or a live publisher) that failed in this question's prefetched_live (dataset id -> its failure): raised when the source is read.
     _prefetch_refused: dict[str, Exception] = field(default_factory=dict)
     _lake_refused: dict[str, QueryRefused] = field(
         default_factory=dict
@@ -1945,6 +1968,8 @@ class Engine:
         """Bring one source in: from the hub release, or live from the publisher (memory only)."""
         from health_data_registry.hub import HubError
 
+        if (refused := self._prefetch_refused.pop(ds.id, None)) is not None:
+            raise refused  # read just now beside the question's other sources (prefetched_live), and failed
         fallback: str | None = None  # why a private store's source is read live for this question
         if ds.entry.tier == "private":
             if not (ds.entry.models_in_memory and self.fetch_at_run_time):
@@ -1966,8 +1991,6 @@ class Engine:
             return True
         if not self.fetch_at_run_time:
             return False
-        if (refused := self._prefetch_refused.pop(ds.id, None)) is not None:
-            raise refused  # read just now beside the question's other live sources (prefetched_live), and failed
         self._live[ds.id] = self._fetch_live(ds, fallback)
         return True
 
@@ -1981,21 +2004,33 @@ class Engine:
             return False
         return self._saved_copy(ds) is None
 
+    def _needs_store_read(self, ds: Dataset) -> bool:
+        """A private store's source this question would read afresh (its store, else its pages live): nothing in
+        memory, or what manifest() would let go of."""
+        if ds.entry.tier != "private":
+            return False
+        if (live := self._live.get(ds.id)) is not None:
+            return not live.fresh() or not self._live_covers(ds, live) or self._store_answers_now(ds)
+        return ds.id not in self._private or self._private_outdated(ds)
+
     @contextlib.contextmanager
     def prefetched_live(self, datasets: Sequence[Dataset]) -> Iterator[None]:
-        """Read the live sources among `datasets` from their publishers at the same time, then run the body (a
-        question reading its sources one by one), so one slow publisher costs one read's time, not the sum of all.
+        """Read the private stores and live sources among `datasets` at the same time, then run the body (a question
+        reading its sources one by one), so one slow read costs its own time, not the sum of all.
 
         No limit of its own (the maintainer's decisions of 12 Dec 2026): every read runs within the call's deadline
-        only, as one read alone would. A host's sources are read one after another by one worker, so two sources on
-        one host never race its pace (crawl.Robots), and every source read with the browser shares one worker, so
-        the server runs one browser at a time; different hosts are read at once.
+        only, as one read alone would. Each private store is read by its own worker, at the same time as the
+        restricted sources' publishers. If a store can't answer and its source must be read live instead, that read
+        comes after. A host's
+        sources are read one after another by one worker, so two sources on one host never race its pace
+        (crawl.Robots), and every source read with the browser shares one worker, so the server runs one browser at
+        a time; different hosts are read at once.
 
-        With fewer than two sources to read nothing is fetched here: _obtain reads one as before. Any failure of a
+        With fewer than two sources to read nothing is read here: _obtain reads one as before. Any failure of a
         read (a refusal or an unexpected error) is that source's alone: it is raised when that source is read
         (_obtain), so each tool reports it beside the others' rows, and it is forgotten when the body ends, so it
-        never reaches a later question. The call's own deadline running out is raised at once, and nothing read for
-        this call is kept then.
+        never reaches a later question. The call's own deadline running out is raised at once, and nothing read
+        live for this call is kept then.
         """
         self._prefetch_refused.clear()
         try:
@@ -2005,39 +2040,67 @@ class Engine:
             self._prefetch_refused.clear()
 
     def _prefetch(self, datasets: Sequence[Dataset]) -> None:
+        wanted = list({d.id: d for d in datasets}.values())
+        stores = [ds for ds in wanted if self._needs_store_read(ds)]
+        live = [ds for ds in wanted if self._needs_live_read(ds)]
+        if len(stores) + len(live) < 2:
+            return
+        fallbacks: dict[str, str] = {}  # why a store's source is read live for this question
+        tables: dict[str, Any] = {}
+
+        def read_store(ds: Dataset) -> None:
+            if not (ds.entry.models_in_memory and self.fetch_at_run_time):
+                self._hold_private(ds, self._read_private(ds))
+            elif (why := self._store_or_why_live(ds)) is not None:
+                fallbacks[ds.id] = why
+                return
+            self._live.pop(ds.id, None)  # an earlier live fallback: the store answers now
+
+        def read_publisher(ds: Dataset) -> None:
+            tables[ds.id] = self._fetch_live(ds, fallbacks.get(ds.id))
+
+        def read(ds: Dataset) -> None:
+            (read_store if ds.entry.tier == "private" else read_publisher)(ds)
+
+        try:
+            self._read_side_by_side([[ds] for ds in stores] + _one_worker_each(live), read)
+            # Only a store's answer says which of its sources must be read live, so those are read after it.
+            late = [ds for ds in stores if ds.id in fallbacks]
+            self._read_side_by_side(_one_worker_each(late), read_publisher)
+            self._live.update(tables)
+        finally:
+            if stores or tables:  # what the connection serves is what is held now
+                self._reconnect()
+
+    def _read_side_by_side(
+        self, groups: Sequence[Sequence[Dataset]], read: Callable[[Dataset], None]
+    ) -> None:
+        """`read` each source, one worker per group. A source's failure is kept for its own read
+        (_prefetch_refused); the call's deadline running out is raised, and no further read starts."""
         from concurrent.futures import ThreadPoolExecutor
         from contextvars import copy_context
 
-        todo = [ds for ds in {d.id: d for d in datasets}.values() if self._needs_live_read(ds)]
-        if len(todo) < 2:
-            return
-        by_host = _one_worker_each(todo)
-        outcomes: dict[str, Any] = {}
+        failed: dict[str, Exception] = {}
 
-        def read_host(sources: list[Dataset]) -> None:
+        def work(sources: Sequence[Dataset]) -> None:
             for ds in sources:
                 try:
-                    outcomes[ds.id] = self._fetch_live(ds)
+                    deadline.check()
+                    read(ds)
                 except Exception as e:  # noqa: BLE001 - one source's failure is its own, never the whole answer's
-                    outcomes[ds.id] = e
+                    failed[ds.id] = e
 
-        with ThreadPoolExecutor(max_workers=len(by_host), thread_name_prefix="live-read") as pool:
+        if not groups:
+            return
+        with ThreadPoolExecutor(max_workers=len(groups), thread_name_prefix="live-read") as pool:
             # Each worker runs in its own copy of the caller's context: the deadline and the places asked.
-            futures = [pool.submit(copy_context().run, read_host, srcs) for srcs in by_host]
+            futures = [pool.submit(copy_context().run, work, g) for g in groups]
             for f in futures:
                 f.result()
-        for got in outcomes.values():
-            if isinstance(got, deadline.DeadlineExceeded):
-                raise got  # the call's own budget ran out: its own plain message, and nothing is kept
-        read = False
-        for ds_id, got in outcomes.items():
-            if isinstance(got, Exception):
-                self._prefetch_refused[ds_id] = got
-            else:
-                self._live[ds_id] = got
-                read = True
-        if read:
-            self._reconnect()
+        for error in failed.values():
+            if isinstance(error, deadline.DeadlineExceeded):
+                raise error  # the call's own budget ran out: its own plain message
+        self._prefetch_refused.update(failed)
 
     def _fetch_live(self, ds: Dataset, fallback: str | None = None) -> Any:
         """One live read of a source from its publisher, in memory (live.LiveTable); every failure but the call's
@@ -2117,13 +2180,7 @@ class Engine:
                 step,
             ) from err
         if got is None:
-            raise QueryRefused(
-                "private_store_unavailable",
-                f"{e.title} is kept in a private store because its terms don't allow a public copy, and this "
-                f"setup can't reach that store, so no rows are shown. Open {e.publisher}'s own page, "
-                f"{e.source.landing_url}, instead, or ask the maintainer to connect the private store.",
-                step,
-            )
+            raise _no_private_rows(self.lake, ds, step)
         records = [{k: (None if v is None else str(v)) for k, v in r.items()} for r in got.rows]
         if e.models_in_memory:
             return records, self._private_pages_manifest(ds, got)
@@ -2134,7 +2191,11 @@ class Engine:
         # from the field its sourceField names, so hand each value on under that field (the same name, unless the
         # contract maps a printed label such as CROI's "Abstract Number" to it), each read from the one column the
         # dbt raw source reads it from too (Contract.stored_columns).
-        fields = ds.contract.stored_columns
+        from health_data_registry.staging import raw_fields
+
+        # A staging step may make some columns, so only what the store holds is handed to it.
+        stored = ds.contract.stored_columns
+        fields = {f: stored.get(f, f) for f in raw_fields(e, list(stored))}
         records = [{f: r.get(col) for f, col in fields.items()} for r in records]
         urls: list[str] = []
         shas: list[str] = []
@@ -2239,6 +2300,10 @@ class Engine:
         except QueryRefused as e:
             if e.code != "private_store_unavailable":  # a refused token or a store that isn't private refuses
                 raise
+            # An expired copy still held would answer in the live read's place (prefetched_live doesn't go through
+            # manifest(), which lets it go), and its page list would call the store able to answer.
+            self._private.pop(ds.id, None)
+            self._private_parts.pop(ds.id, None)
             if ds.entry.history is not None:
                 return _dashboard_live(ds, e)
             if asked_places() is None:
@@ -2251,6 +2316,7 @@ class Engine:
         if not lacking:
             self._hold_private(ds, held)
             return None
+        self._private.pop(ds.id, None)  # an earlier copy lacks these places too, and must not answer for them
         return (
             f"The private copy of {ds.entry.title} doesn't hold {', '.join(lacking)} yet, so this answer read "
             f"{ds.entry.publisher}'s pages for its places live, in memory only, and kept nothing."

@@ -794,3 +794,58 @@ def test_hosted_discovery_fails_closed_under_time(tmp_path: Path, monkeypatch: p
     monkeypatch.setattr(Hub, "why_unreadable", out_of_time)
     with deadline.call_deadline(60), pytest.raises(deadline.DeadlineExceeded):
         eng.not_served_reason(ds.id)
+
+
+# ---------------------------------------------------------------------------------------------- #409
+
+
+def dbt_record(target: Path, models: dict[str, str | None], tests: dict[str, tuple[str, str | None]]) -> None:
+    """A dbt build's record: each model by name with its status (None: left out of the run), each test by name with
+    the model it is attached to and its status."""
+    target.mkdir(parents=True, exist_ok=True)
+    nodes: dict[str, Any] = {f"model.p.{m}": {"resource_type": "model", "name": m} for m in models}
+    nodes |= {f"test.p.{t}": {"resource_type": "test", "name": t, "depends_on": {"nodes": [f"model.p.{m}"]}}
+              for t, (m, _) in tests.items()}  # fmt: skip
+    results = [{"unique_id": f"model.p.{m}", "status": st} for m, st in models.items() if st is not None]
+    results += [{"unique_id": f"test.p.{t}", "status": st} for t, (_, st) in tests.items() if st is not None]
+    (target / "manifest.json").write_text(json.dumps({"nodes": nodes}))
+    (target / "run_results.json").write_text(json.dumps({"results": results}))
+
+
+def test_the_model_layers_are_judged_from_the_dbt_build_not_the_files(tmp_path: Path) -> None:
+    """#409: a model file on disk counts only when the judged build built it and every test on it passed or warned."""
+    root = toy_root(tmp_path)
+    write_models(root, "toy_cases")
+    ds = load_registry(root).get("toy_cases")
+    cfg = golive.load_config(root)
+    assert golive.missing_models(ds, root, cfg) == []  # no build record: the files alone
+    target = root / golive.DBT_TARGET
+    dbt_record(target, {"stg_toy_cases": "success", "int_toy_cases": "error", "fct_toy_cases": None},
+               {"not_null_stg": ("stg_toy_cases", "warn")})  # fmt: skip
+    got = golive.missing_models(ds, root, cfg)
+    assert got == [
+        "the intermediate model int_toy_cases did not build (error)",
+        "the mart model fct_toy_cases was not in the judged dbt build",
+    ]
+    dbt_record(target, {"stg_toy_cases": "success", "int_toy_cases": "success", "fct_toy_cases": "success"},
+               {"unique_fct": ("fct_toy_cases", "fail"), "rule_int": ("int_toy_cases", None)})  # fmt: skip
+    got = golive.missing_models(ds, root, cfg)
+    assert got == [
+        "the intermediate model int_toy_cases has a test that was not run: rule_int",
+        "the mart model fct_toy_cases has a test that did not pass (fail): unique_fct",
+    ]
+    (target / "manifest.json").write_text("not json")
+    assert len(golive.missing_models(ds, root, cfg)) == 3  # an unreadable record builds nothing
+
+
+def test_a_record_from_a_compile_or_test_run_judges_no_model(tmp_path: Path) -> None:
+    root = toy_root(tmp_path)
+    write_models(root, "toy_cases")
+    ds = load_registry(root).get("toy_cases")
+    cfg = golive.load_config(root)
+    target = root / golive.DBT_TARGET
+    target.mkdir(parents=True)
+    (target / "manifest.json").write_text(json.dumps({"nodes": {}}))
+    for which, judged in (("compile", False), ("test", False), ("build", True)):
+        (target / "run_results.json").write_text(json.dumps({"args": {"which": which}, "results": []}))
+        assert bool(golive.missing_models(ds, root, cfg)) is judged, which

@@ -12,15 +12,22 @@
 #                checks its hash, builds a fresh lake of the public sources from their publishers, checks that
 #                the driver can ask one DEV question through the server, and only then decrypts with
 #                EVAL_TEST_KEY. It hands the driver the questions alone (eval/drive.py, ANTHROPIC_API_KEY and the
-#                variable EVAL_MODEL), scores
+#                answering model control_plane/golive.yaml names, ci.answerer_model, as go-live uses), scores
 #                the run with eval/scorer.py and writes the aggregate tables of eval/report.py to the job summary.
 #   label-check  (mode label-check) in `eval`: checks both commits are on main, base before commit, then
 #                decrypts the labels and lists the TEST item ids whose labels depend on catalog entries changed
 #                between base_commit and commit (eval/label_check.py), with a fixed reason per id. Nothing from
 #                either commit is run: their catalog files are read with git.
+#   intent       before either job that decrypts, from a job of its own (#145): one "sealed-test-intent" comment
+#                on the use-log issue (kind, label set, date, commits, actor, the run attempt), so a run whose
+#                runner is lost after decrypting is still counted. A decrypting job refuses an attempt with no
+#                intent of its own ("Re-run failed jobs"): use "Re-run all jobs", or dispatch a new run.
 #   use-log      whenever a run reached the decrypt step, even if decrypting then failed: one comment on the issue
 #                "Sealed TEST use log" (date, kind, wave, server and harness commits, actor, the ciphertext and
-#                label sha256s, the run attempt), and the label set's use counts.
+#                label sha256s, the run attempt), and the label set's use counts, every intent of the set whose
+#                attempt logged nothing included. A job that stopped before the decrypt step, and lived to say so,
+#                gets one "sealed-test-unused" comment instead, which answers its intent. The issue is pinned by
+#                number in eval/sealed_run.py (USE_LOG_ISSUE, #145).
 #
 # What it never does: print, upload, cache or commit the plaintext, a question, a label, an answer or a
 # per-question row. The plaintext is checked against its sha256 in memory and written (mode 0600) only to the
@@ -34,8 +41,8 @@
 # inputs job refuses to run without it), with no required reviewer (the maintainer's decision of 9 Dec 2026), and
 # add EVAL_TEST_KEY (the age identity: its AGE-SECRET-KEY-1... line, or the whole file age-keygen writes, whose "#"
 # comment lines are skipped; anything else is refused, and only the key line reaches age), ANTHROPIC_API_KEY and,
-# for a source in the ops dataset, EVAL_HF_TOKEN (read access to <owner>/health-data-registry-ops-eval). Add the
-# environment variable (not a secret) EVAL_MODEL: the id of the model that answers; the driver has no default.
+# for a source in the ops dataset, EVAL_HF_TOKEN (read access to <owner>/health-data-registry-ops-eval). The model
+# that answers is control_plane/golive.yaml's ci.answerer_model (#720); the EVAL_MODEL variable is no longer read.
 # Docs: eval/README.md.
 name: Sealed TEST eval
 
@@ -207,9 +214,48 @@ jobs:
           fi
           echo "The eval environment allows main only."
 
+  intent:
+    name: Record the intent to decrypt the sealed labels
+    needs: inputs
+    # Before either job that decrypts, from a job of its own (#145): if the decrypting job's runner is lost, this
+    # entry still counts the use. No secret reaches it.
+    if: github.ref == 'refs/heads/main' && (inputs.mode == 'evaluate' || inputs.mode == 'label-check')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read # eval/use_log_issue.sh and the pinned issue number in eval/sealed_run.py
+      issues: write # the intent entry on the use-log issue
+    outputs:
+      attempt: ${{ steps.log.outputs.attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: eval
+      - name: Add the intent entry
+        id: log
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.mode }}
+          COMMIT: ${{ needs.inputs.outputs.commit }}
+          HARNESS: ${{ github.sha }}
+          ACTOR: ${{ github.triggering_actor }}
+          REAUDITED: ${{ inputs.reaudited_labels }}
+          ATTEMPT: ${{ github.run_attempt }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
+        run: |
+          set +x
+          # shellcheck source=/dev/null
+          . eval/use_log_issue.sh
+          issue=$(use_log_issue)
+          echo "attempt=$ATTEMPT" >> "$GITHUB_OUTPUT"
+          entry="sealed-test-intent kind=$MODE set=${REAUDITED:-v1} date=$(date -u +%Y-%m-%d) commit=$COMMIT harness=$HARNESS actor=$ACTOR run=$RUN_URL"
+          gh api "repos/$GITHUB_REPOSITORY/issues/$issue/comments" -f body="$entry" > /dev/null
+          echo "Intent logged on issue #$issue."
+
   evaluate:
     name: Run and score the sealed TEST set
-    needs: inputs
+    needs: [inputs, intent]
     # An early refusal, not a protection: only the eval environment's deployment-branch rule (main only) keeps
     # its secrets off other branches.
     if: github.ref == 'refs/heads/main' && inputs.mode == 'evaluate'
@@ -223,13 +269,26 @@ jobs:
       ciphertext_sha256: ${{ steps.expect.outputs.ciphertext_sha256 }}
       plaintext_sha256: ${{ steps.expect.outputs.plaintext_sha256 }}
       prior_uses: ${{ steps.expect.outputs.prior_uses }}
+      not_decrypted: ${{ steps.unused.outputs.not_decrypted }}
+      attempt: ${{ github.run_attempt }}
     steps:
+      - name: Check this attempt logged its own intent
+        env:
+          INTENT_ATTEMPT: ${{ needs.intent.outputs.attempt }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set +x
+          # "Re-run failed jobs" keeps the successful intent job, so this attempt's decryption would have no intent.
+          if [ "$INTENT_ATTEMPT" != "$ATTEMPT" ]; then
+            echo "::error::This attempt has no intent entry of its own, so nothing was fetched or decrypted. Use \"Re-run all jobs\", or start a new run."
+            exit 1
+          fi
+
       - name: Check the eval environment's secrets are set
         env:
           EVAL_TEST_KEY: ${{ secrets.EVAL_TEST_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           EVAL_HF_TOKEN: ${{ secrets.EVAL_HF_TOKEN }}
-          EVAL_MODEL: ${{ vars.EVAL_MODEL }}
           CIPHERTEXT: ${{ needs.inputs.outputs.ciphertext }}
         run: |
           set +x
@@ -260,10 +319,6 @@ jobs:
           fi
           if [ -z "$ANTHROPIC_API_KEY" ]; then
             echo "::error::The eval environment has no ANTHROPIC_API_KEY secret, or it is empty. The driver needs it to ask the questions; add it under Settings > Environments > eval."
-            bad=1
-          fi
-          if [ -z "${EVAL_MODEL// /}" ]; then
-            echo "::error::The eval environment has no EVAL_MODEL variable, or it is empty. Set it to the id of the model that answers (the driver has no default) under Settings > Environments > eval > Environment variables."
             bad=1
           fi
           if [[ "$CIPHERTEXT" != release:* ]] && [ -z "$EVAL_HF_TOKEN" ]; then
@@ -320,6 +375,21 @@ jobs:
           # default group; the server never needs it.
           (cd harness && uv sync --locked --no-dev --group eval)
           (cd server && uv sync --locked --no-dev)
+
+      - name: Read the answering model from the config
+        id: model
+        working-directory: harness
+        run: |
+          # One setting names the answerer for both evals (#720): control_plane/golive.yaml's ci.answerer_model, at
+          # the harness's commit on main, reviewed in a config pull request (hard rule 16). golive.Ci checks it is
+          # one token, so it can't add a line to the output.
+          model=$(uv run --no-sync python -c 'from pathlib import Path; from health_data_registry import golive; c = golive.load_config(Path(".")).ci; print(c.answerer_model if c else "")')
+          if [ -z "$model" ]; then
+            echo "::error::control_plane/golive.yaml has no ci block, so no answering model is named. Add one in a config pull request."
+            exit 1
+          fi
+          echo "model=$model" >> "$GITHUB_OUTPUT"
+          echo "The answering model is $model (control_plane/golive.yaml, ci.answerer_model)."
 
       - name: Fetch the ciphertext
         id: fetch
@@ -388,7 +458,7 @@ jobs:
         working-directory: harness
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          EVAL_MODEL: ${{ vars.EVAL_MODEL }}
+          EVAL_MODEL: ${{ steps.model.outputs.model }}
         run: |
           set +x
           export HDR_LAKE="$RUNNER_TEMP/lake"
@@ -432,7 +502,7 @@ jobs:
         working-directory: harness
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          EVAL_MODEL: ${{ vars.EVAL_MODEL }}
+          EVAL_MODEL: ${{ steps.model.outputs.model }}
         run: |
           set +x
           umask 077
@@ -443,6 +513,12 @@ jobs:
           uv run --no-sync python -m eval.drive --questions "$RUNNER_TEMP/sealed/questions.jsonl" \
             --server-dir "$GITHUB_WORKSPACE/server" --out "$RUNNER_TEMP/sealed/run" \
             > "$RUNNER_TEMP/sealed/drive.log" 2>&1 || rc=$?
+          if [ "$rc" -eq 3 ]; then
+            # eval/drive.py INVALID_RUN: the run finished, but no question ended answered or no tool call succeeded
+            # (an empty lake or hub). The use is already logged as spent; no score is published (#167).
+            echo "::error::The run is not valid to score (no question answered, or no tool call succeeded), so no score is published. The TEST use is still counted. Run the same command on DEV to see why."
+            exit 1
+          fi
           if [ "$rc" -ne 0 ]; then
             echo "::error::The driver stopped with exit code $rc. Its log is withheld because it can quote the questions; run it on DEV to see why."
             exit 1
@@ -454,7 +530,7 @@ jobs:
           COMMIT: ${{ needs.inputs.outputs.commit }}
           HARNESS: ${{ github.sha }}
           WAVE: ${{ needs.inputs.outputs.wave }}
-          EVAL_MODEL: ${{ vars.EVAL_MODEL }}
+          EVAL_MODEL: ${{ steps.model.outputs.model }}
           PLAIN_SHA: ${{ steps.expect.outputs.plaintext_sha256 }}
           CIPHER_SHA: ${{ steps.expect.outputs.ciphertext_sha256 }}
         run: |
@@ -473,7 +549,7 @@ jobs:
             echo
             echo "- Commit evaluated (server): \`$COMMIT\`"
             echo "- Harness and scorer commit (this workflow's main): \`$HARNESS\`"
-            echo "- Model that answered (EVAL_MODEL): \`$EVAL_MODEL\`"
+            echo "- Model that answered (ci.answerer_model): \`$EVAL_MODEL\`"
             echo "- Ciphertext sha256: \`$CIPHER_SHA\`"
             echo "- Labels sha256: \`$PLAIN_SHA\`"
             echo "- Decryptor: \`$(head -n 1 "$RUNNER_TEMP/age-version.txt")\`"
@@ -489,13 +565,20 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           echo "Scored; the aggregate tables are in the job summary."
 
+      # Only a runner that lived to here can say the labels were never decrypted; a lost one says nothing, and its
+      # intent is counted.
+      - name: Say the labels were never decrypted
+        id: unused
+        if: always() && steps.mark.outcome == 'skipped'
+        run: echo "not_decrypted=true" >> "$GITHUB_OUTPUT"
+
       - name: Remove the plaintext and every file made from it
         if: always()
         run: rm -rf "$RUNNER_TEMP/sealed"
 
   label-check:
     name: List the TEST items a catalog change touches
-    needs: inputs
+    needs: [inputs, intent]
     if: github.ref == 'refs/heads/main' && inputs.mode == 'label-check'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -507,7 +590,21 @@ jobs:
       ciphertext_sha256: ${{ steps.expect.outputs.ciphertext_sha256 }}
       plaintext_sha256: ${{ steps.expect.outputs.plaintext_sha256 }}
       prior_uses: ${{ steps.expect.outputs.prior_uses }}
+      not_decrypted: ${{ steps.unused.outputs.not_decrypted }}
+      attempt: ${{ github.run_attempt }}
     steps:
+      - name: Check this attempt logged its own intent
+        env:
+          INTENT_ATTEMPT: ${{ needs.intent.outputs.attempt }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set +x
+          # "Re-run failed jobs" keeps the successful intent job, so this attempt's decryption would have no intent.
+          if [ "$INTENT_ATTEMPT" != "$ATTEMPT" ]; then
+            echo "::error::This attempt has no intent entry of its own, so nothing was fetched or decrypted. Use \"Re-run all jobs\", or start a new run."
+            exit 1
+          fi
+
       - name: Check the eval environment's secrets are set
         env:
           EVAL_TEST_KEY: ${{ secrets.EVAL_TEST_KEY }}
@@ -663,21 +760,33 @@ jobs:
           cat "$RUNNER_TEMP/sealed/labels.md" >> "$GITHUB_STEP_SUMMARY"
           echo "Done; the list is in the job summary."
 
+      # Only a runner that lived to here can say the labels were never decrypted; a lost one says nothing, and its
+      # intent is counted.
+      - name: Say the labels were never decrypted
+        id: unused
+        if: always() && steps.mark.outcome == 'skipped'
+        run: echo "not_decrypted=true" >> "$GITHUB_OUTPUT"
+
       - name: Remove the plaintext and every file made from it
         if: always()
         run: rm -rf "$RUNNER_TEMP/sealed"
 
   use-log:
     name: Record the use of the sealed labels
-    needs: [inputs, evaluate, label-check]
+    needs: [inputs, intent, evaluate, label-check]
     # Every run that reached the decrypt step is logged, even if decrypting or a later step failed: the count can
     # run high, never low.
-    if: always() && (needs.evaluate.outputs.decrypt_started == 'true' || needs.label-check.outputs.decrypt_started == 'true')
+    if: always() && (needs.evaluate.outputs.decrypt_started == 'true' || needs.label-check.outputs.decrypt_started == 'true' || needs.evaluate.outputs.not_decrypted == 'true' || needs.label-check.outputs.not_decrypted == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
+      contents: read # eval/use_log_issue.sh and the pinned issue number in eval/sealed_run.py
       issues: write # the comment on the use-log issue
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: eval
       - name: Add the entry and report the use count
         env:
           GH_TOKEN: ${{ github.token }}
@@ -689,21 +798,23 @@ jobs:
           CIPHER_SHA: ${{ needs.evaluate.outputs.ciphertext_sha256 || needs.label-check.outputs.ciphertext_sha256 }}
           PLAIN_SHA: ${{ needs.evaluate.outputs.plaintext_sha256 || needs.label-check.outputs.plaintext_sha256 }}
           PRIOR: ${{ needs.evaluate.outputs.prior_uses || needs.label-check.outputs.prior_uses || '0' }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
+          REAUDITED: ${{ inputs.reaudited_labels }}
+          STARTED: ${{ needs.evaluate.outputs.decrypt_started || needs.label-check.outputs.decrypt_started }}
+          # The decrypting job's attempt, not this job's: a re-run of this job alone logs the same attempt.
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ needs.evaluate.outputs.attempt || needs.label-check.outputs.attempt }}
         run: |
           set +x
-          title="Sealed TEST use log"
           bot="github-actions[bot]"
-          # The first match is taken in bash, not with head, so a closed pipe can't fail the step under pipefail.
-          found=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=all&creator=${bot}&per_page=100" \
-            --jq ".[] | select(.title == \"$title\" and (.pull_request | not)) | .number")
-          issue=${found%%$'\n'*}
-          if [ -z "$issue" ]; then
-            issue=$(gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$title" \
-              -f body="One comment per run of the sealed TEST workflow (sealed-test.yml) that reached the decrypt step. Written by the workflow; aggregate facts only, never a question or a label (hard rule 14)." \
-              --jq .number)
-          fi
+          # shellcheck source=/dev/null
+          . eval/use_log_issue.sh
+          issue=$(use_log_issue)
           date=$(date -u +%Y-%m-%d)
+          if [ "$STARTED" != "true" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$issue/comments" \
+              -f body="sealed-test-unused kind=$MODE date=$date run=$RUN_URL" > /dev/null
+            echo "Nothing was decrypted; logged on issue #$issue, so this attempt's intent is not counted."
+            exit 0
+          fi
           entry="sealed-test-use kind=$MODE labels=$PLAIN_SHA ciphertext=$CIPHER_SHA date=$date wave=\"$WAVE\" commit=$COMMIT harness=$HARNESS actor=$ACTOR run=$RUN_URL"
           # The entry first, so a failed lock can't lose a use.
           gh api "repos/$GITHUB_REPOSITORY/issues/$issue/comments" -f body="$entry" > /dev/null
@@ -715,12 +826,24 @@ jobs:
             --jq ".[] | select(.user.login == \"$bot\") | .body")
           evaluated=$(grep -c "^sealed-test-use kind=evaluate labels=$PLAIN_SHA " <<<"$bodies" || true)
           checked=$(grep -c "^sealed-test-use kind=label-check labels=$PLAIN_SHA " <<<"$bodies" || true)
-          uses=$((PRIOR + evaluated))
+          # Every intent of this label set whose attempt logged neither a use nor "unused" (its runner was lost)
+          # counts too, so the count runs high, never low (#145). Matched by the run attempt's URL.
+          unmatched() {
+            awk -v kind="kind=$1" -v set="set=${REAUDITED:-v1}" '
+              $1 == "sealed-test-use" || $1 == "sealed-test-unused" { url = $0; sub(/.* run=/, "", url); logged[url] = 1 }
+              $1 == "sealed-test-intent" && $2 == kind && $3 == set { url = $0; sub(/.* run=/, "", url); intent[url] = 1 }
+              END { n = 0; for (u in intent) if (!(u in logged)) n++; print n }
+            ' <<<"$bodies"
+          }
+          lost=$(unmatched evaluate)
+          lost_checks=$(unmatched label-check)
+          checked=$((checked + lost_checks))
+          uses=$((PRIOR + evaluated + lost))
           {
             echo "### Sealed TEST use log"
             echo
             echo "- Logged on issue #$issue: \`$entry\`"
-            echo "- Evaluation runs of these labels (sha256 \`$PLAIN_SHA\`) that reached the decrypt step, this one included if it was an evaluation: **$uses** ($PRIOR before the log)."
-            echo "- label-check decryptions of these labels: **$checked**."
+            echo "- Evaluation runs of these labels (sha256 \`$PLAIN_SHA\`) that reached the decrypt step, this one included if it was an evaluation: **$uses** ($PRIOR before the log; $lost of them intents whose attempt logged nothing, counted as uses)."
+            echo "- label-check decryptions of these labels: **$checked** ($lost_checks of them lost attempts)."
           } >> "$GITHUB_STEP_SUMMARY"
           echo "Use logged on issue #$issue; evaluation uses of these labels: $uses; label-check decryptions: $checked."
