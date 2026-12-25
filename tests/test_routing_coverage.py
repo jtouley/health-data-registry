@@ -49,7 +49,11 @@ LOCAL = (
     "mdhhs_resp_admissions",
     "mdhhs_resp_ed_overall",
 )  # fmt: skip
-ABSTRACTS = ("idweek_abstracts", "shea_abstracts", "apic_abstracts", "icid_abstracts")
+ABSTRACTS = (
+    "idweek_abstracts", "shea_abstracts", "apic_abstracts", "icid_abstracts", "stjude_abstracts", "ipasc_abstracts",
+    "stihiv_abstracts", "bashh_abstracts", "hivglasgow_abstracts",
+)  # fmt: skip
+PAPERS = "pubmed_case_reports"  # a narrow selection of reports, so never a plain "yes"
 
 # The provenance a live read's rows carry (live.live_provenance): a snapshot id and the raw sha256s.
 TEST_PROVENANCE = (
@@ -160,7 +164,7 @@ def test_tb_reaches_the_who_tuberculosis_source(catalogue: Registry) -> None:
     assert got["census_county_pop"][1].startswith(
         "counts people, not cases: use it as the denominator of a rate (get_rate)"
     )
-    assert got["idweek_abstracts"][1].startswith("lists conference abstracts, not counts or rates")
+    assert got["idweek_abstracts"][1].startswith("lists abstracts or published reports, not counts or rates")
     # Nigeria is a country the server knows, so a US source is a plain no, never "can't look it up".
     assert got["cdc_nndss_weekly"][0] == "no" and "Nigeria" in got["cdc_nndss_weekly"][1]
 
@@ -235,7 +239,7 @@ def test_a_gbd_measure_is_handed_to_the_gbd_connector(catalogue: Registry) -> No
 
 
 def _data_sources(registry: Registry) -> list[str]:
-    return [ds.id for ds in registry if ds.id not in ABSTRACTS]
+    return [ds.id for ds in registry if ds.id not in (*ABSTRACTS, PAPERS)]
 
 
 @pytest.mark.parametrize(
@@ -257,12 +261,13 @@ def test_a_literature_question_goes_to_the_abstracts_and_the_hand_off(
     for ds_id in _data_sources(catalogue):
         assert got[ds_id] == ("no", "holds numbers (counts, rates or populations), not papers or abstracts")
     assert out["hand_off_to"] == ["pubmed", "openalex"]
-    assert any(n.startswith("For published papers, search your PubMed connector") for n in out["notes"])
+    assert any(n.startswith("For published papers beyond those, search your PubMed") for n in out["notes"])
     assert out["notes"][0].startswith("Read as: a literature question")
     for row in out["rows"]:
         if row[0] in ABSTRACTS:
             assert row[3].endswith("the title, DOI and link of each")
-    assert any(n.startswith("To search these abstracts now, use query_sql on ") for n in out["notes"])
+    assert any(n.startswith("Run find_prior_work(condition=") for n in out["notes"])
+    assert got[PAPERS][0] == "unknown"
 
 
 def test_the_hand_off_carries_the_topic_not_the_question_words(catalogue: Registry) -> None:
@@ -273,8 +278,12 @@ def test_the_hand_off_carries_the_topic_not_the_question_words(catalogue: Regist
         "prophylaxis', meetings IDWeek, years 2024."
     )
     assert out["notes"][1] == (
-        "For published papers, search your PubMed connector (or OpenAlex, if you have it) for 'doxycycline "
-        "post-exposure prophylaxis'. This server lists conference abstracts (title, DOI and link), not papers."
+        "Run find_prior_work(condition='doxycycline post-exposure prophylaxis', years='2024', conference='IDWeek'): "
+        "it searches the conference abstracts and published case reports held here."
+    )
+    assert out["notes"][2] == (
+        "For published papers beyond those, search your PubMed connector (or OpenAlex, if you have it) for "
+        "'doxycycline post-exposure prophylaxis'."
     )
     c_auris = _json(tools.suggest_datasets(catalogue, "Prior work on C. auris in Michigan", fmt="json"))
     assert "about 'C. auris Michigan'" in c_auris["notes"][0]
@@ -699,9 +708,9 @@ def test_get_series_honours_source_id(catalogue: Registry, tmp_path: Path) -> No
     )
     assert abstracts["refused"] == "source_has_no_series"
     assert abstracts["message"].startswith("IDWeek abstracts (Open Forum Infectious Diseases supplement) "
-                                           "(idweek_abstracts) is a list of conference abstracts")  # fmt: skip
+                                           "(idweek_abstracts) is a list of abstracts or published reports")  # fmt: skip
     assert abstracts["next_step"].startswith(
-        "To search these abstracts now, use query_sql on idweek_abstracts"
+        "To search these now, use find_prior_work, or browse them at https://academic.oup.com/ofid"
     )
     missing = _json(tools.get_series(catalogue, eng, condition="Candida auris", source_id="nope", fmt="json"))
     assert missing["refused"] == "unknown_dataset" and "There's no source called 'nope'" in missing["message"]
@@ -880,3 +889,20 @@ def test_condition_names_by_source_on_the_catalog(catalogue: Registry) -> None:
     }
     vaccination = tools.condition_names_by_source(catalogue, tools.read_question(catalogue, "vaccination"))
     assert not any(vaccination.values())
+
+
+def test_an_empty_gbd_aligned_table_says_the_place_is_not_covered(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    # #795: it showed an empty table with only a "not read" note, which reads as "no cases".
+    declared = _declaring(catalogue, "detroit_dhd_epi_annual", CONFORMED["value"]["place"])
+    from dataclasses import replace
+
+    ds = declared.get("detroit_dhd_epi_annual")
+    only = replace(declared, datasets={ds.id: ds})
+    eng, get = live_engine(only, tmp_path)
+    out = _json(tools.get_aligned_with_gbd(only, eng, condition="Tuberculosis", locations=["California"],
+                                           fmt="json"))  # fmt: skip
+    assert get.calls == [] and out["rows"] == []
+    assert out["refused"] == ["place_not_covered"]
+    assert out["notes"][0].startswith("The sources that report 'Tuberculosis' don't cover California")

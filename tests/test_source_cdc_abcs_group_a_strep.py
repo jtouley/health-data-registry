@@ -5,8 +5,6 @@ Synthetic records only (hard rule 5): the values below are made up; the field na
 
 from __future__ import annotations
 
-import csv
-import io
 import json
 from pathlib import Path
 from typing import Any
@@ -19,35 +17,19 @@ from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.abcs import statuses
 from tests.conftest import raw_fetch
+from tests.source_cdc_abcs_group_a_strep_helpers import (
+    AREAS,
+    BUG,
+    BUG_2019,
+    COUNT,
+    DS,
+    EITHER,
+    PCT,
+    RATE,
+    RECORDS,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
-DS = "cdc_abcs_group_a_strep"
-BUG = "group A Streptococcus"
-BUG_2019 = "Group A Streptococcus"  # CDC's other spelling, on some rows of 2019 to 2022
-RATE, COUNT, PCT = "Per 100,000 population", "Counts", "Percent"
-AREAS = "ABCs surveillance areas (a catchment of selected counties, not the United States)"
-EITHER = "the ABCs surveillance areas or the United States (CDC does not say which)"
-RECORDS = [
-    {"year": "2021", "value": "6.5", "units": RATE, "bacteria": BUG_2019, "topic": "Case rates", "viewby": "Overall"},
-    {"year": "2022", "value": "7.5", "units": RATE, "bacteria": BUG, "topic": "Case rates", "viewby": "Overall"},
-    {"year": "2022", "value": "20.0", "units": RATE, "bacteria": BUG, "topic": "Case rates", "viewby": "Age",
-     "viewby2": "≥65 years old"},
-    {"year": "2022", "value": "7.5", "units": RATE, "bacteria": BUG, "topic": "Case rates", "viewby": "Age",
-     "viewby2": "Overall"},
-    {"year": "2022", "value": "7.0", "units": RATE, "bacteria": BUG, "topic": "Case rates", "viewby": "Sex",
-     "viewby2": "Female"},
-    {"year": "2022", "value": "1.5", "units": RATE, "bacteria": BUG, "topic": "Syndromes",
-     "viewby": "Necrotizing fasciitis"},
-    {"year": "2022", "value": "25000", "units": COUNT, "bacteria": BUG, "topic": "Number of cases and deaths",
-     "viewby": "ALL", "viewby2": "Total cases"},
-    {"year": "2022", "value": "2500", "units": COUNT, "bacteria": BUG, "topic": "Number of cases and deaths",
-     "viewby": "ALL", "viewby2": "Number of deaths"},
-    {"year": "2022", "value": "0.25", "units": PCT, "bacteria": BUG, "topic": "emm 1", "viewby": "375"},
-    {"year": "2022", "value": "0.75", "units": PCT, "bacteria": BUG, "topic": "Other", "viewby": "1125"},
-    {"year": "2022", "value": "0.2", "units": PCT, "bacteria": BUG, "topic": "Antibiotic resistance",
-     "viewby": "Clindamycin**"},
-    {"year": "2022", "units": PCT, "bacteria": BUG, "topic": "Antibiotic resistance", "viewby": "Linezolid"},
-]  # fmt: skip
 
 
 @pytest.fixture
@@ -65,7 +47,7 @@ def real(tmp_path: Path) -> tuple[Registry, Engine, Path]:
 
 def _rows(out: Any) -> list[dict[str, str]]:
     text = out if isinstance(out, str) else out.render("csv")
-    return list(csv.DictReader(line for line in io.StringIO(text) if not line.startswith("#")))
+    return tools.csv_records(text)
 
 
 def test_a_plain_question_about_group_a_strep_routes_here() -> None:

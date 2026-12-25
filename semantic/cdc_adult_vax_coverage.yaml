@@ -9,7 +9,8 @@ covers_ages: {groups: [adult], said: "adults"}
 # 0.2.0: each series is one age group's own figure (breakdowns, own_groups), so get_series keeps the group asked
 # or names the groups held, and never calls a narrower group's figure everyone's.
 # 0.3.0: covers_ages says whose figures these are, and vaccination_coverage which metric is coverage (#204).
-version: 0.3.0
+# 0.4.0: CDC's race and Hispanic origin groups within each series' age group, declared as a breakdown.
+version: 0.4.0
 vaccination_coverage: [yearly_vaccination_coverage]
 dimensions:
   - {name: vaccine, column: vaccine, type: categorical, non_additive: true, non_additive_reason: "each vaccine's coverage is its own percent", description: "Pneumococcal, Tetanus or Zoster (Shingles)."}
@@ -78,3 +79,8 @@ breakdowns:
     dimension: age
     own_groups: true
     source: "the contract's dimension_type column (the age group)"
+  - by: race_ethnicity
+    dimension: group
+    # The group comes before the series' method aside, so it is read with the age group it sits in (#893).
+    label: "{label_head}, {value} {label_aside}"
+    source: "the contract's dimension column: Overall or a race and Hispanic origin group within the series' age group, as CDC labels it (e.g. 'Hispanic', 'Black, Non-Hispanic')"

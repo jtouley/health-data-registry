@@ -1,0 +1,67 @@
+dataset: who_gho_hbsag_under5
+version: 0.1.0
+dimensions:
+- name: place
+  column: spatial_dim
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries beside them
+  description: Country (ISO3) or WHO aggregate.
+- name: place_type
+  column: spatial_dim_type
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries
+  description: COUNTRY or WHO's aggregate kind.
+- name: year
+  column: time_dim
+  type: time
+  grain: year
+  non_additive: false
+  description: Calendar year.
+- name: age_group
+  column: dim1
+  type: categorical
+  non_additive: true
+  non_additive_reason: one age group as WHO publishes it
+  description: WHO's age group code.
+measures:
+- name: hbsag_under5_prevalence
+  column: numeric_value
+  kind: estimate
+  unit: percent of children under 5 years
+  description: The estimated percentage of children under 5 years who test positive for hepatitis B surface antigen
+    (chronic HBV infection).
+- name: hbsag_under5_prevalence_low
+  column: low
+  kind: lower_bound
+  unit: percent of children under 5 years
+  description: Lower bound of WHO's range.
+- name: hbsag_under5_prevalence_high
+  column: high
+  kind: upper_bound
+  unit: percent of children under 5 years
+  description: Upper bound of WHO's range.
+metrics:
+- name: hbsag_under5_prevalence
+  description: Hepatitis B surface antigen in children under 5 (WHO, modelled or country-reported, %).
+  measure: hbsag_under5_prevalence
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - dim1 = 'AGEGROUP_YEARSUNDER5'
+  uncertainty:
+    lower: hbsag_under5_prevalence_low
+    upper: hbsag_under5_prevalence_high
+    level_stated: false
+series:
+- condition: SDGHEPHBSAGPRV
+  label: Hepatitis B surface antigen in children under 5 (WHO, modelled or country-reported, %)
+  metric: hbsag_under5_prevalence
+  measure: percent
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - prevalence
+  - antigen
+  - seroprevalence

@@ -20,7 +20,7 @@ from typing import IO, TYPE_CHECKING, Any, Final, Literal, cast, get_args
 from urllib.parse import unquote, urlsplit
 
 import yaml
-from pydantic import Field, ValidationError, field_validator, model_validator
+from pydantic import Field, ValidationError, ValidationInfo, field_validator, model_validator
 
 from health_data_registry import geo, golive
 from health_data_registry.decisions import DecisionError, DecisionLog, load_export
@@ -37,6 +37,7 @@ from health_data_registry.source_config import (
     PORTAL_TYPES,
     REQUIRED_LEGACY,
     DashboardExportConfig,
+    EutilsConfig,
     ExtensionUse,
     HtmlTableConfig,
     HttpsFileConfig,
@@ -241,6 +242,9 @@ class Supplement(_Strict):
     # unverified year harvests one record at most (a route check), never a full year. Which conference year a
     # supplement holds stays the maintainer's to confirm (an open question in the contract) either way.
     verified: bool = False
+    # A regular expression for text the APIs give in place of an abstract (e.g. only the congress name and dates).
+    # A text it matches whole is stored as sent but tags nothing, so the congress's name and city don't tag the study.
+    placeholder_pattern: str | None = None
 
     @field_validator("issn")
     @classmethod
@@ -256,15 +260,15 @@ class Supplement(_Strict):
             raise ValueError("publication dates are YYYY-MM-DD")
         return v
 
-    @field_validator("doi_pattern")
+    @field_validator("doi_pattern", "placeholder_pattern")
     @classmethod
-    def _pattern(cls, v: str | None) -> str | None:
+    def _pattern(cls, v: str | None, info: ValidationInfo) -> str | None:
         if v is not None:
             try:
                 re.compile(v)
             except re.error as e:
-                raise ValueError(f"doi_pattern is not a regular expression: {e}") from e
-            if v != v.lower():
+                raise ValueError(f"{info.field_name} is not a regular expression: {e}") from e
+            if info.field_name == "doi_pattern" and v != v.lower():
                 raise ValueError("doi_pattern matches lower-case DOIs, so write it in lower case")
         return v
 
@@ -407,6 +411,7 @@ class Source(_Strict):
     html_table: HtmlTableConfig | None = None
     pdf_table: PdfTableConfig | None = None
     dashboard_export: DashboardExportConfig | None = None
+    eutils: EutilsConfig | None = None
     # Named extensions this source opts in to (adapters.extensions.EXTENSIONS), in the order they run.
     extensions: list[ExtensionUse] = Field(default_factory=list)
     # A slower pace for this source than the access policy's own (e.g. a site whose terms ask for 120 s). It can
@@ -628,6 +633,7 @@ TYPE_BLOCKS: tuple[str, ...] = (
     "html_table",
     "pdf_table",
     "dashboard_export",
+    "eutils",
 )
 
 
@@ -856,6 +862,14 @@ class ResearchColumns(_Strict):
     text: str  # the abstract's text, private unless its licence allows a public copy (publish.private_text)
     text_tier: str | None = None  # public, private or link_only, kept with the text
     text_licence: str | None = None  # the article licence the tier was read from, kept with the text
+    # What a row of this research-index source is: find_prior_work says it beside each result, and never passes a
+    # meeting abstract off as a published paper.
+    record_type: Literal["meeting_abstract", "published_paper"] = "meeting_abstract"
+    # Columns searched for a condition, data set or place besides the title and text (a paper's subject headings).
+    search: list[str] = Field(default_factory=list)
+    # Where ``text`` is made on each read, the stored column it is made from (a JSON value of the publisher's own
+    # parts), so the release leak check can read what the store holds.
+    text_stored: str | None = None
     ids: list[str] = Field(
         default_factory=list
     )  # PubMed ids an enriching API gave, kept when it can't be read
@@ -868,7 +882,15 @@ class ResearchColumns(_Strict):
 
     def named(self) -> list[str]:
         """Every column named here."""
-        out = [self.text, self.text_tier, self.text_licence, *self.ids, *self.index]
+        out = [
+            self.text,
+            self.text_tier,
+            self.text_licence,
+            *self.ids,
+            *self.index,
+            *self.search,
+            self.text_stored,
+        ]
         if self.attribution is not None:
             out += [getattr(self.attribution, f) for f in ATTRIBUTION_FIELDS]
         out += [
@@ -1304,7 +1326,7 @@ class Column:
     # customProperties.periodMarks on a text time column: the mark the publisher writes after a period and what
     # its footnote says the mark means (STI Surveillance: '2024*', "* 2024 data are provisional as of August 14,
     # 2025."), quoted from the publisher. The period keeps the mark as published; every answer row whose period
-    # carries it says what it means (query.period_mark_sql), and the analyses read the period without it.
+    # carries it says what it means (staging.period_mark_sql), and the analyses read the period without it.
     period_marks: tuple[tuple[str, str], ...] = ()
     # customProperties.periodSpans on a text time column: a period value that is a whole span ("All Time"), not one
     # year, each with what it covers, in plain words. A question for some years is still answered with its figure,
@@ -3335,6 +3357,9 @@ class Series(_Strict):
     # "coverage" for a vaccination coverage series, or "deaths" for a percent of deaths. Such a figure names a
     # disease but is not a measure of the disease itself, so a plain disease question ("COVID-19 in Ohio") never
     # gets it unasked. Empty: any question that names the series' condition.
+    # asked_with words (a drug's name) that open the series only beside the condition's name or another asked_with
+    # word: by themselves they never make the source a candidate ("amphotericin B for leishmaniasis").
+    never_alone: list[str] = Field(default_factory=list)
     asked_with: list[str] = Field(default_factory=list)
     # A question that names this source by source_id gets its asked_with series without their words. With this set, a
     # question whose condition is another series of the source ("HIV") gets that one, and is told of this series ("HIV
@@ -3371,6 +3396,12 @@ class Series(_Strict):
     @classmethod
     def _asked_with_words(cls, v: list[str]) -> list[str]:
         return _check_asked_with(v)
+
+    @model_validator(mode="after")
+    def _never_alone_is_asked_with(self) -> Series:
+        if not set(self.never_alone) <= set(self.asked_with):
+            raise ValueError("never_alone lists only words the series also has in asked_with")
+        return self
 
     @field_validator("place_unconfirmed")
     @classmethod
@@ -3482,11 +3513,28 @@ class GenericSeries(_Strict):
     publisher_age_adjusted: PublisherAgeAdjusted | None = None  # as on Series
     group_metric: str | None = None  # as on Series
     covers_ages: CoversAges | None = None  # as on Series
+    # The catalog labels this template serves (#537): only these (labels), or every label but these (except_labels);
+    # neither for every label. A template whose metric filters it to some labels declares them, so a question about
+    # another label never runs a query that is empty by construction. The registry checks each is catalogued.
+    labels: list[str] = Field(default_factory=list)
+    except_labels: list[str] = Field(default_factory=list)
 
     @field_validator("asked_with")
     @classmethod
     def _asked_with_words(cls, v: list[str]) -> list[str]:
         return _check_asked_with(v)
+
+    @model_validator(mode="after")
+    def _one_label_list(self) -> GenericSeries:
+        if self.labels and self.except_labels:
+            raise ValueError("a generic series gives labels or except_labels, not both")
+        return self
+
+    def serves(self, label: str) -> bool:
+        """Whether this template answers for the catalog label (labels / except_labels)."""
+        if self.labels:
+            return label in self.labels
+        return label not in self.except_labels
 
     @field_validator("label_template")
     @classmethod
@@ -3499,11 +3547,23 @@ class GenericSeries(_Strict):
 
     def bind(self, label: str, dimension: str | None) -> Series:
         """The series for one publisher label: the template with `dimension` filtered to exactly that label."""
-        fields = self.model_dump(exclude={"label_template"})
+        fields = self.model_dump(exclude={"label_template", "labels", "except_labels"})
         if dimension is not None:
             fields["filters"] = {**self.filters, dimension: label}
         shown = self.label_template.replace("{label}", label) if self.label_template else label
         return Series(condition=label, label=shown, **fields)
+
+
+def label_parts(label: str) -> tuple[str, str]:
+    """A series label as (head, aside): the aside is its closing parenthetical, parentheses kept ("(BRFSS, by
+    year)"), or "" when it has none, so a breakdown label can name a group before it."""
+    if label.endswith(")"):
+        depth = 0
+        for i in range(len(label) - 1, -1, -1):
+            depth += {")": 1, "(": -1}.get(label[i], 0)
+            if depth == 0:
+                return label[:i].rstrip(), label[i:]
+    return label, ""
 
 
 BreakdownKind = Literal["sex", "age_group", "race_ethnicity"]
@@ -3534,6 +3594,8 @@ class Breakdown(_Strict):
     filters: dict[str, str] = Field(default_factory=dict)
     metrics: dict[str, str] = Field(default_factory=dict)
     # How a subgroup row names itself, with {label} (the series' label), {condition} and {value} (the subgroup).
+    # {label_head} and {label_aside} are the series' label without its closing parenthetical and that parenthetical,
+    # so the group can sit before a long method aside ("{label_head}, {value} {label_aside}").
     label: str = "{label}, {value}"
     # Where the breakdown comes from: the publisher's own grouping columns (hard rule 1).
     source: str
@@ -3591,12 +3653,20 @@ class Breakdown(_Strict):
 
         The subgroup keeps s's `ages` unchanged: that band names the ages of the all-groups row s reads, not the
         subgroup's own ages or population (one age group, one sex or one race and ethnicity group), and nothing
-        that reads a bound subgroup (get_series) reads `ages`. The rate tools read only unbound series."""
+        that reads a bound subgroup (get_series) reads `ages`. The rate tools read only unbound series. Its
+        `covers_ages` is dropped where the subgroup's rows come from another grouping of the table (an age series
+        read for a race and ethnicity group), since those ages are not theirs."""
         fields = s.model_dump()
         fields["filters"] = {**s.filters, **self.filters, self.dimension: value}
         fields["metric"] = self.metrics.get(s.metric, s.metric)
+        if any(k in s.filters and s.filters[k] != v for k, v in self.filters.items()):
+            fields["covers_ages"] = None
+        head, aside = label_parts(s.label)
         fields["label"] = (
             self.label.replace("{label}", s.label)
+            .replace("{label_head}", head)
+            .replace(" {label_aside}", f" {aside}" if aside else "")
+            .replace("{label_aside}", aside)
             .replace("{condition}", s.condition)
             .replace("{value}", self.said(value))
         )
@@ -3645,6 +3715,9 @@ class SemanticModel(_Strict):
     measures: list[Measure]
     metrics: list[Metric]
     series: list[Series] = Field(default_factory=list)
+    # Metrics that are one condition measured different ways for the same people (a case rate and a death rate):
+    # get_series says so of their rows. Never inferred from shared filters (#234).
+    measured_two_ways: list[list[str]] = Field(default_factory=list)
     # Templates for any catalogued condition label (catalog conditions.labels), pinned on conditions.dimension.
     generic_series: list[GenericSeries] = Field(default_factory=list)
     # Other names physicians use for the publisher's condition labels, each with its source (ConditionSynonym).
@@ -4164,7 +4237,7 @@ class Dataset:
         dim = self.entry.conditions.dimension
         if dim is None:
             return list(self.semantic.series)
-        bound = [g.bind(label, dim) for g in self.semantic.generic_series]
+        bound = [g.bind(label, dim) for g in self.semantic.generic_series if g.serves(label)]
         if self.counts_deaths(label) is None:
             return bound
         ages = self.counts_deaths_ages(label)
@@ -4564,7 +4637,9 @@ def _check_place_is(entry: CatalogEntry, contract: Contract, semantic: SemanticM
     """Which place a figure is for is the contract's fact (conformedDimensions.place); a series only names it."""
     from health_data_registry import geo  # geo loads the registry's places
 
-    known = {p.key for p in contract.conformed_places}
+    # A matchOnly declaration ("X" on national rows is the United States) claims no coverage, but it does say which
+    # place those rows are, so a series' place_is may rest on it.
+    known = {p.key for p in (contract.conformed.places if contract.conformed else ())}
     if odd := sorted(
         {s.place_is for s in semantic.series if s.place_is and geo.key_for(s.place_is) not in known}
     ):
@@ -4588,6 +4663,38 @@ def _check_history_key(entry: CatalogEntry, contract: Contract) -> None:
         raise RegistryError(f"{entry.id}: history.key names {unknown[0]!r}, which no contract column reads")
     if len(set(entry.history.key)) != len(entry.history.key):
         raise RegistryError(f"{entry.id}: history.key names a field twice")
+
+
+def _check_template_labels(
+    dataset_id: str, labels: Sequence[str], templates: Sequence[GenericSeries]
+) -> None:
+    """A template's labels and except_labels name catalogued labels, and every catalogued label has a template."""
+    for g in templates:
+        if unknown := sorted((set(g.labels) | set(g.except_labels)) - set(labels)):
+            raise RegistryError(
+                f"{dataset_id}: generic series {g.metric} names {', '.join(map(repr, unknown))}, which "
+                "conditions.labels doesn't list; a template's labels and except_labels name catalogued labels"
+            )
+    if templates and (unserved := [x for x in labels if not any(g.serves(x) for g in templates)]):
+        raise RegistryError(
+            f"{dataset_id}: no generic series serves {', '.join(map(repr, unserved))}; every catalogued label "
+            "needs one"
+        )
+
+
+def _text_is_readable_in_the_store(entry: CatalogEntry) -> None:
+    """A source whose text a staging step makes on each read says which stored column the text is in
+    (research_columns.text_stored), or the release leak check would have nothing to compare."""
+    from health_data_registry.staging import made_fields, raw_fields
+
+    cols = entry.research_columns
+    if cols is None or cols.text_stored is not None or cols.text not in made_fields(entry):
+        return
+    if cols.text not in raw_fields(entry, [cols.text]):
+        raise RegistryError(
+            f"{entry.id}: {cols.text} is made on each read, so research_columns.text_stored names the stored column "
+            "it is made from"
+        )
 
 
 def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticModel) -> None:
@@ -4634,6 +4741,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
         raise RegistryError(
             f"{entry.id}: research_columns names {', '.join(map(repr, stray))}, which the contract doesn't declare"
         )
+    _text_is_readable_in_the_store(entry)
     top = _custom(contract.raw.get("customProperties"))
     if "redistribution" in top and bool(top["redistribution"]) != entry.licence.redistribution:
         raise RegistryError(f"{entry.id}: the contract and the catalog disagree on redistribution")
@@ -4734,6 +4842,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
             raise RegistryError(
                 f"{entry.id}: a generic series may not fix {cond.dimension}; the label asked for pins it"
             )
+    _check_template_labels(entry.id, cond.labels, semantic.generic_series)
     # Every series of a summed metric pins or groups each non-additive dimension, so no question routed through
     # it can add overlapping labels; the compiler refuses the same at run time for any other caller.
     templates = [g.bind("(any catalogued condition)", cond.dimension) for g in semantic.generic_series]

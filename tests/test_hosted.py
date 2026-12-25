@@ -6,6 +6,7 @@ import asyncio
 import io
 import json
 import logging
+import signal
 import threading
 import time
 from collections.abc import Iterator
@@ -94,7 +95,7 @@ def test_http_round_trip_with_the_sdk_client_and_no_logging(
         health = httpx2.get(srv.url + "/healthz").json()
         state.metrics.flush()
     assert {"get_series", "query_sql", "list_sources"} <= names
-    assert series.startswith("location,year,value")  # numbers from the hub release, over HTTP
+    assert series.startswith("Place,Year,Reported value")  # numbers from the hub release, over HTTP
     assert "Traceback" not in series and "Traceback" not in refused and refused.strip()
     assert health["status"] == "ok"
     logged = log_stream.getvalue()
@@ -231,7 +232,7 @@ def test_hosted_queries_run_in_a_child_and_a_poisoned_engine_shows_on_health(
         state.guard._stuck.append(threading.Thread())  # stand-in for a worker that outlived its call
         state.guard._stuck[0].is_alive = lambda: True  # type: ignore[method-assign]
         sick = httpx2.get(srv.url + "/healthz")
-    assert series.startswith("location,year,value")  # the same numbers, from a child process
+    assert series.startswith("Place,Year,Reported value")  # the same numbers, from a child process
     assert health.status_code == 200 and health.json()["poisoned"] is False
     iso = health.json()["query_isolation"]
     assert iso["memory_limit_mb"] == 4096 and iso["poisoned"] is False
@@ -679,12 +680,60 @@ def test_main_checks_the_limits_before_serving(monkeypatch: pytest.MonkeyPatch) 
 
 def test_uvicorn_speaks_asgi3_without_guessing() -> None:
     app = object()
-    c = uvicorn_config(app, "127.0.0.1", 1)
+    c = uvicorn_config(app, "127.0.0.1", 1, drain_s=12.5)
+    assert c.timeout_graceful_shutdown == 13
     assert (c.interface, c.factory, c.access_log, c.log_config, c.server_header, c.proxy_headers) == (
         "asgi3", True, False, None, False, False
     )  # fmt: skip
     assert c.app() is app
     assert (c.host, c.port) == ("127.0.0.1", 1)
+
+
+def test_a_stop_lets_the_call_in_flight_answer(
+    tmp_path: Path, reg: Registry, hub_engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A redeploy's stop signal once ended the reply stream at once: 200 with an empty body."""
+    started, release = threading.Event(), threading.Event()
+
+    def slow(*_: Any, **__: Any) -> str:
+        started.set()
+        release.wait(10)
+        return "THE ANSWER"
+
+    monkeypatch.setattr(tools, "list_sources", slow)
+    app, _ = build_hosted(cfg(tmp_path), reg, hub_engine)
+    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "list_sources"}}
+    got: list[str] = []
+    with Running(app) as srv:
+        headers = {"accept": "application/json, text/event-stream"}
+        ask = threading.Thread(
+            target=lambda: got.append(httpx2.post(srv.url + "/mcp", json=body, headers=headers).text)
+        )
+        ask.start()
+        assert started.wait(10)
+        srv.server.handle_exit(signal.SIGTERM, None)
+        time.sleep(1.0)  # sse_starlette polls for a stop twice a second
+        release.set()
+        ask.join(10)
+    assert "THE ANSWER" in got[0]
+
+
+def test_no_listen_stream_is_served(tmp_path: Path, reg: Registry, hub_engine: Engine) -> None:
+    """An open subscriptions/listen stream would hold up every stop for the whole wait."""
+    version = "2026-07-28"
+    meta = {
+        "io.modelcontextprotocol/protocolVersion": version,
+        "io.modelcontextprotocol/clientCapabilities": {},
+        "io.modelcontextprotocol/clientInfo": {"name": "t", "version": "1"},
+    }
+    body = {"jsonrpc": "2.0", "id": 1, "method": "subscriptions/listen",
+            "params": {"notifications": {"toolsListChanged": True}, "_meta": meta}}  # fmt: skip
+    headers = {"accept": "application/json, text/event-stream", "mcp-protocol-version": version,
+               "mcp-method": "subscriptions/listen"}  # fmt: skip
+    app, _ = build_hosted(cfg(tmp_path), reg, hub_engine)
+    with Running(app) as srv:
+        got = httpx2.post(srv.url + "/mcp", json=body, headers=headers, timeout=5)  # ends at once
+    assert "acknowledged" not in got.text and "Method not found" in got.text
 
 
 def test_deadline_words_and_edges(monkeypatch: pytest.MonkeyPatch) -> None:

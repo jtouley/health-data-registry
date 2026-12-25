@@ -45,6 +45,7 @@ TypeName = Literal[
     "tableau",
     "doi",
     "dashboard_export",
+    "eutils",
 ]
 TYPE_NAMES: Final[tuple[str, ...]] = get_args(TypeName)
 # The older ``portal:`` values, read for one release, and the type each one means.
@@ -68,7 +69,7 @@ LEGACY_FIELDS: Final[dict[str, str]] = {
 }
 # Legacy fields another type may also give: a listing of conference abstracts (html_table, shape listing) names its
 # conference on every row as the DOI conferences do, so the research index finds it by that name.
-ALSO_FOR: Final[dict[str, frozenset[str]]] = {"conference_name": frozenset({"html_table"})}
+ALSO_FOR: Final[dict[str, frozenset[str]]] = {"conference_name": frozenset({"html_table", "eutils"})}
 # Legacy fields a type cannot do without.
 REQUIRED_LEGACY: Final[dict[str, tuple[str, ...]]] = {
     "tableau": ("tableau",),
@@ -76,7 +77,7 @@ REQUIRED_LEGACY: Final[dict[str, tuple[str, ...]]] = {
 }
 # Types whose nested block must be given (it has a setting with no safe default).
 BLOCK_REQUIRED: Final[frozenset[str]] = frozenset(
-    {"https_file", "html_table", "pdf_table", "dashboard_export"}
+    {"https_file", "html_table", "pdf_table", "dashboard_export", "eutils"}
 )
 
 # The longest text a catalogued pattern is ever matched against; longer input is refused before matching.
@@ -95,6 +96,7 @@ TYPE_HOOKS: Final[dict[str, frozenset[str]]] = {
     "tableau": frozenset(),
     "doi": frozenset(),
     "dashboard_export": frozenset({"staging"}),
+    "eutils": frozenset({"staging"}),
 }
 
 
@@ -1040,11 +1042,18 @@ class ListingConfig(Strict):
         return self
 
 
-# Fields an adapter adds to every row itself (adapters.DOCUMENT_FIELDS, and failed_checks when a source reconciles):
+# Metadata a document type adds to every row it reads (hard rule 8): which document the row was read from, as the
+# provenance shows it. Added, never a publisher value, so ELT allows it; a contract declares the ones it keeps. It is
+# defined here, beside the catalog schema, so that transform_gen can name it without importing the adapters.
+DOCUMENT_FIELDS: Final[tuple[str, str, str]] = ("document_url", "document_sha256", "document_retrieved_at")
+
+# The suffix on the field an xlsx https_file read adds beside each cell: the cell's number format, as the workbook
+# stores it (adapters.https_file). Here for the same reason as DOCUMENT_FIELDS.
+FORMAT_SUFFIX: Final = " (number format)"
+
+# Fields an adapter adds to every row itself (DOCUMENT_FIELDS, and failed_checks when a source reconciles):
 # a row_field or printed field can't take one of these names, or the load would refuse for a reason the catalog made.
-ROW_FIELD_RESERVED: Final[frozenset[str]] = frozenset(
-    {"document_url", "document_sha256", "document_retrieved_at", "failed_checks"}
-)
+ROW_FIELD_RESERVED: Final[frozenset[str]] = frozenset({*DOCUMENT_FIELDS, "failed_checks"})
 
 
 FIELD_NAME: Final = r"^[a-z][a-z0-9_]{1,40}$"  # a metadata field the type adds to every row
@@ -1569,6 +1578,35 @@ class DoiConfig(Strict):
     """doi keeps its supplements on the shared block for one release; no block."""
 
 
+class EutilsConfig(Strict):
+    """NCBI E-utilities (ADR 0031): the records one search term selects, read from PubMed a publication year at a
+    time (ESearch for the ids, EFetch for the records) into a private store. ``term`` is the whole selection, so
+    widening what is held is a change to it, never to code. ``first_year`` is the first publication year read; the
+    last is the current one."""
+
+    database: Literal["pubmed"]
+    term: str = Field(min_length=1, max_length=2000)
+    first_year: int = Field(ge=1700, le=2100)
+    # What else the collection is asked for by, besides its name (conference_name) and source id.
+    also_known_as: list[str] = Field(default_factory=list)
+    # ESearch returns at most the first 9,999 PubMed ids of a search (read 25 Dec 2026), so a larger year is split.
+    ids_per_search: int = cap(9999, ceiling=9999)
+    records_per_fetch: int = cap(200, ceiling=200)
+
+    @field_validator("term")
+    @classmethod
+    def _whole_term(cls, v: str) -> str:
+        # Each year's search is "(term) AND year": an unbalanced term would change what that brackets.
+        depth = 0
+        for ch in re.sub(r'"[^"]*"', "", v):
+            depth += {"(": 1, ")": -1}.get(ch, 0)
+            if depth < 0:
+                break
+        if not v.strip() or depth != 0 or v.count('"') % 2:
+            raise ValueError("term is a search with its brackets and quotes closed")
+        return v
+
+
 CONFIG_MODELS: Final[dict[str, type[Strict]]] = {
     "socrata": SocrataConfig,
     "odata": ODataConfig,
@@ -1579,6 +1617,7 @@ CONFIG_MODELS: Final[dict[str, type[Strict]]] = {
     "tableau": TableauConfig,
     "doi": DoiConfig,
     "dashboard_export": DashboardExportConfig,
+    "eutils": EutilsConfig,
 }
 
 
