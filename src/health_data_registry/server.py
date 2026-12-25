@@ -30,7 +30,7 @@ from health_data_registry import (
     tools,
 )
 from health_data_registry.query import Engine
-from health_data_registry.registry import Registry, load_registry
+from health_data_registry.registry import Registry, geography_levels_said, load_registry
 from health_data_registry.store import lake_root
 
 READ_ONLY = types.ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False)
@@ -365,15 +365,11 @@ def build_server(
         name = fn.__name__
         return mcp.tool(title=TITLES[name], annotations=_annotations(name))(fn)
 
-    @tool
     def list_sources(
         condition: str | None = None, geography_level: str | None = None, fmt: Fmt = "csv"
     ) -> Out:
         """What's loaded: one short row per source with its agency, years, places, how often it updates, when it was
-        last fetched, and each licence named once in the notes. geography_level:
-        nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place),
-        sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place),
-        hospital (one hospital building, not the place its patients live in)."""
+        last fetched, and each licence named once in the notes."""
         return safe(
             "list_sources",
             lambda: tools.list_sources(
@@ -381,6 +377,10 @@ def build_server(
             ),
             fmt,
         )
+
+    # Every level the catalog uses, from the one declared vocabulary (#196).
+    list_sources.__doc__ = f"{list_sources.__doc__} geography_level: {geography_levels_said()}."
+    tool(list_sources)
 
     @tool
     def search_datasets(

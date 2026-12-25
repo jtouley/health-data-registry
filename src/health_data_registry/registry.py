@@ -2056,6 +2056,8 @@ _AS_FACT = tuple(
         ),
         (rf"[;,:] (?:an |see )?(?:the |the contract's )?{_OPEN}(?: in the contract)?", ""),
         (rf"\s*See (?:the )?{_OPEN}\.", ""),
+        # A clause that sends the reader to one of the contract's own fields (#1064).
+        (r",\s*(?:and\s+)?[^,;.()]*\bidDimensions\b[^;.()]*(?=[.;])", ""),
         (r" and openQuestions", ""),
         (r"[;,] not yet in the contract", ""),
         (r"\s*\(warn until(?:[^()]|\([^()]*\))*\)", ""),
@@ -5556,6 +5558,28 @@ def _check_period_status_readable(dataset: str, contract: Contract, semantic: Se
             f"{dataset}: idDimensions declares a provisional status, but metric {newest[0]} reads the newest "
             "release (newest_release), whose filled-in rows carry no status yet; drop one of them"
         )
+
+
+# Every geography level a catalog entry's `geography` names, each in plain words, in the order a tool lists them
+# (list_sources' geography_level; tests/test_geography_levels.py fails when a level the catalog uses is missing).
+GEOGRAPHY_LEVELS: Mapping[str, str] = {
+    "nation": "the United States as a whole",
+    "region": "a group of states, such as an HHS or Census region",
+    "state": "a US state or territory",
+    "county": "a US county",
+    "city": "a city or other local area",
+    "country": "a country or area, as WHO or a reporting-area table lists it",
+    "who_region": "a WHO region",
+    "world": "no one place: conference abstracts and published case reports",
+    "surveillance_sites": "pooled sites such as CDC's Emerging Infections Program, not a whole place",
+    "sewershed": "a wastewater sampling site: the area draining to one sewage plant, not a whole place",
+    "hospital": "one hospital building, not the place its patients live in",
+}
+
+
+def geography_levels_said() -> str:
+    """The levels as a tool's description lists them: each value the filter takes, with its plain words."""
+    return "; ".join(f"{level} ({said})" for level, said in GEOGRAPHY_LEVELS.items())
 
 
 # The research area of a covariate that explains infectious-disease rates (hard rule 11, ADR 0019).
