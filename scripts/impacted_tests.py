@@ -19,13 +19,12 @@ live checks in tests/integration are left out: CI's jobs run them.
 from __future__ import annotations
 
 import re
-import sys
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import mutate_changed as mc  # noqa: E402 - a sibling script, found through the line above
+# A sibling script: whoever loads this module has scripts/ on the path (commit_checks.py, the tests).
+import mutate_changed as mc
 
 LEFT_OUT = "tests/integration/"
 RUNS_DBT = re.compile(r"^\s*(from|import) dbt\.cli\b", re.MULTILINE)
