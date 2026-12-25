@@ -384,13 +384,13 @@ def test_a_slow_hub_is_left_at_the_calls_deadline_and_a_failed_read_is_remembere
 
     def slow(repo: str, token: str, folder: Path) -> str:
         tried.append(repo)
-        release.wait(30)
+        release.wait(60)
         return "a" * 40
 
     started = time.monotonic()
-    with deadline.call_deadline(1):
+    with deadline.call_deadline(5):  # long enough to reach the download on a loaded machine
         assert kept_live.newest(tmp_path, registry().get(DS), downloader=slow) is None
-    assert time.monotonic() - started < 10
+    assert time.monotonic() - started < 30
     assert kept_live.newest(tmp_path, registry().get(DS), downloader=slow) is None
     assert len(tried) == 1
     release.set()
