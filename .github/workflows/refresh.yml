@@ -76,7 +76,8 @@ jobs:
     timeout-minutes: 10
     outputs:
       sources: ${{ steps.list.outputs.sources }} # the ones to pull now
-      groups: ${{ steps.list.outputs.groups }} # the same, as lists of sources that are pulled one at a time
+      groups: ${{ steps.list.outputs.groups }} # the same, by host: lists of sources pulled one at a time
+      hosts: ${{ steps.list.outputs.hosts }} # the groups' names
       public: ${{ steps.list.outputs.public }} # every source the release must hold
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -114,13 +115,14 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
               fh.write(f"sources={json.dumps(asked or public)}\n")
               fh.write(f"public={json.dumps(public)}\n")
-              fh.write(f"groups={json.dumps(list(groups.values()))}\n")
+              fh.write(f"groups={json.dumps(groups)}\n")
+              fh.write(f"hosts={json.dumps(list(groups))}\n")
           PY
 
-  # Each source's own job is in fetch-sources.yml, shown as "Group <n> / Fetch <source>". "Re-run failed jobs"
+  # Each source's own job is in fetch-sources.yml, shown as "Host group (<host>) / Fetch (<source>)". "Re-run failed jobs"
   # reruns only the sources that failed.
   fetch:
-    name: Group ${{ strategy.job-index }}
+    name: Host group # literal, as the Trusted gate needs; GitHub adds the host to it
     # On main it hands raw bytes over with an HF token and runs repository code, so it waits for verify. A branch run
     # fetches and checks only: it holds no token and hands nothing on.
     needs: [plan, verify]
@@ -130,10 +132,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: ${{ fromJSON(needs.plan.outputs.groups) }}
+        host: ${{ fromJSON(needs.plan.outputs.hosts) }}
     uses: ./.github/workflows/fetch-sources.yml
     with:
-      sources: ${{ toJSON(matrix.group) }}
+      sources: ${{ toJSON(fromJSON(needs.plan.outputs.groups)[matrix.host]) }}
     secrets:
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
       HF_CRAWL_TOKEN: ${{ secrets.HF_CRAWL_TOKEN }}

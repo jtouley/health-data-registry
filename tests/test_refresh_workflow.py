@@ -116,23 +116,26 @@ def test_no_two_sources_on_one_host_are_fetched_at_once(
     runpy.run_path(str(tmp_path / "plan.py"))
     out = dict(line.split("=", 1) for line in (tmp_path / "outputs").read_text().splitlines())
     groups = json.loads(out["groups"])
-    assert sorted(s for group in groups for s in group) == sorted(json.loads(out["sources"]))
-    hosts: dict[str, int] = {}
-    for number, group in enumerate(groups):
+    assert json.loads(out["hosts"]) == list(groups)
+    assert sorted(s for group in groups.values() for s in group) == sorted(json.loads(out["sources"]))
+    for name, group in groups.items():
         for source in group:
             read = catalogue.get(source).entry.source
             if read.kind == "socrata":
                 assert group == [source]
             else:
-                assert hosts.setdefault(read.host, number) == number, f"{source} is apart from its host"
-    assert any(len(group) > 1 for group in groups)
+                assert name == read.host, f"{source} is apart from its host"
+    assert any(len(group) > 1 for group in groups.values())
 
     assert JOBS["fetch"]["strategy"] == {
         "fail-fast": False,
-        "matrix": {"group": "${{ fromJSON(needs.plan.outputs.groups) }}"},
+        "matrix": {"host": "${{ fromJSON(needs.plan.outputs.hosts) }}"},
     }
     assert FETCH["strategy"]["max-parallel"] == 1 and FETCH["strategy"]["fail-fast"] is False
-    assert FETCH["name"] == "Fetch ${{ matrix.source }}"  # scripts/crawl_slo.py finds a source's job by this
+    assert JOBS["fetch"]["with"]["sources"].count("[matrix.host]") == 1
+    assert (
+        FETCH["name"] == "Fetch"
+    )  # GitHub adds "(<source>)", and scripts/crawl_slo.py finds the job by both
     assert set(JOBS["fetch"]["secrets"]) == {"HF_TOKEN", "HF_CRAWL_TOKEN"}  # by name, never `inherit`
 
 

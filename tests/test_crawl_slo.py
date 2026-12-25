@@ -152,11 +152,14 @@ def test_a_source_fetched_but_not_kept_or_never_started_is_a_miss(slo: ModuleTyp
 @pytest.mark.parametrize(
     ("jobs", "reason"),
     [
-        ({"Group 0 / Fetch two": "success"}, 'the run had no job "Fetch one"'),
-        ({"Group 0 / Fetch one": "cancelled"}, "the job ended as cancelled"),
-        ({"Group 0 / Fetch one": "skipped"}, '"Fetch one" was skipped, because an earlier job failed'),
+        ({"Host group (www.cdc.gov) / Fetch (two)": "success"}, 'the run had no job "Fetch one"'),
+        ({"Host group (www.cdc.gov) / Fetch (one)": "cancelled"}, "the job ended as cancelled"),
+        (
+            {"Host group (www.cdc.gov) / Fetch (one)": "skipped"},
+            '"Fetch one" was skipped, because an earlier job failed',
+        ),
         # The whole group never ran: GitHub lists only the calling job.
-        ({"Group ${{ strategy.job-index }}": "skipped"}, 'the run had no job "Fetch one"'),
+        ({"Host group": "skipped"}, 'the run had no job "Fetch one"'),
     ],
 )
 def test_a_source_of_a_called_workflow_that_didnt_pass_is_not_pulled(
@@ -170,7 +173,7 @@ def test_a_source_of_a_called_workflow_that_didnt_pass_is_not_pulled(
 def test_a_called_workflows_job_is_found_by_its_own_name(slo: ModuleType) -> None:
     # Runs from before and after the refresh called a workflow for its fetches.
     rule = CONFIG["workflows"]["weekly.yml"]
-    for name in ("Fetch one", "Group 3 / Fetch one"):
+    for name in ("Fetch one", "Host group (www.cdc.gov) / Fetch (one)"):
         hub = Hub(weekly=[run(1, **{name: "success"}, Publish="success")])
         assert slo.pull(hub, "weekly.yml", rule, "one", hub.runs["weekly.yml"]).ok
 
@@ -350,14 +353,19 @@ def test_the_config_is_valid_and_names_jobs_that_exist(
     config = slo.settings(slo.CONFIG, ROOT / "catalog")
     for name, rule in config["workflows"].items():
         jobs = list(yaml.safe_load((slo.FLOWS / name).read_text(encoding="utf-8"))["jobs"].values())
-        for job in [j for j in jobs if j.get("uses", "").startswith("./")]:  # the called workflow's jobs too
-            jobs += yaml.safe_load((ROOT / job["uses"]).read_text(encoding="utf-8"))["jobs"].values()
+        called: list[dict[str, Any]] = []
+        for job in [j for j in jobs if j.get("uses", "").startswith("./")]:
+            called += yaml.safe_load((ROOT / job["uses"]).read_text(encoding="utf-8"))["jobs"].values()
         names = {j["name"].replace("${{ matrix.source }}", "{source}") for j in jobs}
         # GitHub adds the matrix value to a matrix job's literal name.
         names |= {
             f"{j['name']} ({{source}})"
             for j in jobs
             if "source" in j.get("strategy", {}).get("matrix", {}) and "${{" not in j["name"]
+        }
+        # A called workflow's job is "caller / name (<source>)", which slo.jobs keeps as "name <source>".
+        names |= {
+            f"{j['name']} {{source}}" for j in called if "source" in j.get("strategy", {}).get("matrix", {})
         }
         assert {rule["job"], rule.get("also", rule["job"])} <= names, name
     for name in (*config["workflows"], *config["checks"]):

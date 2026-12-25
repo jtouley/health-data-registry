@@ -137,7 +137,7 @@ class Run:
         plan = self.job("plan", {"ONLY": ""})
         out = dict(line.split("=", 1) for line in (plan / "outputs").read_text().splitlines())
         common = COMMON
-        for source in [s for group in json.loads(out["groups"]) for s in group]:
+        for source in [s for group in json.loads(out["groups"]).values() for s in group]:
             fails = {"FAKE_DOWN": "toyc-toyc"} if source in self.failed else {}
             self.world.update(fails)
             self.job("fetch", {**common, "SOURCE": source}, workspace=f"fetch-{source}")

@@ -24,7 +24,8 @@ permissions:
 
 jobs:
   fetch:
-    name: Fetch ${{ matrix.source }}
+    # A literal name (the Trusted gate can't read an expression); GitHub adds the source to it: "Fetch (<id>)".
+    name: Fetch
     # The caller's `if` has decided. Without one here, a caller whose needs include a skipped job (verify, on a
     # branch) can leave this job skipped.
     if: ${{ !cancelled() }}

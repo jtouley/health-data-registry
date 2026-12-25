@@ -66,7 +66,7 @@ ends green with a notice and does nothing. Each starts working on its next run a
 1. **plan** lists the sources whose catalog entry says `hosting: public`. That field defaults to `private`,
    and `hosting: public` is refused for a licence that doesn't allow redistribution. WHO GHO and other
    restricted sources are never fetched here; the server reads them live.
-2. **fetch** runs one job per source, shown as `Group <n> / Fetch <source>`, with `fail-fast: false`, so one
+2. **fetch** runs one job per source, shown as `Host group (<host>) / Fetch (<source>)`, with `fail-fast: false`, so one
    broken publisher doesn't stop the others. `plan` groups the sources by host (a Socrata source is a group of its
    own, since many share one API portal) and `fetch` calls `fetch-sources.yml` once per group, which runs the
    group's sources one at a time, so our pace for a host holds across sources. "Re-run failed jobs" reruns only the
