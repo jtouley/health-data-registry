@@ -11,7 +11,7 @@ import logging
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
@@ -1914,6 +1914,8 @@ class Engine:
         """Bring one source in: from the hub release, or live from the publisher (memory only)."""
         from health_data_registry.hub import HubError
 
+        if (refused := self._prefetch_refused.pop(ds.id, None)) is not None:
+            raise refused  # read just now beside the question's other sources (prefetched_live), and failed
         fallback: str | None = None  # why a private store's source is read live for this question
         if ds.entry.tier == "private":
             if not (ds.entry.models_in_memory and self.fetch_at_run_time):
@@ -1932,8 +1934,6 @@ class Engine:
             return True
         if not self.fetch_at_run_time:
             return False
-        if (refused := self._prefetch_refused.pop(ds.id, None)) is not None:
-            raise refused  # read just now beside the question's other live sources (prefetched_live), and failed
         self._live[ds.id] = self._fetch_live(ds, fallback)
         return True
 
@@ -1945,21 +1945,32 @@ class Engine:
         held = self._live.get(ds.id)
         return held is None or not held.fresh() or not self._live_covers(ds, held)
 
+    def _needs_store_read(self, ds: Dataset) -> bool:
+        """A private store's source this question would read afresh (its store, else its pages live): nothing in
+        memory, or what manifest() would let go of."""
+        if ds.entry.tier != "private":
+            return False
+        if (live := self._live.get(ds.id)) is not None:
+            return not live.fresh() or not self._live_covers(ds, live) or self._store_answers_now(ds)
+        return ds.id not in self._private or self._private_outdated(ds)
+
     @contextlib.contextmanager
     def prefetched_live(self, datasets: Sequence[Dataset]) -> Iterator[None]:
-        """Read the live sources among `datasets` from their publishers at the same time, then run the body (a
-        question reading its sources one by one), so one slow publisher costs one read's time, not the sum of all.
+        """Read the private stores and live sources among `datasets` at the same time, then run the body (a question
+        reading its sources one by one), so one slow read costs its own time, not the sum of all.
 
         No limit of its own (the maintainer's decisions of 12 Dec 2026): every read runs within the call's deadline
-        only, as one read alone would. A host's sources are read one after another by one worker, so two sources on
-        one host never race its pace (crawl.Robots), and every source read with the browser shares one worker, so
-        the server runs one browser at a time; different hosts are read at once.
+        only, as one read alone would. Each private store is read by its own worker, at the same time as the
+        restricted sources' publishers. A store's source whose pages must be read live is read after that. A host's
+        sources are read one after another by one worker, so two sources on one host never race its pace
+        (crawl.Robots), and every source read with the browser shares one worker, so the server runs one browser at
+        a time; different hosts are read at once.
 
-        With fewer than two sources to read nothing is fetched here: _obtain reads one as before. Any failure of a
+        With fewer than two sources to read nothing is read here: _obtain reads one as before. Any failure of a
         read (a refusal or an unexpected error) is that source's alone: it is raised when that source is read
         (_obtain), so each tool reports it beside the others' rows, and it is forgotten when the body ends, so it
-        never reaches a later question. The call's own deadline running out is raised at once, and nothing read for
-        this call is kept then.
+        never reaches a later question. The call's own deadline running out is raised at once, and nothing read
+        live for this call is kept then.
         """
         self._prefetch_refused.clear()
         try:
@@ -1969,39 +1980,67 @@ class Engine:
             self._prefetch_refused.clear()
 
     def _prefetch(self, datasets: Sequence[Dataset]) -> None:
+        wanted = list({d.id: d for d in datasets}.values())
+        stores = [ds for ds in wanted if self._needs_store_read(ds)]
+        live = [ds for ds in wanted if self._needs_live_read(ds)]
+        if len(stores) + len(live) < 2:
+            return
+        fallbacks: dict[str, str] = {}  # why a store's source is read live for this question
+        tables: dict[str, Any] = {}
+
+        def read_store(ds: Dataset) -> None:
+            if not (ds.entry.models_in_memory and self.fetch_at_run_time):
+                self._hold_private(ds, self._read_private(ds))
+            elif (why := self._store_or_why_live(ds)) is not None:
+                fallbacks[ds.id] = why
+                return
+            self._live.pop(ds.id, None)  # an earlier live fallback: the store answers now
+
+        def read_publisher(ds: Dataset) -> None:
+            tables[ds.id] = self._fetch_live(ds, fallbacks.get(ds.id))
+
+        def read(ds: Dataset) -> None:
+            (read_store if ds.entry.tier == "private" else read_publisher)(ds)
+
+        try:
+            self._read_side_by_side([[ds] for ds in stores] + _one_worker_each(live), read)
+            # Only a store's answer says which of its sources must be read live, so those are read after it.
+            late = [ds for ds in stores if ds.id in fallbacks]
+            self._read_side_by_side(_one_worker_each(late), read_publisher)
+            self._live.update(tables)
+        finally:
+            if stores or tables:  # what the connection serves is what is held now
+                self._reconnect()
+
+    def _read_side_by_side(
+        self, groups: Sequence[Sequence[Dataset]], read: Callable[[Dataset], None]
+    ) -> None:
+        """`read` each source, one worker per group. A source's failure is kept for its own read
+        (_prefetch_refused); the call's deadline running out is raised, and no further read starts."""
         from concurrent.futures import ThreadPoolExecutor
         from contextvars import copy_context
 
-        todo = [ds for ds in {d.id: d for d in datasets}.values() if self._needs_live_read(ds)]
-        if len(todo) < 2:
-            return
-        by_host = _one_worker_each(todo)
-        outcomes: dict[str, Any] = {}
+        failed: dict[str, Exception] = {}
 
-        def read_host(sources: list[Dataset]) -> None:
+        def work(sources: Sequence[Dataset]) -> None:
             for ds in sources:
                 try:
-                    outcomes[ds.id] = self._fetch_live(ds)
+                    deadline.check()
+                    read(ds)
                 except Exception as e:  # noqa: BLE001 - one source's failure is its own, never the whole answer's
-                    outcomes[ds.id] = e
+                    failed[ds.id] = e
 
-        with ThreadPoolExecutor(max_workers=len(by_host), thread_name_prefix="live-read") as pool:
+        if not groups:
+            return
+        with ThreadPoolExecutor(max_workers=len(groups), thread_name_prefix="live-read") as pool:
             # Each worker runs in its own copy of the caller's context: the deadline and the places asked.
-            futures = [pool.submit(copy_context().run, read_host, srcs) for srcs in by_host]
+            futures = [pool.submit(copy_context().run, work, g) for g in groups]
             for f in futures:
                 f.result()
-        for got in outcomes.values():
-            if isinstance(got, deadline.DeadlineExceeded):
-                raise got  # the call's own budget ran out: its own plain message, and nothing is kept
-        read = False
-        for ds_id, got in outcomes.items():
-            if isinstance(got, Exception):
-                self._prefetch_refused[ds_id] = got
-            else:
-                self._live[ds_id] = got
-                read = True
-        if read:
-            self._reconnect()
+        for error in failed.values():
+            if isinstance(error, deadline.DeadlineExceeded):
+                raise error  # the call's own budget ran out: its own plain message
+        self._prefetch_refused.update(failed)
 
     def _fetch_live(self, ds: Dataset, fallback: str | None = None) -> Any:
         """One live read of a source from its publisher, in memory (live.LiveTable); every failure but the call's

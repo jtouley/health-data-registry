@@ -6,6 +6,7 @@ import asyncio
 import io
 import json
 import logging
+import signal
 import threading
 import time
 from collections.abc import Iterator
@@ -679,12 +680,42 @@ def test_main_checks_the_limits_before_serving(monkeypatch: pytest.MonkeyPatch) 
 
 def test_uvicorn_speaks_asgi3_without_guessing() -> None:
     app = object()
-    c = uvicorn_config(app, "127.0.0.1", 1)
+    c = uvicorn_config(app, "127.0.0.1", 1, drain_s=12.5)
+    assert c.timeout_graceful_shutdown == 13
     assert (c.interface, c.factory, c.access_log, c.log_config, c.server_header, c.proxy_headers) == (
         "asgi3", True, False, None, False, False
     )  # fmt: skip
     assert c.app() is app
     assert (c.host, c.port) == ("127.0.0.1", 1)
+
+
+def test_a_stop_lets_the_call_in_flight_answer(
+    tmp_path: Path, reg: Registry, hub_engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A redeploy's stop signal once ended the reply stream at once: 200 with an empty body."""
+    started, release = threading.Event(), threading.Event()
+
+    def slow(*_: Any, **__: Any) -> str:
+        started.set()
+        release.wait(10)
+        return "THE ANSWER"
+
+    monkeypatch.setattr(tools, "list_sources", slow)
+    app, _ = build_hosted(cfg(tmp_path), reg, hub_engine)
+    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "list_sources"}}
+    got: list[str] = []
+    with Running(app) as srv:
+        headers = {"accept": "application/json, text/event-stream"}
+        ask = threading.Thread(
+            target=lambda: got.append(httpx2.post(srv.url + "/mcp", json=body, headers=headers).text)
+        )
+        ask.start()
+        assert started.wait(10)
+        srv.server.handle_exit(signal.SIGTERM, None)
+        time.sleep(1.0)  # sse_starlette polls for a stop twice a second
+        release.set()
+        ask.join(10)
+    assert "THE ANSWER" in got[0]
 
 
 def test_deadline_words_and_edges(monkeypatch: pytest.MonkeyPatch) -> None:
