@@ -106,6 +106,9 @@ tag_rules:
     phylogenetic: ['phylogen', 'whole-genome sequencing', '\bwgs\b']
     quality_improvement: ['quality improvement', '\bpdsa\b']
     outbreak_investigation: ['outbreak']
+    # A case report, read from the title alone (the first line of what is tagged): the abstract says so itself.
+    case_report: ['^[^\n]*\bcase[- ](?:report|series)\b', '^[^\n]*\ba case of\b',
+                  '^[^\n]*\b(?:rare|unusual|uncommon|atypical) (?:case|cause|presentation)\b']
   data_source_tags:
     surveillance: ['surveillance', '\bnndss\b', 'notifiable', '\bnhsn\b']
     ehr: ['electronic health record', '\behr\b', 'medical records']
