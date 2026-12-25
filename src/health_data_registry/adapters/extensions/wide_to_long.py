@@ -34,6 +34,8 @@ from pydantic import Field, field_validator, model_validator
 
 from health_data_registry.adapters.extensions import Extension, ExtensionLayoutRefused, StagingStep, register
 from health_data_registry.source_config import Strict, match_whole, safe_pattern
+from health_data_registry.sql_quoting import quote_ident as _q
+from health_data_registry.sql_quoting import quote_literal as _lit
 
 
 class Split(Strict):
@@ -174,14 +176,6 @@ class Args(Strict):
         if len(set(out)) != len(out):
             raise ValueError("the kept columns, key_field and the value columns each need their own name")
         return self
-
-
-def _q(ident: str) -> str:
-    return '"' + ident.replace('"', '""') + '"'
-
-
-def _lit(text: str) -> str:
-    return "'" + text.replace("'", "''") + "'"
 
 
 def input_fields(args: Args) -> list[str]:

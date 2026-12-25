@@ -8,6 +8,8 @@ imports nothing from dbt.
 from __future__ import annotations
 
 from health_data_registry.registry import Contract
+from health_data_registry.sql_quoting import quote_ident as _q
+from health_data_registry.sql_quoting import quote_literal as _lit
 
 PERIOD_STATUS = "period_status"
 MARKED_STATUS = "provisional: the publisher marks this row"
@@ -71,19 +73,6 @@ def select_period_status(sel: list[str], columns: list[str], expr: str | None) -
     if expr:
         sel.append(f"{expr} AS {PERIOD_STATUS}")
         columns.append(PERIOD_STATUS)
-
-
-def _quote(text: str, mark: str) -> str:
-    """Text inside a SQL quote mark, the mark doubled within: '"' for an identifier, "'" for a literal."""
-    return mark + text.replace(mark, mark * 2) + mark
-
-
-def _q(ident: str) -> str:
-    return _quote(ident, '"')
-
-
-def _lit(value: str) -> str:
-    return _quote(value, "'")
 
 
 def _quoted(expr: str) -> str:
