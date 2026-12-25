@@ -46,11 +46,12 @@ codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicC
 caveats:
 - The map's as-of date is shown without a year (for example a weekday and a month and day). That year
   is not guessed, and the date is not a column of this table.
-- Rates are the dashboard's own figures and are never added across ZIP codes. Counts may be added only
-  if a clinician asks for a Detroit total of these ZIP rows; whether every Detroit ZIP is on the map is
-  not confirmed.
+- Rates are the dashboard's own figures and are never added across ZIP codes. Counts may be added only if a clinician
+  asks for a Detroit total of these ZIP rows; the dashboard doesn't say whether every Detroit ZIP is on the map.
 - Map outlines and coordinates are not kept.
 - The Detroit Health Department states no terms for reuse.
+- The dashboard doesn't say what period the ZIP counts cover (all time or a recent window).
+- The dashboard doesn't say what population its rates divide by, or per how many people they are.
 gbd:
   location_column: null
   causes:

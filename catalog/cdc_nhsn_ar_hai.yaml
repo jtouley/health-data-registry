@@ -34,6 +34,14 @@ caveats:
   - "Small territories are not shown as states but are in the national figures; Puerto Rico is shown as a state but is excluded from regions (column description)."
   - "Each stratifier has an 'All ...' margin row; pin every stratifier to one value before reading a number, and never add percentages (the table's own layout)."
   - "Some phenotypes count non-susceptible rather than strictly resistant isolates; see CDC's phenotype definitions (https://arpsp.cdc.gov/resources/AR_PhenotypeDefinitions_NOV2026.pdf, named in the phenotype column description)."
+  - Some rows have no counts at all. CDC's dataset doesn't say whether that means fewer than 20 tested, not reported
+    or no isolates.
+  - CDC doesn't say whether a state's figures are placed by the facility's location or the patient's residence.
+  - For 2021 and 2022 there are extra United States rows with source 'state' and far smaller counts than the national
+    rows. CDC doesn't say what they are; national figures are the rows with source 'national'.
+  - The data don't say which year's NHSN infection definitions or phenotype definitions apply to each data year, so
+    compare years with care.
+  - A percent resistant of 100.0 comes with a lower confidence bound and no upper bound; CDC doesn't say why.
 gbd:
   location_column: geography
   causes:

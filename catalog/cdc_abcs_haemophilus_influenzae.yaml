@@ -39,9 +39,11 @@ caveats:
   - "Each topic is its own measure: case rates, death rates and serotype rates per 100,000, counts of cases, deaths and survivals, and the share of cases with a syndrome. They are never added to each other."
   - "Rates are never added. Age, race and sex groups sit beside Overall, and Hib, non-b and non-typeable sit beside the serotypes a through f (Hib appears in both views), so serotype groups are never added either."
   - "The syndrome figures are labelled Percent, but every value is between 0 and 1 and each year's syndromes add to about 1, so they read as proportions of cases (0.43 is about 43%). They are kept exactly as sent."
-  - "The counts of cases, deaths and survivals are mostly multiples of 5 or 10 and run to thousands, which reads like CDC's estimated numbers for the United States rather than cases counted in the surveillance areas; not yet confirmed (see the contract's open questions)."
+  - "The counts of cases, deaths and survivals are mostly multiples of 5 or 10 and run to thousands, which reads like CDC's estimated numbers for the United States rather than cases counted in the surveillance areas. CDC doesn't say which they are, so don't call them counted cases or United States figures."
   - "Small numbers for some topics can make year-to-year changes hard to read (dataset footnote)."
   - "Figures here may differ from other ABCs publications, which can use different datasets or methods (dataset footnote)."
+  - "CDC's table doesn't say whether these rates are projected to the whole country, so don't quote them as national rates."
+  - "CDC's table doesn't say whether Non-b means serotypes a, c, d, e and f without non-typeable, so don't work it out from the serotype rows."
 gbd:
   # No GBD cause yet (hard rules 1 and 3). Invasive Haemophilus influenzae disease spans GBD causes (lower
   # respiratory infections, meningitis) and bacteremia without focus, which is not a GBD cause, so no one cause

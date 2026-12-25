@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_svi_county.odcs.yaml
     contract_id: cdc_svi_county
-    contract_version: 0.2.1
+    contract_version: 0.2.2
     primary_key: &id001
     - county_fips
   data_tests:
@@ -134,7 +134,7 @@ models:
     data_type: bigint
     description: 'Margin of error of the ACS population estimate at 90% confidence (M_TOTPOP; documentation: the
       estimate minus and plus the MOE gives the 90% interval). It reads 0 in 3,019 of the 3,144 counties (2026-11-27);
-      the documentation does not say why (see openQuestions).'
+      the documentation does not say why.'
     meta:
       logical_type: integer
       physical_type: BIGINT

@@ -77,8 +77,8 @@ models:
   - name: place_level
     data_type: varchar
     description: 'What kind of place the row is: ''nation'' (the United States row), ''state'' (a state or DC),
-      or ''no state given'' (CDC''s geography 354, isolates not attributed to a state; what they are is an open
-      question in the source contract). Read from CDC''s postal code; it qualifies the row and removes nothing.'
+      or ''no state given'' (CDC''s geography 354, isolates not attributed to a state; what they are isn''t established
+      in the source contract). Read from CDC''s postal code; it qualifies the row and removes nothing.'
     meta:
       logical_type: string
       physical_type: VARCHAR

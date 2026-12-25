@@ -70,7 +70,7 @@ models:
   - name: year
     data_type: bigint
     description: The year (column 'Year'). For congenital syphilis it is the infant's year of birth (report page
-      310); for the other three, which date sets the year is not stated in the pages read (open question 'Year').
+      310); for the other three, which date sets the year is not stated in the pages read.
     meta:
       logical_type: integer
       physical_type: BIGINT

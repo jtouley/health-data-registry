@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_resp_imm_rsv_infant
 name: RSV antibody coverage for infants in Michigan, statewide and by county (MDHHS)
-version: 0.1.2
+version: 0.1.3
 status: draft
 domain: infectious_disease
 description:
@@ -14,6 +14,8 @@ description:
   - type: canonicalUrl
     url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/RSVmAb-Covg
     description: Dashboard view read (fetched 2026-12-23)
+context:
+  instructions: "Infant RSV antibody coverage in Michigan from MDHHS's immunization dashboard: a statewide trend by week and a map by county."
 servers:
 - id: mdhhs_tableau
   server: mdhhstableau-public.michigan.gov
@@ -28,6 +30,26 @@ schema:
   logicalType: object
   description: One row is one statewide week, or one county on the infant RSV antibody map.
   dataGranularityDescription: One row is one statewide week, or one county on the infant RSV antibody map.
+  context:
+    instructions: "Read one week of the statewide trend (coverage) or one county on the map (map_coverage)."
+    constraints:
+      - id: counties-not-combined
+        constraint: "Do not add or average county coverage into a Michigan figure without saying that it is not MDHHS's statewide figure, which the trend carries."
+      - id: coverage-not-added
+        constraint: "Do not add coverage across weeks without saying that the sum is not coverage. The statewide figure is already cumulative."
+      - id: marked-is-not-zero
+        constraint: "Do not read a figure the dashboard marks in place of a number as 0."
+      - id: counts-can-rise
+        constraint: "Do not call a figure final without saying that dose counts may increase later, when doses are reported late."
+      - id: antibody-not-vaccine
+        constraint: "Do not call this vaccine coverage, or set it beside older adults' RSV vaccine coverage as the same measure. It is antibody coverage for infants."
+      - id: map-has-no-week
+        constraint: "Do not date a county figure by a week. The map carries a season, the trend carries a week."
+      - id: no-detroit-row
+        constraint: "Do not give a figure for Detroit from the county map. It has no Detroit row."
+    verifiedStatements:
+      - question: "What is Michigan's infant RSV antibody coverage in the latest week?"
+      - question: "What is infant RSV antibody coverage in a given Michigan county?"
   customProperties:
   - property: conformedDimensions
     value:

@@ -52,6 +52,7 @@ caveats:
 - 'The MMR by Zip map is not read: its worksheet names two ZIP fields and a figure called Measure Values,
   and the person-level guard refuses a ZIP table whose figure is not named as a count.'
 - The Detroit Health Department states no terms for reuse.
+- "The age charts don't say what period they cover."
 gbd:
   location_column: null
   causes:
