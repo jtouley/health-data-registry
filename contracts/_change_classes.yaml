@@ -41,9 +41,12 @@ classes:
       Words for people: descriptions, caveats, open questions, citations, examples, a server's type. Also a
       qualifier read only when a question is answered, never by the dbt build, a data check or a hub release, that
       changes no number (gbdScope: how a GBD crosswalk's cause relates to a condition, which sets a row's note and
-      whether it carries a GBD call; the maintainer's decision of 20 Dec 2026, #950). The stored rows and every
-      number read from them are unchanged, so a reader of the new version reads a release built with the old one
-      with no decision, when the old text is kept in contracts/_history (ADR 0026).
+      whether it carries a GBD call; the maintainer's decision of 20 Dec 2026, #950). Also guidance for readers and AI
+      tools (context); what a listed code means (an enum value's label and description: the server words it from its
+      own contract, and a release holds only the codes, #1152); and who set a review threshold and why (declaration,
+      which no code reads, #329). Adding or removing a code is a schema change. The stored rows and every number read
+      from them are unchanged, so a reader of the new version reads a release built with the old one with no
+      decision, when the old text is kept in contracts/_history (ADR 0026).
   - name: rules
     bumps: [minor, major]
     compatible: false
@@ -95,6 +98,11 @@ rules:
       - "customProperties[gbdCauseProposals].**"
       - "customProperties[gbdScope].**"
       - "customProperties[unreliableRule].value.description"
+      - "customProperties[declaration].**"
+      - "context.**"
+      - "schema[*].context.**"
+      - "schema[*].properties[*].enum[*].label"
+      - "schema[*].properties[*].enum[*].description"
   - class: rules
     paths:
       - "**.quality[*].**"
@@ -108,9 +116,14 @@ rules:
       - "schema[*].properties[*].customProperties[renamedLabels].**"
       - "schema[*].properties[*].customProperties[notIncidence].**"
       - "customProperties[unreliableRule].**"
+      # Not metadata like gbdScope (#982): the dbt build reads it. `make contracts` writes its words into a column of
+      # four marts (cdc_sti_state_rates and the three CDC TB tables).
       - "customProperties[geographyBasis].**"
       - "customProperties[rateDenominator].**"
       - "customProperties[refresh].**"
+      - "customProperties[caseStatusByCondition].**"
+      - "schema[*].properties[*].customProperties[notIncidenceLabel].**"
+      - "schema[*].properties[*].customProperties[incidenceCounterpart].**"
       - "slaProperties**"
   - class: terms
     paths:
