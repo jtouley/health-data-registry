@@ -69,5 +69,13 @@ def test_a_renamed_code_is_read_by_its_new_name() -> None:
 @pytest.mark.parametrize("number", range(1, 11))
 def test_every_hhs_region_number_is_a_region_and_never_a_state(number: int) -> None:
     column = registry().get(VARIANTS).contract.column("region")
-    for code in (str(number), f"{number:02d}"):
-        assert column.place_name(code) == f"Region {number}"
+    assert column.place_name(str(number)) == f"Region {number}"
+
+
+def test_a_padded_state_code_is_never_answered_with_a_region(tmp_path: Path) -> None:
+    """ "05" is Arkansas's FIPS code; CDC writes Region 5 as "5" only."""
+    engine, _ = built(tmp_path, VARIANTS, [_row("5", "0.4")])
+    out = str(
+        tools.get_series(engine.registry, engine, condition="XFG", locations=["05"], source_id=VARIANTS)
+    )
+    assert "0.4" not in out

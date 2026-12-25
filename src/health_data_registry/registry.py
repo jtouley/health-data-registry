@@ -1380,8 +1380,7 @@ class Column:
         mapped = {label_key(a): b for a, b in self.place_names}.get(key)
         if mapped is not None or not _BARE_CODE.fullmatch(key):
             return mapped
-        renamed = {label_key(a): b for a, b in self.renamed_labels}
-        return renamed.get(key) or (renamed.get(key.lstrip("0")) if key.isdigit() else None)
+        return {label_key(a): b for a, b in self.renamed_labels}.get(key)
 
     def canonical_label(self, label: str) -> str:
         """The label key a renamed label continues (compared ignoring case, edge spaces and dots)."""
