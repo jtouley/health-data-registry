@@ -16056,7 +16056,7 @@ sources:
       tier: never in the lake or a release. Read from the source''s own private store on this machine, complete
       partitions only, and only by a build that turns the private tier on (the private_tier var).'
     meta:
-      raw_contract_version: 0.3.2
+      raw_contract_version: 0.4.0
       contract: contracts/apic_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -16082,6 +16082,7 @@ sources:
       - granularity
       - issue
       - journal
+      - last_listed_at
       - metadata_sources
       - metadata_terms
       - openalex_raw_sha256
@@ -16188,6 +16189,13 @@ sources:
     - name: journal
       data_type: varchar
       description: Publisher field journal, as text; read into journal (The journal that published the supplement.)
+    - name: last_listed_at
+      data_type: varchar
+      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the abstract was
+        listed the last time this registry looked for it (a full reading of the journal supplement's listing, or
+        a sample that held it). Otherwise a later full reading left it out, the abstract is kept, and this is when
+        the listing its stored record was read from was fetched (UTC, text like retrieved_at); a listing that names
+        a work without a title gives no new record.)
     - name: metadata_sources
       data_type: varchar
       description: Publisher field metadata_sources, as text; read into metadata_sources (The APIs that returned
@@ -16281,7 +16289,7 @@ sources:
       store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
       var).'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/bashh_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -16307,6 +16315,7 @@ sources:
       - granularity
       - issue
       - journal
+      - last_listed_at
       - metadata_sources
       - metadata_terms
       - openalex_raw_sha256
@@ -16414,6 +16423,13 @@ sources:
     - name: journal
       data_type: varchar
       description: Publisher field journal, as text; read into journal (The journal that published the supplement.)
+    - name: last_listed_at
+      data_type: varchar
+      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the abstract was
+        listed the last time this registry looked for it (a full reading of the journal supplement's listing, or
+        a sample that held it). Otherwise a later full reading left it out, the abstract is kept, and this is when
+        the listing its stored record was read from was fetched (UTC, text like retrieved_at); a listing that names
+        a work without a title gives no new record.)
     - name: metadata_sources
       data_type: varchar
       description: Publisher field metadata_sources, as text; read into metadata_sources (The APIs that returned
@@ -16705,7 +16721,7 @@ sources:
       store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
       var).'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/hivglasgow_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -16731,6 +16747,7 @@ sources:
       - granularity
       - issue
       - journal
+      - last_listed_at
       - metadata_sources
       - metadata_terms
       - openalex_raw_sha256
@@ -16839,6 +16856,13 @@ sources:
     - name: journal
       data_type: varchar
       description: Publisher field journal, as text; read into journal (The journal that published the supplement.)
+    - name: last_listed_at
+      data_type: varchar
+      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the abstract was
+        listed the last time this registry looked for it (a full reading of the journal supplement's listing, or
+        a sample that held it). Otherwise a later full reading left it out, the abstract is kept, and this is when
+        the listing its stored record was read from was fetched (UTC, text like retrieved_at); a listing that names
+        a work without a title gives no new record.)
     - name: metadata_sources
       data_type: varchar
       description: Publisher field metadata_sources, as text; read into metadata_sources (The APIs that returned
@@ -16932,7 +16956,7 @@ sources:
       the lake or a release. Read from the source''s own private store on this machine, complete partitions only,
       and only by a build that turns the private tier on (the private_tier var).'
     meta:
-      raw_contract_version: 0.4.1
+      raw_contract_version: 0.5.0
       contract: contracts/icid_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -16958,6 +16982,7 @@ sources:
       - granularity
       - issue
       - journal
+      - last_listed_at
       - metadata_sources
       - metadata_terms
       - openalex_raw_sha256
@@ -17064,6 +17089,13 @@ sources:
     - name: journal
       data_type: varchar
       description: Publisher field journal, as text; read into journal (The journal that published the supplement.)
+    - name: last_listed_at
+      data_type: varchar
+      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the abstract was
+        listed the last time this registry looked for it (a full reading of the journal supplement's listing, or
+        a sample that held it). Otherwise a later full reading left it out, the abstract is kept, and this is when
+        the listing its stored record was read from was fetched (UTC, text like retrieved_at); a listing that names
+        a work without a title gives no new record.)
     - name: metadata_sources
       data_type: varchar
       description: Publisher field metadata_sources, as text; read into metadata_sources (The APIs that returned
@@ -17156,7 +17188,7 @@ sources:
       Private tier: never in the lake or a release. Read from the source''s own private store on this machine, complete
       partitions only, and only by a build that turns the private tier on (the private_tier var).'
     meta:
-      raw_contract_version: 0.3.2
+      raw_contract_version: 0.4.0
       contract: contracts/idweek_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -17182,6 +17214,7 @@ sources:
       - granularity
       - issue
       - journal
+      - last_listed_at
       - metadata_sources
       - metadata_terms
       - openalex_raw_sha256
@@ -17288,6 +17321,13 @@ sources:
     - name: journal
       data_type: varchar
       description: Publisher field journal, as text; read into journal (The journal that published the supplement.)
+    - name: last_listed_at
+      data_type: varchar
+      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the abstract was
+        listed the last time this registry looked for it (a full reading of the journal supplement's listing, or
+        a sample that held it). Otherwise a later full reading left it out, the abstract is kept, and this is when
+        the listing its stored record was read from was fetched (UTC, text like retrieved_at); a listing that names
+        a work without a title gives no new record.)
     - name: metadata_sources
       data_type: varchar
       description: Publisher field metadata_sources, as text; read into metadata_sources (The APIs that returned
@@ -17381,7 +17421,7 @@ sources:
       store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
       var).'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/ipasc_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -17407,6 +17447,7 @@ sources:
       - granularity
       - issue
       - journal
+      - last_listed_at
       - metadata_sources
       - metadata_terms
       - openalex_raw_sha256
@@ -17514,6 +17555,13 @@ sources:
     - name: journal
       data_type: varchar
       description: Publisher field journal, as text; read into journal (The journal that published the supplement.)
+    - name: last_listed_at
+      data_type: varchar
+      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the abstract was
+        listed the last time this registry looked for it (a full reading of the journal supplement's listing, or
+        a sample that held it). Otherwise a later full reading left it out, the abstract is kept, and this is when
+        the listing its stored record was read from was fetched (UTC, text like retrieved_at); a listing that names
+        a work without a title gives no new record.)
     - name: metadata_sources
       data_type: varchar
       description: Publisher field metadata_sources, as text; read into metadata_sources (The APIs that returned
@@ -17781,7 +17829,7 @@ sources:
       tier: never in the lake or a release. Read from the source''s own private store on this machine, complete
       partitions only, and only by a build that turns the private tier on (the private_tier var).'
     meta:
-      raw_contract_version: 0.3.2
+      raw_contract_version: 0.4.0
       contract: contracts/shea_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -17807,6 +17855,7 @@ sources:
       - granularity
       - issue
       - journal
+      - last_listed_at
       - metadata_sources
       - metadata_terms
       - openalex_raw_sha256
@@ -17913,6 +17962,13 @@ sources:
     - name: journal
       data_type: varchar
       description: Publisher field journal, as text; read into journal (The journal that published the supplement.)
+    - name: last_listed_at
+      data_type: varchar
+      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the abstract was
+        listed the last time this registry looked for it (a full reading of the journal supplement's listing, or
+        a sample that held it). Otherwise a later full reading left it out, the abstract is kept, and this is when
+        the listing its stored record was read from was fetched (UTC, text like retrieved_at); a listing that names
+        a work without a title gives no new record.)
     - name: metadata_sources
       data_type: varchar
       description: Publisher field metadata_sources, as text; read into metadata_sources (The APIs that returned
@@ -18006,7 +18062,7 @@ sources:
       store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
       var).'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/stihiv_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -18032,6 +18088,7 @@ sources:
       - granularity
       - issue
       - journal
+      - last_listed_at
       - metadata_sources
       - metadata_terms
       - openalex_raw_sha256
@@ -18139,6 +18196,13 @@ sources:
     - name: journal
       data_type: varchar
       description: Publisher field journal, as text; read into journal (The journal that published the supplement.)
+    - name: last_listed_at
+      data_type: varchar
+      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the abstract was
+        listed the last time this registry looked for it (a full reading of the journal supplement's listing, or
+        a sample that held it). Otherwise a later full reading left it out, the abstract is kept, and this is when
+        the listing its stored record was read from was fetched (UTC, text like retrieved_at); a listing that names
+        a work without a title gives no new record.)
     - name: metadata_sources
       data_type: varchar
       description: Publisher field metadata_sources, as text; read into metadata_sources (The APIs that returned
@@ -18233,7 +18297,7 @@ sources:
       store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
       var).'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/stjude_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -18259,6 +18323,7 @@ sources:
       - granularity
       - issue
       - journal
+      - last_listed_at
       - metadata_sources
       - metadata_terms
       - openalex_raw_sha256
@@ -18366,6 +18431,13 @@ sources:
     - name: journal
       data_type: varchar
       description: Publisher field journal, as text; read into journal (The journal that published the supplement.)
+    - name: last_listed_at
+      data_type: varchar
+      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the abstract was
+        listed the last time this registry looked for it (a full reading of the journal supplement's listing, or
+        a sample that held it). Otherwise a later full reading left it out, the abstract is kept, and this is when
+        the listing its stored record was read from was fetched (UTC, text like retrieved_at); a listing that names
+        a work without a title gives no new record.)
     - name: metadata_sources
       data_type: varchar
       description: Publisher field metadata_sources, as text; read into metadata_sources (The APIs that returned
