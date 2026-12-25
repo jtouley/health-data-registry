@@ -181,6 +181,16 @@ def _keep_newer(
             rows[key[0]] = row
 
 
+def _held_elsewhere(lake: Path, ds: Dataset, partition: str) -> dict[str, str]:
+    """When each record stored under another year was read."""
+    return {
+        key[0]: row["retrieved_at"]
+        for other in private.partitions(lake, ds)
+        if other != partition
+        for key, row in private.stored_rows(lake, ds, other).items()
+    }
+
+
 def harvest(
     registry: Registry, lake: Path, ds: Dataset, year: int, *, get: Getter | None = None
 ) -> HarvestSummary:
@@ -199,6 +209,9 @@ def harvest(
             rows[str(r["pmid"])] = fetch.row(r, year=year, name=name)
     partition = f"year={year}"
     _keep_newer(rows, private.stored_rows(lake, ds, partition), pubmed.searched_at)
+    # A record a later run has since moved to another year stays there, as that newer copy.
+    moved = _held_elsewhere(lake, ds, partition)
+    rows = {pmid: row for pmid, row in rows.items() if moved.get(pmid, "") <= row["retrieved_at"]}
     summary.rows = len(rows)
     summary.complete = summary.missing == 0
     # Written before the older year lets go of a moved record, so a failed write never loses one.
@@ -213,12 +226,18 @@ def sweep_retractions(registry: Registry, lake: Path, ds: Dataset, *, get: Gette
     weekly run reads only recent years, and a retraction can come long after. Returns the run's lines."""
     pubmed = _Pubmed(registry, lake, ds, get)
     ids = pubmed.ids(f"({pubmed.cfg.term}) AND {eutils.RETRACTED_TERM}")
-    stored = {key[0]: p for p in private.partitions(lake, ds) for key in private.stored_rows(lake, ds, p)}
+    stored = {
+        key[0]: (p, held["retrieved_at"])
+        for p in private.partitions(lake, ds)
+        for key, held in private.stored_rows(lake, ds, p).items()
+    }
     changed = 0
     for fetch in pubmed.records([i for i in ids if i in stored]):
         for r in fetch.records:
-            partition = stored[str(r["pmid"])]
+            partition, read_at = stored[str(r["pmid"])]
             row = fetch.row(r, year=int(partition.removeprefix("year=")), name=_collection(ds))
+            if read_at > row["retrieved_at"]:  # a resumed run's saved answer, older than what is stored
+                continue
             private.write_rows(lake, ds, partition, [row], complete=private.is_complete(lake, ds, partition))
             changed += 1
     return [f"{ds.id}: {len(ids)} retracted records on PubMed, {changed} of them held and read again"]
