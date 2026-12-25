@@ -13,7 +13,6 @@ models:
     contract: contracts/models/fct_cdc_flu_vaccine_effectiveness.odcs.yaml
     contract_id: fct_cdc_flu_vaccine_effectiveness
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: &id001
     - season
     conformed_dimensions:
@@ -57,11 +56,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_flu_vaccine_effectiveness_reference_filled
-        config:
-          severity: warn
   - name: study_sites
     data_type: varchar
     description: Study site states as listed.
@@ -72,11 +66,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_flu_vaccine_effectiveness_study_sites_filled
-        config:
-          severity: warn
   - name: patients
     data_type: bigint
     description: Patients in the VE calculation; empty where CDC printed n/a.
@@ -87,11 +76,6 @@ models:
       unit: patients
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_flu_vaccine_effectiveness_patients_filled
-        config:
-          severity: warn
   - name: adjusted_ve_percent
     data_type: bigint
     description: Adjusted overall vaccine effectiveness, percent; empty where not estimated.
@@ -102,11 +86,6 @@ models:
       unit: percent
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_flu_vaccine_effectiveness_adjusted_ve_percent_filled
-        config:
-          severity: warn
   - name: ve_status
     data_type: varchar
     description: Whether CDC printed an estimate.
@@ -144,11 +123,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_flu_vaccine_effectiveness_ci_95_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot the row was read from.

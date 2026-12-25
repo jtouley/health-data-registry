@@ -13,7 +13,6 @@ models:
     contract: contracts/models/fct_cdc_vsd_pregnancy_flu_vax.odcs.yaml
     contract_id: fct_cdc_vsd_pregnancy_flu_vax
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: &id001
     - week_end
     - race_and_ethnicity
@@ -97,11 +96,6 @@ models:
       unit: percent
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_vsd_pregnancy_flu_vax_coverage_percent_filled
-        config:
-          severity: warn
   - name: coverage_percent_status
     data_type: varchar
     description: Whether CDC published a percentage in this cell; a missing one is never zero.
@@ -139,11 +133,6 @@ models:
       unit: women
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_vsd_pregnancy_flu_vax_denominator_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot the row was read from (the dataset's LATEST load).

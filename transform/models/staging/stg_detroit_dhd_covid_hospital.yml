@@ -14,7 +14,6 @@ models:
     contract: contracts/detroit_dhd_covid_hospital.odcs.yaml
     contract_id: detroit_dhd_covid_hospital
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: []
   columns:
   - name: view

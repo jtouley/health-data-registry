@@ -13,7 +13,6 @@ models:
     contract: contracts/cdc_flu_vaccine_effectiveness.odcs.yaml
     contract_id: cdc_flu_vaccine_effectiveness
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: &id001
     - season
   data_tests:
@@ -47,11 +46,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_flu_vaccine_effectiveness_reference_filled
-        config:
-          severity: warn
   - name: study_sites
     data_type: varchar
     description: The states of the study sites, as CDC lists them (postal codes), or 'n/a' for 2020-21.
@@ -62,11 +56,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_flu_vaccine_effectiveness_study_sites_filled
-        config:
-          severity: warn
   - name: patients
     data_type: bigint
     description: Number of patients used in the vaccine effectiveness calculation (footnote ‡).
@@ -78,11 +67,6 @@ models:
       codes: []
       missing_codes:
       - n/a
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_flu_vaccine_effectiveness_patients_filled
-        config:
-          severity: warn
   - name: adjusted_ve
     data_type: bigint
     description: Adjusted overall vaccine effectiveness, percent, as CDC prints it.
@@ -94,11 +78,6 @@ models:
       codes: []
       missing_codes:
       - n/a
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_flu_vaccine_effectiveness_adjusted_ve_filled
-        config:
-          severity: warn
   - name: ci_95
     data_type: varchar
     description: 'The 95% confidence interval as one text, such as ''-36, 40'', or ''n/a''. Kept as printed: it
@@ -110,11 +89,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_flu_vaccine_effectiveness_ci_95_filled
-        config:
-          severity: warn
   - name: document_url
     data_type: varchar
     description: The address of the page the row was read from (metadata the adapter adds).

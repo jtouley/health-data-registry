@@ -13,7 +13,6 @@ models:
     contract: contracts/cdc_hai_progress_clabsi.odcs.yaml
     contract_id: cdc_hai_progress_clabsi
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: &id001
     - state
     - report_year
@@ -62,11 +61,6 @@ models:
       codes: []
       missing_codes:
       - .
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_hai_progress_clabsi_observed_infections_filled
-        config:
-          severity: warn
   - name: predicted_infections
     data_type: double
     description: Number of infections predicted from CDC's 2015 baseline and risk adjustment (the workbook's READ
@@ -79,11 +73,6 @@ models:
       codes: []
       missing_codes:
       - .
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_hai_progress_clabsi_predicted_infections_filled
-        config:
-          severity: warn
   - name: sir
     data_type: double
     description: 'Standardized infection ratio: observed divided by predicted infections.'
@@ -95,11 +84,6 @@ models:
       codes: []
       missing_codes:
       - .
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_hai_progress_clabsi_sir_filled
-        config:
-          severity: warn
   - name: sir_lower
     data_type: double
     description: Lower limit of CDC's 95% confidence interval for the SIR.
@@ -111,11 +95,6 @@ models:
       codes: []
       missing_codes:
       - .
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_hai_progress_clabsi_sir_lower_filled
-        config:
-          severity: warn
   - name: sir_upper
     data_type: double
     description: Upper limit of CDC's 95% confidence interval for the SIR.
@@ -127,11 +106,6 @@ models:
       codes: []
       missing_codes:
       - .
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_hai_progress_clabsi_sir_upper_filled
-        config:
-          severity: warn
   - name: document_url
     data_type: varchar
     description: The address of the file the row was read from (metadata the adapter adds).

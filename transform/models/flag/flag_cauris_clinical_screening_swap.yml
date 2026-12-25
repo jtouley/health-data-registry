@@ -16,7 +16,6 @@ models:
     contract: contracts/models/flag_cauris_clinical_screening_swap.odcs.yaml
     contract_id: flag_cauris_clinical_screening_swap
     contract_version: 0.2.0
-    contract_status: draft
     primary_key: &id001
     - states
     - year

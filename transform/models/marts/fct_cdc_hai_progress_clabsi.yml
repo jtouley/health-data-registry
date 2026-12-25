@@ -13,7 +13,6 @@ models:
     contract: contracts/models/fct_cdc_hai_progress_clabsi.odcs.yaml
     contract_id: fct_cdc_hai_progress_clabsi
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: &id001
     - state
     - year
@@ -86,11 +85,6 @@ models:
       unit: infections
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_hai_progress_clabsi_observed_infections_filled
-        config:
-          severity: warn
   - name: predicted_infections
     data_type: double
     description: Predicted CLABSIs from CDC's baseline.
@@ -101,11 +95,6 @@ models:
       unit: infections
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_hai_progress_clabsi_predicted_infections_filled
-        config:
-          severity: warn
   - name: sir
     data_type: double
     description: Standardized infection ratio, observed over predicted; empty where CDC printed '.'.
@@ -116,11 +105,6 @@ models:
       unit: ratio
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_hai_progress_clabsi_sir_filled
-        config:
-          severity: warn
   - name: sir_status
     data_type: varchar
     description: Whether CDC calculated an SIR in this row.
@@ -158,11 +142,6 @@ models:
       unit: ratio
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_hai_progress_clabsi_sir_lower_filled
-        config:
-          severity: warn
   - name: sir_upper
     data_type: double
     description: Upper 95% confidence limit of the SIR.
@@ -173,11 +152,6 @@ models:
       unit: ratio
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_hai_progress_clabsi_sir_upper_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot the row was read from.

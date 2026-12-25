@@ -13,7 +13,6 @@ models:
     contract: contracts/cdc_hai_progress_clabsi.odcs.yaml
     contract_id: cdc_hai_progress_clabsi
     contract_version: 0.1.0
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: cdc_hai_progress_clabsi_has_rows

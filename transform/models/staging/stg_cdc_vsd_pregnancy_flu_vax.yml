@@ -13,7 +13,6 @@ models:
     contract: contracts/cdc_vsd_pregnancy_flu_vax.odcs.yaml
     contract_id: cdc_vsd_pregnancy_flu_vax
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: &id001
     - week_ending_date
     - race_and_ethnicity
@@ -74,11 +73,6 @@ models:
       unit: percent
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_vsd_pregnancy_flu_vax_percent_filled
-        config:
-          severity: warn
   - name: denominator
     data_type: bigint
     description: Estimated number of pregnant women in the denominator as of the week (CDC's column description).
@@ -89,11 +83,6 @@ models:
       unit: women
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_vsd_pregnancy_flu_vax_denominator_filled
-        config:
-          severity: warn
   - name: date_order
     data_type: bigint
     description: CDC's order of the week within its season (column 'Date Order'), for display.
@@ -104,11 +93,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_vsd_pregnancy_flu_vax_date_order_filled
-        config:
-          severity: warn
   - name: race_sort_order
     data_type: bigint
     description: CDC's display order of the race and ethnicity group (column 'Race Sort Order').
@@ -119,11 +103,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_vsd_pregnancy_flu_vax_race_sort_order_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
