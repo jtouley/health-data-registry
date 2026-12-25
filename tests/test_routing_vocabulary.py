@@ -32,6 +32,7 @@ def _raw() -> dict[str, Any]:
             )
             for n, r, s in v.search_names
         ],
+        "general_words": [{"names": list(n), "tags": list(t), "kinds": k} for n, t, k in v.general_words],
         "literature_connectors": [{"id": i, "name": n} for i, n in v.literature_connectors],
         "not_a_meeting": sorted(v.not_a_meeting),
         "place_lead": sorted(v.place_lead),

@@ -123,6 +123,26 @@ search_names:
     source: MeSH D009170 and D009165
     words_between: 2
 
+# General words find_prior_work also matches by their kinds: a report naming only Candida is about a fungal
+# infection. The kinds are the word rules of the listed condition tags (control_plane/research_tags.yaml), never a
+# second list here. `kinds` is how they are said in an answer.
+general_words:
+  - names: [fungal infection, fungal infections, mycosis, mycoses]
+    tags: [fungal, cryptococcal, candida_auris]
+    kinds: fungi such as Candida, Aspergillus and Cryptococcus
+  - names: [parasitic infection, parasitic infections, parasitic disease, parasitic diseases]
+    tags: [parasitic]
+    kinds: parasites such as Plasmodium, Toxoplasma and Strongyloides
+  - names: [mycobacterial infection, mycobacterial infections]
+    tags: [tuberculosis, nontuberculous_mycobacteria]
+    kinds: tuberculosis and nontuberculous mycobacteria
+  - names: [viral infection, viral infections]
+    tags: [viral, hiv, hepatitis_b, hepatitis_c, covid19, influenza, rsv, measles, cmv, hpv, mpox]
+    kinds: viruses such as cytomegalovirus, herpesviruses and influenza
+  - names: [bacterial infection, bacterial infections]
+    tags: [bacterial, tuberculosis, syphilis, c_difficile, mrsa, cre, nontuberculous_mycobacteria]
+    kinds: bacteria such as staphylococci, streptococci and Bartonella
+
 # The fellow's own literature connectors a literature question is handed to, by name; this server never calls them.
 literature_connectors:
   - {id: pubmed, name: PubMed}

@@ -803,3 +803,30 @@ def test_a_file_written_under_a_relative_folder_is_kept(
     con.execute(f'CREATE TABLE "{SOURCE}" (pmid VARCHAR)')
     path = built_files.write(con, Path("lake"), SOURCE)
     assert path.is_file()
+
+
+@pytest.mark.parametrize(
+    ("asked", "title", "found"),
+    [
+        ("fungal infection", "Candida parapsilosis endocarditis", True),
+        ("fungal infection LVAD", "Aspergillus of a left ventricular assist device", True),
+        ("fungal infection", "Cryptococcus aortitis", True),
+        (
+            "parasitic infection after kidney transplant",
+            "Strongyloides in a renal transplant recipient",
+            True,
+        ),
+        ("mycobacterial infection", "Mycobacterium abscessus graft infection", True),
+        ("fungal infection", "Staphylococcus aureus endocarditis", False),
+    ],
+)
+def test_a_general_word_also_finds_its_kinds(
+    catalogue: Registry, tmp_path: Path, asked: str, title: str, found: bool
+) -> None:
+    _harvest(catalogue, tmp_path, {"1": (2024, article("1", title=title))})
+    out = tools.find_prior_work(
+        catalogue, _engine(catalogue, tmp_path), condition=asked, conference="PubMed", fmt="json"
+    )
+    assert bool(_named(out)) is found
+    if found:
+        assert "name only a kind of it" in json.dumps(out)
