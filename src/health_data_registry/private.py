@@ -53,6 +53,8 @@ from health_data_registry.store import RawFetch, sha256_file
 
 PRIVATE_DIR = "private"
 HUB_CACHE_DIR = "_hub"
+# A store's table as the harvest job built it, beside its partitions (built_files.py): private like them.
+PREBUILT_TABLE, PREBUILT_RECORD = "_built.parquet", "_built.json"
 BUILT_DIR = ".built"  # under private/; not a source id, so no source's store
 HF_OWNER_ENV = naming.OWNER_ENV
 HF_TOKEN_ENV = "HDR_PRIVATE_HF_TOKEN"  # noqa: S105 - the name of an environment variable, not a secret
@@ -128,6 +130,12 @@ def _check_id(source_id: str) -> str:
 def built_folder(lake: Path, source_id: str) -> Path:
     """Where the server writes a store's built table (built_files.py): a copy of its rows, purged with them."""
     return private_root(lake) / BUILT_DIR / _check_id(source_id)
+
+
+def store_folder(lake: Path, source_id: str) -> Path:
+    """The folder read_rows reads a store from: its local area when that holds partitions, else its hub cache."""
+    local = area(lake, source_id)
+    return local if local.is_dir() and any(local.glob("*.jsonl")) else hub_cache(lake, source_id)
 
 
 def area(lake: Path, source_id: str) -> Path:
@@ -862,7 +870,9 @@ def require_private_repo(repo_id: str, api: Any) -> str | None:
 
 
 def _hf_download(repo_id: str, token: str, local_dir: Path) -> str | None:
-    return download_private(repo_id, token, local_dir, ["*.jsonl", f"*{MANIFEST_SUFFIX}"])
+    return download_private(
+        repo_id, token, local_dir, ["*.jsonl", f"*{MANIFEST_SUFFIX}", PREBUILT_TABLE, PREBUILT_RECORD]
+    )
 
 
 def download_private(repo_id: str, token: str, local_dir: Path, patterns: list[str]) -> str | None:

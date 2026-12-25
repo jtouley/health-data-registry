@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final
 
-from health_data_registry import checkpoint, naming, private
+from health_data_registry import built_files, checkpoint, naming, private
 from health_data_registry.adapters import capabilities
 from health_data_registry.landing import Crawling, ingestion
 from health_data_registry.registry import Dataset, Registry
@@ -37,7 +37,7 @@ from health_data_registry.registry import Dataset, Registry
 KINDS: Final = ("harvest", "listing", "fill", "dashboard")
 ALL: Final = "all"
 KEEP: Final = "keep"  # the sources read live, whose intermediate and mart tables are saved (kept_live.py)
-STORE_FILES: Final = ["*.jsonl", "*.manifest.json"]
+STORE_FILES: Final = ["*.jsonl", "*.manifest.json", private.PREBUILT_TABLE, private.PREBUILT_RECORD]
 # What of a lake is the crawl's state: its checkpoints and the fetch log that keeps the pace. The saved bytes are
 # each store's raw folder (Storage._raw).
 STATE_FILES: Final = ["private/_crawl/**", "fetch_log/**", "crawl_state/**"]
@@ -401,6 +401,9 @@ def ingest(job: Job, *, api: Any = None, sleep: Callable[[float], None] = time.s
     crawl = crawl_of(job, stores, (lambda: None) if held is None else held.save)
     try:
         run = _attempts(job, READERS[kind], crawl, sleep)
+        if kind in ("harvest", "listing"):  # after the run's own checks, for the server to start from
+            for line in built_files.save_for_server(job.registry, job.lake, stores):
+                print(line)
     finally:
         if held is not None:
             held.save()
