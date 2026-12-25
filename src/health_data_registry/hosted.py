@@ -1154,7 +1154,7 @@ def build_hosted(
     reg = registry or _served(load_registry())
     if engine is None:
         cfg.cache.mkdir(parents=True, exist_ok=True)
-        hub = Hub(url=cfg.hub_url, cache=cfg.cache, serves=tuple(reg))
+        hub = Hub(url=cfg.hub_url, cache=cfg.cache)
         # Never a local lake: an empty directory that nothing writes to, so only the hub and live tiers answer.
         # Every query runs in a killable child process (isolation.py).
         engine = Engine(registry=reg, lake=cfg.cache / "no-local-lake", hub=hub, cache=cfg.cache,
