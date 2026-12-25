@@ -700,6 +700,17 @@ def test_the_guard_is_poisoned_by_an_unreaped_child_or_a_straggling_download(
     assert not CallGuard(cfg(tmp_path), Metrics(), object()).poisoned()
 
 
+def test_a_pdf_process_that_would_not_stop_poisons_the_engine(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from health_data_registry.adapters import pdf_table
+
+    guard = CallGuard(cfg(tmp_path), Metrics(), object())
+    assert not guard.poisoned()
+    monkeypatch.setattr(pdf_table.reports(), "poisoned", lambda: True)
+    assert guard.poison_reasons() == ["a process reading a publisher's PDF did not stop when it was killed"]
+
+
 def test_a_poisoned_engine_is_logged_once_shown_on_health_and_restarts_after_a_while(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:

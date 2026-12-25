@@ -118,7 +118,7 @@ can't mean.
 source that stops at the state declines and names the nearest served here (for example "Travis County, Texas" \
 → Texas).
   a GBD cause or a modelled measure (DALYs, YLLs, modelled deaths): use the IHME GBD connector with the call \
-listed under "Outside this registry" (outside_registry in JSON), in the suggested_gbd_call column or under "IHME \
+listed under "Outside this registry" (outside_registry in JSON), in the "IHME GBD connector call" column (suggested_gbd_call in JSON) or under "IHME \
 GBD connector call to run next"; name only a GBD cause a response names, never one of your own.
   a broad term that names several conditions ("hepatitis", "fungal infections"): the tool answers with clarify \
 or "Close spellings" (did_you_mean) listing each matching condition with its source; ask which one is meant, \
@@ -147,7 +147,7 @@ that works it out (get_rate, compare_rates, get_trend and the others) and give i
 source of every number in plain words, the publisher and the data set, as its "Name the source in your answer \
 as:" line gives it. Give the citation (the "Citation, give only when asked" line: a finished APA 7 citation with \
 publisher, data set, URL and retrieved date) only when the doctor asks where the data came from or how to cite it. \
-The "Provenance for <source_id>: (audit record, never quote it in a reply)" line and every audit_ column (raw \
+The "Provenance for <source_id>: (audit record, never quote it in a reply)" line and every audit record column ("Audit record: ..." in CSV, audit_... in JSON: raw \
 file sha256, snapshot id, contract version, build id) are the registry's record: never put one in a reply, even \
 when asked; say the exact data version is kept in the registry's provenance log. Where a source gives no \
 interval, say so with the reason the tool gives. Show a published figure with its caveat; never set it aside for \

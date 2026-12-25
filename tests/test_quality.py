@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import json
+import re
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any, cast
 
 import duckdb
 import pytest
+import yaml
 
 from health_data_registry import quality as q
 from health_data_registry.registry import Column, RegistryError, load_registry
@@ -690,6 +693,107 @@ def test_a_rerun_of_a_sample_reports_the_current_rules_not_the_stored_record(tmp
     # The kept file's stored record is never rewritten.
     (manifest_path,) = (lake / "datasets" / "toy_cases").rglob("manifest.json")
     assert Manifest.read(manifest_path).quality == first.quality
+
+
+def test_a_check_s_phrase_is_never_cut_after_an_abbreviation() -> None:
+    """#202: a description's first sentence ends at a sentence stop, not at the stop of "e.g." or "i.e."."""
+    from health_data_registry.quality import _phrase
+
+    assert _phrase("For vaccines whose name doesn't carry it: e.g. Tdap. More.") == (
+        "for vaccines whose name doesn't carry it: e.g. Tdap"
+    )
+    assert _phrase("Counts, i.e. whole numbers. Second sentence.") == "counts, i.e. whole numbers"
+    assert _phrase("One sentence. Two.") == "one sentence"
+    assert _phrase("No stop at all") == "no stop at all"
+
+
+def _sql_queries(node: object) -> Iterator[str]:
+    """Every sql quality rule's query anywhere in a parsed contract."""
+    if isinstance(node, dict):
+        if node.get("type") == "sql" and "query" in node:
+            yield str(node["query"]).strip()
+        children: Iterable[object] = node.values()
+    else:
+        children = node if isinstance(node, list) else []
+    for child in children:
+        yield from _sql_queries(child)
+
+
+def test_every_contract_sql_rule_is_a_count() -> None:
+    """#156: a sql rule counts rows, so it never returns NULL over an empty table (quality.py's docstring relies on
+    this): every query is SELECT COUNT(...) or a CASE over counts."""
+    contracts = Path(__file__).resolve().parents[1] / "contracts"
+    counts = re.compile(r"SELECT\s+(COUNT\s*\(|CASE\s+WHEN\s+COUNT\s*\()", re.IGNORECASE)
+    odd = [
+        (str(path), query[:80])
+        for path in sorted(contracts.rglob("*.odcs.yaml"))
+        if "_history" not in path.parts
+        for query in _sql_queries(yaml.safe_load(path.read_text(encoding="utf-8")))
+        if not counts.match(query)
+    ]
+    assert odd == []
+
+
+def _enum_column(name: str, values: tuple[str, ...]) -> Column:
+    return Column(name, "VARCHAR", "string", "The kind of place.", False, "attribute", name, enum=values)
+
+
+def test_an_enum_is_checked_as_a_warn_rule_on_the_values_it_lists() -> None:
+    # #193: a closed list a contract states is checked, not only described.
+    (rule,) = q.enum_rules([_enum_column("kind", ("State", "Region"))])
+    assert (rule.id, rule.metric, rule.severity, rule.valid_values) == (
+        "enum_kind",
+        "invalidValues",
+        "warn",
+        ("State", "Region"),
+    )
+    con = duckdb.connect()
+    con.execute("CREATE TABLE t AS SELECT * FROM (VALUES ('State'), ('Region'), (NULL), ('County')) v(kind)")
+    assert q.measure(con, "t", rule)[0] == 1  # 'County' only: empty is the fill-rate check's question
+    con.execute("DELETE FROM t WHERE kind = 'County'")
+    assert q.measure(con, "t", rule)[0] == 0
+
+
+def test_a_contract_s_own_invalid_values_rule_replaces_the_generated_enum_check() -> None:
+    own = q.Rule(
+        id="kinds",
+        kind="library",
+        description="d",
+        dimension="conformity",
+        severity="error",
+        comparator="mustBe",
+        bound=0,
+        column="kind",
+        metric="invalidValues",
+        valid_values=("State",),
+    )
+    assert q.enum_rules([_enum_column("kind", ("State", "Region"))], [own]) == ()
+
+
+def test_a_contract_s_own_sql_value_rule_replaces_the_generated_enum_check() -> None:
+    # Review of #1082: a NOT IN rule written in the contract already reports a new value, so it is reported once.
+    own = q.Rule(
+        id="kinds", kind="sql", description="d", dimension="validity", severity="warn", comparator="mustBe",
+        bound=0, query="SELECT COUNT(*) FROM {object} WHERE \"kind\" NOT IN ('State')",
+    )  # fmt: skip
+    assert q.enum_rules([_enum_column("kind", ("State", "Region"))], [own]) == ()
+    other = q.Rule(
+        **{**own.__dict__, "query": "SELECT COUNT(*) FROM {object} WHERE subkind NOT IN ('State')"}
+    )
+    assert len(q.enum_rules([_enum_column("kind", ("State",))], [other])) == 1
+
+
+def test_every_enum_in_the_contracts_is_checked_once() -> None:
+    for ds in load_registry():
+        rules = q.rules_for(ds.contract)
+        for c in ds.contract.columns:
+            if c.enum and c.flag_for is None:
+                assert sum(q.own_value_rule(r, c.name) or r.id == f"enum_{c.name}" for r in rules) >= 1, (
+                    ds.id,
+                    c.name,
+                )
+                assert not (any(q.own_value_rule(r, c.name) for r in ds.contract.quality)
+                            and any(r.id == f"enum_{c.name}" for r in rules)), (ds.id, c.name)  # fmt: skip
 
 
 def test_object_is_replaced_outside_string_literals_only() -> None:
