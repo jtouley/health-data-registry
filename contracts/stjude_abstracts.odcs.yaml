@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: stjude_abstracts
 name: St. Jude/PIDS Pediatric Infectious Diseases Conference abstracts (JPIDS supplements)
-version: 0.1.1
+version: 0.2.0
 status: draft
 domain: research_landscape
 description:
@@ -13,6 +13,7 @@ description:
   limitations: Only what the journal supplement published by DOI. Tags are from fixed word rules. Session details
     are not in the APIs. Some text reaches us with no formatting (OpenAlex's), so a raised figure can run into the number before it (10 to the 5th power can read as 105); check numbers against the DOI link. The title, journal and text
     are stored as sent, markup included, and staging reads them as plain text. Text read before this version shows a raised figure after a space (10 5) until its year is read again.
+    It includes abstracts that a later listing of the journal supplement left out (last_listed_at is filled), some of which the publisher may have withdrawn.
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://academic.oup.com/jpids/supplements
@@ -480,6 +481,28 @@ schema:
       description: The harvester writes this time in UTC to the second, as YYYY-MM-DDTHH:MM:SS+00:00
         (doi_harvest, isoformat with timespec seconds); any other form is a data failure.
       query: "SELECT COUNT(*) FROM {object} WHERE europepmc_retrieved_at IS NOT NULL AND NOT regexp_full_match(europepmc_retrieved_at, '[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+]00:00')"
+      mustBe: 0
+  - name: last_listed_at
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Empty when the abstract was listed the last time this registry looked for it (a full reading of the
+      journal supplement's listing, or a sample that held it). Otherwise a later full reading left it out, the
+      abstract is kept, and this is when the listing its stored record was read from was fetched (UTC, text like
+      retrieved_at); a listing that names a work without a title gives no new record.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+    quality:
+    - id: last_listed_at_is_retrieved_at
+      dimension: consistency
+      severity: error
+      type: sql
+      description: A kept row is one the listing last held when its stored record was read, so a filled value
+        is that row's own retrieved_at (doi_harvest.left_out); anything else is a data failure.
+      query: "SELECT COUNT(*) FROM {object} WHERE last_listed_at IS NOT NULL AND last_listed_at IS DISTINCT FROM retrieved_at"
       mustBe: 0
 customProperties:
 - property: coverage
