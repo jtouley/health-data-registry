@@ -12,7 +12,7 @@ Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one f
 
 This version fixes answers that gave one place's or one infection's figures for another without saying so. It adds
 eleven World Health Organization measures, five more conferences and published case reports from PubMed, and the
-online server gives a first answer sooner.
+online server gives its first answer about a condition's figures over time sooner.
 
 ### Fixed
 
@@ -21,7 +21,9 @@ online server gives a first answer sooner.
 - **Counties and cities a source does hold.** An answer no longer says that a source reports only by state when its
   table has rows for the county or city you named. It names those rows and says how to read them.
 - **U.S. territories.** "U.S. Virgin Islands" is no longer read as the United States.
-- **Group A strep.** A question about group A strep no longer also returns group B's figures.
+- **Group A strep and hepatitis A.** A question about group A strep no longer also returns group B's figures, and one
+  about hepatitis A, or "hepatitis A virus", no longer also returns figures for hepatitis B or C. If you used 0.1.6 for
+  either, check which infection each figure was for.
 - For sources read live, a county asked without its state, or with "MI", is now found.
 - Asking CDC's ILINet for the United States now returns its national percent of visits for flu-like illness.
 - ICID's 2020 and 2024 meetings can now be searched in full once the registry's copy has been filled again. Each was
@@ -37,8 +39,8 @@ online server gives a first answer sooner.
 
 - **Eleven World Health Organization measures,** by country and year, read from WHO when you ask and never stored:
   estimated malaria incidence and deaths, reported measles cases, first- and second-dose measles vaccine coverage,
-  hepatitis B surface antigen in children under 5, tuberculosis deaths and treatment coverage, antiretroviral therapy
-  coverage, and the share of *E. coli* bloodstream infections resistant to third-generation cephalosporins and of
+  hepatitis B surface antigen in children under 5, tuberculosis deaths among HIV-negative people, tuberculosis
+  treatment coverage, antiretroviral therapy coverage, and the share of *E. coli* bloodstream infections resistant to third-generation cephalosporins and of
   *Staphylococcus aureus* bloodstream infections that are MRSA. WHO gives no United States figure for malaria,
   antiretroviral coverage or the two resistance measures.
 - **Published case reports from PubMed,** for infections of the heart, heart valves and large vessels, beside the
@@ -57,14 +59,14 @@ online server gives a first answer sooner.
 
 ### Changed
 
-- **Faster first answers.** After a quiet spell, the online server reads the private copies a question needs at the same
-  time, not one after another.
+- **Faster first answers.** After a quiet spell, a question about a condition's figures over time waits less on the
+  online server, which now reads the private copies it needs at the same time. A search of abstracts and case reports
+  still reads them one after another.
 - **Searching case reports and abstracts.** A condition of several words is also found when a record holds all the words
   apart or in another order. Records with the words as you wrote them come first, and the answer says which is which.
 - A question about the literature now gives you the search to run here and a short one for PubMed.
 - When a conference's private copy holds nothing yet, as CROI's may, the answer says it is empty, not that it can't be
   reached.
-- CDC's STI figures for 2024 now carry the file's own footnote: "2024 data are provisional as of August 14, 2025."
 - An answer now says so if NCHS's "provisional" column ever holds something other than that mark.
 - Version 0.1.7 can't read six sources in an older data release: CDC's five ABCs sources and NCHS's percent of deaths
   involving COVID-19, influenza or RSV. If you run your own copy, update it when you move to the new data.
