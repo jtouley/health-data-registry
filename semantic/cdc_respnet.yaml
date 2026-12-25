@@ -10,8 +10,10 @@ dataset: cdc_respnet
 # and ethnicity group, all ages (rate_type Age-Adjusted, age_category Overall, race not All): a structural fact of
 # the published rows, so it is read by race and ethnicity, beside the observed rate of the same group.
 # 0.5.0: breakdowns by sex and age group, so get_series answers a question about women or an age group.
-# 0.5.1: the season's description says how far the published weeks run differs by network and year.
-version: 0.5.1
+# 0.6.0: the "age-adjusted cumulative rate" series are gone: they asked for every race together, a row CDC never
+# publishes age-adjusted, so they never held one.
+# 0.6.1: the season's description says how far the published weeks run differs by network and year.
+version: 0.6.1
 # Seasons are separate periods (non_additive: false); each other dimension says why it can't be added.
 dimensions:
   - {name: virus_network, column: surveillance_network, type: categorical, non_additive: true, non_additive_reason: "Combined sits beside COVID-19, influenza and RSV, which it already includes", description: "Which virus the hospitalizations are for, by surveillance network (from CDC's dataset description): COVID-NET is COVID-19, FluSurv-NET is influenza, RSV-NET is RSV, and Combined is the three together."}
@@ -70,14 +72,6 @@ metrics:
     filters: ["date_type = 'Week Ending Date'", "data_type = 'Cumulative Rate'", "rate_type = 'Age-Adjusted'"]
     uncertainty: none
     uncertainty_reason: "CDC's RESP-NET table gives no confidence interval for these rates; we have not yet checked whether CDC publishes one elsewhere."
-  - name: age_adjusted_cumulative_hospitalization_rate
-    description: "Age-adjusted cumulative season-to-date hospitalization rate per 100,000 as of a week (standard population not yet confirmed; do not compare with GBD age-standardised rates). A season's rate is this rate at the season's last published week."
-    measure: hospitalization_rate
-    aggregation: none
-    exclude_total_rows: false
-    filters: ["date_type = 'Week Ending Date'", "data_type = 'Cumulative Rate'", "rate_type = 'Age-Adjusted'"]
-    uncertainty: none
-    uncertainty_reason: "CDC's RESP-NET table gives no confidence interval for these rates; we have not yet checked whether CDC publishes one elsewhere."
   - name: percent_admitted_to_icu
     description: "Percent of hospitalized patients in the season who were admitted to intensive care."
     measure: clinical_outcome_percent
@@ -130,14 +124,6 @@ series:
     location_dimension: site
     time_dimension: week_ending
     case_status: "laboratory-confirmed"
-  - condition: "FluSurv-NET"
-    label: "Influenza hospitalisations (age-adjusted cumulative rate this season)"
-    metric: age_adjusted_cumulative_hospitalization_rate
-    measure: rate
-    filters: {virus_network: "FluSurv-NET", age_group: "Overall", sex: "All", race_ethnicity: "All"}
-    location_dimension: site
-    time_dimension: week_ending
-    case_status: "laboratory-confirmed"
   - condition: "RSV-NET"
     label: "RSV hospitalisations"
     metric: weekly_hospitalization_rate
@@ -150,14 +136,6 @@ series:
   - condition: "RSV-NET"
     label: "RSV hospitalisations (cumulative rate this season)"
     metric: cumulative_hospitalization_rate
-    measure: rate
-    filters: {virus_network: "RSV-NET", age_group: "Overall", sex: "All", race_ethnicity: "All"}
-    location_dimension: site
-    time_dimension: week_ending
-    case_status: "laboratory-confirmed"
-  - condition: "RSV-NET"
-    label: "RSV hospitalisations (age-adjusted cumulative rate this season)"
-    metric: age_adjusted_cumulative_hospitalization_rate
     measure: rate
     filters: {virus_network: "RSV-NET", age_group: "Overall", sex: "All", race_ethnicity: "All"}
     location_dimension: site
@@ -202,14 +180,6 @@ series:
   - condition: "COVID-NET"
     label: "COVID-19 hospitalisations (cumulative rate this season)"
     metric: cumulative_hospitalization_rate
-    measure: rate
-    filters: {virus_network: "COVID-NET", age_group: "Overall", sex: "All", race_ethnicity: "All"}
-    location_dimension: site
-    time_dimension: week_ending
-    case_status: "laboratory-confirmed"
-  - condition: "COVID-NET"
-    label: "COVID-19 hospitalisations (age-adjusted cumulative rate this season)"
-    metric: age_adjusted_cumulative_hospitalization_rate
     measure: rate
     filters: {virus_network: "COVID-NET", age_group: "Overall", sex: "All", race_ethnicity: "All"}
     location_dimension: site
