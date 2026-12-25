@@ -50,8 +50,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nwss_wval_site_not_null
   - name: pathogen
     data_type: varchar
     description: 'The virus, as CDC labels it: SARS-CoV-2 (the virus that causes COVID-19), Influenza A virus or
@@ -63,8 +64,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nwss_wval_pathogen_not_null
   - name: week_end
     data_type: date
     description: The Saturday that ends the CDC/MMWR week the samples were collected in.
@@ -75,8 +77,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nwss_wval_week_end_not_null
   - name: state
     data_type: varchar
     description: The state, District of Columbia or territory the treatment plant is in, by full name as published
@@ -88,8 +91,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nwss_wval_state_not_null
   - name: counties_served
     data_type: varchar
     description: The counties and county equivalents the site serves, comma-separated, as published; empty where
@@ -133,8 +137,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nwss_wval_data_source_not_null
   - name: activity_level
     data_type: double
     description: 'CDC''s wastewater viral activity level (WVAL) for the site and week, as published and never rescaled:
@@ -195,8 +200,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nwss_wval_cdc_run_as_of_not_null
   - name: value_status
     data_type: varchar
     description: 'Whether CDC published a level in this cell: ''published'', or ''not published: the publisher''s
@@ -215,9 +221,9 @@ models:
             filled: true
           then: published
         otherwise: 'not published: the publisher''s cell is empty'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_nwss_wval_value_status_not_null
     - accepted_values:
         name: fct_cdc_nwss_wval_value_status_declared
         arguments:
@@ -236,8 +242,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nwss_wval_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -249,5 +256,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nwss_wval_raw_sha256_not_null

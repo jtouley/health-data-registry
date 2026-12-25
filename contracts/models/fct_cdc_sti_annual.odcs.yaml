@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_sti_annual
 name: Fact - STI Surveillance national cases by year, rates by sex and syphilis cases by stage and sex
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -61,6 +61,9 @@ schema:
               cases: [{when: {column: year, equals: "2024*"}, then: "provisional as of August 14, 2025"}]
               otherwise: "as published"
       - name: place_key
+        semanticType: dimension
+        relationships:
+        - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
         physicalType: VARCHAR
         logicalType: string
         required: true

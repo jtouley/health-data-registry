@@ -1,7 +1,8 @@
 """Staging of a publisher field that packs several values into one text (customProperties textPart, #172).
 
 Synthetic values only (hard rule 5). The raw field stays as sent; each part column reads its part and is typed as
-usual, empty stays empty, and a value that isn't exactly the declared parts stops the load (hard rules 1 and 15).
+usual, empty stays empty, and a value that isn't exactly the declared parts is left empty and flagged, the row and
+its text kept (hard rules 1 and 15; ADR 0029).
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ import duckdb
 import pytest
 
 from health_data_registry.registry import RegistryError, parse_contract
-from health_data_registry.staging import PublisherDataRefused, stage
+from health_data_registry.staging import stage
 
 
 def _part(name: str, part: Any, *, parts: Any = 2, sep: Any = " to ") -> dict[str, Any]:
@@ -57,9 +58,8 @@ def test_each_part_is_read_and_typed_and_the_text_stays_as_sent() -> None:
 
 
 @pytest.mark.parametrize("bad", ["60.3-68.3", "1 to 2 to 3"])
-def test_a_value_that_is_not_the_declared_parts_stops_the_load(bad: str) -> None:
-    with pytest.raises(PublisherDataRefused, match="isn't written as the parts the contract declares"):
-        _stage(["60.3 to 68.3", bad])
+def test_a_value_that_is_not_the_declared_parts_is_left_empty_and_kept(bad: str) -> None:
+    assert _stage(["60.3 to 68.3", bad]) == [("p0", "60.3 to 68.3", 60.3, 68.3), ("p1", bad, None, None)]
 
 
 @pytest.mark.parametrize(

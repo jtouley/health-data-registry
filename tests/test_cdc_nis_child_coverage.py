@@ -245,3 +245,11 @@ def test_get_series_gives_cdc_s_interval_beside_each_estimate(built: tuple[Regis
     out = tools.get_series(reg, eng, condition=MMR, locations=["Michigan"], fmt="json")
     got = {str(r["year"]): (r["value"], r["lower"], r["upper"]) for r in _rows(out)}
     assert got == {"2020": (None, None, None), "2021": (91.2, 85.6, 95.2), "2022": (93.4, 87.9, 97.0)}
+
+
+def test_a_childs_coverage_at_one_age_is_never_said_to_be_everyones(built: tuple[Registry, Engine]) -> None:
+    reg, eng = built
+    out = tools.get_series(reg, eng, condition="MMR vaccination", age_group="5 years", fmt="json")
+    said = " ".join(out["notes"])
+    assert "no series for age group '5 years'" in said and "'24 Months'" in said
+    assert "everyone" not in said

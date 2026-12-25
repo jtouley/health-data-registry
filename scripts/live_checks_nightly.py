@@ -6,7 +6,9 @@ Usage:
 
 run: every `network` test under tests/ (what `make test-network` runs), in a child pytest that records each
 failed check's test id and the one-line message pytest gives for it. A failed check is run once more, and only
-once; one that passes then is listed as "passed on retry" (network flakiness) and does not fail the run. A module
+once, after a wait of `retry_wait_s` seconds from control_plane/live_checks.yaml (hard rule 16: the run
+refuses, and runs no check, when that value is missing or not a positive number), so a publisher's rate limit can
+reset before the retry; one that passes then is listed as "passed on retry" (network flakiness) and does not fail the run. A module
 that cannot be collected is a failed check too, and the others still run. A skipped check counts as passed, and
 the report says how many skipped. HDR_LAKE points at a new, empty temporary directory; the run fails if the checks
 wrote anything there, or added, removed or rewrote any file in the checkout, ignored files included (every file's
@@ -25,8 +27,16 @@ and pytest's one-line messages only, never a whole response body: each message i
 MESSAGE_MAX characters and shown as code, so it cannot mention anyone or render as markup, though an assertion
 message can quote that much of a value the publisher sent.
 
+Restricted licences (hard rule 10): `run` keeps a failed check's message in the report only when the check's module
+names catalogued datasets (as quoted ids) and every one of them has a licence that allows redistribution, read from
+the catalog through registry.load_registry. Any other check, one naming a restricted dataset (WHO GHO), one naming
+no catalogued dataset, or any check when the catalog cannot be read, is reported by its test id with a line saying
+its details stay private; pytest's own output in the job log still has the full message. The run's own failures
+(RUN_ID, WRITES_ID) are this script's words and are kept.
+
 The token is the run's own GITHUB_TOKEN (scripts/_github_api.py: https only, never sent on a redirect).
-Standard library only, apart from pytest in the child run.
+Standard library only, apart from pytest in the child run, and PyYAML and the project's registry in `run` (the
+live job, which installs the project); `issue` runs on a runner's own python3.
 """
 
 from __future__ import annotations
@@ -38,8 +48,10 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.parse
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -51,10 +63,15 @@ ROOT = Path(__file__).resolve().parents[1]
 TESTS = "tests"
 MARKER = "network"
 LABEL = "live-checks-failing"
+# A workflow's GITHUB_TOKEN issue starts no issue-triage.yml run (#343), so the issue carries its triage labels itself.
+TRIAGE_LABELS = ("type: data", "area: data", "priority: p2")
 LABEL_COLOR = "b60205"
 TITLE = "Live publisher checks failing"
 # Written in every tracking issue's body by this script only; a label alone can be added to any issue.
 ISSUE_MARK = "<!-- live-checks-nightly -->"
+# Control-plane config (hard rule 16): the wait before the one retry is read from here, never written in code.
+LIVE_CHECKS_CONFIG = Path("control_plane") / "live_checks.yaml"
+RETRY_WAIT_KEY = "retry_wait_s"
 BOT = "github-actions[bot]"
 MESSAGE_MAX = 200
 MAX_LISTED = 50
@@ -158,7 +175,14 @@ class Report:
 def attempt(root: Path, lake: Path, tmp: Path, name: str, selection: list[str]) -> Attempt:
     """One child pytest over `selection` (paths or test ids), with the `network` marker only."""
     results = tmp / f"{name}.json"
-    env = {**os.environ, "HDR_LAKE": str(lake), "PYTHONDONTWRITEBYTECODE": "1"}
+    # Hypothesis keeps its example database and constants cache in .hypothesis/ in the working directory, even when
+    # only the network checks run (it is imported with the test modules), so the child keeps it in tmp (#693).
+    env = {
+        **os.environ,
+        "HDR_LAKE": str(lake),
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "HYPOTHESIS_STORAGE_DIRECTORY": str(tmp / "hypothesis"),
+    }
     args = [
         "-m",
         MARKER,
@@ -169,7 +193,8 @@ def attempt(root: Path, lake: Path, tmp: Path, name: str, selection: list[str]) 
         *selection,
     ]
     cmd = [sys.executable, str(Path(__file__).resolve()), "child", "--results", str(results), "--", *args]
-    done = subprocess.run(cmd, cwd=root, env=env, check=False)
+    # Capture child pytest output so restricted-licence assertion text never reaches the public Actions job log.
+    done = subprocess.run(cmd, cwd=root, env=env, capture_output=True, text=True, check=False)
     try:
         data = json.loads(results.read_text("utf-8"))
         return Attempt(
@@ -218,8 +243,147 @@ def _run_failure(a: Attempt) -> str | None:
     return None
 
 
-def run_checks(root: Path = ROOT, tests: str = TESTS) -> Report:
-    """Run the live checks, retry each failed one once, and check nothing was written."""
+class ConfigError(ValueError):
+    """The control-plane config this script reads is missing a value or holds a wrong one."""
+
+
+MAX_RETRY_WAIT_S = 600.0
+
+
+def retry_wait(root: Path = ROOT) -> float:
+    """Seconds to wait before the one retry: retry_wait_s in control_plane/live_checks.yaml, a positive number.
+
+    Fails closed: a missing file, section or key, or a value outside (0, MAX_RETRY_WAIT_S], raises ConfigError."""
+    import math
+
+    import yaml  # the live job installs the project; the issue job never calls this
+
+    where = f"{RETRY_WAIT_KEY} in {LIVE_CHECKS_CONFIG.as_posix()}"
+    fix = (
+        f"Set {where} to the seconds to wait before retrying a failed check (a positive number up to "
+        f"{int(MAX_RETRY_WAIT_S)}), in a pull request that changes nothing else (hard rule 16)."
+    )
+    try:
+        data: Any = yaml.safe_load((root / LIVE_CHECKS_CONFIG).read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError) as e:
+        raise ConfigError(
+            f"The live checks could not read {LIVE_CHECKS_CONFIG.as_posix()} ({type(e).__name__}). {fix}"
+        ) from None
+    if not isinstance(data, dict) or RETRY_WAIT_KEY not in data:
+        raise ConfigError(f"The live checks' retry wait is not set: {where} is missing. {fix}")
+    data = data[RETRY_WAIT_KEY]
+    if (
+        isinstance(data, bool)
+        or not isinstance(data, (int, float))
+        or not math.isfinite(data)
+        or not 0 < data <= MAX_RETRY_WAIT_S
+    ):
+        raise ConfigError(
+            f"The live checks' retry wait is not a positive number of seconds: {where} is {data!r}. {fix}"
+        )
+    return float(data)
+
+
+# A quoted name in a check's module; those that are catalogued dataset ids are the datasets the check reads.
+QUOTED_ID = re.compile(r"""["']([A-Za-z0-9_]+)["']""")
+
+
+def catalog_licences(root: Path = ROOT) -> dict[str, bool] | None:
+    """Each catalogued dataset id and whether its licence allows redistribution; None when the catalog can't be read."""
+    try:
+        from health_data_registry.registry import load_registry
+
+        reg = load_registry(root)
+        return {k: bool(ds.entry.licence.redistribution) for k, ds in reg.datasets.items()}
+    except Exception:  # unreadable catalog: every message is withheld (private_reason)
+        return None
+
+
+def private_reason(root: Path, test_id: str, licences: Mapping[str, bool] | None) -> str | None:
+    """Why a failed check's message stays out of the report (hard rule 10), or None when it may be shown."""
+    if test_id in (RUN_ID, WRITES_ID):
+        return None
+    tail = "so its details are not quoted in the report or public job log"
+    if licences is None:
+        return f"the catalog could not be read to find this check's licence, {tail}"
+    module = (root / test_id.split("::", 1)[0]).resolve()
+    try:
+        text = module.read_text("utf-8") if module.is_relative_to(root.resolve()) else ""
+    except (OSError, UnicodeDecodeError):
+        text = ""
+    named = sorted(set(QUOTED_ID.findall(text)) & licences.keys())
+    if not named:
+        return f"this check names no catalogued dataset, so its licence is unknown, {tail}"
+    restricted = [n for n in named if not licences[n]]
+    if restricted:
+        return f"the licence of {', '.join(restricted)} does not allow its data to be published (hard rule 10), {tail}"
+    return None
+
+
+def _resolve_wait(root: Path, wait_s: float | None) -> float | Report:
+    if wait_s is not None:
+        return wait_s
+    try:
+        return retry_wait(root)
+    except ConfigError as e:
+        return Report(failed={RUN_ID: str(e)})
+
+
+def _retry_failed(
+    root: Path,
+    lake: Path,
+    tmp: Path,
+    failed: dict[str, str],
+    wait_s: float,
+    sleep: Callable[[float], None],
+    report: Report,
+) -> None:
+    # The one retry, of the failed checks only, after the configured wait (a rate limit may reset by then).
+    sleep(wait_s)
+    second = attempt(root, lake, tmp, "retry", sorted(failed))
+    again = second.failed.get(RUN_ID) or _run_failure(second)
+    for test_id, message in failed.items():
+        if again or test_id in second.failed:
+            report.failed[test_id] = second.failed.get(test_id, message)
+        else:
+            report.passed_on_retry.append(test_id)
+    # A module that failed to collect the first time runs its checks now: their failures count too.
+    for test_id, message in second.failed.items():
+        if test_id not in failed and test_id != RUN_ID:
+            report.failed[test_id] = message
+    if again:
+        report.failed.setdefault(RUN_ID, f"the retry: {again}")
+
+
+def _redact_private_failures(
+    root: Path, report: Report, catalog: Callable[[Path], Mapping[str, bool] | None] | None
+) -> None:
+    if not (set(report.failed) - {RUN_ID, WRITES_ID}):
+        return
+    licences = (catalog or catalog_licences)(root)
+    for test_id in list(report.failed):
+        why = private_reason(root, test_id, licences)
+        if why:
+            report.failed[test_id] = why
+
+
+def run_checks(
+    root: Path = ROOT,
+    tests: str = TESTS,
+    *,
+    wait_s: float | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+    catalog: Callable[[Path], Mapping[str, bool] | None] | None = None,
+) -> Report:
+    """Run the live checks, retry each failed one once after `wait_s` seconds, and check nothing was written.
+
+    `wait_s` unset reads retry_wait(root); when that config is missing or wrong, no check runs and the run fails.
+    `catalog` (default catalog_licences) gives each dataset's licence, read only when a check failed: a check's
+    message stays out of the report unless private_reason allows it."""
+    resolved = _resolve_wait(root, wait_s)
+    if isinstance(resolved, Report):
+        return resolved
+    wait_s = resolved
     before = _tree(root)
     with tempfile.TemporaryDirectory(prefix="live-checks-") as tmp_name:
         tmp = Path(tmp_name)
@@ -232,20 +396,7 @@ def run_checks(root: Path = ROOT, tests: str = TESTS) -> Report:
             report.failed[RUN_ID] = why
         failed = {i: m for i, m in first.failed.items() if i != RUN_ID}
         if failed:
-            # The one retry, of the failed checks only.
-            second = attempt(root, lake, tmp, "retry", sorted(failed))
-            again = second.failed.get(RUN_ID) or _run_failure(second)
-            for test_id, message in failed.items():
-                if again or test_id in second.failed:
-                    report.failed[test_id] = second.failed.get(test_id, message)
-                else:
-                    report.passed_on_retry.append(test_id)
-            # A module that failed to collect the first time runs its checks now: their failures count too.
-            for test_id, message in second.failed.items():
-                if test_id not in failed and test_id != RUN_ID:
-                    report.failed[test_id] = message
-            if again:
-                report.failed.setdefault(RUN_ID, f"the retry: {again}")
+            _retry_failed(root, lake, tmp, failed, wait_s, sleep, report)
         written = sorted(str(p.relative_to(lake)) for p in lake.rglob("*"))
     changed = _tree_changes(before, _tree(root))
     if written or changed:
@@ -253,6 +404,7 @@ def run_checks(root: Path = ROOT, tests: str = TESTS) -> Report:
         report.failed[WRITES_ID] = "the live checks wrote files, which they must never do: " + "; ".join(
             listed
         )
+    _redact_private_failures(root, report, catalog)
     return report
 
 
@@ -262,7 +414,7 @@ def summary(report: Report) -> str:
         "## Live publisher checks",
         "",
         f"{data['collected']} live checks collected; {data['skipped']} skipped (counted as passed);"
-        f" {data['failed_total']} failures. Each failed check is retried once, at most, so a passing retry"
+        f" {data['failed_total']} failures. Each failed check is retried once, at most, after a wait, so a passing retry"
         " (network flakiness) does not fail the run.",
         "",
     ]
@@ -411,7 +563,9 @@ def sync_issue(
             done.append(f"closed #{dup} as a duplicate of #{number}")
         return done
     ensure_label(send, repo)
-    made = send("POST", f"/repos/{repo}/issues", {"title": TITLE, "body": body, "labels": [LABEL]})
+    made = send(
+        "POST", f"/repos/{repo}/issues", {"title": TITLE, "body": body, "labels": [LABEL, *TRIAGE_LABELS]}
+    )
     return [f"opened #{(made or {}).get('number', '?')}"]
 
 

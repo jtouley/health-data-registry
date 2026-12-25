@@ -11,6 +11,8 @@ select
   "pathogen" as "pathogen",
   "percent_test_positivity" as "percent_positive",
   case when "percent_test_positivity" is not null then 'published' else 'not published: the publisher''s cell is empty' end as "value_status",
+  "period_status" as "period_status",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
+  "_raw_sha256" as "raw_sha256",
+  'USA' as "place_key"
 from (select src.*, cal."mmwr_year" as "calendar.mmwr_year", cal."mmwr_week" as "calendar.mmwr_week", cal."week_start" as "calendar.week_start" from {{ ref('int_cdc_nrevss_positivity') }} as src left join {{ ref('mmwr_calendar') }} as cal on cal."week_end" = src."week_end") as base

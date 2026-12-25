@@ -20,5 +20,6 @@ select
   'school_year' as "period_grain",
   'unresolved: the dataset doesn''t say whether children are placed by school location or residence (school location is likely for a school assessment, but it is not stated here), so set them beside residence-based figures with care' as "coverage_note",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
-from {{ ref('int_cdc_schoolvaxview_kindergarten') }}
+  "_raw_sha256" as "raw_sha256",
+  "_place_key" as "place_key"
+from (select src.*, pk."place_key" as "_place_key" from {{ ref('int_cdc_schoolvaxview_kindergarten') }} as src left join {{ ref('int_cdc_schoolvaxview_kindergarten_place_keys') }} as pk on pk."geography" = src."geography") as base

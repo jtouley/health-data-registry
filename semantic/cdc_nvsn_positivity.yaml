@@ -1,0 +1,145 @@
+# 0.1.0: first draft. Every figure is read from its one published cell; nothing is added or averaged.
+dataset: cdc_nvsn_positivity
+version: 0.1.0
+dimensions:
+- name: virus
+  column: pathogen
+  type: categorical
+  non_additive: true
+  non_additive_reason: one child can have several viruses
+  description: The virus.
+- name: week_ending
+  column: mmwr_week_end
+  type: time
+  grain: week
+  non_additive: true
+  non_additive_reason: weekly percents are never added
+  description: The Saturday that ends the MMWR week.
+- name: age_group
+  column: age_group
+  type: categorical
+  non_additive: true
+  non_additive_reason: sub-groups sit inside wider groups and All holds them all
+  description: Age group; '---' marks a sub-group.
+measures:
+- name: positivity
+  column: pct_positive
+  kind: percent
+  unit: '% of enrolled children tested'
+  description: Percent of enrolled children who tested positive.
+metrics:
+- name: percent_of_enrolled_children_positive
+  description: Percent of enrolled children with acute respiratory illness who tested positive for one virus, one week
+    and age group, as published.
+  measure: positivity
+  aggregation: none
+  exclude_total_rows: false
+  uncertainty: none
+  uncertainty_reason: CDC publishes no interval and no denominator for these percents.
+series:
+- condition: RSV in children
+  label: RSV percent positive among children with acute respiratory illness (NVSN)
+  metric: percent_of_enrolled_children_positive
+  measure: percent
+  filters:
+    virus: RSV
+    age_group: All
+  place_coverage: NVSN surveillance sites (not the United States)
+  time_dimension: week_ending
+  asked_with: &id001 [children, child, pediatric, infants, infant, toddlers, NVSN]
+- condition: Influenza in children
+  label: Influenza percent positive among children with acute respiratory illness (NVSN)
+  metric: percent_of_enrolled_children_positive
+  measure: percent
+  filters:
+    virus: Influenza
+    age_group: All
+  place_coverage: NVSN surveillance sites (not the United States)
+  time_dimension: week_ending
+  asked_with: *id001
+- condition: Adenovirus in children
+  label: Adenovirus percent positive among children with acute respiratory illness (NVSN)
+  metric: percent_of_enrolled_children_positive
+  measure: percent
+  filters:
+    virus: Adenovirus
+    age_group: All
+  place_coverage: NVSN surveillance sites (not the United States)
+  time_dimension: week_ending
+  asked_with: *id001
+- condition: SARS-CoV-2 in children
+  label: SARS-CoV-2 percent positive among children with acute respiratory illness (NVSN)
+  metric: percent_of_enrolled_children_positive
+  measure: percent
+  filters:
+    virus: SARS-CoV-2
+    age_group: All
+  place_coverage: NVSN surveillance sites (not the United States)
+  time_dimension: week_ending
+  asked_with: *id001
+- condition: HMPV in children
+  label: HMPV percent positive among children with acute respiratory illness (NVSN)
+  metric: percent_of_enrolled_children_positive
+  measure: percent
+  filters:
+    virus: HMPV
+    age_group: All
+  place_coverage: NVSN surveillance sites (not the United States)
+  time_dimension: week_ending
+  asked_with: *id001
+- condition: HCOV in children
+  label: HCOV percent positive among children with acute respiratory illness (NVSN)
+  metric: percent_of_enrolled_children_positive
+  measure: percent
+  filters:
+    virus: HCOV
+    age_group: All
+  place_coverage: NVSN surveillance sites (not the United States)
+  time_dimension: week_ending
+  asked_with: *id001
+- condition: PIV in children
+  label: PIV percent positive among children with acute respiratory illness (NVSN)
+  metric: percent_of_enrolled_children_positive
+  measure: percent
+  filters:
+    virus: PIV
+    age_group: All
+  place_coverage: NVSN surveillance sites (not the United States)
+  time_dimension: week_ending
+  asked_with: *id001
+- condition: RV/EV in children
+  label: RV/EV percent positive among children with acute respiratory illness (NVSN)
+  metric: percent_of_enrolled_children_positive
+  measure: percent
+  filters:
+    virus: RV/EV
+    age_group: All
+  place_coverage: NVSN surveillance sites (not the United States)
+  time_dimension: week_ending
+  asked_with: *id001
+- condition: EV-D68 in children
+  label: EV-D68 percent positive among children with acute respiratory illness (NVSN)
+  metric: percent_of_enrolled_children_positive
+  measure: percent
+  filters:
+    virus: EV-D68
+    age_group: All
+  place_coverage: NVSN surveillance sites (not the United States)
+  time_dimension: week_ending
+  asked_with: *id001
+breakdowns:
+- by: age_group
+  dimension: age_group
+  label: '{label}, ages {value}'
+  source: the publisher's age_group column
+  value_labels:
+    0-11 months: 0-11 months
+    '--- 0-2 months': 0-2 months
+    '--- 3-5 months': 3-5 months
+    '--- 6-11 months': 6-11 months
+    12-59 months: 12-59 months
+    '--- 12-23 months': 12-23 months
+    '--- 24-59 months': 24-59 months
+    5-17 years: 5-17 years
+    '--- 5-11 years': 5-11 years
+    '--- 12-17 years': 12-17 years

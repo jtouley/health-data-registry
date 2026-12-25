@@ -128,9 +128,9 @@ def test_an_unknown_path_or_ci_config_runs_everything(ci: ModuleType, path: str)
 
 
 def test_a_test_that_loads_a_script_by_path_reaches_what_the_script_imports(ci: ModuleType) -> None:
-    # tests/test_crawl_doi_script.py loads scripts/crawl_doi.py from its file; the script imports doi_harvest.
-    tests = run(ci, "src/health_data_registry/doi_harvest.py")["tests"]
-    assert isinstance(tests, list) and "tests/test_crawl_doi_script.py" in tests
+    # tests/test_last_good.py loads scripts/last_good.py from its file; the script imports handoff.
+    tests = run(ci, "src/health_data_registry/handoff.py")["tests"]
+    assert isinstance(tests, list) and "tests/test_last_good.py" in tests
 
 
 def test_a_change_to_a_test_runs_that_test(ci: ModuleType) -> None:

@@ -22,7 +22,7 @@ models:
   meta:
     contract: contracts/cdc_nhsn_hrd.odcs.yaml
     contract_id: cdc_nhsn_hrd
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - week_end
@@ -45,8 +45,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nhsn_hrd_week_end_not_null
   - name: jurisdiction
     data_type: varchar
     description: 'CDC: "Name of country, region, or state" (Geographic aggregation). Exactly as CDC writes it: USA
@@ -60,8 +61,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nhsn_hrd_jurisdiction_not_null
   - name: numinptbeds
     data_type: double
     description: 'CDC: "Number of inpatient beds captured for Wednesday of the reporting week". An occupancy figure
@@ -5471,8 +5473,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nhsn_hrd_respseason_not_null
   - name: totalconfc19newadmcumulativeseasonalsum
     data_type: double
     description: 'CDC: "Cumulative total of new hospital admissions of patients with confirmed COVID-19 during the

@@ -6,7 +6,9 @@ name: Mutation
 # base), in shards of the changed functions (scripts/mutate_changed.py), all starting from mutmut stats taken once,
 # in this run, on the commit it mutates. "Mutation result" applies the 70% floor to the total and fails closed: a
 # shard whose baseline failed, that left mutants unchecked or a mutant in no shard, or that left no report fails
-# the run, and a red run never moves the base, so the next run covers its range again. Survivors open or update
+# the run, as does a partial plan (more work than one run's shard jobs hold in their time budget; the plan job
+# lists what it left out, and the next run takes that first), and a red run never moves the base, so the next run
+# covers its range again. Shard sizes and time limits: control_plane/mutation.toml. Survivors open or update
 # one issue per originating pull request or commit (label mutation-survivors). No release, refresh, hub publish,
 # Space deploy or pull request waits for a run or for a survivor issue.
 on:
@@ -45,13 +47,16 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # actions: read to find the last green run of this workflow; nothing is written.
+    # actions: read to find the last green run of this workflow and the last record of what a partial run left out;
+    # nothing is written.
     permissions:
       contents: read
       actions: read
     outputs:
       base: ${{ steps.base.outputs.base }}
       modules: ${{ steps.shards.outputs.modules }}
+      left_out: ${{ steps.shards.outputs.left_out }}
+      shard_minutes: ${{ steps.shards.outputs.shard_minutes }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -61,6 +66,7 @@ jobs:
       # differs from the one listed here.
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
           python-version: "3.13"
       - name: Base (the last green run's commit)
         id: base
@@ -69,6 +75,14 @@ jobs:
           REPO: ${{ github.repository }}
           INPUT_BASE: ${{ inputs.base }}
         run: uv run --no-project python scripts/mutation_nightly.py base --repo "${REPO}" --input-base "${INPUT_BASE}" --github-output "$GITHUB_OUTPUT"
+      # What the last partial run left out (that run's record), so this run takes it first.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.base.outputs.queue_run != ''
+        with:
+          name: left-out-modules
+          path: mutation-queue/
+          run-id: ${{ steps.base.outputs.queue_run }}
+          github-token: ${{ github.token }}
       - name: Shards of the changed functions
         id: shards
         env:
@@ -78,9 +92,8 @@ jobs:
             echo "No base commit, so what changed is unknown. Failing."
             exit 1
           fi
-          modules="$(uv run --no-project python scripts/mutate_changed.py --list --base "${BASE}")"
-          echo "Shards of the functions changed since ${BASE}: ${modules}"
-          echo "modules=${modules}" >> "$GITHUB_OUTPUT"
+          uv run --no-project python scripts/mutate_changed.py --list --base "${BASE}" \
+            --queue mutation-queue/left-out.json --github-output "$GITHUB_OUTPUT"
 
   # mutmut's map of which tests call which function, over every test, on this run's commit. Every shard starts
   # from it, so mutmut collects stats again only for the tests of the changed functions and changed test files.
@@ -96,6 +109,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
           python-version: "3.13"
       - name: Install dependencies (locked)
         run: uv sync --locked
@@ -113,7 +127,8 @@ jobs:
     name: Mutation tests (${{ matrix.module }})
     needs: [plan, stats]
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # The plan's time budget (control_plane/mutation.toml), the figure it sized the shards by.
+    timeout-minutes: ${{ fromJSON(needs.plan.outputs.shard_minutes) }}
     strategy:
       fail-fast: false
       # At most 6 shards at a time, so the run leaves the account's other runners free.
@@ -128,6 +143,7 @@ jobs:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
           python-version: "3.13"
       - name: Install dependencies (locked)
         run: uv sync --locked
@@ -213,3 +229,31 @@ jobs:
           REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: python3 scripts/mutation_nightly.py issues --repo "${REPO}" --reports mutation-reports --base "${BASE}" --run-url "${RUN_URL}"
+      # What this run left out, for the next one to take first: recorded only when the shards ran, so a run
+      # cancelled before them doesn't count its planned modules as covered.
+      - name: What this run left out
+        id: record
+        if: always() && (needs.shard.result == 'success' || needs.shard.result == 'failure')
+        env:
+          LEFT_OUT: ${{ needs.plan.outputs.left_out }}
+        run: |
+          mkdir -p mutation-queue
+          printf '%s\n' "${LEFT_OUT}" > mutation-queue/left-out.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.record.outcome == 'success'
+        with:
+          name: left-out-modules
+          path: mutation-queue/left-out.json
+          if-no-files-found: error
+          retention-days: 90
+      # A partial plan scored only part of the range. A green run would move the base past what was left out, so
+      # it ends red; so does a plan that left no record either way.
+      - name: A partial run does not move the base
+        if: always()
+        env:
+          LEFT_OUT: ${{ needs.plan.outputs.left_out }}
+        run: |
+          if [ "${LEFT_OUT}" != "[]" ]; then
+            echo "::error::Partial or unplanned run. Modules not mutated: ${LEFT_OUT:-unknown, the plan job gave no list}"
+            exit 1
+          fi

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 from pathlib import Path
 from typing import Any
 
@@ -419,6 +420,74 @@ def test_two_releases_asked_together_read_the_newest(real: tuple[Registry, Engin
     assert {"breakdown_week_ending", "breakdown_variant"} <= set(every["columns"])
 
 
+# CDC's Nowcast rows with the variant label NA (34 on data.cdc.gov, read 2026-12-20): a share of 0, an interval of 0
+# to 0 and the flag text NULL. The values below are made up in that shape; what NA means is not stated by CDC.
+NA_RECORDS = [
+    _rec("USA", "2025-12-20", "NA", "0.0", ("0.0", "0.0"), "NULL", "smoothed", "4_week", "2025-12-19"),
+    _rec("5", "2024-10-12", "NA", "0.0", ("0.0", "0.0"), "NULL", "smoothed", "biweekly", "2024-10-25"),
+]
+
+
+@pytest.fixture
+def with_na(tmp_path: Path) -> tuple[Registry, Engine, Path]:
+    reg = load_registry(ROOT)
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    records = [*RECORDS, *NA_RECORDS]
+    f = tmp_path / "p.ndjson"
+    write_ndjson(f, records)
+    build_snapshot(
+        lake, reg.get(DS), [raw_fetch("https://data.cdc.gov/resource/jr58-6ysp.json", records)], [f]
+    )
+    return reg, Engine(registry=reg, lake=lake), lake
+
+
+def test_na_variant_rows_are_kept_as_sent_and_validate_passes_them(
+    with_na: tuple[Registry, Engine, Path],
+) -> None:
+    """The release check that failed on 16 Dec 2026 ('condition labels the catalog doesn't list: NA') passes: the
+    catalog lists NA exactly as CDC writes it, and every NA row stays in the copy with its share, interval and flag,
+    never dropped, nulled or renamed (hard rules 2 and 15)."""
+    reg, eng, lake = with_na
+    assert "NA" in reg.get(DS).condition_labels
+    assert tools.unlisted_condition_labels(reg, eng)[DS] == []
+    out = eng.query_sql(
+        f"SELECT region, variant, share, share_lower, share_upper, reliability_flag, model_type FROM {DS} "
+        "WHERE variant = 'NA' ORDER BY region"
+    )
+    assert out["rows"] == [
+        ["5", "NA", 0.0, 0.0, 0.0, "NULL", "smoothed"],
+        ["USA", "NA", 0.0, 0.0, 0.0, "NULL", "smoothed"],
+    ]
+    [raw] = (lake / "raw_records" / DS).glob("*.ndjson")
+    kept = [json.loads(line) for line in raw.read_text(encoding="utf-8").splitlines()]
+    assert sum(r["variant"] == "NA" for r in kept) == len(NA_RECORDS)
+
+
+def test_na_variant_is_served_under_its_own_label_with_its_open_meaning(
+    with_na: tuple[Registry, Engine, Path],
+) -> None:
+    """Asked for, an NA row comes back under CDC's own label with its flag, and the answer says CDC doesn't define
+    NA: the label is never read as a named lineage or as Other (hard rule 1: no meaning is guessed)."""
+    reg, eng, _ = with_na
+    out = tools.get_series(
+        reg, eng, condition="NA variant", locations=["United States"], source_id=DS, fmt="json"
+    )
+    [row] = _series(out)
+    assert (row["year"], row["value"], row["lower"], row["upper"], row["flag"]) == (
+        "2025-12-20",
+        0.0,
+        0.0,
+        0.0,
+        "NULL",
+    )
+    assert row["condition"].startswith("SARS-CoV-2 variant NA: CDC Nowcast")
+    assert isinstance(out, dict)
+    [why] = [n for n in out["notes"] if "what NA means" in n]
+    assert "CDC doesn't say what NA means" in why and "not yet confirmed" in why
+    assert any("NA variant" in q for q in reg.get(DS).contract.open_questions)
+
+
 COLS = (
     "region VARCHAR, week_ending DATE, variant VARCHAR, model_type VARCHAR, time_interval VARCHAR, "
     "release_date DATE, share DOUBLE, share_lower DOUBLE, share_upper DOUBLE, reliability_flag VARCHAR"
@@ -428,6 +497,8 @@ GOOD = [
     ("USA", "2026-10-24", "XFG", "empiric", "4_week", "2026-11-20", 0.21, 0.18, 0.24, "0"),
     ("5", "2026-04-11", "XFG", "smoothed", "4_week", "2026-04-10", 0.55, 0.40, 0.70, "NULL"),
     ("5", "2025-05-24", "XFG", "weighted", "biweekly", "2025-06-20", 0.01, None, None, "1"),
+    # CDC's NA label as first read (2026-12-20): a Nowcast row with a share of 0 and an interval of 0 to 0.
+    ("USA", "2025-12-20", "NA", "smoothed", "4_week", "2025-12-19", 0.0, 0.0, 0.0, "NULL"),
 ]
 
 
@@ -443,6 +514,9 @@ GOOD = [
         (("5", "2026-10-24", "JN.1", "empiric", "4_week", "2026-11-20", -0.01, None, None, "1"), "shares_between_0_and_1", "warn"),
         (("5", "2026-10-24", "JN.1", "empiric", "4_week", "2026-11-20", 0.5, 0.1, 0.2, "1"), "interval_holds_the_share", "warn"),
         (("5", "2026-10-24", "JN.1", "empiric", "4_week", "2026-11-20", 0.1, 0.05, None, "1"), "intervals_come_in_pairs", "warn"),
+        (("USA", "2026-01-17", "NA", "smoothed", "4_week", "2026-01-16", 0.4, 0.3, 0.5, "NULL"), "na_variant_rows_as_first_read", "warn"),
+        (("USA", "2026-10-24", "NA", "empiric", "4_week", "2026-11-20", 0.0, 0.0, 0.0, "0"), "na_variant_rows_as_first_read", "warn"),
+        (("5", "2026-01-17", "NA", "smoothed", "4_week", "2026-01-16", 0.0, None, None, "NULL"), "na_variant_rows_as_first_read", "warn"),
     ],
 )  # fmt: skip
 def test_each_contract_rule_catches_the_case_it_names(bad: tuple[Any, ...], rule: str, status: str) -> None:

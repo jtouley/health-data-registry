@@ -1,0 +1,132 @@
+# Weekly dashboard scan: `health-data-registry dashboard-scan` reads this week's sitemap copies, opens the health
+# pages the private settings name, lists Tableau workbook tabs, and writes the private source-index dataset.
+# Finding a dashboard never loads it. The settings are fetched from the private dataset (private_settings.py) by
+# the one step that holds a token for them, into a folder the scan reads with no token.
+#
+# Fetcher: headless Chromium (browser_fetch.py) with the repo's honest user agent, at least 10 s between
+# requests to a host (ADR 0013). A challenge page or a 401, 403 or 429 stops that host for the run and is
+# recorded. robots.txt is obeyed, except on the catalog's reviewed government hosts (ADR 0016).
+#
+# A run that is refused, loads nothing or matches no page fails and opens its issue. A failed or timed-out scan
+# still uploads what it recorded.
+#
+# Secrets: HF_TOKEN (HF_CRAWL_TOKEN, if set, overrides it). Set only on the fetch, download and upload steps.
+name: Weekly dashboard scan
+
+on:
+  schedule:
+    # Monday 05:17 UTC, after the sitemap copies at 04:43.
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dashboard-scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    name: Scan health pages for dashboards
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    container:
+      image: mcr.microsoft.com/playwright/python:v1.66.0-noble@sha256:3bf4f79ee1a783259b966e0b6f5ec2275c50090afdcb08b12bb4cc03d53396d0
+      options: --shm-size=1g
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_HUB_DISABLE_PROGRESS_BARS: "1"  # a progress bar names the file it moves
+      HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          enable-cache: false
+      - name: Install dependencies (locked)
+        run: uv sync --locked --no-dev --extra browser
+
+      - name: Read the scan settings
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+        run: |
+          uv run --no-sync python -m health_data_registry.private_settings fetch \
+            --to "$RUNNER_TEMP/settings" dashboard_scan.yaml
+
+      - name: Read this week's sitemap copies and the last scan
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "::error::No HF_TOKEN: the scan cannot read the sitemap copies, so nothing was opened."
+            exit 1
+          fi
+          sitemaps=$(uv run --no-sync python -m health_data_registry.naming ops sitemaps)
+          index=$(uv run --no-sync python -m health_data_registry.naming ops source-index)
+          uv run --no-sync python -m health_data_registry.naming assert-private "$sitemaps"
+          uv run --no-sync python -m health_data_registry.naming assert-private "$index"
+          # The downloads print nothing: their file paths name the sitemap hosts, and this log is public.
+          uv run --no-sync hf download "$sitemaps" --repo-type dataset --include "sitemaps/**/latest.json" \
+            --local-dir copies > /dev/null 2>&1 \
+            || { echo "::error::The sitemap copies could not be read."; exit 1; }
+          mkdir -p previous
+          uv run --no-sync hf download "$index" --repo-type dataset --include "dashboards/**" \
+            --local-dir previous > /dev/null 2>&1 \
+            || { echo "::error::The last scan could not be read."; exit 1; }
+
+      - name: Scan
+        # Longer than the scan's own time budget (dashboard_scan.MAX_RUN_S), shorter than the job's, so a hang
+        # fails this step and the upload still runs.
+        timeout-minutes: 100
+        run: |
+          uv run --no-sync health-data-registry dashboard-scan --settings "$RUNNER_TEMP/settings" --sitemaps copies --out run --previous previous
+
+      - name: Upload to the source index
+        if: ${{ !cancelled() }}
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+        run: |
+          if [ ! -d run/dashboards ]; then
+            echo "The scan recorded nothing, so there is nothing to upload."
+            exit 0
+          fi
+          repo=$(uv run --no-sync python -m health_data_registry.naming ops source-index)
+          uv run --no-sync python -m health_data_registry.naming assert-private "$repo"
+          uv run --no-sync hf upload "$repo" run/dashboards dashboards --repo-type dataset --private \
+            --exclude "*.tmp" --commit-message "Dashboard scan ${GITHUB_RUN_ID}"
+
+  report-failed:
+    name: Open or update the dashboard-scan issue
+    needs: scan
+    if: ${{ failure() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or comment on the dashboard-scan issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: "Dashboard scan needs attention"
+          LABELS: "type: data,area: data,priority: p2"
+        run: |
+          {
+            echo "The dashboard scan failed: $RUN_URL"
+            echo
+            echo "The run log says why. A refusal is recorded and not worked around. Failed pages are listed in"
+            echo "the private source-index dataset under dashboards/latest/failures.json."
+          } > body.md
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+            --search "\"$TITLE\" in:title" --json number,title \
+            --jq "map(select(.title == \"$TITLE\")) | .[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body-file body.md
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file body.md --label "$LABELS"
+          fi

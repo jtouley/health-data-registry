@@ -1,0 +1,162 @@
+dataset: hhs_hospital_capacity_facility
+# 0.1.0: first draft. Every figure is read from its one published cell, for one hospital and week; nothing is added
+# or averaged here. Averages per day and weekly totals are separate measures with their own units.
+version: 0.1.0
+dimensions:
+  - {name: week, column: week_start, type: time, grain: week, non_additive: true, non_additive_reason: "the patient and bed figures are averages per day of who was in hospital, and the same patient can be in hospital in more than one week", description: "The first day (a Sunday) of the seven-day reporting week."}
+  - {name: hospital, column: hospital_name, type: categorical, non_additive: true, non_additive_reason: "figures under four are hidden for each hospital, so adding hospitals leaves some patients out", description: "The hospital, by the name HHS wrote, in capitals, such as SINAI-GRACE HOSPITAL."}
+  - {name: city, column: city, type: categorical, non_additive: true, non_additive_reason: "figures under four are hidden for each hospital, and a hospital's patients may live elsewhere", description: "The city the hospital building is in, never where its patients live."}
+  - {name: hospital_type, column: hospital_type, type: categorical, non_additive: true, non_additive_reason: "figures under four are hidden for each hospital, so adding hospitals leaves some patients out", description: "HHS's hospital subtype: Short Term, Long Term, Critical Access Hospitals or Childrens Hospitals."}
+measures:
+  - {name: inpatient_beds_avg, column: inpatient_beds_avg, kind: estimate, unit: "beds (average per day)", description: "Average per day over the week: staffed inpatient beds, all ages, including overflow, observation and surge beds used for inpatients and all ICU beds."}
+  - {name: inpatient_beds_used_avg, column: inpatient_beds_used_avg, kind: estimate, unit: "beds (average per day)", description: "Average per day over the week: staffed inpatient beds that were occupied, by any patient."}
+  - {name: icu_beds_avg, column: icu_beds_avg, kind: estimate, unit: "beds (average per day)", description: "Average per day over the week: staffed inpatient ICU beds, all ages."}
+  - {name: icu_beds_used_avg, column: icu_beds_used_avg, kind: estimate, unit: "beds (average per day)", description: "Average per day over the week: staffed inpatient ICU beds that were occupied, by any patient."}
+  - {name: adult_covid_patients_avg, column: adult_covid_patients_avg, kind: estimate, unit: "patients (average per day)", description: "Average per day over the week: patients in an adult inpatient bed with laboratory-confirmed COVID-19, including observation beds and patients who also had confirmed influenza."}
+  - {name: adult_covid_or_suspected_patients_avg, column: adult_covid_or_suspected_patients_avg, kind: estimate, unit: "patients (average per day)", description: "Average per day over the week: patients in an adult inpatient bed with laboratory-confirmed or suspected COVID-19, including observation beds."}
+  - {name: pediatric_covid_patients_avg, column: pediatric_covid_patients_avg, kind: estimate, unit: "patients (average per day)", description: "Average per day over the week: patients in a pediatric inpatient bed (including NICU, PICU, newborn and nursery) with laboratory-confirmed COVID-19."}
+  - {name: adult_icu_covid_patients_avg, column: adult_icu_covid_patients_avg, kind: estimate, unit: "patients (average per day)", description: "Average per day over the week: patients in a designated adult ICU bed with laboratory-confirmed COVID-19, including those who also had confirmed influenza."}
+  - {name: influenza_patients_avg, column: influenza_patients_avg, kind: estimate, unit: "patients (average per day)", description: "Average per day over the week: patients of all ages in an inpatient bed with laboratory-confirmed influenza, including observation beds."}
+  - {name: icu_influenza_patients_avg, column: icu_influenza_patients_avg, kind: estimate, unit: "patients (average per day)", description: "Average per day over the week: patients of all ages in a designated ICU bed with laboratory-confirmed influenza."}
+  - {name: adult_covid_admissions, column: adult_covid_admissions, kind: count, unit: "admissions (total for the week)", description: "Total over the week: patients admitted to an adult inpatient bed on the previous calendar day who had confirmed COVID-19 at admission.", added_up: "Never added here: each week and hospital is read from its own cell, and figures under four are hidden."}
+  - {name: pediatric_covid_admissions, column: pediatric_covid_admissions, kind: count, unit: "admissions (total for the week)", description: "Total over the week: pediatric patients admitted to an inpatient bed (including NICU, PICU, newborn and nursery) on the previous calendar day who had confirmed COVID-19 at admission.", added_up: "Never added here: each week and hospital is read from its own cell, and figures under four are hidden."}
+  - {name: influenza_admissions, column: influenza_admissions, kind: count, unit: "admissions (total for the week)", description: "Total over the week: patients of all ages admitted to an inpatient bed on the previous calendar day who had laboratory-confirmed influenza at admission.", added_up: "Never added here: each week and hospital is read from its own cell, and figures under four are hidden."}
+  - {name: covid_ed_visits, column: covid_ed_visits, kind: count, unit: "visits (total for the week)", description: "Total over the week: emergency department visits on the previous calendar day related to COVID-19 (meets the suspected or confirmed definition, or came for COVID testing).", added_up: "Never added here: each week and hospital is read from its own cell, and figures under four are hidden."}
+  - {name: ed_visits, column: ed_visits, kind: count, unit: "visits (total for the week)", description: "Total over the week: emergency department visits on the previous calendar day for any reason, including patients who left before being seen.", added_up: "Never added here: each week and hospital is read from its own cell, and figures under four are hidden."}
+metrics:
+  - name: hospital_inpatient_beds_avg
+    description: "Average per day, one hospital and week, read as published: staffed inpatient beds, all ages, including overflow, observation and surge beds used for inpatients and all ICU beds."
+    measure: inpatient_beds_avg
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "HHS publishes no interval: the figure is an average of the hospital's own daily reports."
+  - name: hospital_inpatient_beds_used_avg
+    description: "Average per day, one hospital and week, read as published: staffed inpatient beds that were occupied, by any patient."
+    measure: inpatient_beds_used_avg
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "HHS publishes no interval: the figure is an average of the hospital's own daily reports."
+  - name: hospital_icu_beds_avg
+    description: "Average per day, one hospital and week, read as published: staffed inpatient ICU beds, all ages."
+    measure: icu_beds_avg
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "HHS publishes no interval: the figure is an average of the hospital's own daily reports."
+  - name: hospital_icu_beds_used_avg
+    description: "Average per day, one hospital and week, read as published: staffed inpatient ICU beds that were occupied, by any patient."
+    measure: icu_beds_used_avg
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "HHS publishes no interval: the figure is an average of the hospital's own daily reports."
+  - name: hospital_adult_covid_patients_avg
+    description: "Average per day, one hospital and week, read as published: patients in an adult inpatient bed with laboratory-confirmed COVID-19, including observation beds and patients who also had confirmed influenza."
+    measure: adult_covid_patients_avg
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "HHS publishes no interval: the figure is an average of the hospital's own daily reports."
+  - name: hospital_adult_covid_or_suspected_patients_avg
+    description: "Average per day, one hospital and week, read as published: patients in an adult inpatient bed with laboratory-confirmed or suspected COVID-19, including observation beds."
+    measure: adult_covid_or_suspected_patients_avg
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "HHS publishes no interval: the figure is an average of the hospital's own daily reports."
+  - name: hospital_pediatric_covid_patients_avg
+    description: "Average per day, one hospital and week, read as published: patients in a pediatric inpatient bed (including NICU, PICU, newborn and nursery) with laboratory-confirmed COVID-19."
+    measure: pediatric_covid_patients_avg
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "HHS publishes no interval: the figure is an average of the hospital's own daily reports."
+  - name: hospital_adult_icu_covid_patients_avg
+    description: "Average per day, one hospital and week, read as published: patients in a designated adult ICU bed with laboratory-confirmed COVID-19, including those who also had confirmed influenza."
+    measure: adult_icu_covid_patients_avg
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "HHS publishes no interval: the figure is an average of the hospital's own daily reports."
+  - name: hospital_influenza_patients_avg
+    description: "Average per day, one hospital and week, read as published: patients of all ages in an inpatient bed with laboratory-confirmed influenza, including observation beds."
+    measure: influenza_patients_avg
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "HHS publishes no interval: the figure is an average of the hospital's own daily reports."
+  - name: hospital_icu_influenza_patients_avg
+    description: "Average per day, one hospital and week, read as published: patients of all ages in a designated ICU bed with laboratory-confirmed influenza."
+    measure: icu_influenza_patients_avg
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "HHS publishes no interval: the figure is an average of the hospital's own daily reports."
+  - name: hospital_adult_covid_admissions
+    description: "Weekly total, one hospital and week, read as published: patients admitted to an adult inpatient bed on the previous calendar day who had confirmed COVID-19 at admission."
+    measure: adult_covid_admissions
+    aggregation: none
+    exclude_total_rows: false
+  - name: hospital_pediatric_covid_admissions
+    description: "Weekly total, one hospital and week, read as published: pediatric patients admitted to an inpatient bed (including NICU, PICU, newborn and nursery) on the previous calendar day who had confirmed COVID-19 at admission."
+    measure: pediatric_covid_admissions
+    aggregation: none
+    exclude_total_rows: false
+  - name: hospital_influenza_admissions
+    description: "Weekly total, one hospital and week, read as published: patients of all ages admitted to an inpatient bed on the previous calendar day who had laboratory-confirmed influenza at admission."
+    measure: influenza_admissions
+    aggregation: none
+    exclude_total_rows: false
+  - name: hospital_covid_ed_visits
+    description: "Weekly total, one hospital and week, read as published: emergency department visits on the previous calendar day related to COVID-19 (meets the suspected or confirmed definition, or came for COVID testing)."
+    measure: covid_ed_visits
+    aggregation: none
+    exclude_total_rows: false
+  - name: hospital_ed_visits
+    description: "Weekly total, one hospital and week, read as published: emergency department visits on the previous calendar day for any reason, including patients who left before being seen."
+    measure: ed_visits
+    aggregation: none
+    exclude_total_rows: false
+series:
+  - condition: "COVID-19 patients in hospital"
+    label: "Adults in hospital with confirmed COVID-19, average per day (HHS, by hospital)"
+    metric: hospital_adult_covid_patients_avg
+    measure: estimate
+    location_dimension: hospital
+    time_dimension: week
+    case_status: "laboratory-confirmed"
+    asked_with: ["hospital", "hospitals", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospitalized", "hospitalised", "admission", "admissions", "admitted", "inpatient", "inpatients"]
+  - condition: "COVID-19 patients in intensive care"
+    label: "Adults in intensive care with confirmed COVID-19, average per day (HHS, by hospital)"
+    metric: hospital_adult_icu_covid_patients_avg
+    measure: estimate
+    location_dimension: hospital
+    time_dimension: week
+    case_status: "laboratory-confirmed"
+    asked_with: ["ICU", "intensive care", "critical care"]
+  - condition: "COVID-19 hospital admissions"
+    label: "Adults admitted with confirmed COVID-19, weekly total (HHS, by hospital)"
+    metric: hospital_adult_covid_admissions
+    measure: hospitalized
+    location_dimension: hospital
+    time_dimension: week
+    case_status: "confirmed"
+    asked_with: ["hospital", "hospitals", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospitalized", "hospitalised", "admission", "admissions", "admitted"]
+  - condition: "Influenza patients in hospital"
+    label: "Patients in hospital with confirmed influenza, average per day (HHS, by hospital)"
+    metric: hospital_influenza_patients_avg
+    measure: estimate
+    location_dimension: hospital
+    time_dimension: week
+    case_status: "laboratory-confirmed"
+    asked_with: ["hospital", "hospitals", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospitalized", "hospitalised", "admission", "admissions", "admitted", "inpatient", "inpatients"]
+  - condition: "Influenza hospital admissions"
+    label: "Patients admitted with confirmed influenza, weekly total (HHS, by hospital)"
+    metric: hospital_influenza_admissions
+    measure: hospitalized
+    location_dimension: hospital
+    time_dimension: week
+    case_status: "laboratory-confirmed"
+    asked_with: ["hospital", "hospitals", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospitalized", "hospitalised", "admission", "admissions", "admitted"]

@@ -35,8 +35,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_label_overlap_dataset_not_null
   - name: earlier_label
     data_type: varchar
     description: The label the publisher used first, exactly as published.
@@ -47,8 +48,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_label_overlap_earlier_label_not_null
   - name: later_label
     data_type: varchar
     description: The label the publisher used later, exactly as published, published here beside the earlier one.
@@ -59,8 +61,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_label_overlap_later_label_not_null
   - name: times_both_published
     data_type: bigint
     description: How many times both labels are published for the same place and period.
@@ -71,8 +74,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_label_overlap_times_both_published_not_null
   - name: years
     data_type: varchar
     description: The years in which both labels are published for the same place and period, as a comma-separated
@@ -84,8 +88,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_label_overlap_years_not_null
   - name: reason
     data_type: varchar
     description: Why the row is in the queue, in plain words.
@@ -96,5 +101,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_label_overlap_reason_not_null

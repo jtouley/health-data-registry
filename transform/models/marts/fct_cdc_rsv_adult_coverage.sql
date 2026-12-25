@@ -17,5 +17,6 @@ select
   "suppression_flag" as "suppression_flag",
   case when ("estimate" is not null and nullif(trim(cast("suppression_flag" as varchar)), '') is null) then 'published; no flag published' when nullif(trim(cast("suppression_flag" as varchar)), '') is null then 'empty; no flag published' when "estimate" is not null then 'published; publisher flag ' || "suppression_flag" else 'empty; publisher flag ' || "suppression_flag" end as "value_status",
   "_snapshot_id" as "_snapshot_id",
-  "_raw_sha256" as "_raw_sha256"
-from {{ ref('int_cdc_rsv_adult_coverage') }}
+  "_raw_sha256" as "_raw_sha256",
+  "_place_key" as "place_key"
+from (select src.*, pk."place_key" as "_place_key" from {{ ref('int_cdc_rsv_adult_coverage') }} as src left join {{ ref('int_cdc_rsv_adult_coverage_place_keys') }} as pk on pk."geography_name" = src."geography_name") as base

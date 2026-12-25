@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: ahead_ehe_indicators
 name: "AHEAD: Ending the HIV Epidemic indicators by state"
-version: 0.1.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
@@ -16,7 +16,7 @@ description:
 servers:
   - id: ahead_files_hiv_gov
     server: ahead-files.hiv.gov
-    type: https
+    type: custom
     location: https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx
     description: "One xlsx workbook, replaced in place; this source reads its 'State totals' sheet (header on row 2, 58 rows of notes after the data)."
 schema:
@@ -33,6 +33,11 @@ schema:
         value: none
         description: "No row is a total of other rows on this sheet: each row is one state, DC or Puerto Rico. The nation and the EHE counties are on other sheets."
       - {property: tableShape, value: estimate_table}
+      - property: conformedDimensions
+        value:
+          place: {match: state_name, column: state}
+          time: {year: year}
+        description: "A state, DC or Puerto Rico by the name AHEAD writes."
       - property: idDimensions
         value:
           condition: indicator
@@ -41,7 +46,22 @@ schema:
           organismResistance: null
           period: year
           provisionalFlag: null
-        description: "The condition is HIV throughout; indicator names which EHE measure the row holds. Period is the calendar year (2026: part year, see openQuestions). No provisional column: AHEAD's note I marks 2025 and 2026 preliminary."
+          periodStatuses:
+            rawSha256: 8d3383f9331f9dd03bd63b0525ecb42275a0c903ae8c71b591458acf765fa577
+            source: https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx
+            completeAfterMonths: 12  # "incomplete until at least 12 months have passed since the year ended"
+            byPeriod:
+              "2025": "provisional: the publisher calls 2025 data preliminary"
+              "2026": "provisional: covers only through June 2026, and the publisher calls 2026 data preliminary"
+            byValue:
+              - column: indicator
+                value: Linkage to care
+                completeAfterMonths: 12
+                byPeriod: {"2026": "provisional: covers only through March 2026, and the publisher calls 2026 data preliminary"}
+              - column: indicator
+                value: PrEP coverage
+                byPeriod: {"2023": "provisional: covers only through June 2023"}
+        description: "The condition is HIV throughout; indicator names which EHE measure the row holds. Period is the calendar year. No provisional column: AHEAD's note I.a calls 2025 and 2026 preliminary, with diagnoses through June 2026, linkage to care through March 2026 and PrEP coverage through June 2023; periodStatuses holds those notes for this workbook's sha256, so a later file cannot inherit a stale label. The year is kept and qualified, never dropped."
     quality:
       - id: one_row_per_state_year_and_indicator
         dimension: uniqueness
@@ -353,7 +373,7 @@ customProperties:
       - "PrEP and the licence: AHEAD declares CC0 for its whole dataset, but its PrEP numerators come from IQVIA pharmacy data (note XIV.b). Does CC0 cover republishing them? Until a maintainer decides, the source is read live from AHEAD per question and never stored or published (redistribution: false): the registry has no stored-but-unhosted tier, since every entry is hosted exactly when its licence allows redistribution. The rows are kept and qualified (hard rules 2 and 15), not withheld. Once CC0 is confirmed to cover them, a reviewed change makes it stored and public (redistribution: true, hosting: public)."
       - "Suppression flag: the workbook has no flag column; its only marker is the empty cell, which note IX.a defines as 'incomplete, not reported, or suppressed', three reasons the file can't tell apart."
       - "Incidence interval: on incidence rows the percentage_*_confidence_bound columns are filled while percentage is empty, and they bracket rate_per_100000 in every row (228 on 2026-12-11). The workbook doesn't say so; maintainer to confirm these are the rate's 95% interval. Until then they are returned with the rate, labelled as such, never dropped."
-      - "Part year: 2026 diagnoses are through June and linkage through March 2026 (note I.a), but no column marks a row as a part year. Should the series end at the last full year, or carry a part-year flag? No filter is applied until a maintainer decides; the read path's support for such a status is issue #594."
+      - "Part year: 2026 diagnoses are through June and linkage through March 2026 (note I.a). The year is kept and qualified from periodStatuses (hard rule 2); the series is not ended at the last full year."
       - "Viral suppression denominator: 'Living diagnosed' on viral suppression rows (Michigan 2017: 14,894) is not the knowledge-of-status count of people living with diagnosed HIV, though both carry the same label. Which people does the viral suppression denominator include? Not stated in notes XI."
       - "Linkage and viral suppression percentages match 100 x count / denominator to one decimal in every row (2026-12-11), but the notes state the formula only for PrEP (XIV.d); share_matches_counts asserts it as a warning until a maintainer confirms it from CDC's technical notes."
       - "Float noise: some values are stored with float noise in the workbook (e.g. 73.90000000000001 for 73.9; 386 percentages and 44 rates on 2026-12-11). Kept as stored (hard rule 15)."

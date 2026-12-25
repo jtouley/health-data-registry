@@ -59,8 +59,9 @@ models:
       missing_codes: []
       derived_by:
         value: cdc_haicviz_cdi
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: cdi_eip_annual_source_id_not_null
   - name: year
     data_type: bigint
     description: Surveillance year (yearname in the source; 2011 to 2022 on 2026-11-24).
@@ -71,8 +72,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: cdi_eip_annual_year_not_null
   - name: topic
     data_type: varchar
     description: 'What the figure measures, exactly as CDC labels it: number of CDI cases (''Number of Cases'' to
@@ -85,8 +87,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: cdi_eip_annual_topic_not_null
   - name: view
     data_type: varchar
     description: 'Which breakdown the row belongs to, exactly as CDC labels it (viewby in the source): Total, Age,
@@ -99,8 +102,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: cdi_eip_annual_view_not_null
   - name: epi_class
     data_type: varchar
     description: All cases, or the epidemiologic class split into healthcare-associated and community-associated
@@ -113,8 +117,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: cdi_eip_annual_epi_class_not_null
   - name: stratum
     data_type: varchar
     description: 'The group the figure is for, exactly as CDC labels it (series in the source), prefixed by epidemiologic
@@ -127,8 +132,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: cdi_eip_annual_stratum_not_null
   - name: value
     data_type: double
     description: 'The published figure for the row''s topic and group, as CDC sent it, never rescaled: a count of
@@ -158,8 +164,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: cdi_eip_annual_value_status_not_null
   - name: is_total_row
     data_type: boolean
     description: 'True for CDC''s overall row (view ''Total'' and stratum ''Total''), one per topic and year: all
@@ -172,8 +179,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: cdi_eip_annual_is_total_row_not_null
   - name: condition
     data_type: varchar
     description: 'The one condition the whole source covers, as its catalog entry names it (conditions.labels):
@@ -185,8 +193,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: cdi_eip_annual_condition_not_null
   - name: period_grain
     data_type: varchar
     description: 'The time grain of the row: ''year'', a surveillance (calendar) year.'
@@ -197,8 +206,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: cdi_eip_annual_period_grain_not_null
   - name: interval_note
     data_type: varchar
     description: 'What uncertainty CDC publishes for the figure: none, on every row, so an answer never implies
@@ -210,8 +220,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: cdi_eip_annual_interval_note_not_null
   - name: rate_precision_note
     data_type: varchar
     description: 'How finely CDC rounds the year''s rates (data.cdc.gov, checked 2026-12-02): up to 2 decimals in
@@ -225,8 +236,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: cdi_eip_annual_rate_precision_note_not_null
   - name: coverage_note
     data_type: varchar
     description: 'Where the figures come from, on every row so no answer leaves it out: the EIP catchment areas
@@ -240,8 +252,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: cdi_eip_annual_coverage_note_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
@@ -253,8 +266,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: cdi_eip_annual_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -266,5 +280,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: cdi_eip_annual_raw_sha256_not_null

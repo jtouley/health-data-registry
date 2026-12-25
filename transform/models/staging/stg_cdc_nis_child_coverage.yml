@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nis_child_coverage.odcs.yaml
     contract_id: cdc_nis_child_coverage
-    contract_version: 0.2.0
+    contract_version: 0.4.0
     contract_status: draft
     primary_key: []
   columns:
@@ -28,8 +28,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nis_child_coverage_vaccine_not_null
   - name: dose
     data_type: varchar
     description: 'The dose or series the coverage counts (column description: the dose of vaccine, ≥1 to ≥4). Examples
@@ -59,8 +60,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nis_child_coverage_geography_type_not_null
   - name: geography
     data_type: varchar
     description: 'The place the estimate is for: United States, an HHS region (''Region 1'' to ''Region 10''), a
@@ -73,8 +75,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nis_child_coverage_geography_not_null
   - name: year_season
     data_type: varchar
     description: 'The birth year, two-year birth cohort or four-year birth cohort of the children (column ''Birth
@@ -87,8 +90,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nis_child_coverage_year_season_not_null
   - name: dimension_type
     data_type: varchar
     description: 'What the age or population group is defined by. CDC''s column description: estimates are by age
@@ -101,8 +105,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nis_child_coverage_dimension_type_not_null
   - name: dimension
     data_type: varchar
     description: 'The age by which the dose was given (e.g. ''24 Months'', ''35 Months'', ''8 Months'' for rotavirus,
@@ -116,8 +121,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nis_child_coverage_dimension_not_null
   - name: coverage_estimate
     data_type: double
     description: Estimated percent of children in the group vaccinated with the vaccine and dose by the given age
@@ -150,8 +156,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nis_child_coverage_estimate_as_published_not_null
   - name: ci_95
     data_type: varchar
     description: 'CDC''s 95% confidence interval for the coverage estimate, in percent, exactly as CDC writes it:

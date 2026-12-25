@@ -4,7 +4,7 @@
 select
   'cdc_nndss_weekly' as "source_id",
   "reporting_area" as "reporting_area",
-  "place_key" as "place_key",
+  "place_label_key" as "place_label_key",
   "place_label" as "place_label",
   "partial_place_note" as "partial_place_note",
   "place_level" as "place_level",
@@ -17,6 +17,7 @@ select
   "period_start" as "period_start",
   "period_end" as "period_end",
   "condition" as "condition",
+  "counts_what" as "counts_what",
   "week_cases" as "week_cases",
   "week_cases_flag" as "week_cases_flag",
   "week_cases_flag_meaning" as "week_cases_flag_meaning",
@@ -38,6 +39,7 @@ select
   "prior_year_ytd_cases_status" as "prior_year_ytd_cases_status",
   "publisher_row_order" as "publisher_row_order",
   "snapshot_id" as "snapshot_id",
-  "raw_sha256" as "raw_sha256"
+  "raw_sha256" as "raw_sha256",
+  "place_key" as "place_key"
 from {{ ref('fct_cdc_nndss_weekly') }}
 where "condition" in ('Botulism, Foodborne', 'Campylobacteriosis', 'Cholera', 'Cronobacter invasive infection, infants, Confirmed', 'Cronobacter invasive infection, infants, Probable', 'Cryptosporidiosis', 'Cyclosporiasis', 'Giardiasis', 'Hemolytic uremic syndrome post-diarrheal', 'Listeriosis, Confirmed', 'Listeriosis, Probable', 'Salmonella Paratyphi infection', 'SalmonellaParatyphi infection', 'Salmonella Typhi infection', 'Salmonellosis (excluding Salmonella Typhi infection and Salmonella Paratyphi infection)', 'Shiga toxin-producing Escherichia coli (STEC)', 'Shigellosis', 'Trichinellosis', 'Vibriosis (any species of the family Vibrionaceae, other than toxigenic Vibrio cholerae O1 or O139), Confirmed', 'Vibriosis (any species of the family Vibrionaceae, other than toxigenic Vibrio cholerae O1 or O139), Probable')

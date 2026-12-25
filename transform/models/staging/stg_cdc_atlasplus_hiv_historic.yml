@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/cdc_atlasplus_hiv_historic.odcs.yaml
     contract_id: cdc_atlasplus_hiv_historic
-    contract_version: 0.2.0
+    contract_version: 0.4.0
     contract_status: draft
     primary_key: []
   data_tests:
@@ -47,8 +47,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_atlasplus_hiv_historic_indicator_not_null
   - name: year
     data_type: bigint
     description: 'The data year, 2014 to 2024: the year of diagnosis, death or AIDS classification, or the year
@@ -61,8 +62,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_atlasplus_hiv_historic_year_not_null
   - name: geography
     data_type: varchar
     description: 'The place, as CDC writes it: ''US'', the United States, on every row of the file.'
@@ -73,8 +75,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_atlasplus_hiv_historic_geography_not_null
   - name: age_group
     data_type: varchar
     description: 'The age group, as CDC writes it, hyphen or en dash included: ''Ages 13 years and older'' (all
@@ -90,8 +93,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_atlasplus_hiv_historic_age_group_not_null
   - name: race_ethnicity
     data_type: varchar
     description: 'The race/ethnicity group, as CDC writes it: ''All races/ethnicities'', ''American Indian/Alaska
@@ -108,8 +112,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_atlasplus_hiv_historic_race_ethnicity_not_null
   - name: sex
     data_type: varchar
     description: 'CDC''s gender identity category, in the column CDC names ''Sex'' (CDC''s footnote: ''The ''Sex''
@@ -127,8 +132,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_atlasplus_hiv_historic_sex_not_null
   - name: transmission_category
     data_type: varchar
     description: 'The transmission category, as CDC writes it: ''All transmission categories'', ''Male-to-male sexual
@@ -143,8 +149,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_atlasplus_hiv_historic_transmission_category_not_null
   - name: cases
     data_type: bigint
     description: 'CDC''s count for the row, as published: persons diagnosed, deaths, persons living with diagnosed
@@ -308,8 +315,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_atlasplus_hiv_historic_document_url_not_null
   - name: document_sha256
     data_type: varchar
     description: 'Added by the adapter, not by CDC: the sha256 fingerprint of the file''s raw bytes, as kept in
@@ -321,8 +329,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_atlasplus_hiv_historic_document_sha256_not_null
   - name: document_retrieved_at
     data_type: timestamp
     description: 'Added by the adapter, not by CDC: when the file was fetched (UTC).'
@@ -333,8 +342,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_atlasplus_hiv_historic_document_retrieved_at_not_null
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

@@ -10,7 +10,8 @@
   - [ADR 0006](0006-no-llm-extraction.md): no LLM extraction into stored data (hard rule 9)
   - [ADR 0018](0018-show-everything-qualify-dont-decide.md): show everything; qualify, don't decide
   - [ADR 0022](0022-data-currency-declared-observed-derived.md): data currency, declared, observed and derived
-  - `control_plane/discovery.yaml`: the portals, hosts, model, questions and day counts (hard rule 16)
+  - the discovery settings (`discovery.yaml`), kept in a private dataset by the maintainer's decision of 23 Dec
+    2026 ([automation.md](../dev/automation.md#private-settings)); government portals only, fixed in code
 
 ## Context
 
@@ -37,8 +38,8 @@ scored as current), so how current a dataset is has to come from the publisher's
    and never loads a dataset: adding one is still a reviewed catalog entry and contract.
 2. **One new host, the screen's, named in the config and reached only through the shared fetch core** (hard
    rule 6). The listing comes from the publisher's own host, so it needs no exception. Which hosts are listed is
-   the config's `portals`, and nothing in code checks them against the catalog's publisher hosts: adding a portal is
-   itself the rule-6 decision, made in a config-only pull request for the maintainer to approve, and fetch.py's
+   the config's `portals`, and nothing in code checks them against the catalog's publisher hosts, only that each is a
+   government host: adding a portal is itself the rule-6 decision, the maintainer's, made in the settings, and fetch.py's
    checks (HTTPS, a public address, that one host) still apply to it. The screen,
    `generativelanguage.googleapis.com`, is not a publisher and receives no data row: this ADR makes it the one
    exception to "catalogued publisher hosts only", limited to what follows. POST only, one request per dataset, to
@@ -73,11 +74,13 @@ scored as current), so how current a dataset is has to come from the publisher's
    cut, since such notes often come late in it). Nothing tries to recover a suppressed value.
 7. **Config, not code** (hard rule 16). The portals, the catalog and screen URLs, the model, the questions, the
    per-run cap, the retries, the longest single wait and the run's minutes, the person-level cut-off and terms and
-   the currency day counts are in `control_plane/discovery.yaml` (#910), read strictly, which changes only in a pull
-   request of its own (`contract_check.isolation`, #911). A wait longer than the config allows, or a run that reaches
+   the currency day counts are in `discovery.yaml` (#910), read strictly. Since 23 Dec 2026 it is a private setting that
+   changes without a pull request, so the limits are fixed in code (`discovery.py`): the number of portals, the catalog
+   API's path, the person-level cut-off's floor (0.5), its base terms and the wording of its question (the settings can
+   only make the safeguard stricter). A wait longer than the config allows, or a run that reaches
    its minutes, stops the run's screening and says so; the rest wait for the next run. No wait runs past the run's
    minutes, and the workflow's job timeout leaves room beyond them for setup, the listing and the upload (a test
-   checks it against the config), so a slow week is cut short and kept, never killed unsaved. A screen still busy
+   checks it against the longest run the code allows), so a slow week is cut short and kept, never killed unsaved. A screen still busy
    after its last retry stops the screening the same way.
 8. **Where the runs go.** Each run is written to the private ops dataset `health-data-registry-ops-source-index`
    (`naming.ops_dataset`) as `discovery/<date>/` and `discovery/latest/`: `candidates.json` (the publisher's

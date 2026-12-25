@@ -278,12 +278,18 @@ def test_the_browser_and_live_tier_guards_see_the_nested_request() -> None:
 
 
 def test_no_existing_catalog_entry_changes() -> None:
-    """Every catalogued source writes its config out as before: no dashboard_export block, no read timeout."""
+    """Every catalogued source but the AtlasPlus ones writes its config out as before: no dashboard_export block, no
+    read timeout."""
     from health_data_registry.registry import load_registry
 
+    atlasplus = set()
     for ds in load_registry():
         dumped = ds.entry.source.model_dump(exclude_none=True)
+        if ds.entry.source.kind == "dashboard_export":
+            atlasplus.add(ds.id)
+            continue
         assert "dashboard_export" not in dumped and "read_timeout_s" not in dumped, ds.id
+    assert atlasplus == {"cdc_atlasplus_sti"}
     assert "dashboard_export" in Source.model_fields
 
 

@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/cdc_covid_variants.odcs.yaml
     contract_id: cdc_covid_variants
-    contract_version: 0.1.0
+    contract_version: 0.4.0
     contract_status: draft
     primary_key: &id001
     - region
@@ -71,8 +71,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_covid_variants_region_not_null
   - name: week_ending
     data_type: date
     description: The last day (Saturday) of the period the estimate is for (column description); the period's length
@@ -85,14 +86,17 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_covid_variants_week_ending_not_null
   - name: variant
     data_type: varchar
     description: 'The SARS-CoV-2 variant the estimate is for, by CDC''s name (column description: ''The name of
       the variant that the estimate is for. (Note that some variants are aggregates of all that variant''s subvariants.)''),
-      such as XFG or JN.1, or ''Other''. A lineage is listed on its own once it crosses 1% and has spike changes
-      of concern (CDC''s variants page), so a parent''s share falls when a child is split out.'
+      such as XFG or JN.1, or ''Other''. Some Nowcast rows (34 on 2026-12-20) carry the label NA, kept exactly as
+      CDC writes it; CDC doesn''t say what it means (open question ''NA variant''). A lineage is listed on its own
+      once it crosses 1% and has spike changes of concern (CDC''s variants page), so a parent''s share falls when
+      a child is split out.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -100,8 +104,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_covid_variants_variant_not_null
   - name: model_type
     data_type: varchar
     description: 'The kind of estimate (column modeltype: ''Estimate is based on unweighted empiric ("empiric")
@@ -116,8 +121,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_covid_variants_model_type_not_null
   - name: time_interval
     data_type: varchar
     description: 'The length of the period (column description: ''four week ("4_week") intervals or historical one
@@ -129,8 +135,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_covid_variants_time_interval_not_null
   - name: release_date
     data_type: date
     description: 'The date CDC published this set of estimates (column creation_date: ''Date that this set was published
@@ -144,8 +151,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_covid_variants_release_date_not_null
   - name: share
     data_type: double
     description: 'The variant''s estimated share of sequenced SARS-CoV-2 specimens in the place and period, as a

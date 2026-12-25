@@ -35,6 +35,8 @@ unit_tests:
 - name: fct_cdc_nndss_weekly_gives_every_row_its_place_level
   model: fct_cdc_nndss_weekly
   given:
+  - input: ref('int_cdc_nndss_weekly_place_keys')
+    rows: []
   - input: ref('int_cdc_nndss_weekly')
     rows:
     - {states: TOTAL, year: 2024, week: 52, label: Legionellosis, location2: TOTAL, is_total_row: true, states_key: TOTAL, states_printed_under: TOTAL}
@@ -54,20 +56,22 @@ unit_tests:
     - {mmwr_year: 2025, mmwr_week: 1, week_start: '2024-12-29', week_end: '2025-01-04'}
   expect:
     rows:
-    - {place_key: TOTAL, place_level: 'all reported cases: US residents, territories and non-US residents'}
-    - {place_key: US RESIDENTS, place_level: nation}
-    - {place_key: US TERRITORIES, place_level: territories combined}
-    - {place_key: NON-US RESIDENTS, place_level: non-US residents}
-    - {place_key: MIDDLE ATLANTIC, place_level: census division}
-    - {place_key: NEW YORK, place_level: part of a state}
-    - {place_key: NEW YORK CITY, place_level: city}
-    - {place_key: PENNSYLVANIA, place_level: state}
-    - {place_key: GUAM, place_level: territory}
-    - {place_key: HAWAII, place_level: 'not keyed: CDC printed this area under no heading row'}
-    - {place_key: DELAWARE, place_level: 'not keyed: CDC printed this area under a summary row, not under a census division'}
+    - {place_label_key: TOTAL, place_level: 'all reported cases: US residents, territories and non-US residents'}
+    - {place_label_key: US RESIDENTS, place_level: nation}
+    - {place_label_key: US TERRITORIES, place_level: territories combined}
+    - {place_label_key: NON-US RESIDENTS, place_level: non-US residents}
+    - {place_label_key: MIDDLE ATLANTIC, place_level: census division}
+    - {place_label_key: NEW YORK, place_level: part of a state}
+    - {place_label_key: NEW YORK CITY, place_level: city}
+    - {place_label_key: PENNSYLVANIA, place_level: state}
+    - {place_label_key: GUAM, place_level: territory}
+    - {place_label_key: HAWAII, place_level: 'not keyed: CDC printed this area under no heading row'}
+    - {place_label_key: DELAWARE, place_level: 'not keyed: CDC printed this area under a summary row, not under a census division'}
 - name: fct_cdc_nndss_annual_gives_every_row_its_place_level
   model: fct_cdc_nndss_annual
   given:
+  - input: ref('int_cdc_nndss_weekly_place_keys')
+    rows: []
   - input: ref('int_cdc_nndss_weekly_by_mmwr_year')
     rows:
     - {reporting_area_key: US RESIDENTS, condition_key: Legionellosis, mmwr_year: 2024, is_total_row: true, reporting_area_printed_under: US RESIDENTS}
@@ -79,10 +83,10 @@ unit_tests:
     - {reporting_area_key: DELAWARE, condition_key: Legionellosis, mmwr_year: 2024, is_total_row: false, reporting_area_printed_under: NON-US RESIDENTS}
   expect:
     rows:
-    - {place_key: US RESIDENTS, place_level: nation}
-    - {place_key: PACIFIC, place_level: census division}
-    - {place_key: ALASKA, place_level: state}
-    - {place_key: GUAM, place_level: territory}
-    - {place_key: NEW YORK, place_level: part of a state}
-    - {place_key: HAWAII, place_level: 'not keyed: CDC printed this area under no heading row'}
-    - {place_key: DELAWARE, place_level: 'not keyed: CDC printed this area under a summary row, not under a census division'}
+    - {place_label_key: US RESIDENTS, place_level: nation}
+    - {place_label_key: PACIFIC, place_level: census division}
+    - {place_label_key: ALASKA, place_level: state}
+    - {place_label_key: GUAM, place_level: territory}
+    - {place_label_key: NEW YORK, place_level: part of a state}
+    - {place_label_key: HAWAII, place_level: 'not keyed: CDC printed this area under no heading row'}
+    - {place_label_key: DELAWARE, place_level: 'not keyed: CDC printed this area under a summary row, not under a census division'}

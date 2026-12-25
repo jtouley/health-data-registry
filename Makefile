@@ -1,6 +1,6 @@
 # Developer and CI entry points. `make help` lists the targets.
 .DEFAULT_GOAL := help
-.PHONY: help install lint fmt typecheck test test-network smoke mutate docs kit fuzz-requirements check precheck refresh serve check-contracts eval hooks serve-http contracts transform ratchet contract-versions cov-floor changelog changelog-preview
+.PHONY: help install lint fmt typecheck test test-network smoke mutate docs kit fuzz-requirements check precheck refresh serve check-contracts eval hooks serve-http contracts transform transform-fixtures transform-gate transform-checks transform-repeat ratchet contract-versions cov-floor changelog changelog-preview sprawl sprawl-update sprawl-accept-new
 
 UV ?= uv
 COV_FLOOR ?= 85
@@ -66,6 +66,20 @@ contract-versions: ## Check that every contract changed since BASE carries the v
 	@base="$$(git merge-base $(BASE) HEAD)" || { echo "contract versions: no merge base with $(BASE); fetch it (git fetch origin main) and run again" >&2; exit 1; }; \
 	$(UV) run python -m health_data_registry.contract_check --base "$$base"
 
+sprawl: ## No new test-to-test imports, duplicate fixtures, dead code, dead fixtures or copy-paste (against .sprawl-baseline.json and .jscpd-baseline.json)
+	$(UV) run python scripts/check_sprawl.py --ci
+	$(UV) run python scripts/jscpd.py --baseline .jscpd-baseline.json --fail-on-new-clones --new-only
+	$(UV) run python scripts/check_jscpd_baseline.py
+
+sprawl-update: ## After fixing findings: drop them from both baselines (never adds an entry; fails if jscpd finds a new clone)
+	$(UV) run python scripts/check_sprawl.py --update
+	$(UV) run python scripts/jscpd.py --baseline .jscpd-baseline.json --fail-on-new-clones --new-only
+	$(UV) run python scripts/jscpd.py --baseline .jscpd-baseline.json --update-baseline --silent
+
+sprawl-accept-new: ## Add today's new findings to both baselines and record changed settings (prints NEW DEBT ACCEPTED for each; say why in the PR)
+	$(UV) run python scripts/check_sprawl.py --accept-new
+	$(UV) run python scripts/jscpd.py --baseline .jscpd-baseline.json --update-baseline
+
 check: lint typecheck test ## The quick local loop (not all of CI): lint, typecheck, test; `make mutate` is optional
 
 precheck: ## Optional: the full CI run locally, plus drift (hooks, lint, types, tests, smoke, dbt, kit, generated files); stops at the first failure
@@ -80,22 +94,37 @@ serve: ## Run the MCP server locally
 serve-http: ## Run the hosted read-only server over Streamable HTTP on port 7860 (docs/dev/hosting.md)
 	$(UV) run health-data-registry serve --http --host 127.0.0.1 --port 7860
 
-contracts: ## Regenerate transform/ raw sources, staging models and model schemas from contracts/
+contracts: ## Regenerate transform/ raw sources, staging models and model schemas from contracts/, and the data products' ports and views' columns in contracts/
 	$(UV) run python -m health_data_registry.transform_gen
 
-transform: ## dbt deps (pinned in transform/package-lock.yml, sha256-checked; skipped when already installed), then pin the build and dbt build (models and tests, the live-only and private-tier sources' too) on the synthetic fixtures in tests/fixtures/transform, as CI runs it
+transform: ## dbt deps (pinned in transform/package-lock.yml, sha256-checked; skipped when already installed), then side by side on the synthetic fixtures in tests/fixtures/transform: a pinned dbt build of everything (the live-only and private-tier sources' too) with the bad-fixture, live-parity and corrupt-raw checks, and the release gate on a normal lake build, as CI runs it
 	$(UV) run python -m health_data_registry.transform_gen --check
 	$(UV) run python scripts/dbt_packages.py --installed || { \
 		DBT_SEND_ANONYMOUS_USAGE_STATS=false $(UV) run --directory transform dbt deps --profiles-dir . --project-dir . \
 		&& git diff --exit-code transform/package-lock.yml; }
 	$(UV) run python scripts/dbt_packages.py
+	$(MAKE) --no-print-directory -j2 transform-fixtures transform-gate
+
+transform-fixtures: # part of transform: everything built, then the checks on that build
 	build_id="$$(HDR_LAKE=$(CURDIR)/tests/fixtures/transform $(UV) run health-data-registry pin-build --id-only \
 		--live-only-fixtures --private-tier --out transform/target/build-pin.json)" && \
 	HDR_LAKE=../tests/fixtures/transform HDR_BUILD_PIN=target/build-pin.json DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID="$$build_id" \
 		HDR_TRANSFORM_DB=target/ci.duckdb DBT_SEND_ANONYMOUS_USAGE_STATS=false \
 		$(UV) run --directory transform dbt build --profiles-dir . --project-dir . --vars '{live_only_models: true, private_tier: true}'
+	HDR_TRANSFORM_DB=target/ci.duckdb $(UV) run health-data-registry digest-build --out transform/target/build-outputs.json
+	$(MAKE) --no-print-directory -j2 transform-checks transform-repeat
+
+transform-checks: # part of transform: the checks on the fixture build
 	$(UV) run python -m health_data_registry.transform_gen --check-compiled transform/target
 	$(UV) run python scripts/dq_bad_fixtures.py
+	$(UV) run python scripts/live_mart_parity.py
+	$(UV) run python scripts/dbt_corrupt_raw.py
+
+transform-repeat: # part of transform: a second build, reading the fixtures' rows in reverse, gives the same tables
+	$(UV) run python scripts/dbt_repeat_build.py
+
+transform-gate: # part of transform: the release gate passes the build the weekly refresh makes; the ingest smoke test
+	$(UV) run python -m scripts.gate_normal_build
 
 check-contracts: ## Check every source against its ODCS contract
 	$(UV) run health-data-registry check-contracts

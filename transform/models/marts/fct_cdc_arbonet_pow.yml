@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_arbonet_pow.odcs.yaml
     contract_id: fct_cdc_arbonet_pow
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -57,8 +57,9 @@ models:
       derived_by:
         value:
           catalog: conditions.labels
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_arbonet_pow_condition_not_null
   - name: type_of_case
     data_type: varchar
     description: 'Which cases the row counts, as CDC writes it: ''Neuroinvasive disease cases'' (neuroinvasive disease
@@ -72,8 +73,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_arbonet_pow_type_of_case_not_null
   - name: year
     data_type: varchar
     description: 'The year as CDC writes it, kept as text, probably the year of illness onset (not stated for the
@@ -86,8 +88,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_arbonet_pow_year_not_null
   - name: place
     data_type: varchar
     description: The patient's state of residence by its two-letter postal code as CDC writes it (a state), not
@@ -100,8 +103,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_arbonet_pow_place_not_null
   - name: reported_cases
     data_type: bigint
     description: 'Human Powassan virus disease cases of the row''s type reported to ArboNET for residents of the
@@ -114,8 +118,9 @@ models:
       unit: cases
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_arbonet_pow_reported_cases_not_null
   - name: map_band
     data_type: varchar
     description: 'The colour band CDC''s state map puts the count in (''1 to 3'', ''4 to 6'', ''7 to 10'', ''>10''),
@@ -143,8 +148,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_arbonet_pow_is_total_row_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
@@ -156,8 +162,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_arbonet_pow_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of the raw file the row was parsed from: the exact bytes CDC sent.'
@@ -168,5 +175,30 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_arbonet_pow_raw_sha256_not_null
+  - name: place_key
+    data_type: varchar
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source
+      contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names
+      no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and
+      not queued, where the contract says the label is only part of a place or a network''s catchment, or marks
+      a suppressed or unknown value, or the row has no label.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: place_key
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: fct_cdc_arbonet_pow_place_key_filled
+        config:
+          severity: '{{ ''error'' if var(''live_only_models'', false) else ''warn'' }}'
+    - relationships:
+        name: fct_cdc_arbonet_pow_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key

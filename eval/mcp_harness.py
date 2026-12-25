@@ -121,7 +121,7 @@ async def session_run(
                         "question": question,
                         "tool": tool,
                         "args": args,
-                        "is_error": bool(result.isError),
+                        "is_error": bool(result.is_error),
                         "result": text,
                         "seconds": round(time.monotonic() - started, 3),
                         "at": datetime.now(UTC).isoformat(timespec="seconds"),

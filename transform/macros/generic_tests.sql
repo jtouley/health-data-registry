@@ -1,6 +1,10 @@
 {#
   Generic data tests the generated schemas use (transform_gen.py). Each returns the rows that break it.
 
+  The live read never runs dbt: live._check_rule ports one_row_per_key, not_all_empty and one_level_per_place (and
+  dbt's accepted_values and dbt_expectations' row count) to quality rules by hand. Change a test here and change it
+  there too; scripts/live_mart_parity.py (make transform) fails when the two give a different verdict (#571).
+
   one_row_per_key: the contract's primary key holds once per load. A duplicate is a data finding that fails the
   build, never something staging resolves by dropping a row (hard rule 2).
   not_all_empty: a column the contract expects to carry values is not empty in every row of a non-empty load.

@@ -1,0 +1,41 @@
+dataset: mdhhs_resp_imm_summary_places
+version: 0.1.0
+dimensions:
+- name: place
+  column: place
+  type: categorical
+  description: County plain name, or Detroit.
+- name: chart
+  column: worksheet
+  type: categorical
+  description: COVID-19 map or influenza map.
+- name: season
+  column: season
+  type: categorical
+  description: Season label on the map.
+measures:
+- name: coverage
+  column: coverage
+  kind: percent
+  unit: percent (0 to 100), as the dashboard shows it
+  description: Coverage for one place.
+- name: residents_vaccinated
+  column: residents_vaccinated
+  kind: count
+  unit: people
+  description: Residents vaccinated, for one place.
+- name: population
+  column: population
+  kind: count
+  unit: people
+  description: Population the map uses with coverage.
+metrics:
+- name: place_coverage
+  description: Coverage for one place on one map, never added up.
+  measure: coverage
+  aggregation: none
+  exclude_total_rows: false
+  filters: []
+  uncertainty: none
+  uncertainty_reason: The dashboard gives no confidence interval.
+series: []

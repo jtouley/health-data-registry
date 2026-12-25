@@ -1,5 +1,6 @@
 id: cdc_nis_teen_coverage
 title: Vaccination Coverage among Adolescents (13-17 Years)
+summary: "NIS-Teen vaccination coverage among adolescents 13-17 years, by vaccine, place and survey year."
 agency: CDC
 publisher: Centers for Disease Control and Prevention, National Center for Immunization and Respiratory Diseases (National Immunization Survey-Teen, TeenVaxView)
 level: federal

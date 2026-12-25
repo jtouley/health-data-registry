@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_sti_state_rates.odcs.yaml
     contract_id: fct_cdc_sti_state_rates
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - condition
@@ -50,8 +50,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_sti_state_rates_condition_not_null
   - name: year
     data_type: bigint
     description: The year; for congenital syphilis, the infant's year of birth.
@@ -62,8 +63,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_sti_state_rates_year_not_null
   - name: place
     data_type: varchar
     description: The state, DC or US territory as CDC names it (state_name in the source), such as 'Michigan' or
@@ -75,8 +77,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_sti_state_rates_place_not_null
   - name: state_usps
     data_type: varchar
     description: The place's two-letter postal code as CDC published it, such as 'MI'.
@@ -87,8 +90,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_sti_state_rates_state_usps_not_null
   - name: state_fips
     data_type: varchar
     description: The place's two-digit FIPS code as CDC published it, with its leading zero, such as '26' for Michigan
@@ -100,13 +104,14 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_sti_state_rates_state_fips_not_null
   - name: place_key
     data_type: varchar
     description: 'The conformed place key, in dim_place''s key grammar (ADR 0020): US- and the two-digit state FIPS
-      code, such as ''US-26'' for Michigan or ''US-72'' for Puerto Rico. A row whose FIPS code is not two digits
-      is not keyed: its key says so, and it never joins as a state.'
+      code, such as ''US-26'' for Michigan or ''US-72'' for Puerto Rico. A row whose FIPS code is not two digits,
+      or not in dim_place, has no key, and it never joins as a state.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -128,8 +133,16 @@ models:
           - text: 'not keyed (state FIPS code '
           - state_fips
           - text: )
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_all_empty:
+        name: fct_cdc_sti_state_rates_place_key_filled
+        config:
+          severity: '{{ ''error'' if var(''live_only_models'', false) else ''warn'' }}'
+    - relationships:
+        name: fct_cdc_sti_state_rates_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key
   - name: rate
     data_type: double
     description: Rate of reported cases as CDC published it, in the unit rate_unit names. Whole numbers for chlamydia,
@@ -166,9 +179,9 @@ models:
             equals: Congenital syphilis
           then: per 100,000 live births
         otherwise: per 100,000 population
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_sti_state_rates_rate_unit_not_null
     - accepted_values:
         name: fct_cdc_sti_state_rates_rate_unit_declared
         arguments:
@@ -217,9 +230,9 @@ models:
             filled: true
           then: published
         otherwise: 'not published: CDC wrote a code (see rate_flag and rate_flag_meaning)'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_sti_state_rates_rate_status_not_null
     - accepted_values:
         name: fct_cdc_sti_state_rates_rate_status_declared
         arguments:
@@ -239,8 +252,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_sti_state_rates_rate_category_not_null
   - name: is_total_row
     data_type: boolean
     description: 'False on every row: the source contract declares no total row (totalRows none). Each row is one
@@ -252,8 +266,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_sti_state_rates_is_total_row_not_null
   - name: period_grain
     data_type: varchar
     description: 'The time grain of the row: ''year'', one calendar year (for congenital syphilis, the year of birth).'
@@ -266,8 +281,9 @@ models:
       missing_codes: []
       derived_by:
         value: year
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_sti_state_rates_period_grain_not_null
   - name: coverage_note
     data_type: varchar
     description: 'How a case is placed, in the source contract''s own words (its geographyBasis), on every row so
@@ -283,8 +299,9 @@ models:
       derived_by:
         value:
           sourceContract: geographyBasis
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_sti_state_rates_coverage_note_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
@@ -296,8 +313,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_sti_state_rates_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of the raw file the row was parsed from: the exact bytes CDC sent (the
@@ -309,5 +327,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_sti_state_rates_raw_sha256_not_null

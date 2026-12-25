@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nndss_weekly
 name: NNDSS Weekly Data
-version: 0.7.0
+version: 0.9.0
 status: draft
 domain: infectious_disease
 description:
@@ -17,6 +17,17 @@ description:
     - {type: businessDefinition, url: "https://ndc.services.cdc.gov/", description: "National surveillance case definitions, cited by the publisher"}
     - {type: businessDefinition, url: "https://ndc.services.cdc.gov/case-definitions/candida-auris-2023/", description: "Candida auris 2023 case definition (CSTE position statement 22-ID-05): two subtypes, clinical and screening, each with Confirmed as its only case classification; a person with a clinical case is not counted as a screening case thereafter (read 2026-12-17)"}
     - {type: businessDefinition, url: "https://wonder.cdc.gov/wonder/help/nndss.html", description: "CDC WONDER's NNDSS help: the publisher's notes on the weekly tables, among them how cases are assigned to a reporting jurisdiction and the Candida auris, clinical footnote (read 2026-12-17)"}
+context:
+  instructions: "Weekly, provisional counts of notifiable diseases reported to CDC by US states, New York City, DC and the territories, from 2022. Use it for how many cases of a condition a place has reported so far in a year, and say which week a count runs through. A case counts in the jurisdiction that reports it to CDC."
+  constraints:
+    - id: counts-are-provisional
+      constraint: "Do not present a count as final. CDC revises counts in later weeks."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://data.cdc.gov/api/views/x9gk-5huc.json"}
+    - id: no-rates-or-breakdowns
+      constraint: "Do not give a rate, or an age, sex or county breakdown, as CDC's. These tables have none."
+    - id: gbd-candida-is-broader
+      constraint: "Do not use a GBD Candida figure as a C. auris figure. GBD's group covers more than C. auris."
 servers:
   - id: data_cdc_gov
     server: data.cdc.gov
@@ -30,6 +41,42 @@ schema:
     logicalType: object
     description: "One row per reporting area, MMWR year, MMWR week and condition."
     dataGranularityDescription: "reporting area x MMWR year x MMWR week x condition"
+    context:
+      instructions: "One row is one area, MMWR year, MMWR week and condition. For a year's count, read m3 at the latest week that has a number. For the US or one state, read its own row, ignoring case in area names: MICHIGAN became Michigan in 2025. A flag explains an empty count; through 2024 '-' also sits beside real numbers, which stand."
+      constraints:
+        - id: dash-is-not-zero
+          constraint: "Do not count an empty value flagged '-' as 0. The jurisdiction did not submit any cases to CDC, so it means not reported."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/x9gk-5huc.json"}
+        - id: sum-of-weeks-is-not-the-year
+          constraint: "Do not give counts added across weeks as a year's count without saying what is wrong with the sum: weekly counts (m1) miss late reports, and year-to-date counts (m3, m4) repeat earlier weeks."
+        - id: later-figure-does-not-replace
+          constraint: "Do not use the next year's figure for a year (m4) in place of that year's own (m3), or call either final. CDC does not say they count the same thing."
+        - id: summary-areas
+          constraint: "Do not add summary areas (location2 filled) to the areas they contain without saying so. New York excludes New York City, which has its own row."
+        - id: labels-overlap
+          constraint: "Do not add condition labels together without saying that cases may be counted twice. Some labels are Confirmed, Probable and Total series of one condition."
+        - id: legionellosis-is-broader
+          constraint: "Do not give a Legionellosis count as Legionnaires' disease without saying that it also counts Pontiac fever and extrapulmonary legionellosis. NNDSS does not publish Legionnaires' disease on its own."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://ndc.services.cdc.gov/"}
+        - id: cauris-screening-is-not-incidence
+          constraint: "Do not add C. auris clinical and screening counts without saying so, or call a screening rate incidence. Screening counts people found to carry it."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://ndc.services.cdc.gov/case-definitions/candida-auris-2023/"}
+        - id: cauris-2023-definition
+          constraint: "Do not read a change in C. auris from 2022 to 2023 as disease alone. From 2023 CDC counts confirmed cases only."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://wonder.cdc.gov/wonder/help/nndss.html"}
+        - id: mortality-labels-are-deaths
+          constraint: "Do not call counts under the two pediatric mortality labels cases. They are deaths."
+      verifiedStatements:
+        - question: "How many clinical C. auris cases did Michigan report each year?"
+          answer: "SELECT year, max(week) FILTER (WHERE m3 IS NOT NULL) AS through_week, arg_max(m3, week) FILTER (WHERE m3 IS NOT NULL) AS cases_so_far FROM cdc_nndss_weekly WHERE upper(states) = 'MICHIGAN' AND label = 'Candida auris, clinical' GROUP BY year ORDER BY year"
+        - question: "How many cases of legionellosis were reported in the US each year?"
+          answer: "SELECT year, max(week) FILTER (WHERE m3 IS NOT NULL) AS through_week, arg_max(m3, week) FILTER (WHERE m3 IS NOT NULL) AS cases_so_far FROM cdc_nndss_weekly WHERE upper(states) IN ('US RESIDENTS', 'U.S. RESIDENTS') AND label = 'Legionellosis' GROUP BY year ORDER BY year"
+        - question: "Which areas reported clinical C. auris cases in 2024, and which have no number?"
+          answer: "SELECT states, max(week) FILTER (WHERE m3 IS NOT NULL) AS through_week, arg_max(m3, week) FILTER (WHERE m3 IS NOT NULL) AS cases_so_far, CASE WHEN count(m3) = 0 THEN arg_max(m3_flag, week) END AS flag FROM cdc_nndss_weekly WHERE year = 2024 AND label = 'Candida auris, clinical' AND location1 IS NOT NULL GROUP BY states ORDER BY cases_so_far DESC NULLS LAST, states"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/x9gk-5huc.json"}
     customProperties:
@@ -142,6 +189,12 @@ schema:
           - property: incidenceCounterpart
             value: {"Candida auris, screening": "Candida auris, clinical"}
             description: "For each notIncidence label, the label whose counts are the incidence figure put beside it (ADR 0018). An exact structural fact from CDC's Candida auris 2023 case definition (CSTE position statement 22-ID-05), which defines the clinical and screening subtypes as the two kinds of C. auris case NNDSS reports. The value depends on the exact label 'Candida auris, clinical' (see cauris_labels_present)."
+          - property: countsDeaths
+            value: {"COVID-19-associated pediatric mortality": "deaths of children with COVID-19 reported to CDC, not cases of COVID-19", "Influenza-associated pediatric mortality": "deaths of children with influenza reported to CDC, not cases of influenza"}
+            description: "Condition labels whose counts are deaths, not cases, so get_series, the rate tools and suggest_datasets serve their series under the deaths measure (#471); every other label's counts stay cases. An exact structural fact from CDC's own condition names: each is notified as a death ('mortality'), with its own case definition (https://ndc.services.cdc.gov/case-definitions/covid-19-associated-pediatric-mortality/ and https://ndc.services.cdc.gov/case-definitions/influenza-associated-pediatric-mortality-2004/, each defining a death). The value depends on the exact labels; a maintainer confirms it (see openQuestions)."
+          - property: countsDeathsAges
+            value: {"COVID-19-associated pediatric mortality": {min: 0, max: 17}, "Influenza-associated pediatric mortality": {min: 0, max: 17}}
+            description: "For each countsDeaths label whose case definition limits the ages counted, those ages, so a rate from them divides by the population of the same ages where one is loaded, never by everyone silently. From CDC's case definitions: COVID-19-associated pediatric mortality is 'Death in an individual <18 years of age resulting from an illness clinically compatible with COVID-19' (https://ndc.services.cdc.gov/case-definitions/covid-19-associated-pediatric-mortality/, read 2026-12-20); for influenza-associated pediatric mortality, 'Influenza-associated deaths in all persons aged <18 years should be reported' and a death 'should not be reported if' it 'occurs in a person 18 years or older' (https://ndc.services.cdc.gov/case-definitions/influenza-associated-pediatric-mortality-2004/, read 2026-12-20)."
           - property: labelCrosswalk
             value:
               - earlier: "Carbapenemase-producing carbapenem-resistant Enterobacteriaceae"
@@ -211,7 +264,7 @@ schema:
         physicalType: BIGINT
         logicalType: integer
         required: false
-        description: "Cases reported for this condition and area in this MMWR week (publisher column 'Current week'). Empty only where the flag column m1_flag holds a code; a count flagged '-' (no reported cases) means not reported (maintainer's declaration, see noCasesCode): it has no number and is never counted as 0."
+        description: "Cases reported for this condition and area in this MMWR week (publisher column 'Current week'). Empty only where the flag column m1_flag holds a code; a count flagged '-' (no reported cases) means not reported (maintainer's declaration, see noCasesCode): it has no number and is never counted as 0. Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality, this counts deaths of children under 18, not cases."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: m1}
@@ -236,12 +289,18 @@ schema:
         logicalType: string
         required: false
         description: "Why the current-week count is empty. Codes from the dataset notes: '-' no reported cases; U unavailable; N not reportable in the jurisdiction; NN not nationally notifiable; NP nationally notifiable but not published; NC not calculated. From 2025 the flag is empty when a count is present; through 2024 rows with a count also carry '-', so a flag explains only an empty count. Kept as published, never turned into an empty value."
+        enum:
+          - {value: "-", label: "no reported cases"}
+          - {value: "U", label: "unavailable"}
+          - {value: "N", label: "not reportable in this jurisdiction"}
+          - {value: "NN", label: "not nationally notifiable"}
+          - {value: "NP", label: "nationally notifiable but not published"}
+          - {value: "NC", label: "not calculated"}
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: m1_flag}
           - {property: flagFor, value: m1}
-          - {property: flagCodes, value: {"-": "no reported cases", "U": "unavailable", "N": "not reportable in this jurisdiction", "NN": "not nationally notifiable", "NP": "nationally notifiable but not published", "NC": "not calculated"}}
-          - {property: noCasesCode, value: "-", description: "Dataset notes (the publisher's codebook, quoted in flagCodes): '-: No reported cases — The reporting jurisdiction did not submit any cases to CDC.' Meaning, by the maintainer's declaration of 25 Nov 2026 (PR #186; it reverses issue #14's reading as a reported zero): '-' means not reported. A count with this flag is stored and returned as published: it has no number, keeps its flag and meaning, and is never counted as 0: a sum that meets it adds the reported values only and says how many had no number (ADR 0018), and no rate or trend point is worked out from it."}
+          - {property: noCasesCode, value: "-", description: "Dataset notes (the publisher's codebook, quoted in this column's enum): '-: No reported cases — The reporting jurisdiction did not submit any cases to CDC.' Meaning, by the maintainer's declaration of 25 Nov 2026 (PR #186; it reverses issue #14's reading as a reported zero): '-' means not reported. A count with this flag is stored and returned as published: it has no number, keeps its flag and meaning, and is never counted as 0: a sum that meets it adds the reported values only and says how many had no number (ADR 0018), and no rate or trend point is worked out from it."}
         quality:
           - id: m1_flag_codes
             dimension: conformity
@@ -255,7 +314,7 @@ schema:
         physicalType: BIGINT
         logicalType: integer
         required: false
-        description: "Highest weekly count in the previous 52 weeks for this condition and area, counting only weeks when the condition was reportable there (publisher footnote). A maximum: never add it up."
+        description: "Highest weekly count in the previous 52 weeks for this condition and area, counting only weeks when the condition was reportable there (publisher footnote). A maximum: never add it up. Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality, this counts deaths of children under 18, not cases."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: m2}
@@ -265,16 +324,22 @@ schema:
         logicalType: string
         required: false
         description: "Why the previous 52-week maximum (m2) is empty: the publisher's flag code."
+        enum:
+          - {value: "-", label: "no reported cases"}
+          - {value: "U", label: "unavailable"}
+          - {value: "N", label: "not reportable in this jurisdiction"}
+          - {value: "NN", label: "not nationally notifiable"}
+          - {value: "NP", label: "nationally notifiable but not published"}
+          - {value: "NC", label: "not calculated"}
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: m2_flag}
           - {property: flagFor, value: m2}
-          - {property: flagCodes, value: {"-": "no reported cases", "U": "unavailable", "N": "not reportable in this jurisdiction", "NN": "not nationally notifiable", "NP": "nationally notifiable but not published", "NC": "not calculated"}}
       - name: m3
         physicalType: BIGINT
         logicalType: integer
         required: false
-        description: "Cumulative cases so far in this MMWR year up to and including this week (year to date). Cumulative: take the latest week, never sum across weeks. Can be incomplete if the condition was reportable for only part of the year (publisher footnote). Empty only where the flag column m3_flag holds a code; a count flagged '-' (no reported cases) means not reported (maintainer's declaration, see noCasesCode): it has no number and is never counted as 0."
+        description: "Cumulative cases so far in this MMWR year up to and including this week (year to date). Cumulative: take the latest week, never sum across weeks. Can be incomplete if the condition was reportable for only part of the year (publisher footnote). Empty only where the flag column m3_flag holds a code; a count flagged '-' (no reported cases) means not reported (maintainer's declaration, see noCasesCode): it has no number and is never counted as 0. Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality, this counts deaths of children under 18, not cases."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: m3}
@@ -292,17 +357,23 @@ schema:
         logicalType: string
         required: false
         description: "Why the current-year year-to-date count (m3) is empty: the publisher's flag code."
+        enum:
+          - {value: "-", label: "no reported cases"}
+          - {value: "U", label: "unavailable"}
+          - {value: "N", label: "not reportable in this jurisdiction"}
+          - {value: "NN", label: "not nationally notifiable"}
+          - {value: "NP", label: "nationally notifiable but not published"}
+          - {value: "NC", label: "not calculated"}
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: m3_flag}
           - {property: flagFor, value: m3}
-          - {property: flagCodes, value: {"-": "no reported cases", "U": "unavailable", "N": "not reportable in this jurisdiction", "NN": "not nationally notifiable", "NP": "nationally notifiable but not published", "NC": "not calculated"}}
-          - {property: noCasesCode, value: "-", description: "Dataset notes (the publisher's codebook, quoted in flagCodes): '-: No reported cases — The reporting jurisdiction did not submit any cases to CDC.' Meaning, by the maintainer's declaration of 25 Nov 2026 (PR #186; it reverses issue #14's reading as a reported zero): '-' means not reported. A count with this flag is stored and returned as published: it has no number, keeps its flag and meaning, and is never counted as 0: a sum that meets it adds the reported values only and says how many had no number (ADR 0018), and no rate or trend point is worked out from it."}
+          - {property: noCasesCode, value: "-", description: "Dataset notes (the publisher's codebook, quoted in this column's enum): '-: No reported cases — The reporting jurisdiction did not submit any cases to CDC.' Meaning, by the maintainer's declaration of 25 Nov 2026 (PR #186; it reverses issue #14's reading as a reported zero): '-' means not reported. A count with this flag is stored and returned as published: it has no number, keeps its flag and meaning, and is never counted as 0: a sum that meets it adds the reported values only and says how many had no number (ADR 0018), and no rate or trend point is worked out from it."}
       - name: m4
         physicalType: BIGINT
         logicalType: integer
         required: false
-        description: "Cumulative cases in the previous MMWR year up to the same week, as published in this week's table. The codebook doesn't say whether it counts the same thing as that year's own year-to-date (m3); for some conditions the two differ widely (see openQuestions), so it is shown beside m3, never in its place. Empty only where the flag column m4_flag holds a code; a count flagged '-' (no reported cases) means not reported (maintainer's declaration, see noCasesCode): it has no number and is never counted as 0."
+        description: "Cumulative cases in the previous MMWR year up to the same week, as published in this week's table. The codebook doesn't say whether it counts the same thing as that year's own year-to-date (m3); for some conditions the two differ widely (see openQuestions), so it is shown beside m3, never in its place. Empty only where the flag column m4_flag holds a code; a count flagged '-' (no reported cases) means not reported (maintainer's declaration, see noCasesCode): it has no number and is never counted as 0. Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality, this counts deaths of children under 18, not cases."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: m4}
@@ -320,12 +391,18 @@ schema:
         logicalType: string
         required: false
         description: "Why the previous-year year-to-date count (m4) is empty: the publisher's flag code."
+        enum:
+          - {value: "-", label: "no reported cases"}
+          - {value: "U", label: "unavailable"}
+          - {value: "N", label: "not reportable in this jurisdiction"}
+          - {value: "NN", label: "not nationally notifiable"}
+          - {value: "NP", label: "nationally notifiable but not published"}
+          - {value: "NC", label: "not calculated"}
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: m4_flag}
           - {property: flagFor, value: m4}
-          - {property: flagCodes, value: {"-": "no reported cases", "U": "unavailable", "N": "not reportable in this jurisdiction", "NN": "not nationally notifiable", "NP": "nationally notifiable but not published", "NC": "not calculated"}}
-          - {property: noCasesCode, value: "-", description: "Dataset notes (the publisher's codebook, quoted in flagCodes): '-: No reported cases — The reporting jurisdiction did not submit any cases to CDC.' Meaning, by the maintainer's declaration of 25 Nov 2026 (PR #186; it reverses issue #14's reading as a reported zero): '-' means not reported. A count with this flag is stored and returned as published: it has no number, keeps its flag and meaning, and is never counted as 0: a sum that meets it adds the reported values only and says how many had no number (ADR 0018), and no rate or trend point is worked out from it."}
+          - {property: noCasesCode, value: "-", description: "Dataset notes (the publisher's codebook, quoted in this column's enum): '-: No reported cases — The reporting jurisdiction did not submit any cases to CDC.' Meaning, by the maintainer's declaration of 25 Nov 2026 (PR #186; it reverses issue #14's reading as a reported zero): '-' means not reported. A count with this flag is stored and returned as published: it has no number, keeps its flag and meaning, and is never counted as 0: a sum that meets it adds the reported values only and says how many had no number (ADR 0018), and no rate or trend point is worked out from it."}
       - name: location1
         physicalType: VARCHAR
         logicalType: string
@@ -483,6 +560,7 @@ customProperties:
           - {document: "NCBI Taxonomy, id 498019: Candidozyma auris (Satoh & Makimura) Q.M. Wang, Yurkov, Boekhout & F.Y. Bai, 2024", url: "https://www.ncbi.nlm.nih.gov/Taxonomy/Browser/wwwtax.cgi?id=498019"}
   - property: openQuestions
     value:
+      - "countsDeaths reads 'COVID-19-associated pediatric mortality' and 'Influenza-associated pediatric mortality' as deaths from CDC's condition names (each notified as a death, with its own case definition at https://ndc.services.cdc.gov/), so their series are served as deaths (#471). A maintainer confirms it against the case definitions."
       - "Freshness: the publisher's own last-update time is not stored, so load_within_refresh times our latest load against the weekly cadence (slaProperties frequency), not the publisher's update. The weekly refresh fetches every source into an empty lake, so there the load is minutes old and the check passes; it says something about the data only once it times the publisher's update. Store the publisher's update time (e.g. Socrata rowsUpdatedAt) in the snapshot manifest, then check that instead."
       - "Freshness grace: how long past the weekly cadence should a load count as stale? Nothing the publisher states sets a grace period, so load_within_refresh warns at exactly the cadence. With the warning at exactly the cadence, one missed weekly refresh warns only if this run reaches the test later in the day than last week's load was stamped, so a single miss is caught only some of the time. Maintainer to decide."
       - "Is next year's prior-year year-to-date (m4) a like-for-like restatement of a year's own year-to-date (m3)? Nothing in the codebook says so, and for Candida auris, clinical they differ widely (m3 at the year's last week vs next year's m4 at its last week, live data 2026-11-24: California 2023 1275 vs 551; Georgia 2023 390 vs 191; Georgia 2024 651 vs 365; Michigan 2023 103 vs 110; live data 2026-11-25: United States 2022 1,319 at 2022 week 52 vs 1,001 in the 2023 table; Illinois 2022 165 vs 403). The 2022 gaps run both ways (down for the United States, up for Illinois) across the 2023 change from confirmed and probable to confirmed only (caseStatusByCondition), and CDC doesn't say which status its 2023 table counts for 2022, so the change alone doesn't explain them; no cause is read from a gap's direction. Until a domain reviewer answers (semantic resolution_policy: require_domain_review), both are returned as separate observations (year_end_ytd, provisional; subsequent_year_restatement, unverified_restatement) and neither is called final."

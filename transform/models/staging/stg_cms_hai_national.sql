@@ -2,15 +2,15 @@
 -- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 select
-  "Measure ID" AS "measure_id",
-  "Measure Name" AS "measure_name",
-  CAST(NULLIF(trim(CASE WHEN trim("Score") IN ('Not Available') THEN NULL ELSE "Score" END), '') AS DOUBLE) AS "score",
+  CASE WHEN trim("Measure ID") <> '' THEN "Measure ID" END AS "measure_id",
+  CASE WHEN trim("Measure Name") <> '' THEN "Measure Name" END AS "measure_name",
+  TRY_CAST(NULLIF(trim(CASE WHEN trim("Score") IN ('Not Available') THEN NULL ELSE "Score" END), '') AS DOUBLE) AS "score",
   "Footnote" AS "footnote",
-  CAST(strptime(NULLIF(trim("Start Date"), ''), '%m/%d/%Y') AS DATE) AS "start_date",
-  CAST(strptime(NULLIF(trim("End Date"), ''), '%m/%d/%Y') AS DATE) AS "end_date",
-  "document_url" AS "document_url",
-  "document_sha256" AS "document_sha256",
-  CAST(CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "document_retrieved_at",
+  TRY_CAST(try_strptime(NULLIF(trim("Start Date"), ''), '%m/%d/%Y') AS DATE) AS "start_date",
+  TRY_CAST(try_strptime(NULLIF(trim("End Date"), ''), '%m/%d/%Y') AS DATE) AS "end_date",
+  CASE WHEN trim("document_url") <> '' THEN "document_url" END AS "document_url",
+  CASE WHEN trim("document_sha256") <> '' THEN "document_sha256" END AS "document_sha256",
+  TRY_CAST(TRY_CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "document_retrieved_at",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'cms_hai_national') }}

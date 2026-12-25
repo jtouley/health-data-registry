@@ -1,18 +1,18 @@
-# Private-store fill: read a private-store source's pages, a place at a time, into its own PRIVATE Hugging Face
-# dataset (the maintainer's decision of 11 Dec 2026 for mdhhs_sti_county, #549). michigan.gov's terms forbid
-# copying; the maintainer decided to keep a private copy anyway, so nothing from this workflow reaches a public
-# release, the public lake or git.
+# Private-store fill: read each source whose catalog entry says `private_store: records` (and no `history`), a place
+# at a time, into its own PRIVATE Hugging Face dataset (the maintainer's decision of 11 Dec 2026 for mdhhs_sti_county,
+# #549). michigan.gov's terms forbid copying; the maintainer decided to keep a private copy anyway, so nothing from
+# this workflow reaches a public release, the public lake or git.
 #
-# `health-data-registry fill-private` stores the source's records into $HDR_LAKE/private/<source>/, one partition per
-# place, each written as soon as its pages are read (the streaming batch), at the government-host pace (10 s between
-# pages, saved before each request; one crawler per host on the runner). The upload step sends only the partitions
-# and their manifests (*.jsonl, *.manifest.json), never the raw pages, to the governed private name.
+# The job list is the catalog's (`ingest-jobs fill`). Each job runs `health-data-registry ingest` (ingest.py), at the
+# government-host pace (10 s between pages, saved before each request), keeping each place and a checkpoint as it
+# goes: a run that stops goes on from there. Only the partitions, their manifests and the crawl state are sent, and
+# only from main.
 #
-# Secrets: HF_CRAWL_TOKEN (a token limited to the private datasets), else HF_TOKEN. It is set only on the upload
-# step, never while the fill reads the publisher. With neither secret the job fails with a note in its summary, so a
-# run never reports success when nothing could be kept.
+# Secrets: HF_CRAWL_TOKEN (a token limited to the private datasets), else HF_TOKEN. With neither the job fails with a
+# note in its summary.
 #
-# The DOI conference abstracts (IDWeek, SHEA, APIC, ICID) are not filled here: crawl-doi.yml harvests them.
+# The dashboards read in dated snapshots (catalog `history`) are filled by fill-dashboards.yml.
+# The DOI conference abstracts are harvested by crawl-doi.yml.
 name: Private-store fill
 
 on:
@@ -27,19 +27,43 @@ permissions:
   contents: read
 
 jobs:
+  plan:
+    name: List the private stores to fill
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      sources: ${{ steps.list.outputs.sources }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          enable-cache: false
+      - name: Install dependencies (locked)
+        run: uv sync --locked --no-dev
+      - name: List the catalog's sources
+        id: list
+        run: uv run --no-sync health-data-registry ingest-jobs fill --scheduled >> "$GITHUB_OUTPUT"
+
   fill:
     name: Fill ${{ matrix.source }}
+    needs: plan
+    if: needs.plan.outputs.sources != '[]'   # GitHub refuses an empty matrix
     runs-on: ubuntu-latest
-    # 168 pages at 10 s is 28 minutes. The fill step has its own, shorter limit, so a fill that runs long stops
-    # there and the upload still sends the places it finished; the job's limit leaves time for that upload.
-    timeout-minutes: 75
+    timeout-minutes: 360
+    container:
+      image: mcr.microsoft.com/playwright/python:v1.66.0-noble@sha256:3bf4f79ee1a783259b966e0b6f5ec2275c50090afdcb08b12bb4cc03d53396d0
+      options: --shm-size=1g
     concurrency:
       group: fill-private-${{ matrix.source }}
       cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:
-        source: [mdhhs_sti_county]
+        source: ${{ fromJSON(needs.plan.outputs.sources) }}
     env:
       HDR_LAKE: ${{ github.workspace }}/lake
       HF_HUB_DISABLE_TELEMETRY: "1"
@@ -49,67 +73,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Check the token
-        id: gate
-        env:
-          HAS_TOKEN: ${{ (secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN) && 'true' || 'false' }}
-        run: |
-          if [ "$HAS_TOKEN" != "true" ]; then
-            msg="No HF_CRAWL_TOKEN or HF_TOKEN secret, so a fill of $SOURCE could not be kept and nothing was read. Add the HF_CRAWL_TOKEN repository secret (read and write on the private datasets, docs/dev/naming.md) and run this workflow again."
-            echo "::error::$msg"
-            echo "### $SOURCE: nothing filled" >> "$GITHUB_STEP_SUMMARY"
-            echo "$msg" >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-          echo "go=true" >> "$GITHUB_OUTPUT"
-
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        if: steps.gate.outputs.go == 'true'
         with:
+          version: "0.11.32"
           python-version: "3.13"
           enable-cache: false
-
       - name: Install dependencies (locked)
-        if: steps.gate.outputs.go == 'true'
-        run: uv sync --locked --no-dev
-
-      # A run that stops part-way still uploads the places it finished; the step's failure is kept for the end.
+        run: uv sync --locked --no-dev --extra browser
       - name: Fill ${{ matrix.source }}
-        id: fill
-        if: steps.gate.outputs.go == 'true'
-        continue-on-error: true
-        timeout-minutes: 55
-        run: uv run --no-sync health-data-registry fill-private "$SOURCE"
-
-      # Only the governed private name is accepted, so a wrong owner or a changed command can't send the rows to a
-      # public or unrelated repository. Only main's code writes the copy the hosted server serves: a run dispatched
-      # from another branch fills the runner's lake and uploads nothing.
-      - name: Upload to the source's private dataset
-        if: steps.gate.outputs.go == 'true' && github.ref == 'refs/heads/main'
         env:
-          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
-        run: |
-          repo=$(uv run --no-sync python -m health_data_registry.naming private "$SOURCE") \
-            || { echo "::error::$SOURCE is not a catalog source id"; exit 1; }
-          folder="$HDR_LAKE/private/$SOURCE"
-          if [ ! -d "$folder" ] || ! ls "$folder"/*.jsonl > /dev/null 2>&1; then
-            echo "::notice::Nothing stored for $SOURCE; nothing uploaded."
-            exit 0
-          fi
-          # `hf upload --private` is ignored for an existing repo: refuse unless Hugging Face reports it private.
-          # A missing dataset the token can't create fails here, and the summary names it.
-          if ! uv run --no-sync python -m health_data_registry.naming assert-private "$repo" 2> assert.err; then
-            cat assert.err >&2
-            echo "**Not uploaded:** $(sed 's/^::error:://' assert.err | tail -1)" >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-          uv run --no-sync hf upload "$repo" "$folder" . --repo-type dataset --private \
-            --include "*.jsonl" --include "*.manifest.json" --exclude "raw/*" \
-            --commit-message "Private fill ${SOURCE}, run ${GITHUB_RUN_ID}"
-
-      - name: Report a fill that stopped part-way
-        if: steps.gate.outputs.go == 'true' && steps.fill.outcome == 'failure'
-        run: |
-          echo "::error::The fill of $SOURCE stopped before every place was read; the places it finished were uploaded, and the next run reads the rest again."
-          exit 1
+          HF_TOKEN: ${{ github.ref == 'refs/heads/main' && (secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN) || '' }} # main only
+          KEEP: ${{ github.ref != 'refs/heads/main' && '--no-store' || '' }}
+        run: uv run --no-sync health-data-registry ingest "$SOURCE" ${KEEP:+"$KEEP"}

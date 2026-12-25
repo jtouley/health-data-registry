@@ -14,8 +14,8 @@ import yaml
 from health_data_registry import analysis, tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, RegistryError, load_registry
+from tests.release_blockers_helpers import CLIN, LEGIO, _lake, rows
 from tests.smoke.fixtures import ROOT, nndss
-from tests.test_release_blockers import CLIN, LEGIO, _lake, rows
 
 SCREEN = "Candida auris, screening"
 BOTH = "confirmed and probable cases"

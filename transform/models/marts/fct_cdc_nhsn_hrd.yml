@@ -17,7 +17,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_nhsn_hrd.odcs.yaml
     contract_id: fct_cdc_nhsn_hrd
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - week_end
@@ -51,8 +51,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_hrd_week_end_not_null
   - name: mmwr_year
     data_type: bigint
     description: The MMWR year of the week (the MMWR calendar, matched on week_end); empty only where the week is
@@ -101,9 +102,9 @@ models:
             filled: true
           then: week
         otherwise: week
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_hrd_period_grain_not_null
     - accepted_values:
         name: fct_cdc_nhsn_hrd_period_grain_declared
         arguments:
@@ -135,8 +136,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_hrd_period_end_not_null
   - name: jurisdiction
     data_type: varchar
     description: 'The place exactly as CDC writes it: USA for the nation, Region 1 to Region 10 for CDC''s regions,
@@ -148,8 +150,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_hrd_jurisdiction_not_null
   - name: is_total_row
     data_type: boolean
     description: True on the national (USA) and regional (Region 1 to 10) rows, the source contract's totalRows.
@@ -161,8 +164,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_hrd_is_total_row_not_null
   - name: release_status
     data_type: varchar
     description: 'Which of CDC''s two weekly releases the row comes from, as the source contract declares it (releaseStatus):
@@ -179,8 +183,9 @@ models:
       derived_by:
         value:
           sourceContract: releaseStatus
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_hrd_release_status_not_null
   - name: respseason
     data_type: varchar
     description: CDC's respiratory virus season the week falls in (MMWR week 40 of one year to week 39 of the next),
@@ -192,8 +197,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_hrd_respseason_not_null
   - name: numinptbeds
     data_type: double
     description: 'CDC: "Number of inpatient beds captured for Wednesday of the reporting week". An occupancy figure
@@ -881,9 +887,9 @@ models:
             filled: true
           then: published
         otherwise: 'not published: the publisher''s cell is empty'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_hrd_totalconfc19newadm_status_not_null
     - accepted_values:
         name: fct_cdc_nhsn_hrd_totalconfc19newadm_status_declared
         arguments:
@@ -1080,9 +1086,9 @@ models:
             filled: true
           then: published
         otherwise: 'not published: the publisher''s cell is empty'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_hrd_totalconfflunewadm_status_not_null
     - accepted_values:
         name: fct_cdc_nhsn_hrd_totalconfflunewadm_status_declared
         arguments:
@@ -1289,9 +1295,9 @@ models:
             filled: true
           then: published
         otherwise: 'not published: the publisher''s cell is empty'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_hrd_totalconfrsvnewadm_status_not_null
     - accepted_values:
         name: fct_cdc_nhsn_hrd_totalconfrsvnewadm_status_declared
         arguments:
@@ -3082,9 +3088,9 @@ models:
             filled: true
           then: published
         otherwise: 'not published: the publisher''s cell is empty'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_hrd_totalconfc19newadmper100k_status_not_null
     - accepted_values:
         name: fct_cdc_nhsn_hrd_totalconfc19newadmper100k_status_declared
         arguments:
@@ -3264,9 +3270,9 @@ models:
             filled: true
           then: published
         otherwise: 'not published: the publisher''s cell is empty'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_hrd_totalconfflunewadmper100k_status_not_null
     - accepted_values:
         name: fct_cdc_nhsn_hrd_totalconfflunewadmper100k_status_declared
         arguments:
@@ -3455,9 +3461,9 @@ models:
             filled: true
           then: published
         otherwise: 'not published: the publisher''s cell is empty'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_hrd_totalconfrsvnewadmper100k_status_not_null
     - accepted_values:
         name: fct_cdc_nhsn_hrd_totalconfrsvnewadmper100k_status_declared
         arguments:
@@ -5816,8 +5822,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_hrd_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -5829,5 +5836,30 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_nhsn_hrd_raw_sha256_not_null
+  - name: place_key
+    data_type: varchar
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source
+      contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names
+      no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and
+      not queued, where the contract says the label is only part of a place or a network''s catchment, or marks
+      a suppressed or unknown value, or the row has no label.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: place_key
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: fct_cdc_nhsn_hrd_place_key_filled
+        config:
+          severity: '{{ ''error'' if var(''live_only_models'', false) else ''warn'' }}'
+    - relationships:
+        name: fct_cdc_nhsn_hrd_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key
