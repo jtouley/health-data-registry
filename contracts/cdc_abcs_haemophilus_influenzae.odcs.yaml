@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_abcs_haemophilus_influenzae
 name: Active Bacterial Core surveillance (ABCs) Haemophilus influenzae
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -12,8 +12,8 @@ description:
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/uxwq-vny5", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/uxwq-vny5.json", description: "Socrata metadata (dataset description, footnotes, column names), read 2026-12-11"}
-    - {type: businessDefinition, url: "https://www.cdc.gov/abcs/methodology/index.html", description: "ABCs methodology, linked from the dataset description (not fetched; see openQuestions)"}
-    - {type: businessDefinition, url: "https://www.cdc.gov/abcs/about/surv-areas-and-populations.html", description: "ABCs surveillance areas and populations, linked from the dataset description (not fetched; see openQuestions)"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/abcs/methodology/index.html", description: "ABCs methodology, linked from the dataset description (read 2026-12-25)"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/abcs/about/surv-areas-and-populations.html", description: "ABCs surveillance areas and populations, linked from the dataset description (read 2026-12-25)"}
     - {type: businessDefinition, url: "https://www.cdc.gov/abcs/reports/index.html", description: "ABCs reports with the case definition and the methods for rates and estimated numbers in the United States by year, linked from the dataset description (not fetched)"}
 servers:
   - id: data_cdc_gov
@@ -218,6 +218,12 @@ schema:
         query: "SELECT COUNT(*) FROM (SELECT year, topic, viewby, viewby2 FROM {object} GROUP BY year, topic, viewby, viewby2 HAVING COUNT(*) > 1)"
         mustBe: 0
 customProperties:
+  - property: coverage
+    description: "ABCs collects cases in surveillance areas in 10 states, some statewide and some only certain counties, never the whole country. CDC: 'ABCs conducts surveillance across 10 states representing a population of approximately 45.9 million.' (https://www.cdc.gov/abcs/methodology/index.html, read 2026-12-25) and 'most states further restrict the population for certain pathogens to ensure complete reporting.' (https://www.cdc.gov/abcs/about/surv-areas-and-populations.html, read 2026-12-25). Which sites and counties contributed in each year is an open question, so no place is declared and routing treats the places as unknown. This says where ABCs collects cases, not which area a figure here is for: whether the rates are projected to the United States and whether the counts are national estimates are open questions."
+    value:
+      kind: catchment
+      denominator: not_stated
+      places: []
   - {property: licence, value: public-domain-us-federal}
   - {property: licenceSource, value: "No licence field in the Socrata metadata (read 2026-12-11); attribution CDC, https://www.cdc.gov/abcs/bact-facts/data-dashboard.html. A CDC work on data.cdc.gov, a US federal work under 17 USC 105. A maintainer confirms the wording (see openQuestions)."}
   - {property: citation, value: "Centers for Disease Control and Prevention, Active Bacterial Core surveillance. Active Bacterial Core surveillance (ABCs) Haemophilus influenzae. https://data.cdc.gov/d/uxwq-vny5. Accessed on <date>."}
