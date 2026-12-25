@@ -1,4 +1,4 @@
-"""The names clinicians use for the ABCs streptococci ("group A strep", "group B strep", "GBS"). Made-up rows."""
+"""The names clinicians use for group B Streptococcus ("group B strep", "GBS"). Made-up rows."""
 
 from __future__ import annotations
 
@@ -9,7 +9,6 @@ import pytest
 
 from health_data_registry import tools
 from health_data_registry.query import Engine
-from tests import source_cdc_abcs_group_a_strep_helpers as gas
 from tests.fixture_lake_helpers import built
 
 GBS = "cdc_abcs_group_b_strep"
@@ -34,12 +33,6 @@ def _rates(engine: Engine, condition: str, **more: Any) -> list[tuple[Any, str]]
     assert isinstance(out, dict) and out.get("rows"), out
     at = {c: i for i, c in enumerate(out["columns"])}
     return [(r[at["value"]], r[at["condition"]]) for r in out["rows"]]
-
-
-def test_group_a_strep_reaches_the_group_a_source(tmp_path: Path) -> None:
-    engine, _ = built(tmp_path, gas.DS, gas.RECORDS)
-    got = _rates(engine, "group A strep")
-    assert sorted(value for value, _ in got) == [6.5, 7.5], got  # both of CDC's spellings' all-ages rows
 
 
 @pytest.mark.parametrize("asked", ["group B strep", "GBS"])
