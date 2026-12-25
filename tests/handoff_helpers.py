@@ -44,6 +44,7 @@ class FakeBuckets:
     def batch_bucket_files(
         self, bucket_id: str, *, add: list[tuple[Path, str]] | None = None, delete: list[str] | None = None
     ) -> None:
+        assert bucket_id  # every call names the bucket it was checked against
         for source, path in add or []:
             self.writes.append(path)
             self.put(path, source)
@@ -53,5 +54,8 @@ class FakeBuckets:
     def download_bucket_files(
         self, bucket_id: str, files: list[tuple[str, Path]], *, raise_on_missing_files: bool = False
     ) -> None:
+        assert bucket_id
         for path, target in files:
-            shutil.copyfile(self.root / path, target)
+            # As on the Hub: a file that is gone is skipped unless the caller asked for it to raise.
+            if raise_on_missing_files or (self.root / path).is_file():
+                shutil.copyfile(self.root / path, target)
