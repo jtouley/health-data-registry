@@ -191,3 +191,39 @@ def test_the_interval_is_kept_as_cdc_wrote_it(real: tuple[Registry, Engine, Path
     )
     assert isinstance(out, dict), out
     assert [list(r) for r in out["rows"]] == [["Asian, Non-Hispanic", "10.0 to 35.0 ‡", 60]]
+
+
+def test_the_interval_warning_returns_only_cells_out_of_order_or_not_around_the_estimate() -> None:
+    import duckdb
+
+    text = (
+        ROOT / "transform" / "tests" / "fct_cdc_fluvaxview_coverage_intervals_bracket_the_estimate.sql"
+    ).read_text(encoding="utf-8")
+    assert "{{ config(severity='warn') }}" in text
+    sql = text.replace("{{ config(severity='warn') }}", "").replace(
+        "{{ ref('fct_cdc_fluvaxview_coverage') }}", "fact"
+    )
+    con = duckdb.connect()
+    con.execute(
+        "create table fact (vaccine text, fips text, season text, through_month int, dimension_type text, "
+        "dimension text, coverage_estimate double, ci_95 text, ci_lower double, ci_upper double)"
+    )
+    cells = [
+        ("around", 40.0, 30.0, 50.0),
+        ("on an end", 30.0, 30.0, 50.0),
+        ("below zero end", 0.7, -0.2, 1.6),
+        ("no interval", 40.0, None, None),
+        ("out of order", None, 50.0, 30.0),
+        ("estimate below", 20.0, 30.0, 50.0),
+        ("estimate above", 60.0, 30.0, 50.0),
+    ]
+    for name, estimate, lower, upper in cells:
+        con.execute(
+            "insert into fact values ('v', '26', '2024-25', 5, 'Age', ?, ?, '', ?, ?)",
+            [name, estimate, lower, upper],
+        )
+    assert {row[5] for row in con.execute(sql).fetchall()} == {
+        "out of order",
+        "estimate below",
+        "estimate above",
+    }
