@@ -5,10 +5,10 @@ select *
 from (values
     (cast(null as varchar), cast(null as varchar), cast(null as bigint), cast(null as bigint), cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as date), cast(null as bigint), cast(null as bigint), cast(null as varchar), cast(null as varchar))
     -- apic_abstracts
-    , ('apic_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.3.2', cast(null as varchar), cast(null as date), cast('2017' as bigint), cast(null as bigint), 'world', cast(null as varchar))
+    , ('apic_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.4.0', cast(null as varchar), cast(null as date), cast('2017' as bigint), cast(null as bigint), 'world', cast(null as varchar))
     -- end of apic_abstracts
     -- bashh_abstracts
-    , ('bashh_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.1.1', cast(null as varchar), cast(null as date), cast('2012' as bigint), cast('2017' as bigint), 'world', cast(null as varchar))
+    , ('bashh_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.2.0', cast(null as varchar), cast(null as date), cast('2012' as bigint), cast('2017' as bigint), 'world', cast(null as varchar))
     -- end of bashh_abstracts
     -- cdc_haicviz_cdi
     , ('cdc_haicviz_cdi', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'catchment', 'catchment_population', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.3.0', cast(null as varchar), cast(null as date), cast('2011' as bigint), cast('2022' as bigint), 'surveillance_sites', cast(null as varchar))
@@ -42,16 +42,16 @@ from (values
     , ('croi_abstracts_text', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.4.2', cast(null as varchar), cast(null as date), cast('2022' as bigint), cast('2026' as bigint), 'world', cast(null as varchar))
     -- end of croi_abstracts_text
     -- hivglasgow_abstracts
-    , ('hivglasgow_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.1.1', cast(null as varchar), cast(null as date), cast('2010' as bigint), cast('2014' as bigint), 'world', cast(null as varchar))
+    , ('hivglasgow_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.2.0', cast(null as varchar), cast(null as date), cast('2010' as bigint), cast('2014' as bigint), 'world', cast(null as varchar))
     -- end of hivglasgow_abstracts
     -- icid_abstracts
-    , ('icid_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.4.1', cast(null as varchar), cast(null as date), cast('2012' as bigint), cast(null as bigint), 'world', cast(null as varchar))
+    , ('icid_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.5.0', cast(null as varchar), cast(null as date), cast('2012' as bigint), cast(null as bigint), 'world', cast(null as varchar))
     -- end of icid_abstracts
     -- idweek_abstracts
-    , ('idweek_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.3.2', cast(null as varchar), cast(null as date), cast('2014' as bigint), cast(null as bigint), 'world', cast(null as varchar))
+    , ('idweek_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.4.0', cast(null as varchar), cast(null as date), cast('2014' as bigint), cast(null as bigint), 'world', cast(null as varchar))
     -- end of idweek_abstracts
     -- ipasc_abstracts
-    , ('ipasc_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.1.1', cast(null as varchar), cast(null as date), cast('2024' as bigint), cast(null as bigint), 'world', cast(null as varchar))
+    , ('ipasc_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.2.0', cast(null as varchar), cast(null as date), cast('2024' as bigint), cast(null as bigint), 'world', cast(null as varchar))
     -- end of ipasc_abstracts
     -- mdhhs_measles_county
     , ('mdhhs_measles_county', 'US-26', cast('2026' as bigint), cast(null as bigint), 'full', 'not_stated', 'year', 'whole', cast(null as varchar), 'https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/CaseMap', 'Structural, checked live 2026-11-24: the Case By Cty Map worksheet has 83 rows, one per Michigan county, zero included, and no total row.', '0.6.1', '0.4.0', cast('2026-11-27' as date), cast('2026' as bigint), cast(null as bigint), 'county state', cast(null as varchar))
@@ -60,13 +60,13 @@ from (values
     , ('pubmed_case_reports', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.1.1', cast(null as varchar), cast(null as date), cast('1940' as bigint), cast(null as bigint), 'world', cast(null as varchar))
     -- end of pubmed_case_reports
     -- shea_abstracts
-    , ('shea_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.3.2', cast(null as varchar), cast(null as date), cast('2020' as bigint), cast(null as bigint), 'world', cast(null as varchar))
+    , ('shea_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.4.0', cast(null as varchar), cast(null as date), cast('2020' as bigint), cast(null as bigint), 'world', cast(null as varchar))
     -- end of shea_abstracts
     -- stihiv_abstracts
-    , ('stihiv_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.1.1', cast(null as varchar), cast(null as date), cast('2011' as bigint), cast('2015' as bigint), 'world', cast(null as varchar))
+    , ('stihiv_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.2.0', cast(null as varchar), cast(null as date), cast('2011' as bigint), cast('2015' as bigint), 'world', cast(null as varchar))
     -- end of stihiv_abstracts
     -- stjude_abstracts
-    , ('stjude_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.1.1', cast(null as varchar), cast(null as date), cast('2020' as bigint), cast(null as bigint), 'world', cast(null as varchar))
+    , ('stjude_abstracts', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.2.0', cast(null as varchar), cast(null as date), cast('2020' as bigint), cast(null as bigint), 'world', cast(null as varchar))
     -- end of stjude_abstracts
 ) as t(dataset_id, place_key, valid_from, valid_to, coverage_kind, denominator, time_unit, part, counties, basis_url, basis_quote, contract_version, declared_in_contract_version, declared_at, dataset_first_year, dataset_last_year, reported_levels, national_scope)
 where dataset_id is not null

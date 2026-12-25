@@ -34,6 +34,7 @@ Run from the repo root. Python 3.13, managed with [uv](https://docs.astral.sh/uv
 | `make contract-versions` | Check that every contract changed since `BASE` carries the bump its change class needs (`contracts/_change_classes.yaml`) and every new owner decision matches git history; CI's Checks job runs the same check |
 | `make ratchet` | The Trusted gate's ratchet on `HEAD` against `BASE`, without the required-check rule ([docs/dev/README.md](docs/dev/README.md#the-trusted-gate)) |
 | `make eval` | Verify the sealed sets; never run or read the held-out pool while developing |
+| `make golden FIGURES=<file>` | Ask the golden questions through the server of a public hub release and compare each figure with a local copy of the stored ones, with no model; gates nothing ([eval/README.md](eval/README.md#golden-questions)) |
 | `uv run health-data-registry refresh <id> [--max-rows N]` | One dataset; `--max-rows` marks the snapshot partial |
 | `uv run health-data-registry validate` | Cross-check every catalog entry, contract and semantic model, check each contract against the official ODCS schema, and check the output-format rubric (`format_rubric.yaml`) loads |
 | `uv run health-data-registry decide <compatibility\|review\|export> ...` | The maintainer only, never an agent: record an owner decision in the append-only control-plane log (audited) and write the export in `control_plane/` |

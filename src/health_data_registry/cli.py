@@ -172,6 +172,8 @@ def fill_private(
         )
     for name, why in summary.unread.items():
         print(f"FAIL {dataset_id}: partition {name} couldn't be read: {why}", file=sys.stderr)
+    if summary.stale is not None:
+        print(f"FAIL {dataset_id}: {summary.stale}", file=sys.stderr)
     if summary.failed is not None:
         print(
             f"FAIL {dataset_id}: stopped at partition {summary.failed}: {summary.reason}; the partitions before it "
@@ -179,7 +181,7 @@ def fill_private(
             file=sys.stderr,
         )
         return 1
-    return 1 if summary.unread else 0
+    return 1 if summary.unread or summary.stale else 0
 
 
 def _missing_place_or_apa(registry: Registry) -> int:
@@ -577,6 +579,13 @@ def export_public(
     return 0
 
 
+def _served_line(reads: Sequence[str], contract_fields: Sequence[str]) -> str:
+    """What a passing drift check checked, naming the contract fields it didn't (a staging step makes them)."""
+    made = sorted(set(contract_fields) - set(reads))
+    unchecked = f"; not checked, because a staging step makes them: {', '.join(made)}" if made else ""
+    return f"all {len(set(reads))} fields it reads are served{unchecked}"
+
+
 def _drift_skip(entry: CatalogEntry) -> str | None:
     """Why the drift check doesn't ask the publisher about this source; None when it does."""
     from health_data_registry.adapters import capabilities
@@ -641,7 +650,7 @@ def check_contracts(registry: Registry, hosting: str | None = None, source: str 
             bad += 1
             print(f"DRIFT {ds.id}: publisher no longer serves {', '.join(missing)}", file=sys.stderr)
         else:
-            print(f"ok   {ds.id}: all {len(ds.contract.columns)} contract fields served")
+            print(f"ok   {ds.id}: {_served_line(reads, [c.source_field for c in ds.contract.columns])}")
     if not read and source is None:
         print(f"FAIL every source {which} was skipped, so no publisher was checked", file=sys.stderr)
         return 1
