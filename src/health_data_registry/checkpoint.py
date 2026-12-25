@@ -182,7 +182,7 @@ class Saving:
             return whole
 
         def send_all(url: str) -> Iterator[RawFetch]:
-            for i, (body, _type) in enumerate(request.payloads()):
+            for i, body in enumerate(request.payloads()):
                 key = f"{url} request {i} {hashlib.sha256(body).hexdigest()}"
                 yield self._unit(key, url, partial(send, url, source, i))
 

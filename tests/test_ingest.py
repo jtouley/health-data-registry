@@ -32,7 +32,9 @@ from health_data_registry.adapters import doi_abstracts as doi
 from health_data_registry.fetch import FetchRefused, FetchResult
 from health_data_registry.landing import ingestion
 from health_data_registry.registry import Registry
+from health_data_registry.source_config import PostRequest
 from health_data_registry.store import RawFetch, read_fetch_log
+from tests.declared_request_helpers import request as declared_request
 from tests.doi_abstracts_helpers import FakeApis, two_pages
 from tests.ingest_helpers import Recording, crawl, response
 
@@ -258,7 +260,9 @@ class Declaring:
 
 
 def test_a_declared_request_is_saved_replayed_and_timed_like_any_other(tmp_path: Path) -> None:
-    request = SimpleNamespace(payloads=lambda: [(b"a", "t"), (b"b", "t")])
+    request = PostRequest.model_validate(
+        declared_request(params=[], bodies=[{"n": 1}, {"n": 2}])
+    )  # the real shape
     source: Any = SimpleNamespace(config=lambda: SimpleNamespace(request=request))
     first, again = Declaring(), Declaring()
     got = list(crawl(tmp_path).wrap(first).declared_for(source)("u"))
