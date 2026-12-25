@@ -5,11 +5,8 @@ Synthetic records only (hard rule 5): the values below are made up; the field na
 
 from __future__ import annotations
 
-import csv
-import io
 import json
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -18,6 +15,7 @@ from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
+from tests.csv_answer_helpers import rows_of as _rows
 
 ROOT = Path(__file__).resolve().parents[1]
 DS = "cdc_nhanes_id_prevalence"
@@ -64,11 +62,6 @@ def real(tmp_path: Path) -> tuple[Registry, Engine, Path]:
         lake, reg.get(DS), [raw_fetch("https://data.cdc.gov/resource/v7tk-n6v3.json", RECORDS)], [f]
     )
     return reg, Engine(registry=reg, lake=lake), lake
-
-
-def _rows(out: Any) -> list[dict[str, str]]:
-    text = out if isinstance(out, str) else out.render("csv")
-    return list(csv.DictReader(line for line in io.StringIO(text) if not line.startswith("#")))
 
 
 def test_a_plain_hsv2_seroprevalence_question_routes_here() -> None:
