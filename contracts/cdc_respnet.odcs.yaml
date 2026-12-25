@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_respnet
 name: RESP-NET Rates and Clinical Data
-version: 0.5.0
+version: 0.5.1
 status: draft
 domain: infectious_disease
 description:
@@ -13,6 +13,8 @@ description:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/kvib-3txy", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/kvib-3txy.json", description: "Socrata metadata (description, column labels, licence, update frequency, suggested citation)"}
     - {type: businessDefinition, url: "https://www.cdc.gov/resp-net/dashboard/index.html", description: "RESP-NET dashboard named as homepage in the metadata"}
+context:
+  instructions: "Rates of laboratory-confirmed COVID-19, influenza and RSV hospitalizations per 100,000 people in the catchment areas of CDC's RESP-NET surveillance sites, and percents of those patients with an underlying condition or a given outcome."
 servers:
   - id: data_cdc_gov
     server: data.cdc.gov
@@ -25,6 +27,29 @@ schema:
     logicalType: object
     description: "Long table: one estimate per network x season x date x site x age x race x sex x data type x rate type."
     dataGranularityDescription: "surveillance network x season x week-ending date (or season) x site x age x race x sex x data type x rate type"
+    context:
+      instructions: "Read one network, season, week, site, age group, sex, race and ethnicity group, data type and rate type."
+      constraints:
+        - id: catchment-not-state
+          constraint: "Do not give a site's rate as its whole state's without saying that it covers the site's catchment area only."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/kvib-3txy.json"}
+        - id: rate-kinds-apart
+          constraint: "Do not mix or compare weekly, cumulative, observed, age-adjusted and estimated rates without saying which each one is."
+        - id: rates-not-added
+          constraint: "Do not add rates across weeks, networks, sites or groups without saying that the sum is not a rate."
+        - id: seasons-at-the-same-week
+          constraint: "Do not compare season rates without saying the week each one runs through."
+        - id: subgroups-all-sites-only
+          constraint: "Do not give an all-sites figure for a sex, age group, or race and ethnicity group as one state's without saying that it covers all sites combined."
+        - id: percent-of-patients
+          constraint: "Do not read a percent of patients (an underlying condition, intensive care, ventilation, death in hospital) as a rate in the population or a count of patients: it is a share of hospitalized patients."
+        - id: empty-not-zero
+          constraint: "Do not read an empty estimate as 0: why it is empty is not stated."
+      verifiedStatements:
+        - question: "What was the cumulative influenza hospitalization rate at Michigan's site for the 2025-26 season, and through which week?"
+          answer: "SELECT substr(date, 1, 10) AS week_ending, estimate FROM cdc_respnet WHERE surveillance_network = 'FluSurv-NET' AND state = 'Michigan' AND season = '2025-26' AND date_type = 'Week Ending Date' AND data_type = 'Cumulative Rate' AND rate_type = 'Observed' AND age_category = 'Overall' AND sex = 'All' AND race = 'All' ORDER BY date DESC LIMIT 1"
+        - question: "How does this season's influenza hospitalization rate compare with earlier seasons at the same week?"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/kvib-3txy.json"}
     customProperties:
@@ -137,7 +162,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "Sex of patients: Female, Male or All."
+        description: "Sex of patients: Female, Male or All. Female and Male rows are published only for all sites combined, as are rows for one age group or one race and ethnicity group (the live table, 2026-12-25)."
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: sex}
@@ -219,7 +244,8 @@ customProperties:
       - "How far back are weeks revised? Not stated in the dataset metadata (CDC's RESP-NET dashboard says the data are preliminary and subject to change; see datasetStatus)."
       - "Is a COVID-NET/FluSurv-NET/RSV-NET row with state equal to the network name the same as state = Overall, or a different (e.g. clinical-sample) aggregate?"
       - "Should the adapter split date into a DATE week_ending column plus season rows, or keep text?"
-      - "Season bounds: CDC states none. In the published weeks (load of 2026-12-02) each season runs from the week ending in early October to the week ending a year later (2025-26: 2025-10-04 to 2026-10-03; 2020-21 and 2025-26 have 53 weeks), and 2018-19's weeks run 2018-10-06 to 2019-05-04 only. The semantic model reads a season's total as its cumulative rate at its last published week; with no restatement, every season's figure is shown as provisional. Does CDC define the season's weeks, and are 2018-19's summer weeks missing or outside surveillance?"
+      - question: "Season bounds: CDC states none, and how far the published weeks run differs by network and year (first and last week-ending date by network and season in the live table, 2026-12-25). 2018-19: FluSurv-NET, RSV-NET and Combined run 2018-10-06 to 2019-05-04 only. 2019-20: COVID-NET starts 2020-03-07; FluSurv-NET and RSV-NET stop 2020-05-02. FluSurv-NET also stops 2021-05-01 (2020-21), 2022-06-11 (2021-22), 2023-05-06 (2022-23) and 2025-05-03 (2024-25), but runs to 2024-09-28 (2023-24) and 2026-10-03 (2025-26). COVID-NET and RSV-NET from 2020-21, and Combined from 2019-20, run from early October to about a year later. The semantic model reads a season's total as its cumulative rate at its last published week; with no restatement, every season's figure, long-closed ones included, is shown as provisional. Does CDC define each network's surveillance weeks, and may a season be read as final once the next season's weeks are published? The second needs a maintainer's declaration."
+        plain: "CDC doesn't say when a RESP-NET season starts or ends, and how far the published weeks run differs by network and year: some seasons stop in early May or in June, others about 1 October (checked 25 Dec 2026). Compare season rates at the same week; every season is shown as provisional."
       - "Some rows have an empty estimate (27 on 2026-11-24, Estimated cumulative rates for the current season). Missing or not yet estimated? No missing code is published."
       - "Is a Combined rate an unduplicated count of patients with any of the three viruses? Not stated."
       - "Clinical-outcome percents (ICU admission, in-hospital death): the table has no confidence-interval or other uncertainty column. Does CDC publish an interval for them elsewhere (RESP-NET methods or interactive dashboards)? Until a maintainer checks, the metrics say uncertainty: none."

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_fluvaxview_coverage
 name: Influenza Vaccination Coverage for All Ages (6+ Months)
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
@@ -302,7 +302,7 @@ slaProperties:
   - {property: frequency, value: 1, unit: y, driver: analytics}
 customProperties:
   - {property: licence, value: public-domain-us-federal}
-  - {property: licenceSource, value: "The Socrata metadata names no licence (license null, read 2026-12-02); public-domain-us-federal is assumed from its being a CDC work (17 USC 105), https://www.usa.gov/government-works."}
+  - {property: licenceSource, value: "No licence field (read 2026-12-02) and no copyright statement (read 2026-12-25) in the Socrata metadata. CDC's 'Use of Agency Materials' page, https://www.cdc.gov/other/agencymaterials.html, says most information on CDC's websites is in the public domain, and lists exceptions (see evidence)."}
   - {property: citation, value: "Centers for Disease Control and Prevention, National Center for Immunization and Respiratory Diseases. (2026). Influenza vaccination coverage for all ages (6+ months) [Data set]. FluVaxView, U.S. Department of Health and Human Services. https://data.cdc.gov/d/vh55-3he6"}
   - {property: refresh, value: annual}
   - property: rawLoad
@@ -331,5 +331,18 @@ customProperties:
       - "Age groups: the labels include '>=6 Months' and 'Greater than 6 Months flu', '>=18 Years' and 'Greater than 18 Years flu', '>=65 Years' and 'Greater 65' (770 or fewer rows each for the second form). Checked live 2026-12-05: the second forms are published only for the 2023-24 season (national, regional and state rows, every month), and 2023-24 has no '>=' rows for these three groups. Are they the same groups from different releases? Kept as published; the series read the '>=' forms, so the everyone, adult and 65-and-older series have no 2023-24 row (a catalog caveat says so) until a maintainer confirms the labels name the same groups."
       - "Adults' survey: CDC's season reports estimate adults from BRFSS; whether every season's adult rows here are BRFSS (and the 2009-10 rows another survey) is not stated in the dataset metadata."
       - "Freshness: the publisher's own last-update time is not stored, so load_within_refresh times our latest load against the annual cadence, not the publisher's update. Store the publisher's update time (Socrata rowsUpdatedAt) in the snapshot manifest, then check that instead."
-      - "Licence: the Socrata metadata has no licence field; public-domain-us-federal is assumed from its being a CDC work (17 USC 105). Maintainer to confirm before the first public release."
+      - "Licence: CDC's general public-domain statement (see licenceSource and evidence) covers most, not all, of what its websites hold and does not name this dataset. Left for a maintainer: whether it covers this one, since these estimates come from the National Immunization Survey-Flu and the Behavioral Risk Factor Surveillance System, when the page excepts contractors', grantees' and state governments' works."
       - "GBD mapping: review the GBD cause proposals in gbdCauseProposals. None is asserted until a maintainer approves it."
+  - property: evidence
+    value:
+      - retrieved_at: "2026-12-25"
+        url: https://www.cdc.gov/other/agencymaterials.html
+        document: "CDC, Use of Agency Materials (page marked Last Reviewed October 28, 2026)"
+        route: "Direct HTTPS fetch of the page; quotes are verbatim with HTML tags removed"
+        raw_sha256: a739f909f94854345557e3a92767848ba3ab07e77629dad34cc36b8181b9977b
+        quotes:
+          - "Most of the information on the CDC and ATSDR websites is not subject to copyright, is in the public domain, and may be freely used or reproduced without obtaining copyright permission."
+          - "some resources, as well as images, on the CDC and ATSDR websites are restricted in their use because they were developed by government contractors or grantees, or have been licensed by a third party."
+          - "the U.S. government work designation does not apply to works of state and local governments; works of state and local governments may be protected by copyright."
+          - "Copyright-protected materials featured on the CDC and ATSDR websites should include a copyright statement."
+        settles: "CDC's general statement for its websites, with its exceptions. It does not name this dataset or data.cdc.gov, and 'should include' a copyright statement is not a promise that every protected item carries one. This dataset's metadata (read 2026-12-25) has no licence field and no copyright statement."

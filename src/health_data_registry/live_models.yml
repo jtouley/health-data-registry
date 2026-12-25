@@ -4363,7 +4363,7 @@ datasets:
         column: place_key
   mdhhs_measles_county:
     contract: contracts/mdhhs_measles_county.odcs.yaml
-    contract_version: 0.6.0
+    contract_version: 0.6.1
     raw_fields:
     - County (alias)
     - SUM(c_Outbreak Cases) (alias)
@@ -7335,7 +7335,7 @@ datasets:
         column: raw_sha256
   who_gho_hiv_incidence:
     contract: contracts/who_gho_hiv_incidence.odcs.yaml
-    contract_version: 0.4.0
+    contract_version: 0.4.1
     raw_fields:
     - Comments
     - Date
@@ -8418,7 +8418,7 @@ datasets:
         column: raw_sha256
   who_gho_tb_incidence:
     contract: contracts/who_gho_tb_incidence.odcs.yaml
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     raw_fields:
     - Comments
     - Date

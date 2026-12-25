@@ -7,14 +7,17 @@ never dropped or corrected (ADR 0018).
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import duckdb
 import pytest
 import yaml
 
+from health_data_registry import tools
 from health_data_registry.registry import load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
+from tests.fixture_lake_helpers import built
 
 ROOT = Path(__file__).resolve().parents[1]
 RULE = "overall_clinical_percent_far_from_other_seasons"
@@ -99,3 +102,44 @@ def test_the_finding_is_a_caveat_and_the_copy_is_still_written(tmp_path: Path) -
     (result,) = [r for r in m.quality["results"] if r["test"] == RULE]
     assert (result["status"], result["rows_affected"]) == ("warn", 1)
     assert "openQuestions" not in result["checks"] and "contract" not in result["checks"]
+
+
+def _rate_rows() -> list[dict[str, str]]:
+    """Made-up cumulative rates: all patients at Michigan's site and all sites, women for all sites only."""
+    return [
+        _row("2025-26", value, age="Overall", state=state, date_type="Week Ending Date")
+        | {"sex": sex, "data_type": "Cumulative Rate", "estimate_type": "Rate per 100,000"}
+        for value, state, sex in (
+            (40.0, "Michigan", "All"),
+            (30.0, "Overall", "All"),
+            (31.0, "Overall", "Female"),
+        )
+    ]
+
+
+def test_a_season_answer_quotes_how_far_the_seasons_run(tmp_path: Path) -> None:
+    engine, _ = built(tmp_path, "cdc_respnet", _rate_rows())
+    out = tools.get_series(
+        engine.registry, engine, condition="FluSurv-NET", locations=["Michigan"], source_id="cdc_respnet"
+    )
+    assert (
+        "Not yet confirmed with the publisher: CDC doesn't say when a RESP-NET season starts or ends"
+        in str(out)
+    )
+
+
+def test_women_are_answered_for_all_sites_only_and_the_answer_says_so(tmp_path: Path) -> None:
+    """CDC gives rates by sex for all sites combined only. Asked for one site, the tools have no row and say so
+    (never an empty table); asked without a place, the figure comes with that fact beside it."""
+    engine, _ = built(tmp_path, "cdc_respnet", _rate_rows())
+
+    def women(**ask: Any) -> str:
+        return str(
+            tools.get_series(
+                engine.registry, engine, condition="FluSurv-NET", source_id="cdc_respnet", sex="women", **ask
+            )
+        )
+
+    assert "only for all sites of a network combined, not for one site or state" in women()
+    michigan = women(locations=["Michigan"])
+    assert "no row matches 'Michigan'" in michigan and "cdc_respnet places: Overall" in michigan

@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_respnet.odcs.yaml
     contract_id: cdc_respnet
-    contract_version: 0.5.0
+    contract_version: 0.5.1
     contract_status: draft
     primary_key: []
   data_tests:
@@ -133,7 +133,8 @@ models:
         name: stg_cdc_respnet_race_not_null
   - name: sex
     data_type: varchar
-    description: 'Sex of patients: Female, Male or All.'
+    description: 'Sex of patients: Female, Male or All. Female and Male rows are published only for all sites combined,
+      as are rows for one age group or one race and ethnicity group (the live table, 2026-12-25).'
     meta:
       logical_type: string
       physical_type: VARCHAR

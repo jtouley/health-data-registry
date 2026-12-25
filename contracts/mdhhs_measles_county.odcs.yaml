@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_measles_county
 name: Measles cases reported in Michigan by county (MDHHS Measles Tracking Dashboard)
-version: 0.6.0
+version: 0.6.1
 status: draft
 domain: infectious_disease
 description:
@@ -12,6 +12,8 @@ description:
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/CaseMap", description: "Dashboard view read (fetched 2026-11-24)"}
     - {type: businessDefinition, url: "https://www.michigan.gov/measles", description: "MDHHS measles page (not fetched; see openQuestions)"}
+context:
+  instructions: "Measles cases MDHHS shows for each Michigan county on its Measles Tracking Dashboard, as a running total on each date the dashboard was read."
 servers:
   - id: mdhhs_tableau
     server: mdhhstableau-public.michigan.gov
@@ -25,6 +27,23 @@ schema:
     logicalType: object
     description: "One row per Michigan county and stored read date."
     dataGranularityDescription: "county (all 83 Michigan counties, zero included) x read date"
+    context:
+      instructions: "Read one county's total on one read date, and say the date."
+      constraints:
+        - id: read-date-not-onset
+          constraint: "Do not present a total, or the change between two read dates, as cases by date of illness."
+        - id: outbreak-is-a-subset
+          constraint: "Do not add outbreak-associated cases to reported cases. They are part of them."
+        - id: period-not-stated
+          constraint: "Do not name the period a total covers without saying that the data do not state it."
+        - id: county-may-not-be-residence
+          constraint: "Do not call the county the county of residence. The dashboard does not say whether it is."
+        - id: totals-can-change
+          constraint: "Do not present a total as final. A later read can differ."
+      verifiedStatements:
+        - question: "How many measles cases had MDHHS reported in Washtenaw County at the latest read, and how many were outbreak-associated?"
+        - question: "Which Michigan counties had reported measles cases at the latest read?"
+        - question: "How has the total for Michigan changed between read dates?"
     customProperties:
       - property: totalRows
         value: none
@@ -225,4 +244,5 @@ customProperties:
       - "Licence: michigan.gov's policies (https://www.michigan.gov/som/footer/policies, read 2026-12-11) forbid copying the State's web content without its prior written permission (0.3.0 corrects 'no-terms-stated'). Storage: decided: maintainer, 23 Dec 2026, knowing this: dated reads are kept in this source's own private store, never published. MDHHS's written permission has not been sought."
       - "The 'Cases by Age', 'Cases by Vx' and 'Cases by Travel' worksheets (statewide counts by age band, vaccination status and travel history) are aggregate and could be catalogued as further tables after review."
       - "Detroit appears in MDHHS data as part of Wayne County here; the City of Detroit is its own local health jurisdiction. Confirm how MDHHS attributes Detroit's cases."
+      - "Outbreak-associated cases: does a county with no outbreak show 0 or nothing? It was not recorded, so no check ties an empty outbreak_cases to a suppression marker. Resolve with MDHHS, then add the rule."
       - "The dashboard's <view>.csv export was not tried; the bootstrapSession read is the only path used."

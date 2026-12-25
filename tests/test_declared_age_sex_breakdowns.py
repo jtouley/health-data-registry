@@ -206,3 +206,23 @@ def test_abcs_age_matches_cdcs_years_old_label_in_every_spelling(tmp_path: Path)
             REG, eng, condition=gas.BUG, measure="rate", source_id=gas.DS, age_group=asked, fmt="json"
         )
         assert [(r["year"], r["value"]) for r in _rows(out)] == [(2022, 20.0)], asked
+
+
+@pytest.mark.parametrize(("asked", "sex"), [("women", "Female"), ("men", "Male")])
+def test_nchs_age_series_collapse_to_one_all_ages_row_by_sex(tmp_path: Path, asked: str, sex: str) -> None:
+    """NCHS has no sex-by-age rows, so the three age series of one cause read the same Female or Male rows once
+    bound (#446): one is kept, and its label says all ages, never the age of whichever series came first."""
+    ds = REG.get(nchs.DS)
+    by_age = [s for s in ds.semantic.series if s.condition == "COVID-19 deaths"]
+    assert [s.filters["group"] for s in by_age] == ["0-17 years", "18-64 years", "65+ years"]
+    females_and_males = [
+        {**nchs.RECORDS[0], "demographic_type": "Sex", "demographic_values": v} for v in ("Female", "Male")
+    ]
+    eng = _engine(tmp_path, {nchs.DS: [*nchs.RECORDS, *females_and_males]})
+    got, _, _ = tools.with_breakdowns(REG, eng, [(ds, s) for s in by_age], {"sex": asked})
+    assert [(s.label, s.filters) for _, s in got] == [
+        (
+            f"COVID-19 deaths as a percent of all deaths, {sex}, all ages (NCHS, national, weekly, provisional)",
+            {"cause": "COVID-19", "group_kind": "Sex", "group": sex},
+        )
+    ]
