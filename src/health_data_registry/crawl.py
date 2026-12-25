@@ -1380,6 +1380,7 @@ class _Read:
     person_level: str = ""  # the first page's reason the row guard read it as one row per person
 
     def take(self, ds: Dataset, lake: Path, got: Iterable[Page], tmp: Path) -> None:
+        from health_data_registry.adapters import merge_provenance
         from health_data_registry.landing import ingestion
 
         config = ingestion(ds.root) if ds.root is not None else None
@@ -1394,7 +1395,7 @@ class _Read:
             self.rows += len(page.records) + len(page.rejected)
             room = None if config is None else max(0, config.rejected_kept - len(self.rejected))
             self.rejected.extend(page.rejected[:room])
-            self.provenance.update(page.provenance)
+            merge_provenance(self.provenance, page.provenance)
             if page.fetch is not last:  # a file parsed in chunks is one fetch behind several pages
                 write_raw(lake, [page.fetch])  # keep the bytes on disk now, not in memory
                 self.fetches.append(without_bytes(page.fetch))

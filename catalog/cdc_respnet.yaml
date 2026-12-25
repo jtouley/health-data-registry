@@ -32,6 +32,7 @@ caveats:
   - "Only laboratory-confirmed RSV, COVID-19 and influenza hospitalizations are counted."
   - "Rates are per 100,000 population and are never added; observed, age-adjusted and estimated rates are different series."
   - "Overall means all participating sites of that network combined; site lists differ by network and season."
+  - "CDC's table gives figures by sex, age group, or race and ethnicity only for all sites of a network combined, not for one site or state (checked 25 Dec 2026): there is no figure here for, say, women or people 65 and older in Michigan alone."
   - "Some estimated cumulative rates for the current season are published with an empty estimate."
   - "Clinical outcome percents (ICU, mechanical ventilation, in-hospital death, underlying condition) are per season, not per week."
 gbd:

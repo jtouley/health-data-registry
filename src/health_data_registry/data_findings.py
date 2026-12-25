@@ -15,6 +15,7 @@ from typing import Any
 from health_data_registry.quality import (
     FILL_RATE_PREFIX,
     NOT_EVALUATED,
+    SAME_KEY_TWICE,
     column_phrase,
     fill_rate_note,
     is_check_note,
@@ -58,7 +59,7 @@ def _undeclared(ds: Dataset, r: Mapping[str, Any]) -> str:
             copy
             + "one feature differs from how the file is usually published; describe_dataset gives the detail."
         )
-    what = f"the value for {column_phrase(column.description)}" if column else "a value"
+    what = f"the value for {column_phrase(column.description).partition(':')[0]}" if column else "a value"
     return (
         f"{copy}{what} differs from how it is usually published (count: {_count(r)}); describe_dataset gives the "
         "detail."
@@ -70,6 +71,8 @@ def _sentence(ds: Dataset, r: Mapping[str, Any], declared: DataFinding | None) -
         return declared.says.replace("{n}", _count(r))
     if str(r["test"]).startswith(FILL_RATE_PREFIX):
         return fill_rate_note(str(r["checks"]))
+    if r["checks"] == SAME_KEY_TWICE:  # written for readers, about the rows held
+        return f"{SAME_KEY_TWICE} Rows: {_count(r)}."
     return _undeclared(ds, r)
 
 
