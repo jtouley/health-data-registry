@@ -82,15 +82,6 @@ conditions:
     - "Gonorrhea"
     - "Primary and secondary syphilis"
     - "Congenital syphilis"
-  aliases:
-    - alias: "P&S syphilis"
-      label: "Primary and secondary syphilis"
-      source: "https://www.cdc.gov/sti-statistics/media/pdfs/2025/09/2023_STI_Surveillance_Report_FINAL_508.pdf (page 43: 'data on reported P&S syphilis cases'; read 2026-12-02)"
-      review: publisher_codebook
-    - alias: "CS"
-      label: "Congenital syphilis"
-      source: "https://www.cdc.gov/sti-statistics/media/pdfs/2025/09/2023_STI_Surveillance_Report_FINAL_508.pdf (page 97: 'cases of congenital syphilis (CS)'; read 2026-12-02)"
-      review: publisher_codebook
 contract: contracts/cdc_sti_state_rates.odcs.yaml
 semantic_model: semantic/cdc_sti_state_rates.yaml
 status: draft

@@ -78,14 +78,14 @@ for them ("Rate per 100,000" for `rate_per_100k`); only `query_sql` keeps the na
   and what it means: empty cells, suppressed cells, total rows, catchment areas, screening counts. A figure you ask
   for is worked out, and where the source's contract or a data check says it may mislead, a note says so in plain
   words, names its source and, where there is one, puts the figure without that problem beside it. A copy of the
-  data whose checks never ran is never used. Today a copy that failed a serious data check is held back too, so
-  you get the copy before it. [Data conventions](data-conventions.md#show-everything-qualify-dont-decide) has the
-  rule and where today differs.
+  data whose checks never ran is never used; one that failed a check is used, with a note saying what the check
+  found. [Data conventions](data-conventions.md#show-everything-qualify-dont-decide) has the rule.
 - **Every number is labelled.** The `measure` column says whether it is a count, rate, percent or estimate, and
   `period_status`, on every row, says how final it is (provisional, a running total so far, incomplete, or what the
   publisher marks). See [Data conventions](data-conventions.md).
 - **Restricted sources are read live.** Sources whose terms don't allow anyone to host a copy (today, WHO) are
-  read from the publisher when you ask, held in memory for a few minutes and never stored. Each answer starts with
+  read from the publisher when you ask, and never republished. Where the registry has a private saved copy, the answer comes from it and says when it was
+  read and the period it runs through; otherwise the publisher is read when you ask. Each answer starts with
   a line saying so, with WHO's terms and how to cite it.
 - **Computed numbers say so.** Rows from the analysis tools end with a `computed` column naming the method, so a
   rate or interval worked out here can't be mistaken for a published one.
@@ -318,6 +318,7 @@ with its own interval where it has one.
 | `year_end` | no | The last year: one row per year from `year` to `year_end` |
 | `locations` | no | As for `get_series` |
 | `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
+| `sex`, `age_group`, `race_ethnicity` | no | One group, as for `get_series`: the publisher's own rate, percent or estimate for that group, under its own label. A case count gets no rate per group: a group's rate needs that group's own population, so the answer points to `get_series` for the group's count |
 
 **Returns:** `location`, `year`, `condition`, `measure` (whether the count is of cases, deaths or hospitalized patients), `cases` (the
 count), `population`, `rate_per_100k`, `lower_95` and `upper_95` (the exact Poisson, Garwood, interval), `period_status`, `flags` (why there is no rate, what a rate may mislead
@@ -541,8 +542,8 @@ difference and percent change of the two published figures.
 | `year` | yes | The first year |
 | `other_location` | one of these | A second place, same year |
 | `other_year` | one of these | A second year, same place |
-| `group_by` | one of these | For a publisher's own figures: a group dimension `describe_dataset` lists (for example `sex` or `race_ethnicity`), with `group` and `other_group` |
-| `group`, `other_group` | with `group_by` | The two groups to compare, as the publisher labels them |
+| `group_by` | one of these | For a publisher's own figures: `sex`, `age_group` or `race_ethnicity`, wherever the source publishes figures by that group, or a group dimension `describe_dataset` lists, with `group` and `other_group` |
+| `group`, `other_group` | with `group_by` | The two groups to compare, in your words or the publisher's (for example "women" and "men"). Each is read as the publisher's own group, matched as `get_series` matches it. Words that name more than one of the publisher's groups compare nothing and list the labels to ask with. Where plain words don't match (RESP-NET by race and ethnicity), give the publisher's exact label, such as "Black, NH". To compare one group between two places, years or weeks, give `group` alone with `other_location`, `other_year` or `other_week` |
 | `week` | no | For a weekly series: the MMWR week to compare on each side (default: the latest week both sides have) |
 | `source_id` | no | One source to use (from `search_datasets`), when several report the condition |
 
@@ -738,10 +739,11 @@ A tool never shows a stack trace or an error code to you. It says, in plain word
 Under the rule [show everything; qualify, don't decide](data-conventions.md#show-everything-qualify-dont-decide),
 a figure that may mislead comes back with a note instead of a refusal. When the figure itself can't be worked out
 (nothing to divide, no week with a number), the tool returns the closest data it holds, says how it differs from
-what you asked, and suggests the next question. The only data problem that holds data back is a data check that
-never ran. Today a copy of the data that failed a serious data check is also held back. That case shows you no refusal: the tool answers from
-the copy before it, and the fetch time in the provenance line says how old that copy is. If the
-numbers look older than the publisher's page, run the [Something's wrong](helpers.md#somethings-wrong) helper.
+what you asked, and suggests the next question. A data check that fails holds nothing back: the answer carries a
+note saying what it found. A new copy is held back only when it has no rows or its checks could not all run. That
+case shows you no refusal: the tool answers from the copy before it, and the fetch time in the provenance line says
+how old that copy is. If the numbers look older than the publisher's page, run the
+[Something's wrong](helpers.md#somethings-wrong) helper.
 
 The common ones:
 
@@ -750,6 +752,7 @@ The common ones:
 | "No loaded source reports '…'. Conditions available now: …" | The condition isn't in any loaded source, or is spelt differently | Use one of the listed names, or ask `suggest_datasets` |
 | "… has no rows for: …" | That place isn't in the source (for example, a state in a source that covers EIP sites only) | Check `describe_dataset` for the places it covers |
 | "No source that reports '…' publishes it for sex '…'" | The publisher gives no figures for that subgroup; the groups it does give are listed | Ask for a listed group, or without `sex` or `age_group` |
+| "… no rate per … group is worked out from counts here …" | A group's rate needs that group's own population | Use `get_series` for the group's count |
 | "'…' names N different conditions here, and the rows of each are below …" | A broad term ("hepatitis") matches several conditions; each one's rows are shown, labelled in the condition column | Read each condition on its own, or ask again with one of the names listed to see only that one |
 | "… are modelled estimates from the Global Burden of Disease study …" | DALYs, YLLs, YLDs and rankings of causes come from GBD, not from surveillance | Run the listed call with the IHME GBD connector |
 | "'…' matches more than one series …" | `compare_rates` needs the same series on both sides | Use the full name of one series |

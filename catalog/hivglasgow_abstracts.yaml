@@ -52,6 +52,9 @@ apa:
   publisher: "International AIDS Society"
 source:
   portal: doi
+  # The title, journal and text are stored as sent, markup included; this step reads them as plain text.
+  extensions:
+  - {name: inline_markup, hook: staging, args: {columns: [title, journal, abstract_text]}}
   host: api.crossref.org
   dataset: journals/1758-2652
   landing_url: https://onlinelibrary.wiley.com/journal/17582652
