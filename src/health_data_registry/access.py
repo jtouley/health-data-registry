@@ -123,13 +123,17 @@ def _own_host_path(source: Source, url: str) -> tuple[str, str] | None:
 
 def in_scope(source: Source, url: str, *, own_paths: Iterable[str] = ()) -> bool:
     """May ``source`` fetch ``url``? Only on its own hosts, and only a catalogued URL, a path under one, a path its
-    type owns (``own_paths``, exact) or a path one of its ``scope_paths`` matches whole."""
+    type owns (``own_paths``, exact) or a path one of its ``scope_paths`` matches whole. A landing_url that is a
+    site's front page (path "/") puts only that exact address in scope, never every path on its host."""
     found = _own_host_path(source, url)
     if found is None:
         return False
     host, path = found
-    for catalogued in (source.api_url, source.landing_url):
-        c = urlsplit(normalise(catalogued))
+    landing = normalise(source.landing_url)
+    if normalise(url) == landing:
+        return True
+    catalogued = [normalise(source.api_url), *([landing] if urlsplit(landing).path != "/" else [])]
+    for c in map(urlsplit, catalogued):
         if c.hostname == host and _under(path, unquote(c.path)):
             return True
     if path in set(own_paths):
