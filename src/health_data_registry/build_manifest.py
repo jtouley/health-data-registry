@@ -67,6 +67,8 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
+from health_data_registry.sql_quoting import quote_ident
+
 MANIFEST_VERSION = 1
 PIN_FILE = "build-pin.json"
 MANIFEST_FILE = "build.json"
@@ -571,10 +573,6 @@ def manifest_of(
 # ------------------------------------------------------------------------------------------------ the outputs
 
 
-def _quoted(name: str) -> str:
-    return '"' + name.replace('"', '""') + '"'
-
-
 # The alias each row is read under (written out in _table_digest's query); a table with a column of this name is
 # refused, since DuckDB would read the column instead of the row.
 _ROW = "__hdr_digest_row__"
@@ -597,7 +595,7 @@ def _table_digest(con: Any, schema: str, table: str) -> dict[str, Any]:
         "SELECT count(*), sha256(coalesce(string_agg(h, ',' ORDER BY h), '')) "
         "FROM (SELECT md5(CAST(to_json(__hdr_digest_row__) AS VARCHAR)) AS h "
         "FROM query_table($1) AS __hdr_digest_row__)",
-        [f"{_quoted(schema)}.{_quoted(table)}"],
+        [f"{quote_ident(schema)}.{quote_ident(table)}"],
     ).fetchone()
     if row is None:  # an aggregate always returns one row
         raise BuildManifestError(f"the build's table {schema}.{table} returned no digest")

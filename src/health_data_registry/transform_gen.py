@@ -77,6 +77,7 @@ overwrite anything else: hand-written intermediate, flag and mart models and the
 from __future__ import annotations
 
 import argparse
+import hashlib
 import re
 import sys
 import textwrap
@@ -110,6 +111,7 @@ from health_data_registry.registry import (
     visible_text_sql,
 )
 from health_data_registry.source_config import DOCUMENT_FIELDS, FORMAT_SUFFIX, HttpsFileConfig
+from health_data_registry.sql_quoting import quote_ident as _q
 from health_data_registry.staging import (
     period_mark_sql,
     problem_select,
@@ -117,6 +119,7 @@ from health_data_registry.staging import (
     raw_rows_where,
     silver_schema,
     staged_source,
+    staging_steps_sha256,
     typed_select,
 )
 
@@ -517,7 +520,7 @@ def staging_sql(ds: Dataset) -> str:
     sql, _fields, rows_per_row = staged_source(ds.entry, raw, None)
     steps = _staging_steps(ds)
     checked = (
-        " The live read checks\n-- the pages' layout and this row count before it answers (staging.stage_entry).\n"
+        " The live read checks\n-- the pages' layout and this row count before it answers (staging.stage_compiled).\n"
         if is_live_only(ds)
         else " The load checks the\n-- file's layout and this row count before LATEST moves (staging.stage_entry); dbt reads only that load.\n"
     )
@@ -2344,10 +2347,6 @@ _SELECT, _FROM = "select ", " from "
 def _select(columns: str, source: str, tail: str = "") -> str:
     """One SELECT of quoted contract identifiers over a dbt ref or a CTE name (generated, never user input)."""
     return _SELECT + columns + _FROM + source + tail
-
-
-def _q(ident: str) -> str:
-    return '"' + ident.replace('"', '""') + '"'
 
 
 def _lit(value: str) -> str:
@@ -4567,7 +4566,8 @@ def live_models_file(
     registry: Registry, files: Mapping[Path, str], models_read: Sequence[tuple[Path, Contract]] | None = None
 ) -> str:
     """Every live-only source's models, compiled for the in-memory read: written by `make contracts`, read by
-    live.py. Each names its contract version, so a contract changed without regenerating is refused at read. The
+    live.py. Each names its contract version and the sha256 of the exact texts of its source and mart contracts, so a
+    contract changed without regenerating is refused at read. The
     mart carries its dbt tests too (mart_checks), which the live read runs on every read."""
     datasets = {}
     contracts = model_contracts(registry.root) if models_read is None else models_read
@@ -4593,9 +4593,17 @@ def live_models_file(
             if not (generated_key(mart) and c.get("column") == PLACE_KEY)
         ]
         models[-1]["checks"] += _live_key_checks(mart)
+        # The text this run writes, when it rewrites the mart contract: one `make contracts` run is enough.
+        written = files.get(mart_path)
+        mart_text = written.encode() if written is not None else (registry.root / mart_path).read_bytes()
         datasets[ds.id] = {
             "contract": ds.entry.contract,
             "contract_version": ds.contract.version,
+            "contract_sha256": ds.contract_sha256,
+            # The server reads the hash; the path only says which file it is of (registry.mart_contract_path).
+            "mart_contract": mart_path.as_posix(),
+            "mart_contract_sha256": hashlib.sha256(mart_text).hexdigest(),
+            "staging_steps_sha256": staging_steps_sha256(ds.entry),
             "raw_fields": raw_fields(ds.entry, source_fields(ds.contract)),
             "models": models,
         }

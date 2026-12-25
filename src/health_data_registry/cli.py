@@ -172,6 +172,8 @@ def fill_private(
         )
     for name, why in summary.unread.items():
         print(f"FAIL {dataset_id}: partition {name} couldn't be read: {why}", file=sys.stderr)
+    if summary.stale is not None:
+        print(f"FAIL {dataset_id}: {summary.stale}", file=sys.stderr)
     if summary.failed is not None:
         print(
             f"FAIL {dataset_id}: stopped at partition {summary.failed}: {summary.reason}; the partitions before it "
@@ -179,7 +181,7 @@ def fill_private(
             file=sys.stderr,
         )
         return 1
-    return 1 if summary.unread else 0
+    return 1 if summary.unread or summary.stale else 0
 
 
 def _missing_place_or_apa(registry: Registry) -> int:
