@@ -168,6 +168,11 @@ conferences:
     aliases: [chest, chest annual meeting, chest meeting, accp]
     acceptance_rate: unknown
     abstract_to_paper: unknown
+  - name: ATS International Conference
+    full_name: American Thoracic Society International Conference
+    aliases: [ats, ats conference, ats international conference, american thoracic society]
+    acceptance_rate: unknown
+    abstract_to_paper: unknown
   - name: ASM Microbe
     full_name: ASM Microbe
     aliases: [asm, asm microbe]

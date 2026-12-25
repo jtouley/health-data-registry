@@ -52,6 +52,7 @@ LOCAL = (
 ABSTRACTS = (
     "idweek_abstracts", "shea_abstracts", "apic_abstracts", "icid_abstracts", "stjude_abstracts", "ipasc_abstracts",
     "stihiv_abstracts", "bashh_abstracts", "hivglasgow_abstracts",
+    "ats_abstracts",
     "chest_abstracts",
 )  # fmt: skip
 PAPERS = "pubmed_case_reports"  # a narrow selection of reports, so never a plain "yes"

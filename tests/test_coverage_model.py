@@ -264,6 +264,7 @@ def test_only_structural_facts_are_declared_places(catalogue: Registry) -> None:
     assert declared["cdc_respnet"].denominator == "catchment_population"
     assert {k for k, v in declared.items() if v.kind == "study_reported"} == {
         "chest_abstracts",
+        "ats_abstracts",
         "apic_abstracts",
         "bashh_abstracts",
         "croi_abstracts_index",

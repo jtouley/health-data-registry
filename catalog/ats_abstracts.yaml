@@ -1,0 +1,108 @@
+id: ats_abstracts
+title: ATS International Conference abstracts (AJRCCM supplements)
+agency: American Thoracic Society
+publisher: >-
+  ATS International Conference abstracts as published in the American Journal of Respiratory and Critical Care
+  Medicine
+level: international
+country: null
+research_areas:
+- infectious_disease
+- research_landscape
+id_areas:
+- respiratory
+- tb
+- hais_amr
+years:
+  start: 2025
+  end: null
+geography:
+- world
+shape: registry
+grain: 'One row is one ATS abstract (one DOI) in one conference year: title, authors as published,
+  journal, the DOI link, its licence, our own rule-based tags and, where an API returns it, its text.'
+refresh: annual
+licence:
+  id: doi-abstracts-mixed
+  redistribution: false
+  terms_url: https://www.crossref.org/documentation/retrieve-metadata/rest-api/
+hosting: private
+private_store: rows
+# This meeting covers far more than infectious disease, so only abstracts with one of these condition tags
+# (control_plane/research_tags.yaml) are served (hard rule 11); the private store keeps every abstract.
+# cre is left out: its word rule also matches Cre recombinase in mouse studies. On the 25 Dec 2026 scratch harvest
+# 56 ATS abstracts matched cre and no other tag, none of them mentioning a carbapenem.
+infection_tags: [hiv, hiv_prevention, hepatitis_b, hepatitis_c, tuberculosis, covid19, mpox, syphilis, stis, cryptococcal, hpv,
+  cmv, influenza, rsv, measles, c_difficile, mrsa, candida_auris, clabsi, cauti, ssi, pneumonia, sepsis]
+# The column roles the harvester and the publish checks read (registry.ResearchColumns, #1066): the abstract text with
+# its tier and licence, the PubMed ids, the attribution a public abstract carries, each enriching API's provenance
+# and the columns every conference's rows share in the research index.
+research_columns:
+  text: abstract_text
+  text_tier: abstract_tier
+  text_licence: abstract_licence
+  ids: [pubmed_pmid, pmcid]
+  attribution: {authors: authors, title: title, journal: journal, doi_url: doi_url, licence: abstract_licence}
+  provenance:
+    openalex: {source_url: openalex_source_url, raw_sha256: openalex_raw_sha256, retrieved_at: openalex_retrieved_at}
+    europepmc: {source_url: europepmc_source_url, raw_sha256: europepmc_raw_sha256,
+                retrieved_at: europepmc_retrieved_at}
+  index: [abstract_number, year, title, authors, session_type, session_title, category, page_url, poster_url,
+          condition_tags, design_tags, data_source_tags, geography_tags, pubmed_pmid, retrieved_at]
+# Its dbt models run only in a private-tier build, never on a read: the tools read its rows themselves.
+models: private_tier
+citation: <authors>. <title>. American Journal of Respiratory and Critical Care Medicine <volume>(<issue>):<pages>. https://doi.org/<doi>
+  (abstract, ATS <year>; metadata via Crossref, accessed <retrieved_at>).
+apa:
+  author: "American Thoracic Society"
+  publisher: "American Thoracic Society"
+source:
+  portal: doi
+  host: api.crossref.org
+  dataset: journals/1073-449X
+  landing_url: https://www.atsjournals.org/journal/ajrccm
+  api_url: https://api.crossref.org/journals/1073-449X/works
+  conference: ats
+  conference_name: ATS International Conference
+  supplements:
+  - year: 2025
+    issn: 1073-449X
+    volume: '211'
+    issue: 'Supplement_1'
+    doi_prefix: 10.1164/ajrccm.2025.211.abstracts.
+    from_pub_date: '2025-05-01'
+    until_pub_date: '2025-05-31'
+    verified: true
+    evidence: 'Crossref, read 25 Dec 2026: volume 211, issue Supplement_1 holds 6,967 works under DOIs starting
+      10.1164/ajrccm.2025.211.abstracts., one DOI per abstract, with abstract text. No publisher statement read
+      here names the meeting or its year for this supplement; the meeting and year are inferred from the
+      supplement''s May date and the word abstracts in its DOIs and are an open question until the maintainer
+      confirms them.'
+  - year: 2026
+    issn: 1073-449X
+    volume: '212'
+    issue: 'Supplement_1'
+    doi_prefix: 10.1093/ajrccm/aamag
+    from_pub_date: '2026-05-01'
+    until_pub_date: '2026-05-31'
+    verified: true
+    evidence: 'Crossref, read 25 Dec 2026: volume 212, issue Supplement_1 holds 6,819 works under DOIs starting
+      10.1093/ajrccm/aamag, one DOI per abstract, with abstract text and titles that start with a session and
+      poster code. No publisher statement read here names the meeting or its year for this supplement; the
+      meeting and year are inferred from the supplement''s May date and its session codes and are an open
+      question until the maintainer confirms them.'
+  enrich_hosts:
+  - api.openalex.org
+  - www.ebi.ac.uk
+codebook_url: https://www.crossref.org/documentation/retrieve-metadata/rest-api/
+caveats:
+- An abstract is not a peer-reviewed paper; many are never published in full.
+- A case report describes one patient or a few; it is not a rate or a count of cases.
+- 'Metadata comes from Crossref, OpenAlex and Europe PMC, not the conference: a year holds the abstracts the journal supplement published under one DOI each.'
+- Abstract text is kept whenever an open bibliographic API returns it, whatever its licence; where none does, the row is the title, authors, meeting, year and DOI link, and is selected and tagged from the title alone.
+- Condition, design, data-source and geography tags come from fixed word rules over the title and text, not from a model; a missing tag doesn't mean the topic is absent.
+- Kept in this source's private store only for now. CC BY and CC0 abstracts may be shared publicly, always with their authors, title, journal, DOI link and licence; other licences never are.
+- 'The 2023 and 2024 conferences are not included: Crossref lists their abstracts as conference proceedings with no journal ISSN, which this registry''s route can''t read.'
+contract: contracts/ats_abstracts.odcs.yaml
+semantic_model: semantic/ats_abstracts.yaml
+status: draft

@@ -768,7 +768,7 @@ def test_harvest_link_only_unverified_and_congress_supplements(registry: Any, tm
 def test_harvest_refusals(registry: Any, tmp_path: Path) -> None:
     with pytest.raises(
         doi_harvest.HarvestRefused,
-        match="choose one of apic, bashh, chest, hivglasgow, icid, idweek, ipasc, shea, stihiv, stjude",
+        match="choose one of apic, ats, bashh, chest, hivglasgow, icid, idweek, ipasc, shea, stihiv, stjude",
     ):
         doi_harvest.harvest(registry, tmp_path, "croi", get=FakeApis([]))
     with pytest.raises(
@@ -801,7 +801,7 @@ def test_icid_2020_keeps_the_abstract_ranges_among_the_regular_articles(
 def test_conferences_and_supplements_come_from_the_catalog(registry: Any) -> None:
     confs = doi_harvest.conferences(registry)
     assert sorted(confs) == [
-        "apic", "bashh", "chest", "hivglasgow", "icid", "idweek", "ipasc", "shea", "stihiv", "stjude",
+        "apic", "ats", "bashh", "chest", "hivglasgow", "icid", "idweek", "ipasc", "shea", "stihiv", "stjude",
     ]  # fmt: skip
     assert {ds.entry.tier for ds in confs.values()} == {"private"}
     ds = confs["idweek"]
