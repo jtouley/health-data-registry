@@ -1,8 +1,8 @@
 """Hard rule 15 for every stored source: the raw records dbt reads hold each value exactly as the publisher sent it.
 
 One test per stored source, from its synthetic transform fixture (tests/fixtures/transform/raw_records), so a new
-source needs its fixture and its id in STORED, never a test file of its own (#1001); the guard below fails a stored
-source that has neither. The per-source tests that only
+source needs only its fixture, never a test file of its own (#1001) or a line in a list; the guard below names a
+stored source that has none. The per-source tests that only
 repeated this check run here too, on their own hand-written records; per-source tests that also check a source's
 own absent values or labels stay in their files.
 """
@@ -20,9 +20,7 @@ from health_data_registry import transform_gen as tg
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch, without_whole_load
-from tests.raw_layer_helpers import FIXTURES, REPO, STORED
-
-NOT_LOADABLE_FROM_FIXTURE = ("cdc_nhsn_hrd",)
+from tests.raw_layer_helpers import FIXTURES, NOT_LOADABLE_FROM_FIXTURE, REPO, STORED
 
 # The per-source test files whose raw-layer test was only this check, on their own records.
 SOURCE_TESTS = (
@@ -85,10 +83,9 @@ def test_a_source_test_s_own_records_are_kept_as_sent(tmp_path: Path, name: str)
     _assert_kept_as_sent(module.RECORDS, _kept(tmp_path, load_registry(REPO), module.DS, module.RECORDS))
 
 
-def test_every_stored_source_has_a_fixture_and_is_listed() -> None:
-    stored = {ds.id for ds in tg.stored(load_registry(REPO))}
+def test_every_stored_source_has_a_fixture() -> None:
     with_fixture = {p.name for p in FIXTURES.iterdir() if p.is_dir()}
-    assert set(STORED) == (stored & with_fixture) - set(NOT_LOADABLE_FROM_FIXTURE)
-    # A stored source without a fixture would otherwise get no raw-layer test at all.
-    assert stored - with_fixture <= set(NOT_LOADABLE_FROM_FIXTURE), sorted(stored - with_fixture)
-    assert len(STORED) == len(set(STORED)) and len(SOURCE_TESTS) == len(set(SOURCE_TESTS))
+    missing = sorted(set(STORED) - with_fixture)
+    assert not missing, f"stored sources with no synthetic fixture in {FIXTURES}: {missing}"
+    assert set(NOT_LOADABLE_FROM_FIXTURE) <= {ds.id for ds in tg.stored(load_registry(REPO))}
+    assert len(SOURCE_TESTS) == len(set(SOURCE_TESTS))

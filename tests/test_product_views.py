@@ -69,6 +69,12 @@ def test_every_real_product_port_is_a_view_at_its_contract_version() -> None:
         "column": "case_or_death",
         "in": ["Case"],
     }
+    # The death rows are their own port, so every HepTracker row is reachable and no port mixes the two.
+    assert [p.contract_id for p in hep.outputs][:2] == ["us_hepatitis_cases", "us_hepatitis_deaths"]
+    assert (tg.mart_view(MODELS["us_hepatitis_deaths"]) or {})["where"] == {
+        "column": "case_or_death",
+        "in": ["Death"],
+    }
     nndss = products["us_notifiable_diseases"]
     assert nndss.question == "Cases of a reportable disease this week and year, by state?"
     assert [p.contract_id for p in nndss.outputs] == ["nndss_weekly_cases", "nndss_annual_cases"]
@@ -107,6 +113,20 @@ def test_the_vector_borne_product_serves_lyme_county_cases_as_a_view_of_every_ma
     tests, columns = tg.view_tests(view, mart, ds)
     args = tests[0]["dbt_expectations.expect_table_row_count_to_equal_other_table"]["arguments"]
     assert args == {"compare_model": "ref('fct_cdc_lyme_county')"} and columns == {}
+
+
+def test_the_vaccine_preventable_product_serves_coverage_and_abcs_each_as_its_own_port() -> None:
+    vpd = load_products(REPO)["vaccine_preventable"]
+    marts = {
+        "vpd_kindergarten_coverage": "fct_cdc_schoolvaxview_kindergarten",
+        "vpd_abcs_pneumococcal": "fct_cdc_abcs_pneumococcal",
+        "vpd_abcs_haemophilus_influenzae": "fct_cdc_abcs_haemophilus_influenzae",
+        "vpd_abcs_meningococcal": "fct_cdc_abcs_meningococcal",
+    }
+    assert [p.contract_id for p in vpd.outputs] == ["vpd_nndss_weekly", *marts]
+    for view, mart in marts.items():
+        # One mart each and every row of it, the NNDSS Total cases row CDC prints in its meningococcal table included.
+        assert tg.mart_view(MODELS[view]) == {"model": mart}
 
 
 def test_a_view_reads_its_mart_rows_by_its_declared_labels_and_passes_every_column_through() -> None:

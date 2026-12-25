@@ -17,7 +17,6 @@ models:
     contract: contracts/cdc_hiv_diagnoses_characteristics.odcs.yaml
     contract_id: cdc_hiv_diagnoses_characteristics
     contract_version: 0.2.3
-    contract_status: draft
     primary_key: &id001
     - sheet_row
     - year_label
@@ -151,11 +150,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_hiv_diagnoses_characteristics_transmission_group_filled
-        config:
-          severity: warn
   - name: diagnoses
     data_type: bigint
     description: HIV diagnoses in the year in the row's group, as published.
@@ -194,11 +188,6 @@ models:
       codes: []
       missing_codes:
       - —
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_hiv_diagnoses_characteristics_diagnosis_rate_filled
-        config:
-          severity: warn
   - name: document_url
     data_type: varchar
     description: 'Added by the adapter, not by CDC: the address of the file this row was read from.'

@@ -179,6 +179,11 @@ def taggable(sup: Supplement | None, text: str | None) -> str | None:
     return None if re.fullmatch(sup.placeholder_pattern, text) else text
 
 
+def _tags(title: str, plain_text: str | None) -> dict[str, str]:
+    """The word rules' tags, from the title as staging reads it and the text already read that way."""
+    return research_tags.tag_record(doi.plain(title) or "", plain_text)
+
+
 def _tier(sup: Supplement, a: doi.Abstract, held: str | None) -> doi.Tier:
     """The licence's tier, but link_only for a link-only supplement and for a placeholder that isn't an abstract."""
     placeholder = a.abstract is not None and held is None
@@ -202,7 +207,8 @@ def row(
     A CC BY or CC0 abstract is public only with full attribution (registry.require_attribution); one that lacks
     any attribution field is refused the public tier and its text stays private.
     """
-    held = taggable(sup, a.abstract)  # None for a declared placeholder: kept as sent, but no abstract
+    # The text as staging reads it, for the word rules; None for a declared placeholder, which is no abstract.
+    held = taggable(sup, doi.plain(a.abstract))
     tier = _tier(sup, a, held)
     link = f"https://doi.org/{a.doi}"
     out = {
@@ -225,7 +231,7 @@ def row(
         "pages": a.pages,
         "published": a.published,
         "doi_url": link,
-        **research_tags.tag_record(a.title, held),
+        **_tags(a.title, held),
         cols.text: a.abstract,
         str(cols.text_tier): tier,
         str(cols.text_licence): a.licence,
@@ -274,7 +280,7 @@ def keep_stored(
     if out.get(cols.text) is None and old.get(cols.text):
         for col in (cols.text, str(cols.text_tier), str(cols.text_licence)):
             out[col] = old.get(col)
-        out.update(research_tags.tag_record(str(out["title"]), taggable(sup, str(out[cols.text]))))
+        out.update(_tags(out["title"], taggable(sup, doi.plain(out[cols.text]))))
     apis = [a for a in doi.API_ORDER if a in str(out.get("metadata_sources") or "").split("; ") or a in kept]
     out["metadata_sources"] = "; ".join(apis)
     out["metadata_terms"] = "; ".join(doi.METADATA_TERMS[a] for a in apis)

@@ -134,7 +134,7 @@ inputPorts:
 # BEGIN generated ports (make contracts writes them: change the catalog or the contracts, never here)
 outputPorts:
   - name: ahead_ehe_indicators
-    description: AHEAD's six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage) by state and year. Listed, not hosted (read live until the maintainer confirms the terms of its IQVIA-derived PrEP counts).
+    description: AHEAD's six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage) by state and year. Listed, not hosted (until the maintainer confirms the terms of its IQVIA-derived PrEP counts).
     type: tables
     version: 0.4.0
     contractId: ahead_ehe_indicators
@@ -144,7 +144,7 @@ outputPorts:
     - property: tier
       value: live
   - name: ahead_ehe_jurisdictions
-    description: AHEAD's six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage) for the EHE counties and jurisdictions (including Wayne County, Michigan) by year. Listed, not hosted (read live until the maintainer confirms the terms of its IQVIA-derived PrEP counts).
+    description: AHEAD's six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage) for the EHE counties and jurisdictions (including Wayne County, Michigan) by year. Listed, not hosted (until the maintainer confirms the terms of its IQVIA-derived PrEP counts).
     type: tables
     version: 0.3.3
     contractId: ahead_ehe_jurisdictions
@@ -538,7 +538,7 @@ outputPorts:
     - property: hosted
       value: true
   - name: cdc_nwss_h5
-    description: NWSS influenza A(H5) wastewater sample results by sampling site, read live (some results non-commercial).
+    description: NWSS influenza A(H5) wastewater sample results by sampling site (some results non-commercial).
     type: tables
     version: 0.3.0
     contractId: cdc_nwss_h5
@@ -548,7 +548,7 @@ outputPorts:
     - property: tier
       value: live
   - name: cdc_nwss_measles
-    description: NWSS measles wastewater sample results by sampling site, read live (some results non-commercial).
+    description: NWSS measles wastewater sample results by sampling site (some results non-commercial).
     type: tables
     version: 0.3.0
     contractId: cdc_nwss_measles
@@ -558,7 +558,7 @@ outputPorts:
     - property: tier
       value: live
   - name: cdc_nwss_mpox
-    description: NWSS mpox and orthopoxvirus wastewater sample results by sampling site, read live (some results non-commercial).
+    description: NWSS mpox and orthopoxvirus wastewater sample results by sampling site (some results non-commercial).
     type: tables
     version: 0.3.0
     contractId: cdc_nwss_mpox
@@ -576,7 +576,7 @@ outputPorts:
     - property: hosted
       value: true
   - name: cdc_outpatient_antibiotic_rx
-    description: CDC outpatient antibiotic prescriptions per 1,000 population by state and year, a covariate read live beside an infectious-disease answer.
+    description: CDC outpatient antibiotic prescriptions per 1,000 population by state and year, a covariate read beside an infectious-disease answer.
     type: tables
     version: 0.1.0
     contractId: cdc_outpatient_antibiotic_rx
@@ -804,7 +804,7 @@ outputPorts:
   - name: detroit_dhd_measles_vaccination
     description: MMR and childhood-series coverage in Detroit by age and year (Detroit Health Department Measles Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: detroit_dhd_measles_vaccination
     customProperties:
     - property: hosted
@@ -824,7 +824,7 @@ outputPorts:
   - name: detroit_dhd_resp_immunization
     description: Detroit respiratory virus immunization coverage and doses (Detroit Health Department Respiratory Virus Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: detroit_dhd_resp_immunization
     customProperties:
     - property: hosted
@@ -902,7 +902,7 @@ outputPorts:
   - name: mdhhs_resp_imm_covid_state_coverage
     description: Michigan COVID-19 immunization coverage by week, statewide (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.2
+    version: 0.1.3
     contractId: mdhhs_resp_imm_covid_state_coverage
     customProperties:
     - property: hosted
@@ -912,7 +912,7 @@ outputPorts:
   - name: mdhhs_resp_imm_covid_state_doses
     description: Michigan COVID-19 immunization doses by week, statewide (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: mdhhs_resp_imm_covid_state_doses
     customProperties:
     - property: hosted
@@ -922,7 +922,7 @@ outputPorts:
   - name: mdhhs_resp_imm_flu_state_coverage
     description: Michigan Influenza immunization coverage by week, statewide (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.2
+    version: 0.1.3
     contractId: mdhhs_resp_imm_flu_state_coverage
     customProperties:
     - property: hosted
@@ -932,7 +932,7 @@ outputPorts:
   - name: mdhhs_resp_imm_flu_state_doses
     description: Michigan Influenza immunization doses by week, statewide (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: mdhhs_resp_imm_flu_state_doses
     customProperties:
     - property: hosted
@@ -1053,11 +1053,81 @@ outputPorts:
       value: false
     - property: tier
       value: live
+  - name: who_gho_dtp3_coverage
+    description: WHO/UNICEF estimates of third-dose DTP vaccine coverage. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_dtp3_coverage
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_gonorrhoea_isolates_tested
+    description: 'WHO GASP: number of gonococcal isolates tested, by antibiotic. Listed, not hosted (WHO''s dataset terms).'
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_gonorrhoea_isolates_tested
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_gonorrhoea_resistance
+    description: 'WHO GASP: share of gonococcal isolates resistant or less susceptible, by antibiotic. Listed, not hosted (WHO''s dataset terms).'
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_gonorrhoea_resistance
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
   - name: who_gho_hbsag_under5
     description: WHO modelled hepatitis B surface antigen prevalence in children under 5. Listed, not hosted (WHO's dataset terms).
     type: tables
     version: 0.2.0
     contractId: who_gho_hbsag_under5
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_hbv_new_infections
+    description: New chronic hepatitis B infections, modelled by WHO or reported by the country. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_hbv_new_infections
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_hcv_new_infections
+    description: New hepatitis C infections, modelled by WHO or reported by the country. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_hcv_new_infections
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_hepatitis_bc_deaths
+    description: Deaths from chronic hepatitis B and C combined. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_hepatitis_bc_deaths
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_hepb3_coverage
+    description: WHO/UNICEF estimates of third-dose hepatitis B vaccine coverage. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_hepb3_coverage
     customProperties:
     - property: hosted
       value: false
@@ -1118,6 +1188,36 @@ outputPorts:
     type: tables
     version: 0.1.0
     contractId: who_gho_measles_cases
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_rr_tb_incidence
+    description: WHO estimated number of people who developed rifampicin-resistant TB. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_rr_tb_incidence
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_rr_tb_testing_new
+    description: Share of new TB cases tested for rifampicin resistance. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_rr_tb_testing_new
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
+  - name: who_gho_rr_tb_treatment_success
+    description: Treatment success among people treated for rifampicin-resistant TB. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_rr_tb_treatment_success
     customProperties:
     - property: hosted
       value: false

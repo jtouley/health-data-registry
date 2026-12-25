@@ -13,8 +13,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
     contract_id: detroit_dhd_measles_vaccination
-    contract_version: 0.1.0
-    contract_status: draft
+    contract_version: 0.1.1
     primary_key: []
   columns:
   - name: view
@@ -66,7 +65,7 @@ models:
       missing_codes: []
   - name: coverage
     data_type: double
-    description: Coverage as the chart's data carry it.
+    description: Coverage as the chart's data carry it, in percent (0 to 100).
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -74,11 +73,6 @@ models:
       unit: percent (0 to 100), as the dashboard shows it
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_detroit_dhd_measles_vaccination_coverage_filled
-        config:
-          severity: warn
   - name: coverage_flag
     data_type: varchar
     description: A suppression marker on coverage, exactly as shown.

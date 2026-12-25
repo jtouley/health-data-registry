@@ -119,16 +119,32 @@ class _Pubmed:
         self.lake, self.ds, self.cfg = lake, ds, config(ds)
         self.ask = get if get is not None else getter(registry, lake, ds)
         self.base = ds.entry.source.api_url.rstrip("/")
+        self.searched_at = ""  # when the oldest search answer used was read
 
     def call(self, url: str) -> RawFetch:
         got = self.ask(url)
         private.write_raw_private(self.lake, self.ds, [got])
         return got
 
+    def read[T](self, url: str, parse: Callable[[bytes], T]) -> tuple[T, RawFetch]:
+        """One request's answer, parsed. An answer that says PubMed is busy is not kept as the request's answer,
+        so the crawl's retries (ingest.py) ask it again."""
+        got = self.call(url)
+        try:
+            return parse(got.content), got
+        except eutils.EutilsBusy as e:
+            # A bare getter (no checkpoint) saved nothing, so there is nothing to drop.
+            if unanswered := getattr(self.ask, "unanswered", None):
+                unanswered(url, str(e))
+            raise
+
     def ids(self, term: str) -> list[str]:
         def search(part: str, limit: int) -> tuple[int, list[str]]:
             url = eutils.search_url(self.base, self.cfg.database, part, limit)
-            return eutils.parse_search(self.call(url).content)
+            found, got = self.read(url, eutils.parse_search)
+            when = _when(got)
+            self.searched_at = min(self.searched_at or when, when)
+            return found
 
         return eutils.all_ids(search, term, self.cfg.ids_per_search)
 
@@ -136,8 +152,8 @@ class _Pubmed:
         """The records of ``ids``, a fetch at a time."""
         for i in range(0, len(ids), self.cfg.records_per_fetch):
             batch = ids[i : i + self.cfg.records_per_fetch]
-            got = self.call(eutils.fetch_url(self.base, self.cfg.database, batch))
-            yield _Fetch(batch, eutils.parse_records(got.content), got)
+            url = eutils.fetch_url(self.base, self.cfg.database, batch)
+            yield _Fetch(batch, *self.read(url, eutils.parse_records))
 
 
 class _Fetch(NamedTuple):
@@ -146,8 +162,33 @@ class _Fetch(NamedTuple):
     got: RawFetch
 
     def row(self, record: dict[str, str | None], *, year: int, name: str) -> dict[str, Any]:
-        when = self.got.retrieved_at.astimezone(UTC).isoformat(timespec="seconds")
+        when = _when(self.got)
         return _row(record, year=year, name=name, url=self.got.url, sha=self.got.sha256, when=when)
+
+
+def _when(got: RawFetch) -> str:
+    return got.retrieved_at.astimezone(UTC).isoformat(timespec="seconds")
+
+
+def _keep_newer(
+    rows: dict[str, dict[str, Any]], held: dict[tuple[str, ...], dict[str, Any]], since: str
+) -> None:
+    """A resumed run replays saved answers, which can be older than what another run has stored since: a stored
+    row read later than the answer that would replace it, or than the search that no longer lists it, stays."""
+    for key, row in held.items():
+        new = rows.get(key[0])
+        if row["retrieved_at"] > (new["retrieved_at"] if new else since):
+            rows[key[0]] = row
+
+
+def _held_elsewhere(lake: Path, ds: Dataset, partition: str) -> dict[str, str]:
+    """When each record stored under another year was read."""
+    return {
+        key[0]: row["retrieved_at"]
+        for other in private.partitions(lake, ds)
+        if other != partition
+        for key, row in private.stored_rows(lake, ds, other).items()
+    }
 
 
 def harvest(
@@ -166,9 +207,13 @@ def harvest(
                 summary.other_year += 1
                 continue
             rows[str(r["pmid"])] = fetch.row(r, year=year, name=name)
+    partition = f"year={year}"
+    _keep_newer(rows, private.stored_rows(lake, ds, partition), pubmed.searched_at)
+    # A record a later run has since moved to another year stays there, as that newer copy.
+    moved = _held_elsewhere(lake, ds, partition)
+    rows = {pmid: row for pmid, row in rows.items() if moved.get(pmid, "") <= row["retrieved_at"]}
     summary.rows = len(rows)
     summary.complete = summary.missing == 0
-    partition = f"year={year}"
     # Written before the older year lets go of a moved record, so a failed write never loses one.
     private.write_rows(lake, ds, partition, list(rows.values()), complete=summary.complete,
                        replace=summary.complete, moving=True)  # fmt: skip
@@ -181,12 +226,18 @@ def sweep_retractions(registry: Registry, lake: Path, ds: Dataset, *, get: Gette
     weekly run reads only recent years, and a retraction can come long after. Returns the run's lines."""
     pubmed = _Pubmed(registry, lake, ds, get)
     ids = pubmed.ids(f"({pubmed.cfg.term}) AND {eutils.RETRACTED_TERM}")
-    stored = {key[0]: p for p in private.partitions(lake, ds) for key in private.stored_rows(lake, ds, p)}
+    stored = {
+        key[0]: (p, held["retrieved_at"])
+        for p in private.partitions(lake, ds)
+        for key, held in private.stored_rows(lake, ds, p).items()
+    }
     changed = 0
     for fetch in pubmed.records([i for i in ids if i in stored]):
         for r in fetch.records:
-            partition = stored[str(r["pmid"])]
+            partition, read_at = stored[str(r["pmid"])]
             row = fetch.row(r, year=int(partition.removeprefix("year=")), name=_collection(ds))
+            if read_at > row["retrieved_at"]:  # a resumed run's saved answer, older than what is stored
+                continue
             private.write_rows(lake, ds, partition, [row], complete=private.is_complete(lake, ds, partition))
             changed += 1
     return [f"{ds.id}: {len(ids)} retracted records on PubMed, {changed} of them held and read again"]

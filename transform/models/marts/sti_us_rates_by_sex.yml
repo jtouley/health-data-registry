@@ -15,7 +15,6 @@ models:
     contract: contracts/models/sti_us_rates_by_sex.odcs.yaml
     contract_id: sti_us_rates_by_sex
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:

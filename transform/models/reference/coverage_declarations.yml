@@ -14,7 +14,6 @@ models:
     contract: contracts/models/coverage_declarations.odcs.yaml
     contract_id: coverage_declarations
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: &id001
     - dataset_id
     - place_key

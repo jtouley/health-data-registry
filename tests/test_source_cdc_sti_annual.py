@@ -505,3 +505,12 @@ def test_sex_words_never_make_this_source_match_a_topic() -> None:
     assert isinstance(out, dict) and "rows" in out, out
     why = next(dict(zip(out["columns"], r, strict=True))["why_it_fits"] for r in out["rows"] if r[0] == DS)
     assert "women" not in str(why).split(";")[0], why
+
+
+def test_men_and_women_compare_in_the_provisional_year(real: tuple[Registry, Engine]) -> None:
+    # Live 0.1.6 said "No published figures" for 2024: the year is printed '2024*' and was not read as 2024.
+    reg, eng = real
+    both = analysis.compare_rates(reg, eng, condition="Chlamydia", location="United States", year=2024,
+                                  group_by="sex", group="Men", other_group="Women", source_id=DS, fmt="json")  # fmt: skip
+    values = [r["estimate"] for r in _table(both) if str(r["what"]).startswith("the United States")]
+    assert values == [300.5, 600.25], both

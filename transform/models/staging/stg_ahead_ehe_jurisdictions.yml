@@ -16,7 +16,6 @@ models:
     contract: contracts/ahead_ehe_jurisdictions.odcs.yaml
     contract_id: ahead_ehe_jurisdictions
     contract_version: 0.3.3
-    contract_status: draft
     primary_key: []
   columns:
   - name: state
@@ -108,11 +107,6 @@ models:
       unit: persons
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_ahead_ehe_jurisdictions_count_filled
-        config:
-          severity: warn
   - name: count_lower_95
     data_type: bigint
     description: Lower bound of the 95% interval around the count. Published only for estimated incidence (2026-12-11).
@@ -123,11 +117,6 @@ models:
       unit: persons
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_ahead_ehe_jurisdictions_count_lower_95_filled
-        config:
-          severity: warn
   - name: count_upper_95
     data_type: bigint
     description: Upper bound of the 95% interval around the count. Published only for estimated incidence (2026-12-11).
@@ -138,11 +127,6 @@ models:
       unit: persons
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_ahead_ehe_jurisdictions_count_upper_95_filled
-        config:
-          severity: warn
   - name: rate_per_100000
     data_type: double
     description: New diagnoses or estimated new infections per 100,000 people in the denominator column (the population
@@ -155,11 +139,6 @@ models:
       unit: per 100,000
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_ahead_ehe_jurisdictions_rate_per_100000_filled
-        config:
-          severity: warn
   - name: percentage
     data_type: double
     description: 'The indicator as a percentage of its denominator: knowledge of status, linkage to care, viral
@@ -173,11 +152,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_ahead_ehe_jurisdictions_percentage_filled
-        config:
-          severity: warn
   - name: percentage_lower_95
     data_type: double
     description: 'Lower bound of the published 95% interval. On knowledge of status rows it bounds the percentage.
@@ -190,11 +164,6 @@ models:
       unit: '% or per 100,000 (incidence rows)'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_ahead_ehe_jurisdictions_percentage_lower_95_filled
-        config:
-          severity: warn
   - name: percentage_upper_95
     data_type: double
     description: 'Upper bound of the published 95% interval. On knowledge of status rows it bounds the percentage.
@@ -210,11 +179,6 @@ models:
       unit: '% or per 100,000 (incidence rows)'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_ahead_ehe_jurisdictions_percentage_upper_95_filled
-        config:
-          severity: warn
   - name: relative_standard_error
     data_type: double
     description: Relative standard error of the estimate, in percent, for incidence and knowledge of status. Under
@@ -226,11 +190,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_ahead_ehe_jurisdictions_relative_standard_error_filled
-        config:
-          severity: warn
   - name: denominator
     data_type: bigint
     description: 'The number of people the rate or percentage is out of, as named in denominator_description: the
@@ -245,11 +204,6 @@ models:
       unit: persons
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_ahead_ehe_jurisdictions_denominator_filled
-        config:
-          severity: warn
   - name: denominator_description
     data_type: varchar
     description: 'AHEAD''s own label for the denominator: ''Total persons alive'', ''Living diagnosed or undiagnosed'',
@@ -261,11 +215,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_ahead_ehe_jurisdictions_denominator_description_filled
-        config:
-          severity: warn
   - name: document_url
     data_type: varchar
     description: 'Added by the adapter, not by AHEAD: the address of the workbook this row was read from.'
