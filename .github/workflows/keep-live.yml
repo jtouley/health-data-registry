@@ -1,8 +1,8 @@
 # Saved tables of the sources read live (the maintainer's decision of 25 Dec 2026; ADR 0009's note): read each one
-# whole and keep its intermediate and mart tables, never the raw response, in that source's own PRIVATE Hugging
-# Face dataset. Nothing from this workflow reaches a public release, the public lake or git.
+# whole and keep its intermediate and mart tables, never the raw response, in one PRIVATE Hugging Face dataset for
+# all of them, a folder per source. Nothing from this workflow reaches a public release, the public lake or git.
 #
-# The job list is the catalog's (`keep-live --list`). Each job restores only the manifests of the copies already
+# The job list is the catalog's (`ingest-jobs keep`), and each job runs `ingest <source>`: it restores only the manifests of the copies already
 # kept, reads the source once through the server's own live path (same pace and refusals), and uploads the new
 # copy when the figures changed. Only from main.
 #
@@ -38,7 +38,7 @@ jobs:
         run: uv sync --locked --no-dev
       - name: List the catalog's live sources
         id: list
-        run: uv run --no-sync health-data-registry keep-live --list >> "$GITHUB_OUTPUT"
+        run: uv run --no-sync health-data-registry ingest-jobs keep >> "$GITHUB_OUTPUT"
 
   keep:
     name: Keep ${{ matrix.source }}
@@ -77,4 +77,4 @@ jobs:
         env:
           HF_TOKEN: ${{ github.ref == 'refs/heads/main' && (secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN) || '' }} # main only
           KEEP: ${{ github.ref != 'refs/heads/main' && '--no-store' || '' }}
-        run: uv run --no-sync health-data-registry keep-live "$SOURCE" ${KEEP:+"$KEEP"}
+        run: uv run --no-sync health-data-registry ingest "$SOURCE" ${KEEP:+"$KEEP"}

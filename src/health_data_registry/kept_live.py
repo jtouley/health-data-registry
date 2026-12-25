@@ -5,7 +5,8 @@ which are this registry's own tables, are saved in the source's private store (p
 copy, never rewritten, with the pages it was read from, the sha256 of their bytes (the bytes are not kept), the
 contract version and the data checks. They are never public: the licence's terms still hold.
 
-The scheduled job (`health-data-registry keep-live`) does the saving. The server only reads: when the publisher
+The scheduled job (`health-data-registry ingest <source>`, keep-live.yml) does the saving, all sources into one
+private dataset with a folder per source. The server only reads: when the publisher
 can't be reached, the newest saved mart answers, and says the period it runs through.
 """
 
@@ -19,7 +20,7 @@ import re
 import sys
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -28,8 +29,7 @@ from typing import Any, Final
 import duckdb
 
 from health_data_registry import geo, naming, private
-from health_data_registry.crawl import fetcher, shared_robots
-from health_data_registry.ingest import STORE_FILES, client
+from health_data_registry.ingest import STORE_FILES
 from health_data_registry.live import (
     LiveTable,
     Scope,
@@ -44,6 +44,7 @@ from health_data_registry.registry import Dataset, Registry
 from health_data_registry.store import Manifest
 
 MANIFEST: Final = f"copy{private.MANIFEST_SUFFIX}"
+DATASET: Final = "saved_live_tables"  # its private dataset's name, as a source's is (naming.private_dataset)
 # Columns that differ between two reads of the same figures, so they are left out when copies are compared.
 _READ_COLUMNS: Final = frozenset({"snapshot_id", "raw_sha256", "_snapshot_id", "_raw_sha256"})
 # A column type as DuckDB's DESCRIBE writes it; anything else in a manifest is never put into SQL.
@@ -178,25 +179,28 @@ def newest(lake: Path, ds: Dataset, *, downloader: private.Downloader | None = N
         return None
     found = _newest(private.kept_area(lake, ds.id))
     if found is None:
-        found = _from_hub(lake, ds, downloader or _download)
+        found = _from_hub(lake, ds, downloader or _download(ds.id))
     if found is None or found.manifest.get("contract_version") != ds.contract.version:
         return None
     return found
 
 
-def _download(repo_id: str, token: str, local_dir: Path) -> str | None:
-    return private.download_private(repo_id, token, local_dir, [f"{private.KEPT_DIR}/*"])
+def _download(source_id: str) -> private.Downloader:
+    def download(repo_id: str, token: str, local_dir: Path) -> str | None:
+        return private.download_private(repo_id, token, local_dir, [f"{source_id}/{private.KEPT_DIR}/*"])
+
+    return download
 
 
 def _from_hub(lake: Path, ds: Dataset, downloader: private.Downloader) -> SavedCopy | None:
-    repo = private.hf_repo(ds.id)
+    repo = repo_name()
     token = os.environ.get(private.HF_TOKEN_ENV, "").strip()
     if repo is None or not token:
         return None
     cache = private.hub_cache(lake, ds.id)
     with _hub_lock:
         if (
-            time.monotonic() - _hub_read_at.get(repo, -private.HUB_TTL_S) >= private.HUB_TTL_S
+            time.monotonic() - _hub_read_at.get(ds.id, -private.HUB_TTL_S) >= private.HUB_TTL_S
             or not cache.is_dir()
         ):
             try:
@@ -204,8 +208,8 @@ def _from_hub(lake: Path, ds: Dataset, downloader: private.Downloader) -> SavedC
             except Exception:  # noqa: BLE001 - no copy to fall back on: the publisher's refusal stands
                 _log.warning("the saved copy of %s couldn't be read from its private dataset", ds.id)
                 return None
-            _hub_read_at[repo] = time.monotonic()
-        return _newest(cache / private.KEPT_DIR)
+            _hub_read_at[ds.id] = time.monotonic()
+        return _newest(cache / ds.id / private.KEPT_DIR)
 
 
 def period(ds: Dataset, rows_path: Path) -> str | None:
@@ -277,54 +281,69 @@ def live_sources(registry: Registry) -> list[str]:
     return sorted(d.id for d in registry if d.entry.tier == "live")
 
 
-def _repo(api: Any, ds: Dataset) -> str:
-    """The source's private dataset, checked private before anything is read from or sent to it."""
-    return naming.assert_private(api, naming.private_dataset(ds.id, naming.private_owner()))
+def repo_name() -> str | None:
+    """The one private dataset that holds every live source's saved tables, a folder per source."""
+    return private.hf_repo(DATASET)
+
+
+def _repo(api: Any) -> str:
+    """That dataset, checked private (and created private when missing) before anything is read from or sent to it."""
+    return naming.assert_private(api, naming.private_dataset(DATASET, naming.private_owner()))
 
 
 def restore(api: Any, lake: Path, ds: Dataset) -> None:
     """The stored copies' manifests, so unchanged figures are not saved again."""
     api.snapshot_download(
-        _repo(api, ds),
+        _repo(api),
         repo_type="dataset",
-        local_dir=str(private.area(lake, ds.id)),
-        allow_patterns=[f"{private.KEPT_DIR}/*{private.MANIFEST_SUFFIX}"],
+        local_dir=str(private.private_root(lake)),
+        allow_patterns=[f"{ds.id}/{private.KEPT_DIR}/*{private.MANIFEST_SUFFIX}"],
     )
 
 
 def upload(api: Any, lake: Path, ds: Dataset) -> None:
-    """Send the saved copies, and nothing else of the source's folder."""
+    """Send the source's saved copies, and nothing else of its folder."""
     api.upload_folder(
-        repo_id=_repo(api, ds),
+        repo_id=_repo(api),
         repo_type="dataset",
         folder_path=str(private.kept_area(lake, ds.id)),
-        path_in_repo=private.KEPT_DIR,
+        path_in_repo=f"{ds.id}/{private.KEPT_DIR}",
         allow_patterns=STORE_FILES,
         ignore_patterns=["*.tmp"],
-        commit_message=f"keep-live {ds.id}",
+        commit_message=f"keep {ds.id}",
     )
 
 
-def command(registry: Registry, lake: Path, dataset_id: str | None, *, listing: bool, store: bool,
-            api: Any = None, get: Any = None) -> int:  # fmt: skip
-    """`health-data-registry keep-live`: the job list, or one source's read, saved and kept."""
-    if listing:
-        print(f"sources={json.dumps(live_sources(registry))}")
-        return 0
-    try:
-        if not dataset_id:
-            raise NotKept("name a source, or --list")
-        ds = registry.get(dataset_id)
-        require_live(ds)
-        if store:  # before the publisher is asked: with nowhere to keep it, nothing is read
-            api = api or client()
-            restore(api, lake, ds)
-        get = get or fetcher(registry, None, robots=shared_robots(registry))
-        name = read_and_save(lake, ds, get)
-        if store and name is not None:
-            upload(api, lake, ds)
-    except Exception as e:  # noqa: BLE001 - one line for the workflow log; the next run tries again
-        print(f"FAIL {dataset_id}: {e}", file=sys.stderr)
-        return 1
-    print(f"{ds.id}: saved {name}" if name else f"{ds.id}: unchanged since the newest saved copy")
+def run(
+    lake: Path,
+    ds: Dataset,
+    get: Any,
+    *,
+    api: Any,
+    retry_waits_s: Sequence[float],
+    sleep: Callable[[float], None],
+    attempts_say: Callable[[str], None] = print,
+) -> int:
+    """`health-data-registry ingest <live source>`: restore the manifests, read once, save, send. 0 when it finished.
+    Ingest's checkpoint is not used: it keeps every response, and no raw response of a live source is saved."""
+    require_live(ds)
+    if api is not None:
+        restore(api, lake, ds)
+    waits = list(retry_waits_s)
+    while True:
+        try:
+            name = read_and_save(lake, ds, get)
+            break
+        except (NotKept, private.PrivateRefused) as e:
+            print(f"FAIL {ds.id}: {e}", file=sys.stderr)
+            return 1
+        except Exception as e:  # noqa: BLE001 - a publisher error: tried again after each configured wait
+            if not waits:
+                print(f"FAIL {ds.id}: {e}", file=sys.stderr)
+                return 1
+            attempts_say(f"{ds.id}: {e}; trying again in {waits[0]:.0f} s")
+            sleep(waits.pop(0))
+    if api is not None and name is not None:
+        upload(api, lake, ds)
+    attempts_say(f"{ds.id}: saved {name}" if name else f"{ds.id}: unchanged since the newest saved copy")
     return 0

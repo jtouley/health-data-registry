@@ -1738,8 +1738,15 @@ class Engine:
     ) -> None:
         """Put a saved copy's mart on the connection (kept_live), with the checks recorded when it was saved."""
         from health_data_registry import kept_live
+        from health_data_registry.quality import expected_ids, unchecked_message
 
         if self._load_built(con, ds.id, table.records, sources):
+            return
+        if why := unchecked_message(  # held back exactly as a stored copy with a check that did not run
+            ds.id, table.manifest.quality, expected=expected_ids(ds.contract), publisher=ds.entry.publisher
+        ):
+            del self._live[ds.id]
+            self._unchecked[ds.id] = why
             return
         try:
             kept_live.load(con, ds, table.saved)

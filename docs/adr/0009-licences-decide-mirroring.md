@@ -63,13 +63,15 @@ The maintainer's decision of 25 December 2026, relayed in the lead session sessi
 don't save the raw, we do save the intermediates, since they're now our data". It replaces the parts of the note
 above that say nothing of a live-only source is written to disk.
 
-- For every source read live, a scheduled job (`keep-live.yml`) reads it once a week and saves its intermediate and
-  mart tables in that source's private Hugging Face dataset (`kept_live.py`). The raw response, the raw records and
+- For every source read live, a scheduled job (`keep-live.yml`, running `ingest`) reads it once a week and saves
+  its intermediate and mart tables in one private Hugging Face dataset, a folder per source (`kept_live.py`). The raw response, the raw records and
   the staging rows are never saved.
 - Each copy carries the pages it was read from, when, the sha256 of their bytes (not the bytes), the contract
   version, the licence and attribution, and the data checks. A copy is never rewritten, and a read that found the
   same figures adds none.
 - The copies are never published or mirrored. WHO's, Michigan's and Stanford's terms still hold for them.
+- A saved copy's data checks count as a stored copy's do: a failed one is said beside the answer, and one that did
+  not run holds the copy back.
 - The server writes nothing. It answers from the publisher as before; only when the publisher can't be reached does
   it answer from the newest saved mart that the current contract reads, saying the period it runs through
   ([ADR 0022](0022-data-currency-declared-observed-derived.md) section 4).
