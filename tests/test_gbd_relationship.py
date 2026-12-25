@@ -72,24 +72,24 @@ def test_a_same_scope_same_measure_in_period_row_is_a_comparable_candidate() -> 
          "GBD's Candida spp. covers more than C. auris (clinical cases)"),
         ({"pathogen": "Legionella spp"}, "context_only", "measure_unsupported",
          "GBD's pathogen lookup gives only deaths, DALYs, YLDs, YLLs, not incidence, so no pathogen lookup fits this row"),
-        ({"mapped": False}, "unresolved", "mapping_unknown", "no GBD cause is mapped to this condition in this registry yet"),
+        ({"mapped": False}, "unresolved", "mapping_unknown", "no GBD cause is listed for this condition"),
         ({"mapped": False, "no_cause": "GBD 2023 has no Lyme disease cause."}, "context_only", "no_gbd_cause",
          "GBD has no cause for this condition (GBD 2023 has no Lyme disease cause)"),
         ({"partial_area": "the Ohio sites only, not the whole state"}, "context_only", "partial_geography",
          "this row covers the Ohio sites only, not the whole state; GBD models the whole place"),
         ({"scope": None}, "unresolved", "scope_undeclared",
-         "whether GBD's Syphilis uses the same case definition as these reported counts isn't confirmed yet"),
+         "GBD's Syphilis isn't stated to use the same case definition as these reported counts"),
         ({"scope": None, "cause": "Lower respiratory infections", "pathogen": "Legionella spp", "gbd_measure": "deaths",
           "condition": "Legionellosis"}, "unresolved", "scope_undeclared",
-         "whether GBD's Legionella spp counts the same infections as Legionellosis isn't confirmed yet"),
+         "GBD's Legionella spp isn't stated to count the same infections as Legionellosis"),
         ({"unkeyed_area": "the United States as a whole"}, "unresolved", "area_not_keyed",
-         "this row is one figure for the United States as a whole, which isn't matched to a GBD location"),
+         "this row is one figure for the United States as a whole, which has no matching GBD location"),
         ({"gbd_measure": None, "measure": "rate"}, "unresolved", "measure_undeclared",
-         "which GBD measure matches this rate figure isn't declared"),
+         "no GBD measure is listed as matching this rate figure"),
         ({"gbd_measure": None, "no_gbd_measure": "GBD has no hospitalization measure."}, "context_only",
          "measure_no_gbd_counterpart", "no GBD measure counts what this cases figure counts"),
         ({"basis_unresolved": True}, "unresolved", "geography_basis_unresolved", "facility or by patient residence"),
-        ({"located": False}, "unresolved", "location_unmatched", "this place has no GBD location name in this registry"),
+        ({"located": False}, "unresolved", "location_unmatched", "this place has no matching GBD location name"),
     ],
 )  # fmt: skip
 def test_each_reason_has_its_relationship_and_a_plain_explanation(
@@ -310,7 +310,7 @@ def test_an_unmapped_condition_is_unresolved_on_the_row(tmp_path: Path) -> None:
     (row,) = _rows(_json(tools.get_aligned_with_gbd(reg, eng, condition="syphilis", locations=["Michigan"],
                                                      fmt="json")))  # fmt: skip
     assert (row["gbd_relationship"], row["gbd_reasons"]) == ("unresolved", "mapping_unknown")
-    assert "no GBD cause is mapped to this condition in this registry yet" in row["gbd_relationship_note"]
+    assert "no GBD cause is listed for this condition" in row["gbd_relationship_note"]
 
 
 def test_an_out_of_period_cause_lookup_goes_to_the_context_section_not_the_row(tmp_path: Path) -> None:

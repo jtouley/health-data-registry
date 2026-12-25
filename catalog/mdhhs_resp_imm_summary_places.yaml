@@ -52,6 +52,7 @@ caveats:
 - Coverage is never added across places.
 - michigan.gov's terms forbid copying its content without the State's written permission; the terms are shown with every
   answer.
+- The map doesn't say whether its Wayne County figure leaves out Detroit.
 gbd:
   location_column: null
   causes:

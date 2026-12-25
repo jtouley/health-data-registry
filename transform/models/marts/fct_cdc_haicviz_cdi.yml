@@ -92,7 +92,7 @@ models:
     data_type: varchar
     description: All cases, or the epidemiologic class split into healthcare-associated and community-associated
       cases, exactly as CDC labels it (grouping in the source; spelled 'Epi Class' or 'Epi class' by year). How
-      CDC defines the two classes is an open question in the source contract.
+      CDC defines the two classes isn't established in the source contract.
     meta:
       logical_type: string
       physical_type: VARCHAR

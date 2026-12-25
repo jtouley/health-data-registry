@@ -198,7 +198,7 @@ def test_relative_links_become_repository_links() -> None:
     )
 
 
-def test_dataset_card_says_draft_and_lists_causes() -> None:
+def test_dataset_card_states_no_review_status_and_lists_causes() -> None:
     entry = {
         "id": "toy", "title": "Toy", "publisher": "P", "years": {"start": 2020, "end": None},
         "geography": ["state"], "refresh": "weekly", "grain": "One row.", "citation": "Cite me.",
@@ -207,16 +207,12 @@ def test_dataset_card_says_draft_and_lists_causes() -> None:
         "caveats": ["Careful."], "gbd": {"causes": [{"condition": "C", "cause": "Syphilis", "pathogen": "T. p"}]},
     }  # fmt: skip
     card = distribution.dataset_card(entry)
-    assert "2020 to the latest published year" in card and "Draft:" in card and "- Careful." in card
+    assert "2020 to the latest published year" in card and "Status:" not in card and "- Careful." in card
     assert "- C: Syphilis (pathogen: T. p)" in card
     reviewed = distribution.dataset_card(
         {**entry, "status": "reviewed", "gbd": None, "years": {"start": 1, "end": 2}}
     )
-    assert (
-        "Reviewed by a maintainer." in reviewed
-        and "Matching GBD causes" not in reviewed
-        and "1 to 2" in reviewed
-    )
+    assert "Status:" not in reviewed and "Matching GBD causes" not in reviewed and "1 to 2" in reviewed
 
 
 def test_no_forbidden_names_in_generated_text(kit: dict[str, bytes]) -> None:

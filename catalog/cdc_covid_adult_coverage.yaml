@@ -40,6 +40,8 @@ caveats:
   - "Self-reported vaccination; CDC notes possible bias from households without cell phones and from who answers the survey."
   - "CDC suppresses an estimate when the cumulative sample is under 30 or the week's sample under 5 (intent: the week's sample under 30); a suppressed estimate is empty, never zero, and keeps CDC's flag."
   - "Parts of five states sit beside the state itself: the cities of Chicago, Houston, Los Angeles, New York and Phoenix, Bexar County (Texas) and Philadelphia County, each with its 'Rest of State' (2026-11-25). They are not a county breakdown; places and groups are never added."
+  - "'National' covers the 50 states, DC, Puerto Rico and the US Virgin Islands."
+  - "'Received a vaccination' differs from the up-to-date 'Yes' estimate for some places, groups and weeks, and CDC doesn't say why. The series read the up-to-date figure."
 gbd:
   # No GBD keys: a vaccination coverage percent is not a GBD measure (contract openQuestions, hard rule 1).
   location_column: geographic_name

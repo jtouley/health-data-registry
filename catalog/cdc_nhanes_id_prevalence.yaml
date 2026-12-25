@@ -35,6 +35,7 @@ caveats:
   - "Survey cycles are two-year periods (1999-2000 to 2017-2018). A year range picks the cycles that start in it."
   - "NCHS flags an estimate that does not meet its standards of reliability (*) and one that is not available (- - -). Every row is shown with its flag; a flagged-unavailable estimate is empty, never a zero."
   - "Percents are never added, and the age, sex, race and Hispanic origin, and sex-and-age groups each cover the same people again. Estimates for non-Hispanic Asian people start in 2011-2012 and for Hispanic people in 2007-2008 (NCHS footnote)."
+  - "This table doesn't say whether the estimates apply to the civilian noninstitutionalized population; describe them as adults aged 20-49 in the NHANES sample."
 gbd:
   # Proposed GBD key, not reviewed (hard rules 1 and 3): HSV-2 antibody to GBD's genital herpes, whose prevalence
   # GBD models from HSV-2 seroprevalence. HSV-1 is left unmapped. No GBD location column: the figure is national.

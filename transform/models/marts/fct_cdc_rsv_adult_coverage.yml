@@ -189,13 +189,13 @@ models:
   - name: ci_half_width_95pct
     data_type: double
     description: Half the width of the estimate's 95% confidence interval, as published. Its values read as percentage
-      points while the estimate reads as a proportion, so the two are on different scales (open question 'Scale');
-      never add it to or subtract it from the estimate as they stand.
+      points while the estimate reads as a proportion, so the two are on different scales; never add it to or subtract
+      it from the estimate as they stand.
     meta:
       logical_type: number
       physical_type: DOUBLE
       source_field: ci_half_width_95pct
-      unit: reads as percentage points (open question 'Scale')
+      unit: reads as percentage points
       codes: []
       missing_codes: []
   - name: unweighted_sample_size
@@ -224,7 +224,7 @@ models:
     description: 'Whether the estimate is there, with CDC''s suppression flag named beside it exactly as published
       and given no meaning: ''published'' or ''empty'', then ''; publisher flag '' and the flag as sent (for example
       ''empty; publisher flag 1''), or ''; no flag published'' where the flag is empty. Reading flag 1 as suppression
-      waits for a maintainer (open question). It qualifies the row and removes nothing.'
+      shouldn''t be made. It qualifies the row and removes nothing.'
     meta:
       logical_type: string
       physical_type: VARCHAR

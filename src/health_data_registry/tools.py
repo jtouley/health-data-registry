@@ -32,7 +32,6 @@ from health_data_registry.conditions import Name
 from health_data_registry.data_findings import every_finding, other_notes, said_of
 from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.gbd_relation import RowFacts, relate
-from health_data_registry.golive import CHECKS_PENDING
 from health_data_registry.live import SCOPE_NOTE, asking, asks_places
 from health_data_registry.paging import paged, respond
 from health_data_registry.period_status import PART_YEARS, row_status, year_not_over
@@ -56,7 +55,6 @@ from health_data_registry.registry import (
     BREAKDOWN_RACE_ETHNICITY,
     BREAKDOWN_SEX,
     COVARIATE,
-    DRAFT_NOTE,
     INFECTION_ONLY_CAVEAT,
     AdviceUse,
     Breakdown,
@@ -68,14 +66,14 @@ from health_data_registry.registry import (
     Registry,
     Series,
     UnknownDataset,
+    as_fact,
     breakdown_words,
+    data_notes,
     label_key,
     labelled_caveats,
     norm_label,
     series_covers_ages,
     spelling_key,
-    standing_notes,
-    unconfirmed_notes,
 )
 from health_data_registry.sql_quoting import quote_ident as _q
 
@@ -177,11 +175,11 @@ CSV_HEADERS: dict[str, str] = {
     "period_status": "Final or provisional", "flag": "Publisher's flag", "flags": "Publisher's flags",
     "case_status": "Case status", "case_definition": "Case definition",
     "case_definition_from": "Case definition from", "retrieved_at": "Retrieved", "citation": "Citation",
-    "licence": "Licence", "contract_status": "Reviewed by the maintainer",
+    "licence": "Licence",
     "audit_raw_sha256": "Audit record: raw file", "audit_snapshot_id": "Audit record: copy",
     "audit_contract_version": "Audit record: reading rules", "audit_content_sha256": "Audit record: content",
-    "data_from": "Data held here", "updated": "How often it updates", "review": "Reviewed",
-    "automated_checks": "Automated test questions", "why_it_fits": "Why it fits", "can_answer": "Can it answer?",
+    "data_from": "Data held here", "updated": "How often it updates",
+    "why_it_fits": "Why it fits", "can_answer": "Can it answer?",
     "why": "Why", "what_it_supports": "What it supports", "role": "Role", "cases": "Cases",
     "population": "Population", "population_source": "Population from", "rate_per_100k": "Rate per 100,000",
     "crude_rate_per_100k": "Crude rate per 100,000", "crude_lower_95": "Crude rate 95% interval, lower",
@@ -489,7 +487,7 @@ def _freshness(engine: Engine | None, ds: Dataset) -> str:
 # source_name is how an answer names the source; citation (APA 7, with source_url and retrieved_at) is given only
 # when the doctor asks; the audit_ columns are the registry's record, never quoted (server INSTRUCTIONS).
 PROVENANCE_COLUMNS = [
-    "source_name", "source_url", "retrieved_at", "citation", "licence", "contract_status", "audit_raw_sha256",
+    "source_name", "source_url", "retrieved_at", "citation", "licence", "audit_raw_sha256",
     "audit_snapshot_id", "audit_contract_version",
 ]  # fmt: skip
 
@@ -510,7 +508,6 @@ def provenance_fields(ds: Dataset, engine: Engine | None) -> dict[str, str]:
         "retrieved_at": str(m.retrieved_at)[:19] if m else "not fetched yet",
         "citation": apa_citation(ds, str(m.retrieved_at) if m else ""),
         "licence": f"{ds.entry.licence.plain_name} ({ds.entry.licence.terms_url})",
-        "contract_status": ds.entry.status,
         "audit_raw_sha256": sha if hashes else (_no_hash(m) if m else "not fetched yet"),
         # The copy read and the contract it was read with: two things, neither of them "the version" of the data.
         "audit_snapshot_id": m.snapshot_id if m else "not fetched yet",
@@ -1759,7 +1756,7 @@ def _gbd_causes_named(
 # get_provenance gives every file, its sha256 and how to cite the source; describe_dataset its conditions, columns
 # and caveats.
 LIST_SOURCES_COLUMNS = [
-    "source_id", "title", "agency", "years", "geography", "updated", "retrieved_at", "review", "automated_checks",
+    "source_id", "title", "agency", "years", "geography", "updated", "retrieved_at",
     "source_url",
     "data_from", "audit_raw_sha256", "audit_snapshot_id", "audit_contract_version",
 ]  # fmt: skip
@@ -1830,16 +1827,11 @@ def list_sources(
         listed.append(ds)
         rows.append(
             [e.id, e.title, e.agency, _years(ds), " ".join(e.geography), e.refresh, _retrieved_at(engine, ds),
-             e.status, ds.golive.summary(), cite_url(ds),
+             cite_url(ds),
              engine.provenance(ds.id)["data_from"] if engine else "", *_audit_short(ds, engine)]
         )  # fmt: skip
     notes = (
         [
-            "Reviewed (review in JSON) = draft means the project's maintainer hasn't yet checked how this source's figures are read from "
-            "the publisher's files.",
-            "Automated test questions (automated_checks in JSON) says whether the source has passed the registry's automated test questions for how "
-            "its figures are read: 'passed', 'not passed yet', or 'not passed yet (served from the copy published "
-            "on <date>)'. Whether it passed never decides whether its figures are given.",
             *_licence_notes(listed),
             "One row per source. get_provenance gives each of a source's files with its sha256, and how to cite it; "
             "describe_dataset its conditions, columns and caveats.",
@@ -2085,7 +2077,7 @@ def describe_dataset(
         "columns": [
             {
                 "name": col.name,
-                "means": col.description,
+                "means": as_fact(col.description),
                 "unit": col.unit,
                 "missing_codes": list(col.missing_codes),
                 "flag_codes": dict(col.flag_codes),
@@ -2102,11 +2094,10 @@ def describe_dataset(
         "geography_basis": c.geography_basis,
         "rate_denominator": c.rate_denominator,
         "caveats": (caveats := e.labelled_caveats()),
-        "open_questions": list(c.open_questions),
+        "about_the_figures": data_notes(ds),
         "found_in_copy": (found := _findings_in_copy(ds, engine)),
         "how_to_cite": e.citation,
         "licence": f"{e.licence.id} ({e.licence.terms_url})",
-        "review": e.status,
         "last_fetched": _freshness(engine, ds),
         "provenance": engine.provenance(ds.id) if engine else None,
         **provenance_fields(ds, engine),
@@ -2180,7 +2171,9 @@ def describe_dataset(
         ]
     lines += ["", "Values you can filter on (dimension_values):"]
     lines += _filter_value_lines(ds, info["dimension_values"])
-    lines += ["", "What each column means:"] + [f"- {col.name}: {col.description}" for col in c.columns]
+    lines += ["", "What each column means:"] + [
+        f"- {col.name}: {as_fact(col.description)}" for col in c.columns
+    ]
     for col in c.columns:
         if col.meaning:
             lines += [f"  What {col.name} is: {col.meaning[0]}", f"  Limits of {col.name}: {col.meaning[1]}"]
@@ -2197,15 +2190,14 @@ def describe_dataset(
     lines += [f"Rate denominator: {c.rate_denominator}"] if c.rate_denominator else []
     if caveats:
         lines += ["", "What this data can't tell you:"] + [f"- {x}" for x in caveats]
-    if c.open_questions:
-        lines += ["", "Not yet confirmed with the publisher:"] + [f"- {x}" for x in c.open_questions]
+    if info["about_the_figures"]:
+        lines += ["", "About these figures:"] + [f"- {x}" for x in info["about_the_figures"]]
     lines += _finding_lines(found)
     lines += [
         "",
         f"{NAME_LABEL} {info['source_name']} ({ds.id})",
         f"{CITE_LABEL} {info['citation']}",
         f"Licence: {info['licence']}",
-        f"Review status: {e.status}",
     ]
     lines.append(
         f"Provenance for {ds.id}: ({AUDIT_LABEL}) "
@@ -5008,7 +5000,7 @@ def provenance_note(ds: Dataset, m: Any) -> str:
     )
     return (
         f"Provenance for {ds.id}: ({AUDIT_LABEL}) {cite_url(ds)}; retrieved_at {str(m.retrieved_at)[:19]}; {sha}; "
-        f"snapshot {m.snapshot_id}; contract version {m.contract_version} (contract_status: {ds.entry.status})"
+        f"snapshot {m.snapshot_id}; contract version {m.contract_version}"
         f"{release}; licence: {ds.entry.licence.plain_name} ({ds.entry.licence.terms_url})"
     )
 
@@ -5030,8 +5022,7 @@ def _dataset_notes(
     # Every general caveat, and those of the conditions these rows are about, beside the rows they qualify.
     said = {str(n).removeprefix(CAVEAT_NOTE) for n in getattr(m, "notes", None) or ()}
     notes += [f"{ds.id}: {c}" for c in ds.entry.caveats_for(conditions) if c not in said]
-    notes += [f"{ds.id}: {n}" for n in unconfirmed_notes(ds, conditions)]
-    notes += [f"{ds.id}: {n}" for n in standing_notes(ds)]
+    notes += [f"{ds.id}: {n}" for n in data_notes(ds, conditions)]
     if m.partial:
         notes.append(f"{ds.id}: the local copy is a partial sample, not the full dataset.")
     if any(r.observation_type == "subsequent_year_restatement" for r in got):
@@ -5056,7 +5047,7 @@ def _dataset_notes(
             + "."
             + (
                 f" '{zero}' is {who}'s 'no reported cases': the area did not submit any cases. It is read as not "
-                f"reported (the maintainer's declaration in the contract), so a count flagged '{zero}' has no number "
+                f"reported, so a count flagged '{zero}' has no number "
                 "and is never counted as 0: a sum leaves it out and says how many had no number, and no rate or "
                 "trend point is worked out from it."
                 if zero
@@ -6658,8 +6649,7 @@ def get_aligned_with_gbd(
             elif got and blocked:
                 notes.append(
                     f"{ds.id}: no row is keyed to a GBD location, because it isn't settled whether places here are by "
-                    "facility location or patient residence (GBD is by residence). Comparison is blocked until a "
-                    "maintainer resolves it."
+                    "facility location or patient residence (GBD is by residence), so they aren't compared."
                 )
             elif got and not s.location_dimension:
                 notes.append(
@@ -6832,8 +6822,7 @@ def get_rate(
 # Said when a snapshot's manifest names declared requests that can't be matched to its files (ADR 0021).
 REQUESTS_UNPAIRED = (
     "The publisher serves this download only to a request with a body (POST), but the request behind each file "
-    "couldn't be matched to it from this snapshot's record, so the rows don't name them. A maintainer can check the "
-    "snapshot's manifest."
+    "couldn't be matched to it from this snapshot's record, so the rows don't name them."
 )
 
 
@@ -6939,14 +6928,6 @@ def get_provenance(
     return Result(cols, rows, notes)
 
 
-def _release_checks_pending(engine: Engine | None, ds: Dataset) -> bool:
-    """On the hosted server, whether this source's data answers carry CHECKS_PENDING for the hub release's sake
-    (hub.release_checks_note), from the release manifest the server already read: nothing is fetched."""
-    if engine is None or not engine.hosted or engine.hub is None:
-        return False
-    return bool(engine.hub.held_checks_note(ds))
-
-
 @paged("list_caveats")
 def list_caveats(
     registry: Registry,
@@ -6959,7 +6940,6 @@ def list_caveats(
     """Every caveat row, in catalog order. No row is read from any source, so a page's pin names no version and
     holds the rows themselves. Without an engine, the whole answer."""
     rows: list[list[Any]] = []
-    pending: list[str] = []
     # Each serving source's conditions the question matched, from its yearly, weekly and age-group series alike: a
     # question about one condition gets that condition's caveats and the general ones, never another condition's
     # (#811). Pinned only when the question names a source (source_id), as get_series is: else a gated series'
@@ -6976,13 +6956,7 @@ def list_caveats(
             continue
         rows += _catalog_caveat_rows(ds, serving[ds.id] if condition else None)
         rows += _standing_caveat_rows(ds)
-        if ds.golive.ready and _release_checks_pending(engine, ds):
-            pending.append(ds.id)
-    # A note, not a row: it is known only once the server has read the release, which can happen between two pages,
-    # and a page's pin holds the rows.
-    each = ", each" if len(pending) > 1 else ""
-    notes = [f"{', '.join(pending)}{each}: {CHECKS_PENDING}"] if pending else []
-    return Result(["source_id", "kind", "caveat"], rows, notes)
+    return Result(["source_id", "kind", "caveat"], rows)
 
 
 def _catalog_caveat_rows(ds: Dataset, matched: set[str] | None) -> list[list[Any]]:
@@ -7008,23 +6982,9 @@ def _catalog_caveat_rows(ds: Dataset, matched: set[str] | None) -> list[list[Any
 
 
 def _standing_caveat_rows(ds: Dataset) -> list[list[Any]]:
-    """The rows from the contract and the source's standing: open questions, unreliable values, checks, review."""
-    rows = [[ds.id, "not yet confirmed", q] for q in ds.contract.open_questions]
+    """The rows from the contract: facts about how its figures read, and unreliable values."""
+    rows = [[ds.id, "about the figures", n] for n in data_notes(ds)]
     rows.append([ds.id, "unreliable values", ds.contract.unreliable_rule])
-    if not ds.contract.quality:
-        rows.append(
-            [
-                ds.id,
-                "data checks",
-                "No checks written for this source run on these numbers. Only the general checks "
-                "run: that the table has rows, and a warning when an optional column is empty in every row. "
-                "Compare with the publisher's page before relying on them.",
-            ]
-        )
-    if ds.entry.status != "reviewed":
-        rows.append([ds.id, "review", DRAFT_NOTE])
-    if not ds.golive.ready:
-        rows.append([ds.id, "automated checks", CHECKS_PENDING])
     return rows
 
 
@@ -7103,9 +7063,8 @@ def find_unloaded_data(registry: Registry, engine: Engine | None = None, *, topi
     elif not one:
         count += ", most relevant first"
     notes = [
-        f"{count}. The tools here can't answer from them yet: adding one takes a review by the registry's "
-        "maintainer.",
-        f"The automated screen's ratings are suggestions, {discovered.NOT_REVIEWED}. How current each source is "
+        f"{count}. The tools here can't answer from them yet: each would have to be loaded first.",
+        "The automated screen's ratings are suggestions only. How current each source is "
         "comes from the publisher's own dates.",
         "A source that may hold one row per person is listed by name and columns only, with no description or "
         "link, and is never loaded.",
@@ -7555,6 +7514,15 @@ def _selection_note(ds: Dataset, name: str) -> list[str]:
     return [f"{name}: {INFECTION_ONLY_CAVEAT}"] if ds.entry.served_by_infection_tag else []
 
 
+def _counted_over(ds: Dataset) -> str:
+    """What a coverage line's count is over, where that is not every abstract of the meeting."""
+    return (
+        " among those our word rules read as about an infection (the only ones searched)"
+        if ds.entry.served_by_infection_tag
+        else ""
+    )
+
+
 def _held_years(engine: Engine, ds: Dataset, got: Sequence[Sequence[Any]]) -> list[int]:
     """The years a source's store holds. For published papers, and for a meeting served by infection tag, a year read
     in full that serves nothing is held too: it was searched, and had no record."""
@@ -7672,6 +7640,19 @@ def _paper_notes(
             "corrections): say so wherever you mention one, and don't rely on it."
         )
     return notes
+
+
+def _follow_up_note(sources: Sequence[Dataset], rows: Sequence[Sequence[Any]]) -> list[str]:
+    """The hand-off for "did this abstract become a paper?" (#119), when a listed row is a meeting abstract."""
+    meetings = {ds.id for ds in sources if _record_type(ds) != "published_paper"}
+    if not any(row[0] in meetings for row in rows):
+        return []
+    return [
+        f"To see whether an abstract became a paper, {SEARCH_PUBMED} for its title and first author, from the "
+        "conference year on; papers are often retitled, so try the authors and topic words too. A result with the "
+        "abstract's own DOI, or in a meeting supplement, is the abstract itself, not a later paper. Finding none "
+        "doesn't show it was never published."
+    ]
 
 
 def _reports_missing(
@@ -7828,6 +7809,7 @@ def find_prior_work(
         seen = scope.setdefault(
             name,
             {
+                "of": _counted_over(ds),
                 "read": False,
                 "asked": set(),
                 "held": set(),
@@ -8001,6 +7983,7 @@ def find_prior_work(
         "findings in your own words. record_type says which is which: meeting abstracts are usually preliminary and "
         "not peer-reviewed; a published case report describes one or a few patients."
     )
+    notes += _follow_up_note(sources, rows)
     none_matched = (
         "No abstract in the index matched in the years searched. That doesn't show the topic is unstudied: only the "
         "conferences and years this answer lists were searched, and only in each abstract's title, the text we hold "
@@ -8185,9 +8168,10 @@ def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]
         else:
             n = len(c["hit"])
             lines.append(
-                f"{name}: {n} matching {c.get('noun', _abstracts)(n)} in {_year_runs(sorted(c['searched']))}{lacks}."
+                f"{name}: {n} matching {c.get('noun', _abstracts)(n)}{c.get('of', '')} in "
+                f"{_year_runs(sorted(c['searched']))}{lacks}."
             )
-        short = any(c.get(k) for k in ("part", "gone", "so_far"))
+        short = any(c.get(k) for k in ("part", "gone", "so_far", "of"))  # "of": only a selection was searched
         partial = partial or not c["read"] or not c["searched"] or bool(gap) or bool(short)
     return lines, partial
 
@@ -8296,14 +8280,12 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
             "private_store_refused",
             "private_store_token_refused",
         ):
-            # No other tool reads the private abstract stores yet (#106), so none is offered as a way round.
-            names = _listed([ds.id for ds in private])
+            # A store that can't be read here can't be read by another tool either, so none is offered as a way round.
             return message(
-                f"That query can't run: {e} No other tool reads {names} yet. A tool for searching conference "
-                "abstracts is planned.",
+                f"That query can't run: {e}",
                 fmt,
                 refused=code,
-                next_step="For now, browse the abstracts at "
+                next_step="Browse the abstracts at "
                 + _listed([ds.entry.source.landing_url for ds in private], "or")
                 + f". For published papers, {SEARCH_PUBMED}.",
             )
