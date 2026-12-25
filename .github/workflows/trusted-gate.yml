@@ -71,14 +71,25 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
+      # uv's exact version is the one every other workflow runs, in main's .uv-version (#1031). setup-uv can't read
+      # that file itself, so it is read here, from main's checkout, the only one this job makes.
+      - name: Read main's uv version
+        id: uv
+        run: |
+          version="$(cat .uv-version)"
+          if ! [[ "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "main's .uv-version doesn't name one exact uv version, so the gate fails. Fix it through a pull request to main."
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
       - name: Set up uv (no cache)
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          # No version and no python-version here (#1031): setup-uv reads uv's exact version from main's
-          # pyproject.toml ([tool.uv] required-version), and uv reads .python-version from main's checkout, the only
-          # one this job makes. So the gate's uv and Python change only through a pull request to main, in the one
-          # place every workflow reads them, and a pull request can't change them for its own run.
-          # The uv download must match a checksum the action ships, never one fetched beside it.
+          version: ${{ steps.uv.outputs.version }}
+          # No python-version: uv reads .python-version from main's checkout, so a pull request can't change the
+          # gate's uv or Python for its own run.
+          # The uv download must match a checksum the action ships, never one fetched beside it. A .uv-version
+          # newer than the pinned action knows fails here, so bump the action with it.
           require-checksums: true
           # A pull_request_target run writes to main's cache scope; keep it from writing anything.
           enable-cache: false
