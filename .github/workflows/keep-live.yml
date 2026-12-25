@@ -3,10 +3,10 @@
 # all of them, a folder per source. Nothing from this workflow reaches a public release, the public lake or git.
 #
 # A saved copy is read only under the contract and compiled models it was built with (kept_live.readable), and the
-# hosted server runs a release, not main. So the copies are built with that release's code: `plan` reads which one
-# the Space serves from its Dockerfile, checks that the tag names that commit and that the commit is on main, and
-# every job checks that commit out. The workflow itself runs from main, so the token stays main-only.
-# deploy-space.yml starts it after each deploy.
+# hosted server runs a release, not main. So the copies are built with that release's code: `plan` asks the running
+# server its version (/healthz), checks that the tag's commit is on main, and every job checks that commit out. The
+# workflow itself runs from main, so the token stays main-only. deploy-space.yml starts it after each deploy; `plan`
+# then waits for the server to come up on the new release. A source main no longer lists is not read.
 #
 # The job list is that release's catalog's (`ingest-jobs keep`), and each job runs `ingest <source>`: it restores only the manifests of the copies already
 # kept, reads the source once through the server's own live path (same pace and refusals), and uploads the new
@@ -21,15 +21,28 @@ on:
     # catalog's `refresh` cadence makes it due.
     - cron: "41 8 * * *"
   workflow_dispatch:
+    inputs:
+      release:
+        description: "Wait until the hosted server runs this release tag (deploy-space.yml sets it)."
+        type: string
+      due_only:
+        description: "Read only the sources that are due, which includes any whose copy the server can't read."
+        type: boolean
 
 permissions:
   contents: read
+
+# One run at a time: two would read a publisher at twice the pace, and an older release's run could save its copies
+# after a newer one's.
+concurrency:
+  group: keep-live
+  cancel-in-progress: false
 
 jobs:
   plan:
     name: List the live sources
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 45
     outputs:
       sources: ${{ steps.list.outputs.sources }}
       commit: ${{ steps.release.outputs.commit }}
@@ -42,26 +55,35 @@ jobs:
           version: "0.11.32"
           python-version: "3.13"
           enable-cache: false
-      - name: Find the release the Space serves
+      - name: List main's live sources
+        id: main
+        run: uv run --no-sync health-data-registry ingest-jobs keep >> "$GITHUB_OUTPUT"
+      - name: Find the release the hosted server runs
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
-          HDR_HF_OWNER: ${{ vars.HDR_HF_OWNER }}
+          WANTED: ${{ inputs.release }}
+          TRIES: 40   # a deploy rebuilds the Space, which takes a few minutes
+          WAIT_S: 60
         run: |
           set -euo pipefail
-          space=$(uv run --locked --no-dev python -m health_data_registry.naming space)
-          dockerfile=$(curl -sSfL --max-time 60 "https://huggingface.co/spaces/$space/raw/main/Dockerfile")
-          tag=$(sed -nE 's/^ARG HDR_TAG=(v[0-9]+\.[0-9]+\.[0-9]+)$/\1/p' <<<"$dockerfile")
-          pinned=$(sed -nE 's/^ARG HDR_COMMIT=([0-9a-f]{40})$/\1/p' <<<"$dockerfile")
-          if [ -z "$tag" ] || [ -z "$pinned" ]; then
-            echo "::error::The Space's Dockerfile names no release (HDR_TAG and HDR_COMMIT). Nothing read."
+          url=$(python3 -I -c 'import tomllib
+          print(tomllib.load(open("pyproject.toml", "rb"))["tool"]["health-data-registry"]["HDR_PUBLIC_URL"])')
+          tag=""
+          for try in $(seq 1 "$TRIES"); do
+            version=$(curl -sS --max-time 60 "${url%/mcp}/healthz" | jq -r '.version // empty') || version=""
+            if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && { [ -z "$WANTED" ] || [ "v$version" = "$WANTED" ]; }; then
+              tag="v$version"
+              break
+            fi
+            echo "The server says version '${version}'; waiting."
+            if [ "$try" -lt "$TRIES" ]; then sleep "$WAIT_S"; fi
+          done
+          if [ -z "$tag" ]; then
+            echo "::error::The hosted server did not report ${WANTED:-a release}. Nothing read."
             exit 1
           fi
           commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$tag" --jq .sha)
-          if [ "$commit" != "$pinned" ]; then
-            echo "::error::The tag $tag no longer names the commit the Space was built from. Nothing read."
-            exit 1
-          fi
           # This code is given the token, so it must be main's own history, not only a tag.
           status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$commit" --jq .status)
           if [ "$status" != "behind" ] && [ "$status" != "identical" ]; then
@@ -69,16 +91,22 @@ jobs:
             exit 1
           fi
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
-          echo "::notice::Saving copies with the code of $tag, which the Space serves."
+          echo "::notice::Saving copies with the code of $tag, which the hosted server runs."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.release.outputs.commit }}
           persist-credentials: false
       - name: Install dependencies (locked)
         run: uv sync --locked --no-dev
-      - name: List the catalog's live sources
+      # The release's list, without any source main has since removed.
+      - name: List the sources to read
         id: list
-        run: uv run --no-sync health-data-registry ingest-jobs keep >> "$GITHUB_OUTPUT"
+        env:
+          MAIN: ${{ steps.main.outputs.sources }}
+        run: |
+          released=$(uv run --no-sync health-data-registry ingest-jobs keep)
+          jq -cn --argjson main "$MAIN" --argjson released "${released#sources=}" \
+            '"sources=" + ($released - ($released - $main) | tojson)' -r >> "$GITHUB_OUTPUT"
 
   keep:
     # A literal name, so the Trusted gate can resolve it; GitHub adds the source.
@@ -119,5 +147,5 @@ jobs:
         env:
           HF_TOKEN: ${{ github.ref == 'refs/heads/main' && (secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN) || '' }} # main only
           KEEP: ${{ github.ref != 'refs/heads/main' && '--no-store' || '' }}
-          SCHEDULED: ${{ github.event_name == 'schedule' && '--scheduled' || '' }}
+          SCHEDULED: ${{ (github.event_name == 'schedule' || inputs.due_only) && '--scheduled' || '' }}
         run: uv run --no-sync health-data-registry ingest "$SOURCE" ${SCHEDULED:+"$SCHEDULED"} ${KEEP:+"$KEEP"}

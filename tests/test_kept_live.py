@@ -451,47 +451,44 @@ def test_the_workflow_keeps_one_source_at_a_time_and_stores_only_from_main() -> 
     assert "refs/heads/main" in env["HF_TOKEN"] and "--no-store" in env["KEEP"]
 
 
+ROOT = Path(__file__).resolve().parents[1]
 SERVED = "a" * 40
 
 
-def _resolve(
-    tmp_path: Path, dockerfile: str, *, tagged: str = SERVED, status: str = "behind"
-) -> tuple[int, str]:
-    """Run keep-live.yml's own step that finds the served release, with stand-ins for curl, gh and uv."""
-    workflow = yaml.safe_load(
-        (Path(__file__).resolve().parents[1] / ".github/workflows/keep-live.yml").read_text(encoding="utf-8")
-    )
-    (step,) = [s for s in workflow["jobs"]["plan"]["steps"] if s.get("id") == "release"]
-    stubs = {
-        "uv": "echo org/space",
-        "curl": 'cat "$STUB_DOCKERFILE"',
-        "gh": f'case "$2" in */commits/refs/tags/v9.8.7) echo {tagged};; */compare/main...*) echo {status};; '
-        "*) exit 1;; esac",
-    }
+def _jobs(name: str) -> dict[str, Any]:
+    return dict(yaml.safe_load((ROOT / ".github/workflows" / name).read_text(encoding="utf-8"))["jobs"])
+
+
+def _run_step(tmp_path: Path, step_id: str, stubs: dict[str, str], env: dict[str, str]) -> tuple[int, str]:
+    """Run one step of keep-live.yml's plan job, with stand-ins for the commands it calls."""
+    (step,) = [s for s in _jobs("keep-live.yml")["plan"]["steps"] if s.get("id") == step_id]
     for name, body in stubs.items():
         (tmp_path / name).write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
         (tmp_path / name).chmod(0o755)
-    (tmp_path / "Dockerfile").write_text(dockerfile, encoding="utf-8")
     out = tmp_path / "out"
     out.write_text("", encoding="utf-8")
-    env = {
-        "PATH": f"{tmp_path}:{os.environ['PATH']}",
-        "STUB_DOCKERFILE": str(tmp_path / "Dockerfile"),
-        "GITHUB_OUTPUT": str(out),
-        "GITHUB_REPOSITORY": "org/repo",
-    }
-    done = subprocess.run(["bash", "-c", step["run"]], env=env, capture_output=True, check=False)  # noqa: S603, S607
+    env = {"PATH": f"{tmp_path}:{os.environ['PATH']}", "GITHUB_OUTPUT": str(out), **env}
+    done = subprocess.run(["bash", "-c", step["run"]], cwd=ROOT, env=env, capture_output=True, check=False)  # noqa: S603, S607
     return done.returncode, out.read_text(encoding="utf-8")
 
 
-SPACE_DOCKERFILE = f"FROM x\nARG HDR_TAG=v9.8.7\nARG HDR_COMMIT={SERVED}\nFROM y\nARG HDR_TAG\n"
+def _resolve(
+    tmp_path: Path, *, served: str = "9.8.7", wanted: str = "", status: str = "behind"
+) -> tuple[int, str]:
+    stubs = {
+        "curl": f'echo "$@" >> "{tmp_path}/asked"; echo \'{{"version": "{served}"}}\'',
+        "gh": f'case "$2" in */commits/refs/tags/v9.8.7) echo {SERVED};; */compare/main...*) echo {status};; '
+        "*) exit 1;; esac",
+    }
+    env = {"GITHUB_REPOSITORY": "org/repo", "WANTED": wanted, "TRIES": "2", "WAIT_S": "0"}
+    return _run_step(tmp_path, "release", stubs, env)
 
 
-def test_the_workflow_checks_out_the_release_the_space_serves(tmp_path: Path) -> None:
-    jobs = yaml.safe_load(
-        (Path(__file__).resolve().parents[1] / ".github/workflows/keep-live.yml").read_text(encoding="utf-8")
-    )["jobs"]
-    assert _resolve(tmp_path, SPACE_DOCKERFILE) == (0, f"commit={SERVED}\n")
+@pytest.mark.parametrize("wanted", ["", "v9.8.7"])
+def test_the_workflow_checks_out_the_release_the_server_runs(tmp_path: Path, wanted: str) -> None:
+    jobs = _jobs("keep-live.yml")
+    assert _resolve(tmp_path, wanted=wanted) == (0, f"commit={SERVED}\n")
+    assert "-mcp.hf.space/healthz" in (tmp_path / "asked").read_text(encoding="utf-8")
     assert jobs["plan"]["outputs"]["commit"] == "${{ steps.release.outputs.commit }}"
     (keep,) = [s for s in jobs["keep"]["steps"] if "actions/checkout" in s.get("uses", "")]
     assert keep["with"]["ref"] == "${{ needs.plan.outputs.commit }}"
@@ -501,27 +498,36 @@ def test_the_workflow_checks_out_the_release_the_space_serves(tmp_path: Path) ->
 
 
 @pytest.mark.parametrize(
-    ("dockerfile", "tagged", "status"),
+    "over",
     [
-        ("ARG HDR_TAG=\nARG HDR_COMMIT=\n", SERVED, "behind"),
-        (SPACE_DOCKERFILE, "b" * 40, "behind"),  # the tag moved since the deploy
-        (SPACE_DOCKERFILE, SERVED, "ahead"),  # not on main
-        (SPACE_DOCKERFILE, SERVED, "diverged"),
+        {"wanted": "v9.9.0"},  # the server never comes up on the new release
+        {"served": "building"},
+        {"status": "ahead"},  # not on main
+        {"status": "diverged"},
     ],
 )
-def test_the_workflow_reads_nothing_when_the_served_release_is_not_mains(
-    tmp_path: Path, dockerfile: str, tagged: str, status: str
+def test_the_workflow_reads_nothing_without_a_served_release_of_main(
+    tmp_path: Path, over: dict[str, str]
 ) -> None:
-    assert _resolve(tmp_path, dockerfile, tagged=tagged, status=status) == (1, "")
+    assert _resolve(tmp_path, **over) == (1, "")
 
 
-def test_each_space_deploy_saves_the_live_tables_again() -> None:
-    path = Path(__file__).resolve().parents[1] / ".github/workflows/deploy-space.yml"
-    job = yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"]["keep-live"]
+def test_a_source_main_no_longer_lists_is_not_read(tmp_path: Path) -> None:
+    stubs = {"uv": 'echo \'sources=["kept","removed_on_main"]\''}
+    env = {"MAIN": '["kept","new_on_main"]'}
+    assert _run_step(tmp_path, "list", stubs, env) == (0, 'sources=["kept"]\n')
+
+
+def test_one_keep_live_run_at_a_time_and_each_space_deploy_starts_one() -> None:
+    workflow = yaml.safe_load((ROOT / ".github/workflows/keep-live.yml").read_text(encoding="utf-8"))
+    assert workflow["concurrency"] == {"group": "keep-live", "cancel-in-progress": False}
+    job = _jobs("deploy-space.yml")["keep-live"]
     assert job["needs"] == "deploy" and job["permissions"] == {"actions": "write"}
-    assert (
-        "gh workflow run keep-live.yml" in job["steps"][0]["run"] and "--ref main" in job["steps"][0]["run"]
-    )
+    run = job["steps"][0]["run"]
+    assert "gh workflow run keep-live.yml" in run and "--ref main" in run
+    assert '-f release="$TAG" -f due_only=true' in run
+    env = _jobs("keep-live.yml")["keep"]["steps"][-1]["env"]
+    assert "inputs.due_only" in env["SCHEDULED"]
 
 
 def test_no_live_sources_catalog_text_describes_how_the_registry_stores_or_reads_it() -> None:

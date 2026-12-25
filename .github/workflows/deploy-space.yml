@@ -139,7 +139,8 @@ jobs:
       - name: Run keep-live.yml on main
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run keep-live.yml --repo "$GITHUB_REPOSITORY" --ref main
+          TAG: ${{ github.ref_name }}
+        run: gh workflow run keep-live.yml --repo "$GITHUB_REPOSITORY" --ref main -f release="$TAG" -f due_only=true
 
   # Without this, a refused tag or a failed upload shows only on the Actions tab (#530). refuse is left out: a manual
   # run on another ref fails there for the person who started it, and this job runs on release tags only.
@@ -158,12 +159,18 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           TITLE: "Space deploy failed"
           LABELS: "type: ci,area: hosted,priority: p1"
+          KEEP_LIVE: ${{ needs.keep-live.result }}
         run: |
           body="The Space deploy of $GITHUB_REF_NAME failed: $RUN_URL
 
           A tag pushed before CI on main passed for its commit fails at verify: once CI is green, re-run the failed
           jobs of that run. A failed upload or Dockerfile pin is in the run log; the hosted server keeps serving the
           release it had. Close this issue once the Space runs the new release."
+          if [ "$KEEP_LIVE" = "failure" ]; then
+            body="The Space has $GITHUB_REF_NAME, but keep-live.yml could not be started: $RUN_URL
+
+          Start it from main (Actions, Keep live tables), or the live sources' saved tables stay the old release's."
+          fi
           number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
             --search "\"$TITLE\" in:title" --json number,title \
             --jq "map(select(.title == \"$TITLE\")) | .[0].number // empty")
