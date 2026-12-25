@@ -1083,6 +1083,16 @@ outputPorts:
       value: false
     - property: tier
       value: live
+  - name: who_gho_hepatitis_bc_deaths
+    description: Deaths from chronic hepatitis B and C combined. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_hepatitis_bc_deaths
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
   - name: who_gho_hiv_incidence
     description: WHO estimated new HIV infections per 1000 uninfected population. Listed, not hosted (WHO's dataset terms).
     type: tables

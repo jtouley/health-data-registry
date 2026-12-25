@@ -382,6 +382,11 @@ from {{ ref('int_who_gho_hcv_new_infections_place_keys') }} as src
 where src."spatial_dim" is not null and src.place_key is null
 group by src."spatial_dim"
 union all
+select 'who_gho_hepatitis_bc_deaths' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_who_gho_hepatitis_bc_deaths_place_keys') }} as src
+where src."spatial_dim" is not null and src.place_key is null
+group by src."spatial_dim"
+union all
 select 'who_gho_hiv_incidence' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_who_gho_hiv_incidence_place_keys') }} as src
 where src."spatial_dim" is not null and src.place_key is null

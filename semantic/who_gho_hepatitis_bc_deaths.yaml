@@ -1,0 +1,88 @@
+dataset: who_gho_hepatitis_bc_deaths
+version: 0.1.0
+dimensions:
+- name: place
+  column: spatial_dim
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries beside them
+  description: Country (ISO3) or WHO aggregate.
+- name: place_type
+  column: spatial_dim_type
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries
+  description: COUNTRY or WHO's aggregate kind.
+- name: year
+  column: time_dim
+  type: time
+  grain: year
+  non_additive: false
+  description: Calendar year.
+- name: data_nature
+  column: dim1
+  type: categorical
+  non_additive: true
+  non_additive_reason: each value is read on its own
+  description: 'Where the figure came from, as WHO codes it: DATANATURE_MODELLED (a WHO modelled estimate, with
+    a range) or DATANATURE_COUNTRYREPORTED (the country''s own report, no range).'
+measures:
+- name: hepatitis_bc_deaths
+  column: numeric_value
+  kind: count
+  unit: deaths per year
+  description: Deaths from liver cancer and decompensated cirrhosis attributable to hepatitis B and C combined.
+- name: hepatitis_bc_deaths_low
+  column: low
+  kind: lower_bound
+  unit: deaths per year
+  description: Lower bound of WHO's range.
+- name: hepatitis_bc_deaths_high
+  column: high
+  kind: upper_bound
+  unit: deaths per year
+  description: Upper bound of WHO's range.
+metrics:
+- name: hepatitis_bc_deaths_modelled
+  description: Deaths from chronic hepatitis B and C, WHO modelled estimate.
+  measure: hepatitis_bc_deaths
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - dim1 = 'DATANATURE_MODELLED'
+  uncertainty:
+    lower: hepatitis_bc_deaths_low
+    upper: hepatitis_bc_deaths_high
+    level_stated: false
+- name: hepatitis_bc_deaths_country_reported
+  description: Deaths from chronic hepatitis B and C, reported by the country.
+  measure: hepatitis_bc_deaths
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - dim1 = 'DATANATURE_COUNTRYREPORTED'
+  uncertainty:
+    lower: hepatitis_bc_deaths_low
+    upper: hepatitis_bc_deaths_high
+    level_stated: false
+series:
+- condition: HEPATITIS_DEATHS_NUM
+  label: Deaths from chronic hepatitis B and C, WHO modelled estimate
+  metric: hepatitis_bc_deaths_modelled
+  measure: deaths
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - deaths
+  - mortality
+  - died
+- condition: HEPATITIS_DEATHS_NUM
+  label: Deaths from chronic hepatitis B and C, reported by the country
+  metric: hepatitis_bc_deaths_country_reported
+  measure: deaths
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - deaths
+  - mortality
+  - died
