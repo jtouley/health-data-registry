@@ -90,6 +90,7 @@ from health_data_registry.period_status import PERIOD_STATUS, period_status_sql
 from health_data_registry.product import product_files
 from health_data_registry.quality import condition_sql, measure_sql, rules_for
 from health_data_registry.registry import (
+    Column,
     ConformedDimensions,
     Contract,
     Dataset,
@@ -102,7 +103,9 @@ from health_data_registry.registry import (
     parse_contract,
     spelling_key,
 )
+from health_data_registry.source_config import DOCUMENT_FIELDS, FORMAT_SUFFIX, HttpsFileConfig
 from health_data_registry.staging import (
+    period_mark_sql,
     problem_select,
     raw_fields,
     raw_rows_where,
@@ -232,6 +235,21 @@ def source_fields(contract: Contract) -> list[str]:
     return sorted({c.source_field for c in contract.columns})
 
 
+def number_format_fields(ds: Dataset) -> list[str]:
+    """The fields the https_file adapter writes beside each sheet column of an xlsx source: the cell's number format,
+    under '<column> (number format)' (adapters/https_file.py), so the raw source holds every field the load hands on
+    (hard rule 15, #517). One per sheet column the load hands on; none for the adapter's own fields."""
+
+    cfg = ds.entry.source.config()
+    if not isinstance(cfg, HttpsFileConfig) or cfg.format != "xlsx":
+        return []
+    own = {*DOCUMENT_FIELDS, *cfg.added_fields()}
+    raw = raw_fields(
+        ds.entry, source_fields(ds.contract)
+    )  # the sheet's own columns, before any staging reshape
+    return sorted(f + FORMAT_SUFFIX for f in raw if f not in own)
+
+
 def primary_key(contract: Contract) -> list[str]:
     """The contract's own primary key (ODCS primaryKey: true, in primaryKeyPosition order); empty if undeclared."""
     props = ((contract.raw.get("schema") or [{}])[0]).get("properties") or []
@@ -260,6 +278,12 @@ def _raw_description(ds: Dataset, f: str, read_into: Mapping[str, list[str]]) ->
     """What one raw field holds: the adapter's own metadata as such; a publisher field and the contract column it
     is read into, or, for a field a staging step reads, which value it holds and the column it lands in."""
     into = "; read into " + "; ".join(read_into[f]) if f in read_into else ""
+    if f in number_format_fields(ds):
+        column = f.removesuffix(FORMAT_SUFFIX)
+        return (
+            f"The adapter's record of the number format of the sheet cell {column} was read from (for example "
+            "'General', '0.0%'); metadata, never read into a column"
+        )
     if f in ADDED_DOCS:
         return ADDED_DOCS[f] + into
     if into:
@@ -285,7 +309,7 @@ def raw_sources(registry: Registry) -> str:
     tables: list[dict[str, Any]] = []
     private_tables: list[dict[str, Any]] = []
     for ds in modelled(registry):
-        fields = raw_fields(ds.entry, source_fields(ds.contract))
+        fields = [*raw_fields(ds.entry, source_fields(ds.contract)), *number_format_fields(ds)]
         read_into: dict[str, list[str]] = {}
         for c in ds.contract.columns:
             read_into.setdefault(c.source_field, []).append(f"{c.name} ({c.description})")
@@ -2033,6 +2057,22 @@ def _period_status_column(contract: Contract) -> list[tuple[str, str, str, str]]
     return [(PERIOD_STATUS, "varchar", status, said)]
 
 
+def _period_mark_column(c: Column) -> list[tuple[str, str, str, str]]:
+    """The intermediate column that says what a marked period's mark means, for a column with periodMarks."""
+    if not c.period_marks:
+        return []
+    return [
+        (
+            f"{c.name}_period_mark",
+            "varchar",
+            period_mark_sql(c, _q(c.name)),
+            f"What the publisher's mark on {c.name} means, in its own footnote's words (the contract's "
+            "periodMarks, the read path's period_mark): empty for a period with no mark. The period is kept as "
+            "written (#518).",
+        )
+    ]
+
+
 def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
     """The intermediate columns each contract property adds: (name, dbt type, SQL, description)."""
     total = contract.total_rows
@@ -2048,6 +2088,7 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
         )
     ]
     for c in contract.columns:
+        out.extend(_period_mark_column(c))
         if c.renamed_labels or c.partial_places:
             renamed = {label_key(a): label_key(b) for a, b in c.renamed_labels}
             whens = " ".join(f"WHEN {_lit(a)} THEN {_lit(b)}" for a, b in renamed.items())
