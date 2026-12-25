@@ -48,6 +48,8 @@ BREAKS: Final = frozenset(
         "dt",
     }
 )
+# a <sup> that reads as part of a number when it follows a digit: it starts with a digit, or a sign and a digit
+_RAISED_NUMBER: Final = re.compile(r"[+\u2212\u2013-]?\d")
 MAX_DEPTH: Final = 512
 MAX_NODES: Final = 2_000_000
 
@@ -100,20 +102,50 @@ class Element:
 
     def text(self) -> str:
         """The element's text content with whitespace runs collapsed to one space (script and style left out)."""
-        parts: list[str] = []
-        stack: list[Element | str] = [self]
-        while stack:
-            node = stack.pop()
-            if isinstance(node, str):
-                parts.append(node)
-            elif node.tag not in SKIP_TEXT:
-                # a line break or a block's edge separates words, as a browser shows them
-                gap = [" "] if node.tag in BREAKS else []
-                stack.extend([*gap, *reversed(node.children), *gap])
-        return " ".join("".join(parts).split())
+        # a line break or a block's edge separates words, as a browser shows them
+        return " ".join(flow(self, BREAKS, " ").split())
 
     def classes(self) -> set[str]:
         return set(self.attrs.get("class", "").split())
+
+
+def flow(element: Element, breaks: frozenset[str], edge: str) -> str:
+    """The element's text in document order, nothing collapsed: ``edge`` on each side of an element in ``breaks``,
+    script and style left out, and ``^`` before a number raised against a number."""
+    parts: list[str] = []
+    stack: list[Element | str] = [element]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, str):
+            parts.append(node)
+        elif node.tag not in SKIP_TEXT:
+            if raises_a_number(node, parts):
+                parts.append("^")
+            around = [edge] if node.tag in breaks else []
+            stack.extend([*around, *reversed(node.children), *around])
+    return "".join(parts)
+
+
+def raises_a_number(node: Element, before: list[str]) -> bool:
+    """Whether ``node`` is a superscript that the plain text would run into the number before it: 10<sup>5</sup>
+    must read 10^5, never 105. ``before`` is the text read so far. A space shown between them already keeps them
+    apart, and every other superscript (letters, marks, after a word) reads as it always has."""
+    if node.tag != "sup":
+        return False
+    last = next((part for part in reversed(before) if part), "")
+    if not last[-1:].isdecimal():
+        return False
+    start = ""  # the superscript's first two characters, across any inline elements inside it
+    stack: list[Element | str] = [node]
+    while stack and len(start) < 2:
+        inner = stack.pop()
+        if isinstance(inner, str):
+            start += inner
+        elif inner.tag in BREAKS:
+            break
+        elif inner.tag not in SKIP_TEXT:
+            stack.extend(reversed(inner.children))
+    return _RAISED_NUMBER.match(start) is not None
 
 
 class _Builder(HTMLParser):
@@ -166,8 +198,53 @@ class _Builder(HTMLParser):
         self.open[-1].children.append(data)
 
 
+_BOMS: Final = (
+    (b"\xef\xbb\xbf", "utf-8-sig"),
+    (b"\xff\xfe", "utf-16"),
+    (b"\xfe\xff", "utf-16"),
+)
+# The labels browsers read as Windows-1252.
+_LATIN_1: Final = frozenset({"iso-8859-1", "iso8859-1", "latin-1", "latin1", "l1", "ascii", "us-ascii"})
+# The other sets a page may name, by label: the single-byte and East Asian ones the web uses. A list, because Python
+# also answers to names that are no page's character set (rot13, unicode-escape) or can't be one that was just read
+# as ASCII (utf-16, u32, utf-7).
+_PAGE_CHARSET: Final = re.compile(
+    r"iso-?8859-(?:[2-9]|1[0-6])|cp(?:125[0-8]|874)|koi8-[ru]|macintosh|big5(?:-hkscs)?|gb2312|gbk|gb18030"
+    r"|shift-jis|sjis|euc-(?:jp|kr)"
+)
+# <meta charset=x>, or <meta http-equiv=Content-Type content="text/html; charset=x">
+_META_CHARSET: Final = re.compile(rb"<meta\b[^>]*?charset\s*=\s*[\"']?\s*([A-Za-z0-9._:-]+)", re.IGNORECASE)
+
+
+def _decode(content: bytes) -> str:
+    """The page's text: by its byte-order mark, else as UTF-8 when it is valid UTF-8, else by the character set its
+    own <meta> in the first 1024 bytes declares (Latin-1 and ASCII read as Windows-1252, as browsers read them),
+    else as UTF-8 with the unreadable bytes replaced."""
+    for bom, name in _BOMS:
+        if content.startswith(bom):
+            return content.decode(name, "replace")
+    try:
+        return content.decode("utf-8")
+    except UnicodeDecodeError:
+        pass
+    declared = _META_CHARSET.search(content[:1024])
+    name = (
+        ""
+        if declared is None
+        else declared[1].decode("ascii").lower().replace("_", "-").replace("windows-", "cp")
+    )
+    if name in _LATIN_1:
+        name = "cp1252"
+    if _PAGE_CHARSET.fullmatch(name):
+        try:
+            return content.decode(name, "replace")
+        except LookupError:  # iso-8859-12 was never made
+            pass
+    return content.decode("utf-8", "replace")
+
+
 def parse_html(content: bytes | str) -> Element:
-    text = content.decode("utf-8", "replace") if isinstance(content, bytes) else content
+    text = _decode(content) if isinstance(content, bytes) else content
     b = _Builder()
     b.feed(text)
     b.close()

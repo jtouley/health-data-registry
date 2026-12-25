@@ -95,6 +95,47 @@ def test_every_abstract_comes_with_its_text_and_citation(reg: Registry, eng: Eng
     assert "authors" in short["columns"]
 
 
+@pytest.mark.parametrize(
+    ("licence", "sources", "text", "said"),
+    [
+        (
+            "cc-by-nc-nd",
+            "crossref; openalex",
+            "Grew 105 CFU/mL.",
+            "The text of 1 abstract here comes from a copy",
+        ),
+        (None, "crossref; openalex", "Grew 105 CFU/mL.", "The text of 1 abstract here may come from a copy"),
+        (
+            "cc by",
+            "crossref; openalex; europepmc",
+            "Grew 105 CFU/mL.",
+            "The text of 1 abstract here may come from a copy",
+        ),
+        ("https://creativecommons.org/licenses/by/4.0/", "crossref; openalex", "Grew 10^5 CFU/mL.", None),
+        (None, "crossref", "Grew 10^5 CFU/mL.", None),
+        ("cc-by", "crossref; openalex", None, None),
+    ],
+)
+def test_text_that_lost_its_raised_characters_is_said_only_where_it_is_shown(
+    reg: Registry, tmp_path: Path, licence: str | None, sources: str, text: str | None, said: str | None
+) -> None:
+    row = a_row(A, year=2023, title="Colony counts", abstract_licence=licence, metadata_sources=sources,
+                abstract_text=text)  # fmt: skip
+    private.write_rows(tmp_path, reg.get("idweek_abstracts"), "year=2023", [row], complete=True)
+    engine = Engine(registry=reg, lake=tmp_path, hub=None, fetch_at_run_time=False)
+
+    def notes(**kw: Any) -> list[str]:
+        out = _json(tools.find_prior_work(reg, engine, conference="IDWeek", years="2023", fmt="json", **kw))
+        return [n for n in out["notes"] if "raised and lowered" in n]
+
+    if said is None:
+        assert notes() == []
+        return
+    [note] = notes()
+    assert note.startswith(said) and "10\u2075 can appear as 105" in note and A in note
+    assert notes(with_text=False) == []  # no text shown, nothing to warn about
+
+
 def test_every_row_carries_its_provenance(reg: Registry, eng: Engine) -> None:
     o = _json(tools.find_prior_work(reg, eng, conference="idweek", fmt="json"))
     for r in o["rows"]:

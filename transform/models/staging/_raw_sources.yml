@@ -14634,12 +14634,11 @@ sources:
   tables:
   - name: apic_abstracts
     description: 'Raw records of APIC Annual Conference abstracts (AJIC supplement) as its harvester stored them,
-      every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
-      of them (see the staging model). Private tier: never in the lake or a release. Read from the source''s own
-      private store on this machine, complete partitions only, and only by a build that turns the private tier on
-      (the private_tier var).'
+      every value as text: the file exactly as the publisher laid it out; staging reshapes it (inline_markup). Private
+      tier: never in the lake or a release. Read from the source''s own private store on this machine, complete
+      partitions only, and only by a build that turns the private tier on (the private_tier var).'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.3.2
       contract: contracts/apic_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -14701,8 +14700,9 @@ sources:
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
-        removed, kept whenever an API returns it, whatever its licence (the maintainer's decision of 23 Dec 2026);
-        empty when no API gives one.)
+        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's decision of 23
+        Dec 2026); empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -14839,7 +14839,8 @@ sources:
     - name: title
       data_type: varchar
       description: Publisher field title, as text; read into title (The abstract's title as Crossref gives it (markup
-        removed), number included when the title carries one.)
+        removed; a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), number included when the title carries one.)
     - name: volume
       data_type: varchar
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
@@ -14857,12 +14858,12 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: bashh_abstracts
     description: 'Raw records of BASHH annual conference abstracts (Sexually Transmitted Infections supplements)
-      as its harvester stored them, every value as text: the publisher''s own fields, or for a wide table the adapter''s
-      structural reshaping of them (see the staging model). Private tier: never in the lake or a release. Read from
-      the source''s own private store on this machine, complete partitions only, and only by a build that turns
-      the private tier on (the private_tier var).'
+      as its harvester stored them, every value as text: the file exactly as the publisher laid it out; staging
+      reshapes it (inline_markup). Private tier: never in the lake or a release. Read from the source''s own private
+      store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
+      var).'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/bashh_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -14925,8 +14926,9 @@ sources:
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
-        removed, kept whenever an API returns it, whatever its licence (the maintainer's decision of 23 Dec 2026);
-        empty when no API gives one.)
+        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's decision of 23
+        Dec 2026); empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -15063,7 +15065,8 @@ sources:
     - name: title
       data_type: varchar
       description: Publisher field title, as text; read into title (The abstract's title as Crossref gives it (markup
-        removed), number included when the title carries one.)
+        removed; a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), number included when the title carries one.)
     - name: volume
       data_type: varchar
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
@@ -15087,7 +15090,7 @@ sources:
       store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
       var).'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.3.2
       contract: contracts/croi_abstracts_index.odcs.yaml
       load: snapshot
       load_key: []
@@ -15129,12 +15132,12 @@ sources:
         restart each meeting, so read it with the year. Not CROI's internal page id.)
     - name: Authors
       data_type: varchar
-      description: Publisher field Authors, as text; read into authors (Authors' names exactly as CROI lists them
-        on the abstract page.)
+      description: Publisher field Authors, as text; read into authors (Authors' names as CROI lists them on the
+        abstract page, except that a number raised after a number is written with ^.)
     - name: Session Title
       data_type: varchar
       description: Publisher field Session Title, as text; read into session_title (The session's number and title
-        as published, such as (P-A1) and its topic.)
+        as published, such as (P-A1) and its topic, except that a number raised after a number is written with ^.)
     - name: category
       data_type: varchar
       description: Publisher field category, as text; read into category (The topic CROI filed the abstract under,
@@ -15195,8 +15198,8 @@ sources:
     - name: title
       data_type: varchar
       description: Publisher field title, as text; read into title (The abstract's title as its page's heading prints
-        it, without the abstract's own number and dash where the heading starts with them (2025 on); empty when
-        the page has no heading.)
+        it, without the abstract's own number and dash where the heading starts with them (2025 on); a number raised
+        after a number is written with ^ (10^5); empty when the page has no heading.)
     - name: year
       data_type: varchar
       description: Publisher field year, as text; read into year (The year of the CROI meeting the abstract was
@@ -15217,7 +15220,7 @@ sources:
       private store on this machine, complete partitions only, and only by a build that turns the private tier on
       (the private_tier var).'
     meta:
-      raw_contract_version: 0.4.1
+      raw_contract_version: 0.4.2
       contract: contracts/croi_abstracts_text.odcs.yaml
       load: snapshot
       load_key: []
@@ -15246,9 +15249,11 @@ sources:
     - name: body
       data_type: varchar
       description: Publisher field body, as text; read into abstract_text (The abstract body as shown on its page
-        (Background, Methods, Results, Conclusions), one paragraph a line, no word changed. © CROI Foundation; kept
-        in its private store, never in a public release. Given in full with its citation and link (the maintainer's
-        decision of 23 Dec 2026).)
+        (Background, Methods, Results, Conclusions), one paragraph a line, no word changed; a number raised after
+        a number is written with ^ (10^5), since plain text would read 105. A raised reference mark after a number
+        is written the same way (123^1), so ^ is not always a power. © CROI Foundation; kept in its private store,
+        never in a public release. Given in full with its citation and link (the maintainer's decision of 23 Dec
+        2026).)
     - name: document_retrieved_at
       data_type: varchar
       description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into retrieved_at
@@ -15277,12 +15282,12 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: hivglasgow_abstracts
     description: 'Raw records of HIV Glasgow congress abstracts (Journal of the International AIDS Society supplements)
-      as its harvester stored them, every value as text: the publisher''s own fields, or for a wide table the adapter''s
-      structural reshaping of them (see the staging model). Private tier: never in the lake or a release. Read from
-      the source''s own private store on this machine, complete partitions only, and only by a build that turns
-      the private tier on (the private_tier var).'
+      as its harvester stored them, every value as text: the file exactly as the publisher laid it out; staging
+      reshapes it (inline_markup). Private tier: never in the lake or a release. Read from the source''s own private
+      store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
+      var).'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/hivglasgow_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -15344,9 +15349,10 @@ sources:
     - name: abstract_text
       data_type: varchar
       description: 'Publisher field abstract_text, as text; read into abstract_text (The abstract''s text, markup
-        removed, kept whenever an API returns it, whatever its licence (the maintainer''s decision of 23 Dec 2026);
-        empty when no API gives one. For 2010 it is the congress line (name and dates), not the abstract: read that
-        year''s abstracts at their links.)'
+        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer''s decision of 23
+        Dec 2026); empty when no API gives one. For 2010 it is the congress line (name and dates), not the abstract:
+        read that year''s abstracts at their links.)'
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -15484,7 +15490,8 @@ sources:
     - name: title
       data_type: varchar
       description: Publisher field title, as text; read into title (The abstract's title as Crossref gives it (markup
-        removed), number included when the title carries one.)
+        removed; a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), number included when the title carries one.)
     - name: volume
       data_type: varchar
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
@@ -15503,11 +15510,11 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: icid_abstracts
     description: 'Raw records of ICID abstracts (IJID supplement) as its harvester stored them, every value as text:
-      the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
-      model). Private tier: never in the lake or a release. Read from the source''s own private store on this machine,
-      complete partitions only, and only by a build that turns the private tier on (the private_tier var).'
+      the file exactly as the publisher laid it out; staging reshapes it (inline_markup). Private tier: never in
+      the lake or a release. Read from the source''s own private store on this machine, complete partitions only,
+      and only by a build that turns the private tier on (the private_tier var).'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.4.1
       contract: contracts/icid_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -15569,8 +15576,9 @@ sources:
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
-        removed, kept whenever an API returns it, whatever its licence (the maintainer's decision of 23 Dec 2026);
-        empty when no API gives one.)
+        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's decision of 23
+        Dec 2026); empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -15707,7 +15715,8 @@ sources:
     - name: title
       data_type: varchar
       description: Publisher field title, as text; read into title (The abstract's title as Crossref gives it (markup
-        removed), number included when the title carries one.)
+        removed; a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), number included when the title carries one.)
     - name: volume
       data_type: varchar
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
@@ -15725,12 +15734,11 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: idweek_abstracts
     description: 'Raw records of IDWeek abstracts (Open Forum Infectious Diseases supplement) as its harvester stored
-      them, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
-      of them (see the staging model). Private tier: never in the lake or a release. Read from the source''s own
-      private store on this machine, complete partitions only, and only by a build that turns the private tier on
-      (the private_tier var).'
+      them, every value as text: the file exactly as the publisher laid it out; staging reshapes it (inline_markup).
+      Private tier: never in the lake or a release. Read from the source''s own private store on this machine, complete
+      partitions only, and only by a build that turns the private tier on (the private_tier var).'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.3.2
       contract: contracts/idweek_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -15792,8 +15800,9 @@ sources:
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
-        removed, kept whenever an API returns it, whatever its licence (the maintainer's decision of 23 Dec 2026);
-        empty when no API gives one.)
+        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's decision of 23
+        Dec 2026); empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -15930,7 +15939,8 @@ sources:
     - name: title
       data_type: varchar
       description: Publisher field title, as text; read into title (The abstract's title as Crossref gives it (markup
-        removed), number included when the title carries one.)
+        removed; a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), number included when the title carries one.)
     - name: volume
       data_type: varchar
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
@@ -15948,12 +15958,12 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: ipasc_abstracts
     description: 'Raw records of International Pediatric Antimicrobial Stewardship Conference abstracts (JPIDS supplements)
-      as its harvester stored them, every value as text: the publisher''s own fields, or for a wide table the adapter''s
-      structural reshaping of them (see the staging model). Private tier: never in the lake or a release. Read from
-      the source''s own private store on this machine, complete partitions only, and only by a build that turns
-      the private tier on (the private_tier var).'
+      as its harvester stored them, every value as text: the file exactly as the publisher laid it out; staging
+      reshapes it (inline_markup). Private tier: never in the lake or a release. Read from the source''s own private
+      store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
+      var).'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/ipasc_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -16016,8 +16026,9 @@ sources:
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
-        removed, kept whenever an API returns it, whatever its licence (the maintainer's decision of 23 Dec 2026);
-        empty when no API gives one.)
+        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's decision of 23
+        Dec 2026); empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -16154,7 +16165,8 @@ sources:
     - name: title
       data_type: varchar
       description: Publisher field title, as text; read into title (The abstract's title as Crossref gives it (markup
-        removed), number included when the title carries one.)
+        removed; a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), number included when the title carries one.)
     - name: volume
       data_type: varchar
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
@@ -16347,12 +16359,11 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: shea_abstracts
     description: 'Raw records of SHEA Spring Conference abstracts (ASHE supplement) as its harvester stored them,
-      every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
-      of them (see the staging model). Private tier: never in the lake or a release. Read from the source''s own
-      private store on this machine, complete partitions only, and only by a build that turns the private tier on
-      (the private_tier var).'
+      every value as text: the file exactly as the publisher laid it out; staging reshapes it (inline_markup). Private
+      tier: never in the lake or a release. Read from the source''s own private store on this machine, complete
+      partitions only, and only by a build that turns the private tier on (the private_tier var).'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.3.2
       contract: contracts/shea_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -16414,8 +16425,9 @@ sources:
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
-        removed, kept whenever an API returns it, whatever its licence (the maintainer's decision of 23 Dec 2026);
-        empty when no API gives one.)
+        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's decision of 23
+        Dec 2026); empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -16552,7 +16564,8 @@ sources:
     - name: title
       data_type: varchar
       description: Publisher field title, as text; read into title (The abstract's title as Crossref gives it (markup
-        removed), number included when the title carries one.)
+        removed; a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), number included when the title carries one.)
     - name: volume
       data_type: varchar
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
@@ -16570,12 +16583,12 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: stihiv_abstracts
     description: 'Raw records of STI and HIV World Congress abstracts (Sexually Transmitted Infections supplements)
-      as its harvester stored them, every value as text: the publisher''s own fields, or for a wide table the adapter''s
-      structural reshaping of them (see the staging model). Private tier: never in the lake or a release. Read from
-      the source''s own private store on this machine, complete partitions only, and only by a build that turns
-      the private tier on (the private_tier var).'
+      as its harvester stored them, every value as text: the file exactly as the publisher laid it out; staging
+      reshapes it (inline_markup). Private tier: never in the lake or a release. Read from the source''s own private
+      store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
+      var).'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/stihiv_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -16638,8 +16651,9 @@ sources:
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
-        removed, kept whenever an API returns it, whatever its licence (the maintainer's decision of 23 Dec 2026);
-        empty when no API gives one.)
+        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's decision of 23
+        Dec 2026); empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -16776,7 +16790,8 @@ sources:
     - name: title
       data_type: varchar
       description: Publisher field title, as text; read into title (The abstract's title as Crossref gives it (markup
-        removed), number included when the title carries one.)
+        removed; a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), number included when the title carries one.)
     - name: volume
       data_type: varchar
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
@@ -16795,12 +16810,12 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: stjude_abstracts
     description: 'Raw records of St. Jude/PIDS Pediatric Infectious Diseases Conference abstracts (JPIDS supplements)
-      as its harvester stored them, every value as text: the publisher''s own fields, or for a wide table the adapter''s
-      structural reshaping of them (see the staging model). Private tier: never in the lake or a release. Read from
-      the source''s own private store on this machine, complete partitions only, and only by a build that turns
-      the private tier on (the private_tier var).'
+      as its harvester stored them, every value as text: the file exactly as the publisher laid it out; staging
+      reshapes it (inline_markup). Private tier: never in the lake or a release. Read from the source''s own private
+      store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
+      var).'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/stjude_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -16863,8 +16878,9 @@ sources:
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
-        removed, kept whenever an API returns it, whatever its licence (the maintainer's decision of 23 Dec 2026);
-        empty when no API gives one.)
+        removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's decision of 23
+        Dec 2026); empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -17001,7 +17017,8 @@ sources:
     - name: title
       data_type: varchar
       description: Publisher field title, as text; read into title (The abstract's title as Crossref gives it (markup
-        removed), number included when the title carries one.)
+        removed; a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
+        signs have no ^), number included when the title carries one.)
     - name: volume
       data_type: varchar
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)

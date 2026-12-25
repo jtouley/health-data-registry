@@ -10,7 +10,7 @@ import contextlib
 import logging
 import threading
 import time
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
@@ -1593,6 +1593,42 @@ class _Built:
     manifest: Manifest
 
 
+def _listing_store(ds: Dataset) -> bool:
+    """Whether a source is a listing crawled into its private store, year by year (private_listing.py)."""
+    return ds.entry.tier == "private" and getattr(ds.entry.source.config(), "shape", None) == "listing"
+
+
+def _years_so_far(
+    ds: Dataset, manifests: Sequence[Mapping[str, Any]], rows: Sequence[Mapping[str, Any]]
+) -> dict[int, tuple[int, int | None]]:
+    """Per year of a listing's store that isn't complete: the abstracts held, and the listing's own total for it
+    (None when it isn't known, or is fewer than are held)."""
+    from health_data_registry import private
+
+    if not _listing_store(ds):
+        return {}
+    held = Counter(str(r.get("year")) for r in rows)
+    out = {}
+    for m in manifests:
+        year = private.partition_year(str(m.get("partition")))
+        if year is None or m.get("complete") is True:
+            continue
+        n, total = held[str(year)], m.get("listing_total")
+        out[year] = (n, total if isinstance(total, int) and total >= n else None)
+    return out
+
+
+def _missing_pages(manifests: Sequence[Mapping[str, Any]]) -> dict[int, int]:
+    """Per year of a private store of rows, the listed pages its manifest records as missing."""
+    from health_data_registry import private
+
+    return {
+        y: len(m["missing_pages"])
+        for m in manifests
+        if m.get("missing_pages") and (y := private.partition_year(str(m.get("partition")))) is not None
+    }
+
+
 @dataclass
 class Engine:
     """One in-memory DuckDB connection with every available source attached read-only, then locked down.
@@ -1627,6 +1663,9 @@ class Engine:
     _private: dict[str, Any] = field(default_factory=dict)  # dataset id -> (records, Manifest), memory only
     # dataset id -> each partition of a private store of rows last read, and whether it was read in full
     _private_complete: dict[str, dict[str, bool]] = field(default_factory=dict)
+    _private_missing: dict[str, dict[int, int]] = field(default_factory=dict)
+    # dataset id -> each unfinished year of a listing's store: (abstracts held, the listing's total)
+    _private_so_far: dict[str, dict[int, tuple[int, int | None]]] = field(default_factory=dict)
     # dataset id -> the partitions its private store held when last read (a store of the publisher's pages)
     _private_parts: dict[str, frozenset[str]] = field(default_factory=dict)
     _private_at: dict[str, float] = field(
@@ -2207,7 +2246,9 @@ class Engine:
                     shas.append(str(r[h]))
         when = max((str(r.get("retrieved_at") or "") for r in got.rows), default="")
         notes = private.notes(ds)
-        if got.manifests and not got.complete:  # with no partition read, the notes below say why instead
+        notes = self._shortfall_notes(ds, got.manifests, got.rows, notes)
+        # A listing store is never a sample: an incomplete year of one is a year so far, said above.
+        if got.manifests and not got.complete and not _listing_store(ds):
             notes.insert(
                 0, "These rows come from a sample harvest, not the whole supplement, so some are missing."
             )
@@ -2237,10 +2278,43 @@ class Engine:
         )
         return records, m
 
+    def _shortfall_notes(
+        self,
+        ds: Dataset,
+        manifests: Sequence[Mapping[str, Any]],
+        rows: Sequence[Mapping[str, Any]],
+        notes: list[str],
+    ) -> list[str]:
+        """``notes`` with what a private store of rows lacks: first each year still being read, last the pages
+        gone from the publisher's site. Keeps both for find_prior_work (private_so_far, private_missing)."""
+        so_far = self._private_so_far[ds.id] = _years_so_far(ds, manifests, rows)
+        missing = self._private_missing[ds.id] = _missing_pages(manifests)
+        conference = str(ds.entry.source.conference_name or ds.entry.title).split(" (")[0]
+        reading = [
+            f"{n}{'' if total is None else f' of the {total}'} abstracts listed for {conference} {y} so far: that "
+            "year is still being read, so it is not complete."
+            for y, (n, total) in sorted(so_far.items())
+        ]
+        gone = [
+            f"{n} of the pages listed for {y} are not in this copy: the publisher's site no longer had them."
+            for y, n in sorted(missing.items())
+        ]
+        return [*reading, *notes, *gone]
+
     def private_partitions(self, dataset_id: str) -> dict[str, bool]:
         """Each partition of a private store of rows (e.g. year=2024) as last read, and whether it was read in full
         (its manifest says complete); empty until the store is read."""
         return dict(self._private_complete.get(dataset_id, {}))
+
+    def private_missing(self, dataset_id: str) -> dict[int, int]:
+        """Per year of a private store of rows as last read, how many listed pages it lacks because the publisher's
+        site no longer had them (the manifest's missing_pages); empty until the store is read."""
+        return dict(self._private_missing.get(dataset_id, {}))
+
+    def private_so_far(self, dataset_id: str) -> dict[int, tuple[int, int | None]]:
+        """Per unfinished year of a listing's private store as last read, the abstracts held and the listing's
+        total; empty until the store is read."""
+        return dict(self._private_so_far.get(dataset_id, {}))
 
     def held_manifest(self, dataset_id: str) -> Manifest | None:
         """The manifest of a copy already read this session, without reading anything; None when it hasn't been."""
@@ -2320,16 +2394,44 @@ class Engine:
         self._private[ds.id] = held
         self._private_at[ds.id] = time.monotonic()
 
+    def _one_crawl(self, ds: Dataset) -> list[Dataset]:
+        """The stores one listing crawl fills (an index and the text kept apart from it), or the source alone."""
+        from health_data_registry.private_listing import group
+
+        return group(self.registry, ds) if _listing_store(ds) else [ds]
+
+    def _renew_private(self, ds: Dataset) -> None:
+        """Let go of an outdated private copy, so the store is read again, or this question's places live. A
+        listing's store is read again here, with the other stores of its crawl that are held: an index and its text
+        are searched together, so they are held from the same time. One that can't be reached now leaves the copy
+        held to answer until the next try; one refused for any other reason is let go of, and its own read says
+        why."""
+        if not _listing_store(ds):
+            del self._private[ds.id]
+            self._reconnect()
+            return
+        for d in [d for d in self._one_crawl(ds) if d.id in self._private]:
+            try:
+                self._hold_private(d, self._read_private(d))
+            except QueryRefused as e:
+                if e.code == "private_store_unavailable":
+                    self._private_at[d.id] = time.monotonic()
+                else:
+                    del self._private[d.id]
+        self._reconnect()
+
     def _private_outdated(self, ds: Dataset) -> bool:
-        """Must the private copy held be let go: it lacks a page the question's places need, or it is a dashboard's
-        dated reads, which the fill job adds to, held as long as a downloaded copy is (private.HUB_TTL_S)?"""
+        """Must the private copy held be let go: it lacks a page the question's places need, or its store is one a
+        scheduled job adds to (a dashboard's dated reads, a listing read a slice at a time) and it, or another store
+        of its crawl, has been held as long as a downloaded copy is (private.HUB_TTL_S)?"""
         from health_data_registry.private import HUB_TTL_S
 
         if self._store_lacks_asked(ds):
             return True
-        return (
-            ds.entry.history is not None and time.monotonic() - self._private_at.get(ds.id, 0.0) >= HUB_TTL_S
-        )
+        if ds.entry.history is None and not _listing_store(ds):
+            return False
+        held = [self._private_at.get(d.id, 0.0) for d in self._one_crawl(ds) if d.id in self._private]
+        return time.monotonic() - min(held, default=0.0) >= HUB_TTL_S
 
     def _private_pages_manifest(self, ds: Dataset, got: Any) -> Manifest:
         """The manifest of a private store of the publisher's pages (private.write_records): every stored page's
@@ -2419,8 +2521,7 @@ class Engine:
             ]  # a fallback read of a few places: the private copy answers this question
             self._reconnect()
         elif ds is not None and dataset_id in self._private and self._private_outdated(ds):
-            del self._private[dataset_id]  # read the store again, or this question's places live
-            self._reconnect()
+            self._renew_private(ds)
         m = self.manifests.get(dataset_id)
         if m is None and dataset_id in self._lake_refused:
             raise self._lake_refused[dataset_id]  # never fall back quietly from a copy that failed its checks
@@ -3057,7 +3158,8 @@ def envelope(
             blocked := sample_blocked_message(ds.id, m.quality, expected=expected_ids(ds.contract))
         ):
             notes.insert(0, blocked)
-        notes.insert(0, "This snapshot is a partial sample, not the full dataset.")
+        if not _listing_store(ds):  # a listing's year so far is said in its own words (m.notes)
+            notes.insert(0, "This snapshot is a partial sample, not the full dataset.")
     notes = list(m.notes) + notes  # e.g. a hub release built with another contract version comes first
     return {
         "columns": columns,

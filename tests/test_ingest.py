@@ -21,6 +21,7 @@ from health_data_registry import (
     derived_marts,
     doi_harvest,
     ingest,
+    listing,
     private,
     private_fill,
     private_listing,
@@ -34,6 +35,7 @@ from health_data_registry.landing import ingestion
 from health_data_registry.registry import Registry
 from health_data_registry.source_config import PostRequest
 from health_data_registry.store import RawFetch, read_fetch_log
+from tests import croi_pages
 from tests.declared_request_helpers import request as declared_request
 from tests.doi_abstracts_helpers import FakeApis, two_pages
 from tests.ingest_helpers import Recording, crawl, response
@@ -801,3 +803,38 @@ def test_a_fill_and_its_marts_read_the_runs_own_lake(
     monkeypatch.setattr(derived_marts, "materialize", lambda *args: seen.append(args) or [])
     assert ingest.ingest(job(catalogue, tmp_path, DASHBOARD, response)) == 0
     assert seen == [(tmp_path, DASHBOARD), (tmp_path, catalogue, DASHBOARD)]
+
+
+@pytest.mark.parametrize("end", ["slice", "time"])
+def test_the_year_so_far_reaches_the_private_datasets(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, end: str
+) -> None:
+    monkeypatch.setenv("HDR_CRAWL_LOCKS", str(tmp_path / "locks"))
+    now = [2_000_000.0]  # the 120 s pace passes on a clock of our own
+    monkeypatch.setattr(
+        listing, "time", SimpleNamespace(time=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s))
+    )
+    site = croi_pages.Site(13)
+
+    def get(url: str) -> RawFetch:
+        if end == "time" and url == croi_pages.page_url(4):
+            raise checkpoint.TimeUp("this run's time is spent")
+        return site(url)
+
+    hub = FakeHub()
+    run = job(
+        catalogue,
+        tmp_path,
+        "croi_abstracts_index",
+        get,
+        years="2025",
+        max_requests=5 if end == "slice" else 50,
+    )
+    assert ingest.ingest(run, api=hub) == (
+        0 if end == "slice" else 1
+    )  # unfinished: the report and exit say so
+    for sid in ("croi-abstracts-index", "croi-abstracts-text"):
+        kept = hub.repos[f"jtouley/health-data-registry-private-{sid}"]
+        held = json.loads(kept["year=2025.manifest.json"])
+        assert (held["complete"], held["rows"], held["listing_total"]) == (False, 4, 13)
+        assert len(kept["year=2025.jsonl"].splitlines()) == 4

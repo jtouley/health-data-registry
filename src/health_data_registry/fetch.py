@@ -134,6 +134,7 @@ class FetchRefused(Exception):
         location: str | None = None,
         retry_after: float | None = None,
         final: bool = False,
+        sent: bool = True,
     ) -> None:
         super().__init__(message)
         self.code = code
@@ -144,6 +145,7 @@ class FetchRefused(Exception):
         self.final = (
             final  # never asked again, whatever the status (a file refused to the browser, a 429 included)
         )
+        self.sent = sent  # False: a timeout before the connection was made, so the publisher got no request
 
 
 @dataclass(frozen=True)
@@ -368,6 +370,7 @@ class _GuardedHTTPSConnection(http.client.HTTPSConnection):
         # http.client drops ``self.sock`` once a Connection: close response is handed out; the
         # watchdog and the per-read timeouts still need the socket the body is read from.
         self.live_socket: socket.socket | None = None
+        self.connected = False  # the TLS handshake is done, so the request may have gone out
 
     def _raw(self) -> socket.socket:
         timeout = float(self.timeout or CONNECT_TIMEOUT_S)
@@ -389,6 +392,7 @@ class _GuardedHTTPSConnection(http.client.HTTPSConnection):
         except BaseException:
             raw.close()
             raise
+        self.connected = True
 
 
 # ---------------------------------------------------------------------------
@@ -402,8 +406,10 @@ def _too_large(max_bytes: int) -> FetchRefused:
     )
 
 
-def _timed_out() -> FetchRefused:
-    return FetchRefused("timeout", "The publisher took too long to answer, so the fetch was stopped.")
+def _timed_out(*, sent: bool = True) -> FetchRefused:
+    return FetchRefused(
+        "timeout", "The publisher took too long to answer, so the fetch was stopped.", sent=sent
+    )
 
 
 def _damaged() -> FetchRefused:
@@ -744,21 +750,21 @@ def fetch(
             )
         except FetchRefused:
             if watchdog.fired:
-                raise _timed_out() from None
+                raise _timed_out(sent=connection.connected) from None
             raise
         except _ProxyError as e:
             raise FetchRefused("proxy_error", f"The egress proxy refused the connection to {host}.") from e
         except ssl.SSLError as e:
             if watchdog.fired:
-                raise _timed_out() from e
+                raise _timed_out(sent=connection.connected) from e
             raise FetchRefused(
                 "tls_error", f"The certificate of {host} could not be verified; nothing was fetched."
             ) from e
         except TimeoutError as e:
-            raise _timed_out() from e
+            raise _timed_out(sent=connection.connected) from e
         except (OSError, ValueError, http.client.HTTPException) as e:  # ValueError: read on a cut socket
             if watchdog.fired:
-                raise _timed_out() from e
+                raise _timed_out(sent=connection.connected) from e
             raise FetchRefused("connect_failed", f"The connection to {host} failed.") from e
         finally:
             watchdog.cancel()

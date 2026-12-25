@@ -6763,7 +6763,7 @@ def _year_coverage(
 
     partial = {
         y for p, whole in engine.private_partitions(ds.id).items() if not whole and (y := partition_year(p))
-    }
+    } | set(engine.private_missing(ds.id))
     years = range(span[0], span[1] + 1) if span is not None else sorted({*_declared_years(ds), *held})
     return [
         (y, NOT_INDEXED if y not in held else INDEX_INCOMPLETE if y in partial else INDEXED) for y in years
@@ -7041,6 +7041,11 @@ def _nothing_read(
     )
 
 
+# An empty text cell in find_prior_work, in plain words: the store that holds it couldn't be read, or none is held.
+NO_TEXT_SHOWN = "none shown (read it at the link)"
+NO_TEXT_HELD = "none held (read it at the link)"
+
+
 @paged("find_prior_work")
 def find_prior_work(
     registry: Registry,
@@ -7141,7 +7146,16 @@ def find_prior_work(
         name = _conference_name(ds)
         seen = scope.setdefault(
             name,
-            {"read": False, "asked": set(), "held": set(), "searched": set(), "part": set(), "hit": set()},
+            {
+                "read": False,
+                "asked": set(),
+                "held": set(),
+                "searched": set(),
+                "part": set(),
+                "gone": set(),
+                "so_far": set(),
+                "hit": set(),
+            },
         )
         seen["noun"] = partial_noun(ds)
         table = _q(ds.id)
@@ -7162,7 +7176,7 @@ def find_prior_work(
             )
         cover = _year_coverage(ds, engine, held, span)
         years_status += [{"source_id": ds.id, "conference": name, "year": y, "status": st} for y, st in cover]
-        seen["part"] |= {y for y, st in cover if st == INDEX_INCOMPLETE}
+        _note_shortfall(seen, cover, engine.private_missing(ds.id), engine.private_so_far(ds.id))
         # A year asked that the catalog says the index covers, but the store holds only in part or not at all: the
         # index is incomplete there (a year the catalog doesn't list is only named as not in the index).
         declared = set(_declared_years(ds))
@@ -7221,7 +7235,7 @@ def find_prior_work(
         # An empty text cell says why, in plain words (a gap is data, hard rule 2): no text is held for the
         # abstract, or the store that holds it could not be read for this answer.
         unread_store = linked is not None and store_text is None
-        no_text = "none shown (read it at the link)" if unread_store else "none held (read it at the link)"
+        no_text = NO_TEXT_SHOWN if unread_store else NO_TEXT_HELD
         for r in found:
             (conf, y, title, doi, link, c_tags, d_tags, s_tags, g_tags, text, authors, journal, licence,
              apis, when, src, sha, one, pmid, types, fixes, retracted, as_written, *key) = r  # fmt: skip
@@ -7329,7 +7343,7 @@ def find_prior_work(
         plain = [k for k in keys if k != "tag"]
         groups: dict[tuple[Any, ...], set[str]] = {}
         if "tag" not in keys:  # a searched group with no match is a 0, never a missing row
-            for conf, y in searched:
+            for conf, y in searched - _unfinished(scope):  # part of a year never counts 0
                 groups.setdefault(tuple({"conference": conf, "year": y}[k] for k in plain), set())
         for conf, y, doi, kind, t in counted:
             key = tuple({"conference": conf, "year": y}[k] for k in plain)
@@ -7352,6 +7366,7 @@ def find_prior_work(
         )
         if not counted:
             notes.insert(0, none_matched)
+        notes[:0] = _counts_incomplete(scope)
         return Result(cols, out, [*unloaded, *notes], extra=record(bool(counted)))
     # Those found as written first; the order within each set stays as read.
     rows = [r for _, r in sorted(zip(exact_flags, rows, strict=True), key=lambda pair: not pair[0])]
@@ -7363,6 +7378,7 @@ def find_prior_work(
         "metadata_from names the services an abstract's record and text came from; metadata_url and "
         "metadata_sha256 are the record's."
     )
+    notes += _raised_text_note([dict(zip(cols, r, strict=True)) for r in rows])
     if not rows and gaps:
         # Never "no match" for a year the index doesn't hold in full: say which years were searched, and how, for
         # every conference searched (each line once), with the same search record a found answer carries.
@@ -7384,12 +7400,83 @@ def find_prior_work(
     return Result(cols, rows, [*unloaded, *notes], extra=record(bool(rows)))
 
 
+def _raised_text_note(rows: Sequence[Mapping[str, Any]]) -> list[str]:
+    """One sentence when an answer shows abstract text from OpenAlex, which drops raised and lowered characters, so
+    10 to the 5th can read 105; the value is never guessed. A row doesn't record which service gave its text, but the
+    text and its licence come from the same one (doi_abstracts.merge): Crossref's licence is a web address,
+    OpenAlex's and Europe PMC's a short code. With no licence, or with Europe PMC among the services, the text may be
+    another's, and the sentence says "may"."""
+    held = [
+        r
+        for r in rows
+        if r.get("abstract_text") not in (None, NO_TEXT_SHOWN, NO_TEXT_HELD)
+        and "openalex" in str(r.get("metadata_from") or "").split("; ")
+        and not str(r.get("abstract_licence") or "").startswith("http")
+    ]
+    if not held:
+        return []
+    unsure = any(
+        not r.get("abstract_licence") or "europepmc" in str(r.get("metadata_from")).split("; ") for r in held
+    )
+    named = [str(r["doi"]) for r in held[:3]] + ([f"{len(held) - 3:,} more"] if len(held) > 3 else [])
+    return [
+        f"The text of {len(held):,} {_abstracts(len(held))} here {'may come' if unsure else 'comes'} from a copy that "
+        "loses raised and lowered characters, so 10\u2075 can appear as 105: check such numbers in the linked "
+        f"original ({_listed(named)})."
+    ]
+
+
 def _abstracts(n: int) -> str:
     return "abstract" if n == 1 else "abstracts"
 
 
 def partial_noun(ds: Dataset) -> Callable[[int], str]:
     return lambda n: _noun(ds, n)
+
+
+def _note_shortfall(
+    seen: dict[str, Any],
+    cover: list[tuple[int, str]],
+    gone: Mapping[int, int],
+    so_far: Mapping[int, tuple[int, int | None]],
+) -> None:
+    """A conference's years held only in part: a sample, a year still being read (how much of it), or (by year, how
+    many) listed pages that are gone."""
+    seen["gone"] |= {(y, gone[y]) for y, _ in cover if y in gone}
+    seen["so_far"] |= {(y, *so_far[y]) for y, _ in cover if y in so_far}
+    seen["part"] |= {y for y, st in cover if st == INDEX_INCOMPLETE and y not in gone and y not in so_far}
+
+
+def _unfinished(scope: dict[str, dict[str, Any]]) -> set[tuple[str, int]]:
+    return {(name, y) for name, c in scope.items() for y, _, _ in c["so_far"]}
+
+
+def _read_so_far(year: int, n: int, total: int | None) -> str:
+    return f"{n}{'' if total is None else f' of the {total}'} abstracts listed for {year} so far"
+
+
+def _counts_incomplete(scope: dict[str, dict[str, Any]]) -> list[str]:
+    said = [f"{name}: {_read_so_far(*year)}" for name, c in scope.items() for year in sorted(c["so_far"])]
+    if not said:
+        return []
+    return [
+        f"These counts are not complete. A year still being read counts only what is in: {'; '.join(said)}."
+    ]
+
+
+def _gone_words(gone: Iterable[tuple[int, int]]) -> str:
+    return "".join(
+        f"; {n} listed abstract{f' of {y} is' if n == 1 else f's of {y} are'} not in the index (no longer on the "
+        "conference's site)"
+        for y, n in sorted(gone)
+    )
+
+
+def _so_far_words(years: Iterable[tuple[int, int, int | None]]) -> str:
+    return "".join(
+        f"; {_read_so_far(*year)}, so an abstract not listed here may still have been presented"
+        for year in sorted(years)
+    )
 
 
 def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]:
@@ -7407,6 +7494,7 @@ def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]
             if part
             else ""
         ) + (f"; {_year_runs(gap)} {'is' if len(gap) == 1 else 'are'} not in the index" if gap else "")
+        lacks += _gone_words(c.get("gone", ())) + _so_far_words(c.get("so_far", ()))
         if not c["read"]:
             why = "nothing is stored for it yet" if c.get("empty") else "its store could not be read now"
             lines.append(f"{name}: not searched, because {why}.")
@@ -7417,7 +7505,8 @@ def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]
             lines.append(
                 f"{name}: {n} matching {c.get('noun', _abstracts)(n)} in {_year_runs(sorted(c['searched']))}{lacks}."
             )
-        partial = partial or not c["read"] or not c["searched"] or bool(gap) or bool(part)
+        short = any(c.get(k) for k in ("part", "gone", "so_far"))
+        partial = partial or not c["read"] or not c["searched"] or bool(gap) or bool(short)
     return lines, partial
 
 

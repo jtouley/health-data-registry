@@ -5,6 +5,7 @@ Every branch of crawl.Robots and crawl.fetcher that the policy adds is tested he
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 from datetime import UTC, datetime
 from pathlib import Path
@@ -12,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import crawl
+from health_data_registry import crawl, deadline
 from health_data_registry import fetch as fetch_mod
 from health_data_registry.browser_fetch import BrowserResult
 from health_data_registry.registry import Registry, load_registry
@@ -577,3 +578,47 @@ def test_not_flagged_government_host_keeps_robots(tmp_path: Path, monkeypatch: p
     fake(monkeypatch, {GOV: DISALLOW_ALL})
     with pytest.raises(fetch_mod.FetchRefused):
         crawl.fetcher(reg, None, sleep=lambda s: None)(VIEW)
+
+
+# ----------------------------------------------------------------------- every way a fetch ends is logged (#924)
+
+_429 = fetch_mod.FetchRefused("http_error", "status 429", status=429)
+
+
+@pytest.mark.parametrize(
+    ("refusal", "budget_s", "rows"),
+    [
+        (_429, None, [("http_error", 429)] * 4 + [("blocked", 429)]),
+        (
+            fetch_mod.FetchRefused("http_error", "x", status=429, retry_after=900.0),
+            None,
+            [("rate_limited", 429)],
+        ),
+        (
+            fetch_mod.FetchRefused("http_error", "x", status=503, retry_after=900.0),
+            None,
+            [("rate_limited", 503)],
+        ),
+        (fetch_mod.FetchRefused("http_error", "x", status=503, retry_after=60.0), 30.0, [("timeout", 503)]),
+        (fetch_mod.FetchRefused("http_error", "x", status=429, retry_after=60.0), 30.0, [("timeout", 429)]),
+        (deadline.DeadlineExceeded(), 30.0, [("timeout", None)]),  # the fetch itself ran out of time
+        (_429, 0.0, [("timeout", None)]),  # no time left: nothing was sent
+    ],
+)
+def test_the_refusal_that_ends_a_fetch_is_in_its_attempts_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, refusal: Exception, budget_s: float | None,
+    rows: list[tuple[str, int | None]],
+) -> None:  # fmt: skip
+    """One row per attempt, so the access audit never counts one twice."""
+
+    def refuse(url: str, **kw: Any) -> fetch_mod.FetchResult:
+        raise refusal
+
+    monkeypatch.setattr(fetch_mod, "fetch", refuse)
+    reg = write_registry(tmp_path / "reg", portal="socrata", browser=False)
+    get = crawl.fetcher(reg, FetchLog(tmp_path, "toy_dash"), sleep=lambda s: None, robots=False)
+    limit = contextlib.nullcontext() if budget_s is None else deadline.call_deadline(budget_s)
+    with limit, pytest.raises((fetch_mod.FetchRefused, deadline.DeadlineExceeded)):
+        get(f"https://{GOV}/resource/abcd-1234.json")
+    logged = read_fetch_log(tmp_path, "toy_dash")
+    assert [(r["code"], r["http_status"]) for r in logged] == rows

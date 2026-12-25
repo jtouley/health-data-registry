@@ -573,6 +573,7 @@ class Net:
 
         return SimpleNamespace(
             live_socket=sock,
+            connected=True,  # the handshake is done: each stand-in failure is in the exchange after it
             request=request,
             getresponse=getresponse,
             close=lambda: record.update(closed=True),
@@ -746,7 +747,10 @@ def test_fetch_failuresDuringTheExchange_becomeRefusals(
 ) -> None:
     net.fire_on_request = fired
     net.replies.append(failure)
-    assert _refused().code == code
+    error = _refused()
+    assert error.code == code
+    if code == "timeout":
+        assert error.sent  # the publisher may have had the request
 
 
 # ---------------------------------------------------------------------------
