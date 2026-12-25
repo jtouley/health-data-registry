@@ -67,6 +67,8 @@ def with_default_marts(
     """The model contracts as they should read (the hand-written ones and one plain mart for each source without
     a mart), and the text of each plain mart. Earlier generated contracts are replaced. Refuses where one that is
     no longer made is still read."""
+    if not _has_dbt_project(registry.root):
+        return list(read), {}  # a copy of the declarations alone: its hand-written marts can't be seen
     generated = {path for path, _c in read if tg.is_generated(registry.root / path)}
     hand = [(path, c) for path, c in read if path not in generated]
     models: Models = list(hand)
@@ -91,6 +93,8 @@ def with_default_marts(
 
 def stale_contracts(root: Path, files: Mapping[Path, str]) -> list[Path]:
     """Generated model contracts that are no longer made."""
+    if not _has_dbt_project(root):
+        return []
     return [
         path.relative_to(root)
         for path in sorted((root / tg.MODEL_CONTRACTS).glob("*.odcs.yaml"))
@@ -109,10 +113,12 @@ def removable(root: Path, found: Sequence[Path]) -> set[Path]:
     return {*contracts, *(p for p in found if p in marts)}
 
 
+def _has_dbt_project(root: Path) -> bool:
+    return (root / build_manifest.DBT_PROJECT).is_file()
+
+
 def _without_mart(registry: Registry, hand: Models) -> list[Dataset]:
     marts = registry.root / tg.MODELS_DIR / "marts"
-    if not (registry.root / build_manifest.DBT_PROJECT).is_file():
-        return []  # no dbt project (a copy of the declarations alone): its hand-written marts can't be seen
     named = {tg.mart_source(c) for _p, c in hand if tg.mart_view(c) is None}
     sql = [p.read_text(encoding="utf-8") for p in sorted(marts.glob("*.sql")) if not tg.is_generated(p)]
     return [
@@ -149,7 +155,7 @@ def _readers(root: Path, hand: Models, model: str) -> Iterator[str]:
         if sql.stem != model and not tg.is_generated(sql) and _reads(model, sql.read_text(encoding="utf-8")):
             yield str(sql.relative_to(root))
     for odps in sorted((root / product.PRODUCTS_DIR).glob("*.odps.yaml")):
-        doc = load_yaml(odps.read_text(encoding="utf-8")) or {}
+        doc = product.read(odps)
         ports = [*(doc.get("inputPorts") or []), *(doc.get("outputPorts") or [])]
         if any(port.get("contractId") == model for port in ports):
             yield str(odps.relative_to(root))
