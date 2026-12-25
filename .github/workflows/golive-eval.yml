@@ -277,8 +277,7 @@ jobs:
       - name: Install the locked dependencies, and age when sealing with it
         run: |
           if [ "$SEAL" = "age" ]; then
-            sudo apt-get update -q
-            sudo apt-get install -y -q --no-install-recommends age
+            scripts/install_age.sh
           fi
           uv sync --locked --no-dev --group eval
           install -d -m 700 "$WORK" "$OUT"
