@@ -5,13 +5,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from health_data_registry import adapters, crawl, fetch, landing
-from health_data_registry.adapters import https_csv, pages
+from health_data_registry import adapters, crawl, fetch, landing, staging
+from health_data_registry.adapters import https_csv, pages, row_guard
 from health_data_registry.crawl import CantRebuild, parse_landed, refresh_dataset
 from health_data_registry.quality import QualityBlocked
 from health_data_registry.registry import Dataset, Registry, load_registry
@@ -223,6 +224,25 @@ def test_a_field_new_only_because_we_read_the_source_another_way_is_not_the_publ
 
     monkeypatch.setattr(adapters, "method_digest", lambda entry: "another way of reading")
     assert "publisher now also sends" not in " ".join(refresh_dataset(ds, tmp_path, with_extra).notes)
+
+
+def test_the_name_a_catalog_entry_gives_a_pivoted_column_never_quiets_the_person_level_guard() -> None:
+    """The guard reads the file's own columns and values before staging reshapes them, so "POPESTIMATE count" (the
+    catalog's name) hides nothing: a file counting one person a row is flagged on a load and refused on a live read."""
+    ds = load_registry().get("census_state_pop_age")
+    row_guard.check_grain("staged", sorted(staging.made_fields(ds.entry)))  # the name alone reads as a count
+    fields = [c.source_field for c in ds.contract.columns]
+
+    def sends(value: str) -> Any:
+        return lambda url: replace(raw_fetch(url, []), content=wide_file(ds, [value] * 3))
+
+    (page,) = pages(ds.entry, sends("1"), fields=fields)
+    assert "counts 1 on most rows" in page.person_level
+    assert len(page.records) == 3  # kept, and flagged
+    with pytest.raises(row_guard.RowLevelRefused, match="counts 1 on most rows"):
+        list(pages(ds.entry, sends("1"), fields=fields, live=True))
+    (page,) = pages(ds.entry, sends("250"), fields=fields)
+    assert page.person_level == ""
 
 
 def test_a_file_parsed_in_chunks_is_hashed_once_not_once_a_page(

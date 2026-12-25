@@ -1514,8 +1514,9 @@ sources:
   - name: cdc_atlasplus_sti
     description: 'Raw records of NCHHSTP AtlasPlus: chlamydia, gonorrhea and syphilis (primary and secondary, early
       non-primary non-secondary, unknown duration or late, congenital) by state, race/ethnicity, sex and age group,
-      2000-2024 as the adapter hands them on, every value as text: the file exactly as the publisher laid it out;
-      staging reshapes it (codebook_decode). Only the full load the dataset''s LATEST pointer names is read.'
+      2000-2024 as the adapter hands them on, every value as text: the columns staging reads, as the publisher laid
+      them out; staging reshapes them (codebook_decode). Only the full load the dataset''s LATEST pointer names
+      is read.'
     meta:
       raw_contract_version: 0.3.0
       contract: contracts/cdc_atlasplus_sti.odcs.yaml
@@ -2164,8 +2165,8 @@ sources:
         the exact bytes the publisher sent.'
   - name: cdc_fluview_ilinet
     description: 'Raw records of ILINet: Weekly Outpatient Visits for Influenza-like Illness (FluView Interactive)
-      as the adapter hands them on, every value as text: the file exactly as the publisher laid it out; staging
-      reshapes it (mmwr_week_ending). Only the full load the dataset''s LATEST pointer names is read.'
+      as the adapter hands them on, every value as text: the columns staging reads, as the publisher laid them out;
+      staging reshapes them (mmwr_week_ending). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
       raw_contract_version: 0.4.0
       contract: contracts/cdc_fluview_ilinet.odcs.yaml
@@ -2753,8 +2754,8 @@ sources:
   - name: cdc_hiv_diagnoses_characteristics
     description: 'Raw records of HIV Diagnoses, Deaths, and Prevalence, 2020-2024 (NHSS data release): Table 1a,
       HIV diagnoses by year and selected characteristics, United States as the adapter hands them on, every value
-      as text: the file exactly as the publisher laid it out; staging reshapes it (wide_to_long). Only the full
-      load the dataset''s LATEST pointer names is read.'
+      as text: the columns staging reads, as the publisher laid them out; staging reshapes them (wide_to_long).
+      Only the full load the dataset''s LATEST pointer names is read.'
     meta:
       raw_contract_version: 0.2.2
       contract: contracts/cdc_hiv_diagnoses_characteristics.odcs.yaml
@@ -2948,8 +2949,8 @@ sources:
   - name: cdc_hiv_prevalence_characteristics
     description: 'Raw records of HIV Diagnoses, Deaths, and Prevalence, 2020-2024 (NHSS data release): Table 12a,
       persons living with diagnosed HIV by year and selected characteristics, United States as the adapter hands
-      them on, every value as text: the file exactly as the publisher laid it out; staging reshapes it (wide_to_long).
-      Only the full load the dataset''s LATEST pointer names is read.'
+      them on, every value as text: the columns staging reads, as the publisher laid them out; staging reshapes
+      them (wide_to_long). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
       raw_contract_version: 0.2.2
       contract: contracts/cdc_hiv_prevalence_characteristics.odcs.yaml
@@ -8488,9 +8489,9 @@ sources:
         the exact bytes the publisher sent.'
   - name: cdc_tb_age_group
     description: 'Raw records of Tuberculosis Cases, Percentages and Incidence Rates per 100,000 Population by Age
-      Group: United States, 1993-2024 as the adapter hands them on, every value as text: the file exactly as the
-      publisher laid it out; staging reshapes it (column_groups). Only the full load the dataset''s LATEST pointer
-      names is read.'
+      Group: United States, 1993-2024 as the adapter hands them on, every value as text: the columns staging reads,
+      as the publisher laid them out; staging reshapes them (column_groups). Only the full load the dataset''s LATEST
+      pointer names is read.'
     meta:
       raw_contract_version: 0.2.2
       contract: contracts/cdc_tb_age_group.odcs.yaml
@@ -8707,9 +8708,9 @@ sources:
         the exact bytes the publisher sent.'
   - name: cdc_tb_race_ethnicity
     description: 'Raw records of Tuberculosis Cases, Percentages and Incidence Rates per 100,000 Population by Race
-      and Ethnicity: United States, 1993-2024 as the adapter hands them on, every value as text: the file exactly
-      as the publisher laid it out; staging reshapes it (column_groups). Only the full load the dataset''s LATEST
-      pointer names is read.'
+      and Ethnicity: United States, 1993-2024 as the adapter hands them on, every value as text: the columns staging
+      reads, as the publisher laid them out; staging reshapes them (column_groups). Only the full load the dataset''s
+      LATEST pointer names is read.'
     meta:
       raw_contract_version: 0.3.0
       contract: contracts/cdc_tb_race_ethnicity.odcs.yaml
@@ -9026,8 +9027,9 @@ sources:
         the exact bytes the publisher sent.'
   - name: cdc_tb_reporting_areas
     description: 'Raw records of Tuberculosis Cases and Incidence Rates per 100,000 Population: Reporting Areas,
-      2023 and 2024 as the adapter hands them on, every value as text: the file exactly as the publisher laid it
-      out; staging reshapes it (wide_to_long). Only the full load the dataset''s LATEST pointer names is read.'
+      2023 and 2024 as the adapter hands them on, every value as text: the columns staging reads, as the publisher
+      laid them out; staging reshapes them (wide_to_long). Only the full load the dataset''s LATEST pointer names
+      is read.'
     meta:
       raw_contract_version: 0.2.1
       contract: contracts/cdc_tb_reporting_areas.odcs.yaml
@@ -9357,9 +9359,9 @@ sources:
         the exact bytes the publisher sent.'
   - name: census_county_pop
     description: 'Raw records of County and state resident population estimates, July 1, 2020-2025 (Census Vintage
-      2025, CO-EST2025-ALLDATA) as the adapter hands them on, every value as text: the file exactly as the publisher
-      laid it out; staging reshapes it (wide_to_long). Only the full load the dataset''s LATEST pointer names is
-      read.'
+      2025, CO-EST2025-ALLDATA) as the adapter hands them on, every value as text: the columns staging reads, as
+      the publisher laid them out; staging reshapes them (wide_to_long). Only the full load the dataset''s LATEST
+      pointer names is read.'
     meta:
       raw_contract_version: 0.4.0
       contract: contracts/census_county_pop.odcs.yaml
@@ -9459,8 +9461,8 @@ sources:
   - name: census_state_pop_age
     description: 'Raw records of State resident population by single year of age, sex, race and Hispanic origin,
       July 1, 2020-2025 (Census Vintage 2025, SC-EST2025-ALLDATA6) as the adapter hands them on, every value as
-      text: the file exactly as the publisher laid it out; staging reshapes it (wide_to_long). Only the full load
-      the dataset''s LATEST pointer names is read.'
+      text: the columns staging reads, as the publisher laid them out; staging reshapes them (wide_to_long). Only
+      the full load the dataset''s LATEST pointer names is read.'
     meta:
       raw_contract_version: 0.3.0
       contract: contracts/census_state_pop_age.odcs.yaml
@@ -11468,12 +11470,12 @@ sources:
         the exact bytes the publisher sent.'
   - name: mdhhs_hiv_trends
     description: 'Raw records of New HIV diagnoses in Michigan, 2016-2025: MDHHS HIV Trends Report tables as the
-      adapter hands them on, every value as text: the file exactly as the publisher laid it out; staging reshapes
-      it (label_columns). Private store (ADR 0009, the maintainer''s decision): never in the lake or a public release.
-      The server reads the publisher''s records from this source''s own private copy, or from the publisher for
-      a place the copy doesn''t hold, and runs these models in memory; dbt reads it only from CI''s synthetic fixture
-      lake, with the var live_only_models set (the var and the live_only tag cover every source whose models run
-      in memory).'
+      adapter hands them on, every value as text: the columns staging reads, as the publisher laid them out; staging
+      reshapes them (label_columns). Private store (ADR 0009, the maintainer''s decision): never in the lake or
+      a public release. The server reads the publisher''s records from this source''s own private copy, or from
+      the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads it only from
+      CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag cover every
+      source whose models run in memory).'
     meta:
       raw_contract_version: 0.1.1
       contract: contracts/mdhhs_hiv_trends.odcs.yaml
@@ -11576,12 +11578,12 @@ sources:
         the exact bytes the publisher sent.'
   - name: mdhhs_hiv_trends_2015_2024
     description: 'Raw records of New HIV diagnoses in Michigan, 2015-2024: MDHHS HIV Trends Report tables (earlier
-      edition) as the adapter hands them on, every value as text: the file exactly as the publisher laid it out;
-      staging reshapes it (label_columns). Private store (ADR 0009, the maintainer''s decision): never in the lake
-      or a public release. The server reads the publisher''s records from this source''s own private copy, or from
-      the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads it only from
-      CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag cover every
-      source whose models run in memory).'
+      edition) as the adapter hands them on, every value as text: the columns staging reads, as the publisher laid
+      them out; staging reshapes them (label_columns). Private store (ADR 0009, the maintainer''s decision): never
+      in the lake or a public release. The server reads the publisher''s records from this source''s own private
+      copy, or from the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads
+      it only from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag
+      cover every source whose models run in memory).'
     meta:
       raw_contract_version: 0.1.1
       contract: contracts/mdhhs_hiv_trends_2015_2024.odcs.yaml
@@ -12593,12 +12595,12 @@ sources:
         the exact bytes the publisher sent.'
   - name: mdhhs_sti_county
     description: 'Raw records of Chlamydia, gonorrhea and syphilis cases and rates by sex, Michigan and its counties,
-      2001-2024 (MDHHS) as the adapter hands them on, every value as text: the file exactly as the publisher laid
-      it out; staging reshapes it (wide_to_long). Private store (ADR 0009, the maintainer''s decision): never in
-      the lake or a public release. The server reads the publisher''s records from this source''s own private copy,
-      or from the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads it only
-      from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag cover
-      every source whose models run in memory).'
+      2001-2024 (MDHHS) as the adapter hands them on, every value as text: the columns staging reads, as the publisher
+      laid them out; staging reshapes them (wide_to_long). Private store (ADR 0009, the maintainer''s decision):
+      never in the lake or a public release. The server reads the publisher''s records from this source''s own private
+      copy, or from the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads
+      it only from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag
+      cover every source whose models run in memory).'
     meta:
       raw_contract_version: 0.4.1
       contract: contracts/mdhhs_sti_county.odcs.yaml
@@ -12951,11 +12953,12 @@ sources:
         the exact bytes the publisher sent.'
   - name: mdhhs_sti_trends
     description: 'Raw records of STIs in Michigan, 2016-2025: MDHHS Annual Review of STI Trends tables as the adapter
-      hands them on, every value as text: the file exactly as the publisher laid it out; staging reshapes it (label_columns).
-      Private store (ADR 0009, the maintainer''s decision): never in the lake or a public release. The server reads
-      the publisher''s records from this source''s own private copy, or from the publisher for a place the copy
-      doesn''t hold, and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
-      the var live_only_models set (the var and the live_only tag cover every source whose models run in memory).'
+      hands them on, every value as text: the columns staging reads, as the publisher laid them out; staging reshapes
+      them (label_columns). Private store (ADR 0009, the maintainer''s decision): never in the lake or a public
+      release. The server reads the publisher''s records from this source''s own private copy, or from the publisher
+      for a place the copy doesn''t hold, and runs these models in memory; dbt reads it only from CI''s synthetic
+      fixture lake, with the var live_only_models set (the var and the live_only tag cover every source whose models
+      run in memory).'
     meta:
       raw_contract_version: 0.1.1
       contract: contracts/mdhhs_sti_trends.odcs.yaml
@@ -13062,12 +13065,12 @@ sources:
         the exact bytes the publisher sent.'
   - name: mdhhs_sti_trends_2015_2024
     description: 'Raw records of STIs in Michigan, 2015-2024: MDHHS Annual Review of STI Trends tables (earlier
-      edition) as the adapter hands them on, every value as text: the file exactly as the publisher laid it out;
-      staging reshapes it (label_columns). Private store (ADR 0009, the maintainer''s decision): never in the lake
-      or a public release. The server reads the publisher''s records from this source''s own private copy, or from
-      the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads it only from
-      CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag cover every
-      source whose models run in memory).'
+      edition) as the adapter hands them on, every value as text: the columns staging reads, as the publisher laid
+      them out; staging reshapes them (label_columns). Private store (ADR 0009, the maintainer''s decision): never
+      in the lake or a public release. The server reads the publisher''s records from this source''s own private
+      copy, or from the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads
+      it only from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag
+      cover every source whose models run in memory).'
     meta:
       raw_contract_version: 0.1.1
       contract: contracts/mdhhs_sti_trends_2015_2024.odcs.yaml
@@ -17107,10 +17110,10 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: pubmed_case_reports
     description: 'Raw records of PubMed case reports: infections of the heart, heart valves and large vessels as
-      its harvester stored them, every value as text: the file exactly as the publisher laid it out; staging reshapes
-      it (pubmed_record). Private tier: never in the lake or a release. Read from the source''s own private store
-      on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
-      var).'
+      its harvester stored them, every value as text: the columns staging reads, as the publisher laid them out;
+      staging reshapes them (pubmed_record). Private tier: never in the lake or a release. Read from the source''s
+      own private store on this machine, complete partitions only, and only by a build that turns the private tier
+      on (the private_tier var).'
     meta:
       raw_contract_version: 0.1.0
       contract: contracts/pubmed_case_reports.odcs.yaml
