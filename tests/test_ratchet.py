@@ -1106,6 +1106,20 @@ def test_the_workflow_runs_mains_copy_read_only_with_no_secret() -> None:
     assert '[ -s "${RUNNER_TEMP}/required-checks.txt" ]' in lookup["run"]
     setup = next(s for s in job["steps"] if str(s.get("uses", "")).startswith("astral-sh/setup-uv@"))
     assert setup["with"]["enable-cache"] is False
+    # The gate's uv and Python come from main's checkout, never from this file (#1031): uv's version is the output of
+    # the step that reads .uv-version, nothing here overrides .python-version, and the download is checksum-verified.
+    read = next(s for s in job["steps"] if s.get("id") == "uv")
+    assert 'version="$(cat .uv-version)"' in read["run"]
+    assert job["steps"].index(read) < job["steps"].index(setup)
+    assert setup["with"]["version"] == "${{ steps.uv.outputs.version }}"
+    assert not {"version-file", "python-version"} & set(setup["with"])
+    assert setup["with"]["require-checksums"] is True
+    assert "UV_PYTHON" not in text
+    python = (ROOT / ".python-version").read_text(encoding="utf-8").strip()
+    requires = re.search(
+        r'^requires-python = "==([\d.]+)\.\*"$', (ROOT / "uv.lock").read_text(encoding="utf-8"), re.M
+    )
+    assert requires and python == requires.group(1)  # main's Python is the one its lock is resolved for
     for step in job["steps"]:
         if "uses" in step:
             assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", step["uses"]), step["uses"]
