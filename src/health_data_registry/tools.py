@@ -567,6 +567,18 @@ def _without_age_words(text: str, age_words: set[str]) -> str:
     return " ".join(w for w in norm_label(text).split() if w not in age_words)
 
 
+def _without_age_phrase(text: str, age_words: set[str], leads: set[str]) -> str:
+    """_without_age_words, also leaving out a declared question word that introduces the age words ("among
+    adolescents"), so it is never left over as part of a name (#449)."""
+    words = norm_label(text).split()
+    after = [*words[1:], ""]
+    return " ".join(
+        w
+        for w, n in zip(words, after, strict=True)
+        if w not in age_words and not (w in leads and n in age_words)
+    )
+
+
 def _as_vaccination(registry: Registry, text: str) -> str:
     """A question naming an age group and a vaccine no disease shares a name with, with the word for vaccination it
     means: "childhood MMR" as "childhood MMR vaccination". Any other question as it is."""
@@ -610,7 +622,7 @@ def _names_series_of_ages(registry: Registry, ds: Dataset, s: Series, condition:
     if ds.semantic.vaccination_coverage and s.metric not in ds.semantic.vaccination_coverage:
         # A series about vaccination that isn't coverage ("vaccination exemption") is named without that word.
         beside |= set(registry.words.vaccination_words)
-    stripped = _without_age_words(condition, beside)
+    stripped = _without_age_phrase(condition, beside, {norm_label(w) for w in registry.words.question_words})
     if not stripped or stripped == norm_label(condition):
         return False
     said = set(stripped.split())
