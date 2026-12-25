@@ -196,7 +196,8 @@ class Check:
             start,
             code,
             [] if code == 0 else tail(out),
-            fix="the contract's version (contracts/_change_classes.yaml says which bump)",
+            fix="the contract's version (contracts/_change_classes.yaml says which bump); for a contract you didn't change, "
+            "git fetch origin main (and --unshallow in a shallow clone)",
         )
 
     def fixture(self, dataset_id: str) -> None:

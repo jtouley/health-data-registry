@@ -64,9 +64,11 @@ def test_every_source_could_have_a_plain_mart(dataset_id: str) -> None:
     kept = [p for p in ds.contract.raw["schema"][0]["properties"] if p["name"] not in DOCUMENT_FIELDS]
     for source in kept:
         column = plain[source["name"]]
-        same = ("name", "physicalType", "logicalType", "primaryKey", "primaryKeyPosition")
+        same = ("name", "physicalType", "logicalType", "primaryKey", "primaryKeyPosition", "enum", "examples")
         assert {k: column.get(k) for k in same} == {k: source.get(k) for k in same}
     assert tg.primary_key(contract) == tg.primary_key(ds.contract)
+    grain = "dataGranularityDescription"
+    assert contract.raw["schema"][0].get(grain) == ds.contract.raw["schema"][0].get(grain)
 
     for _path, hand in MODELS:
         if tg.mart_source(hand) != dataset_id or tg.mart_input(hand) != f"int_{dataset_id}":
@@ -221,3 +223,23 @@ def test_a_source_that_declares_no_place_is_refused_with_what_to_declare(tmp_pat
     registry = load_registry(write_registry(tmp_path, contract=contract))
     with pytest.raises(ValueError, match="declare conformedDimensions.place"):
         mart_contract.mart_text(registry.get("toy_cases"), "0.1.0")
+
+
+def test_a_source_other_models_join_to_is_refused_with_the_dimension_to_write(
+    toy_root: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    area = load_registry(toy_root).get("toy_cases").entry.research_areas[0]
+    monkeypatch.setattr(mart_contract, "_DIMENSIONS", {area})
+    assert _make(toy_root) == 1
+    assert "contracts/models/dim_toy_cases.odcs.yaml" in capsys.readouterr().err
+    assert not (toy_root / CONTRACT).exists()
+
+
+def test_a_status_claims_only_that_no_number_was_read() -> None:
+    column = next(
+        p
+        for p in tg._mart_properties(_plain("cdc_nhsn_ar_hai")[0])
+        if p["name"] == "percent_resistant_status"
+    )
+    said = json.dumps(tg._custom_props(column)[tg.DERIVED_BY])
+    assert "no number read" in said and "not published" not in said

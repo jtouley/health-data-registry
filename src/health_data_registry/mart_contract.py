@@ -22,12 +22,27 @@ from health_data_registry import build_manifest, product
 from health_data_registry import transform_gen as tg
 from health_data_registry.dbt_raw import SHA256_COLUMN, SNAPSHOT_COLUMN
 from health_data_registry.period_status import PERIOD_STATUS
-from health_data_registry.registry import Column, Contract, Dataset, Registry, load_yaml, parse_contract
+from health_data_registry.registry import (
+    COVARIATE,
+    REFERENCE,
+    Column,
+    Contract,
+    Dataset,
+    Registry,
+    load_yaml,
+    parse_contract,
+)
 from health_data_registry.source_config import DOCUMENT_FIELDS
 
 Models = list[tuple[Path, Contract]]
 
-TAKE_OVER = "# To take this mart over, write your own: remove these two lines and edit the file. A hand-written mart wins."
+# One comment line, so a mart is taken over by removing the header and this.
+TAKE_OVER = (
+    "# Raise only `version` here, when make contract-versions asks. To take this mart over, remove these two lines "
+    "and edit the file: a hand-written mart wins."
+)
+# Research areas whose sources are joined to, so their mart is a dimension somebody writes.
+_DIMENSIONS = {"denominator", COVARIATE, REFERENCE}
 # The time grains from the finest to the coarsest; a time dimension that declares none comes last.
 _GRAINS = ("week", "period_end", "season", "school_year", "year", "survey_cycle")
 _PROVENANCE_COLUMNS = (
@@ -57,6 +72,11 @@ def with_default_marts(
     models: Models = list(hand)
     texts: dict[Path, str] = {}
     for ds in _without_mart(registry, hand):
+        if joined := _DIMENSIONS.intersection(ds.entry.research_areas):
+            raise ValueError(
+                f"{ds.id} is a {joined.pop()} source, which other models join to: write its dimension by hand, "
+                f"contracts/models/dim_{ds.id}.odcs.yaml with source: {ds.id} (docs/dev/README.md, Adding a dataset)"
+            )
         path = tg.MODEL_CONTRACTS / f"fct_{ds.id}.odcs.yaml"
         if any(p == path for p, _c in hand):
             raise ValueError(
@@ -136,7 +156,8 @@ def _readers(root: Path, hand: Models, model: str) -> Iterator[str]:
 
 
 def _version(source: str, committed: str | None) -> str:
-    """The source contract's version, unless the committed generated mart already has a higher one."""
+    """The source contract's version, unless the committed generated mart already has a higher one: a change that
+    came from the catalog, the semantic model or this file's wording is raised there by hand."""
 
     def key(version: str) -> tuple[int, ...]:
         return tuple(int(part) for part in re.findall(r"\d+", version))
@@ -160,6 +181,7 @@ def mart_doc(ds: Dataset, version: str) -> dict[str, Any]:
         "physicalType": "table",
         "logicalType": "object",
         "description": f"One row for each row of {ds.id}: every row of the latest load, none removed or added.",
+        **{k: v for k, v in source["schema"][0].items() if k == "dataGranularityDescription"},
         "customProperties": _schema_properties(ds),
         "properties": _columns(ds),
     }
@@ -190,7 +212,7 @@ def _description(ds: Dataset) -> dict[str, Any]:
     return {
         "purpose": f"Every row of {ds.id}, kept as published. {purpose}".strip(),
         "usage": f"{usage} {made}".strip(),
-        "limitations": f"The same limits as the source contract. {limitations}".strip(),
+        "limitations": f"The same limits and open questions as the source contract, which lists them. {limitations}".strip(),
         "authoritativeDefinitions": [
             {
                 "type": "businessDefinition",
@@ -296,8 +318,9 @@ def _source_column(column: Column, raw: Mapping[str, Any]) -> dict[str, Any]:
         logical=column.logical_type,
         custom={**custom, "sourceField": column.name},
     )
-    prop.update({k: raw[k] for k in ("primaryKey", "primaryKeyPosition") if k in raw})
-    return prop
+    last = prop.pop("customProperties")  # mart_enum_text writes a flag's enum just above it
+    kept = ("primaryKey", "primaryKeyPosition", "enum", "examples")
+    return {**prop, **{k: raw[k] for k in kept if k in raw}, "customProperties": last}
 
 
 def _bounds(ds: Dataset) -> set[str]:
@@ -316,18 +339,17 @@ def _status_column(ds: Dataset, column: Column) -> dict[str, Any]:
     flag = ds.contract.flag_column(column.name)
     if flag is not None:
         cases.append(
-            {"when": {"column": flag.name, "filled": True}, "then": f"not published: see {flag.name}"}
+            {"when": {"column": flag.name, "filled": True}, "then": f"no number read: see {flag.name}"}
         )
     return _property(
         f"{column.name}_status",
         "VARCHAR",
-        f"Whether the publisher gave a number in {column.name} on this row. Every row is kept; an empty number is "
-        "never a zero.",
+        f"Whether a number was read in {column.name} on this row. Where none was, the publisher's cell was empty, "
+        "held a code, or held text that couldn't be read as a number. Every row is kept; an empty number is never "
+        "a zero.",
         required=True,
         role="attribute",
-        custom={
-            tg.DERIVED_BY: {"cases": cases, "otherwise": "not published: no number in the publisher's cell"}
-        },
+        custom={tg.DERIVED_BY: {"cases": cases, "otherwise": "no number read from the publisher's cell"}},
     )
 
 

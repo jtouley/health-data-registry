@@ -130,6 +130,7 @@ class _Drafter:
         listed = (
             [str(v) for r in self.contract.quality if r.column == c.name for v in r.valid_values]
             or [code for code, _meaning in c.code_list]
+            or list(c.enum)
             or self._conditions(c)
             or self._places(c)
             or [v for v in self.examples.get(c.name, []) if _reads(c, v)]
