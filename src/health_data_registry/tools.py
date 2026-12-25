@@ -61,6 +61,7 @@ from health_data_registry.registry import (
     AdviceUse,
     Breakdown,
     Column,
+    CombinedBreakdown,
     ConditionMatching,
     Context,
     Dataset,
@@ -5265,6 +5266,103 @@ def subgroups_asked(
     }
 
 
+def _group_values(engine: Engine, ds: Dataset, s: Series, b: Breakdown, metric: str) -> list[str]:
+    """The groups breakdown b holds for series s: the series' own rows, those of the metric the breakdown reads it
+    with (Breakdown.bind swaps in its own, which keeps the subgroup rows; with a second subgroup asked, the metric
+    the first already bound), so a label only another series of the table has (a diagnoses row's 'Transgender
+    woman' beside a survey that publishes only 'Transgender') is never offered for it (#818)."""
+    dim = ds.semantic.dimension
+    own = {d: str(v) for d, v in s.filters.items() if not isinstance(v, list) and d != b.dimension}
+    where = {dim(d).column: v for d, v in {**own, **b.filters}.items()}
+    reads_with = b.metrics.get(metric, metric)
+    everyone = _all_groups_labels(ds, b)
+    values = engine.distinct_values(ds.id, dim(b.dimension).column, where, metric=reads_with)
+    return [str(v) for v in values if str(v) not in everyone]  # the all-groups row is never one group
+
+
+def _combined_for(ds: Dataset, s: Series, kinds: Collection[str]) -> CombinedBreakdown | None:
+    """The grouping of two of these kinds at once that splits series s, if the publisher prints one."""
+    return next(
+        (c for c in ds.semantic.combined_breakdowns if set(c.kinds) <= set(kinds) and c.applies_to(s)), None
+    )
+
+
+def _combined_hits(
+    registry: Registry, c: CombinedBreakdown, values: Sequence[str], asked: Mapping[str, str]
+) -> list[str]:
+    """The combined labels whose two parts each name the group asked of its kind."""
+    wanted = [_subgroup_keys(registry, kind, asked[kind]) for kind in c.kinds]
+    return [
+        v
+        for v in values
+        if (parts := c.parts(v)) is not None
+        and all(
+            _label_keys(registry, k, c, part) & keys
+            for k, part, keys in zip(c.kinds, parts, wanted, strict=True)
+        )
+    ]
+
+
+# Series for the subgroups asked, the notes on those left out, and the labels that exist.
+_Split = tuple[list[tuple[Dataset, Series]], list[str], dict[str, str]]
+
+
+def with_groups(
+    registry: Registry,
+    engine: Engine,
+    matches: Sequence[tuple[Dataset, Series]],
+    asked: Mapping[str, str],
+    tool: str = "get_series",
+) -> _Split:
+    """with_breakdowns, except that a series whose publisher prints two of the kinds asked in one grouping (sex and
+    age group) is read from that grouping; any further kind asked is then read from those rows."""
+    single: list[tuple[Dataset, Series]] = []
+    out: list[tuple[Dataset, Series]] = []
+    notes: list[str] = []
+    available: dict[str, str] = {}
+    for ds, s in matches:
+        c = _combined_for(ds, s, asked)
+        if c is None:
+            single.append((ds, s))
+            continue
+        bound, said, held = _read_together(registry, engine, ds, s, c, asked)
+        rest = {k: v for k, v in asked.items() if k not in c.kinds}
+        got, more, others = with_breakdowns(registry, engine, bound, rest, tool)
+        out += got
+        notes += [n for n in [*said, *more] if n not in notes]
+        available |= held | others
+    got, more, others = with_breakdowns(registry, engine, single, asked, tool)
+    return [*out, *got], [*notes, *more], available | others
+
+
+def _read_together(
+    registry: Registry,
+    engine: Engine,
+    ds: Dataset,
+    s: Series,
+    c: CombinedBreakdown,
+    asked: Mapping[str, str],
+) -> _Split:
+    """Series s bound to the combined labels that name the groups asked: (series, notes, labels that exist)."""
+    said = " and ".join(breakdown_words(k) for k in c.kinds)
+    try:
+        values = _group_values(engine, ds, s, c, s.metric)
+    except (QueryRefused, duckdb.Error, OSError) as e:
+        return [], [_failure_note(ds, e)], {}
+    hits = _combined_hits(registry, c, values, asked)
+    if hits:
+        return [(ds, c.bind(s, v)) for v in hits], [f"{ds.id}: {c.note}"] if c.note else [], {}
+    note = (
+        f"{ds.id}: {ds.entry.title} publishes figures by {said} under its own labels ({_listed_labels(values)}). "
+        f"None of them names the groups asked, so its rows for {s.label} aren't shown. What to do next: Ask for one "
+        "of these groups."
+        if values
+        else f"{ds.id}: the loaded copy of {ds.entry.title} has no rows by {said} for {s.label}. What to do next: "
+        "Ask for one of them at a time."
+    )
+    return [], [note], _labels_held(ds, said, values)
+
+
 def with_breakdowns(
     registry: Registry,
     engine: Engine,
@@ -5339,21 +5437,8 @@ def with_breakdowns(
             taken |= {b.dimension: (kind, None)} | {d: (kind, v) for d, v in b.filters.items()}
             if b.metrics.get(s.metric, s.metric) != s.metric:
                 remapped = kind
-            dim = ds.semantic.dimension
-            own = {d: str(v) for d, v in s.filters.items() if not isinstance(v, list) and d != b.dimension}
-            where = {dim(d).column: v for d, v in {**own, **b.filters}.items()}
             try:
-                # The series' own rows: those of the metric this breakdown reads it with (Breakdown.bind swaps in
-                # its own, which keeps the subgroup rows; with a second subgroup asked, the metric the first already
-                # bound), so a label only another series of the table has (a diagnoses row's 'Transgender woman'
-                # beside a survey that publishes only 'Transgender') is never offered for it (#818).
-                reads_with = b.metrics.get(bound[0].metric, bound[0].metric)
-                everyone = _all_groups_labels(ds, b)
-                values = [
-                    str(v)
-                    for v in engine.distinct_values(ds.id, dim(b.dimension).column, where, metric=reads_with)
-                    if str(v) not in everyone  # the all-groups row ('Total cases') is never one group
-                ]
+                values = _group_values(engine, ds, s, b, bound[0].metric)
             except (
                 QueryRefused,
                 duckdb.Error,
@@ -5666,7 +5751,7 @@ def get_series(
     notes += age_mismatch_notes(registry, condition, matches)
     asked = subgroups_asked(registry, sex, age_group, race_ethnicity)
     if asked:
-        matches, split_notes, available = with_breakdowns(registry, engine, matches, asked)
+        matches, split_notes, available = with_groups(registry, engine, matches, asked)
         if not matches:
             said = " and ".join(_subgroup_phrase(k, v) for k, v in asked.items())
             return message(

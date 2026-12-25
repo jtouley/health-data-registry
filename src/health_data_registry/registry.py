@@ -3977,6 +3977,35 @@ class Breakdown(_Strict):
         return Series(**fields)
 
 
+class CombinedBreakdown(Breakdown):
+    """A grouping the publisher prints for two kinds at once, each label naming one group of each (NCHS's
+    'Female: 20-29 years'): read when a question asks for both kinds, `by` naming the label's part before the
+    separator and `and_by` the part after. Each part is matched to the words asked as a single breakdown's label
+    is, so only the publisher's own labels are ever read."""
+
+    and_by: BreakdownKind
+    separator: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _two_kinds(self) -> CombinedBreakdown:
+        if self.and_by == self.by:
+            raise ValueError(f"combined breakdown by {self.by}: and_by names a second kind")
+        if self.own_groups or self.printed_within or self.label_groups or self.value_labels:
+            raise ValueError(
+                f"combined breakdown by {self.by}: its labels are read as the publisher prints them"
+            )
+        return self
+
+    @property
+    def kinds(self) -> tuple[BreakdownKind, BreakdownKind]:
+        return self.by, self.and_by
+
+    def parts(self, value: str) -> tuple[str, str] | None:
+        """A label's two groups, in the order of `kinds`; None when it isn't written that way."""
+        first, found, second = value.partition(self.separator)
+        return (first, second) if found else None
+
+
 class ConditionSynonym(_Strict):
     """Another name a physician uses for one or more of the publisher's condition labels (hard rule 1).
 
@@ -4031,6 +4060,8 @@ class SemanticModel(_Strict):
     condition_synonyms: list[ConditionSynonym] = Field(default_factory=list)
     # The subgroups the publisher splits its figures by: what get_series' sex, age_group and race_ethnicity read.
     breakdowns: list[Breakdown] = Field(default_factory=list)
+    # Groupings the publisher prints for two kinds at once (sex and age group), read when both are asked.
+    combined_breakdowns: list[CombinedBreakdown] = Field(default_factory=list)
     # The keys this model shares with other models (Entity): at most one primary entity, its own.
     entities: list[Entity] = Field(default_factory=list)
     # The ages every series of this model covers, where a series does not declare its own (#204).
@@ -4187,7 +4218,7 @@ class SemanticModel(_Strict):
                 raise ValueError(f"metric {metric.name}: newest_release_across needs newest_release")
             _check_uncertainty(metric, m, measures)
         dims = {d.name: d for d in self.dimensions}
-        for b in self.breakdowns:
+        for b in [*self.breakdowns, *self.combined_breakdowns]:
             unknown = [d for d in [b.dimension, *b.filters] if d not in dims]
             if unknown:
                 raise ValueError(f"breakdown by {b.by} names unknown dimension {unknown[0]}")
