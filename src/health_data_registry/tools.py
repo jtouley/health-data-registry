@@ -39,12 +39,14 @@ from health_data_registry.publisher_advice import Read, advice_notes
 from health_data_registry.query import (
     DEFAULT_NEXT_STEP,
     NO_FLAG,
+    NOT_IN_OWN_TABLE,
     SQL_NEXT_STEP,
     SQL_NEXT_STEPS,
     Engine,
     QueryRefused,
     _q,
     breakdown_notes,
+    label_key_sql,
     measure_flag,
     next_step_for,
     no_number_columns,
@@ -1192,6 +1194,76 @@ def link_notes(registry: Registry, ds: Dataset, labels: Sequence[str]) -> list[s
             f"{ds.id}: '{earlier}' was followed by {later} ({how}). {note} (Source: '{quote}', {evidence}.)"
         )
     return out
+
+
+def own_table_notes(ds: Dataset, s: Series, got: Sequence[SeriesRow]) -> list[str]:
+    """Said for each year whose own table has no row for the condition, so its one figure here is the next year's
+    table's (#433)."""
+    places: dict[Any, list[str]] = {}
+    for r in got:
+        if r.no_own_row:
+            places.setdefault(r.year, []).append(r.place)
+    return [
+        f"{ds.id}: {ds.entry.agency}'s own {year} table has no row for '{s.label}' in "
+        + (
+            _listed(sorted(set(where)), "or")
+            if len(set(where)) <= 6
+            else f"{len(set(where))} of the places shown"
+        )
+        + f"; the {year} figure here is the one printed in the {int(year) + 1} table "
+        "(subsequent_year_restatement), not the year's own count."
+        for year, where in sorted(places.items())
+    ]
+
+
+def spelled_years(
+    engine: Engine, ds: Dataset, column: str, year_column: str, key: str, years: Sequence[int]
+) -> list[tuple[int, str]]:
+    """(year, label as printed) for every label with this label key in those years' own tables, in year order."""
+    sql = _sql(
+        "SELECT DISTINCT", _q(year_column) + ",", _q(column), "FROM", _q(ds.id), "WHERE",
+        label_key_sql(_q(column)), "= ? AND", _q(year_column), "IN (", ", ".join("?" for _ in years),
+        ") ORDER BY 1, 2",
+    )  # fmt: skip
+    _c, printed = engine.select(ds.id, sql, [key, *years])
+    return [(int(y), str(x)) for y, x in printed]
+
+
+def spelling_note(ds: Dataset, spelled: Sequence[tuple[int, str]]) -> list[str]:
+    """Said when the years' tables write the condition differently (#435), with each year's own label."""
+    if len({label for _year, label in spelled}) < 2:
+        return []
+    said = "; ".join(f"{year}'s tables print {label!r}" for year, label in spelled)
+    return [
+        f"{ds.id}: {said}. They differ only in capital letters, spaces or dots, so they are read as one condition."
+    ]
+
+
+def recased_notes(
+    engine: Engine, read: Sequence[tuple[Dataset, Series, Sequence[SeriesRow]]]
+) -> tuple[list[str], set[str]]:
+    """The spelling note of each condition a restated running total was read for under more than one spelling, once
+    however many of its series were read, and the labels it covers."""
+    asked: dict[tuple[str, str], tuple[Dataset, Series, set[int]]] = {}
+    for ds, s, got in read:
+        metric = ds.semantic.metric(s.metric)
+        if metric.restated_by is None or ds.entry.conditions.dimension not in s.filters:
+            continue
+        key = label_key(str(s.filters[ds.entry.conditions.dimension]))
+        years = asked.setdefault((ds.id, key), (ds, s, set()))[2]
+        years |= {int(r.year) + (r.observation_type == "subsequent_year_restatement") for r in got}
+    notes: list[str] = []
+    told: set[str] = set()
+    for (_id, key), (ds, s, years) in asked.items():
+        if not years:
+            continue
+        column = ds.semantic.dimension(str(ds.entry.conditions.dimension)).column
+        year_column = ds.semantic.dimension(s.time_dimension).column
+        spelled = spelled_years(engine, ds, column, year_column, key, sorted(years))
+        if said := spelling_note(ds, spelled):
+            notes += said
+            told |= {label for _year, label in spelled}
+    return notes, told
 
 
 def spelling_notes(labels: Sequence[str]) -> list[str]:
@@ -4369,6 +4441,7 @@ class SeriesRow(NamedTuple):
     # subsequent_year_restatement (next year's table's figure for it: unverified, never a final count)
     observation_type: str = "as_published"
     partial: str | None = None  # the contract's note when the place label covers only part of that place
+    no_own_row: bool = False  # a restatement of a year whose own table has no row for it (#433)
 
 
 def _year_of(value: Any) -> int | None:
@@ -4672,13 +4745,33 @@ def series_rows(
         if r_status.startswith("unverified_restatement"):
             revised = (
                 f"{ds.entry.agency}'s revised provisional figure, from the {int(year) + 1} table "
-                f"({r_status}); kept apart from the year-end figure, never merged with it"
+                f"({r_status}); {_BESIDE_OWN}"
             )
             rows.append(
                 SeriesRow(label, year, counted(get(r, "restated")), revised, None, None, get(r, "restated_flag"),
                           "subsequent_year_restatement", partial)
             )  # fmt: skip
-    return rows, unmatched, str(out["method"])
+    return _restated_alone(rows), unmatched, str(out["method"])
+
+
+_BESIDE_OWN = "kept apart from the year-end figure, never merged with it"
+
+
+def _restated_alone(rows: Sequence[SeriesRow]) -> list[SeriesRow]:
+    """A year only the next table prints has no figure of its own to show (#433): its own empty row is left out,
+    and the next table's figure, which follows it, says so."""
+    kept: list[SeriesRow] = []
+    absent = False
+    for r in rows:
+        if r.status.startswith(NOT_IN_OWN_TABLE):
+            absent = True
+            continue
+        if absent:
+            said = f"the {r.year} table has no row for it, so this is not the year's own count"
+            r = r._replace(status=r.status.replace(_BESIDE_OWN, said), no_own_row=True)
+        kept.append(r)
+        absent = False
+    return kept
 
 
 _MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
@@ -5467,6 +5560,7 @@ def get_series(
                "measure", "condition", "case_status", "case_definition", "source_id", "retrieved_at"]  # fmt: skip
     rows: list[list[Any]] = []
     ran: list[tuple[Dataset, Series, list[str]]] = []
+    read: list[tuple[Dataset, Series, list[SeriesRow]]] = []
     answered: list[tuple[Dataset, Series]] = []
     placeless: list[tuple[Dataset, Series]] = []
     failed: set[str] = set()
@@ -5497,6 +5591,8 @@ def get_series(
                     failed.add(ds.id)
                 continue
             ran.append((ds, s, unmatched))
+            read.append((ds, s, got))
+            notes += own_table_notes(ds, s, got)
             if got:
                 answered.append((ds, s))
             for r in got:
@@ -5567,9 +5663,11 @@ def get_series(
         )
     labels = sorted({r[columns.index("condition")] for r in rows})
     notes[0:0] = condition_label_notes(answered, labels)
+    recased, told = recased_notes(engine, read)
     notes[0:0] = [
         *synonym_notes(registry, condition, [ds for ds, _ in matches]),
-        *spelling_notes(labels),
+        *recased,
+        *spelling_notes([x for x in labels if x not in told]),
         *[n for ds in sources(ds for ds, _ in matches) for n in link_notes(registry, ds, labels)],
     ]
     # The contract constraints declared to travel with these series. get_series carries the general caveats, and
@@ -6127,6 +6225,7 @@ def get_aligned_with_gbd(
         str, tuple[list[str], list[str]]
     ] = {}  # call -> (the rows it sits beside, why it is background)
     skipped: set[str] = set()
+    read: list[tuple[Dataset, Series, list[SeriesRow]]] = []
     answered: list[Read] = []
     read_any = False  # a source was read, rows or not: an empty table is then an answer, not a failure
     failed_any = False
@@ -6237,6 +6336,8 @@ def get_aligned_with_gbd(
                      xw.cause if xw else "", (xw.pathogen or "") if xw else "", rel.relationship, rel.codes, rel.note,
                      call]
                 )  # fmt: skip
+            read.append((ds, s, got))
+            notes += own_table_notes(ds, s, got)
             notes += case_status_change_notes(ds, s, got)
             if xw is None:
                 # The observed rows are still shown: only the GBD side is missing, and the catalog says why.

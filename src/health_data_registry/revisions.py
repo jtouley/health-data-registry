@@ -58,6 +58,8 @@ from health_data_registry.tools import (
     message,
     row_case_status,
     series_for,
+    spelled_years,
+    spelling_note,
     unknown_condition,
 )
 
@@ -298,17 +300,12 @@ def _fetch(
     )  # fmt: skip
     _c, reach = engine.select(ds.id, sql, [year + 1, year, key, year, year + 1])
     last, own = reach[0] if reach else (None, None)
-    sql = _sql(
-        "SELECT DISTINCT", _q(r.year) + ",", _q(r.condition), "FROM", _q(ds.id), "WHERE", same, "= ? AND",
-        _q(r.year), "IN (?, ?) ORDER BY 1, 2",
-    )  # fmt: skip
-    _c, printed = engine.select(ds.id, sql, [key, year, year + 1])
     return Fetched(
         rows,
         level_ok,
         int(last) if last is not None else None,
         sorted(int(w) for w in own or [] if w is not None),
-        [(int(y), str(x)) for y, x in printed],
+        spelled_years(engine, ds, r.condition, r.year, key, (year, year + 1)),
     )
 
 
@@ -950,16 +947,6 @@ def _and(words: Sequence[str]) -> str:
     return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
 
 
-def _spelling_note(ds: Dataset, spelled: Sequence[tuple[int, str]]) -> list[str]:
-    """Said when the two years' tables write the condition differently (#435), with each year's own label."""
-    if len({label for _year, label in spelled}) < 2:
-        return []
-    said = "; ".join(f"{year}'s tables print {label!r}" for year, label in spelled)
-    return [
-        f"{ds.id}: {said}. They differ only in capital letters, spaces or dots, so they are read as one condition."
-    ]
-
-
 def _ask_again(
     condition: str,
     year: int,
@@ -1105,7 +1092,7 @@ def compare_publications(
         notes.append(
             _method(ds, r, year=year, week=w, default_week=week is None, later_table_last=later_table_last)
         )
-        notes += _spelling_note(ds, spelled)
+        notes += spelling_note(ds, spelled)
         if any(p.status == LABEL_NOT_PRINTED for p in pairs):
             later_labels = [
                 x
