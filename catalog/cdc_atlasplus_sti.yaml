@@ -176,6 +176,8 @@ caveats:
   - "Rates are per 100,000 population, Census estimates with OMB race categories; congenital syphilis rates are per 100,000 live births (NCHS natality). Race-specific populations are not available for the territories. National figures include non-U.S. residents and exclude the territories."
   - "Territory rows: Puerto Rico, American Samoa, Guam, the Northern Mariana Islands and the U.S. Virgin Islands are loaded under CDC's names and can each be asked for by name."
   - "County figures are not loaded here; AtlasPlus's own tables page has them (https://www.cdc.gov/nchhstp/about/atlasplus.html)."
+  - CDC doesn't say whether a count on a suppressed row is meant to be read.
+  - CDC doesn't say what population the rates on 'Unknown' race or age rows are divided by, so don't quote them.
 gbd:
   # Proposed GBD keys, not reviewed (hard rules 1 and 3), as for cdc_sti_state_rates. GBD's syphilis cause
   # includes every stage and congenital syphilis.
@@ -198,15 +200,6 @@ conditions:
     - "Early Non-Primary, Non-Secondary Syphilis"
     - "Unknown Duration or Late Syphilis"
     - "Congenital Syphilis"
-  aliases:
-    - alias: "P&S syphilis"
-      label: "Primary and Secondary Syphilis"
-      source: "https://www.cdc.gov/sti-statistics/media/pdfs/2025/09/2023_STI_Surveillance_Report_FINAL_508.pdf (page 43: 'data on reported P&S syphilis cases'; read 2026-12-02)"
-      review: publisher_codebook
-    - alias: "CS"
-      label: "Congenital Syphilis"
-      source: "https://www.cdc.gov/sti-statistics/media/pdfs/2025/09/2023_STI_Surveillance_Report_FINAL_508.pdf (page 97: 'cases of congenital syphilis (CS)'; read 2026-12-02)"
-      review: publisher_codebook
 contract: contracts/cdc_atlasplus_sti.odcs.yaml
 semantic_model: semantic/cdc_atlasplus_sti.yaml
 status: draft

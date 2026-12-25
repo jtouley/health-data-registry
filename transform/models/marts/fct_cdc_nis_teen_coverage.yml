@@ -209,7 +209,7 @@ models:
     data_type: varchar
     description: 'CDC''s 95% confidence interval for the estimate, in percent, exactly as CDC writes it: ''lower
       to upper'' in one text (such as ''92.2 to 96.1''; ci_95 in the source). Not split into two numbers until a
-      staging step declares it (#172); empty where CDC gives no interval.'
+      staging step declares it; empty where CDC gives no interval.'
     meta:
       logical_type: string
       physical_type: VARCHAR

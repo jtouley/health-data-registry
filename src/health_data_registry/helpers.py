@@ -272,8 +272,9 @@ WORKFLOWS: tuple[Workflow, ...] = (
                 "2023; this public health data tool's get_series for what was actually reported, including years "
                 "after 2023 if available, and get_aligned_with_gbd to line the two up. Show one small table side "
                 "by side, saying for each row how it relates to GBD. Where the answer calls GBD a possible "
-                "counterpart, set GBD's figure beside the observed one. Where it says it isn't yet known, you can "
-                "run the call it gives, but show GBD's figure as unconfirmed and repeat what isn't known. Where it "
+                "counterpart, set GBD's figure beside the observed one. Where it says no GBD figure is listed as the "
+                "row's counterpart, don't pair one with it: you can run the call it gives, but show GBD's figure "
+                "separately and repeat the reason. Where it "
                 "says background only (another year, a broader cause or pathogen, another measure), show GBD only "
                 "as background. GBD's uncertainty range "
                 "describes GBD's model, not the reported counts, so it can't show whether a change in reported "
@@ -285,7 +286,8 @@ WORKFLOWS: tuple[Workflow, ...] = (
             Step(
                 "Check it's new: search PubMed (and OpenEvidence if I have it), then this public health data "
                 "tool's find_prior_work for conference abstracts PubMed misses (IDWeek, SHEA, APIC, ICID, CROI and some pediatric, STI and HIV meetings) and for "
-                "the published case reports it holds (infections of the heart, large vessels and their devices). "
+                "the published case reports it holds (infections of the heart, vessels and their devices, and infections "
+                "with a transplant, pregnancy, travel or immunosuppression). "
                 "List what has been done (title, year, venue, link) and say where the gap is. If a tool isn't "
                 "connected, or a conference or year isn't fully indexed, say so plainly instead of guessing. Say which "
                 "conferences and years find_prior_work searched, as its answer lists them. A search with no match "
@@ -418,7 +420,7 @@ WORKFLOWS: tuple[Workflow, ...] = (
                 ("choose_output_format",),
             ),
             Step(
-                "List the criteria it couldn't use and why, and the rules still awaiting the maintainer's review. "
+                "List the criteria it couldn't use and why. "
                 "If I named a conference, run get_publication_outlook for it and show how often its abstracts "
                 "became full papers.",
                 ("get_publication_outlook",),
@@ -495,7 +497,7 @@ WORKFLOWS: tuple[Workflow, ...] = (
             "Help me set up a Claude Project for my research. Write out the Project instructions for me to paste, "
             "then tell me exactly where to paste them (click by click). The instructions must say:\n"
             "- Use the IHME GBD connector for modelled burden, this public health data tool for observed and local "
-            "data and datasets, PubMed for papers, Data Commons for harmonised statistics and OpenEvidence for "
+            "data and datasets, PubMed (and OpenAlex, if I added it) for papers, Data Commons for harmonised statistics and OpenEvidence for "
             "clinical evidence, if I have them.\n"
             "- Cite every number to the tool it came from, with its source and date. Never fill a number from "
             "memory or the news.\n"
@@ -527,7 +529,7 @@ LANE_RULES = (
     "- Observed and reported data (surveillance counts, published rates, resistance percentages, years after 2023 "
     "where published): this public health data tool, health-data-registry. It never gives a GBD number and never "
     "says whether GBD is right; it lines its observed numbers up beside GBD's names.\n"
-    "- Papers and prior work: PubMed, then this tool's find_prior_work for conference abstracts PubMed misses and the published reports it holds.\n"
+    "- Papers and prior work: PubMed (and OpenAlex, if connected), then this tool's find_prior_work for conference abstracts PubMed misses and the published reports it holds.\n"
     "If a tool isn't connected, say so plainly and tell me how to add it; never answer its lane from memory."
 )
 

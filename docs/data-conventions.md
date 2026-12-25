@@ -28,8 +28,8 @@ what it leaves out.
   - "weekly counts undercount the year; CDC's year-to-date figure: N";
   - "catchment area only; the state population overstates the denominator";
   - "screening detections, not incidence".
-- **Every such note names where it comes from:** a rule in the source's contract, the result of a data check,
-  or a recorded finding.
+- **Every such note names where it comes from:** a rule in the source's contract, the publisher's own
+  file, or a recorded finding.
 - **Gaps are data.** What is missing, suppressed or covers only part of a place is something you can ask about,
   for example for a paper on gaps in surveillance data.
 - **Published uncertainty ranges always come back.**
@@ -134,7 +134,7 @@ summary rows beside it, or the `WHERE` to leave them out for a rank). An average
 weeks gets the weekly-count note ([query_sql](tools.md#last-resort-query_sql)).
 
 An empty NNDSS count flagged `-` is CDC's "no reported cases": the jurisdiction did not submit any cases (dataset
-notes). It is read as **not reported**, the maintainer's declaration of 25 Nov 2026, which reverses the earlier
+notes). It is read as **not reported**, which reverses the earlier
 reading as a reported zero. It comes back empty, with the flag and its meaning beside it, and is **never counted
 as 0**: no rate or trend point is worked out from it, and a sum that meets it adds the reported values only and
 says how many had no number. `check_signal` adds up the weeks that have a number and names the weeks that don't.
@@ -247,6 +247,9 @@ nine planning regions, not its former counties. No case source publishes county 
 A case is whatever the publisher's case definition says it is, and a change in definition can make a trend look
 like it rose or fell.
 
+- **Everyday names.** If you ask by a common name ("Legionnaires' disease", "C. diff", "HIV infection"), the answer
+  says which of the publisher's conditions the figures are for, and what that condition includes or leaves out.
+  Legionnaires' disease, for example, comes back as Legionellosis, which also counts Pontiac fever.
 - **NNDSS** counts follow the national surveillance case definitions (CSTE position statements, listed at
   [ndc.services.cdc.gov](https://ndc.services.cdc.gov/)). Case status is not a column, but some condition names
   carry it: 14 end in "Confirmed" and 11 in "Probable", each its own series. Five end in "Total". Three sit
@@ -300,13 +303,26 @@ also counts Pontiac fever and extrapulmonary legionellosis. It never changes or 
 Each `constraint_notes` item names the constraint's id and, like `publisher_advice`, the series or conditions it
 covers (neither: every series). `beside_source` says it only when the answer also shows that source's figures.
 `said_in_caveats` leaves it out of answers that already carry the source's caveats.
-`said_with_synonyms` names condition synonyms whose own note says it: `get_series` leaves it out when it carries that
+`said_with_synonyms` names condition synonyms whose own note says it: an answer leaves it out when it carries that
 note. A name that doesn't exist fails the load. `query_sql` runs a query as written and carries no constraint.
+
+## What the data checks found in a file
+
+Each contract's rules run on every copy. What they find is said as a fact about the publisher's data, never as a
+check that failed or warned. The semantic model's `data_findings` holds the sentence for a rule (`says`, with `{n}` for
+the count, true whatever the count is) and the figures it is about: `metrics` or `conditions` of its series (neither:
+every series), or `in_series: false` when no series reads them, so only `query_sql` says it. A rule with no sentence is
+said in general words. `describe_dataset` lists every finding in the loaded copy, a column with no values included.
 
 ## Using it with GBD
 
 This tool never calls GBD, never copies it, and never says which number is "right". It labels observed rows with
-GBD's place and cause names so you can set them beside what the IHME GBD connector returns. Follow these rules:
+GBD's place and cause names so you can set them beside what the IHME GBD connector returns.
+
+The registry matches each condition to the GBD cause that looks closest (the table below). A match names where to
+look in GBD. It doesn't mean that the two count the same infections, which is what rule 4 checks.
+
+Follow these rules:
 
 1. **Never compare age-standardised rates across standards.** GBD uses its world standard; CDC uses US 2000.
    Rates from `get_rate` are crude.
@@ -319,8 +335,8 @@ GBD's place and cause names so you can set them beside what the IHME GBD connect
    yet known (for example, whether GBD's cause counts the same infections), you can run the call it gives, but show
    GBD's figure as unconfirmed and say what isn't known. Where it says "Background only", show GBD as background
    at most: the row's year is after GBD's last year, GBD's cause or pathogen is broader than the condition, GBD's
-   lookup lacks the measure or the row covers only part of a place. Until a maintainer declares that a GBD cause counts the same infections as a condition, no
-   row is a possible counterpart, so most notes say it isn't yet known.
+   lookup lacks the measure or the row covers only part of a place. Most notes say it isn't yet known, because no publisher says that GBD's cause counts the same
+   infections.
 5. **Pathogen shares don't add up to the cause total.** The crosswalk maps a condition to a GBD cause and pathogen
    pair, not to a fraction of a total.
 6. **Sepsis isn't a GBD cause.** Map sepsis questions to the underlying infectious causes, and use the IHME
@@ -368,14 +384,11 @@ Every fact that changes a number comes from the source's **contract**, never fro
   Each dataset on the hub is one of its "output ports", marked hosted or not, and points to that dataset's
   contract.
 - A fact in a contract comes only from the publisher's own documentation, an exact fact about the file's
-  structure, or a maintainer's reviewed note. Anything else is written down as an open question, and
-  `list_caveats` shows it to you.
-- **Every note that qualifies a number names its source:** the contract rule, the data check result or the
+  structure, or a maintainer's reviewed note. Anything else is written down as an open question, never
+  guessed.
+- **Every note that qualifies a number names its source:** the contract rule, the publisher's file or the
   recorded finding it comes from ([#225](https://github.com/jtouley/health-data-registry/issues/225)).
-- **A copy of the data whose checks never ran is never used.** A check that ran is reported, pass or fail; one
-  that didn't run can't vouch for anything. A failed check adds a note and holds nothing back. See
+- **A copy of the data whose checks never ran is never used.** One that didn't run can't vouch for anything.
+  What a check found is said as a fact about the data and holds nothing back
+  ([What the data checks found](#what-the-data-checks-found-in-a-file)). See
   [Show everything](#show-everything-qualify-dont-decide).
-
-**How every source is read is still a draft:** the project's maintainer hasn't checked how its figures are read
-from the publisher's files (the figures themselves are the publisher's). Every answer says so in plain words, never
-as a "contract" or a version number.

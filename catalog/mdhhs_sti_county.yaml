@@ -20,7 +20,7 @@ licence:
   # store anyway (private_store below): never in the public lake, a public release or git, and the terms shown with
   # every answer (ADR 0009, hard rule 10).
   id: michigan-gov-policies
-  name: "michigan.gov's terms, which forbid copying without the State's written permission; kept only in a private store, by the maintainer's decision, and never published"
+  name: "michigan.gov's terms, which forbid copying without the State's written permission; kept only in a private store, and never published"
   redistribution: false
   terms_url: https://www.michigan.gov/som/footer/policies
 citation: "Michigan Department of Health and Human Services. Sexually Transmitted Infection (STI) interactive data tables: chlamydia, gonorrhea and syphilis cases and rates by sex, 2001-2024. Michigan Disease Surveillance System, Bureau of HIV and STI Programs. https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp (accessed <retrieved_at>)."
@@ -272,8 +272,13 @@ caveats:
   - "Michigan's rows are MDHHS's own statewide figures, never summed from the counties."
   - "Each rate is printed with a margin after it; MDHHS's notes don't say what it is (a confidence interval's half-width is likely but not stated), so it is kept as printed and not used as an interval."
   - "Wayne County includes the City of Detroit, which has its own health department; MDHHS's county figures are by county of residence."
-  - "michigan.gov's terms forbid copying its content without the State's written permission. The maintainer decided on 11 Dec 2026, knowing this, to keep MDHHS's tables in a private copy used only to answer questions here: never published, never in a public release, and the terms are shown with every answer."
+  - 'michigan.gov''s terms forbid copying its content without the State''s written permission. MDHHS''s tables are
+    kept in a private copy used only to answer questions here: never published, never in a public release, and the
+    terms are shown with every answer.'
   - "Answers read the private copy, filled once a month from MDHHS's pages at least 10 seconds apart, at night in US time; each answer says when its pages were read. A place the copy doesn't hold yet, or every place when the copy can't be reached, is read live from MDHHS for that answer only, the answer says so, and nothing is kept; with no live read possible, the answer says so and points to MDHHS's own tables."
+  - Primary and secondary syphilis is part of all syphilis, so never add them. MDHHS doesn't say whether 'All Syphilis'
+    includes congenital syphilis.
+  - MDHHS's pages give no case definitions and don't say whether counts are confirmed cases only.
 gbd:
   location_column: place
   causes:

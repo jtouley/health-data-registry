@@ -43,6 +43,7 @@ caveats:
 - Data are preliminary and subject to change as more data become available (dataset description).
 - 'Condition percents are not added: one patient can have several.'
 - Which patients each percent is out of (a sample or all patients, and which ages) is not stated in the table.
+- The table doesn't say whether the Demographic Information percents are each group's share of hospitalized patients.
 gbd:
   location_column: null
   causes:

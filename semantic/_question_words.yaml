@@ -165,7 +165,7 @@ no_gbd_measure_for_series_measure:
 # Words that ask for figures by a subgroup kind (semantic models' `breakdowns`): suggest_datasets says a source that
 # declares no such breakdown can't answer by that subgroup.
 subgroup_question_words:
-  sex: [sex, female, females, woman, women, male, males, man, men, girl, girls, boy, boys]
+  sex: [sex, gender, female, females, woman, women, male, males, man, men, girl, girls, boy, boys]
   # Only words that ask for an age split; "children" or "infants" may name a condition (pediatric mortality).
   age_group: [age, ages, "age group", "age groups"]
   # "black" and "white" are not here: they name other things in a question (white blood cells, black fly).

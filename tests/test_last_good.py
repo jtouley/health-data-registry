@@ -286,6 +286,6 @@ def test_a_source_no_copy_is_stored_of_is_never_rebuilt(
     """Either reason is enough on its own: the licence guard must not need both."""
     ds = toy(tmp_path, CONTRACT).get("toy_cases")
     ds = dataclasses.replace(ds, entry=ds.entry.model_copy(update=change(ds.entry)))
-    with pytest.raises(CantRebuild, match="no copy of it is ever stored"):
+    with pytest.raises(CantRebuild, match="no load in the public lake to read again"):
         rebuild_dataset(ds, kept, tmp_path / "again")
     assert not (tmp_path / "again").exists()

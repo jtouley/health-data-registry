@@ -35,16 +35,13 @@ import duckdb
 import yaml
 
 from health_data_registry import live, quality
+from health_data_registry.sql_quoting import quote_ident as _q
 
 ROOT = Path(__file__).resolve().parent.parent
 TARGET = ROOT / "transform" / "target"
 GOOD_DB = TARGET / "ci.duckdb"
 LIVE_MODELS = ROOT / "src" / "health_data_registry" / "live_models.yml"
 UNDECLARED = "a value no contract declares"
-
-
-def _q(name: str) -> str:
-    return '"' + name.replace('"', '""') + '"'
 
 
 def _compiled_tests() -> dict[str, tuple[str, str]]:

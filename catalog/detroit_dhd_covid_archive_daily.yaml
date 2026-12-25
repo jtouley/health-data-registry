@@ -17,7 +17,7 @@ licence:
   # 2026-11-24 on the dashboard). With no terms, nothing is published; the maintainer decided on 23 Dec 2026
   # to keep dated reads in this source's own private store (private_store below).
   id: no-terms-stated
-  name: "no reuse terms stated by the publisher; kept only in a private store, by the maintainer's decision, and never published"
+  name: "no reuse terms stated by the publisher; kept only in a private store, and never published"
   redistribution: false
   terms_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/TimelineCasesDashboard
 citation: "City of Detroit Health Department. City of Detroit Public COVID-19 Dashboard (archived), Timeline Cases. https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/TimelineCasesDashboard (accessed <retrieved_at>)."
@@ -50,8 +50,11 @@ caveats:
   - "Days the dashboard shows as '<16' are suppressed: their count is empty, never 0, and a total over a period that includes one adds the other days only: it is at least that many, and the answer says how many days had no number."
   - "35 days between 2020-03-01 and 2026-05-23 have no row at all (2 in 2023, 8 in 2025 and 25 in 2026; read 2026-12-22), apart from the suppressed days. The dashboard doesn't say why, so such a day is not known, never zero, and a total over it may be short."
   - "Cases are placed on the dashboard's 'disease date'; how that date is chosen (onset, test or report) is not stated in the data."
-  - "The Detroit Health Department states no terms for reuse, so nothing is published; the maintainer decided on 23 Dec 2026 to keep a private copy used only to answer questions here."
+  - "The Detroit Health Department states no terms for reuse, so nothing is published; a private copy is used only to answer questions."
   - "Answers read the private copy of the dashboard, read once a week and dated; earlier reads are kept, so figures the dashboard has since replaced or dropped are still there. With no stored read to use, the dashboard is read live for that answer only, without the history."
+  - "The bars are labelled 'Confirmed' but their data field reads 'Confirmed & Probable', and the dashboard doesn't say whether probable cases are in them."
+  - "A '<16' day may stand for 16: the dashboard marks every day of 16 or fewer this way."
+  - "The dashboard doesn't say whether a case is counted by residence in Detroit."
 gbd:
   location_column: null
   causes:

@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_svi_county.odcs.yaml
     contract_id: cdc_svi_county
-    contract_version: 0.2.1
+    contract_version: 0.2.2
   data_tests:
   - odcs_check:
       name: cdc_svi_county_has_rows
@@ -68,8 +68,8 @@ models:
           rule: connecticut_rows_are_planning_regions
           contract: contracts/cdc_svi_county.odcs.yaml
           checks: 'Structural fact of this file (2026-11-27): Connecticut''s rows are its nine planning regions,
-            FIPS 09110 to 09190 (see openQuestions). A warning: a Connecticut code outside that range would mean
-            former counties came back, and the mart''s is_connecticut_planning_region is false for such a row.'
+            FIPS 09110 to 09190. A warning: a Connecticut code outside that range would mean former counties came
+            back, and the mart''s is_connecticut_planning_region is false for such a row.'
   - odcs_check:
       name: cdc_svi_county_fips_matches_county_fips
       arguments:
@@ -463,7 +463,7 @@ models:
     data_type: bigint
     description: 'Margin of error of the ACS population estimate at 90% confidence (M_TOTPOP; documentation: the
       estimate minus and plus the MOE gives the 90% interval). It reads 0 in 3,019 of the 3,144 counties (2026-11-27);
-      the documentation does not say why (see openQuestions).'
+      the documentation does not say why.'
     meta:
       logical_type: integer
       physical_type: BIGINT

@@ -251,7 +251,7 @@ models:
       That a Total holds the series beside it is read from the label, not checked against the counts, so adding
       it to them may count the same cases twice. Every other label does not say which case statuses its count includes:
       read it as reported cases, status unspecified. Where a label without a status sits beside labels of the same
-      condition that have one, whether their counts overlap is not confirmed, so they are never added. ''Candida
+      condition that have one, whether their counts overlap isn''t established, so they are never added. ''Candida
       auris, screening'' counts people found to carry C. auris on screening swabs (colonisation), not new cases
       of disease, so it takes no rate per 100,000 people (the maintainer''s declaration of 25 Nov 2026).'
     meta:

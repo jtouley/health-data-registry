@@ -22,8 +22,7 @@ models:
     description: 'The place (column ''REGION''): an HHS region (''Region 1'' to ''Region 10''), or a state or jurisdiction
       by name (the 50 states, District of Columbia, New York City, Puerto Rico, Virgin Islands, Commonwealth of
       the Northern Mariana Islands). On national rows CDC writes X here; the row is the United States (region_type
-      National). New York City is its own row; whether the New York row includes it is not stated (open question
-      ''New York'').'
+      National). New York City is its own row; whether the New York row includes it is not stated.'
   - name: row_count
     data_type: bigint
     description: How many of the source's rows carry this label.

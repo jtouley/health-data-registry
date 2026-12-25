@@ -18,7 +18,7 @@ models:
   meta:
     contract: contracts/models/us_hepatitis_cases.odcs.yaml
     contract_id: us_hepatitis_cases
-    contract_version: 0.4.0
+    contract_version: 0.4.1
     primary_key: &id001
     - condition
     - year
@@ -93,7 +93,7 @@ models:
       and ''United States'' for the Area row CDC labels Total (nationwide, in CDC''s column description); on an
       HHS row the region, as ''HHS Region'' and CDC''s region number (for example ''HHS Region 5''), which is a
       place though no conformed place key names one yet; on any other grouping (age, sex, race and ethnicity, risk
-      exposure) CDC names no place, and the row says so. Whether those rows are nationwide is an open question.'
+      exposure) CDC names no place, and the row says so. Whether those rows are nationwide isn''t established.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -122,7 +122,7 @@ models:
   - name: year
     data_type: bigint
     description: Year (2011 to 2023 on 2026-11-25; perinatal hepatitis C from 2018). Whether it is the year of report
-      or of death is an open question in the source contract.
+      or of death isn't established in the source contract.
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -238,8 +238,8 @@ models:
     data_type: double
     description: 'Cases or deaths per 100,000 population as CDC published it; empty where CDC wrote a code or gave
       no rate (risk groups, sex-and-age groups, perinatal infection), never a zero. Whether it is crude or age-adjusted,
-      and from which population estimates, is an open question in the source contract: never compare it with an
-      age-standardised rate until that is confirmed. In this port it is always cases per 100,000, never deaths.'
+      and from which population estimates, isn''t established in the source contract: never compare it with an age-standardised
+      rate until that is confirmed. In this port it is always cases per 100,000, never deaths.'
     meta:
       logical_type: number
       physical_type: DOUBLE

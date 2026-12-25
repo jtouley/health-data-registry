@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_covid_zip
 name: COVID-19 cases and rates by Detroit ZIP code
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -14,6 +14,8 @@ description:
   - type: canonicalUrl
     url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/ZIPCodeCaseDashboard
     description: Dashboard view read (fetched 2026-12-23)
+context:
+  instructions: "COVID-19 case counts and case rates for Detroit ZIP codes, from the map on the city's COVID-19 dashboard. The dashboard does not say what period they cover."
 servers:
 - id: detroit_tableau
   server: codtableau.detroitmi.gov
@@ -28,6 +30,20 @@ schema:
   logicalType: object
   description: One row per ZIP code.
   dataGranularityDescription: ZIP code
+  context:
+    instructions: "Read one ZIP code's count or rate."
+    constraints:
+      - id: no-period
+        constraint: "Do not say which period or year a ZIP code's figure covers. The period is not recorded, and the as-of date has no year."
+      - id: rates-not-added
+        constraint: "Do not add rates across ZIP codes without saying that the sum is not a rate."
+      - id: rate-base-unknown
+        constraint: "Do not say what the rate is out of, or per how many people. Its denominator and multiplier are not recorded."
+      - id: sum-not-city-total
+        constraint: "Do not give a sum of ZIP counts as Detroit's total without saying that it is not confirmed every Detroit ZIP code is on the map."
+    verifiedStatements:
+      - question: "How many COVID-19 cases does the Detroit dashboard show for one ZIP code?"
+      - question: "Which Detroit ZIP codes have the highest COVID-19 case rates on the city's map?"
   customProperties:
   - property: conformedDimensions
     value:
