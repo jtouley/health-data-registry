@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_resp_immunization
 name: Detroit respiratory immunization coverage and doses
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -130,7 +130,7 @@ schema:
         it empty.
     - property: measureMeaning
       value:
-        is: Cumulative coverage as the chart's data carry it, a fraction.
+        is: Cumulative coverage in percent (0 to 100), as the chart's data carry it.
         isNot: 'Not a count of cases: it is immunization coverage, and it is never added across weeks or age
           groups.'
       description: From this column's description and the catalog caveats. Shown with every answer that reads

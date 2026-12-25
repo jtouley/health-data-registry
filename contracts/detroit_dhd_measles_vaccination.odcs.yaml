@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_measles_vaccination
 name: MMR coverage in Detroit by age and year
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -114,7 +114,7 @@ schema:
       value: percent (0 to 100), as the dashboard shows it
     - property: measureMeaning
       value:
-        is: Coverage as the chart's data carry it, a fraction.
+        is: Coverage in percent (0 to 100), as the chart's data carry it.
         isNot: 'Not a count of measles cases: it is MMR and childhood-series coverage, and it is never added
           across age groups or years.'
       description: From this column's description and the catalog caveats. Shown with every answer that reads
