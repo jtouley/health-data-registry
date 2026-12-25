@@ -19,7 +19,7 @@ import codecs
 import functools
 import importlib
 import re
-from typing import Any, Final, Literal, get_args
+from typing import Annotated, Any, Final, Literal, get_args
 
 from pydantic import (
     BaseModel,
@@ -100,10 +100,30 @@ TYPE_HOOKS: Final[dict[str, frozenset[str]]] = {
 }
 
 
+class _AddedLater:
+    """The mark of a config field added after the sources that don't set it had their method digests (LATER)."""
+
+
+# Every field added to an adapter config, or to a model inside one, is declared ``Annotated[<type>, LATER]``. It is
+# then left out of the dumped config while it equals its default, so it never changes the method digest
+# (adapters.method_digest), and so the snapshot identity, of a source that doesn't use it (#603).
+# tests/adapters/test_digest_fields.py fails on a field added without the mark.
+LATER: Final = _AddedLater()
+
+
 class Strict(BaseModel):
     """The base of every catalog model: unknown keys are refused and a loaded value never changes."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
+
+    # One serializer for every model: pydantic keeps only the last a class declares, so no subclass declares one.
+    @model_serializer(mode="wrap")
+    def _later_at_default_left_out(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        for name, f in type(self).model_fields.items():
+            if LATER in f.metadata and getattr(self, name) == f.get_default(call_default_factory=True):
+                data.pop(name, None)
+        return data
 
 
 def cap(default: int, *, ceiling: int, floor: int = 1) -> Any:
@@ -234,22 +254,9 @@ class SocrataConfig(Strict):
     # one link is refused. "all" sends no $select and fetches every column the publisher serves, for a contract too
     # wide for one link (NHSN's 322); staging still reads only the contract's columns. Declared here, so a reviewer
     # sees it and it is part of the source's method digest.
-    select: Literal["contract", "all"] = "contract"
-    max_pages: int = cap(10_000, ceiling=10_000)
-    ask_by: SocrataAskBy | None = None
-
-    @model_serializer(mode="wrap")
-    def _default_select_left_out(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        # The defaults aren't written out, so the method digest (and so the snapshot identity) of every Socrata
-        # source that doesn't set them stays what it was before the settings existed.
-        data: dict[str, Any] = handler(self)
-        if self.select == "contract":
-            data.pop("select", None)
-        if self.max_pages == 10_000:
-            data.pop("max_pages", None)
-        if self.ask_by is None:
-            data.pop("ask_by", None)
-        return data
+    select: Annotated[Literal["contract", "all"], LATER] = "contract"
+    max_pages: Annotated[int, LATER] = cap(10_000, ceiling=10_000)
+    ask_by: Annotated[SocrataAskBy | None, LATER] = None
 
 
 class ODataConfig(Strict):
@@ -718,18 +725,17 @@ class HttpsFileConfig(Strict):
 
     format: Literal["csv", "xlsx", "json"]
     encoding: str = "utf-8"  # csv only, from the publisher's documentation
-    # csv only: the character between fields. Comma is the default and is left out of the method digest, so
-    # every existing csv source keeps its snapshot id. Census ANSI code lists are pipe-delimited.
-    delimiter: str = Field(default=",", pattern=r"^[,|\t;]$")
+    # csv only: the character between fields. Comma is the default. Census ANSI code lists are pipe-delimited.
+    delimiter: Annotated[str, LATER] = Field(default=",", pattern=r"^[,|\t;]$")
     zip_member: str | None = None  # the one member read from a .zip, by exact path
     # Several members of one .zip, by exact path, read in this order with the same layout settings (sheet,
     # header_row, skip_footer_rows) as one table. Without member_field, every member must have the same header labels
     # in the same order, or the read is refused. Never with zip_member or json.
-    zip_members: list[str] | None = Field(default=None, min_length=2, max_length=100)
+    zip_members: Annotated[list[str] | None, LATER] = Field(default=None, min_length=2, max_length=100)
     # With zip_members only: each member is read with its own header instead, the labels unioned in first-seen order
     # (a member's columns another lacks are absent from its rows), and every record carries the member it came from
     # under this field (metadata the adapter adds, declared in the contract). Never with a declared request.
-    member_field: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{0,40}$")
+    member_field: Annotated[str | None, LATER] = Field(default=None, pattern=r"^[a-z][a-z0-9_]{0,40}$")
     sheet: str | None = None  # xlsx only, and required: by name, never by position
     header_row: int = cap(1, ceiling=1_000)  # 1-based
     # Label rows printed above the header row (a header over several rows: 'Diagnosis, 2024' over 'Persons aged >=13
@@ -748,14 +754,14 @@ class HttpsFileConfig(Strict):
     printed_fields: list[PrintedField] = Field(default_factory=list, max_length=5)
     # Opt-in: a column the file prints with no label in any header row it reads (a table's row labels) is kept under
     # this name; the file printing a label there refuses it, as a changed layout.
-    label_column: LabelColumn | None = None
+    label_column: Annotated[LabelColumn | None, LATER] = None
     # Opt-in metadata: rows that head the rows under them ('Sex', then 'Male' and 'Female'), one level per entry,
     # outermost first. A heading row has text in its first column and nothing but blanks or spaces in every other
     # labelled column; its text, as stored, must match exactly one level's pattern whole. It is not a record: each
     # record below it carries its text under that level's field, up to the next heading of that level or an outer
     # one, which clears the inner levels. A heading no level matches, or that two match, a record before the first
     # outermost heading, and an inner heading before its outer one are refused as a changed layout.
-    section_rows: list[SectionLevel] = Field(default_factory=list, max_length=3)
+    section_rows: Annotated[list[SectionLevel], LATER] = Field(default_factory=list, max_length=3)
     skip_footer_rows: int = Field(default=0, ge=0, le=1_000)
     expected_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     # Caps on what an archive (a zip, or the xlsx container itself) may expand to.
@@ -769,24 +775,7 @@ class HttpsFileConfig(Strict):
     max_document_bytes: int = cap(20_000_000, ceiling=50_000_000)
 
     # A declared POST (ADR 0021), for a publisher whose download answers only a POST; absent: a GET, as before.
-    request: PostRequest | None = None
-
-    @model_serializer(mode="wrap")
-    def _unset_left_out(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        # Absent, ``request`` isn't written out, so every GET source's method digest (and snapshot id) stays as it
-        # was (ADR 0021 section 4). Nor is an unset ``zip_members``, ``label_column`` or ``section_rows``, so the digest
-        # of every https_file source that doesn't use them stays what it was before the settings existed (as
-        # SocrataConfig does for select). One serializer for all: pydantic keeps only the last a model declares.
-        data: dict[str, Any] = handler(self)
-        # Likewise member_field when unused, so a source that reads one shared header keeps its digest.
-        for name in ("request", "zip_members", "member_field", "label_column"):
-            if data.get(name) is None:
-                data.pop(name, None)
-        if not data.get("section_rows"):
-            data.pop("section_rows", None)
-        if data.get("delimiter") == ",":
-            data.pop("delimiter", None)
-        return data
+    request: Annotated[PostRequest | None, LATER] = None
 
     def added_fields(self) -> list[str]:
         """The metadata fields the config adds to every record (row_field, member_field, printed_fields and
@@ -1264,12 +1253,14 @@ class HtmlTableConfig(Strict):
     # rule 15), so rows the publisher printed alike (blank spacer rows) stay apart. Unset: none.
     row_field: str | None = Field(default=None, pattern=FIELD_NAME)
     # Shape table: read the table from every page a URL template names, rather than from api_url alone.
-    pages: PageTemplate | None = None
+    pages: Annotated[PageTemplate | None, LATER] = None
     # Shape table: body rows that label the rows under them (a spanning cell such as "Number of Gonorrhea Cases").
-    section_rows: SectionRows | None = None
+    section_rows: Annotated[SectionRows | None, LATER] = None
     # Shape table: text printed once on the page, outside the table (its heading, naming the place), kept on every
     # row as metadata: field name -> the one element on each page, and optionally the part of its text to keep.
-    page_fields: dict[str, PageField] | None = Field(default=None, min_length=1, max_length=8)
+    page_fields: Annotated[dict[str, PageField] | None, LATER] = Field(
+        default=None, min_length=1, max_length=8
+    )
     listing: ListingConfig | None = None
 
     @field_validator("table_selector")
@@ -1284,16 +1275,6 @@ class HtmlTableConfig(Strict):
             if re.fullmatch(FIELD_NAME, name) is None:
                 raise ValueError(f"page field {name!r} must be lower case letters, digits and _")
         return v
-
-    @model_serializer(mode="wrap")
-    def _unset_capabilities_left_out(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        # pages and section_rows aren't written out when unset, so the method digest (and so the snapshot identity)
-        # of every html_table source that doesn't use them stays what it was before they existed.
-        data: dict[str, Any] = handler(self)
-        for name in ("pages", "section_rows", "page_fields"):
-            if data.get(name) is None:
-                data.pop(name, None)
-        return data
 
     @model_validator(mode="after")
     def _shape(self) -> HtmlTableConfig:
