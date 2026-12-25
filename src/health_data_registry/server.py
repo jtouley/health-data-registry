@@ -13,12 +13,22 @@ import re
 from collections.abc import Callable
 from typing import Annotated, Any, Literal
 
+import anyio.to_thread
 from mcp import types
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 from pydantic import Field, ValidationError
 
-from health_data_registry import __version__, analysis, format_choice, helpers, publication, revisions, tools
+from health_data_registry import (
+    __version__,
+    analysis,
+    deadline,
+    format_choice,
+    helpers,
+    publication,
+    revisions,
+    tools,
+)
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import lake_root
@@ -253,33 +263,38 @@ class _Server(MCPServer):
     the same guard as every tool body (`safe`, required), so the hosted server counts it."""
 
     def __init__(self, *args: Any, safe: Callable[[str, Callable[[], Out], Fmt], Out], **kw: Any) -> None:
-        super().__init__(*args, **kw)
+        # No subscriptions/listen: nothing here ever publishes, and an open listen stream would hold up a stop.
+        super().__init__(*args, subscriptions=False, **kw)
         self.safe = safe
 
     async def call_tool(self, name: str, arguments: dict[str, Any], context: Any = None) -> Any:
+        with deadline.arriving():  # before the hop to a worker thread, which may have to wait for one
+            return await self._call_tool(name, arguments, context)
+
+    async def _call_tool(self, name: str, arguments: dict[str, Any], context: Any) -> Any:
         tool = self._tool_manager.get_tool(name)
         if tool is None:
             listed = ", ".join(t.name for t in self._tool_manager.list_tools())
             said = f"'{name}'" if _SAFE_NAME.fullmatch(name) else "the tool asked for"
-            return self._decline(
+            return await self._decline(
                 "unknown_tool", f"This server has no tool {said}. Its tools: {listed}.", arguments, STEP_TOOL,
                 refused="unknown_tool",
             )  # fmt: skip
         if problem := argument_problem(name, tool.parameters, arguments):
             text, near = problem
-            return self._decline(name, text, arguments, STEP_NAMES, did_you_mean=near)
+            return await self._decline(name, text, arguments, STEP_NAMES, did_you_mean=near)
         try:
             return await super().call_tool(name, arguments, context)
         except UnexpectedToolError:
             raise  # a fault inside the tool, never the caller's argument
         except ToolError as e:
             if isinstance(e.__cause__, ValidationError):
-                return self._decline(
+                return await self._decline(
                     name, _value_problem(name, tool.parameters, e.__cause__), arguments, STEP_VALUE
                 )
             raise
 
-    def _decline(
+    async def _decline(
         self, name: str, text: str, arguments: dict[str, Any], step: str, *, refused: str = "bad_argument",
         did_you_mean: list[str] | None = None,
     ) -> types.CallToolResult:  # fmt: skip
@@ -288,7 +303,8 @@ class _Server(MCPServer):
         def answer() -> Out:
             return tools.message(text, fmt, refused=refused, next_step=step, did_you_mean=did_you_mean or [])
 
-        out = self.safe(name, answer, fmt)
+        # The guard blocks (it waits for the engine), so it runs off the event loop, as every tool body does.
+        out = await anyio.to_thread.run_sync(self.safe, name, answer, fmt)
         body = out if isinstance(out, str) else json.dumps(out)
         return types.CallToolResult(
             content=[types.TextContent(type="text", text=body)],
