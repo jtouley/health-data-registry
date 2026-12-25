@@ -272,16 +272,29 @@ def test_rate_trend_and_comparison_answer_for_the_united_states(real: tuple[Regi
 
 
 def test_the_marts_provisional_label_is_the_contracts_footnote() -> None:
-    """The mart's year_status rule and the source contract's periodMarks quote the same footnote."""
+    """#518: the footnote is declared once, in the source contract's periodMarks. make contracts generates the
+    intermediate model's year_period_mark from it (the read path's SQL), and the mart's year_status reads that
+    column, so the two can never quote different footnotes."""
     import yaml
 
-    col = load_registry(ROOT).get(DS).contract.column("year")
+    from health_data_registry.query import _q, period_mark_sql
+    from health_data_registry.transform_gen import derived_columns
+
+    contract = load_registry(ROOT).get(DS).contract
+    col = contract.column("year")
+    assert col.period_marks
+    made = {name: sql for name, _t, sql, _d in derived_columns(contract)}
+    assert made["year_period_mark"] == period_mark_sql(col, _q("year"))
     mart = yaml.safe_load((ROOT / "contracts" / "models" / "fct_cdc_sti_annual.odcs.yaml").read_text())
     prop = next(p for p in mart["schema"][0]["properties"] if p["name"] == "year_status")
     rule = next(c["value"] for c in prop["customProperties"] if c["property"] == "derivedBy")
-    for case in rule["cases"]:
-        mark = col.period_mark(case["when"]["equals"])
-        assert mark is not None and mark[1].rstrip(".").endswith(case["then"]), (case, mark)
+    assert rule == {
+        "cases": [
+            {"when": {"column": "year_period_mark", "filled": True}, "then": {"concat": ["year_period_mark"]}}
+        ],
+        "otherwise": "as published",
+    }
+    assert "August 14, 2025" not in str(rule)  # no second copy of the footnote
 
 
 def test_a_state_question_is_told_the_table_is_national() -> None:

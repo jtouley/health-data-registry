@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: nchs_resp_deaths_pct
 name: Provisional Percent of Deaths for COVID-19, Influenza, and RSV by Select Characteristics
-version: 0.3.1
+version: 0.4.1
 status: draft
 domain: infectious_disease
 description:
@@ -271,6 +271,14 @@ schema:
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: provisional}
+        quality:
+          - id: provisional_mark_is_provisional_or_empty
+            dimension: conformity
+            severity: error
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE provisional IS NOT NULL AND trim(provisional) <> '(provisional)'"
+            mustBe: 0
+            description: "Some rows hold something other than '(provisional)' or nothing in CDC's column 'Is this data provisional'. Any filled value there is shown as provisional, so that mark may be wrong for those rows."
       - name: suppressed
         physicalType: VARCHAR
         logicalType: string

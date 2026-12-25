@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/nchs_resp_deaths_pct.odcs.yaml
     contract_id: nchs_resp_deaths_pct
-    contract_version: 0.3.1
+    contract_version: 0.4.1
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -163,6 +163,19 @@ models:
           rule: percent_between_0_and_100
           contract: contracts/nchs_resp_deaths_pct.odcs.yaml
           checks: The column is a percent of all deaths (column description), so it lies between 0 and 100.
+  - odcs_check:
+      name: nchs_resp_deaths_pct_provisional_mark_is_provisional_or_empty
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE provisional IS NOT NULL AND trim(provisional) <> '(provisional)'
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: conformity
+          rule: provisional_mark_is_provisional_or_empty
+          contract: contracts/nchs_resp_deaths_pct.odcs.yaml
+          checks: Some rows hold something other than '(provisional)' or nothing in CDC's column 'Is this data provisional'.
+            Any filled value there is shown as provisional, so that mark may be wrong for those rows.
   - odcs_check:
       name: nchs_resp_deaths_pct_suppressed_rows_carry_no_value
       arguments:

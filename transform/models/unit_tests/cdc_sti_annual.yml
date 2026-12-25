@@ -40,6 +40,19 @@ unit_tests:
     - {sex: Total, is_total_row: true}
     - {sex: null, is_total_row: false}
     - {sex: Male, is_total_row: false}
+- name: int_cdc_sti_annual_reads_the_mark_only_from_a_marked_year
+  model: int_cdc_sti_annual
+  given:
+  - input: ref('stg_cdc_sti_annual')
+    rows:
+    - {data_file: f, sti: Gonorrhea, year: "2023"}
+    - {data_file: f, sti: Gonorrhea, year: "2024*"}
+    - {data_file: f, sti: Gonorrhea, year: "*"}
+  expect:
+    rows:
+    - {year: "2023", year_period_mark: null}
+    - {year: "2024*", year_period_mark: "'*' = 2024 data are provisional as of August 14, 2025. (the publisher's footnote)"}
+    - {year: "*", year_period_mark: null}
 - name: fct_cdc_sti_annual_marks_only_the_provisional_year
   model: fct_cdc_sti_annual
   given:
@@ -47,11 +60,11 @@ unit_tests:
     rows: [{place_key: USA}]
   - input: ref('int_cdc_sti_annual')
     rows:
-    - {data_file: "Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx", sti: Chlamydia, year: "2023", cases: 1648568, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
-    - {data_file: "Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx", sti: Chlamydia, year: "2024*", cases: 1515985, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
-    - {data_file: "Public Spreadsheets/PS Syphilis - Rates by Sex (US 2015-2024).xlsx", sti: Primary and secondary syphilis, year: "2024*", sex: Women, rate: 6.9, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {data_file: "Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx", sti: Chlamydia, year: "2023", year_period_mark: null, cases: 1648568, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {data_file: "Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx", sti: Chlamydia, year: "2024*", year_period_mark: "'*' = 2024 data are provisional as of August 14, 2025. (the publisher's footnote)", cases: 1515985, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {data_file: "Public Spreadsheets/PS Syphilis - Rates by Sex (US 2015-2024).xlsx", sti: Primary and secondary syphilis, year: "2024*", year_period_mark: "'*' = 2024 data are provisional as of August 14, 2025. (the publisher's footnote)", sex: Women, rate: 6.9, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}
   expect:
     rows:
     - {data_file: "Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx", sti: Chlamydia, year: "2023", year_status: as published, place_key: USA, sex: null, cases: 1648568, rate: null}
-    - {data_file: "Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx", sti: Chlamydia, year: "2024*", year_status: "provisional as of August 14, 2025", place_key: USA, sex: null, cases: 1515985, rate: null}
-    - {data_file: "Public Spreadsheets/PS Syphilis - Rates by Sex (US 2015-2024).xlsx", sti: Primary and secondary syphilis, year: "2024*", year_status: "provisional as of August 14, 2025", place_key: USA, sex: Women, cases: null, rate: 6.9}
+    - {data_file: "Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx", sti: Chlamydia, year: "2024*", year_status: "'*' = 2024 data are provisional as of August 14, 2025. (the publisher's footnote)", place_key: USA, sex: null, cases: 1515985, rate: null}
+    - {data_file: "Public Spreadsheets/PS Syphilis - Rates by Sex (US 2015-2024).xlsx", sti: Primary and secondary syphilis, year: "2024*", year_status: "'*' = 2024 data are provisional as of August 14, 2025. (the publisher's footnote)", place_key: USA, sex: Women, cases: null, rate: 6.9}
