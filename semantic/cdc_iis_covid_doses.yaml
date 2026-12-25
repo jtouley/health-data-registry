@@ -10,7 +10,7 @@ dimensions:
   - {name: season, column: current_season, type: time, grain: season, non_additive: false, description: "Vaccination season, July to June, e.g. 2024-25."}
   - {name: through_month, column: month, type: categorical, non_additive: true, non_additive_reason: "coverage is cumulative, so each month already holds the months before it", description: "The month counted through, JUL to JUN."}
 measures:
-  - {name: coverage, column: estimate, kind: percent, unit: "proportion (0 to 1) as published; multiply by 100 for percent", description: "Share of the age group's Census population with 1+ COVID-19 dose recorded in the jurisdiction's registry, from July 1 through the month."}
+  - {name: coverage, column: estimate, kind: estimate, unit: "proportion (0 to 1) as published; multiply by 100 for percent", description: "Share of the age group's Census population with 1+ COVID-19 dose recorded in the jurisdiction's registry, from July 1 through the month."}
 metrics:
   - name: iis_covid_dose_coverage
     description: "Share (0 to 1) of an age group with 1+ COVID-19 dose in the jurisdiction's immunization registry, cumulative from July 1 through a month of a season, read as published and never added up."
@@ -25,11 +25,14 @@ metrics:
 # figure in the first three seasons, against 34, 38 and 22 in May), and October, which every season has, the current one
 # included (read 2026-12-25). Every other month is in the table (query_sql). Which months to show is a draft choice
 # pending a maintainer's review (contract open question 'Headline months').
+# The measure is "estimate", not "percent": CDC sends a share from 0 to 1, and a percent column beside 0.15 would
+# understate it a hundredfold. Series cover three of CDC's ten age groups; the other seven (6-23 months, 2-4, 5-8,
+# 9-12, 13-17, 18-49 and 50-64 years) are in the table for query_sql.
 series:
   - condition: "COVID-19 vaccination"
     label: "COVID-19 vaccine, 1+ dose from July 1 through April, share (0 to 1) of adults 18 years and older in immunization registries (IIS)"
     metric: iis_covid_dose_coverage
-    measure: percent
+    measure: estimate
     filters: {group: "18+ years", through_month: "APR"}
     location_dimension: place
     time_dimension: season
@@ -38,7 +41,7 @@ series:
   - condition: "COVID-19 vaccination"
     label: "COVID-19 vaccine, 1+ dose from July 1 through April, share (0 to 1) of adults 65 years and older in immunization registries (IIS)"
     metric: iis_covid_dose_coverage
-    measure: percent
+    measure: estimate
     filters: {group: "65+ years", through_month: "APR"}
     location_dimension: place
     time_dimension: season
@@ -47,7 +50,7 @@ series:
   - condition: "COVID-19 vaccination"
     label: "COVID-19 vaccine, 1+ dose from July 1 through April, share (0 to 1) of children 6 months to 17 years in immunization registries (IIS)"
     metric: iis_covid_dose_coverage
-    measure: percent
+    measure: estimate
     filters: {group: "6 months to 17 years", through_month: "APR"}
     location_dimension: place
     time_dimension: season
@@ -56,7 +59,7 @@ series:
   - condition: "COVID-19 vaccination"
     label: "COVID-19 vaccine, 1+ dose from July 1 through October, share (0 to 1) of adults 18 years and older in immunization registries (IIS)"
     metric: iis_covid_dose_coverage
-    measure: percent
+    measure: estimate
     filters: {group: "18+ years", through_month: "OCT"}
     location_dimension: place
     time_dimension: season
@@ -65,7 +68,7 @@ series:
   - condition: "COVID-19 vaccination"
     label: "COVID-19 vaccine, 1+ dose from July 1 through October, share (0 to 1) of adults 65 years and older in immunization registries (IIS)"
     metric: iis_covid_dose_coverage
-    measure: percent
+    measure: estimate
     filters: {group: "65+ years", through_month: "OCT"}
     location_dimension: place
     time_dimension: season
@@ -74,7 +77,7 @@ series:
   - condition: "COVID-19 vaccination"
     label: "COVID-19 vaccine, 1+ dose from July 1 through October, share (0 to 1) of children 6 months to 17 years in immunization registries (IIS)"
     metric: iis_covid_dose_coverage
-    measure: percent
+    measure: estimate
     filters: {group: "6 months to 17 years", through_month: "OCT"}
     location_dimension: place
     time_dimension: season
@@ -85,3 +88,5 @@ breakdowns:
     dimension: group
     own_groups: true
     source: "the contract's age_group_label column"
+constraint_notes:
+  - constraint: no-significance-testing

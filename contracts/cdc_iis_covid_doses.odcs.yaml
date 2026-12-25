@@ -8,7 +8,7 @@ domain: infectious_disease
 description:
   purpose: "Monthly cumulative number and share of people who received 1 or more COVID-19 vaccine doses, by vaccination season, age group and jurisdiction, from jurisdictions' Immunization Information Systems (dataset description, https://data.cdc.gov/api/views/3bmy-cyyd.json)."
   usage: "Read one jurisdiction, age group, season and month. The share is numerator / population, from 0 to 1. Never add months, and do not add overlapping age groups."
-  limitations: "Vaccination, not disease. Registry data: completeness varies by jurisdiction and may underestimate coverage; no standard errors; no national figure; a month's figure may change later (dataset footnotes)."
+  limitations: "Vaccination, not disease. Registry data: completeness varies by jurisdiction and may underestimate coverage; no standard errors; no national figure; a month's figure may change later (dataset footnotes). Many places have no figure in the latest seasons: of 63, 9 had none in 2023-24 and in 2024-25, 35 in 2025-26 (Michigan, Texas, Illinois, New Jersey, Ohio and New York City among them) and 48 so far in 2026-27 (read 2026-12-25). In a few months of 2023-24 an age total is smaller than a group inside it (New Jersey, Tennessee, North Dakota)."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/3bmy-cyyd", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/3bmy-cyyd.json", description: "Socrata metadata: dataset description, column descriptions and footnotes (custom_fields 'Data Quality' 'Footnotes'), read 2026-12-25"}
@@ -47,10 +47,18 @@ schema:
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/3bmy-cyyd.json"}
     context:
-      instructions: "One row is one season, month, jurisdiction and age group. Read numerator, population and estimate (a share from 0 to 1) for that month; month_start orders the months. For the latest figure of a season, take the latest month_start that has a number for that jurisdiction."
+      instructions: "One row is one season, month, jurisdiction and age group. Read numerator, population and estimate (a share from 0 to 1) for that month; month_start orders the months. To compare places or seasons, read the same month for each; places stop reporting at different months."
       constraints:
         - id: months-are-cumulative
           constraint: "Do not add months together. Each month counts everyone vaccinated since July 1."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/3bmy-cyyd.json"}
+        - id: same-month-only
+          constraint: "Do not compare places or seasons at different months. Each figure counts from July 1 through its own month."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/3bmy-cyyd.json"}
+        - id: zero-is-unclear
+          constraint: "Do not present a 0 as nobody vaccinated without saying that CDC does not state whether it means no doses or none submitted."
           authoritativeDefinitions:
             - {type: businessDefinition, url: "https://data.cdc.gov/api/views/3bmy-cyyd.json"}
         - id: empty-is-not-zero
@@ -67,8 +75,8 @@ schema:
             - {type: businessDefinition, url: "https://data.cdc.gov/api/views/3bmy-cyyd.json"}
       verifiedStatements:
         - question: "What share of adults in Michigan had received a COVID-19 dose by April in the 2024-25 season?"
-        - question: "How did COVID-19 vaccine uptake among people 65 and older in a state compare with the previous season in the same month?"
-        - question: "What share of children 6-23 months in New York City received a COVID-19 dose this season?"
+        - question: "How did COVID-19 vaccine uptake among people 65 and older in a state by April of the 2024-25 season compare with April of the season before?"
+        - question: "What share of children 6-23 months in New York City received a COVID-19 dose by April in the 2024-25 season?"
     customProperties:
       - property: totalRows
         value: none
@@ -88,7 +96,7 @@ schema:
               "Republic of Palau": {key: PLW, level: country}
               "Marshall Islands": {key: MHL, level: country}
               "Federated States of Micronesia": {key: FSM, level: country}
-        description: "States, DC and Puerto Rico, Guam and American Samoa by name. Philadelphia is Philadelphia County, which the footnote says the Pennsylvania row leaves out. Chicago, Houston and the two 'excluding' rows are queued."
+        description: "States, DC and Puerto Rico, Guam and American Samoa by name. Philadelphia is Philadelphia County, which the footnote says the Pennsylvania row leaves out. Chicago and Houston are queued; the two 'excluding' rows are declared partial places, so they have no key and aren't queued."
       - property: idDimensions
         value:
           caseDefinition: null
@@ -141,6 +149,13 @@ schema:
         description: "A count cumulative from July 1 is expected not to fall from one month to the next. Some do in CDC's table (34 on 2026-12-25, one North Dakota child count from 17,396 to 1,778); CDC says a month's figures may change over time but gives no reason for a fall."
         query: "SELECT COUNT(*) FROM (SELECT numerator, lag(numerator) OVER (PARTITION BY current_season, jurisdiction, age_group_label ORDER BY month_start) AS previous FROM {object} WHERE numerator IS NOT NULL) WHERE numerator < previous"
         mustBe: 0
+      - id: total_not_below_its_parts
+        dimension: consistency
+        severity: warn
+        type: sql
+        description: "The people in '18+ years' and '6 months to 17 years' include everyone in the age groups inside them, so neither count can be smaller than one of those groups. Ten were on 2026-12-25, all in 2023-24: New Jersey adults from July to November, Tennessee adults and children in July and August, and North Dakota children in April."
+        query: "SELECT COUNT(*) FROM (SELECT age_group_label, numerator, max(numerator) OVER (PARTITION BY current_season, month, jurisdiction, child_or_adult) AS largest FROM {object}) WHERE age_group_label IN ('18+ years', '6 months to 17 years') AND numerator < largest"
+        mustBe: 0
     properties:
       - name: current_season
         physicalType: VARCHAR
@@ -157,8 +172,8 @@ schema:
             dimension: conformity
             severity: error
             type: sql
-            description: "A season is two years, written 2023-24; month_start is read from it, so another form would leave a row without its month."
-            query: "SELECT COUNT(*) FROM {object} WHERE NOT regexp_matches(current_season, '^20[0-9]{2}-[0-9]{2}$')"
+            description: "A season is two years, written 2023-24, the second the year after the first; month_start is read from both, so another form would leave a row without its month or date it wrongly."
+            query: "SELECT COUNT(*) FROM {object} WHERE NOT regexp_matches(current_season, '^20[0-9]{2}-[0-9]{2}$') OR TRY_CAST(substr(current_season, 6, 2) AS INTEGER) <> (TRY_CAST(substr(current_season, 3, 2) AS INTEGER) + 1) % 100"
             mustBe: 0
       - name: month
         physicalType: VARCHAR
@@ -193,10 +208,13 @@ schema:
         required: true
         primaryKey: true
         primaryKeyPosition: 3
-        description: "Where the people live: a state, DC, a territory or freely associated state, or a locality that reports apart (New York City, Philadelphia, Chicago, Houston). Chicago, Houston, Kansas, Massachusetts, Nebraska, Rhode Island, South Carolina and Virginia have rows but no figure in any month (read 2026-12-25). The New York and Pennsylvania rows leave out New York City and Philadelphia County (dataset footnotes). 'U.S. Virgin Islands ' is sent with a trailing space."
+        description: "Where the people live: a state, DC, a territory or freely associated state, or a city. New York City and Philadelphia report apart from their states, so the New York and Pennsylvania rows leave them out; Chicago's data are reported with Illinois (dataset footnotes). CDC does not say where Houston's are. Chicago, Houston, Kansas, Massachusetts, Nebraska, Rhode Island, South Carolina and Virginia have rows but no figure in any month (read 2026-12-25). 'U.S. Virgin Islands ' is sent with a trailing space."
         customProperties:
           - {property: role, value: dimension}
           - {property: sourceField, value: jurisdiction}
+          - property: renamedLabels
+            value: {"N. Mariana Islands": "Northern Mariana Islands"}
+            description: "CDC's footnote on this dataset writes the name in full, 'Northern Mariana Islands', so a question that does reads these rows. The raw value stays as CDC sent it."
           - property: partialPlaces
             value:
               "New York (excluding New York City)": "New York State excluding New York City, which reports on its own; not the whole state"
@@ -251,7 +269,7 @@ schema:
         physicalType: BIGINT
         logicalType: integer
         required: false
-        description: "Number of people who received 1 or more COVID-19 doses, cumulative from July 1 through the month (CDC's column description 'Number of people receiving 1+ COVID-19 dose'). Includes valid and invalid doses and people who have since died; excludes people a provider says have left the jurisdiction (dataset footnotes). Empty where CDC shows no data; never zero for missing."
+        description: "Number of people who received 1 or more COVID-19 doses, cumulative from July 1 through the month (CDC's column description 'Number of people receiving 1+ COVID-19 dose'). Counts people at least 6 months old by October 1 (stated for 2026). Includes valid and invalid doses, people who have since died and people in the jurisdiction whose address is unknown; excludes people a provider says have left the jurisdiction (dataset footnotes). Empty where CDC shows no data; never zero for missing."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: numerator}
@@ -275,7 +293,7 @@ schema:
         physicalType: BIGINT
         logicalType: integer
         required: false
-        description: "The denominator: the U.S. Census Bureau population estimate for the age group and jurisdiction, of the year before the season (dataset footnotes; territories and freely associated states use the Census International Database). Empty where CDC shows no data."
+        description: "The denominator: the U.S. Census Bureau population estimate for the age group and jurisdiction. CDC's footnote says states and localities use the estimate of the year before the season (2025 for 2026-27), and territories and freely associated states the Census International Database; which year the earlier seasons here use is an open question. Empty where CDC shows no data."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: population}
@@ -351,12 +369,15 @@ customProperties:
     value:
       - "Scale: the column is described as percent coverage but sent from 0 to 1 (numerator / population). Read as a share."
       - "Totals: '18+ years' differs from the sum of its three groups in 117 of 1,581 month-jurisdiction rows, and '6 months to 17 years' from its five in 18 (2026-12-25), some by hundreds of thousands. CDC does not say they should reconcile; no rule asserts it."
+      - question: "Totals smaller than a group inside them: 10 counts on 2026-12-25, all in 2023-24 (rule total_not_below_its_parts). New Jersey, October: 27,821 adults, but 279,089 aged 65+. North Dakota, April: 7,940 children, but 17,396 aged 5-8, between 1,678 in March and 1,778 in May. Tennessee, July and August: 0 beside groups of 1 to 7. Which figure is wrong?"
+        plain: "CDC's file gives New Jersey 27,821 people aged 18+ for October 2023-24, fewer than its 279,089 aged 65+, so the 18+ figure can't be complete; its 18+ figures from July to November 2023 are all like this. The same holds for Tennessee in July and August 2023, and for North Dakota's children in April 2024 (7,940 in all, 17,396 of them aged 5 to 8). The figures are shown as CDC published them."
       - "Falls in cumulative counts (34 on 2026-12-25): corrections, removals or errors? CDC states no reason."
       - "Headline months: the tools show each season's figure through April (the last month most places report) and through October (which every season has). Are those the right two? Every month stays in the table."
-      - "Zeros: 1,520 rows are 0, mostly July and August. Whether a 0 is no doses or nothing submitted is not stated."
+      - "Zeros: 1,520 rows are 0, 891 of them in July or August and 126 in April or October, those all in territories and freely associated states (read 2026-12-25). Whether a 0 is no doses or nothing submitted is not stated."
       - "Chicago, Houston, Kansas, Massachusetts, Nebraska, Rhode Island, South Carolina and Virginia have 400 rows each and no figure in any of them (read 2026-12-25). The footnote says Chicago's data are reported with Illinois; whether Houston's are inside Texas, and why the six states have none, is not stated."
       - "The metadata tags name vsd, nis-acm and iqvia, but the description says the figures are from IIS only; a maintainer confirms no commercial terms apply."
-      - "Denominators: the footnote says the previous year's Census estimates, and that archived dashboards of earlier seasons used 2020; which this table used for 2023-24 to 2025-26 is not stated beyond that."
+      - "Denominators: the footnote says the previous year's Census estimates, and that archived dashboards of earlier seasons used 2020; which this table used for 2023-24 to 2025-26 is not stated beyond that. Every place with figures in both changes its adult denominator between 2023-24 and 2024-25, so those two do not share one (read 2026-12-25)."
+      - "Places with no figure in a season: 9 of 63 in 2023-24 and in 2024-25, 35 in 2025-26 and 48 in 2026-27, counting Georgia (read 2026-12-25). CDC says some data were not available in time; whether these places will be filled in later, and why so many stopped, is not stated."
       - "Georgia has no 2026-27 row here, while CDC's comparison table q84f-e68r holds Georgia 2026-27 counts (both read 2026-12-25). Why is not stated."
       - "Blank figures: q84f-e68r writes 'Not Submitted' in most cells that are empty here; whether that is what every empty cell here means is not stated."
       - "No figure CDC prints elsewhere was found to compare with: the dashboard page draws its figures from this dataset by script."

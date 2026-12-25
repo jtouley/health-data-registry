@@ -23,7 +23,7 @@ models:
         column: place_key
         keyedBy: key
       condition:
-        none: Every row is COVID-19 vaccination, the catalog's one condition for this source.
+        none: Every row is 1+ COVID-19 dose, the catalog's one condition for this source.
       time:
         column: current_season
         grain: season
@@ -82,11 +82,11 @@ models:
         name: fct_cdc_iis_covid_doses_month_start_not_null
   - name: jurisdiction
     data_type: varchar
-    description: 'Where the people live: a state, DC, a territory or freely associated state, or a locality that
-      reports apart (New York City, Philadelphia, Chicago, Houston). Chicago, Houston, Kansas, Massachusetts, Nebraska,
-      Rhode Island, South Carolina and Virginia have rows but no figure in any month (read 2026-12-25). The New
-      York and Pennsylvania rows leave out New York City and Philadelphia County (dataset footnotes). ''U.S. Virgin
-      Islands '' is sent with a trailing space.'
+    description: 'Where the people live: a state, DC, a territory or freely associated state, or a city. New York
+      City and Philadelphia report apart from their states, so the New York and Pennsylvania rows leave them out;
+      Chicago''s data are reported with Illinois (dataset footnotes). CDC does not say where Houston''s are. Chicago,
+      Houston, Kansas, Massachusetts, Nebraska, Rhode Island, South Carolina and Virginia have rows but no figure
+      in any month (read 2026-12-25). ''U.S. Virgin Islands '' is sent with a trailing space.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -127,9 +127,10 @@ models:
   - name: numerator
     data_type: bigint
     description: Number of people who received 1 or more COVID-19 doses, cumulative from July 1 through the month
-      (CDC's column description 'Number of people receiving 1+ COVID-19 dose'). Includes valid and invalid doses
-      and people who have since died; excludes people a provider says have left the jurisdiction (dataset footnotes).
-      Empty where CDC shows no data; never zero for missing.
+      (CDC's column description 'Number of people receiving 1+ COVID-19 dose'). Counts people at least 6 months
+      old by October 1 (stated for 2026). Includes valid and invalid doses, people who have since died and people
+      in the jurisdiction whose address is unknown; excludes people a provider says have left the jurisdiction (dataset
+      footnotes). Empty where CDC shows no data; never zero for missing.
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -168,9 +169,10 @@ models:
           quote: false
   - name: population
     data_type: bigint
-    description: 'The denominator: the U.S. Census Bureau population estimate for the age group and jurisdiction,
-      of the year before the season (dataset footnotes; territories and freely associated states use the Census
-      International Database). Empty where CDC shows no data.'
+    description: 'The denominator: the U.S. Census Bureau population estimate for the age group and jurisdiction.
+      CDC''s footnote says states and localities use the estimate of the year before the season (2025 for 2026-27),
+      and territories and freely associated states the Census International Database; which year the earlier seasons
+      here use is an open question. Empty where CDC shows no data.'
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -264,7 +266,7 @@ models:
   - name: jurisdiction_key
     data_type: varchar
     description: 'The same label written the same way in every year, so one place or group matches across years:
-      upper case, with dots and edge spaces removed.'
+      upper case, with dots and edge spaces removed, and a label the publisher renamed read as the label it continues.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -275,6 +277,20 @@ models:
     data_tests:
     - not_null:
         name: fct_cdc_iis_covid_doses_jurisdiction_key_not_null
+  - name: jurisdiction_label
+    data_type: varchar
+    description: The label as that row printed it, except a label the publisher renamed, which reads as the earlier
+      label it continues, so a renamed place or group has one name in every year.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: jurisdiction_label
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: fct_cdc_iis_covid_doses_jurisdiction_label_not_null
   - name: jurisdiction_partial_note
     data_type: varchar
     description: Why this label covers only part of the place it is named after, as this registry's contract for

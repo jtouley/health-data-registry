@@ -33,6 +33,12 @@ def test_the_fixture_passes_every_rule(tmp_path: Path) -> None:
     ("rule", "status", "changes"),
     [
         ("season_written_as_years", "fail", {"current_season": "2024"}),
+        ("season_written_as_years", "fail", {"current_season": "2024-26"}),
+        (
+            "total_not_below_its_parts",
+            "warn",
+            {"age_group_label": "50-64 years", "numerator": "301", "month": "JAN"},
+        ),
         ("numerator_not_negative", "fail", {"numerator": "-1"}),
         ("population_positive", "fail", {"population": "0"}),
         ("estimate_not_negative", "fail", {"estimate": "-0.2"}),

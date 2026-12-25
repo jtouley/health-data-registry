@@ -19,11 +19,11 @@ models:
   columns:
   - name: jurisdiction
     data_type: varchar
-    description: 'Where the people live: a state, DC, a territory or freely associated state, or a locality that
-      reports apart (New York City, Philadelphia, Chicago, Houston). Chicago, Houston, Kansas, Massachusetts, Nebraska,
-      Rhode Island, South Carolina and Virginia have rows but no figure in any month (read 2026-12-25). The New
-      York and Pennsylvania rows leave out New York City and Philadelphia County (dataset footnotes). ''U.S. Virgin
-      Islands '' is sent with a trailing space.'
+    description: 'Where the people live: a state, DC, a territory or freely associated state, or a city. New York
+      City and Philadelphia report apart from their states, so the New York and Pennsylvania rows leave them out;
+      Chicago''s data are reported with Illinois (dataset footnotes). CDC does not say where Houston''s are. Chicago,
+      Houston, Kansas, Massachusetts, Nebraska, Rhode Island, South Carolina and Virginia have rows but no figure
+      in any month (read 2026-12-25). ''U.S. Virgin Islands '' is sent with a trailing space.'
   - name: jurisdiction_partial_note
     data_type: varchar
     description: Why this label covers only part of the place it is named after, as this registry's contract for

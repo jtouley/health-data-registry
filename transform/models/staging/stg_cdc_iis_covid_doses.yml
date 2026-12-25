@@ -102,11 +102,11 @@ models:
         name: stg_cdc_iis_covid_doses_month_start_not_null
   - name: jurisdiction
     data_type: varchar
-    description: 'Where the people live: a state, DC, a territory or freely associated state, or a locality that
-      reports apart (New York City, Philadelphia, Chicago, Houston). Chicago, Houston, Kansas, Massachusetts, Nebraska,
-      Rhode Island, South Carolina and Virginia have rows but no figure in any month (read 2026-12-25). The New
-      York and Pennsylvania rows leave out New York City and Philadelphia County (dataset footnotes). ''U.S. Virgin
-      Islands '' is sent with a trailing space.'
+    description: 'Where the people live: a state, DC, a territory or freely associated state, or a city. New York
+      City and Philadelphia report apart from their states, so the New York and Pennsylvania rows leave them out;
+      Chicago''s data are reported with Illinois (dataset footnotes). CDC does not say where Houston''s are. Chicago,
+      Houston, Kansas, Massachusetts, Nebraska, Rhode Island, South Carolina and Virginia have rows but no figure
+      in any month (read 2026-12-25). ''U.S. Virgin Islands '' is sent with a trailing space.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -147,9 +147,10 @@ models:
   - name: numerator
     data_type: bigint
     description: Number of people who received 1 or more COVID-19 doses, cumulative from July 1 through the month
-      (CDC's column description 'Number of people receiving 1+ COVID-19 dose'). Includes valid and invalid doses
-      and people who have since died; excludes people a provider says have left the jurisdiction (dataset footnotes).
-      Empty where CDC shows no data; never zero for missing.
+      (CDC's column description 'Number of people receiving 1+ COVID-19 dose'). Counts people at least 6 months
+      old by October 1 (stated for 2026). Includes valid and invalid doses, people who have since died and people
+      in the jurisdiction whose address is unknown; excludes people a provider says have left the jurisdiction (dataset
+      footnotes). Empty where CDC shows no data; never zero for missing.
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -159,9 +160,10 @@ models:
       missing_codes: []
   - name: population
     data_type: bigint
-    description: 'The denominator: the U.S. Census Bureau population estimate for the age group and jurisdiction,
-      of the year before the season (dataset footnotes; territories and freely associated states use the Census
-      International Database). Empty where CDC shows no data.'
+    description: 'The denominator: the U.S. Census Bureau population estimate for the age group and jurisdiction.
+      CDC''s footnote says states and localities use the estimate of the year before the season (2025 for 2026-27),
+      and territories and freely associated states the Census International Database; which year the earlier seasons
+      here use is an open question. Empty where CDC shows no data.'
     meta:
       logical_type: integer
       physical_type: BIGINT

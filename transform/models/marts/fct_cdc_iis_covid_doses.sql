@@ -16,6 +16,7 @@ select
   case when "estimate" is not null then 'published' else 'no number read from the publisher''s cell' end as "estimate_status",
   "legend" as "legend",
   "jurisdiction_key" as "jurisdiction_key",
+  "jurisdiction_label" as "jurisdiction_label",
   "jurisdiction_partial_note" as "jurisdiction_partial_note",
   "_snapshot_id" as "snapshot_id",
   "_raw_sha256" as "raw_sha256",

@@ -18,7 +18,10 @@ description:
     about the numbers.
   limitations: 'The same limits and open questions as the source contract, which lists them. Vaccination, not disease.
     Registry data: completeness varies by jurisdiction and may underestimate coverage; no standard errors; no national
-    figure; a month''s figure may change later (dataset footnotes).'
+    figure; a month''s figure may change later (dataset footnotes). Many places have no figure in the latest seasons:
+    of 63, 9 had none in 2023-24 and in 2024-25, 35 in 2025-26 (Michigan, Texas, Illinois, New Jersey, Ohio and
+    New York City among them) and 48 so far in 2026-27 (read 2026-12-25). In a few months of 2023-24 an age total
+    is smaller than a group inside it (New Jersey, Tennessee, North Dakota).'
   authoritativeDefinitions:
   - type: businessDefinition
     url: contracts/cdc_iis_covid_doses.odcs.yaml
@@ -46,7 +49,7 @@ schema:
         column: place_key
         keyedBy: key
       condition:
-        none: Every row is COVID-19 vaccination, the catalog's one condition for this source.
+        none: Every row is 1+ COVID-19 dose, the catalog's one condition for this source.
       time:
         column: current_season
         grain: season
@@ -93,11 +96,11 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'Where the people live: a state, DC, a territory or freely associated state, or a locality that
-      reports apart (New York City, Philadelphia, Chicago, Houston). Chicago, Houston, Kansas, Massachusetts, Nebraska,
-      Rhode Island, South Carolina and Virginia have rows but no figure in any month (read 2026-12-25). The New
-      York and Pennsylvania rows leave out New York City and Philadelphia County (dataset footnotes). ''U.S. Virgin
-      Islands '' is sent with a trailing space.'
+    description: 'Where the people live: a state, DC, a territory or freely associated state, or a city. New York
+      City and Philadelphia report apart from their states, so the New York and Pennsylvania rows leave them out;
+      Chicago''s data are reported with Illinois (dataset footnotes). CDC does not say where Houston''s are. Chicago,
+      Houston, Kansas, Massachusetts, Nebraska, Rhode Island, South Carolina and Virginia have rows but no figure
+      in any month (read 2026-12-25). ''U.S. Virgin Islands '' is sent with a trailing space.'
     primaryKey: true
     primaryKeyPosition: 3
     customProperties:
@@ -133,9 +136,10 @@ schema:
     logicalType: integer
     required: false
     description: Number of people who received 1 or more COVID-19 doses, cumulative from July 1 through the month
-      (CDC's column description 'Number of people receiving 1+ COVID-19 dose'). Includes valid and invalid doses
-      and people who have since died; excludes people a provider says have left the jurisdiction (dataset footnotes).
-      Empty where CDC shows no data; never zero for missing.
+      (CDC's column description 'Number of people receiving 1+ COVID-19 dose'). Counts people at least 6 months
+      old by October 1 (stated for 2026). Includes valid and invalid doses, people who have since died and people
+      in the jurisdiction whose address is unknown; excludes people a provider says have left the jurisdiction (dataset
+      footnotes). Empty where CDC shows no data; never zero for missing.
     customProperties:
     - property: role
       value: measure
@@ -165,9 +169,10 @@ schema:
     physicalType: BIGINT
     logicalType: integer
     required: false
-    description: 'The denominator: the U.S. Census Bureau population estimate for the age group and jurisdiction,
-      of the year before the season (dataset footnotes; territories and freely associated states use the Census
-      International Database). Empty where CDC shows no data.'
+    description: 'The denominator: the U.S. Census Bureau population estimate for the age group and jurisdiction.
+      CDC''s footnote says states and localities use the estimate of the year before the season (2025 for 2026-27),
+      and territories and freely associated states the Census International Database; which year the earlier seasons
+      here use is an open question. Empty where CDC shows no data.'
     customProperties:
     - property: role
       value: measure
@@ -240,12 +245,23 @@ schema:
     logicalType: string
     required: true
     description: 'The same label written the same way in every year, so one place or group matches across years:
-      upper case, with dots and edge spaces removed.'
+      upper case, with dots and edge spaces removed, and a label the publisher renamed read as the label it continues.'
     customProperties:
     - property: role
       value: attribute
     - property: sourceField
       value: jurisdiction_key
+  - name: jurisdiction_label
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The label as that row printed it, except a label the publisher renamed, which reads as the earlier
+      label it continues, so a renamed place or group has one name in every year.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: jurisdiction_label
   - name: jurisdiction_partial_note
     physicalType: VARCHAR
     logicalType: string
