@@ -269,3 +269,13 @@ def test_sbom_runs_in_its_own_job_isolated_from_build(release: dict[Any, Any]) -
     assert "cyclonedx" in "\n".join(_runs(sbom))
     assert "sbom" in _needs(jobs["release"])
     assert "sbom" in _needs(jobs["report-failure"])
+
+
+def test_no_third_party_package_runs_with_write_access_to_the_repository() -> None:
+    """npx fetches and runs mcpb, so its job holds contents: read; the job that attaches the file runs none of it."""
+    jobs = _load("npm-publish.yml")["jobs"]
+    packers = {name for name, job in jobs.items() if any("npx " in run for run in _runs(job))}
+    assert packers == {"pack"}
+    assert jobs["pack"]["permissions"] == {"contents": "read"}
+    assert _needs(jobs["mcpb"]) == ["pack"] and jobs["mcpb"]["permissions"] == {"contents": "write"}
+    assert not any("uses" in s and "checkout" in s["uses"] for s in jobs["mcpb"]["steps"])
