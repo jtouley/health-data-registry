@@ -10,6 +10,7 @@ import json
 import tempfile
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from pydantic import ValidationError
@@ -258,7 +259,14 @@ def test_held_pages_are_kept_only_within_live_max_pages(reg: Registry) -> None:
     assert asked is not None
     five_pages = [u for u, _v in template_pages(ds.entry, tpl, asked)]
     assert len(five_pages) == tpl.live_max_pages  # Michigan and five counties: as many as one read may hold
-    site = Site({**site_pages(), **dict.fromkeys(five_pages, page("S", "0", "N"))})
+    asked_pages = [parse_qs(urlsplit(u).query) for u in five_pages]
+    declared = tpl.place_set()
+    names = {tuple(v): p for v, p in zip(declared.values, declared.places, strict=True)}
+    served = {
+        u: page(q["AreaType"][0], q["AreaCode"][0], q["Stat"][0], names[q["AreaType"][0], q["AreaCode"][0]])
+        for u, q in zip(five_pages, asked_pages, strict=True)
+    }
+    site = Site({**served, **site_pages()})
     eng = _engine(reg, site)
     _chlamydia(reg, eng, "Wayne County, Michigan")
     assert len(site.calls) == 4
