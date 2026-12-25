@@ -1,0 +1,54 @@
+dataset: who_gho_malaria_incidence
+version: 0.1.0
+dimensions:
+- name: place
+  column: spatial_dim
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries beside them
+  description: Country (ISO3) or WHO aggregate.
+- name: place_type
+  column: spatial_dim_type
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries
+  description: COUNTRY or WHO's aggregate kind.
+- name: year
+  column: time_dim
+  type: time
+  grain: year
+  non_additive: false
+  description: Calendar year.
+measures:
+- name: malaria_incidence_rate
+  column: numeric_value
+  kind: estimate
+  unit: per 1000 population at risk per year
+  description: Estimated new malaria cases per 1000 population at risk per year.
+- name: malaria_incidence_rate_low
+  column: low
+  kind: lower_bound
+  unit: per 1000 population at risk per year
+  description: Lower bound of WHO's range.
+- name: malaria_incidence_rate_high
+  column: high
+  kind: upper_bound
+  unit: per 1000 population at risk per year
+  description: Upper bound of WHO's range.
+metrics:
+- name: malaria_incidence_rate
+  description: Malaria incidence per 1000 people at risk (WHO estimate).
+  measure: malaria_incidence_rate
+  aggregation: none
+  exclude_total_rows: false
+  filters: []
+  uncertainty:
+    lower: malaria_incidence_rate_low
+    upper: malaria_incidence_rate_high
+series:
+- condition: MALARIA_EST_INCIDENCE
+  label: Malaria incidence per 1000 people at risk (WHO estimate)
+  metric: malaria_incidence_rate
+  measure: estimate
+  location_dimension: place
+  time_dimension: year

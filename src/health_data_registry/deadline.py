@@ -28,6 +28,8 @@ _STRAGGLERS_LOCK = threading.Lock()
 # refuses with BUSY instead of starting one more thread, so a flood of slow downloads can't pile threads up.
 MAX_STRAGGLERS: Final = 4
 
+_ARRIVED: ContextVar[float | None] = ContextVar("hdr_call_arrived", default=None)
+
 BUSY: Final = (
     "The hosted server is busy answering other questions and couldn't start this one in time, so no numbers "
     "are shown. Try again in a minute."
@@ -60,6 +62,22 @@ class HelpersBusy(DeadlineExceeded):
 
     def __init__(self) -> None:
         TimeoutError.__init__(self, BUSY)
+
+
+@contextmanager
+def arriving() -> Iterator[None]:
+    """Mark when a tool call reached the server, before it waits for anything (a worker thread, the engine): the
+    hosted server counts the call's budget from then (arrived_at). Threads started in a copy of this context see it."""
+    token = _ARRIVED.set(time.monotonic())
+    try:
+        yield
+    finally:
+        _ARRIVED.reset(token)
+
+
+def arrived_at() -> float | None:
+    """time.monotonic() when the current call reached the server, or None outside arriving()."""
+    return _ARRIVED.get()
 
 
 @contextmanager
