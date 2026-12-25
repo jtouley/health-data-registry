@@ -718,6 +718,24 @@ def test_a_stop_lets_the_call_in_flight_answer(
     assert "THE ANSWER" in got[0]
 
 
+def test_no_listen_stream_is_served(tmp_path: Path, reg: Registry, hub_engine: Engine) -> None:
+    """An open subscriptions/listen stream would hold up every stop for the whole wait."""
+    version = "2026-07-28"
+    meta = {
+        "io.modelcontextprotocol/protocolVersion": version,
+        "io.modelcontextprotocol/clientCapabilities": {},
+        "io.modelcontextprotocol/clientInfo": {"name": "t", "version": "1"},
+    }
+    body = {"jsonrpc": "2.0", "id": 1, "method": "subscriptions/listen",
+            "params": {"notifications": {"toolsListChanged": True}, "_meta": meta}}  # fmt: skip
+    headers = {"accept": "application/json, text/event-stream", "mcp-protocol-version": version,
+               "mcp-method": "subscriptions/listen"}  # fmt: skip
+    app, _ = build_hosted(cfg(tmp_path), reg, hub_engine)
+    with Running(app) as srv:
+        got = httpx2.post(srv.url + "/mcp", json=body, headers=headers, timeout=5)  # ends at once
+    assert "acknowledged" not in got.text and "Method not found" in got.text
+
+
 def test_deadline_words_and_edges(monkeypatch: pytest.MonkeyPatch) -> None:
     tail = (
         ", so it was stopped and no numbers are shown. The publisher or the data hub may be slow right now. Try "

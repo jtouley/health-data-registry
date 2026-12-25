@@ -618,6 +618,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "pyyaml" },
     { name = "sqlglot" },
+    { name = "sse-starlette" },
 ]
 
 [package.optional-dependencies]
@@ -668,6 +669,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.7,<3" },
     { name = "pyyaml", specifier = ">=6" },
     { name = "sqlglot", specifier = ">=26,<31" },
+    { name = "sse-starlette", specifier = ">=3.0" },
 ]
 provides-extras = ["browser"]
 

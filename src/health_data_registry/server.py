@@ -263,7 +263,8 @@ class _Server(MCPServer):
     the same guard as every tool body (`safe`, required), so the hosted server counts it."""
 
     def __init__(self, *args: Any, safe: Callable[[str, Callable[[], Out], Fmt], Out], **kw: Any) -> None:
-        super().__init__(*args, **kw)
+        # No subscriptions/listen: nothing here ever publishes, and an open listen stream would hold up a stop.
+        super().__init__(*args, subscriptions=False, **kw)
         self.safe = safe
 
     async def call_tool(self, name: str, arguments: dict[str, Any], context: Any = None) -> Any:

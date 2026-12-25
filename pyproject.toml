@@ -26,6 +26,7 @@ dependencies = [
     # `validate` checks the contracts against the vendored ODCS schema (odcs_schema.py). mcp installs it too.
     "jsonschema>=4.23,<5",
     "mcp>=2.3,<3",
+    "sse-starlette>=3.0",
     "pdfminer-six>=20251107",  # CVE-2025-64512: older releases can load a pickled CMap from a crafted PDF
     "pdfplumber>=0.11.8,<1",
     "pydantic>=2.7,<3",

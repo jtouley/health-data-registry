@@ -1570,7 +1570,7 @@ class Engine:
     _live: dict[str, Any] = field(default_factory=dict)  # dataset id -> live.LiveTable (memory only)
     _live_failed: set[str] = field(default_factory=set)  # live tables that could not be loaded (refused once)
     _live_layout: set[str] = field(default_factory=set)  # ...of which the publisher's fields no longer match
-    # Live reads that failed in this question's prefetched_live (dataset id -> its failure): raised when the source is read.
+    # Reads (a private store or a live publisher) that failed in this question's prefetched_live (dataset id -> its failure): raised when the source is read.
     _prefetch_refused: dict[str, Exception] = field(default_factory=dict)
     _lake_refused: dict[str, QueryRefused] = field(
         default_factory=dict
@@ -1961,7 +1961,8 @@ class Engine:
 
         No limit of its own (the maintainer's decisions of 12 Dec 2026): every read runs within the call's deadline
         only, as one read alone would. Each private store is read by its own worker, at the same time as the
-        restricted sources' publishers. A store's source whose pages must be read live is read after that. A host's
+        restricted sources' publishers. If a store can't answer and its source must be read live instead, that read
+        comes after. A host's
         sources are read one after another by one worker, so two sources on one host never race its pace
         (crawl.Robots), and every source read with the browser shares one worker, so the server runs one browser at
         a time; different hosts are read at once.
@@ -2242,6 +2243,10 @@ class Engine:
         except QueryRefused as e:
             if e.code != "private_store_unavailable":  # a refused token or a store that isn't private refuses
                 raise
+            # An expired copy still held would answer in the live read's place (prefetched_live doesn't go through
+            # manifest(), which lets it go), and its page list would call the store able to answer.
+            self._private.pop(ds.id, None)
+            self._private_parts.pop(ds.id, None)
             if ds.entry.history is not None:
                 return _dashboard_live(ds, e)
             if asked_places() is None:
@@ -2254,6 +2259,7 @@ class Engine:
         if not lacking:
             self._hold_private(ds, held)
             return None
+        self._private.pop(ds.id, None)  # an earlier copy lacks these places too, and must not answer for them
         return (
             f"The private copy of {ds.entry.title} doesn't hold {', '.join(lacking)} yet, so this answer read "
             f"{ds.entry.publisher}'s pages for its places live, in memory only, and kept nothing."

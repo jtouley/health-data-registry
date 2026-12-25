@@ -62,7 +62,7 @@ from collections.abc import Callable, Iterable, Mapping
 from contextvars import copy_context
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Final, Literal
+from typing import Any, Final, Literal, cast
 from urllib.parse import urlsplit
 
 from mcp.server.transport_security import TransportSecuritySettings
@@ -1241,7 +1241,8 @@ def uvicorn_config(app: Any, host: str, port: int, *, drain_s: float) -> Any:
     import uvicorn
     from sse_starlette.sse import AppStatus
 
-    AppStatus.enable_automatic_graceful_drain = False
+    # Process-wide, and paired with timeout_graceful_shutdown below. The library types neither side of it.
+    cast(Callable[[], None], AppStatus.disable_automatic_graceful_drain)()
     return uvicorn.Config(
         lambda: app, factory=True, interface="asgi3", host=host, port=port, access_log=False, log_config=None,
         server_header=False, proxy_headers=False, timeout_graceful_shutdown=math.ceil(drain_s),

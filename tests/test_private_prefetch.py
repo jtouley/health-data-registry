@@ -33,6 +33,17 @@ def reads(monkeypatch: pytest.MonkeyPatch, eng: Any, read: Any) -> None:
     monkeypatch.setattr(eng, "_read_private", read)
 
 
+def unreachable(ds: Dataset) -> None:
+    raise QueryRefused("private_store_unavailable", "That store can't be reached.")
+
+
+def engine_without_stores(reg: Registry, monkeypatch: pytest.MonkeyPatch) -> Any:
+    """An engine whose private stores can't be reached, and whose publishers answer at once."""
+    eng = engine(reg, monkeypatch, Publishers(seconds=0.0))
+    reads(monkeypatch, eng, unreachable)
+    return eng
+
+
 def test_private_stores_are_read_side_by_side(
     whole_registry: Registry, stores: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -78,16 +89,24 @@ def test_one_failing_store_does_not_lose_the_others(
 def test_a_missing_dashboard_store_is_read_from_the_publisher(
     whole_registry: Registry, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    pub = Publishers(seconds=0.0)
-    eng = engine(whole_registry, monkeypatch, pub)
-
-    def read(ds: Dataset) -> None:
-        raise QueryRefused("private_store_unavailable", "That store can't be reached.")
-
-    reads(monkeypatch, eng, read)
+    eng = engine_without_stores(whole_registry, monkeypatch)
     with eng.prefetched_live(sources(whole_registry, DETROIT, AHEAD)):
         assert eng._prefetch_refused == {}
     assert sorted(eng._live) == sorted([DETROIT, AHEAD]) and eng._private == {}
+
+
+def test_an_expired_copy_never_answers_in_the_live_reads_place(
+    whole_registry: Registry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    eng = engine_without_stores(whole_registry, monkeypatch)
+    # A dashboard's dated copy, held past its time, from a store whose pages were listed.
+    eng._private[DETROIT] = (["old row"], DETROIT)  # type: ignore[assignment]
+    eng._private_at[DETROIT] = -1e9
+    eng._private_parts[DETROIT] = frozenset({"page"})
+    with eng.prefetched_live(sources(whole_registry, DETROIT, AHEAD)):
+        pass
+    assert DETROIT in eng._live and DETROIT not in eng._private
+    assert not eng._store_answers_now(whole_registry.get(DETROIT))  # so manifest() keeps the live read
 
 
 def test_the_calls_deadline_stops_the_store_reads(
