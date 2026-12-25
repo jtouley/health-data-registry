@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -1031,3 +1032,42 @@ def _is_private(ds: Any) -> bool:
     except private.PrivateRefused:
         return False
     return True
+
+
+def test_two_downloads_of_one_store_at_once_never_share_the_fresh_folder(tmp_path: Path) -> None:
+    cache = tmp_path / "cache" / "store"
+    first_is_writing, second_started = threading.Event(), threading.Event()
+    failures: list[BaseException] = []
+
+    def download(repo: str, token: str, local: Path) -> str:
+        if not first_is_writing.is_set():
+            (local / "one.jsonl").write_text("{}")
+            first_is_writing.set()
+            second_started.wait(1)  # the second download must not reach this folder while it is in use
+            (local / "two.jsonl").write_text("{}")
+        else:
+            second_started.set()
+            (local / "one.jsonl").write_text("{}")
+            (local / "two.jsonl").write_text("{}")
+        return "rev"
+
+    def run() -> None:
+        try:
+            private.swap_in(cache, tmp_path, "org/repo", "token", download)
+        except BaseException as e:  # noqa: BLE001 - reported below, from the test's own thread
+            failures.append(e)
+
+    threads = [threading.Thread(target=run) for _ in range(2)]
+    threads[0].start()
+    assert first_is_writing.wait(5)
+    threads[1].start()
+    for t in threads:
+        t.join(10)
+    assert not failures and sorted(p.name for p in cache.iterdir()) == ["one.jsonl", "two.jsonl"]
+
+
+@pytest.mark.parametrize("name", ["../outside", "a/b", ".hidden", ""])
+def test_a_mart_name_that_is_not_a_plain_name_is_refused(tmp_path: Path, name: str) -> None:
+    with pytest.raises(private.PrivateRefused):
+        private.write_mart(tmp_path, "toy", name, "{}\n", {}, built_at="2026-01-01T00:00:00Z")
+    assert not list(tmp_path.rglob("*.jsonl"))

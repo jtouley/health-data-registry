@@ -485,6 +485,8 @@ def write_mart(
 ) -> bool:
     """Save a mart built from a source's stored reads under its private area (marts/, which no read of the store
     opens), with a manifest naming those reads. Left as it is when nothing but the build time would change."""
+    if not _PARTITION.fullmatch(name):
+        raise PrivateRefused("bad_partition", f"{name!r} is not a valid mart name")
     folder = _private_dir(_private_dir(area(lake, dataset_id)) / "marts")
     rows, record = folder / f"{name}.jsonl", folder / f"{name}{MANIFEST_SUFFIX}"
     if record.is_file() and rows.is_file():
@@ -915,11 +917,25 @@ def _replace_dir(fresh: Path, cache: Path) -> None:
         _remove_dir_logged(old)
 
 
+_cache_locks: dict[Path, threading.RLock] = {}
+
+
+def _cache_lock(cache: Path) -> threading.RLock:
+    """The lock of one cache folder: swap_in's `.new` and `.old` folders beside it have fixed names."""
+    return _cache_locks.setdefault(cache.resolve(), threading.RLock())
+
+
 def swap_in(cache: Path, owner_only_from: Path, repo: str, token: str, downloader: Downloader) -> str | None:
     """Download a private hub dataset into a fresh folder beside `cache` and swap it in whole, so a file removed
     upstream is gone here too. Every folder from `owner_only_from` down to `cache`, and every file downloaded, is
-    readable by its owner only. Returns the revision read. Callers that may run at the same time hold their own
-    lock: the fresh folder's name is fixed."""
+    readable by its owner only. Returns the revision read. One swap of a folder at a time in this process."""
+    with _cache_lock(cache):
+        return _swap_locked(cache, owner_only_from, repo, token, downloader)
+
+
+def _swap_locked(
+    cache: Path, owner_only_from: Path, repo: str, token: str, downloader: Downloader
+) -> str | None:
     for folder in reversed([cache.parent, *cache.parent.parents]):
         if folder == owner_only_from or owner_only_from in folder.parents:
             _private_dir(folder)
@@ -1020,6 +1036,14 @@ def read_rows(lake: Path, ds: Dataset, *, downloader: Downloader | None = None) 
     token = os.environ.get(HF_TOKEN_ENV, "").strip()
     if repo is None or not token:
         return None
+    with _cache_lock(hub_cache(lake, ds.id)):  # no swap happens under a read of the cache
+        return _read_hub(lake, ds, repo, token, downloader)
+
+
+def _read_hub(
+    lake: Path, ds: Dataset, repo: str, token: str, downloader: Downloader | None
+) -> PrivateRows | None:
+    """read_rows from the source's private hub dataset, through the cache."""
     cache = hub_cache(lake, ds.id)
     refused_key = (repo, hashlib.sha256(token.encode()).hexdigest())
     if (held := _hub_refused.get(refused_key)) is not None and time.monotonic() - held[0] < HUB_TTL_S:

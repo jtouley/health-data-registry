@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 from collections.abc import Callable
 from dataclasses import replace
@@ -1361,3 +1362,35 @@ def test_hub_notes_rebuild_every_kind_of_staging_note() -> None:
     assert (
         "2 row(s) have no usable value in cases (why)" in notes and "no longer have the field 'm2'" in notes
     )
+
+
+def test_eviction_skips_a_file_another_reader_already_removed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gone, held = tmp_path / "a", tmp_path / "b"
+    gone.write_bytes(b"x" * 100)
+    held.write_bytes(b"y" * 100)
+    os.utime(gone, (1, 1))
+    real = Path.unlink
+
+    def unlink(self: Path, missing_ok: bool = False) -> None:
+        if self == gone:
+            real(self)  # another process got there first
+        real(self, missing_ok=missing_ok)
+
+    monkeypatch.setattr(Path, "unlink", unlink)
+    assert hub.evict(tmp_path, 0, set()) == [gone, held]
+
+
+def test_a_cached_tag_is_replaced_whole(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    h = Hub(url="unused", cache=tmp_path)
+    h._save_cached_tag("org/repo", "release-1", "a" * 40)
+    path = h._tag_cache_path("org/repo")
+
+    def stopped(*_: Any) -> None:
+        raise OSError("stopped before the swap")
+
+    monkeypatch.setattr(os, "replace", stopped)
+    h._save_cached_tag("org/repo", "release-2", "b" * 40)
+    assert h._read_cached_tags("org/repo") == {"release-1": "a" * 40}
+    assert [p.name for p in path.parent.iterdir()] == [path.name]
