@@ -676,7 +676,8 @@ def row_drop_since(ds: Dataset, snap: Manifest, last: Mapping[str, Any]) -> str 
     """The note for a snapshot with far fewer rows than `last` (the last release's manifest.json) hosted for
     this source, else None. Compared only when that release was built with a contract that reads the source as the
     installed one does (hub.contract_compatible): after any other change the source may read another table, so the
-    two counts don't say rows are missing. The same snapshot published again is never compared."""
+    two counts don't say rows are missing. The same snapshot published again is
+    never compared: it keeps the note it had."""
     from health_data_registry.hub import contract_compatible  # hub imports this module
 
     sources = last.get("sources")
@@ -687,7 +688,10 @@ def row_drop_since(ds: Dataset, snap: Manifest, last: Mapping[str, Any]) -> str 
     if not isinstance(before, Mapping) or not isinstance(contract, Mapping):
         return None
     rows = before.get("row_count")
-    if before.get("snapshot_id") == snap.snapshot_id or not isinstance(rows, int):
+    if before.get("snapshot_id") == snap.snapshot_id:
+        said = f"This copy has {snap.row_count:,} rows;"
+        return next((str(n) for n in before.get("notes") or [] if str(n).startswith(said)), None)
+    if not isinstance(rows, int):
         return None
     sha = contract.get("sha256")
     if not contract_compatible(ds, str(contract.get("version", "")), str(sha) if sha else None):

@@ -609,6 +609,10 @@ def test_the_same_snapshot_or_a_note_already_there_is_not_noted_again(
     snap = found[1]
     last = {"sources": _last_release(row_drop_registry, 1000, snapshot_id=snap.snapshot_id)}
     assert publish.row_drop_since(ds, snap, last) is None
+    # The same short copy published again (its next pull failed) keeps the note it had, and no other.
+    said = f"This copy has {snap.row_count:,} rows; the one before it had 1,000. Rows may be missing."
+    last["sources"]["toy_cases"]["snapshot"]["notes"] = ["Another note.", said]
+    assert publish.row_drop_since(ds, snap, last) == said
     # A lake that held a copy before this one noted the drop itself: said once.
     make_lake(tmp_path / "lake", row_drop_registry, tmp_path)
     path = latest_snapshot(lake, "toy_cases")
