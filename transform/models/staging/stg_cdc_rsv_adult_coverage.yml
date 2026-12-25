@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_rsv_adult_coverage.odcs.yaml
     contract_id: cdc_rsv_adult_coverage
-    contract_version: 0.3.1
+    contract_version: 0.4.0
     primary_key: &id001
     - age_group
     - geography_name
@@ -154,8 +154,7 @@ models:
         name: stg_cdc_rsv_adult_coverage_month_week_not_null
   - name: week_ending
     data_type: date
-    description: The date the survey week ends (column 'Week Ending Date'); the estimate is cumulative through that
-      week.
+    description: The date the survey week ends (column 'Week Ending Date').
     meta:
       logical_type: date
       physical_type: DATE
@@ -169,7 +168,8 @@ models:
   - name: estimate
     data_type: double
     description: Share of adults in the age group ever vaccinated against RSV (Up-to-date rows), or in the vaccination
-      and intent category, weighted to the population (column 'Estimate (%)'); cumulative through the week. Every
+      and intent category, weighted to the population (column 'Estimate (%)'); cumulative through the week for vaccination
+      received (Up-to-date, and 'Vaccinated'); the other intent levels come from that week's interviews only. Every
       value published on 2026-11-25 lay between 0 and 0.72, so it reads as a proportion although the column says
       %; it is kept exactly as published, never rescaled. Empty where CDC suppressed it, never zero.
     meta:
@@ -181,14 +181,14 @@ models:
       missing_codes: []
   - name: ci_half_width_95pct
     data_type: double
-    description: Half the width of the estimate's 95% confidence interval (column '95% Confidence Interval Half
-      Width'). Its values (up to 62 on 2026-11-25) read as percentage points while the estimate reads as a proportion,
-      so the two are on different scales; kept as published.
+    description: The column CDC labels '95% Confidence Interval Half Width', as published. CDC states no unit for
+      it, so no interval is computed from it. Its values ran up to 62 on 2026-11-25 while no estimate was above
+      0.72, so the two are not on one scale.
     meta:
       logical_type: number
       physical_type: DOUBLE
       source_field: ci_half_width_95pct
-      unit: percentage points
+      unit: null
       codes: []
       missing_codes: []
   - name: unweighted_sample_size
