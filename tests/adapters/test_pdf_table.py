@@ -392,3 +392,18 @@ def test_a_last_page_holding_only_the_grand_total_is_read() -> None:
     pages = pdf_tables.read_pdf(pdf_fixture._pdf(ops))
     [row] = pdf_tables.parse_tables(pages, pdf_tables.TableSpec(trailing_total=re.compile("^Total")))
     assert row.trailing_total and [c.raw for c in row.cells] == ["12", "34"]
+
+
+def test_a_row_lost_above_a_lone_grand_total_still_refuses() -> None:
+    """A row with too few values is not read; with only the total left, its label must not pass unnoticed."""
+    bars = pdf_fixture._ops(
+        pdf_fixture.Table(("Cases 2023", "Cases 2024", "Cases 2025"), (("Toy", "Toy pox", ("7",)),))
+    )
+    under = 60 + 2 * pdf_fixture.LINE + 2 * (2 * pdf_fixture.PAD + pdf_fixture.LINE) + 3
+    xs = [pdf_fixture.LABEL_X + 2, *(pdf_fixture.VALUES_X + i * pdf_fixture.VALUE_W + 4 for i in range(3))]
+    for x, said in zip(xs, ("Total", "12", "34", "56"), strict=True):
+        y = pdf_fixture.HEIGHT - under - pdf_fixture.SIZE
+        bars.append(f"BT /F1 {pdf_fixture.SIZE:g} Tf {x:.2f} {y:.2f} Td ({said}) Tj ET")
+    pages = pdf_tables.read_pdf(pdf_fixture._pdf(bars))
+    with pytest.raises(pdf_tables.PdfLayoutError, match="Toy pox"):
+        pdf_tables.parse_tables(pages, pdf_tables.TableSpec(trailing_total=re.compile("^Total")))
