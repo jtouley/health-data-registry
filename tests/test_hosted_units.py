@@ -11,6 +11,7 @@ import io
 import json
 import logging
 import re
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -1178,3 +1179,21 @@ def test_start_up_builds_each_search_store_under_the_engine_lock_and_survives_on
     state = hosted.Hosted(cfg(tmp_path), None, Eng(), guard, Metrics())
     state.load_search_stores()
     assert asked == ["broken", "reports"] and not guard._lock.locked()
+
+
+def test_a_question_asked_while_a_search_store_is_being_built_waits_and_is_answered(tmp_path: Path) -> None:
+    guard = CallGuard(cfg(tmp_path), Metrics())
+    building, finish = threading.Event(), threading.Event()
+    done: list[str] = []
+
+    def build() -> None:
+        building.set()
+        finish.wait(10)
+        done.append("built")
+
+    warm = threading.Thread(target=guard.in_background, args=(build,))
+    warm.start()
+    assert building.wait(10)
+    threading.Timer(0.2, finish.set).start()
+    assert guard("q", lambda: done[0], "csv") == "built"  # answered, after the build, never refused as busy
+    warm.join(10)
