@@ -70,6 +70,20 @@ search_filler:
    describing, has, have, had, is, are, was, were, do, does, did, can, could, would, i, we, my, our, get, please,
    know, if, whether, patient, patients, man, woman, child, male, female, old, year, years, month, months]
 
+# Names that mean the same thing: find_prior_work searches a condition under each, and says so. Longer or more
+# specific groups come first. A renamed organism cites NCBI Taxonomy (its record number) or the published renaming.
+search_names:
+  - {names: [Cutibacterium acnes, Propionibacterium acnes, C. acnes, P. acnes], source: NCBI Taxonomy 1747}
+  - {names: [Cutibacterium, Propionibacterium], source: NCBI Taxonomy 1747}
+  - {names: [Clostridioides difficile, Clostridium difficile, C. difficile], source: NCBI Taxonomy 1496}
+  - {names: [Klebsiella aerogenes, Enterobacter aerogenes, K. aerogenes, E. aerogenes], source: NCBI Taxonomy 548}
+  - {names: [Mycobacteroides abscessus, Mycobacterium abscessus, M. abscessus], source: NCBI Taxonomy 36809}
+  - names: [Streptococcus gallolyticus, Streptococcus bovis, S. gallolyticus, S. bovis]
+    source: "Schlegel et al., Int J Syst Evol Microbiol 2003;53:631"
+  - {names: [Pneumocystis jirovecii, Pneumocystis carinii, P. jirovecii, P. carinii], source: NCBI Taxonomy 42068}
+  - names: [transcatheter aortic valve replacement, transcatheter aortic valve implantation, transcatheter aortic valve, TAVR, TAVI]
+    source: one procedure under its two names
+
 # The fellow's own literature connectors a literature question is handed to, by name; this server never calls them.
 literature_connectors:
   - {id: pubmed, name: PubMed}

@@ -562,3 +562,28 @@ def test_a_year_before_the_source_starts_says_so(
     )
     assert ingest.ingest(job, sleep=lambda s: None) == 0
     assert "nothing to read for 1925; this source starts in 1940" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("asked", "stored"),
+    [
+        ("Cutibacterium acnes endocarditis", "Propionibacterium acnes endocarditis"),
+        ("Propionibacterium endocarditis", "Endocarditis from Cutibacterium"),
+        ("TAVR endocarditis", "Endocarditis after TAVI"),
+        ("Streptococcus gallolyticus endocarditis", "Streptococcus bovis endocarditis"),
+    ],
+)
+def test_a_renamed_organism_is_found_under_either_name(
+    catalogue: Registry, tmp_path: Path, asked: str, stored: str
+) -> None:
+    _harvest(catalogue, tmp_path, {"1": (2024, article("1", title=stored))})
+    out = tools.find_prior_work(catalogue, _engine(catalogue, tmp_path), condition=asked, fmt="json")
+    assert len(_named(out)) == 1
+    said = " ".join(out["notes"])  # type: ignore[index]
+    assert "Also searched as" in said and "https://pubmed.ncbi.nlm.nih.gov/?term=" in said
+
+
+def test_an_unrelated_condition_has_no_other_names(catalogue: Registry, tmp_path: Path) -> None:
+    _harvest(catalogue, tmp_path, {"1": (2024, article("1"))})
+    out = tools.find_prior_work(catalogue, _engine(catalogue, tmp_path), condition="Bartonella", fmt="json")
+    assert "Also searched as" not in " ".join(out["notes"])  # type: ignore[index]

@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Literal, NamedTuple
+from urllib.parse import urlencode
 
 import duckdb
 import sqlglot
@@ -6713,6 +6714,18 @@ def _words_of(term: str) -> list[str]:
     return kept if 1 < len(kept) <= MAX_LOOSE_WORDS else []
 
 
+def _other_names(term: str) -> tuple[list[str], str]:
+    """The term under its other names (routing_vocabulary.yaml search_names), with their source: the first group
+    that has a name in it, the longest such name replaced by each of the others."""
+    for names, source in _VOCAB.search_names:
+        for name in sorted(names, key=len, reverse=True):
+            found = re.search(rf"(?i)(?<!\w){re.escape(name)}(?!\w)", term)
+            if found:
+                swapped = [term[: found.start()] + n + term[found.end() :] for n in names]
+                return [s for s in swapped if s.casefold() != term.casefold()], source
+    return [], ""
+
+
 def _word_pattern(word: str) -> str:
     """One word, whole, in any case, also in the plural."""
     return rf"(?i)\b{re.escape(word)}(?:e?s)?\b"
@@ -6895,16 +6908,41 @@ def _asked_sql(
         pred, ps, out.ruled[term] = _term_sql(term, held_text, extra=extra)
         if store is not None:
             pred, ps = f"({pred} OR list_contains(?, {store}))", [*ps, in_text[i]]
+        exact, exact_params = [pred], list(ps)
+        for other in _other_names(term)[0] if kind == "condition" else []:
+            other_pred, other_ps, _ = _term_sql(other, held_text, extra=extra)
+            exact.append(other_pred)
+            exact_params += other_ps
+        pred, ps = f"({' OR '.join(exact)})", list(exact_params)
         out.exact.append(pred)
-        out.exact_params.extend(ps)
+        out.exact_params.extend(exact_params)
         # A condition of several words that no word rule names is also found when all its words are there, apart
         # or in another order ("endocarditis due to X").
-        if kind == "condition" and not out.ruled[term] and (words := _words_of(term)):
-            loose, loose_params = _all_words_sql(words, held_text, extra, store, word_keys)
-            pred, ps = f"({pred} OR ({loose}))", [*ps, *loose_params]
+        if kind == "condition" and not out.ruled[term]:
+            loose, loose_params = _loose_sql(term, held_text, extra, store, word_keys)
+            pred, ps = f"({' OR '.join([pred, *loose])})", [*ps, *loose_params]
         out.where.append(pred)
         out.params.extend(ps)
     return out
+
+
+def _loose_sql(
+    term: str,
+    held_text: str,
+    extra: Sequence[str],
+    store: str | None,
+    word_keys: dict[str, list[str]],
+) -> tuple[list[str], list[Any]]:
+    """The words-apart match of a condition and of each other name of it. A text store was read for the words asked,
+    not for the other names' words, so those are looked for in the row's own title and text."""
+    preds: list[str] = []
+    params: list[Any] = []
+    for n, one in enumerate([term, *_other_names(term)[0]]):
+        if words := _words_of(one):
+            pred, ps = _all_words_sql(words, held_text, extra, None if n else store, word_keys)
+            preds.append(f"({pred})")
+            params += ps
+    return preds, params
 
 
 def _all_words_sql(
@@ -6961,6 +6999,10 @@ def _match_notes(
         for term, is_ruled in ruled.items()
     ]
     for kind, term in asked:
+        others, source = _other_names(term) if kind == "condition" else ([], "")
+        if others:
+            names = _listed([f"'{n}'" for n in others])
+            notes.append(f"Also searched as {names} (the same thing under another name; {source}).")
         if kind != "condition" or ruled.get(term, True) or not (words := _words_of(term)):
             continue
         said = _listed([f"'{w}'" for w in words])
@@ -6977,6 +7019,15 @@ def _match_notes(
     return notes
 
 
+def _pubmed_link(asked: Sequence[tuple[str, str]]) -> list[str]:
+    """The same search on PubMed, so a short list can be checked against everything published."""
+    words = _literature_search(dict(asked).get("condition", ""), [])
+    if not words:
+        return []
+    address = "https://pubmed.ncbi.nlm.nih.gov/?" + urlencode({"term": f"{words} AND Case Reports[pt]"})
+    return [f"The same search on PubMed, which holds more than this collection: {address}"]
+
+
 def _paper_notes(
     searched: Sequence[Dataset], asked: Sequence[tuple[str, str]], rows: Sequence[Sequence[Any]]
 ) -> list[str]:
@@ -6991,6 +7042,7 @@ def _paper_notes(
             notes.append(f"For {_conference_name(ds)}, subject headings and keywords were searched too.")
         notes.append(f"{_conference_name(ds)} holds only: {ds.entry.summary or ds.entry.title}")
         notes += _attribution(ds)
+        notes += _pubmed_link(asked)
     if retracted := sum(str(row[1]).startswith(RETRACTED) for row in rows):
         notes.append(
             f"{retracted} listed here {'is' if retracted == 1 else 'are'} RETRACTED (see record_type and "
