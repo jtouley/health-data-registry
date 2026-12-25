@@ -22,7 +22,7 @@ aggregators (ADR 0014, the maintainer's decision of 25 Nov 2026):
 
 Each API's answer becomes ``ApiRecord`` rows; ``merge`` folds them into one ``Abstract`` per DOI (the same DOI
 from two APIs is one record). Nothing is inferred: titles and author names are as the API gives them (markup
-removed), and an abstract's text is kept whenever an API returns it, with its licence and the tier read from it
+removed; superscripts written after "^"), and an abstract's text is kept whenever an API returns it, with its licence and the tier read from it
 beside it as facts (``abstract_tier``; the maintainer's decision of 23 Dec 2026).
 """
 
@@ -69,6 +69,13 @@ _OPENALEX_FIELDS = (
 _DOI = re.compile(r"^10\.\d{4,9}/\S+$")
 _DOI_PREFIXES = ("https://doi.org/", "http://doi.org/", "https://dx.doi.org/", "http://dx.doi.org/", "doi:")
 _TAG = re.compile(r"<[^>]+>")
+# A superscript or subscript element (HTML, or JATS "jats:sup"), innermost first; empty when self-closing.
+_SCRIPT = re.compile(
+    r"<(?:jats:)?(su[pb])(?=[\s/>])[^<>]*?(?:/>|>((?:(?!<(?:jats:)?su[pb][\s/>]).)*?)</(?:jats:)?\1\s*>)",
+    re.IGNORECASE | re.DOTALL,
+)
+# Superscripts that read as part of their word, with no "^": ordinals and trademark signs.
+_NOT_POWERS = frozenset({"st", "nd", "rd", "th", "\u00ae", "\u2122", "tm", "\u00a9"})
 _SPACE = re.compile(r"\s+")
 # IDWeek titles start with the abstract or poster number: "568. Comparative ..." or "P-1589. Home ...".
 _NUMBER = re.compile(r"^\s*((?:[A-Z]{1,3}-)?\d{1,5})\.\s+\S")
@@ -148,10 +155,25 @@ def normalize_doi(value: object) -> str | None:
     return text if _DOI.fullmatch(text) else None
 
 
+def _script(m: re.Match[str]) -> str:
+    """A superscript's text after "^" (10^5), in brackets when it has spaces; a subscript's text as it is (CO2)."""
+    inner = _TAG.sub("", m[2] or "")
+    core = inner.strip()
+    if m[1].lower() == "sub" or not core or html.unescape(core).lower() in _NOT_POWERS:
+        return inner
+    return inner.replace(core, f"^({core})" if _SPACE.search(core) else f"^{core}")
+
+
 def plain(text: object) -> str | None:
-    """Markup removed (JATS or HTML tags, entities) and runs of space collapsed; None for nothing."""
+    """Markup removed (JATS or HTML tags, entities) and runs of space collapsed; None for nothing.
+
+    A superscript or subscript never becomes a space or runs into the number before it: 10<sup>5</sup> is 10^5,
+    not "10 5" or "105". A footnote mark is a superscript too, and reads the same way (Smith^1)."""
     if not isinstance(text, str):
         return None
+    found = 1
+    while found:
+        text, found = _SCRIPT.subn(_script, text)
     out = _SPACE.sub(" ", html.unescape(_TAG.sub(" ", text))).strip()
     return out or None
 

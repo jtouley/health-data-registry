@@ -82,6 +82,29 @@ def test_plain_removes_markup_and_space() -> None:
 
 
 @pytest.mark.parametrize(
+    ("marked", "want"),
+    [
+        ("10<jats:sup>5</jats:sup> copies/mL", "10^5 copies/mL"),
+        ("10<sup>-3</sup> and 90 cm<SUP>2</SUP>", "10^-3 and 90 cm^2"),
+        ('10<sup id="a/b" >5</sup >', "10^5"),
+        ("10<jats:sup>&#x2212;3</jats:sup>", "10^\u22123"),
+        ("CO<sub>2</sub>, PaO<jats:sub>2</jats:sub>, H<SUB>2</SUB>O", "CO2, PaO2, H2O"),
+        ("0.03<sup>*</sup> (P&lt;.05)<sup>a</sup> Smith<sup>1,2</sup>", "0.03^* (P<.05)^a Smith^1,2"),
+        ("Smith<sup><italic>a</italic></sup>", "Smith^a"),
+        ("x<sup>n + 1</sup>", "x^(n + 1)"),
+        ("2<sup>x<sup>2</sup></sup>", "2^x^2"),
+        ("10<sup></sup>5<sup/>0<sub />1", "10501"),
+        ("day<sup> 1 </sup>of", "day ^1 of"),
+        ("the 1<sup>st</sup> Xpert<sup>&reg;</sup> assay", "the 1st Xpert\u00ae assay"),
+        ("<sup>18</sup>F-FDG", "^18F-FDG"),
+        ("<supplementary-material>a</supplementary-material><subject>b</subject>", "a b"),
+    ],
+)
+def test_plain_keeps_superscripts_and_subscripts(marked: str, want: str) -> None:
+    assert doi.plain(marked) == want
+
+
+@pytest.mark.parametrize(
     ("title", "want"),
     [
         ("568. Comparative outcomes", "568"),
