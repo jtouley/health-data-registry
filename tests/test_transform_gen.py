@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import functools
 import json
 import re
 from datetime import date, timedelta
@@ -25,6 +26,7 @@ from health_data_registry.registry import (
     RegistryError,
     UnknownDataset,
     load_registry,
+    load_yaml,
     parse_contract,
 )
 from health_data_registry.staging import (
@@ -1852,6 +1854,13 @@ def test_a_source_that_keeps_every_read_keys_on_the_read_date() -> None:
         assert "read_date" in tg.primary_key(ds.contract), ds.id
 
 
+@functools.cache
+def _int_rule_names(yml: str) -> frozenset[str]:
+    """The contract rules an int_ model's schema tests: parsed once, not once per column that relies on one."""
+    (model,) = load_yaml(yml)["models"]
+    return frozenset(t["odcs_check"]["name"] for t in model["data_tests"] if "odcs_check" in t)
+
+
 def _int_rule_covering(
     reg: Registry, contracts: dict[str, Any], files: dict[Path, str], model: str, column: str
 ) -> str:
@@ -1872,8 +1881,7 @@ def _int_rule_covering(
         source = str(tg.mart_source(contract))
         assert tg.mart_input(contract) == f"int_{source}", f"{model} doesn't read int_{source} row for row"
     name = f"{source}_fill_rate_{field}"
-    (int_model,) = yaml.safe_load(files[tg.INTERMEDIATE_DIR / f"int_{source}.yml"])["models"]
-    assert name in [t["odcs_check"]["name"] for t in int_model["data_tests"] if "odcs_check" in t]
+    assert name in _int_rule_names(files[tg.INTERMEDIATE_DIR / f"int_{source}.yml"])
     return name
 
 
@@ -1915,7 +1923,7 @@ def test_every_fill_rate_test_left_to_intermediate_is_covered_by_an_int_rule() -
         pair
         for path, text in files.items()
         if path.suffix == ".yml" and path.is_relative_to(tg.MODELS_DIR) and path != tg.SOURCES_FILE
-        for model in yaml.safe_load(text).get("models") or []
+        for model in load_yaml(text).get("models") or []
         if model["name"] in contracts or model["name"].startswith("stg_")
         for pair in _lost_fill_rate_tests(reg, contracts, model)
     ]
