@@ -2,13 +2,13 @@ apiVersion: v3.2.0
 kind: DataContract
 id: flag_cauris_clinical_screening_swap
 name: Review queue - C. auris clinical and screening counts that look swapped
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
   purpose: "Lists NNDSS area-years where the year-to-date count for 'Candida auris, clinical' is larger than for 'Candida auris, screening' at the year's latest week, the pattern issue #16 reported, so a maintainer can check it against CDC."
   usage: "A review queue for maintainers. It removes and changes nothing: the published counts stay as they are, and a confirmed finding becomes an open question and a caveat in contracts/cdc_nndss_weekly.odcs.yaml."
-  limitations: "A heuristic, not a fact: nothing in the codebook says screening counts must be the larger. A row here is a question for review, never a correction."
+  limitations: "A heuristic, not a fact: nothing in the codebook says screening counts must be the larger. A row here is a question for review, never a correction. An area-year with no clinical row at its latest week, or with an empty clinical count there, has no clinical year-to-date to compare, so it is not listed."
 schema:
   - name: flag_cauris_clinical_screening_swap
     physicalName: flag_cauris_clinical_screening_swap
@@ -21,12 +21,16 @@ schema:
       - {property: tableShape, value: registry}
     properties:
       - name: states
+        primaryKey: true
+        primaryKeyPosition: 1
         physicalType: VARCHAR
         logicalType: string
         required: true
         description: "Reporting area, as NNDSS spells it in the latest week; two spellings in that week: the alphabetically last."
         customProperties: [{property: role, value: dimension}]
       - name: year
+        primaryKey: true
+        primaryKeyPosition: 2
         physicalType: BIGINT
         logicalType: integer
         required: true

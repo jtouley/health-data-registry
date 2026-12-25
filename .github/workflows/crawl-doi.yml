@@ -95,7 +95,7 @@ jobs:
           enable-cache: false
       - name: Check the input
         run: |
-          if ! [[ "$YEAR_IN" =~ ^(|all|20[0-9]{2})$ ]]; then
+          if ! [[ "$YEAR_IN" =~ ^(|all|(19|20)[0-9]{2})$ ]]; then
             echo "::error::year must be blank, all, or four digits such as 2025"
             exit 1
           fi

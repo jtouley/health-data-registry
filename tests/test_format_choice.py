@@ -669,7 +669,7 @@ def test_csv_default_has_format_and_score_rows() -> None:
     text = choose_output_format(**PAPER)
     assert isinstance(text, str)
     head, *rows = text.split("\n")
-    assert head.startswith("row,format,criterion,p_first")
+    assert head.startswith("Row,Format,Criterion,P first")
     assert sum(r.startswith("format,") for r in rows) == 4
     assert any(r.startswith("score,original_manuscript,contribution_fit") for r in rows)
     assert "# Choice: full original manuscript ranks first" in text
@@ -679,7 +679,7 @@ def test_cli_csv_json_and_refusal(capsys: pytest.CaptureFixture[str]) -> None:
     base = ["choose-output-format", "--contribution", "methods_standard", "--data-maturity", "frozen_dataset",
             "--worked-examples", "7", "--needs-methods-section", "yes"]  # fmt: skip
     assert cli.main(base) == 0
-    assert capsys.readouterr().out.startswith("row,format")
+    assert capsys.readouterr().out.startswith("Row,Format")
     assert cli.main([*base, "--json", "--priority", "speed", "--conference", "IDWeek"]) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["type"] == "choice" and out["inputs"]["priorities"] == ["speed"]

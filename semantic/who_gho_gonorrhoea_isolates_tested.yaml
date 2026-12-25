@@ -1,5 +1,5 @@
 dataset: who_gho_gonorrhoea_isolates_tested
-version: 0.1.0
+version: 0.1.1
 dimensions:
 - name: place
   column: spatial_dim
@@ -93,7 +93,6 @@ series:
   location_dimension: place
   time_dimension: year
   asked_with:
-  - tested
   - isolates
 - condition: GASP_ISOLATESTESTED_NUMBER
   label: Gonorrhoea isolates tested (WHO GASP), azithromycin
@@ -102,7 +101,6 @@ series:
   location_dimension: place
   time_dimension: year
   asked_with:
-  - tested
   - isolates
 - condition: GASP_ISOLATESTESTED_NUMBER
   label: Gonorrhoea isolates tested (WHO GASP), ceftriaxone
@@ -111,7 +109,6 @@ series:
   location_dimension: place
   time_dimension: year
   asked_with:
-  - tested
   - isolates
 - condition: GASP_ISOLATESTESTED_NUMBER
   label: Gonorrhoea isolates tested (WHO GASP), cefixime
@@ -120,7 +117,6 @@ series:
   location_dimension: place
   time_dimension: year
   asked_with:
-  - tested
   - isolates
 - condition: GASP_ISOLATESTESTED_NUMBER
   label: Gonorrhoea isolates tested (WHO GASP), extended-spectrum cephalosporins
@@ -129,7 +125,6 @@ series:
   location_dimension: place
   time_dimension: year
   asked_with:
-  - tested
   - isolates
 condition_synonyms:
 - synonym: gonorrhea

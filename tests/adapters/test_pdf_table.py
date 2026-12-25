@@ -9,7 +9,7 @@ import pytest
 from pydantic import ValidationError
 
 from health_data_registry import deadline
-from health_data_registry.adapters import DOCUMENT_FIELDS, LayoutError, pages, publisher_fields
+from health_data_registry.adapters import DOCUMENT_FIELDS, LayoutError, pages, pdf_table, publisher_fields
 from health_data_registry.adapters.row_guard import RowLevelRefused
 from tests.adapters.helpers import HOST, Site, entry, flags_on_load_refuses_live, published
 from tests.adapters.pdf_fixture import Table, render
@@ -22,6 +22,13 @@ TABLE = Table(
 PDF = render(TABLE)
 BLOCK = {"index_link_pattern": r"/files/reports/[a-z0-9-]+\.pdf"}
 SCOPE = {"scope_paths": [r"/files/reports/[a-z0-9-]+\.pdf"]}
+
+
+@pytest.fixture(autouse=True)
+def live_reads_in_process(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A live read parses in a child process, whose start needs a local socket these tests refuse (conftest.py) and
+    which wouldn't see the extensions they register. tests/test_pdf_live_child.py tests the child itself."""
+    monkeypatch.setattr(pdf_table, "_read_live", pdf_table.read_document)
 
 
 def index(*hrefs: str) -> bytes:

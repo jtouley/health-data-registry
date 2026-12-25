@@ -1,5 +1,5 @@
 dataset: who_gho_rr_tb_testing_new
-version: 0.1.0
+version: 0.1.1
 dimensions:
 - name: place
   column: spatial_dim
@@ -42,8 +42,11 @@ series:
   location_dimension: place
   time_dimension: year
   asked_with:
-  - tested
-  - testing
+  - rifampicin tested
+  - rifampicin testing
+  - rifampin tested
+  - rifampin testing
+  - drug susceptibility
 condition_synonyms:
 - synonym: TB
   labels:
