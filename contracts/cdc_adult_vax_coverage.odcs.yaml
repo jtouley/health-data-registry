@@ -251,7 +251,7 @@ schema:
           - {property: unit, value: "respondents"}
 customProperties:
   - {property: licence, value: public-domain-us-federal}
-  - {property: licenceSource, value: "No licence field in the Socrata metadata (read 2026-11-25). A CDC work on data.cdc.gov, a US federal work under 17 USC 105. A maintainer confirms the wording (see openQuestions)."}
+  - {property: licenceSource, value: "No licence field (read 2026-11-25) and no copyright statement (read 2026-12-25) in the Socrata metadata. CDC's 'Use of Agency Materials' page, https://www.cdc.gov/other/agencymaterials.html, says most information on CDC's websites is in the public domain, and lists exceptions (see evidence)."}
   - {property: refresh, value: annual}
   - property: rawLoad
     value: {mode: snapshot}
@@ -268,5 +268,18 @@ customProperties:
       - "Local areas: 'IL-City of Chicago', 'NY-City of New York' and others sit beside their state; never added to it."
       - "Grain: vaccine x dose x fips x survey year x dimension_type x dimension was unique over the whole table on 2026-11-25 (67,596 rows) and is declared as the key."
       - "Survey methods: BRFSS questions, weighting and the definition of each vaccine's coverage (for example the period a tetanus shot must fall in) are not in the metadata; the AdultVaxView page is cited but was not read."
-      - "Licence: the Socrata metadata has no licence field (2026-11-25); public-domain-us-federal is assumed from its being a CDC work. A maintainer confirms the wording."
+      - "Licence: CDC's general public-domain statement (see licenceSource and evidence) covers most, not all, of what its websites hold and does not name this dataset. Left for a maintainer: whether it covers this one, since these estimates come from the Behavioral Risk Factor Surveillance System, a survey that state health departments help run, when the page says works of state and local governments may be protected by copyright."
       - "GBD mapping: none. A vaccination coverage percent is not a GBD measure; a maintainer decides whether to key pneumococcal to Lower respiratory infections (Streptococcus pneumoniae), tetanus to Tetanus, and zoster to Varicella and herpes zoster."
+  - property: evidence
+    value:
+      - retrieved_at: "2026-12-25"
+        url: https://www.cdc.gov/other/agencymaterials.html
+        document: "CDC, Use of Agency Materials (page marked Last Reviewed October 28, 2026)"
+        route: "Direct HTTPS fetch of the page; quotes are verbatim with HTML tags removed"
+        raw_sha256: a739f909f94854345557e3a92767848ba3ab07e77629dad34cc36b8181b9977b
+        quotes:
+          - "Most of the information on the CDC and ATSDR websites is not subject to copyright, is in the public domain, and may be freely used or reproduced without obtaining copyright permission."
+          - "some resources, as well as images, on the CDC and ATSDR websites are restricted in their use because they were developed by government contractors or grantees, or have been licensed by a third party."
+          - "the U.S. government work designation does not apply to works of state and local governments; works of state and local governments may be protected by copyright."
+          - "Copyright-protected materials featured on the CDC and ATSDR websites should include a copyright statement."
+        settles: "CDC's general statement for its websites, with its exceptions. It does not name this dataset or data.cdc.gov, and 'should include' a copyright statement is not a promise that every protected item carries one. This dataset's metadata (read 2026-12-25) has no licence field and no copyright statement."
