@@ -1,4 +1,5 @@
 dataset: cdc_atlasplus_sti
+# 0.3.0: condition_synonyms (P&S syphilis, CS), moved here from the catalog's aliases (#781).
 # 0.1.0: first draft. Every figure is read from its one published cell, never added: each plain series pins every
 # grouping column to AtlasPlus's all-groups category ('All age groups', 'All races/ethnicities', 'Both sexes', 'All
 # transmission categories'), and the breakdowns read one race/ethnicity group, sex or age group from CDC's own rows,
@@ -7,7 +8,7 @@ dataset: cdc_atlasplus_sti
 # 0.2.0: the per-population rate template leaves congenital syphilis out (except_labels): its metric filters that
 # label out, and its rate per live births and its cases have series of their own. The rates name the row's suppression
 # code (row_flag), so a withheld rate gives CDC's reason, as a withheld count does.
-version: 0.2.0
+version: 0.3.0
 dimensions:
   - {name: indicator, column: indicator, type: categorical, non_additive: true, non_additive_reason: "each indicator is a different STI or stage of syphilis", description: "The STI, as AtlasPlus's codebook labels it."}
   - {name: place, column: geography, type: categorical, non_additive: true, non_additive_reason: "the United States sits beside the states, and its figures include non-U.S. residents and exclude the territories", description: "The United States, a state, DC or a territory, as AtlasPlus's codebook names it."}
@@ -245,3 +246,19 @@ breakdowns:
       "Multiracial": "non-hispanic multiracial"
       "Native Hawaiian/Other Pacific Islander": "non-hispanic native hawaiian or other pacific islander"
       "White": "non-hispanic white"
+
+# Other names physicians use for the publisher's labels, each with the publisher's own page and words
+# (registry.ConditionSynonym; `kind` codes are the condition_synonyms model contract's codeList).
+condition_synonyms:
+  - synonym: "P&S syphilis"
+    labels: ["Primary and Secondary Syphilis"]
+    kind: abbreviation
+    source: "https://www.cdc.gov/sti-statistics/media/pdfs/2025/09/2023_STI_Surveillance_Report_FINAL_508.pdf"
+    quote: "primary and secondary (P&S) syphilis"
+    note: "These figures count only the primary and secondary stages of syphilis, not all syphilis."
+  - synonym: "CS"
+    labels: ["Congenital Syphilis"]
+    kind: abbreviation
+    source: "https://www.cdc.gov/sti-statistics/media/pdfs/2025/09/2023_STI_Surveillance_Report_FINAL_508.pdf"
+    quote: "congenital syphilis (CS)"
+    note: "CS is read here as congenital syphilis, whose rate is per 100,000 live births, not per 100,000 people."
