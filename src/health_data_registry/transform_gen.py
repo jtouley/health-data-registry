@@ -115,6 +115,7 @@ from health_data_registry.staging import (
     raw_rows_where,
     silver_schema,
     staged_source,
+    staging_steps_sha256,
     typed_select,
 )
 
@@ -4409,12 +4410,17 @@ def live_models_file(
             if not (generated_key(mart) and c.get("column") == PLACE_KEY)
         ]
         models[-1]["checks"] += _live_key_checks(mart)
+        # The text this run writes, when it rewrites the mart contract: one `make contracts` run is enough.
+        written = files.get(mart_path)
+        mart_text = written.encode() if written is not None else (registry.root / mart_path).read_bytes()
         datasets[ds.id] = {
             "contract": ds.entry.contract,
             "contract_version": ds.contract.version,
             "contract_sha256": ds.contract_sha256,
+            # The server reads the hash; the path only says which file it is of (registry.mart_contract_path).
             "mart_contract": mart_path.as_posix(),
-            "mart_contract_sha256": hashlib.sha256((registry.root / mart_path).read_bytes()).hexdigest(),
+            "mart_contract_sha256": hashlib.sha256(mart_text).hexdigest(),
+            "staging_steps_sha256": staging_steps_sha256(ds.entry),
             "raw_fields": raw_fields(ds.entry, source_fields(ds.contract)),
             "models": models,
         }

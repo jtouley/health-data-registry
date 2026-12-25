@@ -128,6 +128,8 @@ class FillSummary:
     unread: dict[str, str] = field(default_factory=dict)  # partitions whose page isn't as described, and why
     not_due: str | None = None  # a source with `history` last read too recently: that date; nothing was read
     reason: str | None = None
+    # Why partitions were stored without their checks: this install's compiled models don't fit its contracts.
+    stale: str | None = None
     warnings: list[str] = field(
         default_factory=list
     )  # data checks the read itself failed (reported, still stored), and places flagged person-level
@@ -210,7 +212,19 @@ def _judged(
 ) -> str | None:
     """Why the partition's checks keep the stored copy, or None. A flagged partition is stored nowhere it could be
     served from (_keep), so its rows aren't checked."""
-    return None if person_level else checked(ds, records, fetches, summary.warnings)
+    if person_level:
+        return None
+    from health_data_registry.live import LiveModelsUnavailable
+
+    try:
+        return checked(ds, records, fetches, summary.warnings)
+    except LiveModelsUnavailable as e:
+        # A fault of this install, not of what was read: the read is kept (hard rule 15), and every answer from the
+        # store runs the checks on it again. The job says so and fails.
+        if summary.stale is None:
+            summary.stale = f"{e}; what was read is stored, without its data checks"
+            summary.warnings.append(summary.stale)
+        return None
 
 
 def _keep(

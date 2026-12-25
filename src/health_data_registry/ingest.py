@@ -309,6 +309,8 @@ def _fill(job: Job, crawl: checkpoint.Crawl) -> Run:
         ]
         failed = f"{len(summary.unread)} partitions couldn't be read ({', '.join(summary.unread)})"
         return Run(False, said, failed=failed, asked_all=True)
+    if summary.stale is not None:  # no marts either: they run the same models
+        return Run(False, said, failed=summary.stale, asked_all=True)
     if dashboard:
         from health_data_registry.derived_marts import materialize
 

@@ -496,25 +496,81 @@ def test_the_compiled_models_name_the_exact_contract_texts(reg: Registry, datase
     assert found["mart_contract_sha256"] == mart == ds.mart_contract_sha256
 
 
-def test_a_stale_compiled_model_is_refused_in_plain_words(
-    reg: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def _stale(monkeypatch: pytest.MonkeyPatch, dataset_id: str, key: str = "mart_contract_sha256") -> None:
+    """The compiled models as a deploy that didn't regenerate them would hold them."""
     from health_data_registry import live
-    from health_data_registry.query import NEXT_STEPS, QueryRefused
 
-    ds = next(reg.get(i) for i in LIVE if reg.get(i).entry.tier == "live")
     doc = json.loads(json.dumps(compiled_models_file()))
-    doc["datasets"][ds.id]["mart_contract_sha256"] = "0" * 64
+    doc["datasets"][dataset_id][key] = "0" * 64
     monkeypatch.setattr(live, "compiled_models_file", lambda: doc)
-    eng = _engine(reg, tmp_path / "lake", ds.id, _records(ds.id))
-    eng.connect()
+
+
+# One source of each kind whose models run in memory: read live, and from a private store of records.
+ONE_OF_EACH = tuple(
+    next(i for i in LIVE if load_registry().get(i).entry.tier == tier) for tier in ("live", "private")
+)
+
+
+@pytest.mark.parametrize("dataset_id", ONE_OF_EACH)
+def test_a_stale_compiled_model_is_refused_in_plain_words(
+    reg: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dataset_id: str
+) -> None:
+    from health_data_registry.query import QueryRefused
+
+    ds = reg.get(dataset_id)
+    records = _records(ds.id)
+    _stale(monkeypatch, ds.id)
+    eng = _engine(reg, tmp_path / "lake", ds.id, records)
+    eng.connect()  # the rows are already held: the models refuse them here
     with pytest.raises(QueryRefused) as e:
         eng.manifest(ds.id)
     assert e.value.code == "live_models_stale"
     assert "were not made from the contract installed for it" in str(e.value)
     assert "Other sources are not affected" in str(e.value)
     assert "sha256" not in str(e.value) and "make contracts" not in str(e.value)
-    assert "Something's wrong helper" in NEXT_STEPS["live_models_stale"]
+    # get_provenance would meet the same refusal, so the next step gives the publisher's page itself.
+    assert ds.entry.source.landing_url in e.value.next_step and "Something's wrong" in e.value.next_step
+    assert "get_provenance" not in e.value.next_step
+
+
+@pytest.mark.parametrize("dataset_id", ONE_OF_EACH)
+def test_a_stale_compiled_model_is_refused_before_anything_is_read(
+    reg: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dataset_id: str
+) -> None:
+    from health_data_registry import live, private
+    from health_data_registry.query import QueryRefused
+
+    read: list[str] = []
+    monkeypatch.setattr(live, "fetch_live", lambda ds, *a, **k: read.append(ds.id))
+    monkeypatch.setattr(private, "read_rows", lambda _lake, ds: read.append(ds.id))
+    _stale(monkeypatch, dataset_id)
+    eng = Engine(registry=reg, lake=tmp_path, hub=None, fetch_at_run_time=True)
+    for _ in range(2):
+        with pytest.raises(QueryRefused) as e:
+            eng.manifest(dataset_id)
+        assert e.value.code == "live_models_stale"
+    assert read == []
+
+
+def test_models_compiled_with_other_staging_steps_are_refused(reg: Registry) -> None:
+    """The staging SQL also comes from the catalog entry's staging extensions, so they are tied too."""
+    from health_data_registry.staging import staging_steps_sha256
+
+    ds = next(
+        reg.get(i) for i in LIVE if any(u.hook == "staging" for u in reg.get(i).entry.source.extensions)
+    )
+    assert compiled_models()[ds.id]["staging_steps_sha256"] == staging_steps_sha256(ds.entry)
+    kept = [u for u in ds.entry.source.extensions if u.hook != "staging"]
+    source = ds.entry.source.model_copy(update={"extensions": kept})
+    with pytest.raises(LiveModelsUnavailable, match="other staging steps"):
+        models_for(replace(ds, entry=ds.entry.model_copy(update={"source": source})))
+
+
+def test_a_checkout_keeps_the_contract_texts_bytes() -> None:
+    """Contracts are named by their bytes' sha256, so a CRLF checkout would refuse every one."""
+    lines = (REPO / ".gitattributes").read_text(encoding="utf-8").splitlines()
+    assert "contracts/** text eol=lf" in lines
+    assert not any(b"\r\n" in p.read_bytes() for p in (REPO / "contracts").rglob("*.yaml"))
 
 
 def test_a_live_reads_provenance_is_typed_and_carries_every_raw_sha256(reg: Registry) -> None:
@@ -536,6 +592,8 @@ def test_a_live_reads_provenance_is_typed_and_carries_every_raw_sha256(reg: Regi
         LiveProvenance(SNAPSHOT, one)
     with pytest.raises(ValueError, match="names its snapshot id"):
         LiveProvenance(" ", tuple(SHAS))
+    with pytest.raises(ValueError, match="by its sha256"):
+        LiveProvenance(SNAPSHOT, ())  # no hash at all would leave every row's blank (hard rule 8)
 
 
 def test_compiled_models_with_other_provenance_columns_are_refused(

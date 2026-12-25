@@ -307,6 +307,22 @@ def test_a_fill_whose_pages_fail_their_checks_keeps_the_stored_copy(
     assert (private.area(tmp_path, DS) / "s-0.jsonl").read_bytes() == before
 
 
+def test_a_fill_on_stale_compiled_models_keeps_what_it_read_and_fails(
+    reg: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """code-review on #1087: this install's fault never loses a read (hard rule 15), and the run says so."""
+    from health_data_registry import live
+
+    doc = json.loads(json.dumps(live.compiled_models_file()))
+    doc["datasets"][DS]["contract_sha256"] = "0" * 64
+    monkeypatch.setattr(live, "compiled_models_file", lambda: doc)
+    summary, _clock = _fill(reg, tmp_path, Site(site_pages()))
+    assert summary.written == HELD and summary.failed is None
+    assert summary.stale is not None and "without its data checks" in summary.stale
+    assert summary.warnings.count(summary.stale) == 1  # said once, however many places
+    assert sorted(p.stem for p in private.area(tmp_path, DS).glob("*.jsonl")) == sorted(HELD)
+
+
 def test_the_fill_checks_each_place_through_the_models_before_storing_it(
     reg: Registry, tmp_path: Path
 ) -> None:

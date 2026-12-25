@@ -38,7 +38,14 @@ from health_data_registry.quality import GUARD_TABLE, QualityReport, Rule, objec
 from health_data_registry.registry import Dataset, load_yaml
 from health_data_registry.sql_guard import SqlRefused, guard_sql
 from health_data_registry.sql_quoting import quote_ident as _q
-from health_data_registry.staging import Staged, check_rules, raw_fields, stage_checked, stage_compiled
+from health_data_registry.staging import (
+    Staged,
+    check_rules,
+    raw_fields,
+    stage_checked,
+    stage_compiled,
+    staging_steps_sha256,
+)
 from health_data_registry.store import Manifest, RawFetch, method_record, refuse_method_keys
 
 LIVE_TTL_S = 600.0  # how long parsed publisher records stay in memory; never written to disk
@@ -329,7 +336,8 @@ LIVE_RAW = (
 
 
 class LiveModelsUnavailable(ValueError):
-    """The compiled models for a live-only source are missing or were compiled from another contract version."""
+    """The compiled models for a live-only source are missing, or don't fit what is installed: its contract's
+    version and exact text, its mart contract's text, its staging steps or the fields it reads."""
 
 
 @functools.cache
@@ -344,24 +352,28 @@ def compiled_models() -> dict[str, Any]:
     return dict(compiled_models_file().get("datasets") or {})
 
 
+def _why_stale(ds: Dataset, found: Mapping[str, Any]) -> str | None:
+    """How the compiled models differ from what is installed, or None when they don't."""
+    if str(found.get("contract_version")) != ds.contract.version:
+        return f"has models compiled for contract version {found.get('contract_version')}, not {ds.contract.version}"
+    if not ds.contract_sha256 or found.get("contract_sha256") != ds.contract_sha256:
+        return "has models compiled from another text of its contract than the one installed"
+    if not ds.mart_contract_sha256 or found.get("mart_contract_sha256") != ds.mart_contract_sha256:
+        return "has models compiled from another text of its answer table's contract than the one installed"
+    if found.get("staging_steps_sha256") != staging_steps_sha256(ds.entry):
+        return "has models compiled with other staging steps than its catalog entry now declares"
+    fields = raw_fields(ds.entry, sorted({c.source_field for c in ds.contract.columns}))
+    if list(found.get("raw_fields") or []) != fields:
+        return "has models compiled for other publisher fields than its contract reads"
+    return None
+
+
 def models_for(ds: Dataset) -> list[dict[str, Any]]:
     """The source's compiled models in build order (staging, intermediate, mart), only when they were compiled from
-    this contract version and these raw fields; refused in plain words otherwise, so an answer never comes from
-    SQL written for another contract."""
+    this contract version, the exact texts of its source and mart contracts, these staging steps and these raw
+    fields; refused in plain words otherwise, so an answer never comes from SQL written for another contract."""
     found = compiled_models().get(ds.id)
-    why = None
-    if found is None:
-        why = "has no compiled models"
-    elif str(found.get("contract_version")) != ds.contract.version:
-        why = f"has models compiled for contract version {found.get('contract_version')}, not {ds.contract.version}"
-    elif not ds.contract_sha256 or found.get("contract_sha256") != ds.contract_sha256:
-        why = "has models compiled from another text of its contract than the one installed"
-    elif not ds.mart_contract_sha256 or found.get("mart_contract_sha256") != ds.mart_contract_sha256:
-        why = "has models compiled from another text of its answer table's contract than the one installed"
-    elif list(found.get("raw_fields") or []) != raw_fields(
-        ds.entry, sorted({c.source_field for c in ds.contract.columns})
-    ):
-        why = "has models compiled for other publisher fields than its contract reads"
+    why = "has no compiled models" if found is None else _why_stale(ds, found)
     if found is None or why is not None:
         raise LiveModelsUnavailable(
             f"{ds.id} {why}, so it can't be read live until its models are regenerated (make contracts)"
@@ -602,8 +614,10 @@ class LiveProvenance:
             or _SHA256.fullmatch(self.snapshot_id)
         ):
             raise ValueError("a live read's provenance names its snapshot id, which is not a sha256")
-        if not isinstance(self.raw_sha256, tuple) or not all(
-            isinstance(h, str) and _SHA256.fullmatch(h) for h in self.raw_sha256
+        if (
+            not isinstance(self.raw_sha256, tuple)
+            or not self.raw_sha256
+            or not all(isinstance(h, str) and _SHA256.fullmatch(h) for h in self.raw_sha256)
         ):
             raise ValueError("a live read's provenance names each raw file by its sha256 (64 hex digits)")
 

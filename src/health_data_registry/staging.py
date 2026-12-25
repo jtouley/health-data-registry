@@ -45,6 +45,7 @@ metadata (SILVER_METADATA_KEY), so the hub copy carries them too.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections.abc import Callable, Mapping, Sequence
@@ -555,6 +556,13 @@ def staged_source(
     return sql, fields, rows_per_row
 
 
+def staging_steps_sha256(entry: CatalogEntry) -> str:
+    """The sha256 of the SQL the source's staging extensions make of a relation: what its catalog entry's steps and
+    their arguments add to the compiled staging model, recorded with it (live.models_for)."""
+    sql, _fields, _rows = staged_source(entry, "raw", None)
+    return hashlib.sha256(sql.encode()).hexdigest()
+
+
 def made_fields(entry: CatalogEntry) -> set[str]:
     """The fields the source's staging steps make from the fields they declare they read: known without a load,
     so the row guard on what an extension makes runs on every load, a partial sample included."""
@@ -656,8 +664,8 @@ def stage_compiled(
 ) -> StagingReport:
     """The live read's staging: `compiled` is the source's generated dbt staging model (live_models.yml), which is
     the contract's projection over `source`, extensions applied, with each row's provenance beside it. Its only
-    caller is live.run_models, with SQL that live.models_for has checked against the contract (tests/
-    test_staging_compiled.py keeps it so). Every check stage_entry runs, runs here on its result all the same."""
+    caller is live.run_models, with SQL whose recorded contract texts and staging steps live.models_for has checked
+    against the installed ones (tests/test_staging_compiled.py keeps it so); the SQL text itself is not compared. Every check stage_entry runs, runs here on its result all the same."""
     kind = "TEMP TABLE" if temp else "TABLE"
 
     def build() -> None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import shutil
 from pathlib import Path
 from typing import Any
@@ -223,3 +224,17 @@ def test_an_output_port_without_a_version_is_refused(root: Path) -> None:
     )
     with pytest.raises(ValueError, match="output port sti_us_annual has no version"):
         tg.generate(load_registry(root))
+
+
+def test_one_run_hashes_the_mart_contract_it_is_about_to_write(root: Path) -> None:
+    """code-review on #1087: a source's changed flag label rewrites its mart contract in the same run, and the
+    compiled models name the new text, so no second `make contracts` is needed."""
+    source = root / "contracts/mdhhs_sti_county.odcs.yaml"
+    text = source.read_text(encoding="utf-8")
+    assert 'label: "quantity zero"' in text
+    source.write_text(text.replace('label: "quantity zero"', 'label: "a quantity of zero"'), encoding="utf-8")
+    files = tg.generate(load_registry(root))
+    mart = Path("contracts/models/fct_mdhhs_sti_county.odcs.yaml")
+    assert "a quantity of zero" in files[mart]
+    compiled = yaml.safe_load(files[tg.LIVE_MODELS_FILE])["datasets"]["mdhhs_sti_county"]
+    assert compiled["mart_contract_sha256"] == hashlib.sha256(files[mart].encode()).hexdigest()
