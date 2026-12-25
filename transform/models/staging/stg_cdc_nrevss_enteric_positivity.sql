@@ -6,8 +6,8 @@ select
   CASE WHEN trim("level") <> '' THEN "level" END AS "level",
   TRY_CAST(TRY_CAST(NULLIF(trim("mmwrweek_end"), '') AS TIMESTAMP) AS DATE) AS "week_end",
   CASE WHEN trim("surveillance_year") <> '' THEN "surveillance_year" END AS "surveillance_year",
-  CASE WHEN TRY_CAST(NULLIF(trim("tests"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("tests"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("tests"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "tests",
-  TRY_CAST(NULLIF(trim("percent_positive_3wma"), '') AS DOUBLE) AS "percent_positive_3wma",
+  CASE WHEN regexp_full_match(trim("tests"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("tests") AS BIGINT) WHEN regexp_full_match(trim("tests"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("tests") AS DOUBLE) = trunc(TRY_CAST(trim("tests") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("tests") AS DOUBLE) AS BIGINT) END END AS "tests",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("percent_positive_3wma"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("percent_positive_3wma") END AS DOUBLE), 'inf'), '-inf') AS "percent_positive_3wma",
   TRY_CAST(TRY_CAST(NULLIF(trim("posted"), '') AS TIMESTAMP) AS TIMESTAMP) AS "posted",
   "_snapshot_id",
   "_raw_sha256"

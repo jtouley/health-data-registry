@@ -4,9 +4,9 @@
 select
   CASE WHEN trim("age_group_years") <> '' THEN "age_group_years" END AS "age_group",
   CASE WHEN trim("site") <> '' THEN "site" END AS "site",
-  CASE WHEN TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
+  CASE WHEN regexp_full_match(trim("year"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("year") AS BIGINT) WHEN regexp_full_match(trim("year"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("year") AS DOUBLE) = trunc(TRY_CAST(trim("year") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("year") AS DOUBLE) AS BIGINT) END END AS "year",
   CASE WHEN trim("ipd_serotype") <> '' THEN "ipd_serotype" END AS "ipd_serotype",
-  CASE WHEN TRY_CAST(NULLIF(trim("frequency_count"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("frequency_count"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("frequency_count"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "frequency_count",
+  CASE WHEN regexp_full_match(trim("frequency_count"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("frequency_count") AS BIGINT) WHEN regexp_full_match(trim("frequency_count"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("frequency_count") AS DOUBLE) = trunc(TRY_CAST(trim("frequency_count") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("frequency_count") AS DOUBLE) AS BIGINT) END END AS "frequency_count",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'cdc_abcs_pneumococcal_serotypes') }}

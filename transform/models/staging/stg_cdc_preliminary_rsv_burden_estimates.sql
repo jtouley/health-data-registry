@@ -5,8 +5,8 @@ select
   CASE WHEN trim("burden") <> '' THEN "burden" END AS "burden_category",
   CASE WHEN trim("season") <> '' THEN "season" END AS "season",
   TRY_CAST(TRY_CAST(NULLIF(trim("date"), '') AS TIMESTAMP) AS DATE) AS "week_end",
-  TRY_CAST(NULLIF(trim("low"), '') AS DOUBLE) AS "estimate_low_95",
-  TRY_CAST(NULLIF(trim("high"), '') AS DOUBLE) AS "estimate_high_95",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("low"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("low") END AS DOUBLE), 'inf'), '-inf') AS "estimate_low_95",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("high"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("high") END AS DOUBLE), 'inf'), '-inf') AS "estimate_high_95",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'cdc_preliminary_rsv_burden_estimates') }}
