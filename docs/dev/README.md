@@ -754,6 +754,10 @@ declared in the source's own catalog entry, with its reason: `dbt_models: {statu
 reason: ...}` while the models are on their way (the test fails once they exist, so the entry is removed), or
 `status: exempt` for a maintainer's decision that the source never gets them.
 
+For a new source, `uv run python -m scripts.draft_fixture <id>` drafts those synthetic rows from the contract, only
+where there are none, and names the rules they don't meet. It is a draft: read it, and add the rows the source's own
+quirks need.
+
 A plain source needs no dbt unit test: `tests/test_every_source_read.py` reads every stored source's fixture through
 its staging, intermediate and mart SQL, and checks cell types, row counts, `published` statuses and total rows.
 
