@@ -36,6 +36,9 @@ class Crawling(Strict):
     # Bounded in code: these say how often a publisher is asked again, and how soon.
     retry_waits_s: list[Annotated[float, Field(ge=60, le=3600)]] = Field(max_length=3)
     listing_max_requests: int = Field(gt=0)
+    # The most days a live source's saved copy goes unread, whatever its catalog's `refresh` says (kept_live.py).
+    # Absent: the catalog's cadence.
+    live_copy_max_age_days: int | None = Field(default=None, gt=0)
     # Sources whose crawl state is kept in a named ops dataset instead of their own (health-data-registry-ops-<name>).
     state_datasets: dict[str, str] = Field(default_factory=dict)
 
@@ -83,8 +86,7 @@ class Landing:
 
     def __init__(self, lake: Path, entry: CatalogEntry) -> None:
         self.lake = lake
-        stamp = f"{datetime.now(UTC):%Y%m%dT%H%M%S.%fZ}-{os.getpid()}"
-        self.path = lake / "landing" / entry.id / f"{stamp}.json"
+        self.path = self._new_path(entry.id)
         self.doc: dict[str, Any] = {
             "dataset": entry.id,
             "method": entry.source.kind,
@@ -94,6 +96,24 @@ class Landing:
             "problem": None,
             "fetches": [],
         }
+
+    def _new_path(self, dataset_id: str) -> Path:
+        stamp = f"{datetime.now(UTC):%Y%m%dT%H%M%S.%fZ}-{os.getpid()}"
+        return self.lake / "landing" / dataset_id / f"{stamp}.json"
+
+    def start_over(self) -> None:
+        """The source is about to be read again: what arrived stays listed, and the next read gets its own list."""
+        self.save(fetched_all=True)
+        self.path = self._new_path(self.doc["dataset"])
+        self.doc.update(got=0, fetched_all=False, fetches=[])
+
+    def go_back(self, fetches: list[dict[str, Any]], problem: str) -> None:
+        """The read after start_over failed with ``problem``: what it got stays listed, and the complete read before
+        it (its ``fetches``) becomes the newest list, the one a parse reads."""
+        self.save(problem=problem)
+        self.path = self._new_path(self.doc["dataset"])
+        self.doc.update(got=len(fetches), fetches=fetches)
+        self.save(fetched_all=True)
 
     def keep(self, f: RawFetch) -> RawFetch:
         write_raw(self.lake, [f])

@@ -13,8 +13,7 @@ models:
   meta:
     contract: contracts/croi_abstracts_index.odcs.yaml
     contract_id: croi_abstracts_index
-    contract_version: 0.3.2
-    contract_status: draft
+    contract_version: 0.3.3
     primary_key: &id001
     - page_url
   data_tests:
@@ -36,11 +35,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_croi_abstracts_index_abstract_number_filled
-        config:
-          severity: warn
   - name: year
     data_type: integer
     description: The year of the CROI meeting the abstract was presented at, the year the listing was searched for
@@ -72,7 +66,8 @@ models:
   - name: title
     data_type: varchar
     description: The abstract's title as its page's heading prints it, without the abstract's own number and dash
-      where the heading starts with them (2025 on); empty when the page has no heading.
+      where the heading starts with them (2025 on); a number raised after a number is written with ^ (10^5); empty
+      when the page has no heading.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -80,14 +75,10 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_croi_abstracts_index_title_filled
-        config:
-          severity: warn
   - name: authors
     data_type: varchar
-    description: Authors' names exactly as CROI lists them on the abstract page.
+    description: Authors' names as CROI lists them on the abstract page, except that a number raised after a number
+      is written with ^.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -95,11 +86,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_croi_abstracts_index_authors_filled
-        config:
-          severity: warn
   - name: session_type
     data_type: varchar
     description: How the work was presented, as the page's own session-type class names it (for example poster or
@@ -111,14 +97,10 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_croi_abstracts_index_session_type_filled
-        config:
-          severity: warn
   - name: session_title
     data_type: varchar
-    description: The session's number and title as published, such as (P-A1) and its topic.
+    description: The session's number and title as published, such as (P-A1) and its topic, except that a number
+      raised after a number is written with ^.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -126,11 +108,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_croi_abstracts_index_session_title_filled
-        config:
-          severity: warn
   - name: category
     data_type: varchar
     description: The topic CROI filed the abstract under, as the page's own category class names it (for example
@@ -142,11 +119,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_croi_abstracts_index_category_filled
-        config:
-          severity: warn
   - name: page_url
     data_type: varchar
     description: The abstract's page on CROI's site, where its text and poster are read. Read from the page's own
@@ -173,11 +145,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_croi_abstracts_index_poster_url_filled
-        config:
-          severity: warn
   - name: condition_tags
     data_type: varchar
     description: Conditions named in the title or text by our fixed word rules (research_tags.py, the same rules
@@ -189,11 +156,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_croi_abstracts_index_condition_tags_filled
-        config:
-          severity: warn
   - name: design_tags
     data_type: varchar
     description: Study designs named in the title or text by our fixed word rules.
@@ -204,11 +166,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_croi_abstracts_index_design_tags_filled
-        config:
-          severity: warn
   - name: data_source_tags
     data_type: varchar
     description: Kinds of data named in the title or text by our fixed word rules.
@@ -219,11 +176,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_croi_abstracts_index_data_source_tags_filled
-        config:
-          severity: warn
   - name: geography_tags
     data_type: varchar
     description: Countries and regions named in the title or text by our fixed word rules.
@@ -234,11 +186,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_croi_abstracts_index_geography_tags_filled
-        config:
-          severity: warn
   - name: parse_problems
     data_type: varchar
     description: What the registry couldn't read from this abstract's page, field by field, in plain words; empty

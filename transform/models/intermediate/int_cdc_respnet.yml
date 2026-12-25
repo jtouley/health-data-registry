@@ -14,7 +14,6 @@ models:
     contract: contracts/cdc_respnet.odcs.yaml
     contract_id: cdc_respnet
     contract_version: 0.5.1
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: cdc_respnet_has_rows

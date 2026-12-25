@@ -13,7 +13,6 @@ models:
     contract: contracts/census_ansi_place.odcs.yaml
     contract_id: census_ansi_place
     contract_version: 0.1.2
-    contract_status: draft
     primary_key: &id001
     - state_fips
     - place_fips

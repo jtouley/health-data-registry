@@ -13,7 +13,6 @@ models:
     contract: contracts/census_ansi_county.odcs.yaml
     contract_id: census_ansi_county
     contract_version: 0.1.2
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: census_ansi_county_has_rows

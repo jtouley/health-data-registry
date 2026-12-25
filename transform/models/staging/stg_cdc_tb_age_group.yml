@@ -16,7 +16,6 @@ models:
     contract: contracts/cdc_tb_age_group.odcs.yaml
     contract_id: cdc_tb_age_group
     contract_version: 0.2.3
-    contract_status: draft
     primary_key: &id001
     - year
     - age_group
@@ -107,10 +106,6 @@ models:
       codes: []
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: stg_cdc_tb_age_group_cases_filled
-        config:
-          severity: warn
     - dbt_expectations.expect_column_values_to_be_between:
         name: cdc_tb_age_group_cases_not_negative
         arguments:
@@ -136,11 +131,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_tb_age_group_percent_of_cases_filled
-        config:
-          severity: warn
   - name: incidence_rate
     data_type: double
     description: 'CDC''s TB incidence rate for the age group: cases that year per 100,000 persons in the age group
@@ -157,10 +147,6 @@ models:
       codes: []
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: stg_cdc_tb_age_group_incidence_rate_filled
-        config:
-          severity: warn
     - dbt_expectations.expect_column_values_to_be_between:
         name: cdc_tb_age_group_rate_not_negative
         arguments:

@@ -14,7 +14,6 @@ models:
     contract: contracts/mdhhs_sti_trends_2015_2024.odcs.yaml
     contract_id: mdhhs_sti_trends_2015_2024
     contract_version: 0.1.2
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: mdhhs_sti_trends_2015_2024_has_rows

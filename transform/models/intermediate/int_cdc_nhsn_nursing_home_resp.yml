@@ -13,7 +13,6 @@ models:
     contract: contracts/cdc_nhsn_nursing_home_resp.odcs.yaml
     contract_id: cdc_nhsn_nursing_home_resp
     contract_version: 0.3.1
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: cdc_nhsn_nursing_home_resp_has_rows

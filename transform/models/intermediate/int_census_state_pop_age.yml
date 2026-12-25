@@ -14,7 +14,6 @@ models:
     contract: contracts/census_state_pop_age.odcs.yaml
     contract_id: census_state_pop_age
     contract_version: 0.2.3
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: census_state_pop_age_has_rows

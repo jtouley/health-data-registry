@@ -19,7 +19,6 @@ models:
     contract: contracts/models/us_hepatitis_cases.odcs.yaml
     contract_id: us_hepatitis_cases
     contract_version: 0.4.1
-    contract_status: draft
     primary_key: &id001
     - condition
     - year

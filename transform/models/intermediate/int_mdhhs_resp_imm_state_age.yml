@@ -14,7 +14,6 @@ models:
     contract: contracts/mdhhs_resp_imm_state_age.odcs.yaml
     contract_id: mdhhs_resp_imm_state_age
     contract_version: 0.1.2
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: mdhhs_resp_imm_state_age_has_rows

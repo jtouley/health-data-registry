@@ -14,7 +14,6 @@ models:
     contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
     contract_id: detroit_dhd_measles_vaccination
     contract_version: 0.1.2
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: detroit_dhd_measles_vaccination_has_rows

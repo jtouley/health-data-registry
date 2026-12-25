@@ -14,7 +14,6 @@ models:
     contract: contracts/mdhhs_hiv_causes_of_death.odcs.yaml
     contract_id: mdhhs_hiv_causes_of_death
     contract_version: 0.1.1
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: mdhhs_hiv_causes_of_death_has_rows

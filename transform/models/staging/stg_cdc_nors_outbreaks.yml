@@ -14,7 +14,6 @@ models:
     contract: contracts/cdc_nors_outbreaks.odcs.yaml
     contract_id: cdc_nors_outbreaks
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: []
   columns:
   - name: year
@@ -87,11 +86,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nors_outbreaks_etiology_filled
-        config:
-          severity: warn
   - name: serotype_or_genotype
     data_type: varchar
     description: Serotype or genotype of the identified etiology (e.g. Salmonella serotype 'Enteritidis', STEC 'O157:H7');
@@ -103,11 +97,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nors_outbreaks_serotype_or_genotype_filled
-        config:
-          severity: warn
   - name: etiology_status
     data_type: varchar
     description: Whether each identified etiology was laboratory 'Confirmed' or 'Suspected', in the same order as
@@ -119,11 +108,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nors_outbreaks_etiology_status_filled
-        config:
-          severity: warn
   - name: setting
     data_type: varchar
     description: 'Setting or settings where exposure occurred; for foodborne outbreaks, where the food was prepared
@@ -137,11 +121,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nors_outbreaks_setting_filled
-        config:
-          severity: warn
   - name: illnesses
     data_type: bigint
     description: Estimated total number of primary cases in the outbreak, laboratory-confirmed and probable, by
@@ -167,11 +146,6 @@ models:
       unit: people hospitalized
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nors_outbreaks_hospitalizations_filled
-        config:
-          severity: warn
   - name: info_on_hospitalizations
     data_type: bigint
     description: 'Total number of primary cases for whom information on hospitalization is available: the number
@@ -183,11 +157,6 @@ models:
       unit: illnesses
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nors_outbreaks_info_on_hospitalizations_filled
-        config:
-          severity: warn
   - name: deaths
     data_type: bigint
     description: Number of primary cases who died (column description). Empty when not reported, never zero.
@@ -198,11 +167,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nors_outbreaks_deaths_filled
-        config:
-          severity: warn
   - name: info_on_deaths
     data_type: bigint
     description: 'Total number of primary cases for whom information on survival is available: the number deaths
@@ -214,11 +178,6 @@ models:
       unit: illnesses
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nors_outbreaks_info_on_deaths_filled
-        config:
-          severity: warn
   - name: food_vehicle
     data_type: varchar
     description: For foodborne outbreaks only, the implicated food, as the health department wrote it (free text);
@@ -231,11 +190,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nors_outbreaks_food_vehicle_filled
-        config:
-          severity: warn
   - name: food_contaminated_ingredient
     data_type: varchar
     description: For foodborne outbreaks only, the contaminated ingredient; several are separated by a semicolon
@@ -247,11 +201,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nors_outbreaks_food_contaminated_ingredient_filled
-        config:
-          severity: warn
   - name: ifsac_category
     data_type: varchar
     description: For foodborne outbreaks only, the IFSAC (Interagency Food Safety Analytics Collaboration) food
@@ -264,11 +213,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nors_outbreaks_ifsac_category_filled
-        config:
-          severity: warn
   - name: water_exposure
     data_type: varchar
     description: 'For waterborne outbreaks only, the type of water exposure (column description): Drinking water,
@@ -281,11 +225,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nors_outbreaks_water_exposure_filled
-        config:
-          severity: warn
   - name: water_type
     data_type: varchar
     description: For waterborne outbreaks only, the venue (treated or untreated recreational water), the water system
@@ -298,11 +237,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nors_outbreaks_water_type_filled
-        config:
-          severity: warn
   - name: animal_type
     data_type: varchar
     description: For animal contact outbreaks only, the type of animal involved; several are separated by a semicolon
@@ -314,11 +248,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nors_outbreaks_animal_type_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

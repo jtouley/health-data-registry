@@ -125,6 +125,17 @@ repos:
         stages: [pre-commit]
         files: ^(catalog/|contracts/|semantic/|control_plane/|transform/models/|src/health_data_registry/|tests/test_model_completeness\.py$)
         pass_filenames: false
+      # The tests the staged files affect, worked out from imports and names (scripts/impacted_tests.py), in
+      # parallel. A change that reaches much of the suite runs only the tests named for it and says so; CI runs
+      # every test. It reads git itself, so deleted files count; it stands aside in GitHub Actions.
+      - id: impacted-tests
+        name: tests the staged files affect (scripts/impacted_tests.py)
+        entry: uv run --frozen python scripts/commit_checks.py impacted-tests
+        language: system
+        stages: [pre-commit]
+        always_run: true
+        verbose: true
+        pass_filenames: false
       # "Generated files are current" (make contracts and make docs would change nothing), and validate (CI
       # reaches it through the tests), side by side in one process tree: each loads the whole registry, so a
       # commit of Python source waits for the slowest, not the sum. It is given the staged files and runs only

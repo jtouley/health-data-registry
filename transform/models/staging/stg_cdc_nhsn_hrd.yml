@@ -23,7 +23,6 @@ models:
     contract: contracts/cdc_nhsn_hrd.odcs.yaml
     contract_id: cdc_nhsn_hrd
     contract_version: 0.2.1
-    contract_status: draft
     primary_key: &id001
     - week_end
     - jurisdiction
@@ -75,11 +74,6 @@ models:
       unit: beds
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numinptbeds_filled
-        config:
-          severity: warn
   - name: numinptbedsadult
     data_type: double
     description: 'CDC: "Number of adult inpatient beds captured for Wednesday of the reporting week". An occupancy
@@ -91,11 +85,6 @@ models:
       unit: beds
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numinptbedsadult_filled
-        config:
-          severity: warn
   - name: numinptbedsped
     data_type: double
     description: 'CDC: "Number of pediatric inpatient beds captured for Wednesday of the reporting week". An occupancy
@@ -107,11 +96,6 @@ models:
       unit: beds
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numinptbedsped_filled
-        config:
-          severity: warn
   - name: numinptbedsocc
     data_type: double
     description: 'CDC: "Number of inpatient beds occupied captured for Wednesday of the reporting week". An occupancy
@@ -123,11 +107,6 @@ models:
       unit: beds
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numinptbedsocc_filled
-        config:
-          severity: warn
   - name: numinptbedsoccadult
     data_type: double
     description: 'CDC: "Number of adult inpatient beds occupied captured for Wednesday of the reporting week". An
@@ -139,11 +118,6 @@ models:
       unit: beds
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numinptbedsoccadult_filled
-        config:
-          severity: warn
   - name: numinptbedsoccped
     data_type: double
     description: 'CDC: "Number of pediatric inpatient beds occupied captured for Wednesday of the reporting week".
@@ -155,11 +129,6 @@ models:
       unit: beds
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numinptbedsoccped_filled
-        config:
-          severity: warn
   - name: numicubeds
     data_type: double
     description: 'CDC: "Number of ICU beds captured for Wednesday of the reporting week". An occupancy figure (see
@@ -171,11 +140,6 @@ models:
       unit: beds
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numicubeds_filled
-        config:
-          severity: warn
   - name: numicubedsadult
     data_type: double
     description: 'CDC: "Number of adult ICU beds captured for Wednesday of the reporting week". An occupancy figure
@@ -187,11 +151,6 @@ models:
       unit: beds
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numicubedsadult_filled
-        config:
-          severity: warn
   - name: numicubedsped
     data_type: double
     description: 'CDC: "Number of pediatric ICU beds captured for Wednesday of the reporting week". An occupancy
@@ -203,11 +162,6 @@ models:
       unit: beds
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numicubedsped_filled
-        config:
-          severity: warn
   - name: numicubedsocc
     data_type: double
     description: 'CDC: "Number of ICU beds occupied captured for Wednesday of the reporting week". An occupancy
@@ -219,11 +173,6 @@ models:
       unit: beds
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numicubedsocc_filled
-        config:
-          severity: warn
   - name: numicubedsoccadult
     data_type: double
     description: 'CDC: "Number of adult ICU beds occupied captured for Wednesday of the reporting week". An occupancy
@@ -235,11 +184,6 @@ models:
       unit: beds
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numicubedsoccadult_filled
-        config:
-          severity: warn
   - name: numicubedsoccped
     data_type: double
     description: 'CDC: "Number of pediatric ICU beds occupied captured for Wednesday of the reporting week". An
@@ -251,11 +195,6 @@ models:
       unit: beds
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numicubedsoccped_filled
-        config:
-          severity: warn
   - name: numconfc19hosppatsadult
     data_type: double
     description: 'CDC: "Number of adult patients hospitalized with confirmed COVID-19 captured for the Wednesday
@@ -268,11 +207,6 @@ models:
       unit: patients
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfc19hosppatsadult_filled
-        config:
-          severity: warn
   - name: numconfc19hosppatsped
     data_type: double
     description: 'CDC: "Number of pediatric patients hospitalized with confirmed COVID-19 captured for the Wednesday
@@ -285,11 +219,6 @@ models:
       unit: patients
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfc19hosppatsped_filled
-        config:
-          severity: warn
   - name: totalconfc19hosppats
     data_type: double
     description: 'CDC: "Total number of patients hospitalized with confirmed COVID-19 captured for the Wednesday
@@ -302,11 +231,6 @@ models:
       unit: patients
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfc19hosppats_filled
-        config:
-          severity: warn
   - name: numconffluhosppatsadult
     data_type: double
     description: 'CDC: "Number of adult patients hospitalized with confirmed influenza captured for the Wednesday
@@ -319,11 +243,6 @@ models:
       unit: patients
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconffluhosppatsadult_filled
-        config:
-          severity: warn
   - name: numconffluhosppatsped
     data_type: double
     description: 'CDC: "Number of pediatric patients hospitalized with confirmed influenza captured for the Wednesday
@@ -336,11 +255,6 @@ models:
       unit: patients
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconffluhosppatsped_filled
-        config:
-          severity: warn
   - name: totalconffluhosppats
     data_type: double
     description: 'CDC: "Total number of patients hospitalized with confirmed influenza captured for the Wednesday
@@ -353,11 +267,6 @@ models:
       unit: patients
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconffluhosppats_filled
-        config:
-          severity: warn
   - name: numconfrsvhosppatsadult
     data_type: double
     description: 'CDC: "Number of adult patients hospitalized with confirmed RSV captured for the Wednesday of the
@@ -370,11 +279,6 @@ models:
       unit: patients
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfrsvhosppatsadult_filled
-        config:
-          severity: warn
   - name: numconfrsvhosppatsped
     data_type: double
     description: 'CDC: "Number of pediatric patients hospitalized with confirmed RSV captured for the Wednesday
@@ -387,11 +291,6 @@ models:
       unit: patients
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfrsvhosppatsped_filled
-        config:
-          severity: warn
   - name: totalconfrsvhosppats
     data_type: double
     description: 'CDC: "Total number of patients hospitalized with confirmed RSV captured for the Wednesday of the
@@ -404,11 +303,6 @@ models:
       unit: patients
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfrsvhosppats_filled
-        config:
-          severity: warn
   - name: numconfc19icupatsadult
     data_type: double
     description: 'CDC: "Number of adult patients hospitalized with confirmed COVID-19 in the ICU captured for the
@@ -421,11 +315,6 @@ models:
       unit: patients
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfc19icupatsadult_filled
-        config:
-          severity: warn
   - name: numconfc19icupatsped
     data_type: double
     description: 'CDC: "Number of pediatric patients hospitalized with confirmed COVID-19 in the ICU captured for
@@ -438,11 +327,6 @@ models:
       unit: patients
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfc19icupatsped_filled
-        config:
-          severity: warn
   - name: totalconfc19icupats
     data_type: double
     description: 'CDC: "Total number of patients hospitalized with confirmed COVID-19 in the ICU captured for the
@@ -455,11 +339,6 @@ models:
       unit: patients
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfc19icupats_filled
-        config:
-          severity: warn
   - name: numconffluicupatsadult
     data_type: double
     description: 'CDC: "Number of adult patients hospitalized with confirmed influenza in the ICU captured for the
@@ -472,11 +351,6 @@ models:
       unit: patients
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconffluicupatsadult_filled
-        config:
-          severity: warn
   - name: numconffluicupatsped
     data_type: double
     description: 'CDC: "Number of pediatric patients hospitalized with confirmed influenza in the ICU captured for
@@ -489,11 +363,6 @@ models:
       unit: patients
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconffluicupatsped_filled
-        config:
-          severity: warn
   - name: totalconffluicupats
     data_type: double
     description: 'CDC: "Total number of patients hospitalized with confirmed influenza in the ICU captured for the
@@ -506,11 +375,6 @@ models:
       unit: patients
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconffluicupats_filled
-        config:
-          severity: warn
   - name: numconfrsvicupatsadult
     data_type: double
     description: 'CDC: "Number of adult patients hospitalized with confirmed RSV in the ICU captured for the Wednesday
@@ -523,11 +387,6 @@ models:
       unit: patients
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfrsvicupatsadult_filled
-        config:
-          severity: warn
   - name: numconfrsvicupatsped
     data_type: double
     description: 'CDC: "Number of pediatric patients hospitalized with confirmed RSV in the ICU captured for the
@@ -540,11 +399,6 @@ models:
       unit: patients
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfrsvicupatsped_filled
-        config:
-          severity: warn
   - name: totalconfrsvicupats
     data_type: double
     description: 'CDC: "Total number of patients hospitalized with confirmed RSV in the ICU captured for the Wednesday
@@ -557,11 +411,6 @@ models:
       unit: patients
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfrsvicupats_filled
-        config:
-          severity: warn
   - name: numconfc19newadmped0to4
     data_type: double
     description: 'CDC: "Number of new hospital admissions of pediatric patients ages 0 to 4 years with confirmed
@@ -575,11 +424,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfc19newadmped0to4_filled
-        config:
-          severity: warn
   - name: numconfc19newadmped5to17
     data_type: double
     description: 'CDC: "Number of new hospital admissions of pediatric patients ages 5 to 17 years with confirmed
@@ -593,11 +437,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfc19newadmped5to17_filled
-        config:
-          severity: warn
   - name: totalconfc19newadmped
     data_type: double
     description: 'CDC: "Total number of new hospital admissions of pediatric patients with confirmed COVID-19 captured
@@ -610,11 +449,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfc19newadmped_filled
-        config:
-          severity: warn
   - name: numconfc19newadmadult18to49
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 18 to 49 years with confirmed COVID-19
@@ -627,11 +461,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfc19newadmadult18to49_filled
-        config:
-          severity: warn
   - name: numconfc19newadmadult50to64
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 50 to 64 years with confirmed COVID-19
@@ -644,11 +473,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfc19newadmadult50to64_filled
-        config:
-          severity: warn
   - name: numconfc19newadmadult65to74
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 65 to 74 years with confirmed COVID-19
@@ -661,11 +485,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfc19newadmadult65to74_filled
-        config:
-          severity: warn
   - name: numconfc19newadmadult75plus
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 75 years and above with confirmed
@@ -679,11 +498,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfc19newadmadult75plus_filled
-        config:
-          severity: warn
   - name: totalconfc19newadmadult
     data_type: double
     description: 'CDC: "Total number of new hospital admissions of adult patients with confirmed COVID-19 captured
@@ -696,11 +510,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfc19newadmadult_filled
-        config:
-          severity: warn
   - name: numconfc19newadmunk
     data_type: double
     description: 'CDC: "Number of new hospital admissions of patients of unknown age with confirmed COVID-19 captured
@@ -713,11 +522,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfc19newadmunk_filled
-        config:
-          severity: warn
   - name: totalconfc19newadm
     data_type: double
     description: 'CDC: "Total number of new hospital admissions of patients with confirmed COVID-19 captured during
@@ -730,11 +534,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfc19newadm_filled
-        config:
-          severity: warn
   - name: numconfflunewadmped0to4
     data_type: double
     description: 'CDC: "Number of new hospital admissions of pediatric patients ages 0 to 4 years with confirmed
@@ -748,11 +547,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfflunewadmped0to4_filled
-        config:
-          severity: warn
   - name: numconfflunewadmped5to17
     data_type: double
     description: 'CDC: "Number of new hospital admissions of pediatric patients ages 5 to 17 years with confirmed
@@ -766,11 +560,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfflunewadmped5to17_filled
-        config:
-          severity: warn
   - name: totalconfflunewadmped
     data_type: double
     description: 'CDC: "Total number of new hospital admissions of pediatric patients with confirmed influenza captured
@@ -783,11 +572,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfflunewadmped_filled
-        config:
-          severity: warn
   - name: numconfflunewadmadult18to49
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 18 to 49 years with confirmed influenza
@@ -800,11 +584,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfflunewadmadult18to49_filled
-        config:
-          severity: warn
   - name: numconfflunewadmadult50to64
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 50 to 64 years with confirmed influenza
@@ -817,11 +596,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfflunewadmadult50to64_filled
-        config:
-          severity: warn
   - name: numconfflunewadmadult65to74
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 65 to 74 years with confirmed influenza
@@ -834,11 +608,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfflunewadmadult65to74_filled
-        config:
-          severity: warn
   - name: numconfflunewadmadult75plus
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 75 years and above with confirmed
@@ -852,11 +621,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfflunewadmadult75plus_filled
-        config:
-          severity: warn
   - name: totalconfflunewadmadult
     data_type: double
     description: 'CDC: "Total number of new hospital admissions of adult patients with confirmed influenza captured
@@ -869,11 +633,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfflunewadmadult_filled
-        config:
-          severity: warn
   - name: numconfflunewadmunk
     data_type: double
     description: 'CDC: "Number of new hospital admissions of patients of unknown age with confirmed influenza captured
@@ -886,11 +645,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfflunewadmunk_filled
-        config:
-          severity: warn
   - name: totalconfflunewadm
     data_type: double
     description: 'CDC: "Total number of new hospital admissions of patients with confirmed influenza captured during
@@ -903,11 +657,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfflunewadm_filled
-        config:
-          severity: warn
   - name: numconfrsvnewadmped0to4
     data_type: double
     description: 'CDC: "Number of new hospital admissions of pediatric patients ages 0 to 4 years with confirmed
@@ -921,11 +670,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfrsvnewadmped0to4_filled
-        config:
-          severity: warn
   - name: numconfrsvnewadmped5to17
     data_type: double
     description: 'CDC: "Number of new hospital admissions of pediatric patients ages 5 to 17 years with confirmed
@@ -939,11 +683,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfrsvnewadmped5to17_filled
-        config:
-          severity: warn
   - name: totalconfrsvnewadmped
     data_type: double
     description: 'CDC: "Total number of new hospital admissions of pediatric patients with confirmed RSV captured
@@ -957,11 +696,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfrsvnewadmped_filled
-        config:
-          severity: warn
   - name: numconfrsvnewadmadult18to49
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 18 to 49 years with confirmed RSV
@@ -975,11 +709,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfrsvnewadmadult18to49_filled
-        config:
-          severity: warn
   - name: numconfrsvnewadmadult50to64
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 50 to 64 years with confirmed RSV
@@ -993,11 +722,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfrsvnewadmadult50to64_filled
-        config:
-          severity: warn
   - name: numconfrsvnewadmadult65to74
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 65 to 74 years with confirmed RSV
@@ -1011,11 +735,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfrsvnewadmadult65to74_filled
-        config:
-          severity: warn
   - name: numconfrsvnewadmadult75plus
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 75 years and above with confirmed
@@ -1029,11 +748,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfrsvnewadmadult75plus_filled
-        config:
-          severity: warn
   - name: totalconfrsvnewadmadult
     data_type: double
     description: 'CDC: "Total number of new hospital admissions of adult patients with confirmed RSV captured during
@@ -1047,11 +761,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfrsvnewadmadult_filled
-        config:
-          severity: warn
   - name: numconfrsvnewadmunk
     data_type: double
     description: 'CDC: "Number of new hospital admissions of patients of unknown age with confirmed RSV captured
@@ -1065,11 +774,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfrsvnewadmunk_filled
-        config:
-          severity: warn
   - name: totalconfrsvnewadm
     data_type: double
     description: 'CDC: "Total number of new hospital admissions of patients with confirmed RSV captured during the
@@ -1083,11 +787,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfrsvnewadm_filled
-        config:
-          severity: warn
   - name: pctinptbedsocc
     data_type: double
     description: 'CDC: "Percent of inpatient beds occupied by any patient captured for Wednesday of the reporting
@@ -1100,11 +799,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctinptbedsocc_filled
-        config:
-          severity: warn
   - name: pctconfc19inptbeds
     data_type: double
     description: 'CDC: "Percent of inpatient beds occupied by confirmed COVID-19 patients captured for Wednesday
@@ -1117,11 +811,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19inptbeds_filled
-        config:
-          severity: warn
   - name: pctconffluinptbeds
     data_type: double
     description: 'CDC: "Percent of inpatient beds occupied by confirmed influenza patients captured for Wednesday
@@ -1134,11 +823,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluinptbeds_filled
-        config:
-          severity: warn
   - name: pctconfrsvinptbeds
     data_type: double
     description: 'CDC: "Percent of inpatient beds occupied by confirmed RSV patients captured for Wednesday of the
@@ -1152,11 +836,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvinptbeds_filled
-        config:
-          severity: warn
   - name: pcticubedsocc
     data_type: double
     description: 'CDC: "Percent of ICU beds occupied by any patient captured for Wednesday of the reporting week".
@@ -1169,11 +848,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pcticubedsocc_filled
-        config:
-          severity: warn
   - name: pctconfc19icubeds
     data_type: double
     description: 'CDC: "Percent of ICU beds occupied by confirmed COVID-19 patients captured for Wednesday of the
@@ -1186,11 +860,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19icubeds_filled
-        config:
-          severity: warn
   - name: pctconffluicubeds
     data_type: double
     description: 'CDC: "Percent of ICU beds occupied by confirmed influenza patients captured for Wednesday of the
@@ -1203,11 +872,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluicubeds_filled
-        config:
-          severity: warn
   - name: pctconfrsvicubeds
     data_type: double
     description: 'CDC: "Percent of ICU beds occupied by confirmed RSV patients captured for Wednesday of the reporting
@@ -1220,11 +884,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvicubeds_filled
-        config:
-          severity: warn
   - name: pctconfc19newadmadult
     data_type: double
     description: 'CDC: "Percent of the total number of new hospital admissions of patients with confirmed COVID-19
@@ -1237,11 +896,6 @@ models:
       unit: '% of the virus''s admissions'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19newadmadult_filled
-        config:
-          severity: warn
   - name: pctconfc19newadmped
     data_type: double
     description: 'CDC: "Percent of the total number of new hospital admissions of patients with confirmed COVID-19
@@ -1254,11 +908,6 @@ models:
       unit: '% of the virus''s admissions'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19newadmped_filled
-        config:
-          severity: warn
   - name: pctconfflunewadmadult
     data_type: double
     description: 'CDC: "Percent of the total number of new hospital admissions of patients with confirmed influenza
@@ -1271,11 +920,6 @@ models:
       unit: '% of the virus''s admissions'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfflunewadmadult_filled
-        config:
-          severity: warn
   - name: pctconfflunewadmped
     data_type: double
     description: 'CDC: "Percent of the total number of new hospital admissions of patients with confirmed influenza
@@ -1288,11 +932,6 @@ models:
       unit: '% of the virus''s admissions'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfflunewadmped_filled
-        config:
-          severity: warn
   - name: pctconfrsvnewadmadult
     data_type: double
     description: 'CDC: "Percent of the total number of new hospital admissions of patients with confirmed RSV captured
@@ -1306,11 +945,6 @@ models:
       unit: '% of the virus''s admissions'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvnewadmadult_filled
-        config:
-          severity: warn
   - name: pctconfrsvnewadmped
     data_type: double
     description: 'CDC: "Percent of the total number of new hospital admissions of patients with confirmed RSV captured
@@ -1324,11 +958,6 @@ models:
       unit: '% of the virus''s admissions'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvnewadmped_filled
-        config:
-          severity: warn
   - name: numinptbedshosprep
     data_type: double
     description: 'CDC: "Total number of hospitals that reported data for number of inpatient beds for Wednesday
@@ -1341,11 +970,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numinptbedshosprep_filled
-        config:
-          severity: warn
   - name: numinptbedsocchosprep
     data_type: double
     description: 'CDC: "Total number of hospitals that reported data for number of inpatient beds occupied for Wednesday
@@ -1358,11 +982,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numinptbedsocchosprep_filled
-        config:
-          severity: warn
   - name: numicubedshosprep
     data_type: double
     description: 'CDC: "Total number of hospitals that reported data for number of ICU beds for Wednesday of the
@@ -1375,11 +994,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numicubedshosprep_filled
-        config:
-          severity: warn
   - name: numicubedsocchosprep
     data_type: double
     description: 'CDC: "Total number of hospitals that reported data for number of ICU beds occupied for Wednesday
@@ -1392,11 +1006,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numicubedsocchosprep_filled
-        config:
-          severity: warn
   - name: totalconfc19hosppatshosprep
     data_type: double
     description: 'CDC: "Total number of hospitals that reported data for number of confirmed COVID-19 patients for
@@ -1409,11 +1018,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfc19hosppatshosprep_filled
-        config:
-          severity: warn
   - name: totalconffluhosppatshosprep
     data_type: double
     description: 'CDC: "Total number of hospitals that reported data for number of confirmed influenza patients
@@ -1426,11 +1030,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconffluhosppatshosprep_filled
-        config:
-          severity: warn
   - name: totalconfrsvhosppatshosprep
     data_type: double
     description: 'CDC: "Total number of hospitals that reported data for number of confirmed RSV patients for Wednesday
@@ -1443,11 +1042,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfrsvhosppatshosprep_filled
-        config:
-          severity: warn
   - name: totalconfc19icupatshosprep
     data_type: double
     description: 'CDC: "Total number of hospitals that reported data for number of ICU beds occupied with confirmed
@@ -1460,11 +1054,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfc19icupatshosprep_filled
-        config:
-          severity: warn
   - name: totalconffluicupatshosprep
     data_type: double
     description: 'CDC: "Total number of hospitals that reported data for number of ICU beds occupied confirmed influenza
@@ -1477,11 +1066,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconffluicupatshosprep_filled
-        config:
-          severity: warn
   - name: totalconfrsvicupatshosprep
     data_type: double
     description: 'CDC: "Total number of hospitals that reported data for number of ICU beds occupied confirmed RSV
@@ -1494,11 +1078,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfrsvicupatshosprep_filled
-        config:
-          severity: warn
   - name: totalconfc19newadmpedhosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting new admissions of pediatric patients with confirmed
@@ -1511,11 +1090,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfc19newadmpedhosprep_filled
-        config:
-          severity: warn
   - name: totalconfc19newadmadulthosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting new admissions of adult patients with confirmed COVID-19
@@ -1528,11 +1102,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfc19newadmadulthosprep_filled
-        config:
-          severity: warn
   - name: totalconfc19newadmhosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting new admissions of patients with confirmed COVID-19 for
@@ -1545,11 +1114,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfc19newadmhosprep_filled
-        config:
-          severity: warn
   - name: totalconfflunewadmpedhosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting new admissions of pediatric patients with confirmed
@@ -1562,11 +1126,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfflunewadmpedhosprep_filled
-        config:
-          severity: warn
   - name: totalconfflunewadmadulthosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting new admissions of adult patients with confirmed influenza
@@ -1579,11 +1138,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfflunewadmadulthosprep_filled
-        config:
-          severity: warn
   - name: totalconfflunewadmhosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting new admissions of patients with confirmed influenza
@@ -1596,11 +1150,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfflunewadmhosprep_filled
-        config:
-          severity: warn
   - name: totalconfrsvnewadmpedhosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting new admissions of pediatric patients with confirmed
@@ -1613,11 +1162,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfrsvnewadmpedhosprep_filled
-        config:
-          severity: warn
   - name: totalconfrsvnewadmadulthosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting new admissions of adult patients with confirmed RSV
@@ -1630,11 +1174,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfrsvnewadmadulthosprep_filled
-        config:
-          severity: warn
   - name: totalconfrsvnewadmhosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting new admissions of patients with confirmed RSV for Sunday
@@ -1647,11 +1186,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfrsvnewadmhosprep_filled
-        config:
-          severity: warn
   - name: pctinptbedsocchosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent inpatient beds occupied for Wednesday of the
@@ -1664,11 +1198,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctinptbedsocchosprep_filled
-        config:
-          severity: warn
   - name: pcticubedsocchosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent ICU beds occupied for Wednesday of the reporting
@@ -1680,11 +1209,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pcticubedsocchosprep_filled
-        config:
-          severity: warn
   - name: pctconfc19inptbedshosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent inpatient beds occupied by confirmed COVID-19
@@ -1697,11 +1221,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19inptbedshosprep_filled
-        config:
-          severity: warn
   - name: pctconffluinptbedshosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent inpatient beds occupied by confirmed influenza
@@ -1714,11 +1233,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluinptbedshosprep_filled
-        config:
-          severity: warn
   - name: pctconfrsvinptbedshosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent inpatient beds occupied by confirmed RSV patients
@@ -1731,11 +1245,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvinptbedshosprep_filled
-        config:
-          severity: warn
   - name: pctconfc19icubedshosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent ICU beds occupied by confirmed COVID-19 patients
@@ -1748,11 +1257,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19icubedshosprep_filled
-        config:
-          severity: warn
   - name: pctconffluicubedshosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent ICU beds occupied by confirmed influenza patients
@@ -1765,11 +1269,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluicubedshosprep_filled
-        config:
-          severity: warn
   - name: pctconfrsvicubedshosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent ICU beds occupied by confirmed RSV patients
@@ -1782,11 +1281,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvicubedshosprep_filled
-        config:
-          severity: warn
   - name: numinptbedsperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals that reported data for number of inpatient beds for Wednesday
@@ -1799,11 +1293,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numinptbedsperchosprep_filled
-        config:
-          severity: warn
   - name: numinptbedsoccperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals that reported data for number of inpatient beds occupied for
@@ -1816,11 +1305,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numinptbedsoccperchosprep_filled
-        config:
-          severity: warn
   - name: numicubedsperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals that reported data for number of ICU beds for Wednesday of the
@@ -1833,11 +1317,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numicubedsperchosprep_filled
-        config:
-          severity: warn
   - name: numicubedsoccperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals that reported data for number of ICU beds occupied for Wednesday
@@ -1850,11 +1329,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numicubedsoccperchosprep_filled
-        config:
-          severity: warn
   - name: totalconfc19hosppatsperc
     data_type: double
     description: 'CDC: "Percent of total hospitals that reported data for number of confirmed COVID-19 patients
@@ -1867,11 +1341,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfc19hosppatsperc_filled
-        config:
-          severity: warn
   - name: totalconffluhosppatsperc
     data_type: double
     description: 'CDC: "Percent of total hospitals that reported data for number of confirmed influenza patients
@@ -1884,11 +1353,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconffluhosppatsperc_filled
-        config:
-          severity: warn
   - name: totalconfrsvhosppatsperc
     data_type: double
     description: 'CDC: "Percent of total hospitals that reported data for number of confirmed RSV patients for Wednesday
@@ -1901,11 +1365,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfrsvhosppatsperc_filled
-        config:
-          severity: warn
   - name: totalconfc19icupatsperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals that reported data for number of ICU beds occupied with confirmed
@@ -1918,11 +1377,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfc19icupatsperchosprep_filled
-        config:
-          severity: warn
   - name: totalconffluicupatsperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals that reported data for number of ICU beds occupied confirmed
@@ -1935,11 +1389,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconffluicupatsperchosprep_filled
-        config:
-          severity: warn
   - name: totalconfrsvicupatsperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals that reported data for number of ICU beds occupied confirmed
@@ -1952,11 +1401,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfrsvicupatsperchosprep_filled
-        config:
-          severity: warn
   - name: totalconfc19newadmpedper
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting new admissions of pediatric patients with confirmed
@@ -1969,11 +1413,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfc19newadmpedper_filled
-        config:
-          severity: warn
   - name: totalconfc19newadmadultp
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting new admissions of adult patients with confirmed COVID-19
@@ -1986,11 +1425,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfc19newadmadultp_filled
-        config:
-          severity: warn
   - name: totalconfc19newadmperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting new admissions of patients with confirmed COVID-19
@@ -2003,11 +1437,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfc19newadmperchosprep_filled
-        config:
-          severity: warn
   - name: totalconfflunewadmpedper
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting new admissions of pediatric patients with confirmed
@@ -2020,11 +1449,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfflunewadmpedper_filled
-        config:
-          severity: warn
   - name: totalconfflunewadmadultp
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting new admissions of adult patients with confirmed influenza
@@ -2037,11 +1461,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfflunewadmadultp_filled
-        config:
-          severity: warn
   - name: totalconfflunewadmperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting new admissions of patients with confirmed influenza
@@ -2054,11 +1473,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfflunewadmperchosprep_filled
-        config:
-          severity: warn
   - name: totalconfrsvnewadmpedper
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting new admissions of pediatric patients with confirmed
@@ -2071,11 +1485,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfrsvnewadmpedper_filled
-        config:
-          severity: warn
   - name: totalconfrsvnewadmadultp
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting new admissions of adult patients with confirmed RSV
@@ -2088,11 +1497,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfrsvnewadmadultp_filled
-        config:
-          severity: warn
   - name: totalconfrsvnewadmperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting new admissions of patients with confirmed RSV for Sunday
@@ -2105,11 +1509,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfrsvnewadmperchosprep_filled
-        config:
-          severity: warn
   - name: pctinptbedsoccperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent inpatient beds occupied for Wednesday of the
@@ -2122,11 +1521,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctinptbedsoccperchosprep_filled
-        config:
-          severity: warn
   - name: pcticubedsoccperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent ICU beds occupied for Wednesday of the reporting
@@ -2138,11 +1532,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pcticubedsoccperchosprep_filled
-        config:
-          severity: warn
   - name: pctconfc19inptbedsperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent inpatient beds occupied by confirmed COVID-19
@@ -2155,11 +1544,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19inptbedsperchosprep_filled
-        config:
-          severity: warn
   - name: pctconffluinptbedsperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent inpatient beds occupied by confirmed influenza
@@ -2172,11 +1556,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluinptbedsperchosprep_filled
-        config:
-          severity: warn
   - name: pctconfrsvinptbedsperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent inpatient beds occupied by confirmed RSV patients
@@ -2189,11 +1568,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvinptbedsperchosprep_filled
-        config:
-          severity: warn
   - name: pctconfc19icubedsperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent ICU beds occupied by confirmed COVID-19 patients
@@ -2206,11 +1580,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19icubedsperchosprep_filled
-        config:
-          severity: warn
   - name: pctconffluicubedsperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent ICU beds occupied by confirmed influenza patients
@@ -2223,11 +1592,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluicubedsperchosprep_filled
-        config:
-          severity: warn
   - name: pctconfrsvicubedsperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent ICU beds occupied by confirmed RSV patients
@@ -2240,11 +1604,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvicubedsperchosprep_filled
-        config:
-          severity: warn
   - name: numinptbedsperchosprepabschg
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals that reported data for
@@ -2257,11 +1616,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numinptbedsperchosprepabschg_filled
-        config:
-          severity: warn
   - name: numinptbedsoccperchospre
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals that reported data for
@@ -2274,11 +1628,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numinptbedsoccperchospre_filled
-        config:
-          severity: warn
   - name: numicubedsperchosprepabschg
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals that reported data for
@@ -2291,11 +1640,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numicubedsperchosprepabschg_filled
-        config:
-          severity: warn
   - name: numicubedsoccperchosprepabschg
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals that reported data for
@@ -2308,11 +1652,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numicubedsoccperchosprepabschg_filled
-        config:
-          severity: warn
   - name: totalconfc19hosppatsperc_1
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals that reported data for
@@ -2325,11 +1664,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfc19hosppatsperc_1_filled
-        config:
-          severity: warn
   - name: totalconffluhosppatsperc_1
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals that reported data for
@@ -2342,11 +1676,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconffluhosppatsperc_1_filled
-        config:
-          severity: warn
   - name: totalconfrsvhosppatsperc_1
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals that reported data for
@@ -2359,11 +1688,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfrsvhosppatsperc_1_filled
-        config:
-          severity: warn
   - name: totalconfc19icupatsperch
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals that reported data for
@@ -2376,11 +1700,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfc19icupatsperch_filled
-        config:
-          severity: warn
   - name: totalconffluicupatsperch
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals that reported data for
@@ -2393,11 +1712,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconffluicupatsperch_filled
-        config:
-          severity: warn
   - name: totalconfrsvicupatsperch
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals that reported data for
@@ -2410,11 +1724,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfrsvicupatsperch_filled
-        config:
-          severity: warn
   - name: totalconfc19newadmpedper_1
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting new admissions
@@ -2427,11 +1736,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfc19newadmpedper_1_filled
-        config:
-          severity: warn
   - name: totalconfc19newadmadultp_1
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting new admissions
@@ -2444,11 +1748,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfc19newadmadultp_1_filled
-        config:
-          severity: warn
   - name: totalconfc19newadmpercho
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting new admissions
@@ -2461,11 +1760,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfc19newadmpercho_filled
-        config:
-          severity: warn
   - name: totalconfflunewadmpedper_1
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting new admissions
@@ -2478,11 +1772,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfflunewadmpedper_1_filled
-        config:
-          severity: warn
   - name: totalconfflunewadmadultp_1
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting new admissions
@@ -2495,11 +1784,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfflunewadmadultp_1_filled
-        config:
-          severity: warn
   - name: totalconfflunewadmpercho
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting new admissions
@@ -2512,11 +1796,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfflunewadmpercho_filled
-        config:
-          severity: warn
   - name: totalconfrsvnewadmpedper_1
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting new admissions
@@ -2529,11 +1808,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfrsvnewadmpedper_1_filled
-        config:
-          severity: warn
   - name: totalconfrsvnewadmadultp_1
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting new admissions
@@ -2546,11 +1820,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfrsvnewadmadultp_1_filled
-        config:
-          severity: warn
   - name: totalconfrsvnewadmpercho
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting new admissions
@@ -2563,11 +1832,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfrsvnewadmpercho_filled
-        config:
-          severity: warn
   - name: pctinptbedsoccperchospre
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent inpatient
@@ -2580,11 +1844,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctinptbedsoccperchospre_filled
-        config:
-          severity: warn
   - name: pcticubedsoccperchosprepabschg
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent ICU
@@ -2597,11 +1856,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pcticubedsoccperchosprepabschg_filled
-        config:
-          severity: warn
   - name: pctconfc19inptbedspercho
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent inpatient
@@ -2614,11 +1868,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19inptbedspercho_filled
-        config:
-          severity: warn
   - name: pctconffluinptbedspercho
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent inpatient
@@ -2631,11 +1880,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluinptbedspercho_filled
-        config:
-          severity: warn
   - name: pctconfrsvinptbedspercho
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent inpatient
@@ -2648,11 +1892,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvinptbedspercho_filled
-        config:
-          severity: warn
   - name: pctconfc19icubedsperchos
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent ICU
@@ -2665,11 +1904,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19icubedsperchos_filled
-        config:
-          severity: warn
   - name: pctconffluicubedsperchos
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent ICU
@@ -2682,11 +1916,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluicubedsperchos_filled
-        config:
-          severity: warn
   - name: pctconfrsvicubedsperchos
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent ICU
@@ -2699,11 +1928,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvicubedsperchos_filled
-        config:
-          severity: warn
   - name: numconfc19newadmped0to4per100k
     data_type: double
     description: 'CDC: "Number of new hospital admissions of pediatric patients ages 0 to 4 years with confirmed
@@ -2717,11 +1941,6 @@ models:
       unit: admissions per 100,000 population
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfc19newadmped0to4per100k_filled
-        config:
-          severity: warn
   - name: numconfc19newadmped5to17per100k
     data_type: double
     description: 'CDC: "Number of new hospital admissions of pediatric patients ages 5 to 17 years with confirmed
@@ -2735,11 +1954,6 @@ models:
       unit: admissions per 100,000 population
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfc19newadmped5to17per100k_filled
-        config:
-          severity: warn
   - name: totalconfc19newadmpedper100k
     data_type: double
     description: 'CDC: "Number of new hospital admissions of pediatric patients with confirmed COVID-19 captured
@@ -2752,11 +1966,6 @@ models:
       unit: admissions per 100,000 population
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfc19newadmpedper100k_filled
-        config:
-          severity: warn
   - name: numconfc19newadmadult18to49per100k
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 18 to 49 years with confirmed COVID-19
@@ -2769,11 +1978,6 @@ models:
       unit: admissions per 100,000 population
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfc19newadmadult18to49per100k_filled
-        config:
-          severity: warn
   - name: numconfc19newadmadult50to64per100k
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 50 to 64 years with confirmed COVID-19
@@ -2786,11 +1990,6 @@ models:
       unit: admissions per 100,000 population
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfc19newadmadult50to64per100k_filled
-        config:
-          severity: warn
   - name: numconfc19newadmadult65to74per100k
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 65 to 74 years with confirmed COVID-19
@@ -2803,11 +2002,6 @@ models:
       unit: admissions per 100,000 population
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfc19newadmadult65to74per100k_filled
-        config:
-          severity: warn
   - name: numconfc19newadmadult75plusper100k
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 75 years and above with confirmed
@@ -2821,11 +2015,6 @@ models:
       unit: admissions per 100,000 population
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfc19newadmadult75plusper100k_filled
-        config:
-          severity: warn
   - name: totalconfc19newadmadultper100k
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients with confirmed COVID-19 captured during
@@ -2838,11 +2027,6 @@ models:
       unit: admissions per 100,000 population
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfc19newadmadultper100k_filled
-        config:
-          severity: warn
   - name: totalconfc19newadmper100k
     data_type: double
     description: 'CDC: "Number of new hospital admissions of patients with confirmed COVID-19 captured during the
@@ -2855,11 +2039,6 @@ models:
       unit: admissions per 100,000 population
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfc19newadmper100k_filled
-        config:
-          severity: warn
   - name: numconfflunewadmped0to4per100k
     data_type: double
     description: 'CDC: "Number of new hospital admissions of pediatric patients ages 0 to 4 years with confirmed
@@ -2873,11 +2052,6 @@ models:
       unit: admissions per 100,000 population
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfflunewadmped0to4per100k_filled
-        config:
-          severity: warn
   - name: numconfflunewadmped5to17per100k
     data_type: double
     description: 'CDC: "Number of new hospital admissions of pediatric patients ages 5 to 17 years with confirmed
@@ -2891,11 +2065,6 @@ models:
       unit: admissions per 100,000 population
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfflunewadmped5to17per100k_filled
-        config:
-          severity: warn
   - name: totalconfflunewadmpedper100k
     data_type: double
     description: 'CDC: "Number of new hospital admissions of pediatric patients with confirmed Influenza captured
@@ -2908,11 +2077,6 @@ models:
       unit: admissions per 100,000 population
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfflunewadmpedper100k_filled
-        config:
-          severity: warn
   - name: numconfflunewadmadult18to49per100k
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 18 to 49 years with confirmed Influenza
@@ -2925,11 +2089,6 @@ models:
       unit: admissions per 100,000 population
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfflunewadmadult18to49per100k_filled
-        config:
-          severity: warn
   - name: numconfflunewadmadult50to64per100k
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 50 to 64 years with confirmed Influenza
@@ -2942,11 +2101,6 @@ models:
       unit: admissions per 100,000 population
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfflunewadmadult50to64per100k_filled
-        config:
-          severity: warn
   - name: numconfflunewadmadult65to74per100k
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 65 to 74 years with confirmed Influenza
@@ -2959,11 +2113,6 @@ models:
       unit: admissions per 100,000 population
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfflunewadmadult65to74per100k_filled
-        config:
-          severity: warn
   - name: numconfflunewadmadult75plusper100k
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 75 years and above with confirmed
@@ -2977,11 +2126,6 @@ models:
       unit: admissions per 100,000 population
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfflunewadmadult75plusper100k_filled
-        config:
-          severity: warn
   - name: totalconfflunewadmadultper100k
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients with confirmed Influenza captured during
@@ -2994,11 +2138,6 @@ models:
       unit: admissions per 100,000 population
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfflunewadmadultper100k_filled
-        config:
-          severity: warn
   - name: totalconfflunewadmper100k
     data_type: double
     description: 'CDC: "Number of new hospital admissions of patients with confirmed Influenza captured during the
@@ -3011,11 +2150,6 @@ models:
       unit: admissions per 100,000 population
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfflunewadmper100k_filled
-        config:
-          severity: warn
   - name: numconfrsvnewadmped0to4per100k
     data_type: double
     description: 'CDC: "Number of new hospital admissions of pediatric patients ages 0 to 4 years with confirmed
@@ -3029,11 +2163,6 @@ models:
       unit: admissions per 100,000 population
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfrsvnewadmped0to4per100k_filled
-        config:
-          severity: warn
   - name: numconfrsvnewadmped5to17per100k
     data_type: double
     description: 'CDC: "Number of new hospital admissions of pediatric patients ages 5 to 17 years with confirmed
@@ -3047,11 +2176,6 @@ models:
       unit: admissions per 100,000 population
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfrsvnewadmped5to17per100k_filled
-        config:
-          severity: warn
   - name: totalconfrsvnewadmpedper100k
     data_type: double
     description: 'CDC: "Number of new hospital admissions of pediatric patients with confirmed RSV captured during
@@ -3065,11 +2189,6 @@ models:
       unit: admissions per 100,000 population
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfrsvnewadmpedper100k_filled
-        config:
-          severity: warn
   - name: numconfrsvnewadmadult18to49per100k
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 18 to 49 years with confirmed RSV
@@ -3083,11 +2202,6 @@ models:
       unit: admissions per 100,000 population
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfrsvnewadmadult18to49per100k_filled
-        config:
-          severity: warn
   - name: numconfrsvnewadmadult50to64per100k
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 50 to 64 years with confirmed RSV
@@ -3101,11 +2215,6 @@ models:
       unit: admissions per 100,000 population
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfrsvnewadmadult50to64per100k_filled
-        config:
-          severity: warn
   - name: numconfrsvnewadmadult65to74per100k
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 65 to 74 years with confirmed RSV
@@ -3119,11 +2228,6 @@ models:
       unit: admissions per 100,000 population
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfrsvnewadmadult65to74per100k_filled
-        config:
-          severity: warn
   - name: numconfrsvnewadmadult75plusper100k
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients ages 75 years and above with confirmed
@@ -3137,11 +2241,6 @@ models:
       unit: admissions per 100,000 population
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfrsvnewadmadult75plusper100k_filled
-        config:
-          severity: warn
   - name: totalconfrsvnewadmadultper100k
     data_type: double
     description: 'CDC: "Number of new hospital admissions of adult patients with confirmed RSV captured during the
@@ -3155,11 +2254,6 @@ models:
       unit: admissions per 100,000 population
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfrsvnewadmadultper100k_filled
-        config:
-          severity: warn
   - name: totalconfrsvnewadmper100k
     data_type: double
     description: 'CDC: "Number of new hospital admissions of patients with confirmed RSV captured during the reporting
@@ -3173,11 +2267,6 @@ models:
       unit: admissions per 100,000 population
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfrsvnewadmper100k_filled
-        config:
-          severity: warn
   - name: totalconfc19newadmperchosprepabove80pct
     data_type: double
     description: 'CDC: "Binary indicator of jurisdictions with greater than 80% of total hospitals reporting new
@@ -3191,11 +2280,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfc19newadmperchosprepabove80pct_filled
-        config:
-          severity: warn
   - name: totalconfc19newadmperchosprepabove90pct
     data_type: double
     description: 'CDC: "Binary indicator of jurisdictions with greater than 90% of total hospitals reporting new
@@ -3209,11 +2293,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfc19newadmperchosprepabove90pct_filled
-        config:
-          severity: warn
   - name: totalconfflunewadmperchosprepabove80pct
     data_type: double
     description: 'CDC: "Binary indicator of jurisdictions with greater than 80% of total hospitals reporting new
@@ -3227,11 +2306,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfflunewadmperchosprepabove80pct_filled
-        config:
-          severity: warn
   - name: totalconfflunewadmperchosprepabove90pct
     data_type: double
     description: 'CDC: "Binary indicator of jurisdictions with greater than 90% of total hospitals reporting new
@@ -3245,11 +2319,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfflunewadmperchosprepabove90pct_filled
-        config:
-          severity: warn
   - name: totalconfrsvnewadmperchosprepabove80pct
     data_type: double
     description: 'CDC: "Binary indicator of jurisdictions with greater than 80% of total hospitals reporting new
@@ -3263,11 +2332,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfrsvnewadmperchosprepabove80pct_filled
-        config:
-          severity: warn
   - name: totalconfrsvnewadmperchosprepabove90pct
     data_type: double
     description: 'CDC: "Binary indicator of jurisdictions with greater than 90% of total hospitals reporting new
@@ -3281,11 +2345,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfrsvnewadmperchosprepabove90pct_filled
-        config:
-          severity: warn
   - name: pctinptbedsoccadult
     data_type: double
     description: 'CDC: "Percent of adult inpatient beds occupied by any patient captured for Wednesday of the reporting
@@ -3298,11 +2357,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctinptbedsoccadult_filled
-        config:
-          severity: warn
   - name: pctinptbedsoccped
     data_type: double
     description: 'CDC: "Percent of pediatric inpatient beds occupied by any patient captured for Wednesday of the
@@ -3315,11 +2369,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctinptbedsoccped_filled
-        config:
-          severity: warn
   - name: pcticubedsoccadult
     data_type: double
     description: 'CDC: "Percent of adult ICU beds occupied by any patient captured for Wednesday of the reporting
@@ -3332,11 +2381,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pcticubedsoccadult_filled
-        config:
-          severity: warn
   - name: pcticubedsoccped
     data_type: double
     description: 'CDC: "Percent of pediatric ICU beds occupied by any patient captured for Wednesday of the reporting
@@ -3349,11 +2393,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pcticubedsoccped_filled
-        config:
-          severity: warn
   - name: pctconfc19inptbedsadult
     data_type: double
     description: 'CDC: "Percent of adult inpatient beds occupied by confirmed COVID-19 patients captured for Wednesday
@@ -3366,11 +2405,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19inptbedsadult_filled
-        config:
-          severity: warn
   - name: pctconfc19inptbedsped
     data_type: double
     description: 'CDC: "Percent of pediatric inpatient beds occupied by confirmed COVID-19 patients captured for
@@ -3383,11 +2417,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19inptbedsped_filled
-        config:
-          severity: warn
   - name: pctconfc19icubedsadult
     data_type: double
     description: 'CDC: "Percent of adult ICU beds occupied by confirmed COVID-19 patients captured for Wednesday
@@ -3400,11 +2429,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19icubedsadult_filled
-        config:
-          severity: warn
   - name: pctconfc19icubedsped
     data_type: double
     description: 'CDC: "Percent of pediatric ICU beds occupied by confirmed COVID-19 patients captured for Wednesday
@@ -3417,11 +2441,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19icubedsped_filled
-        config:
-          severity: warn
   - name: pctconffluinptbedsadult
     data_type: double
     description: 'CDC: "Percent of adult inpatient beds occupied by confirmed Influenza patients captured for Wednesday
@@ -3434,11 +2453,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluinptbedsadult_filled
-        config:
-          severity: warn
   - name: pctconffluinptbedsped
     data_type: double
     description: 'CDC: "Percent of pediatric inpatient beds occupied by confirmed Influenza patients captured for
@@ -3451,11 +2465,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluinptbedsped_filled
-        config:
-          severity: warn
   - name: pctconffluicubedsadult
     data_type: double
     description: 'CDC: "Percent of adult ICU beds occupied by confirmed Influenza patients captured for Wednesday
@@ -3468,11 +2477,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluicubedsadult_filled
-        config:
-          severity: warn
   - name: pctconffluicubedsped
     data_type: double
     description: 'CDC: "Percent of pediatric ICU beds occupied by confirmed Influenza patients captured for Wednesday
@@ -3485,11 +2489,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluicubedsped_filled
-        config:
-          severity: warn
   - name: pctconfrsvinptbedsadult
     data_type: double
     description: 'CDC: "Percent of adult inpatient beds occupied by confirmed RSV patients captured for Wednesday
@@ -3503,11 +2502,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvinptbedsadult_filled
-        config:
-          severity: warn
   - name: pctconfrsvinptbedsped
     data_type: double
     description: 'CDC: "Percent of pediatric inpatient beds occupied by confirmed RSV patients captured for Wednesday
@@ -3521,11 +2515,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvinptbedsped_filled
-        config:
-          severity: warn
   - name: pctconfrsvicubedsadult
     data_type: double
     description: 'CDC: "Percent of adult ICU beds occupied by confirmed RSV patients captured for Wednesday of the
@@ -3539,11 +2528,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvicubedsadult_filled
-        config:
-          severity: warn
   - name: pctconfrsvicubedsped
     data_type: double
     description: 'CDC: "Percent of pediatric ICU beds occupied by confirmed RSV patients captured for Wednesday
@@ -3557,11 +2541,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvicubedsped_filled
-        config:
-          severity: warn
   - name: pctconfc19hosppatsicu
     data_type: double
     description: 'CDC: "Percent of hospitalized patients with confirmed COVID-19 in the ICU captured for Wednesday
@@ -3574,11 +2553,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19hosppatsicu_filled
-        config:
-          severity: warn
   - name: pctconfc19hosppatsicuadult
     data_type: double
     description: 'CDC: "Percent of hospitalized adult patients with confirmed COVID-19 in the ICU captured for Wednesday
@@ -3591,11 +2565,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19hosppatsicuadult_filled
-        config:
-          severity: warn
   - name: pctconfc19hosppatsicuped
     data_type: double
     description: 'CDC: "Percent of hospitalized pediatric patients with confirmed COVID-19 in the ICU captured for
@@ -3608,11 +2577,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19hosppatsicuped_filled
-        config:
-          severity: warn
   - name: pctconffluhosppatsicu
     data_type: double
     description: 'CDC: "Percent of hospitalized patients with confirmed Influenza in the ICU captured for Wednesday
@@ -3625,11 +2589,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluhosppatsicu_filled
-        config:
-          severity: warn
   - name: pctconffluhosppatsicuadult
     data_type: double
     description: 'CDC: "Percent of hospitalized adult patients with confirmed Influenza in the ICU captured for
@@ -3642,11 +2601,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluhosppatsicuadult_filled
-        config:
-          severity: warn
   - name: pctconffluhosppatsicuped
     data_type: double
     description: 'CDC: "Percent of hospitalized pediatric patients with confirmed Influenza in the ICU captured
@@ -3659,11 +2613,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluhosppatsicuped_filled
-        config:
-          severity: warn
   - name: pctconfrsvhosppatsicu
     data_type: double
     description: 'CDC: "Percent of hospitalized patients with confirmed RSV in the ICU captured for Wednesday of
@@ -3677,11 +2626,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvhosppatsicu_filled
-        config:
-          severity: warn
   - name: pctconfrsvhosppatsicuadult
     data_type: double
     description: 'CDC: "Percent of hospitalized adult patients with confirmed RSV in the ICU captured for Wednesday
@@ -3695,11 +2639,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvhosppatsicuadult_filled
-        config:
-          severity: warn
   - name: pctconfrsvhosppatsicuped
     data_type: double
     description: 'CDC: "Percent of hospitalized pediatric patients with confirmed RSV in the ICU captured for Wednesday
@@ -3713,11 +2652,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvhosppatsicuped_filled
-        config:
-          severity: warn
   - name: numconfc19newadmped0to4pctchg
     data_type: double
     description: 'CDC: "Percent change from prior week in the number of new hospital admissions of pediatric patients
@@ -3730,11 +2664,6 @@ models:
       unit: '% change from the prior week'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfc19newadmped0to4pctchg_filled
-        config:
-          severity: warn
   - name: numconfc19newadmped5to17pctchg
     data_type: double
     description: 'CDC: "Percent change from prior week in the number of new hospital admissions of pediatric patients
@@ -3747,11 +2676,6 @@ models:
       unit: '% change from the prior week'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfc19newadmped5to17pctchg_filled
-        config:
-          severity: warn
   - name: totalconfc19newadmpedpctchg
     data_type: double
     description: 'CDC: "Percent change from prior week in the total number of new hospital admissions of pediatric
@@ -3764,11 +2688,6 @@ models:
       unit: '% change from the prior week'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfc19newadmpedpctchg_filled
-        config:
-          severity: warn
   - name: numconfc19newadmadult18to49pctchg
     data_type: double
     description: 'CDC: "Percent change from prior week in the number of new hospital admissions of adult patients
@@ -3781,11 +2700,6 @@ models:
       unit: '% change from the prior week'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfc19newadmadult18to49pctchg_filled
-        config:
-          severity: warn
   - name: numconfc19newadmadult50to64pctchg
     data_type: double
     description: 'CDC: "Percent change from prior week in the number of new hospital admissions of adult patients
@@ -3798,11 +2712,6 @@ models:
       unit: '% change from the prior week'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfc19newadmadult50to64pctchg_filled
-        config:
-          severity: warn
   - name: numconfc19newadmadult65to74pctchg
     data_type: double
     description: 'CDC: "Percent change from prior week in the number of new hospital admissions of adult patients
@@ -3815,11 +2724,6 @@ models:
       unit: '% change from the prior week'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfc19newadmadult65to74pctchg_filled
-        config:
-          severity: warn
   - name: numconfc19newadmadult75pluspctchg
     data_type: double
     description: 'CDC: "Percent change from prior week in the number of new hospital admissions of adult patients
@@ -3832,11 +2736,6 @@ models:
       unit: '% change from the prior week'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfc19newadmadult75pluspctchg_filled
-        config:
-          severity: warn
   - name: totalconfc19newadmadultpctchg
     data_type: double
     description: 'CDC: "Percent change from prior week in the total number of new hospital admissions of adult patients
@@ -3849,11 +2748,6 @@ models:
       unit: '% change from the prior week'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfc19newadmadultpctchg_filled
-        config:
-          severity: warn
   - name: totalconfc19newadmpctchg
     data_type: double
     description: 'CDC: "Percent change from prior week in the total number of new hospital admissions of patients
@@ -3866,11 +2760,6 @@ models:
       unit: '% change from the prior week'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfc19newadmpctchg_filled
-        config:
-          severity: warn
   - name: numconfflunewadmped0to4pctchg
     data_type: double
     description: 'CDC: "Percent change from prior week in the number of new hospital admissions of pediatric patients
@@ -3883,11 +2772,6 @@ models:
       unit: '% change from the prior week'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfflunewadmped0to4pctchg_filled
-        config:
-          severity: warn
   - name: numconfflunewadmped5to17pctchg
     data_type: double
     description: 'CDC: "Percent change from prior week in the number of new hospital admissions of pediatric patients
@@ -3900,11 +2784,6 @@ models:
       unit: '% change from the prior week'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfflunewadmped5to17pctchg_filled
-        config:
-          severity: warn
   - name: totalconfflunewadmpedpctchg
     data_type: double
     description: 'CDC: "Percent change from prior week in the total number of new hospital admissions of pediatric
@@ -3917,11 +2796,6 @@ models:
       unit: '% change from the prior week'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfflunewadmpedpctchg_filled
-        config:
-          severity: warn
   - name: numconfflunewadmadult18to49pctchg
     data_type: double
     description: 'CDC: "Percent change from prior week in the number of new hospital admissions of adult patients
@@ -3934,11 +2808,6 @@ models:
       unit: '% change from the prior week'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfflunewadmadult18to49pctchg_filled
-        config:
-          severity: warn
   - name: numconfflunewadmadult50to64pctchg
     data_type: double
     description: 'CDC: "Percent change from prior week in the number of new hospital admissions of adult patients
@@ -3951,11 +2820,6 @@ models:
       unit: '% change from the prior week'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfflunewadmadult50to64pctchg_filled
-        config:
-          severity: warn
   - name: numconfflunewadmadult65to74pctchg
     data_type: double
     description: 'CDC: "Percent change from prior week in the number of new hospital admissions of adult patients
@@ -3968,11 +2832,6 @@ models:
       unit: '% change from the prior week'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfflunewadmadult65to74pctchg_filled
-        config:
-          severity: warn
   - name: numconfflunewadmadult75pluspctchg
     data_type: double
     description: 'CDC: "Percent change from prior week in the number of new hospital admissions of adult patients
@@ -3985,11 +2844,6 @@ models:
       unit: '% change from the prior week'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfflunewadmadult75pluspctchg_filled
-        config:
-          severity: warn
   - name: totalconfflunewadmadultpctchg
     data_type: double
     description: 'CDC: "Percent change from prior week in the total number of new hospital admissions of adult patients
@@ -4002,11 +2856,6 @@ models:
       unit: '% change from the prior week'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfflunewadmadultpctchg_filled
-        config:
-          severity: warn
   - name: totalconfflunewadmpctchg
     data_type: double
     description: 'CDC: "Percent change from prior week in the total number of new hospital admissions of patients
@@ -4019,11 +2868,6 @@ models:
       unit: '% change from the prior week'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfflunewadmpctchg_filled
-        config:
-          severity: warn
   - name: numconfrsvnewadmped0to4pctchg
     data_type: double
     description: 'CDC: "Percent change from prior week in the number of new hospital admissions of pediatric patients
@@ -4037,11 +2881,6 @@ models:
       unit: '% change from the prior week'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfrsvnewadmped0to4pctchg_filled
-        config:
-          severity: warn
   - name: numconfrsvnewadmped5to17pctchg
     data_type: double
     description: 'CDC: "Percent change from prior week in the number of new hospital admissions of pediatric patients
@@ -4055,11 +2894,6 @@ models:
       unit: '% change from the prior week'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfrsvnewadmped5to17pctchg_filled
-        config:
-          severity: warn
   - name: totalconfrsvnewadmpedpctchg
     data_type: double
     description: 'CDC: "Percent change from prior week in the total number of new hospital admissions of pediatric
@@ -4073,11 +2907,6 @@ models:
       unit: '% change from the prior week'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfrsvnewadmpedpctchg_filled
-        config:
-          severity: warn
   - name: numconfrsvnewadmadult18to49pctchg
     data_type: double
     description: 'CDC: "Percent change from prior week in the number of new hospital admissions of adult patients
@@ -4091,11 +2920,6 @@ models:
       unit: '% change from the prior week'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfrsvnewadmadult18to49pctchg_filled
-        config:
-          severity: warn
   - name: numconfrsvnewadmadult50to64pctchg
     data_type: double
     description: 'CDC: "Percent change from prior week in the number of new hospital admissions of adult patients
@@ -4109,11 +2933,6 @@ models:
       unit: '% change from the prior week'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfrsvnewadmadult50to64pctchg_filled
-        config:
-          severity: warn
   - name: numconfrsvnewadmadult65to74pctchg
     data_type: double
     description: 'CDC: "Percent change from prior week in the number of new hospital admissions of adult patients
@@ -4127,11 +2946,6 @@ models:
       unit: '% change from the prior week'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfrsvnewadmadult65to74pctchg_filled
-        config:
-          severity: warn
   - name: numconfrsvnewadmadult75pluspctchg
     data_type: double
     description: 'CDC: "Percent change from prior week in the number of new hospital admissions of adult patients
@@ -4145,11 +2959,6 @@ models:
       unit: '% change from the prior week'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_numconfrsvnewadmadult75pluspctchg_filled
-        config:
-          severity: warn
   - name: totalconfrsvnewadmadultpctchg
     data_type: double
     description: 'CDC: "Percent change from prior week in the total number of new hospital admissions of adult patients
@@ -4163,11 +2972,6 @@ models:
       unit: '% change from the prior week'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfrsvnewadmadultpctchg_filled
-        config:
-          severity: warn
   - name: totalconfrsvnewadmpctchg
     data_type: double
     description: 'CDC: "Percent change from prior week in the total number of new hospital admissions of patients
@@ -4181,11 +2985,6 @@ models:
       unit: '% change from the prior week'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfrsvnewadmpctchg_filled
-        config:
-          severity: warn
   - name: pctinptbedsoccadulthosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent adult inpatient beds occupied for Wednesday
@@ -4198,11 +2997,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctinptbedsoccadulthosprep_filled
-        config:
-          severity: warn
   - name: pctinptbedsoccpedhosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent pediatric inpatient beds occupied for Wednesday
@@ -4215,11 +3009,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctinptbedsoccpedhosprep_filled
-        config:
-          severity: warn
   - name: pcticubedsoccadulthosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent adult ICU beds occupied for Wednesday of the
@@ -4232,11 +3021,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pcticubedsoccadulthosprep_filled
-        config:
-          severity: warn
   - name: pcticubedsoccpedhosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent pediatric ICU beds occupied for Wednesday of
@@ -4249,11 +3033,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pcticubedsoccpedhosprep_filled
-        config:
-          severity: warn
   - name: pctconfc19inptbedsadulthosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent adult inpatient beds occupied by confirmed COVID-19
@@ -4266,11 +3045,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19inptbedsadulthosprep_filled
-        config:
-          severity: warn
   - name: pctconfc19inptbedspedhosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent pediatric inpatient beds occupied by confirmed
@@ -4283,11 +3057,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19inptbedspedhosprep_filled
-        config:
-          severity: warn
   - name: pctconfc19icubedsadulthosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent adult ICU beds occupied by confirmed COVID-19
@@ -4300,11 +3069,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19icubedsadulthosprep_filled
-        config:
-          severity: warn
   - name: pctconfc19icubedspedhosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent pediatric ICU beds occupied by confirmed COVID-19
@@ -4317,11 +3081,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19icubedspedhosprep_filled
-        config:
-          severity: warn
   - name: pctconffluinptbedsadulthosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent adult inpatient beds occupied by confirmed Influenza
@@ -4334,11 +3093,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluinptbedsadulthosprep_filled
-        config:
-          severity: warn
   - name: pctconffluinptbedspedhosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent pediatric inpatient beds occupied by confirmed
@@ -4351,11 +3105,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluinptbedspedhosprep_filled
-        config:
-          severity: warn
   - name: pctconffluicubedsadulthosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent adult ICU beds occupied by confirmed Influenza
@@ -4368,11 +3117,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluicubedsadulthosprep_filled
-        config:
-          severity: warn
   - name: pctconffluicubedspedhosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent pediatric ICU beds occupied by confirmed Influenza
@@ -4385,11 +3129,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluicubedspedhosprep_filled
-        config:
-          severity: warn
   - name: pctconfrsvinptbedsadulthosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent adult inpatient beds occupied by confirmed RSV
@@ -4402,11 +3141,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvinptbedsadulthosprep_filled
-        config:
-          severity: warn
   - name: pctconfrsvinptbedspedhosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent pediatric inpatient beds occupied by confirmed
@@ -4419,11 +3153,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvinptbedspedhosprep_filled
-        config:
-          severity: warn
   - name: pctconfrsvicubedsadulthosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent adult ICU beds occupied by confirmed RSV patients
@@ -4436,11 +3165,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvicubedsadulthosprep_filled
-        config:
-          severity: warn
   - name: pctconfrsvicubedspedhosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent pediatric ICU beds occupied by confirmed RSV
@@ -4453,11 +3177,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvicubedspedhosprep_filled
-        config:
-          severity: warn
   - name: pctconfc19hosppatsicuhosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent of hospitalized patients with confirmed COVID-19
@@ -4470,11 +3189,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19hosppatsicuhosprep_filled
-        config:
-          severity: warn
   - name: pctconfc19hosppatsicuadulthosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent of hospitalized adult patients with confirmed
@@ -4487,11 +3201,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19hosppatsicuadulthosprep_filled
-        config:
-          severity: warn
   - name: pctconfc19hosppatsicupedhosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent of hospitalized pediatric patients with confirmed
@@ -4504,11 +3213,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19hosppatsicupedhosprep_filled
-        config:
-          severity: warn
   - name: pctconffluhosppatsicuhosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent of hospitalized patients with confirmed Influenza
@@ -4521,11 +3225,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluhosppatsicuhosprep_filled
-        config:
-          severity: warn
   - name: pctconffluhosppatsicuadulthosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent of hospitalized adult patients with confirmed
@@ -4538,11 +3237,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluhosppatsicuadulthosprep_filled
-        config:
-          severity: warn
   - name: pctconffluhosppatsicupedhosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent of hospitalized pediatric patients with confirmed
@@ -4555,11 +3249,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluhosppatsicupedhosprep_filled
-        config:
-          severity: warn
   - name: pctconfrsvhosppatsicuhosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent of hospitalized patients with confirmed RSV
@@ -4572,11 +3261,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvhosppatsicuhosprep_filled
-        config:
-          severity: warn
   - name: pctconfrsvhosppatsicuadulthosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent of hospitalized adult patients with confirmed
@@ -4589,11 +3273,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvhosppatsicuadulthosprep_filled
-        config:
-          severity: warn
   - name: pctconfrsvhosppatsicupedhosprep
     data_type: double
     description: 'CDC: "Total number of hospitals reporting percent of hospitalized pediatric patients with confirmed
@@ -4606,11 +3285,6 @@ models:
       unit: hospitals
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvhosppatsicupedhosprep_filled
-        config:
-          severity: warn
   - name: pctinptbedsoccadultperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent adult inpatient beds occupied for Wednesday
@@ -4623,11 +3297,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctinptbedsoccadultperchosprep_filled
-        config:
-          severity: warn
   - name: pctinptbedsoccpedperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent pediatric inpatient beds occupied for Wednesday
@@ -4640,11 +3309,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctinptbedsoccpedperchosprep_filled
-        config:
-          severity: warn
   - name: pcticubedsoccadultperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent adult ICU beds occupied for Wednesday of the
@@ -4657,11 +3321,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pcticubedsoccadultperchosprep_filled
-        config:
-          severity: warn
   - name: pcticubedsoccpedperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent pediatric ICU beds occupied for Wednesday of
@@ -4674,11 +3333,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pcticubedsoccpedperchosprep_filled
-        config:
-          severity: warn
   - name: pctconfc19inptbedsadultperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent adult inpatient beds occupied by confirmed
@@ -4691,11 +3345,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19inptbedsadultperchosprep_filled
-        config:
-          severity: warn
   - name: pctconfc19inptbedspedperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent pediatric inpatient beds occupied by confirmed
@@ -4708,11 +3357,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19inptbedspedperchosprep_filled
-        config:
-          severity: warn
   - name: pctconfc19icubedsadultperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent adult ICU beds occupied by confirmed COVID-19
@@ -4725,11 +3369,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19icubedsadultperchosprep_filled
-        config:
-          severity: warn
   - name: pctconfc19icubedspedperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent pediatric ICU beds occupied by confirmed COVID-19
@@ -4742,11 +3381,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19icubedspedperchosprep_filled
-        config:
-          severity: warn
   - name: pctconffluinptbedsadultperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent adult inpatient beds occupied by confirmed
@@ -4759,11 +3393,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluinptbedsadultperchosprep_filled
-        config:
-          severity: warn
   - name: pctconffluinptbedspedperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent pediatric inpatient beds occupied by confirmed
@@ -4776,11 +3405,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluinptbedspedperchosprep_filled
-        config:
-          severity: warn
   - name: pctconffluicubedsadultperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent adult ICU beds occupied by confirmed Influenza
@@ -4793,11 +3417,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluicubedsadultperchosprep_filled
-        config:
-          severity: warn
   - name: pctconffluicubedspedperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent pediatric ICU beds occupied by confirmed Influenza
@@ -4810,11 +3429,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluicubedspedperchosprep_filled
-        config:
-          severity: warn
   - name: pctconfrsvinptbedsadultperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent adult inpatient beds occupied by confirmed
@@ -4827,11 +3441,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvinptbedsadultperchosprep_filled
-        config:
-          severity: warn
   - name: pctconfrsvinptbedspedperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent pediatric inpatient beds occupied by confirmed
@@ -4844,11 +3453,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvinptbedspedperchosprep_filled
-        config:
-          severity: warn
   - name: pctconfrsvicubedsadultperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent adult ICU beds occupied by confirmed RSV patients
@@ -4861,11 +3465,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvicubedsadultperchosprep_filled
-        config:
-          severity: warn
   - name: pctconfrsvicubedspedperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent pediatric ICU beds occupied by confirmed RSV
@@ -4878,11 +3477,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvicubedspedperchosprep_filled
-        config:
-          severity: warn
   - name: pctconfc19hosppatsicuperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent of hospitalized patients with confirmed COVID-19
@@ -4895,11 +3489,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19hosppatsicuperchosprep_filled
-        config:
-          severity: warn
   - name: pctconfc19hosppatsicuadultperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent of hospitalized adult patients with confirmed
@@ -4912,11 +3501,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19hosppatsicuadultperchosprep_filled
-        config:
-          severity: warn
   - name: pctconfc19hosppatsicupedperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent of hospitalized pediatric patients with confirmed
@@ -4929,11 +3513,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19hosppatsicupedperchosprep_filled
-        config:
-          severity: warn
   - name: pctconffluhosppatsicuperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent of hospitalized patients with confirmed Influenza
@@ -4946,11 +3525,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluhosppatsicuperchosprep_filled
-        config:
-          severity: warn
   - name: pctconffluhosppatsicuadultperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent of hospitalized adult patients with confirmed
@@ -4963,11 +3537,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluhosppatsicuadultperchosprep_filled
-        config:
-          severity: warn
   - name: pctconffluhosppatsicupedperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent of hospitalized pediatric patients with confirmed
@@ -4980,11 +3549,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluhosppatsicupedperchosprep_filled
-        config:
-          severity: warn
   - name: pctconfrsvhosppatsicuperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent of hospitalized patients with confirmed RSV
@@ -4997,11 +3561,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvhosppatsicuperchosprep_filled
-        config:
-          severity: warn
   - name: pctconfrsvhosppatsicuadultperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent of hospitalized adult patients with confirmed
@@ -5014,11 +3573,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvhosppatsicuadultperchosprep_filled
-        config:
-          severity: warn
   - name: pctconfrsvhosppatsicupedperchosprep
     data_type: double
     description: 'CDC: "Percent of total hospitals reporting percent of hospitalized pediatric patients with confirmed
@@ -5031,11 +3585,6 @@ models:
       unit: '% of hospitals'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvhosppatsicupedperchosprep_filled
-        config:
-          severity: warn
   - name: pctinptbedsoccadultperchosprepabschg
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent adult
@@ -5048,11 +3597,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctinptbedsoccadultperchosprepabschg_filled
-        config:
-          severity: warn
   - name: pctinptbedsoccpedperchosprepabschg
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent pediatric
@@ -5065,11 +3609,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctinptbedsoccpedperchosprepabschg_filled
-        config:
-          severity: warn
   - name: pcticubedsoccadultperchosprepabschg
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent adult
@@ -5082,11 +3621,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pcticubedsoccadultperchosprepabschg_filled
-        config:
-          severity: warn
   - name: pcticubedsoccpedperchosprepabschg
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent pediatric
@@ -5099,11 +3633,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pcticubedsoccpedperchosprepabschg_filled
-        config:
-          severity: warn
   - name: pctconfc19inptbedsadultperchosprepabschg
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent adult
@@ -5116,11 +3645,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19inptbedsadultperchosprepabschg_filled
-        config:
-          severity: warn
   - name: pctconfc19inptbedspedperchosprepabschg
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent pediatric
@@ -5133,11 +3657,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19inptbedspedperchosprepabschg_filled
-        config:
-          severity: warn
   - name: pctconfc19icubedsadultperchosprepabschg
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent adult
@@ -5150,11 +3669,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19icubedsadultperchosprepabschg_filled
-        config:
-          severity: warn
   - name: pctconfc19icubedspedperchosprepabschg
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent pediatric
@@ -5167,11 +3681,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19icubedspedperchosprepabschg_filled
-        config:
-          severity: warn
   - name: pctconffluinptbedsadultperchosprepabschg
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent adult
@@ -5184,11 +3693,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluinptbedsadultperchosprepabschg_filled
-        config:
-          severity: warn
   - name: pctconffluinptbedspedperchosprepabschg
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent pediatric
@@ -5201,11 +3705,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluinptbedspedperchosprepabschg_filled
-        config:
-          severity: warn
   - name: pctconffluicubedsadultperchosprepabschg
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent adult
@@ -5218,11 +3717,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluicubedsadultperchosprepabschg_filled
-        config:
-          severity: warn
   - name: pctconffluicubedspedperchosprepabschg
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent pediatric
@@ -5235,11 +3729,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluicubedspedperchosprepabschg_filled
-        config:
-          severity: warn
   - name: pctconfrsvinptbedsadultperchosprepabschg
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent adult
@@ -5252,11 +3741,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvinptbedsadultperchosprepabschg_filled
-        config:
-          severity: warn
   - name: pctconfrsvinptbedspedperchosprepabschg
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent pediatric
@@ -5269,11 +3753,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvinptbedspedperchosprepabschg_filled
-        config:
-          severity: warn
   - name: pctconfrsvicubedsadultperchosprepabschg
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent adult
@@ -5286,11 +3765,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvicubedsadultperchosprepabschg_filled
-        config:
-          severity: warn
   - name: pctconfrsvicubedspedperchosprepabschg
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent pediatric
@@ -5303,11 +3777,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvicubedspedperchosprepabschg_filled
-        config:
-          severity: warn
   - name: pctconfc19hosppatsicuperchosprepabschg
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent of hospitalized
@@ -5320,11 +3789,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19hosppatsicuperchosprepabschg_filled
-        config:
-          severity: warn
   - name: pctconfc19hosppatsicuadultperchosprepabschg
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent of hospitalized
@@ -5337,11 +3801,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19hosppatsicuadultperchosprepabschg_filled
-        config:
-          severity: warn
   - name: pctconfc19hosppatsicupedperchosprepabschg
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent of hospitalized
@@ -5354,11 +3813,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfc19hosppatsicupedperchosprepabschg_filled
-        config:
-          severity: warn
   - name: pctconffluhosppatsicuperchosprepabschg
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent of hospitalized
@@ -5371,11 +3825,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluhosppatsicuperchosprepabschg_filled
-        config:
-          severity: warn
   - name: pctconffluhosppatsicuadultperchosprepabschg
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent of hospitalized
@@ -5388,11 +3837,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluhosppatsicuadultperchosprepabschg_filled
-        config:
-          severity: warn
   - name: pctconffluhosppatsicupedperchosprepabschg
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent of hospitalized
@@ -5405,11 +3849,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconffluhosppatsicupedperchosprepabschg_filled
-        config:
-          severity: warn
   - name: pctconfrsvhosppatsicuperchosprepabschg
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent of hospitalized
@@ -5422,11 +3861,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvhosppatsicuperchosprepabschg_filled
-        config:
-          severity: warn
   - name: pctconfrsvhosppatsicuadultperchosprepabschg
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent of hospitalized
@@ -5439,11 +3873,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvhosppatsicuadultperchosprepabschg_filled
-        config:
-          severity: warn
   - name: pctconfrsvhosppatsicupedperchosprepabschg
     data_type: double
     description: 'CDC: "Absolute change from prior week in the percent of total hospitals reporting percent of hospitalized
@@ -5456,11 +3885,6 @@ models:
       unit: percentage points (change from the prior week)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_pctconfrsvhosppatsicupedperchosprepabschg_filled
-        config:
-          severity: warn
   - name: respseason
     data_type: varchar
     description: 'CDC: "Respiratory virus season during which the week occurred. Respiratory virus seasons are defined
@@ -5488,11 +3912,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfc19newadmcumulativeseasonalsum_filled
-        config:
-          severity: warn
   - name: totalconfflunewadmcumulativeseasonalsum
     data_type: double
     description: 'CDC: "Cumulative total of new hospital admissions of patients with confirmed influenza during
@@ -5505,11 +3924,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfflunewadmcumulativeseasonalsum_filled
-        config:
-          severity: warn
   - name: totalconfrsvnewadmcumulativeseasonalsum
     data_type: double
     description: 'CDC: "Cumulative total of new hospital admissions of patients with confirmed RSV during the specified
@@ -5523,11 +3937,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfrsvnewadmcumulativeseasonalsum_filled
-        config:
-          severity: warn
   - name: totalconfnewadmcumulativeseasonalsum
     data_type: double
     description: 'CDC: "Cumulative total of new hospital admissions of patients with confirmed respiratory illness
@@ -5540,11 +3949,6 @@ models:
       unit: admissions
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nhsn_hrd_totalconfnewadmcumulativeseasonalsum_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

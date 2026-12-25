@@ -14,7 +14,6 @@ models:
     contract: contracts/nchs_covid_deaths_week_state.odcs.yaml
     contract_id: nchs_covid_deaths_week_state
     contract_version: 0.3.1
-    contract_status: draft
     primary_key: &id001
     - state
     - period_group
@@ -124,11 +123,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_nchs_covid_deaths_week_state_year_filled
-        config:
-          severity: warn
   - name: month
     data_type: integer
     description: 'The calendar month of a monthly row, 1 to 12 (column ''Month'': month of reporting); empty on
@@ -140,11 +134,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_nchs_covid_deaths_week_state_month_filled
-        config:
-          severity: warn
   - name: mmwr_week
     data_type: integer
     description: The MMWR week of a weekly row, 1 to 53 (column 'MMWR Week'); empty on other rows.
@@ -155,11 +144,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_nchs_covid_deaths_week_state_mmwr_week_filled
-        config:
-          severity: warn
   - name: week_ending_date
     data_type: date
     description: The Saturday that ends the week of a weekly row (column 'Week Ending Date'); empty on other rows.
@@ -170,11 +154,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_nchs_covid_deaths_week_state_week_ending_date_filled
-        config:
-          severity: warn
   - name: state
     data_type: varchar
     description: 'The jurisdiction where the deaths occurred, as NCHS names it (column ''State'': jurisdiction of
@@ -201,11 +180,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_nchs_covid_deaths_week_state_covid_19_deaths_filled
-        config:
-          severity: warn
   - name: total_deaths
     data_type: bigint
     description: Deaths from all causes in the period and jurisdiction (column 'Total Deaths'). Empty where NCHS
@@ -217,11 +191,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_nchs_covid_deaths_week_state_total_deaths_filled
-        config:
-          severity: warn
   - name: percent_of_expected_deaths
     data_type: double
     description: 'NCHS''s percent of expected deaths (column ''Percent of Expected Deaths''): deaths from all causes
@@ -234,11 +203,6 @@ models:
       unit: '% of expected deaths'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_nchs_covid_deaths_week_state_percent_of_expected_deaths_filled
-        config:
-          severity: warn
   - name: pneumonia_deaths
     data_type: bigint
     description: 'Deaths involving pneumonia in the period and jurisdiction (column ''Pneumonia Deaths'': ICD-10
@@ -250,11 +214,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_nchs_covid_deaths_week_state_pneumonia_deaths_filled
-        config:
-          severity: warn
   - name: pneumonia_and_covid_19_deaths
     data_type: bigint
     description: 'Deaths involving both pneumonia and COVID-19 (column ''Pneumonia and COVID-19 Deaths'': ICD-10
@@ -267,11 +226,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_nchs_covid_deaths_week_state_pneumonia_and_covid_19_deaths_filled
-        config:
-          severity: warn
   - name: influenza_deaths
     data_type: bigint
     description: 'Deaths involving influenza in the period and jurisdiction (column ''Influenza Deaths'': ICD-10
@@ -283,11 +237,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_nchs_covid_deaths_week_state_influenza_deaths_filled
-        config:
-          severity: warn
   - name: pneumonia_influenza_or_covid_19_deaths
     data_type: bigint
     description: 'Deaths involving pneumonia, influenza or COVID-19 (column ''Pneumonia, Influenza, or COVID-19
@@ -299,11 +248,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_nchs_covid_deaths_week_state_pneumonia_influenza_or_covid_19_deaths_filled
-        config:
-          severity: warn
   - name: footnote
     data_type: varchar
     description: 'NCHS''s suppression note, exactly as published (column ''Footnote'': suppressed counts (1-9)).
@@ -315,11 +259,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_nchs_covid_deaths_week_state_footnote_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

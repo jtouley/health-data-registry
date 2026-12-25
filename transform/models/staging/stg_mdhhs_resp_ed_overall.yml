@@ -14,7 +14,6 @@ models:
     contract: contracts/mdhhs_resp_ed_overall.odcs.yaml
     contract_id: mdhhs_resp_ed_overall
     contract_version: 0.1.2
-    contract_status: draft
     primary_key: []
   columns:
   - name: view

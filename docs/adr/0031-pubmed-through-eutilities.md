@@ -20,7 +20,9 @@ an outside service; the registry never does that.
 3. **Private, never released.** NLM provides the data free and says some abstracts may be protected by copyright. The
    records stay in the source's private store, each shown with its citation, and every answer that searched them says
    they are courtesy of NLM and may not be the most current.
-4. **A bounded first selection:** case reports indexed under infections of the heart, heart valves and large vessels.
+4. **A bounded first selection:** case reports indexed under infections of the heart, heart valves and large vessels,
+   and of devices in the heart or blood vessels. A heart-assist device counts with any infection heading, because
+   PubMed files most driveline infections that way.
    Widening is a change to the catalog's `term` (and the words that describe it), not to code.
 5. **Access.** `eutils.ncbi.nlm.nih.gov` is a US government host whose robots.txt disallows every path. E-utilities is
    NLM's documented service for programs, and the government-host policy (ADR 0016 section 4) overrides the disallow

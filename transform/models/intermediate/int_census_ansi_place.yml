@@ -13,7 +13,6 @@ models:
     contract: contracts/census_ansi_place.odcs.yaml
     contract_id: census_ansi_place
     contract_version: 0.1.2
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: census_ansi_place_has_rows

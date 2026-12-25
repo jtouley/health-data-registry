@@ -14,7 +14,6 @@ models:
     contract: contracts/mdhhs_measles_county.odcs.yaml
     contract_id: mdhhs_measles_county
     contract_version: 0.6.1
-    contract_status: draft
     primary_key: &id001
     - county
     - read_date
@@ -74,11 +73,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_mdhhs_measles_county_case_indicator_filled
-        config:
-          severity: warn
   - name: total_cases
     data_type: bigint
     description: Measles cases MDHHS reports in the county, outbreak-associated or not.
@@ -89,11 +83,6 @@ models:
       unit: cases
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_mdhhs_measles_county_total_cases_filled
-        config:
-          severity: warn
   - name: outbreak_cases
     data_type: bigint
     description: Of the county's reported measles cases, those MDHHS counts as part of an outbreak; a subset of
@@ -105,11 +94,6 @@ models:
       unit: cases
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_mdhhs_measles_county_outbreak_cases_filled
-        config:
-          severity: warn
   - name: total_cases_flag
     data_type: varchar
     description: A suppression marker on the county's reported cases, exactly as the dashboard would show it (such

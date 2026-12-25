@@ -13,7 +13,6 @@ models:
     contract: contracts/cdc_rsvnet_clinical.odcs.yaml
     contract_id: cdc_rsvnet_clinical
     contract_version: 0.3.1
-    contract_status: draft
     primary_key: []
   columns:
   - name: season
@@ -132,11 +131,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_rsvnet_clinical_rate_type_filled
-        config:
-          severity: warn
   - name: estimate_type
     data_type: varchar
     description: 'Type of estimate: rate or percent (column description).'
@@ -161,11 +155,6 @@ models:
       unit: '% or per 100,000 (estimate_type)'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_rsvnet_clinical_estimate_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

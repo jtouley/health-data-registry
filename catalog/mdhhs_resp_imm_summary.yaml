@@ -21,8 +21,7 @@ grain: 'One row is one statewide summary chart: doses and coverage for one vacci
 refresh: weekly
 licence:
   id: michigan-gov-policies
-  name: michigan.gov's terms, which forbid copying without the State's written permission, so it is read
-    live and never stored
+  name: michigan.gov's terms, which forbid copying without the State's written permission
   redistribution: false
   terms_url: https://www.michigan.gov/som/footer/policies
 citation: Michigan Department of Health and Human Services. Michigan respiratory virus immunization coverage
@@ -54,8 +53,7 @@ caveats:
 - "Whether the doses figure counts doses or people is not settled: the dose charts call it doses, and the Summary tab
   says people vaccinated. Coverage is never added across charts."
 - The Summary maps are a separate source.
-- michigan.gov's terms forbid copying its content without the State's written permission, so this source
-  is read live from MDHHS for each question, never stored or published, and the terms are shown with every
+- michigan.gov's terms forbid copying its content without the State's written permission; the terms are shown with every
   answer.
 gbd:
   location_column: null

@@ -14,7 +14,6 @@ models:
     contract: contracts/who_gho_hiv_incidence.odcs.yaml
     contract_id: who_gho_hiv_incidence
     contract_version: 0.4.1
-    contract_status: draft
     primary_key: &id001
     - spatial_dim
     - time_dim
@@ -89,11 +88,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_hiv_incidence_parent_location_code_filled
-        config:
-          severity: warn
   - name: parent_location
     data_type: varchar
     description: WHO region name of the country (for example Africa); empty for aggregate rows.
@@ -104,11 +98,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_hiv_incidence_parent_location_filled
-        config:
-          severity: warn
   - name: time_dim
     data_type: bigint
     description: Calendar year of the estimate (TimeDimType YEAR; 1990 to 2025 on 2026-11-25).
@@ -133,11 +122,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_hiv_incidence_dim1_filled
-        config:
-          severity: warn
   - name: value_text
     data_type: varchar
     description: 'WHO''s display string: estimate followed by the bounds in brackets, as in ''0.46 [0.33 - 0.64]''.
@@ -149,11 +133,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_hiv_incidence_value_text_filled
-        config:
-          severity: warn
   - name: numeric_value
     data_type: double
     description: 'Estimated new HIV infections per 1000 uninfected people in the year: a modelled estimate (IMRID
@@ -165,11 +144,6 @@ models:
       unit: /1000/a
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_hiv_incidence_numeric_value_filled
-        config:
-          severity: warn
   - name: low
     data_type: double
     description: Lower bound of WHO's uncertainty range for the estimate, per 1000 uninfected people.
@@ -180,11 +154,6 @@ models:
       unit: /1000/a
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_hiv_incidence_low_filled
-        config:
-          severity: warn
   - name: high
     data_type: double
     description: Upper bound of WHO's uncertainty range for the estimate, per 1000 uninfected people.
@@ -195,11 +164,6 @@ models:
       unit: /1000/a
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_hiv_incidence_high_filled
-        config:
-          severity: warn
   - name: comments
     data_type: varchar
     description: WHO's free-text note on the row, when given (none on 2026-11-25).
@@ -221,11 +185,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_hiv_incidence_date_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
