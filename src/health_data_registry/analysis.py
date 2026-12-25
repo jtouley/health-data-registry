@@ -143,6 +143,12 @@ def _unlocated_place(ds: Dataset, s: Series) -> str:
     return "as published"
 
 
+def _shown_place(s: Series, area: str) -> str:
+    """What a row of a one-figure series says in its place column: what the figure covers, where the series
+    declares it, so a row is never read as the nation's or left as only 'as published' (#771)."""
+    return s.place_coverage or area if area == "as published" else area
+
+
 def _not_answered(ds: Dataset, s: Series, locations: Sequence[str]) -> list[str]:
     """The places asked that a series with one figure for the publisher's whole area doesn't answer: any other place.
     When the place asked is that whole area (the nation, for a national source, or the city the figure is declared
@@ -270,7 +276,8 @@ def read_series(
             place = places.get(r[0]) or by_key.get(loc_col.canonical_label(raw)) or (p.name if p else raw)
             year, rest = r[1], tuple(r[2:n])
         else:
-            raw = place = _unlocated_place(ds, s)
+            raw = _unlocated_place(ds, s)
+            place = _shown_place(s, raw)
             year, rest = r[0], tuple(r[1:n])
         the_year = _one_year(s, time_col.period_value(year))
         status = year_not_over(status, the_year, fetched)

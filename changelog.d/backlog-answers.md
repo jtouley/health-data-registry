@@ -9,3 +9,5 @@
   (#70).
 - A case rate and a death rate for one condition are called one condition measured two ways, not two different
   things (#234).
+- A rate or comparison row for a figure published once for an area says what it covers (for example "the ABCs
+  surveillance areas or the United States (CDC does not say which)"), not only "as published" (#771).
