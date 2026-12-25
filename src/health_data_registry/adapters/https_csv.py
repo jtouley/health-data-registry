@@ -25,18 +25,37 @@ CHUNK_ROWS = 50_000
 _Chunk = tuple[list[dict[str, Any]], tuple[dict[str, str], ...]]
 
 
+def _unreadable(entry: CatalogEntry, e: csv.Error) -> ValueError:
+    """The csv module's own refusal (csv.Error is not a ValueError), as this module's. Its field limit is left as
+    it is; the file was saved as sent before being read."""
+    return ValueError(
+        f"{entry.id}: the file couldn't be read as CSV ({e}), often a quote that is never closed. Open the saved "
+        "file to see what the publisher sent."
+    )
+
+
+def _lines(entry: CatalogEntry, reader: csv.DictReader[str]) -> Iterator[dict[Any, Any]]:
+    try:
+        yield from reader
+    except csv.Error as e:
+        raise _unreadable(entry, e) from e
+
+
 def _open(
     entry: CatalogEntry, text: TextIO, rejected: list[dict[str, str]]
 ) -> tuple[list[str], Iterator[dict[str, str] | None]]:
     reader = csv.DictReader(text)
-    header = list(reader.fieldnames or [])
+    try:
+        header = list(reader.fieldnames or [])
+    except csv.Error as e:
+        raise _unreadable(entry, e) from e
     if not header:
         raise ValueError(f"{entry.id}: the file has no header row")
     if len(set(header)) != len(header):
         raise ValueError(f"{entry.id}: the file repeats a column name")
 
     def rows() -> Iterator[dict[str, str] | None]:  # None: a line set aside, so a chunk counts lines
-        for i, r in enumerate(reader, start=2):
+        for i, r in enumerate(_lines(entry, reader), start=2):
             if None in r or any(v is None for v in r.values()):
                 # Where it is and why, never its values: a line with no column per value can't be read by the
                 # person-level guard, and the saved file holds it as sent. The other lines are read.

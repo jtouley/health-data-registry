@@ -1,21 +1,5 @@
 {
-  "test-imports": [
-    "tests/test_abcs_place_refusals.py -> test_source_cdc_abcs_group_a_strep",
-    "tests/test_abcs_place_refusals.py -> test_source_cdc_abcs_meningococcal",
-    "tests/test_abcs_place_refusals.py -> test_source_cdc_abcs_pneumococcal",
-    "tests/test_analysis_sources.py -> test_analysis",
-    "tests/test_condition_caveats_analysis.py -> test_analysis",
-    "tests/test_declared_age_sex_breakdowns.py -> test_source_cdc_abcs_group_a_strep",
-    "tests/test_declared_age_sex_breakdowns.py -> test_source_cdc_abcs_group_b_strep",
-    "tests/test_declared_age_sex_breakdowns.py -> test_source_cdc_abcs_meningococcal",
-    "tests/test_declared_age_sex_breakdowns.py -> test_source_cdc_abcs_pneumococcal",
-    "tests/test_declared_age_sex_breakdowns.py -> test_source_nchs_resp_deaths_pct",
-    "tests/test_mutate_changed_split_query.py -> test_mutate_changed",
-    "tests/test_mutate_changed_split_registry.py -> test_mutate_changed",
-    "tests/test_real_contracts.py -> test_analysis",
-    "tests/test_source_cdc_atlasplus_hiv_historic.py -> test_analysis",
-    "tests/test_source_census_state_pop_age.py -> test_analysis"
-  ],
+  "test-imports": [],
   "fixture-dupes": [
     "_locks @ tests/adapters/test_listing.py",
     "_locks @ tests/test_croi_listing.py",
@@ -166,9 +150,7 @@
     "wf @ tests/test_live_checks_nightly.py",
     "wf @ tests/test_sealed_test_workflow.py"
   ],
-  "dead-code": [
-    "tests/test_fuzz_harnesses.py: unreachable code after 'raise'"
-  ],
+  "dead-code": [],
   "dead-fixtures": [],
   "_settings_sha256": "0c08b386ff932cdd8b67b3e4e9ec26c7af218c589e4fb3833f9bbe8bccb86895"
 }

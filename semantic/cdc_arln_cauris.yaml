@@ -6,7 +6,8 @@ dataset: cdc_arln_cauris
 # resistance share names C. auris but is not a measure of the disease, so every series answers only a question that
 # asks about resistance, antifungals or the AR Lab Network (asked_with).
 # 0.2.0: condition_synonyms (C. auris, Candidozyma auris), moved here from the catalog's aliases.
-version: 0.2.0
+# 0.3.0: a question naming a drug or its class finds the resistance series (asked_with, #503).
+version: 0.3.0
 dimensions:
   - {name: drug, column: drug, type: categorical, non_additive: true, non_additive_reason: "one isolate is tested against every drug, and the combined rows repeat the single-drug rows", description: "The antifungal (or CDC's combined category) resistance is read against."}
   - {name: antifungal_class, column: antifungal_class, type: categorical, non_additive: true, non_additive_reason: "one isolate is tested against every class", description: "Azole, Echinocandin, Polyene, or Pan R."}
@@ -47,7 +48,8 @@ series:
     filters: {drug: "Fluconazole"}
     location_dimension: place
     time_dimension: year
-    asked_with: ["resistance", "resistant", "antifungal", "antifungals", "susceptibility", "susceptible", "AR Lab Network", "ARLN", "isolates"]
+    asked_with: ["resistance", "resistant", "antifungal", "antifungals", "susceptibility", "susceptible", "AR Lab Network", "ARLN", "isolates", "fluconazole", "azole", "azoles"]
+    never_alone: ["fluconazole", "azole", "azoles"]
   - condition: "Candida auris"
     label: "C. auris isolates resistant to an echinocandin (micafungin or anidulafungin; resistant at MIC 4 µg/mL or more), AR Lab Network (share of isolates tested, 0 to 1 as CDC publishes it; isolates, not cases)"
     metric: share_resistant
@@ -55,7 +57,8 @@ series:
     filters: {drug: "Micafungin Or Anidulafungin"}
     location_dimension: place
     time_dimension: year
-    asked_with: ["resistance", "resistant", "antifungal", "antifungals", "susceptibility", "susceptible", "AR Lab Network", "ARLN", "isolates"]
+    asked_with: ["resistance", "resistant", "antifungal", "antifungals", "susceptibility", "susceptible", "AR Lab Network", "ARLN", "isolates", "echinocandin", "echinocandins"]
+    never_alone: ["echinocandin", "echinocandins"]
   - condition: "Candida auris"
     label: "C. auris isolates resistant to micafungin (echinocandin; MIC 4 µg/mL or more), AR Lab Network (share of isolates tested, 0 to 1 as CDC publishes it; isolates, not cases)"
     metric: share_resistant
@@ -63,7 +66,8 @@ series:
     filters: {drug: "Micafungin"}
     location_dimension: place
     time_dimension: year
-    asked_with: ["resistance", "resistant", "antifungal", "antifungals", "susceptibility", "susceptible", "AR Lab Network", "ARLN", "isolates"]
+    asked_with: ["resistance", "resistant", "antifungal", "antifungals", "susceptibility", "susceptible", "AR Lab Network", "ARLN", "isolates", "micafungin"]
+    never_alone: ["micafungin"]
   - condition: "Candida auris"
     label: "C. auris isolates resistant to anidulafungin (echinocandin; MIC 4 µg/mL or more), AR Lab Network (share of isolates tested, 0 to 1 as CDC publishes it; isolates, not cases)"
     metric: share_resistant
@@ -71,7 +75,8 @@ series:
     filters: {drug: "Anidulafungin"}
     location_dimension: place
     time_dimension: year
-    asked_with: ["resistance", "resistant", "antifungal", "antifungals", "susceptibility", "susceptible", "AR Lab Network", "ARLN", "isolates"]
+    asked_with: ["resistance", "resistant", "antifungal", "antifungals", "susceptibility", "susceptible", "AR Lab Network", "ARLN", "isolates", "anidulafungin"]
+    never_alone: ["anidulafungin"]
   - condition: "Candida auris"
     label: "C. auris isolates resistant to amphotericin B (polyene; MIC 2 µg/mL or more), AR Lab Network (share of isolates tested, 0 to 1 as CDC publishes it; isolates, not cases)"
     metric: share_resistant
@@ -79,7 +84,8 @@ series:
     filters: {drug: "Amphotericin B"}
     location_dimension: place
     time_dimension: year
-    asked_with: ["resistance", "resistant", "antifungal", "antifungals", "susceptibility", "susceptible", "AR Lab Network", "ARLN", "isolates"]
+    asked_with: ["resistance", "resistant", "antifungal", "antifungals", "susceptibility", "susceptible", "AR Lab Network", "ARLN", "isolates", "amphotericin", "amphotericin B", "polyene", "polyenes"]
+    never_alone: ["amphotericin", "amphotericin B", "polyene", "polyenes"]
   - condition: "Candida auris"
     label: "C. auris isolates resistant to all three antifungal classes (pan-resistant), AR Lab Network (share of isolates tested, 0 to 1 as CDC publishes it; isolates, not cases)"
     metric: share_resistant
@@ -87,7 +93,8 @@ series:
     filters: {drug: "Pan Resistant"}
     location_dimension: place
     time_dimension: year
-    asked_with: ["resistance", "resistant", "antifungal", "antifungals", "susceptibility", "susceptible", "AR Lab Network", "ARLN", "isolates"]
+    asked_with: ["resistance", "resistant", "antifungal", "antifungals", "susceptibility", "susceptible", "AR Lab Network", "ARLN", "isolates", "pan resistant"]
+    never_alone: ["pan resistant"]
 
 # Other names physicians use for the publisher's labels, each with the publisher's own page and words
 # (registry.ConditionSynonym; `kind` codes are the condition_synonyms model contract's codeList).

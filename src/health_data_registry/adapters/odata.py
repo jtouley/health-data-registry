@@ -7,12 +7,14 @@ redistribution (catalog ``licence.redistribution: false``) is read live for each
 
 from __future__ import annotations
 
-import json
 from collections.abc import Iterator
 from typing import Any
 
-from health_data_registry.adapters import Fetcher, LayoutError, Page, not_objects
+from health_data_registry.access import redact_url
+from health_data_registry.adapters import Fetcher, LayoutError, Page
+from health_data_registry.adapters.socrata import load_json, rows_of
 from health_data_registry.registry import CatalogEntry
+from health_data_registry.store import RawFetch
 
 MAX_PAGES = 200
 
@@ -26,15 +28,12 @@ def pages(
         if url is None:
             return
         raw = fetcher(url)
-        doc = json.loads(raw.content)
-        values = doc.get("value")
-        if not isinstance(values, list):
-            raise LayoutError(f"{entry.id}: expected an OData 'value' array from {raw.url}")
-        records = [_scalars(v) for v in values if isinstance(v, dict)]
+        doc, values = _read(entry, raw)
+        records, rejected = rows_of(values, _scalars, entry.id, raw.url)
         if max_rows is not None:
             records = records[: max(0, max_rows - seen)]
         seen += len(records)
-        yield Page(fetch=raw, records=records, rejected=not_objects(values))
+        yield Page(fetch=raw, records=records, rejected=rejected)
         if max_rows is not None and seen >= max_rows:
             return
         nxt = doc.get("@odata.nextLink")
@@ -44,12 +43,24 @@ def pages(
     raise LayoutError(f"{entry.id}: more than {max_pages} pages; refusing to continue")
 
 
+def _read(entry: CatalogEntry, raw: RawFetch) -> tuple[dict[str, Any], list[Any]]:
+    """The reply and its ``value`` array; a reply of any other shape is refused."""
+    doc = load_json(raw.content, entry.id, raw.url)
+    if not isinstance(doc, dict) or not isinstance(doc.get("value"), list):
+        raise LayoutError(f"{entry.id}: expected an OData 'value' array from {redact_url(raw.url)}")
+    return doc, doc["value"]
+
+
 def _scalars(record: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in record.items() if not isinstance(v, dict | list)}
 
 
 def publisher_fields(entry: CatalogEntry, fetcher: Fetcher) -> set[str]:
     sep = "&" if "?" in entry.source.api_url else "?"
-    doc = json.loads(fetcher(f"{entry.source.api_url}{sep}$top=1").content)
-    values = doc.get("value") or []
-    return set(values[0]) if values else set()
+    raw = fetcher(f"{entry.source.api_url}{sep}$top=1")
+    _doc, values = _read(entry, raw)
+    if not values:
+        return set()
+    if not isinstance(values[0], dict):
+        raise LayoutError(f"{entry.id}: a row that is not an object from {redact_url(raw.url)}")
+    return set(values[0])

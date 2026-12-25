@@ -194,7 +194,9 @@ def test_odata_publisherFields_readFromOneRow(declared: str, top: str) -> None:
         "a",
         "b",
     }  # fmt: skip
-    assert adapters.publisher_fields(source, Site({API + top: _json({})})) == set()
+    assert adapters.publisher_fields(source, Site({API + top: _json({"value": []})})) == set()
+    with pytest.raises(LayoutError):  # not a feed: never read as a source with no fields
+        adapters.publisher_fields(source, Site({API + top: _json({})}))
 
 
 # ---------------------------------------------------------------------------

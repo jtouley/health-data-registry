@@ -14,14 +14,14 @@ from typing import Any
 import pytest
 
 from health_data_registry import private, tools
-from health_data_registry.adapters import pages
-from health_data_registry.adapters.errors import LiveReadTooLarge
+from health_data_registry.adapters import pages, publisher_fields
+from health_data_registry.adapters.errors import LayoutError, LiveReadTooLarge
 from health_data_registry.adapters.html_table import template_pages
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.source_config import HtmlTableConfig
 from tests.adapters.helpers import Site, fetch_of
-from tests.mdhhs_sti_pages import site_pages
+from tests.mdhhs_sti_pages import page, site_pages, url
 
 ROOT = Path(__file__).resolve().parents[1]
 DS = "mdhhs_sti_county"
@@ -144,3 +144,34 @@ def test_the_cdc_sources_still_serve_national_sti_questions(reg: Registry) -> No
     assert all(
         s.location_dimension == "place" for s in reg.get(DS).semantic.series
     )  # never a national figure
+
+
+def test_a_page_naming_another_county_than_its_code_lists_is_not_used(reg: Registry) -> None:
+    served = site_pages()
+    served[url("C", "82", "N")] = page("C", "42", "N")  # the publisher's codes moved: 82 now serves Keweenaw
+    handed_on = []
+    with pytest.raises(LayoutError) as e:
+        for got in pages(reg.get(DS).entry, Site(served), live=True, scope=WAYNE_AND_MICHIGAN):
+            handed_on += got.records
+    said = str(e.value)
+    assert "Keweenaw County, Michigan" in said and "Wayne County, Michigan" in said
+    assert "nothing from this page was used" in said
+    assert {r["area_name"] for r in handed_on} <= {"Michigan"}
+
+
+def test_the_drift_check_refuses_a_first_page_naming_another_place(reg: Registry) -> None:
+    served = site_pages()
+    served[url("S", "0", "N")] = page("C", "82", "N")
+    with pytest.raises(LayoutError, match="page codes have moved"):
+        publisher_fields(reg.get(DS).entry, Site(served))
+
+
+@pytest.mark.parametrize("asked", ["Wayne County", "Wayne County, MI", "wayne county, michigan"])
+def test_a_county_asked_in_other_words_reads_its_page(reg: Registry, asked: str) -> None:
+    # #656: only Michigan's pages were read, and the answer then said the source reports by state.
+    from health_data_registry.live import page_scope
+    from health_data_registry.query import place_match_key
+
+    assert page_scope(reg.get(DS), [asked], place_match_key) == page_scope(
+        reg.get(DS), ["Wayne County, Michigan"], place_match_key
+    )

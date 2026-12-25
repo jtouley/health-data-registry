@@ -113,7 +113,9 @@ abstract to its result and checks it (#906).
 `OPENALEX_API_KEY`. Its deployment branches must be set to `main` (Settings → Environments → `crawl`): that rule
 is what keeps the keys off other branches, because a run on another branch uses that branch's copy of the
 workflow, which can drop the workflow's own main-only check. To check the keys, open the Actions tab, choose
-"Check crawl API keys", then "Run workflow" with the branch set to `main`. It makes one request each to the
+"Check crawl API keys", then "Run workflow" with the branch set to `main`. A second job checks that the Hugging
+Face token the crawl jobs get can reach their datasets ([automation.md](automation.md#secrets-and-variables)).
+The first makes one request each to the
 Census API, data.cdc.gov and OpenAlex, and reports each key as rejected (the publisher's bad-key answer) or
 not checked (no answer, a rate limit or an outage: try again later, and don't replace the key). Otherwise the
 Census key and the Socrata token are reported as not rejected: both APIs also answer without a key, so a 200
@@ -369,18 +371,16 @@ It runs only after the pull request is open, not in `make precheck`
 
 The gate fails closed, and every pull request, a fix to the gate included, is judged by `main`'s copy. So a false
 positive on most diffs, a change in the ruleset API's answer, a broken action pin or a `uv sync --locked` failure
-on main's lock blocks every pull request. When every run ends in `startup_failure` with no job, check the event
-policy first, in Policy insights ([above](#the-trusted-gate)). Only the maintainer can lift it:
+on main's lock turns the gate red on every pull request. When every run ends in `startup_failure` with no job,
+check the event policy first, in Policy insights ([above](#the-trusted-gate)). The gate is not a required check, so
+a red one blocks no merge:
 
 1. Open an issue recording what broke and the failing run.
-2. Stop requiring the check: Settings → Rules → Rulesets → `main`, remove `Trusted gate` from the required status
-   checks (or set the ruleset's enforcement to "Evaluate" for a broader outage). With the CLI, fetch the ruleset
-   (`gh api repos/jtouley/health-data-registry/rulesets/<id> > main-ruleset.json`), edit it, and write it back
-   (`gh api -X PUT repos/jtouley/health-data-registry/rulesets/<id> --input main-ruleset.json`).
-3. Land the fix through the normal cycle (the hooks, the PR's CI, one review round, one fix round).
-4. Put the check back the same way, confirm the next pull request gets a `Trusted gate` result, and close the
-   issue. [#130](https://github.com/jtouley/health-data-registry/issues/130) tracks committing the ruleset JSON
-   with its forward and rollback states.
+2. Land the fix through the normal cycle (the hooks, the PR's CI, one review round, one fix round).
+3. Confirm the next pull request gets a `Trusted gate` result, and close the issue.
+
+The rulesets themselves are in [rulesets/](rulesets/README.md), with the maintainer's commands to compare, change
+and roll them back.
 
 ## Architecture
 
@@ -721,13 +721,17 @@ live-only sources included, whose models run in memory on each live read:
   that other models join to, such as `dim_census_county_pop`. Write its model contract in `contracts/models/`
   (starting at 0.1.0) with `{property: source, value: <id>}`, and `make contracts` generates its SQL and tests:
   each column is the intermediate column its `sourceField` names, or is built from its `derivedBy` declaration
-  (`concat`, or `cases` with `otherwise`, whose conditions test `filled`, `blank`, `equals` or `below`, and whose
-  values can name a fact of the source contract as `{sourceContract: unreliableRule.threshold}`, or of its catalog
+  (`concat`, or `cases` with `otherwise`, whose conditions test `filled`, `blank`, `equals`, `oneOf`, `below`,
+  `atMost`, `matches` or `all`; `oneOf` takes a list of texts, or `{sourceContract: <property>}` for a list the
+  source contract declares), and whose values can name a fact of the source contract as
+  `{sourceContract: unreliableRule.threshold}`, or of its catalog
   entry as `{catalog: conditions.labels}`). A `cases` whose `otherwise` is a fallback the publisher's labels should
   never reach declares `otherwiseWarns: true`; every case and the `otherwise` must then be literal text, no case
   giving the `otherwise`'s text, and the mart gets a warning test, `<model>_<column>_never_otherwise`, that no row
   takes it (the row is kept). A `concat` reads only columns the source contract declares required,
-  since one empty part would empty the whole value. `{newestOver: {column: release_date, within: [region, ...]}}`
+  since one empty part would empty the whole value. `{visibleText: <column>}` is the column's text without characters
+  nobody can see (zero-width spaces and joiners), otherwise unchanged, for a key beside the label as printed; the
+  column is a text column the source contract declares required. `{newestOver: {column: release_date, within: [region, ...]}}`
   is true on a row whose `column` is the largest among the rows sharing its `within` columns, false on the others
   (for a table that republishes every period in each release, it says whether a row is from its period's newest
   release). It marks rows and removes none, and reads only columns the source contract declares required;

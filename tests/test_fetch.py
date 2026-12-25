@@ -1039,3 +1039,10 @@ def test_post_anyBodyWithinTheCap_arrivesByteForByte(source: LocalHttpsSource, b
     source.posts.clear()
     result = _post(source.url("/flu/Download"), body=body)
     assert source.posts == [body] and result.request_sha256 == hashlib.sha256(body).hexdigest()
+
+
+def test_an_uninstalled_run_sends_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(fetch_mod, "__version__", "0+unknown")
+    monkeypatch.setattr(fetch_mod, "public_addresses", lambda host: pytest.fail("looked the host up"))
+    with pytest.raises(fetch_mod.NotInstalled, match="uv sync"):
+        fetch_mod.fetch("https://data.example.gov/x", allowed_hosts={"data.example.gov"}, max_bytes=10)

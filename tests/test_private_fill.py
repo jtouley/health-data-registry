@@ -13,12 +13,12 @@ from urllib.parse import urlsplit
 
 import pytest
 
-from health_data_registry import private, tools
+from health_data_registry import checkpoint, private, tools
 from health_data_registry.private_fill import PersistedPace, fill, missing_places, parts
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from tests.adapters.helpers import Site, fetch_of
-from tests.mdhhs_sti_pages import site_pages
+from tests.mdhhs_sti_pages import page, site_pages, url
 
 ROOT = Path(__file__).resolve().parents[1]
 DS = "mdhhs_sti_county"
@@ -118,6 +118,15 @@ def test_a_fill_that_stops_keeps_the_places_it_finished(reg: Registry, tmp_path:
     assert "did not answer" in str(summary.reason)
     stored = sorted(p.name for p in private.area(tmp_path, DS).glob("*.jsonl"))
     assert stored == ["c-42.jsonl", "s-0.jsonl"]  # Wayne, where it stopped, left nothing half-written
+
+
+def test_a_page_not_as_described_is_named_and_the_next_place_is_read(reg: Registry, tmp_path: Path) -> None:
+    pages = site_pages()
+    changed = {u: b"<html><body>Moved</body></html>" for u in pages if "AreaCode=42&" in u}
+    summary, _clock = _fill(reg, tmp_path, Site({**pages, **changed}))
+    assert changed and list(summary.unread) == ["c-42"] and summary.failed is None
+    assert "c-82" in summary.written and "c-42" not in summary.written  # Wayne comes after it
+    assert not (private.area(tmp_path, DS) / "c-42.jsonl").exists()
 
 
 def test_an_unknown_partition_is_refused_before_any_request(reg: Registry, tmp_path: Path) -> None:
@@ -493,3 +502,21 @@ def test_a_getter_bound_to_a_source_keeps_the_same_pace(tmp_path: Path) -> None:
     assert clock.slept == [10.0] and bound.asked == [(url, (), {})]
     unbound = PersistedPace(Saved(), tmp_path, 10.0, clock=clock, sleep=clock.sleep)
     assert unbound.for_source("a source") is unbound
+
+
+def test_a_place_whose_page_names_another_place_is_not_stored_and_its_pages_are_saved(
+    reg: Registry, tmp_path: Path
+) -> None:
+    served = site_pages()
+    served[url("C", "42", "N")] = page("C", "82", "N")  # code 42 now serves Wayne
+    crawl = checkpoint.Crawl(
+        lake=tmp_path, source=DS, scope="latest", config="c",
+        raw=private.area(tmp_path, DS) / private.RAW_DIR,
+        keep=lambda fetched: private.write_raw_private(tmp_path, reg.get(DS), [fetched]),
+    )  # fmt: skip
+    summary, _ = _fill(reg, tmp_path, crawl.wrap(Site(served)))
+    assert summary.failed is None and summary.written == ["s-0", "c-82"]  # the places after it are read
+    assert "page codes have moved" in summary.unread["c-42"]
+    saved = crawl.saved(url("C", "42", "N"))
+    assert saved is not None and saved.content == page("C", "82", "N")
+    assert private.read_manifest(private.area(tmp_path, DS), "c-42") is None
