@@ -17,7 +17,7 @@ import pytest
 from health_data_registry import analysis, published, stats, tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
-from tests.csv_answer_helpers import rows_of as _rows
+from tests.live_only_helpers import csv_rows
 from tests.published_measures_helpers import RESP, RESP_RECORDS, ROOT, _flu, _lake
 
 NHANES = "cdc_nhanes_id_prevalence"
@@ -123,7 +123,7 @@ def test_check_signal_on_a_weekly_rate_uses_historical_limits(real: tuple[Regist
     out = analysis.check_signal(reg, eng, condition="FluSurv-NET", location="Overall", year=2026, week=46)
     text = _text(out)
     assert "yearly counts" not in text and "No loaded source has weekly counts" not in text
-    [row] = _rows(out)
+    [row] = csv_rows(out)
     assert row["signal"].startswith("above historical limits")
     assert float(row["current_4_week_mean"]) == pytest.approx(5.0 * (1 + 1.1 + 1.1**2 + 1.1**3) / 4, rel=1e-3)
     assert row["unit"] == "per 100,000 population" and row["source_id"] == RESP
@@ -135,7 +135,7 @@ def test_check_signal_for_a_week_not_published_yet_names_the_latest_week(
 ) -> None:
     reg, eng = real
     out = analysis.check_signal(reg, eng, condition="FluSurv-NET", location="Overall", year=2026, week=47)
-    [row] = _rows(out)
+    [row] = csv_rows(out)
     assert "MMWR week 46 of 2026" in row["signal"] and "week=46" in row["signal"]
 
 
@@ -145,7 +145,7 @@ def test_get_trend_on_a_weekly_rate_is_a_log_linear_fit_over_the_latest_weeks(
     reg, eng = real
     # resp Q8: get_trend {"condition": "COVID-NET"...} - here the flu network, whose last weeks rise 10% a week.
     out = analysis.get_trend(reg, eng, condition="FluSurv-NET", location="Overall", weeks=4)
-    [row] = _rows(out)
+    [row] = csv_rows(out)
     assert row["points_used"] == "4" and float(row["change"]) == pytest.approx(10.0, rel=1e-3)
     assert "percent change per week" in row["change_is"]
     assert "SEER*Stat" in _text(out) and "as case counts" not in _text(out)
@@ -158,7 +158,7 @@ def test_get_trend_on_a_percent_with_published_intervals_is_linear_and_weighted(
     # hepvax item 13: the HSV-2 trend.
     out = analysis.get_trend(reg, eng, condition="HSV-2 antibody seroprevalence, adults 20-49 (NHANES, percent)",
                              location="United States")  # fmt: skip
-    [row] = _rows(out)
+    [row] = csv_rows(out)
     assert float(row["change"]) == pytest.approx(-0.5)  # one point per two-year cycle
     assert "change per year in %" in row["change_is"] and "published 95% interval" in row["change_is"]
     assert "Joinpoint" in _text(out)
@@ -170,7 +170,7 @@ def test_compare_rates_on_weekly_rates_uses_the_same_mmwr_week(real: tuple[Regis
     out = analysis.compare_rates(
         reg, eng, condition="FluSurv-NET", location="Overall", year=2025, other_year=2024
     )
-    rows = {r["what"].split(" (")[0]: r for r in _rows(out)}
+    rows = {r["what"].split(" (")[0]: r for r in csv_rows(out)}
     assert float(rows["ratio"]["estimate"]) == pytest.approx(4.0 / _flu(date(2024, 12, 28)), rel=1e-3)
     assert "no interval" in rows["ratio"]["flags"]
     assert "MMWR week 52" in _text(out)
@@ -179,7 +179,7 @@ def test_compare_rates_on_weekly_rates_uses_the_same_mmwr_week(real: tuple[Regis
 def test_compare_rates_sets_one_week_beside_another_in_the_same_year(real: tuple[Registry, Engine]) -> None:
     reg, eng = real
     ask: dict[str, Any] = {"condition": "FluSurv-NET", "location": "Overall", "year": 2026}
-    rows = _rows(analysis.compare_rates(reg, eng, **ask, week=46, other_week=45))
+    rows = csv_rows(analysis.compare_rates(reg, eng, **ask, week=46, other_week=45))
     figures = [float(r["estimate"]) for r in rows[:2]]
     assert figures[0] / figures[1] == pytest.approx(1.1, rel=1e-3)  # each fixture week is 1.1 times the last
     assert "week 46" in str(rows[0]) and "week 45" in str(rows[1])
@@ -194,7 +194,7 @@ def test_compare_rates_on_percents_with_published_intervals(real: tuple[Registry
     reg, eng = real
     out = analysis.compare_rates(reg, eng, condition="HSV-2 antibody seroprevalence, adults 20-49 (NHANES, percent)",
                                  location="United States", year=2017, other_year=2011)  # fmt: skip
-    rows = {r["what"].split(" (")[0]: r for r in _rows(out)}
+    rows = {r["what"].split(" (")[0]: r for r in csv_rows(out)}
     d = stats.difference_of_estimates(13.0, (11.0, 15.0), 16.0, (14.0, 18.0))
     assert float(rows["difference"]["estimate"]) == pytest.approx(-3.0)
     assert float(rows["difference"]["lower_95"]) == pytest.approx(d.lower, rel=1e-3)
@@ -292,7 +292,7 @@ def test_get_rate_returns_the_published_rate_rows(real: tuple[Registry, Engine])
     out = analysis.get_rate(
         reg, eng, condition="Influenza hospitalisations", year=2025, locations=["Georgia"]
     )
-    rows = _rows(out)
+    rows = csv_rows(out)
     assert rows and {r["location"] for r in rows} == {"Georgia"} and {r["value"] for r in rows} == {"2.0"}
     assert "Did you mean" not in _text(out) and "as case counts" not in _text(out)
 
@@ -367,7 +367,7 @@ def test_compare_rates_between_two_groups_gives_crude_and_age_adjusted_ratios(
     # resp question set B, B07-B09: the ratio between two race and ethnicity groups of a published rate.
     out = analysis.compare_rates(reg, eng, condition="FluSurv-NET", location="Overall", year=2025,
                                  group_by="race_ethnicity", group="Black, NH", other_group="White, NH")  # fmt: skip
-    ratios = {r["figure"]: r for r in _rows(out) if r["what"].startswith("ratio")}
+    ratios = {r["figure"]: r for r in csv_rows(out) if r["what"].startswith("ratio")}
     assert float(ratios["the publisher's crude (not age-adjusted) figure"]["estimate"]) == pytest.approx(1.25)
     assert float(ratios["the publisher's age-adjusted figure"]["estimate"]) == pytest.approx(2.0)
     assert all("no interval" in r["flags"] for r in ratios.values())
@@ -383,7 +383,7 @@ def test_compare_rates_says_whether_the_published_intervals_overlap_and_that_it_
     out = analysis.compare_rates(
         reg, eng, condition="HSV-2", location="United States", year=2017, other_year=2011
     )
-    rows = {r["what"].split(" (")[0]: r for r in _rows(out)}
+    rows = {r["what"].split(" (")[0]: r for r in csv_rows(out)}
     # 11-15 and 14-18 overlap, yet the difference's own interval (-5.8 to -0.17) leaves out 0.
     assert rows["95% intervals overlap"]["estimate"] == "yes"
     assert rows["95% intervals overlap"]["flags"].startswith("not a significance test")
@@ -392,7 +392,7 @@ def test_compare_rates_says_whether_the_published_intervals_overlap_and_that_it_
     weekly = analysis.compare_rates(
         reg, eng, condition="FluSurv-NET", location="Overall", year=2025, other_year=2024
     )
-    assert not any(r["what"].startswith("95% intervals overlap") for r in _rows(weekly))
+    assert not any(r["what"].startswith("95% intervals overlap") for r in csv_rows(weekly))
 
 
 def test_a_published_trend_is_split_where_the_case_definition_changed() -> None:
@@ -432,7 +432,7 @@ def test_a_weekly_trend_across_a_definition_change_says_it_was_not_split(
     out = analysis.get_trend(
         reg, eng, condition="FluSurv-NET", location="Overall", year_start=2025, year_end=2026, weeks=60
     )
-    [row] = _rows(out)
+    [row] = csv_rows(out)
     assert "percent change per week" in row["change_is"]
     assert "one fit across the change" in _text(out) and "split there" not in _text(out)
     inside = analysis.get_trend(reg, eng, condition="FluSurv-NET", location="Overall", weeks=4)

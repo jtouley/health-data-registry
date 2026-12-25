@@ -261,7 +261,7 @@ def test_describe_dataset_text(registry: Registry, lake: Path) -> None:
         "Counts and rates: cases: count (added up); rate: rate (never added up)",
         "- Counts for the latest year are provisional.",
         "- Is 'N' a true zero or not notifiable?",
-        "Name the source in your answer as: CDC, Toy notifiable condition cases by state and year",
+        "Name the source in your answer as: CDC, Toy notifiable condition cases by state and year (toy_cases)",
         "Licence: public-domain-us-federal (https://www.cdc.gov/other/agencymaterials.html)",
         "Review status: draft",
     ]:

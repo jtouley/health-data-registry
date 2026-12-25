@@ -16,38 +16,9 @@ from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.abcs import statuses
 from tests.conftest import raw_fetch
-from tests.csv_answer_helpers import rows_of as _rows
+from tests.source_cdc_abcs_meningococcal_helpers import BUG, COUNT, DS, EITHER, PCT, RATE, RECORDS
 
 ROOT = Path(__file__).resolve().parents[1]
-DS = "cdc_abcs_meningococcal"
-BUG = "Neisseria meningitidis"
-EITHER = "the ABCs surveillance areas or the United States (CDC does not say which)"
-RATE, COUNT, PCT = "Per 100,000 population", "Counts", "Percent"
-RECORDS = [
-    {"year": "2018", "value": "0.12", "units": RATE, "bacteria": BUG, "topic": "Case rates", "viewby": "Overall"},
-    {"year": "2019", "value": "0.11", "units": RATE, "bacteria": BUG, "topic": "Case rates", "viewby": "Overall"},
-    {"year": "2019", "value": "0.40", "units": RATE, "bacteria": BUG, "topic": "Case rates", "viewby": "Age",
-     "viewby2": "18-22 years old"},
-    {"year": "2019", "value": "0.11", "units": RATE, "bacteria": BUG, "topic": "Case rates", "viewby": "Age",
-     "viewby2": "Overall"},
-    {"year": "2019", "value": "0.12", "units": RATE, "bacteria": BUG, "topic": "Case rates", "viewby": "Sex",
-     "viewby2": "Female"},
-    {"year": "2019", "value": "0.04", "units": RATE, "bacteria": BUG, "topic": "Serogroups", "viewby": "Y"},
-    # CDC writes the count view All in every year, but writes ALL on other rows (syndromes, NNDSS Total cases from
-    # 2019): a Total cases row under either spelling is read.
-    {"year": "2018", "value": "330", "units": COUNT, "bacteria": BUG, "topic": "Number of Cases and Deaths",
-     "viewby": "All", "viewby2": "Total cases"},
-    {"year": "2019", "value": "370", "units": COUNT, "bacteria": BUG, "topic": "Number of Cases and Deaths",
-     "viewby": "ALL", "viewby2": "Total cases"},
-    {"year": "2018", "value": "38", "units": COUNT, "bacteria": BUG, "topic": "Number of Cases and Deaths",
-     "viewby": "All", "viewby2": "Number of deaths"},
-    {"year": "2019", "value": "40", "units": COUNT, "bacteria": BUG, "topic": "Number of Cases and Deaths",
-     "viewby": "All", "viewby2": "Number of deaths"},
-    {"year": "2019", "value": "300", "units": COUNT, "bacteria": BUG, "topic": "Number of Cases and Deaths",
-     "viewby": "ALL", "viewby2": "NNDSS Total cases"},
-    {"year": "2019", "value": "0.38", "units": PCT, "bacteria": BUG, "topic": "Syndromes", "viewby": "ALL",
-     "viewby2": "Meningitis"},
-]  # fmt: skip
 
 
 @pytest.fixture
@@ -61,6 +32,11 @@ def real(tmp_path: Path) -> tuple[Registry, Engine, Path]:
         lake, reg.get(DS), [raw_fetch("https://data.cdc.gov/resource/8bda-nhxv.json", RECORDS)], [f]
     )
     return reg, Engine(registry=reg, lake=lake), lake
+
+
+def _rows(out: Any) -> list[dict[str, str]]:
+    text = out if isinstance(out, str) else out.render("csv")
+    return tools.csv_records(text)
 
 
 def test_a_plain_question_about_meningococcal_serogroups_routes_here() -> None:

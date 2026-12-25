@@ -30,6 +30,8 @@ RECORDS = [
      "viewby2": ">=65 years old"},
     {"year": "2023", "value": "2.4", "units": RATE, "bacteria": BUG, "topic": "Case rates", "viewby": "Age",
      "viewby2": "Overall"},
+    {"year": "2023", "value": "2.4", "units": RATE, "bacteria": BUG, "topic": "Case rates", "viewby": "Race",
+     "viewby2": "Black"},
     {"year": "2023", "value": "2.3", "units": RATE, "bacteria": BUG, "topic": "Case rates", "viewby": "Sex",
      "viewby2": "Female"},
     {"year": "2023", "value": "0.1", "units": RATE, "bacteria": BUG, "topic": "Serotypes", "viewby": "Overall",
