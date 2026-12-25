@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import tools, transform_gen
+from health_data_registry import analysis, tools, transform_gen
 from health_data_registry.query import Engine
 from health_data_registry.registry import (
     ConditionAlias,
@@ -590,6 +590,23 @@ def test_a_moved_cms_name_beside_a_gate_word_reads_the_same_series_with_its_note
     assert not tools.synonym_notes(catalogue, f"{label} SIR", [catalogue.get(ds)])
     onset = "hospital-onset, laboratory-identified" in declared.note
     assert onset == (label in (CDI, "MRSA Bacteremia"))
+
+
+def test_a_rate_worked_out_for_cs_says_it_is_not_the_live_birth_rate(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    out = analysis.get_rate(
+        catalogue,
+        _engine(catalogue, tmp_path, ATLAS),
+        condition="CS",
+        year=2023,
+        locations=["Michigan"],
+        source_id=ATLAS,
+        fmt="json",
+    )
+    assert isinstance(out, dict) and out["rows"], out
+    (note,) = [n for n in out["notes"] if "read here as congenital syphilis" in n]
+    assert "worked out from case counts is per 100,000 people, not per live births" in note
 
 
 def test_an_sir_answer_carries_its_note_once(catalogue: Registry, tmp_path: Path) -> None:

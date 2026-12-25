@@ -43,6 +43,11 @@ def test_every_rate_tool_prints_its_counts_whole_in_csv_and_json(tmp_path: Path)
         at = [out["columns"].index(c) for c in ("cases", "population")]
         counted = [row[i] for row in out["rows"] for i in at if row[i] not in (None, "")]
         assert counted and all(type(v) is int for v in counted), counted
+    signal = analysis.check_signal(reg, eng, condition="legionellosis", location="Michigan", year=2024, week=20,
+                                   fmt="json")  # fmt: skip
+    assert isinstance(signal, dict)
+    total = signal["rows"][0][signal["columns"].index("current_4_week_total")]
+    assert type(total) is int, total
     text = str(analysis.get_rate(reg, eng, condition="legionellosis", year=2023))
     table = [line for line in text.splitlines() if line.startswith(("Michigan,", "Ohio,"))]
     assert table and not any(cell.endswith(".0") for line in table for cell in line.split(",")[4:6]), table

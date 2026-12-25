@@ -261,4 +261,4 @@ condition_synonyms:
     kind: abbreviation
     source: "https://www.cdc.gov/sti-statistics/media/pdfs/2025/09/2023_STI_Surveillance_Report_FINAL_508.pdf"
     quote: "congenital syphilis (CS)"
-    note: "CS is read here as congenital syphilis, whose rate is per 100,000 live births, not per 100,000 people."
+    note: "CS is read here as congenital syphilis. CDC's own congenital syphilis rate is per 100,000 live births; a rate worked out from case counts is per 100,000 people, not per live births."
