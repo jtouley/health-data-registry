@@ -140,7 +140,9 @@ def jobs(get: Get, run: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
     for job in _github_api.pages(get, f"actions/runs/{run['id']}/jobs", "jobs"):
         if match := GROUP_JOB.fullmatch(job["name"]):
-            out |= by_source(get, job, match[1]) or {job["name"]: job}
+            sources = by_source(get, job, match[1])
+            # Its own name stays too when it passed, so an earlier one that ended before it could say counts as made good.
+            out |= sources if sources and job["conclusion"] != "success" else {**sources, job["name"]: job}
         else:
             out[re.sub(r"^.* / (.+) \((\w+)\)$", r"\1 \2", job["name"])] = job
     return out
@@ -149,7 +151,7 @@ def jobs(get: Get, run: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
 def by_source(get: Get, job: Mapping[str, Any], prefix: str) -> dict[str, dict[str, Any]]:
     """One job per source from what a finished group job said of each; empty when it ended before saying it."""
     out = {}
-    for note in get(f"check-runs/{job['id']}/annotations"):
+    for note in annotations(get, job):
         if note.get("title") == fetch_group.PULLED_TITLE:
             for source in note["message"].split(", "):
                 out[f"{prefix} {source}"] = {**job, "conclusion": "success"}
@@ -160,9 +162,15 @@ def by_source(get: Get, job: Mapping[str, Any], prefix: str) -> dict[str, dict[s
     return out
 
 
+def annotations(get: Get, job: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """What the job left on its page. GitHub gives 30 at a time unless asked for more, and keeps 50 a job."""
+    found: list[dict[str, Any]] = get(f"check-runs/{job['id']}/annotations?per_page=100")
+    return found
+
+
 def why(get: Get, job: Mapping[str, Any]) -> str:
     """The reason a job gave for not passing, in its own words: its first error annotation, else the failed step."""
-    notes = get(f"check-runs/{job['id']}/annotations")
+    notes = annotations(get, job)
     said = (
         [job["said"]]
         if job.get("said")
@@ -203,12 +211,22 @@ def pull(get: Get, workflow: str, rule: Mapping[str, Any], source: str, found: l
     run, bad = next(((r, b) for r, b in misses if named[0] in jobs(get, r)), misses[0])
     job = jobs(get, run).get(bad)
     if job is None:
-        reason = f'the run had no job "{bad}"'
+        reason = f'the run had no job "{bad}"' + died(get, run)
     elif job["conclusion"] == "skipped":
         reason = f'"{bad}" was skipped, because an earlier job failed'
     else:
         reason = why(get, job)
     return Pull(source, workflow, False, reason, run["html_url"])
+
+
+def died(get: Get, run: Mapping[str, Any]) -> str:
+    """The run's host jobs that ended before they said how each source went, one of which may have been its job."""
+    early = [
+        f"{name} ended early: {why(get, job)}"
+        for name, job in jobs(get, run).items()
+        if GROUP_JOB.fullmatch(name) and job["conclusion"] not in ("success", "skipped")
+    ]
+    return f" ({'; '.join(early)})" if early else ""
 
 
 def failed_jobs(get: Get, run: Mapping[str, Any]) -> set[str]:
@@ -217,7 +235,7 @@ def failed_jobs(get: Get, run: Mapping[str, Any]) -> set[str]:
     bad = set()
     for name, job in jobs(get, run).items():
         if job["conclusion"] == "cancelled":
-            notes = get(f"check-runs/{job['id']}/annotations")
+            notes = annotations(get, job)
             if any(OVERTIME in n["message"] for n in notes):
                 bad.add(name)
         elif job["conclusion"] in FAILED and run["conclusion"] != "cancelled":
@@ -242,7 +260,7 @@ def refused(get: Get, run: Mapping[str, Any]) -> bool:
         n.get("title") == REFUSED_TITLE
         for job in jobs(get, run).values()
         if job["conclusion"] in FAILED
-        for n in get(f"check-runs/{job['id']}/annotations")
+        for n in annotations(get, job)
     )
 
 
@@ -355,9 +373,7 @@ def notes_lines(get: Get, since: datetime, at: datetime) -> list[str]:
         job = jobs(get, run).get(NOTES_JOB)
         if job is None or job["conclusion"] == "skipped":
             continue
-        said = [
-            n["message"] for n in get(f"check-runs/{job['id']}/annotations") if n.get("title") == NOTES_TITLE
-        ]
+        said = [n["message"] for n in annotations(get, job) if n.get("title") == NOTES_TITLE]
         found = [f"- {_plain(' '.join(m.split()))}" for m in said]
         if job["conclusion"] != "success":
             failed = (

@@ -196,9 +196,18 @@ def test_a_later_pull_of_the_failed_source_alone_ends_the_retries(slo: ModuleTyp
     assert slo.unpassed(hub, [failed]) == [failed] and slo.unpassed(hub, [passed, failed]) == []
 
 
+def test_a_later_run_makes_good_a_host_job_that_ended_before_it_could_say(slo: ModuleType) -> None:
+    lost = run(1, **{"Fetch (www.cdc.gov)": "failure"})
+    passed = run(2, **{"Fetch (www.cdc.gov)": "success: Pulled|one, two"})
+    hub = Hub(weekly=[lost, passed])
+    assert slo.unpassed(hub, [lost]) == [lost] and slo.unpassed(hub, [passed, lost]) == []
+
+
 def test_a_host_job_that_ended_before_it_could_say_is_kept_as_itself(slo: ModuleType) -> None:
     hub = Hub(weekly=[run(1, **{"Fetch (www.cdc.gov)": "failure: the runner was lost"})])
     assert slo.failed_jobs(hub, hub.runs["weekly.yml"][0]) == {"Fetch (www.cdc.gov)"}
+    got = slo.pull(hub, "weekly.yml", CONFIG["workflows"]["weekly.yml"], "one", hub.runs["weekly.yml"])
+    assert got.reason.endswith("(Fetch (www.cdc.gov) ended early: the runner was lost)")
 
 
 def test_a_run_for_another_source_doesnt_hide_the_reason(slo: ModuleType, catalog: Path) -> None:

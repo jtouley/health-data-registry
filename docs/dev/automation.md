@@ -69,7 +69,8 @@ ends green with a notice and does nothing. Each starts working on its next run a
 2. **fetch** runs one job per publisher host, shown as `Fetch (<host>)`, which reads that host's sources one after the
    other (`scripts/fetch_group.py`), so our pace for a host holds across sources and none waits for a runner of its
    own. A host that allows several readers at once is shared over as many jobs as the plan step's `SPLIT` gives it.
-   Each source has its own lake, its own time limit and its own result: one that fails or hangs stops neither the
+   Each source has its own lake, 30 minutes (its second tries included) and its own result; all of a host's
+   sources share 90. A host that refuses two in a row isn't asked for the rest. For the results: one that fails or hangs stops neither the
    others nor their hand-off, and the job ends red naming it, with why, in one annotation that the crawl report
    reads. "Re-run failed jobs" fetches only the sources that run's bucket folder doesn't hold yet. The step that
    reads publishers holds no token. On main the job takes each source's failure streak from the hand-off bucket

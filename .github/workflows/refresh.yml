@@ -95,7 +95,8 @@ jobs:
         id: list
         env:
           ONLY: ${{ inputs.source }}
-          # The hosts that allow several readers at once, and how many jobs share each one's sources.
+          # How many jobs share a host's sources, where not one. data.cdc.gov, CDC's data portal, has been read by one
+          # job per source, about 40 side by side, in every weekly refresh, and has never refused us for it.
           SPLIT: '{"data.cdc.gov": 4}'
         run: |
           uv run --no-sync python - <<'PY'
@@ -114,6 +115,10 @@ jobs:
           for source in asked or public:
               hosts.setdefault(reg.get(source).entry.source.host, []).append(source)
           split = json.loads(os.environ["SPLIT"])
+          known = {ds.entry.source.host for ds in reg}
+          if wrong := [h for h, n in split.items() if h not in known or type(n) is not int or n < 1]:
+              print(f"::error::SPLIT needs a catalogued host and a whole number, 1 or more: {wrong!r}")
+              sys.exit(1)
           for host, sources in hosts.items():
               parts = min(split.get(host, 1), len(sources))
               for n in range(parts):
@@ -144,10 +149,6 @@ jobs:
     env:
       SOURCES: ${{ toJSON(fromJSON(needs.plan.outputs.groups)[matrix.host]) }}
     steps:
-      # A passing failure (no answer, a 5xx) is tried again, but no try that would end after this hour, so what
-      # follows still runs inside timeout-minutes. One budget for the whole job.
-      - name: Set the time for trying again
-        run: echo "HDR_RETRY_UNTIL=$(( $(date +%s) + 60 * 60 ))" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -169,10 +170,12 @@ jobs:
           HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
         run: uv run --no-sync python scripts/fetch_group.py take --sources "$SOURCES" --run-id "$GITHUB_RUN_ID"
       # No token here: this step reads publishers. Each source is checked too, so a publisher that changed its table
-      # costs only its own pull. The step's limit leaves the job time to hand on what was pulled.
+      # costs only its own pull. One source gets 30 minutes, tries again included, and all of them 90; the script ends
+      # by itself then, and the step's own limit only stops one that doesn't. The rest of the job's time is for the
+      # hand-off.
       - name: Fetch each source into its own fresh lake
         timeout-minutes: 95
-        run: uv run --no-sync python scripts/fetch_group.py fetch --sources "$SOURCES" --minutes 45
+        run: uv run --no-sync python scripts/fetch_group.py fetch --sources "$SOURCES" --minutes 30 --total 90
       # A blocked or failed load is handed on too, for the raw archive and a maintainer to inspect, under blocked/, so
       # nothing takes it for a pull. Never an artifact: the repository is public.
       - name: Hand each source's lake to the next jobs (private bucket)
@@ -181,7 +184,10 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
           HF_HUB_DISABLE_TELEMETRY: "1"
           HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
-        run: uv run --no-sync python scripts/fetch_group.py hand-on --sources "$SOURCES" --run-id "$GITHUB_RUN_ID"
+        run: |
+          # A busy bucket is tried again for this long, inside what the fetch step leaves of the job's time.
+          export HDR_RETRY_UNTIL=$(( $(date +%s) + 15 * 60 ))
+          uv run --no-sync python scripts/fetch_group.py hand-on --sources "$SOURCES" --run-id "$GITHUB_RUN_ID"
       - name: Say which sources were pulled
         if: ${{ !cancelled() }}
         run: uv run --no-sync python scripts/fetch_group.py report --sources "$SOURCES"
