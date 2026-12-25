@@ -399,7 +399,7 @@ def _with(field: str, *values: Any) -> tuple[list[str], list[dict[str, Any]]]:
 @pytest.mark.parametrize("word", [*MEASURE_WORDS, "cell_text"])
 def test_a_measure_named_column_counts_only_when_it_holds_a_digit(word: str) -> None:
     with pytest.raises(RowLevelRefused, match="no count"):
-        check_grain("t", *_with(word, "Recovered", "", None, "*"))
+        check_grain("t", *_with(word, "Recovered", "", None))
     for value in ("<5", "1-4", "12.3%", "1,234", "5*", 7):
         check_grain("t", *_with(word, value, "*"))
     check_grain("t", ["Age", "Sex", word])  # no rows read: the name decides
@@ -468,3 +468,11 @@ def test_a_count_column_of_zeros_is_a_count(zero: object) -> None:
 
 def test_an_estimate_of_one_is_a_rate_not_one_case() -> None:
     check_grain("t", ["sex", "race", "estimate"], [{"sex": "F", "race": "A", "estimate": "1"}] * 3)
+
+
+@pytest.mark.parametrize("mark", ["*", "-", "\u2020", "Suppressed", "Data suppressed", "<5"])
+def test_counts_that_are_all_suppressed_are_still_counts(mark: str) -> None:
+    """A small place whose every count is suppressed is shown with its marks (hard rule 2), not refused."""
+    check_grain("t", ["Sex", "Race", "Cases"], [{"Sex": "F", "Race": "White", "Cases": mark}] * 2)
+    with pytest.raises(RowLevelRefused):  # a mark in another column says nothing about a count
+        check_grain("t", ["Sex", "Race", "Town note"], [{"Sex": "F", "Race": "White", "Town note": mark}] * 2)

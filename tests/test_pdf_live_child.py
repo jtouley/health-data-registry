@@ -72,7 +72,7 @@ def test_a_content_stream_that_expands_hugely_is_refused_and_this_process_surviv
     bomb = stream_pdf(b" " * 2**20, 1100)
     assert len(bomb) < 2_000_000
     small = Isolation(memory_mb=1024, child=pdf_table._report_child)
-    monkeypatch.setattr(pdf_table, "_reports", lambda: small)
+    monkeypatch.setattr(pdf_table, "reports", lambda: small)
     # The memory limit is enforced on Linux (the hosted server) only; elsewhere the read is refused another way.
     with pytest.raises(PdfLayoutError, match="more memory" if sys.platform.startswith("linux") else ""):
         read_live(bomb)

@@ -391,13 +391,15 @@ def _report_child(job: Job, conn: Any, memory_bytes: int | None) -> None:
 
 
 @functools.cache
-def _reports() -> Isolation:
-    """One per process, so a child that won't die is remembered and no further report is started beside it."""
+def reports() -> Isolation:
+    """One per process, so a child that won't die is remembered and no further report is started beside it; the
+    hosted server's health and restart look at it too (hosted.CallGuard.poison_reasons)."""
     return Isolation(child=_report_child)
 
 
 _REFUSALS = {
     "too_slow": "the PDF took too long to read",
+    "busy": "an earlier PDF is still being stopped",
     "too_much_memory": "the PDF needed more memory to read than one report may use",
 }
 
@@ -407,7 +409,7 @@ def _read_live(cfg: PdfTableConfig, content: bytes, *, uses: Sequence[ExtensionU
     Linux), MAX_PARSE_S of CPU and a kill at MAX_PARSE_S or the call's deadline, whichever comes first."""
     job = Job((), params=(cfg, content, tuple(uses), url), timeout_s=MAX_PARSE_S)
     try:
-        fields, body = _reports().run(job, deadline.remaining())
+        fields, body = reports().run(job, deadline.remaining())
     except IsolationRefused as e:
         deadline.check()  # the call's own time ran out: its own message
         why = e.message if e.code == "layout" else _REFUSALS.get(e.code, "the PDF could not be read")

@@ -1534,6 +1534,21 @@ def _dashboard_live(ds: Dataset, refused: QueryRefused) -> str:
     )
 
 
+def _unusable_words(ds: Dataset, why: Exception) -> str:
+    """Why an answer the publisher did send was not used: it isn't as the catalog describes it (a changed page, a
+    page of another place, a report too large to read), or it reads as one row per person (hard rule 4)."""
+    from health_data_registry.adapters.row_guard import RowLevelRefused
+
+    said = f"{ds.entry.title}: {ds.entry.publisher} answered, but "
+    if isinstance(why, RowLevelRefused):
+        return said + "what it sent reads as one row per person, and only population counts are shown here."
+    return (
+        said
+        + "what it sent could not be read the way this registry expects (a page or file may have changed), so "
+        "no numbers are shown. Trying again won't help until a maintainer has looked at it."
+    )
+
+
 def _unreached_words(ds: Dataset, fallback: str | None) -> str:
     """Why a live read gave nothing. `fallback` says why a private store's source was read live."""
     publisher, title = ds.entry.publisher, ds.entry.title
@@ -2059,7 +2074,8 @@ class Engine:
         """One live read of a source from its publisher, in memory (live.LiveTable); every failure but the call's
         own deadline becomes a plain refusal (QueryRefused). `fallback` says why a private store's source is read
         live instead."""
-        from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
+        from health_data_registry.adapters.errors import LayoutError, LiveReadTooLarge, PageScopeRefused
+        from health_data_registry.adapters.row_guard import RowLevelRefused
         from health_data_registry.crawl import fetcher, shared_robots
         from health_data_registry.deadline import DeadlineExceeded
         from health_data_registry.live import asked_places, fetch_live, page_scope
@@ -2101,6 +2117,9 @@ class Engine:
                 f"{ds.entry.title} from {ds.entry.publisher} could not be read here: how this server reads it needs "
                 "a maintainer's fix, so no numbers are shown.",
             ) from e
+        except (LayoutError, RowLevelRefused) as e:
+            # The publisher answered; asking again gives the same answer until a maintainer looks.
+            raise QueryRefused("publisher_layout_changed", _unusable_words(ds, e)) from e
         except Exception as e:  # noqa: BLE001 - any publisher failure becomes one plain refusal
             why = _unreached_words(ds, fallback)
             raise QueryRefused("publisher_unreachable", f"{why} Try again in a few minutes.") from e

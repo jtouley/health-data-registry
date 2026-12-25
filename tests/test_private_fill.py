@@ -452,8 +452,8 @@ def test_a_place_whose_page_names_another_place_is_not_stored_and_its_pages_are_
         keep=lambda fetched: private.write_raw_private(tmp_path, reg.get(DS), [fetched]),
     )  # fmt: skip
     summary, _ = _fill(reg, tmp_path, crawl.wrap(Site(served)))
-    assert summary.failed == "c-42" and summary.written == ["s-0"]
-    assert "page codes have moved" in (summary.reason or "")
+    assert summary.failed is None and summary.written == ["s-0", "c-82"]  # the places after it are read
+    assert "page codes have moved" in summary.unread["c-42"]
     saved = crawl.saved(url("C", "42", "N"))
     assert saved is not None and saved.content == page("C", "82", "N")
     assert private.read_manifest(private.area(tmp_path, DS), "c-42") is None

@@ -22,10 +22,12 @@ fields as much as ``Sex`` and ``ZIP``. A table is refused when any of these hold
   row per case again. A count-like name ("Value", "Number", "Total") never silences this; only the values do.
 
 A field is a count or rate by its name, and when rows are read, only if at least one of its values on those rows
-holds a digit ("3", "<5", "1-4", "12.3%", "1,234", "5*"): a "Value" or "Total" column of words or blanks doesn't
-silence the "no count" rule. An aggregated caption ("SUM(...)", "CNT(...)") is a count by construction, and with no
-rows the name alone decides. One known edge, on the safe side (hard rule 4): a page whose only measures are blank,
-or hold only a word or a mark such as "*", is read as having no count.
+stands where a figure belongs: a digit ("3", "<5", "12.3%", "5*"), a mark with no letters ("*", "-") or a word saying
+the figure is suppressed, so a small place whose every count is suppressed is still a table of counts. A "Value" or
+"Total" column of other words or blanks doesn't silence the "no count" rule. An aggregated caption ("SUM(...)",
+"CNT(...)") is a count by construction, and with no rows the name alone decides. One known edge, on the safe side
+(hard rule 4): a page whose only measures are blank is read as having no count, since a blank says nothing about
+what the column holds.
 
 The PDF reader's own fields are matched by their whole names (source_config): the fields it writes on each line,
 "page_number" and "row_number" among them, say where a value was printed and are never counts; "cell_text", the
@@ -116,7 +118,6 @@ _MEASURE: Final = re.compile(
     r"percent|pct|proportion|incidence|prevalence|records|number_of_records|value|visits|admissions|"
     r"hospitalizations|share|ratio)($|_)"
 )
-_DIGIT: Final = re.compile(r"\d")
 # A population estimate, matched on the whole name only: "Population Type", "Special Population" and "Population
 # Group" are categories of people in a line list, never counts.
 _POPULATION: Final = re.compile(r"^(population|pop_?estimate)(_?\d{4})?$")
@@ -158,6 +159,14 @@ def is_population_field(field: str) -> bool:
     return bool(_POPULATION.match(_norm(field)))
 
 
+def _shows_a_figure(value: Any) -> bool:
+    """Whether a value stands where a figure belongs: it holds a digit, is a mark with no letters ("*", "-"), or
+    says the figure is suppressed. Other words, and blanks, don't."""
+    text = "" if value is None else str(value).strip()
+    marked = bool(text) and not any(ch.isalpha() for ch in text)
+    return marked or any(ch.isdigit() for ch in text) or "suppress" in text.lower()
+
+
 def _is_measure_on(field: str, rows: Sequence[Mapping[str, Any]]) -> bool:
     """Whether ``field`` counts or rates a group in this table: by its name, and on the rows read by its values."""
     if field in LINE_FIELDS:  # where the PDF reader found a value, never a count of people
@@ -168,7 +177,7 @@ def _is_measure_on(field: str, rows: Sequence[Mapping[str, Any]]) -> bool:
         return _ones_share(r.get(field) for r in rows)[1] > 0
     if field != _PRINTED_VALUE and not is_measure_field(field):
         return False
-    return not rows or any((v := r.get(field)) is not None and _DIGIT.search(str(v)) for r in rows)
+    return not rows or any(_shows_a_figure(r.get(field)) for r in rows)
 
 
 def _ones_share(values: Iterable[Any]) -> tuple[int, int]:
