@@ -216,21 +216,39 @@ No question sets: CI writes and runs them after merge. Never add to or read `eva
 
 ## 9. Run, in this order
 
+Don't run the full suite or the full dbt build locally: the PR's CI runs everything. Run your source's own checks:
+
 ```bash
 make contracts && make docs
 uv run health-data-registry validate
 uv run health-data-registry check-contracts --source <id>        # live
 HDR_LAKE=<scratchpad>/lake uv run health-data-registry refresh <id>   # live; --max-rows 500 if large
 uv run pytest tests/integration/test_live_<id>.py               # live
-make transform                                                  # dbt on the fixtures; about 10 minutes
-make check                                                      # about 25 minutes: run it in the background
-git add -A && git commit                                        # hooks; never --no-verify
+uv run pytest tests/test_source_<id>.py
+uv run pytest tests/test_raw_layer.py tests/test_rules_seen_failing.py -k <id>
 ```
 
+Then build only your source's models on the fixtures. Install the dbt packages once, checked against their
+reviewed hashes:
+
+```bash
+(cd transform && uv run dbt deps --profiles-dir . --project-dir .) && uv run python scripts/dbt_packages.py
+id=<id>
+bid=$(HDR_LAKE=$PWD/tests/fixtures/transform uv run health-data-registry pin-build --id-only \
+  --live-only-fixtures --private-tier --out transform/target/one-pin.json | tail -1)
+(cd transform && export HDR_LAKE=../tests/fixtures/transform HDR_BUILD_PIN=target/one-pin.json \
+   DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID=$bid HDR_TRANSFORM_DB=target/one.duckdb &&
+ uv run dbt run --profiles-dir . --project-dir . --select +fct_$id &&
+ uv run dbt test --profiles-dir . --project-dir . --indirect-selection cautious \
+   --select stg_$id int_$id fct_$id int_${id}_place_keys)
+```
+
+A private-tier source also needs `--vars '{private_tier: true}'` on both dbt commands. Then commit (`git add -A &&
+git commit`, through the hooks; never `--no-verify`).
+
 **Results on the real data.** The refresh writes the `sql` and `library` results, and `partial` if sampled, to
-`datasets/<id>/run_date=*/*/manifest.json` under `quality`. For the dbt tests, after `make transform` has installed
-the packages, build your source and what it reads over the scratch lake, then test your source alone. A mart keyed
-to a place joins `dim_place`, so load the Census lists it is built from too. For live and private sources the
+`datasets/<id>/run_date=*/*/manifest.json` under `quality`. For the dbt tests, build your source and what it reads
+over the scratch lake, then test your source alone. A mart keyed to a place joins `dim_place`, so load the Census lists it is built from too. For live and private sources the
 fixtures are all dbt reads.
 
 ```bash
