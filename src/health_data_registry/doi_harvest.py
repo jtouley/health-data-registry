@@ -13,7 +13,10 @@ Adding a conference is adding a catalog entry, its contract and semantic model; 
 2. looks the same DOIs up in OpenAlex and Europe PMC (unless ``--no-enrich``);
 3. merges the three answers into one row per DOI (adapters/doi_abstracts.merge), tags it with our fixed word
    rules (research_tags.py), and writes the rows into ``lake/private/<source>/year=<year>.jsonl``: a run that
-   read the whole supplement replaces the year's rows (a DOI that left the supplement goes); a sample upserts.
+   read the whole supplement replaces the year's rows; a sample upserts. Crossref sometimes lists fewer works
+   than it holds, so a stored abstract such a run doesn't list is kept, with when it was last listed
+   (``last_listed_at``, empty on a row the latest listing held). It goes only when the catalog's current supplement
+   filters exclude it (``left_out``), which is how a catalog correction removes a row.
    When OpenAlex or Europe PMC couldn't be read, a stored row keeps what that API gave it on an earlier run
    (a missing value never replaces a present one), so a degraded run never makes the store worse.
 
@@ -59,6 +62,7 @@ Getter = Callable[[str], RawFetch]
 # batches; an hour leaves room for that and stops a run that a huge Crawl-delay would otherwise stall.
 CRAWL_DELAY_BUDGET_S = 3600.0
 ENRICHERS: tuple[doi.ApiName, ...] = ("openalex", "europepmc")
+LAST_LISTED = "last_listed_at"  # empty on a row the latest full listing held
 # Which column holds each role (the text, its tier and licence, the PubMed ids, the attribution and each enriching
 # API's provenance) is declared in the conference's catalog entry (research_columns, #1066), never written here.
 
@@ -131,6 +135,7 @@ class HarvestSummary:
     listed: int = 0  # DOIs Crossref listed for the supplement this run
     rows: int = 0  # rows written (one per DOI with a title)
     stored_rows: int = 0  # rows now in the year's partition (earlier runs included)
+    kept: int = 0  # stored rows this full listing left out, kept and marked with when they were last listed
     requests: dict[str, int] = field(default_factory=dict)
     tiers: dict[str, int] = field(default_factory=dict)
     licences: dict[str, int] = field(default_factory=dict)
@@ -149,6 +154,8 @@ class HarvestSummary:
             if self.complete
             else "a sample: the supplement was not read in full",
         ]
+        if self.kept:
+            out.append(f"kept: {self.kept} stored abstracts that this listing left out")
         out += [f"note: {s}" for s in self.skipped]
         return out
 
@@ -241,6 +248,7 @@ def row(
         "source_url": prov.url,
         "raw_sha256": prov.sha256,
         "retrieved_at": prov.retrieved_at,
+        LAST_LISTED: None,  # listed now
     }
     for api in ENRICHERS:
         got = (enriched or {}).get(api) if api in a.apis else None
@@ -287,6 +295,39 @@ def keep_stored(
     return out
 
 
+def left_out(
+    stored: dict[tuple[str, ...], dict[str, Any]],
+    written: set[str],
+    *,
+    listed: set[str],
+    sup: Supplement,
+    conference_name: str,
+    cols: ResearchColumns,
+    columns: frozenset[str],
+) -> list[dict[str, Any]]:
+    """The stored rows a full run writes no new row for, as they are kept: each one the supplement's current filters
+    still take, with the catalog's current facts (conference, granularity, text policy) and the current word rules
+    applied to what is stored. A row the listing didn't hold says when it was last listed: the time of the listing
+    that last did (its ``retrieved_at``, the first time it is left out)."""
+    out = []
+    for (key,), old in stored.items():
+        item = {"DOI": key, "volume": old.get("volume"), "issue": old.get("issue"), "page": old.get("pages")}
+        if key in written or not doi.in_supplement(item, sup):
+            continue
+        kept = {c: v for c, v in old.items() if c in columns}
+        kept["conference"], kept["granularity"] = conference_name, sup.granularity
+        if sup.granularity != "abstract":
+            kept["abstract_number"] = None
+        text = kept.get(cols.text)
+        held = taggable(sup, doi.plain(text))
+        if sup.text_policy == "link_only" or (text is not None and held is None):
+            kept[str(cols.text_tier)] = "link_only"
+        kept.update(_tags(kept["title"], held))
+        kept[LAST_LISTED] = None if key in listed else old.get(LAST_LISTED) or old.get("retrieved_at")
+        out.append(kept)
+    return out
+
+
 def getter(registry: Registry, lake: Path, ds: Dataset) -> Getter:
     """The polite getter of one conference: only this source's hosts, so OpenAlex and Europe PMC are reachable from
     it alone."""
@@ -295,6 +336,39 @@ def getter(registry: Registry, lake: Path, ds: Dataset) -> Getter:
     hosts = ds.entry.source.hosts
     robots = Robots(hosts, budget_s=CRAWL_DELAY_BUDGET_S, api_intervals=doi.MIN_INTERVAL_S)
     return fetcher(registry, FetchLog(lake, ds.id), robots=robots, hosts=hosts)
+
+
+def _store(
+    lake: Path,
+    ds: Dataset,
+    sup: Supplement,
+    cols: ResearchColumns,
+    out: list[dict[str, Any]],
+    stored: dict[tuple[str, ...], dict[str, Any]],
+    *,
+    merged: set[str],
+    listed: set[str],
+    summary: HarvestSummary,
+) -> None:
+    """Write a run's rows into the year's partition. A run that read the whole supplement replaces the year's rows,
+    with the stored ones it writes no new row for added first (``left_out``); a sample only upserts. With nothing
+    listed and nothing kept, nothing is written."""
+    if summary.complete:
+        kept = left_out(
+            stored,
+            merged,
+            listed=listed,
+            sup=sup,
+            conference_name=ds.entry.source.conference_name or ds.entry.title,
+            cols=cols,
+            columns=ds.contract.column_names,
+        )
+        summary.kept = sum(1 for r in kept if r[LAST_LISTED])
+        out = out + kept
+    if out:
+        summary.stored_rows = private.write_rows(
+            lake, ds, f"year={sup.year}", out, complete=summary.complete, replace=summary.complete
+        )
 
 
 def harvest(
@@ -373,7 +447,7 @@ def harvest(
     merged = doi.merge(found)
     name = ds.entry.source.conference_name or ds.entry.title
     partition = f"year={sup.year}"
-    stored = private.stored_rows(lake, ds, partition) if missed else {}
+    stored = private.stored_rows(lake, ds, partition)
     out = [
         keep_stored(
             row(a, sup=sup, prov=origin[d], conference_name=name, cols=cols, enriched=enriched.get(d)),
@@ -389,9 +463,5 @@ def harvest(
         lic = written[str(cols.text_licence)] or "none given"
         summary.licences[lic] = summary.licences.get(lic, 0) + 1
     summary.rows = len(out)
-    if out:
-        # A run that read the whole supplement replaces the year's rows; a sample only upserts.
-        summary.stored_rows = private.write_rows(
-            lake, ds, partition, out, complete=summary.complete, replace=summary.complete
-        )
+    _store(lake, ds, sup, cols, out, stored, merged=set(merged), listed=set(origin), summary=summary)
     return summary

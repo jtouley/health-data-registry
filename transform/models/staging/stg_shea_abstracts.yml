@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/shea_abstracts.odcs.yaml
     contract_id: shea_abstracts
-    contract_version: 0.3.2
+    contract_version: 0.4.0
     contract_status: draft
     primary_key: &id001
     - doi
@@ -598,6 +598,18 @@ models:
         name: stg_shea_abstracts_europepmc_retrieved_at_filled
         config:
           severity: warn
+  - name: last_listed_at
+    data_type: varchar
+    description: Empty when the latest full reading of the journal supplement's listing held this abstract. Otherwise
+      the abstract is kept from an earlier reading, and this is the date and time (UTC) it was last listed, stored
+      as text like retrieved_at.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: last_listed_at
+      unit: null
+      codes: []
+      missing_codes: []
   - name: _snapshot_id
     data_type: varchar
     description: 'The version of the source''s private store this row was read from: ''private-'' and a digest of

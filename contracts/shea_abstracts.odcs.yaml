@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: shea_abstracts
 name: SHEA Spring Conference abstracts (ASHE supplement)
-version: 0.3.2
+version: 0.4.0
 status: draft
 domain: research_landscape
 description:
@@ -416,6 +416,27 @@ schema:
       description: The harvester writes this time in UTC to the second, as YYYY-MM-DDTHH:MM:SS+00:00
         (doi_harvest, isoformat with timespec seconds); any other form is a data failure.
       query: "SELECT COUNT(*) FROM {object} WHERE europepmc_retrieved_at IS NOT NULL AND NOT regexp_full_match(europepmc_retrieved_at, '[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+]00:00')"
+      mustBe: 0
+  - name: last_listed_at
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Empty when the latest full reading of the journal supplement's listing held this abstract. Otherwise
+      the abstract is kept from an earlier reading, and this is the date and time (UTC) it was last listed, stored as
+      text like retrieved_at.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+    quality:
+    - id: last_listed_at_format
+      dimension: conformity
+      severity: error
+      type: sql
+      description: The harvester writes this time in UTC to the second, as YYYY-MM-DDTHH:MM:SS+00:00
+        (doi_harvest, copied from an earlier retrieved_at); any other form is a data failure.
+      query: "SELECT COUNT(*) FROM {object} WHERE last_listed_at IS NOT NULL AND NOT regexp_full_match(last_listed_at, '[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+]00:00')"
       mustBe: 0
 customProperties:
 - property: coverage
