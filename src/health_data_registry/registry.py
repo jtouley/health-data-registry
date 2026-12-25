@@ -1405,6 +1405,9 @@ class Column:
     printed_under: tuple[str, str, tuple[str, ...]] | None = None
     # customProperties.excerpt: {maxChars, maxShare}, declared on a text column and no longer applied (Excerpt).
     excerpt: Excerpt | None = None
+    # ODCS `tags` on the column. Two are read, by the row guard alone (PII_TAGS, ADR 0016): `not_pii`, this column
+    # does not identify a person whatever its name, and `pii`, it does. Never both.
+    tags: tuple[str, ...] = ()
 
     def period_mark(self, value: object) -> tuple[str, str] | None:
         """The declared mark a period value ends with and what it means, or None."""
@@ -2444,6 +2447,18 @@ def _longest_first(marks: tuple[tuple[str, str], ...]) -> tuple[tuple[str, str],
     return tuple(sorted(marks, key=lambda pair: -len(pair[0])))
 
 
+PII_TAGS = ("not_pii", "pii")
+
+
+def _tags(value: Any, where: str) -> tuple[str, ...]:
+    tags = value or []
+    if not isinstance(tags, list) or not all(isinstance(t, str) for t in tags):
+        raise RegistryError(f"{where}: tags is a list of words")
+    if set(PII_TAGS) <= set(tags):
+        raise RegistryError(f"{where}: a column is tagged pii or not_pii, never both")
+    return tuple(tags)
+
+
 def _pairs(value: Any, where: str) -> tuple[tuple[str, str], ...]:
     if value is None:
         return ()
@@ -2714,6 +2729,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 f"{expected_id}.{name}: sourceField {source_field!r} has a brace, double quote, backtick, backslash or "
                 "control character, which generated SQL, dbt and a Socrata query can't carry safely"
             )
+        tags = _tags(p.get("tags"), f"{expected_id}.{name}")
         may_be_empty = cp.get("mayBeEmpty", False)
         if not isinstance(may_be_empty, bool):
             raise RegistryError(f"{expected_id}.{name}: mayBeEmpty must be true or false")
@@ -2811,6 +2827,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 printed_under=printed,
                 period_through=through,
                 excerpt=excerpt,
+                tags=tags,
             )
         )
     if not cols:

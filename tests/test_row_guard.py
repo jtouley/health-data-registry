@@ -11,6 +11,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from health_data_registry.adapters import PiiTags, check_tagged
 from health_data_registry.adapters.extensions import resolved
 from health_data_registry.adapters.row_guard import (
     RowLevelRefused,
@@ -455,7 +456,7 @@ def test_every_sources_fixture_records_pass_the_guard() -> None:
             tables.append((f"{ds.id} (staged)", sorted(made), []))
         for name, fields, held in tables:
             try:
-                check_grain(name, fields, held)
+                check_tagged(name, fields, held, PiiTags.of(ds.contract, staged=name.endswith("(staged)")))
             except RowLevelRefused as e:
                 refused.append(str(e))
     assert checked > 100 and not refused, refused

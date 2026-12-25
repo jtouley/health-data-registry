@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/hhs_hospital_capacity_facility.odcs.yaml
     contract_id: hhs_hospital_capacity_facility
-    contract_version: 0.4.0
+    contract_version: 0.5.0
   data_tests:
   - odcs_check:
       name: hhs_hospital_capacity_facility_has_rows
@@ -1317,6 +1317,33 @@ models:
           checks: 'No row has a value for the sum of the hospital''s daily reports over the week, total for the
             week: emergency department visits on the previous calendar day for any reason, including patients who
             left before being seen.'
+  - odcs_check:
+      name: hhs_hospital_capacity_facility_fill_rate_address
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("address" IS NULL OR trim(CAST("address"
+          AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_address
+          contract: contracts/hhs_hospital_capacity_facility.odcs.yaml
+          checks: No row has a value for the street address of the hospital that reported, as sent.
+  - odcs_check:
+      name: hhs_hospital_capacity_facility_fill_rate_geocoded_hospital_address
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("geocoded_hospital_address"
+          IS NULL OR trim(CAST("geocoded_hospital_address" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_geocoded_hospital_address
+          contract: contracts/hhs_hospital_capacity_facility.odcs.yaml
+          checks: No row has a value for the hospital's location as a map point, longitude then latitude, as sent
+            (see openQuestions).
   columns:
   - name: hospital_id
     data_type: varchar
@@ -2086,6 +2113,29 @@ models:
       codes:
       - '-999999'
       - '-999999.0'
+      missing_codes: []
+  - name: address
+    data_type: varchar
+    description: 'The street address of the hospital that reported, as sent. HHS, as Connecticut''s portal republished
+      it: "The address of the facility reporting." It is where the hospital is, never where a patient lives, and
+      figures are not looked up or grouped by it.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: address
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: geocoded_hospital_address
+    data_type: varchar
+    description: The hospital's location as a map point, longitude then latitude, as sent (see openQuestions). It
+      is the hospital's, never a patient's, and figures are not looked up or grouped by it.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: geocoded_hospital_address
+      unit: null
+      codes: []
       missing_codes: []
   - name: _snapshot_id
     data_type: varchar

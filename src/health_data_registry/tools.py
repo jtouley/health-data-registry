@@ -6129,6 +6129,8 @@ def near_hospitals(engine: Engine, ds: Dataset, s: Series, asked: str) -> list[s
     can be another hospital, and a city's hospitals are not the city."""
     if "hospital" not in ds.entry.geography or s.location_dimension is None:
         return []
+    if in_state := _near_in_state(engine, ds, s, asked):
+        return in_state
     names = ds.semantic.dimension(s.location_dimension).column
     city = next((d.column for d in ds.semantic.dimensions if d.name == "city"), None)
     written = [str(c) for c in engine.distinct_values(ds.id, city) if c] if city else []
@@ -6142,6 +6144,20 @@ def near_hospitals(engine: Engine, ds: Dataset, s: Series, asked: str) -> list[s
     held = [str(n) for n in engine.distinct_values(ds.id, names)]
     like = sorted(n for n in held if words and words <= set(re.findall(r"[a-z0-9]+", n.lower())))
     return [f"{n}: ask for this hospital by its full name ({ds.id})" for n in like]
+
+
+def _near_in_state(engine: Engine, ds: Dataset, s: Series, asked: str) -> list[str]:
+    """For "Hospital or city, State", spelled out or not, where the hospitals' labels end in the postal code."""
+    head, comma, tail = asked.rpartition(",")
+    state = geo.place(tail.strip()) if comma else None
+    if state is None or state.level != "state" or not head.strip():
+        return []
+    end = f", {state.postal}"
+    return [
+        line.replace(f"in {head.strip()}, not {head.strip()}", f"in {asked}, not {asked}")
+        for line in near_hospitals(engine, ds, s, head.strip())
+        if end in line.split(":")[0]
+    ]
 
 
 def _local_name(label: str) -> tuple[str, str]:

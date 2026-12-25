@@ -540,7 +540,7 @@ outputPorts:
   - name: cdc_nwss_h5
     description: NWSS influenza A(H5) wastewater sample results by sampling site (some results non-commercial).
     type: tables
-    version: 0.3.0
+    version: 0.4.0
     contractId: cdc_nwss_h5
     customProperties:
     - property: hosted
@@ -550,7 +550,7 @@ outputPorts:
   - name: cdc_nwss_measles
     description: NWSS measles wastewater sample results by sampling site (some results non-commercial).
     type: tables
-    version: 0.3.0
+    version: 0.4.0
     contractId: cdc_nwss_measles
     customProperties:
     - property: hosted
@@ -560,7 +560,7 @@ outputPorts:
   - name: cdc_nwss_mpox
     description: NWSS mpox and orthopoxvirus wastewater sample results by sampling site (some results non-commercial).
     type: tables
-    version: 0.3.0
+    version: 0.4.0
     contractId: cdc_nwss_mpox
     customProperties:
     - property: hosted
@@ -705,6 +705,14 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cms_hai_hospital
+    description: 'Each hospital''s healthcare-associated infection results (CLABSI, CAUTI, SSI after colon surgery and abdominal hysterectomy, MRSA bacteremia, C. difficile) for one 12-month period: standardized infection ratios with CMS''s confidence limits.'
+    type: tables
+    version: 0.2.0
+    contractId: cms_hai_hospital
+    customProperties:
+    - property: hosted
+      value: true
   - name: cms_hai_national
     description: CMS Care Compare national standardized infection ratios for the same six healthcare-associated infection measures and period (no limits published).
     type: tables
@@ -844,7 +852,7 @@ outputPorts:
   - name: hhs_hospital_capacity_facility
     description: HHS weekly beds, COVID-19 and influenza patients and admissions for each Michigan hospital, 2020 to 2024, read from Carnegie Mellon University's copy of HHS's file.
     type: tables
-    version: 0.4.0
+    version: 0.5.0
     contractId: hhs_hospital_capacity_facility
     customProperties:
     - property: hosted

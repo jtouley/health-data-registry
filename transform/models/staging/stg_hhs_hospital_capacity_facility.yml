@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/hhs_hospital_capacity_facility.odcs.yaml
     contract_id: hhs_hospital_capacity_facility
-    contract_version: 0.4.0
+    contract_version: 0.5.0
     primary_key: &id001
     - hospital_id
     - week_start
@@ -959,6 +959,29 @@ models:
         config:
           severity: warn
           where: nullif(trim(ed_visits_flag), '') is not null
+  - name: address
+    data_type: varchar
+    description: 'The street address of the hospital that reported, as sent. HHS, as Connecticut''s portal republished
+      it: "The address of the facility reporting." It is where the hospital is, never where a patient lives, and
+      figures are not looked up or grouped by it.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: address
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: geocoded_hospital_address
+    data_type: varchar
+    description: The hospital's location as a map point, longitude then latitude, as sent (see openQuestions). It
+      is the hospital's, never a patient's, and figures are not looked up or grouped by it.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: geocoded_hospital_address
+      unit: null
+      codes: []
+      missing_codes: []
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
