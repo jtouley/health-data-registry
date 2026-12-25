@@ -129,7 +129,7 @@ schema:
     logicalType: string
     required: true
     description: 'CMS''s Measure ID: HAI_1 CLABSI, HAI_2 CAUTI, HAI_3 SSI after colon surgery, HAI_4 SSI after abdominal
-      hysterectomy, HAI_5 MRSA bacteremia, HAI_6 C. difficile, then SIR, CILOWER or CIUPPER.'
+      hysterectomy, HAI_5 MRSA bacteremia, HAI_6 C. difficile, then SIR, CILOWER, CIUPPER, NUMERATOR (observed), ELIGCASES (predicted) or DOPC (denominator).'
     customProperties:
     - property: role
       value: dimension
@@ -139,16 +139,14 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'Which statistic the row''s value is, read from the end of CMS''s Measure ID: ''standardized infection
-      ratio'' (SIR), ''lower confidence limit'' (CILOWER) or ''upper confidence limit'' (CIUPPER), or ''not stated''
+    description: 'Which statistic the row''s value is, read from the end of CMS''s Measure ID: ''standardized infection ratio'' (SIR), ''lower confidence limit'' (CILOWER), ''upper confidence limit'' (CIUPPER), ''observed infections'' (NUMERATOR), ''predicted infections'' (ELIGCASES), ''device days, procedures or patient days'' (DOPC), or ''not stated''
       where the Measure ID ends in a suffix the contract doesn''t list (a warning test flags any such row). It qualifies
       the row and removes nothing.'
     customProperties:
     - property: role
       value: attribute
     - property: derivedBy
-      description: 'CMS''s Measure IDs end in _SIR, _CILOWER or _CIUPPER, and the matching Measure Names are the bare
-        name, '': Lower Confidence Limit'' and '': Upper Confidence Limit'' (the file''s own labels, read 2026-12-11).'
+      description: 'CMS''s Measure IDs end in _SIR, _CILOWER, _CIUPPER, _NUMERATOR, _ELIGCASES or _DOPC, each with its own Measure Name (the file''s own labels, read 2026-12-25).'
       value:
         cases:
         - when:
@@ -181,9 +179,7 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: 'The published value of the row''s statistic, as CMS sent it: a standardized infection ratio (infections
-      observed / infections NHSN''s models predict; above 1.0 more than predicted) or one of its confidence limits. Unitless,
-      never a rate or a count. Empty where CMS wrote ''Not Available'', never a zero.'
+    description: 'The published value of the row''s statistic (by Measure ID): the ratio, a confidence limit, observed or predicted infections, or the device days, procedures or patient days. Empty where CMS wrote ''Not Available'', never a zero.'
     customProperties:
     - property: role
       value: measure
@@ -195,7 +191,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: CMS's comparison with the national benchmark.
+    description: CMS's comparison of the SIR with the national benchmark, repeated on each statistic's row; read it on the _SIR row.
     customProperties:
     - property: role
       value: attribute
@@ -247,7 +243,7 @@ schema:
     physicalType: BOOLEAN
     logicalType: boolean
     required: true
-    description: 'Always false: no state row is a total of others (the source contract''s totalRows is none).'
+    description: 'Always false: no hospital row is a total of others (the source contract''s totalRows is none).'
     customProperties:
     - property: role
       value: attribute

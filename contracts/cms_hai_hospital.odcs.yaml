@@ -11,8 +11,7 @@ description:
     or patient days, for one 12-month reporting period.'
   usage: Read one hospital (by CMS facility ID), one measure and one statistic. Read a SIR with its two limit rows. Never
     average, add or pool SIRs.
-  limitations: 'CMS''s file also has Address and Telephone Number columns, the hospital''s own contact details. This
-    contract does not read them: they answer no clinical question, and one row is one hospital and one measure, never
+  limitations: 'CMS''s file also has Address and Telephone Number columns, the hospital''s own contact details. The raw records keep them, as CMS sent them; staging leaves them out, since they answer no clinical question, and one row is one hospital and one measure, never
     a person. A row is where the hospital is, never where its patients live. One reporting period per release. Limits
     sit on their own rows. The licence, the NHSN baseline and the confidence level are open questions.'
   authoritativeDefinitions:
@@ -61,14 +60,10 @@ schema:
     - id: ratios-not-pooled
       constraint: Do not average or add SIRs across hospitals, measures or periods without saying that the result is
         not a SIR.
-      authoritativeDefinitions:
-      - type: businessDefinition
-        url: https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf
     - id: same-name-is-not-same-hospital
       constraint: Do not match a hospital by name alone; check its state and CMS facility ID.
-      authoritativeDefinitions:
-      - type: businessDefinition
-        url: https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf
+    - id: the-verdict-belongs-to-the-sir
+      constraint: Do not count or list compared_to_national except on the _SIR row; it is the SIR's verdict, repeated on each statistic's row.
     verifiedStatements:
     - question: What is the C. difficile standardized infection ratio at Sinai-Grace Hospital, with its limits?
     - question: Which hospitals in Michigan does CMS mark worse than the national benchmark for CLABSI?
@@ -95,7 +90,7 @@ schema:
       period: end_date
       provisionalFlag: null
     description: 'The infection is named in the Measure Name (the bare name is the SIR; '': Lower/Upper Confidence Limit''
-      names its limits) and coded in the Measure ID (HAI_1 to HAI_6, then SIR, CILOWER or CIUPPER). NHSN''s surveillance
+      names its limits) and coded in the Measure ID (HAI_1 to HAI_6, then SIR, CILOWER, CIUPPER, DOPC, ELIGCASES or NUMERATOR). NHSN''s surveillance
       definitions are not in the file (see openQuestions). The period is the 12-month window from start_date to end_date,
       named by its end date.'
   quality:
@@ -295,12 +290,26 @@ schema:
     logicalType: string
     required: true
     description: 'CMS''s comparison of the hospital''s ratio with the national benchmark: ''Better than the National
-      Benchmark'', ''No Different than National Benchmark'', ''Worse than the National Benchmark'' or ''Not Available''.'
+      Benchmark'', ''No Different than National Benchmark'', ''Worse than the National Benchmark'' or ''Not Available''. The verdict is about the SIR and is repeated on each statistic''s row, so read it on the _SIR row.'
     customProperties:
     - property: role
       value: attribute
     - property: sourceField
       value: Compared to National
+    quality:
+    - id: comparison_is_a_listed_category
+      type: library
+      description: 'The four values in CMS''s file (172,332 rows, read 2026-12-25).'
+      metric: invalidValues
+      arguments:
+        validValues:
+        - Better than the National Benchmark
+        - No Different than National Benchmark
+        - Worse than the National Benchmark
+        - Not Available
+      mustBe: 0
+      dimension: conformity
+      severity: warn
   - name: score
     physicalType: DOUBLE
     logicalType: number
@@ -333,8 +342,8 @@ schema:
         min: 0
       dimension: conformity
       severity: error
-      description: A ratio of infection counts and its limits, so never below zero (an exact structural fact of a ratio
-        of counts).
+      description: Ratios, their limits, and counts of infections, days and procedures are never below zero (an exact structural
+        fact of each).
   - name: footnote
     physicalType: VARCHAR
     logicalType: string

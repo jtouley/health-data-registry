@@ -23,6 +23,9 @@ A catalog entry may declare `facility_grain: {id_column: <the publisher's facili
   diagnosis, a patient or case ID) flags the load by itself. Without the declaration it takes two person-level
   fields, so this is stricter for those columns.
 
+The rules that need two or more person-level fields, including "most counts are 1", don't run for a declared source:
+it can have none beyond its contact columns, and CMS prints many counts of 1.
+
 A source without the declaration is checked exactly as before.
 
 ## Consequences

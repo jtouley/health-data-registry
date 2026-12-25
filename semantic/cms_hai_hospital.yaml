@@ -31,7 +31,7 @@ dimensions:
   column: measure_name
   type: categorical
   non_additive: true
-  non_additive_reason: each measure is a different infection or statistic (an SIR and its two limits)
+  non_additive_reason: each measure is a different infection or statistic (an SIR, its limits, or the counts behind it)
   description: 'CMS''s measure and statistic name: the bare infection name is the SIR; '': Lower/Upper Confidence Limit''
     names its limits.'
 - name: measure_id
@@ -39,7 +39,7 @@ dimensions:
   type: categorical
   non_additive: true
   non_additive_reason: each code is a different infection or statistic
-  description: CMS's Measure ID (HAI_1 to HAI_6, then SIR, CILOWER or CIUPPER).
+  description: CMS's Measure ID (HAI_1 to HAI_6, then SIR, CILOWER, CIUPPER, NUMERATOR, ELIGCASES or DOPC).
 - name: period
   column: end_date
   type: time
@@ -52,9 +52,8 @@ measures:
 - name: sir_value
   column: score
   kind: estimate
-  unit: ratio (observed / predicted infections), unitless
-  description: 'The published value of the row''s statistic: the SIR, or its lower or upper confidence limit, by Measure
-    ID.'
+  unit: 'by Measure ID: ratio, infections, days or procedures'
+  description: 'The published value of the row''s statistic (by Measure ID): the SIR, a limit, observed or predicted infections, or the denominator.'
 metrics:
 - name: sir
   description: 'A hospital''s standardized infection ratio for one HAI measure and 12-month period, as CMS published
@@ -65,8 +64,7 @@ metrics:
   filters:
   - starts_with(measure_id, 'HAI_') AND ends_with(measure_id, '_SIR')
   uncertainty: none
-  uncertainty_reason: CMS publishes this SIR's lower and upper confidence limits as separate rows (the same state and
-    period, Measure ID ending CILOWER and CIUPPER; the '... Lower Confidence Limit' and '... Upper Confidence Limit'
+  uncertainty_reason: CMS publishes this SIR's lower and upper confidence limits as separate rows (the same hospital (CMS facility ID) and period, Measure ID ending CILOWER and CIUPPER; the '... Lower Confidence Limit' and '... Upper Confidence Limit'
     series), not on the SIR's row, so they are returned by those series rather than as this row's bounds.
 - name: sir_confidence_limit
   description: The lower or upper confidence limit CMS published for a hospital's SIR (one HAI measure, one 12-month

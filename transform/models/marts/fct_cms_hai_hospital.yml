@@ -145,7 +145,8 @@ models:
   - name: measure_id
     data_type: varchar
     description: 'CMS''s Measure ID: HAI_1 CLABSI, HAI_2 CAUTI, HAI_3 SSI after colon surgery, HAI_4 SSI after abdominal
-      hysterectomy, HAI_5 MRSA bacteremia, HAI_6 C. difficile, then SIR, CILOWER or CIUPPER.'
+      hysterectomy, HAI_5 MRSA bacteremia, HAI_6 C. difficile, then SIR, CILOWER, CIUPPER, NUMERATOR (observed),
+      ELIGCASES (predicted) or DOPC (denominator).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -159,9 +160,10 @@ models:
   - name: statistic
     data_type: varchar
     description: 'Which statistic the row''s value is, read from the end of CMS''s Measure ID: ''standardized infection
-      ratio'' (SIR), ''lower confidence limit'' (CILOWER) or ''upper confidence limit'' (CIUPPER), or ''not stated''
-      where the Measure ID ends in a suffix the contract doesn''t list (a warning test flags any such row). It qualifies
-      the row and removes nothing.'
+      ratio'' (SIR), ''lower confidence limit'' (CILOWER), ''upper confidence limit'' (CIUPPER), ''observed infections''
+      (NUMERATOR), ''predicted infections'' (ELIGCASES), ''device days, procedures or patient days'' (DOPC), or
+      ''not stated'' where the Measure ID ends in a suffix the contract doesn''t list (a warning test flags any
+      such row). It qualifies the row and removes nothing.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -222,9 +224,9 @@ models:
           severity: warn
   - name: value
     data_type: double
-    description: 'The published value of the row''s statistic, as CMS sent it: a standardized infection ratio (infections
-      observed / infections NHSN''s models predict; above 1.0 more than predicted) or one of its confidence limits.
-      Unitless, never a rate or a count. Empty where CMS wrote ''Not Available'', never a zero.'
+    description: 'The published value of the row''s statistic (by Measure ID): the ratio, a confidence limit, observed
+      or predicted infections, or the device days, procedures or patient days. Empty where CMS wrote ''Not Available'',
+      never a zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -239,7 +241,8 @@ models:
           severity: warn
   - name: compared_to_national
     data_type: varchar
-    description: CMS's comparison with the national benchmark.
+    description: CMS's comparison of the SIR with the national benchmark, repeated on each statistic's row; read
+      it on the _SIR row.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -300,7 +303,7 @@ models:
         name: fct_cms_hai_hospital_period_end_not_null
   - name: is_total_row
     data_type: boolean
-    description: 'Always false: no state row is a total of others (the source contract''s totalRows is none).'
+    description: 'Always false: no hospital row is a total of others (the source contract''s totalRows is none).'
     meta:
       logical_type: boolean
       physical_type: BOOLEAN

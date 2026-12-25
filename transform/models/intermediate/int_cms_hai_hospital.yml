@@ -60,6 +60,22 @@ models:
           checks: Where a hospital's SIR and both limits are published, the lower limit is at most the SIR and the
             SIR at most the upper limit; CMS states no rule, so a warning.
   - odcs_check:
+      name: cms_hai_hospital_comparison_is_a_listed_category
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) FILTER (WHERE NOT ("compared_to_national" IS NULL OR trim(CAST("compared_to_national"
+          AS VARCHAR)) = '')) = 0 THEN NULL ELSE count(*) FILTER (WHERE NOT ("compared_to_national" IS NULL OR trim(CAST("compared_to_national"
+          AS VARCHAR)) = '') AND "compared_to_national" NOT IN ('Better than the National Benchmark', 'No Different
+          than National Benchmark', 'Worse than the National Benchmark', 'Not Available')) END FROM {object}
+        condition: measured = 0
+        nothing_to_judge: true
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: comparison_is_a_listed_category
+          contract: contracts/cms_hai_hospital.odcs.yaml
+          checks: The four values in CMS's file (172,332 rows, read 2026-12-25).
+  - odcs_check:
       name: cms_hai_hospital_enum_measure_id
       arguments:
         measure_sql: SELECT count(*) FROM {object} WHERE NOT ("measure_id" IS NULL OR trim(CAST("measure_id" AS
@@ -243,7 +259,8 @@ models:
   - name: compared_to_national
     data_type: varchar
     description: 'CMS''s comparison of the hospital''s ratio with the national benchmark: ''Better than the National
-      Benchmark'', ''No Different than National Benchmark'', ''Worse than the National Benchmark'' or ''Not Available''.'
+      Benchmark'', ''No Different than National Benchmark'', ''Worse than the National Benchmark'' or ''Not Available''.
+      The verdict is about the SIR and is repeated on each statistic''s row, so read it on the _SIR row.'
     meta:
       logical_type: string
       physical_type: VARCHAR

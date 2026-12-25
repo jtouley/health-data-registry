@@ -9547,7 +9547,8 @@ sources:
       data_type: varchar
       description: 'Publisher field Compared to National, as text; read into compared_to_national (CMS''s comparison
         of the hospital''s ratio with the national benchmark: ''Better than the National Benchmark'', ''No Different
-        than National Benchmark'', ''Worse than the National Benchmark'' or ''Not Available''.)'
+        than National Benchmark'', ''Worse than the National Benchmark'' or ''Not Available''. The verdict is about
+        the SIR and is repeated on each statistic''s row, so read it on the _SIR row.)'
     - name: County/Parish
       data_type: varchar
       description: Publisher field County/Parish, as text; read into county_parish (The county or parish of the

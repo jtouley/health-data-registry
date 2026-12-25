@@ -33,6 +33,9 @@ The PDF reader's own fields are matched by their whole names (source_config): th
 "page_number" and "row_number" among them, say where a value was printed and are never counts; "cell_text", the
 value as printed, is one.
 
+A source declared one row per facility (catalog facility_grain, ADR 0032) is checked by _check_facility instead: none of
+the rules above that need two person-level fields, "most counts are 1" among them, runs for it.
+
 Aggregate tables pass: "Age Group, Sex, Cases" has grouped ages and real counts, and an age bound ("Age <5 years")
 or "All ages" is a group of ages too; "Year, Rate" has no person-level field; and a population estimate ("Age,
 Sex, Race, POPESTIMATE", Census's people per single year of age) is a count, whose values the last rule still

@@ -191,7 +191,8 @@ models:
   - name: compared_to_national
     data_type: varchar
     description: 'CMS''s comparison of the hospital''s ratio with the national benchmark: ''Better than the National
-      Benchmark'', ''No Different than National Benchmark'', ''Worse than the National Benchmark'' or ''Not Available''.'
+      Benchmark'', ''No Different than National Benchmark'', ''Worse than the National Benchmark'' or ''Not Available''.
+      The verdict is about the SIR and is repeated on each statistic''s row, so read it on the _SIR row.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -232,8 +233,8 @@ models:
             rule: score_not_negative
             contract: contracts/cms_hai_hospital.odcs.yaml
             check: values_between
-            checks: A ratio of infection counts and its limits, so never below zero (an exact structural fact of
-              a ratio of counts).
+            checks: Ratios, their limits, and counts of infections, days and procedures are never below zero (an
+              exact structural fact of each).
   - name: footnote
     data_type: varchar
     description: 'CMS''s footnote code for the row, kept as published (empty for none): it says why a value is missing

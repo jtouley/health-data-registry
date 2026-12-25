@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from health_data_registry import tools
 from health_data_registry.adapters.row_guard import check_grain
 from health_data_registry.registry import load_registry
@@ -33,3 +35,12 @@ def test_a_hospital_is_named_with_its_state(tmp_path: Path) -> None:
     )
     assert isinstance(out, dict) and out["rows"], out
     assert "SYNTHETIC GENERAL HOSPITAL, MI" in str(out["rows"]), out
+
+
+@pytest.mark.parametrize("asked", ["SYNTHETIC GENERAL HOSPITAL, Michigan", "Alphaville, Michigan"])
+def test_a_hospital_or_city_with_its_state_spelled_out_is_pointed_to(tmp_path: Path, asked: str) -> None:
+    out = tools.get_series(
+        load_registry(ROOT), passing(tmp_path, DS), condition="Clostridium Difficile (C.Diff)",
+        locations=[asked], source_id=DS, fmt="json",
+    )  # fmt: skip
+    assert "SYNTHETIC GENERAL HOSPITAL, MI" in str(out), out
