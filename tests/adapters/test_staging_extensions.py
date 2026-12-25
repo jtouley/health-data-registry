@@ -801,3 +801,34 @@ def test_person_level_fields_a_step_makes_are_flagged_on_a_stored_load(
     (manifest,) = [Manifest.read(p) for p in lake.rglob("manifest.json")]
     assert "one row per person" in manifest.person_level and manifest.row_count == 6
     assert latest_snapshot(lake, wide.id) is None
+
+
+@pytest.mark.parametrize(("extra", "flagged"), [("patient_id", True), ("site_group", False)])
+def test_a_load_through_a_staging_step_carries_the_row_guards_finding(
+    tmp_path: Path, extra: str, flagged: bool
+) -> None:
+    from health_data_registry.quality import PersonLevelFlagged
+    from health_data_registry.store import Manifest, build_snapshot, latest_snapshot, write_ndjson
+    from tests.conftest import raw_fetch
+
+    catalog = WIDE_CATALOG.replace("keep: [states, label]", f"keep: [states, label, {extra}]")
+    ds = load_registry(write_registry(tmp_path / "reg", catalog=catalog, contract=WIDE_CONTRACT)).get(
+        "toy_cases"
+    )
+    rows = [{**r, extra: "made-up"} for r in WIDE]
+    page, lake = tmp_path / "wide.ndjson", tmp_path / "lake"
+    write_ndjson(page, rows)
+    lake.mkdir()
+    fetch = raw_fetch("https://data.cdc.gov/resource/toy0-toy0.csv", rows)
+    if flagged:
+        with pytest.raises(PersonLevelFlagged):
+            build_snapshot(lake, ds, [fetch], [page])
+        (kept,) = lake.glob("datasets/toy_cases/*/*/manifest.json")
+        assert extra in Manifest.read(kept).person_level and latest_snapshot(lake, "toy_cases") is None
+        con = duckdb.connect()
+        con.execute("CREATE TABLE raw AS SELECT * FROM read_json(?)", [str(page)])
+        with pytest.raises(RowLevelRefused):  # asked for by a read, not a load: refused, never only noted
+            stage_entry(con, ds.entry, ds.contract, "raw", table="t")
+    else:
+        assert build_snapshot(lake, ds, [fetch], [page]).person_level == ""
+        assert latest_snapshot(lake, "toy_cases") is not None
