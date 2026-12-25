@@ -251,3 +251,24 @@ def test_a_fixed_place_never_keys_a_row_about_a_part_of_it() -> None:
             sql = tg.mart_sql(contract, str(_path), registry)
             assert re.search(r"case when .+ then 'US-[^']+' end as \"place_key\"", sql), source
     assert set(checked.values()) == {tg.NO_PLACE_KEY, tg.PLACE_KEY_WHERE}  # both kinds are in the repo today
+
+
+def test_ilinet_keys_its_new_york_city_rows_to_the_city_and_claims_no_coverage() -> None:
+    """(#1151) New York City isn't a state, so the match by state name left its rows with no place."""
+    from health_data_registry import coverage
+
+    assert _queue("cdc_fluview_ilinet", "('New York City'), ('Atlantis')", "region") == {"Atlantis"}
+    ds = load_registry(REPO).get("cdc_fluview_ilinet")
+    keys = next(sql for path, sql in tg.place_key_models(ds).items() if path.suffix == ".sql")
+    con = duckdb.connect()
+    con.execute(
+        "create table dim_place as select * from (values ('US-36', 'New York', 'state', 'NY')) "
+        "as t(place_key, place_name, place_level, postal)"
+    )
+    con.execute(
+        "create table int_cdc_fluview_ilinet as select * from (values ('New York City'), ('New York')) "
+        "as t(region)"
+    )
+    got = dict(con.execute(f"select region, place_key from ({_render(keys, live_only=False)})").fetchall())
+    assert got == {"New York City": "US-36/nyc", "New York": "US-36"}
+    assert coverage.declared_coverage(ds).place_keys is None

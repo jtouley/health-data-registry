@@ -331,7 +331,7 @@ def raw_sources(registry: Registry) -> str:
         ]
         steps = _staging_steps(ds)
         held = (
-            "the file exactly as the publisher laid it out; staging reshapes it ("
+            "the columns staging reads, as the publisher laid them out; staging reshapes them ("
             + ", ".join(ext.name for ext, _a in steps)
             + ")"
             if steps

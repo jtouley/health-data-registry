@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import functools
+import json
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -212,3 +213,107 @@ def test_a_place_the_data_holds_and_the_answer_lacks_is_flagged() -> None:
     assert check.held_but_not_returned([], held, nothing, "new") == []
     not_reached = {"sources": [], "refused": "unknown_condition"}  # the words reach no series at all
     assert check.held_but_not_returned(["Ohio"], held, not_reached, "new") == []
+
+
+def test_answers_only_runs_generate_validate_and_the_answers(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commands = Commands()
+    run = _check(tmp_path, commands)
+    monkeypatch.setattr(check.Check, "others", lambda _self: None)
+    assert run.answers_only() == 0
+    ran = "\n".join(commands.ran)
+    assert "transform_gen" in ran and "--part answers" in ran and f"refresh {SOURCE}" in ran  # no copy yet
+    assert "pytest" not in ran and " build " not in ran and "routing" not in ran
+    assert f'run it all: make source ID="{SOURCE}"' in capsys.readouterr().out
+
+
+def test_a_copy_made_with_the_contract_as_it_stands_is_not_read_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _check(tmp_path, Commands())
+    said = {"contract_sha256": _registry().get(SOURCE).contract_sha256}
+    monkeypatch.setattr(check, "latest_snapshot", lambda *_a: (tmp_path, None))
+    (tmp_path / "manifest.json").write_text(json.dumps(said), encoding="utf-8")
+    assert run.stale(SOURCE)  # nothing says which catalog entry it was read with
+    run.catalog_mark(SOURCE).parent.mkdir()
+    run.catalog_mark(SOURCE).write_text(run.catalog_sha256(SOURCE), encoding="utf-8")
+    assert not run.stale(SOURCE)
+    run.catalog_mark(SOURCE).write_text("0" * 64, encoding="utf-8")
+    assert run.stale(SOURCE)  # the catalog entry changed
+    run.catalog_mark(SOURCE).write_text(run.catalog_sha256(SOURCE), encoding="utf-8")
+    (tmp_path / "manifest.json").write_text(json.dumps({"contract_sha256": "0" * 64}), encoding="utf-8")
+    assert run.stale(SOURCE)
+
+
+def test_the_public_sources_with_the_same_conditions_are_read_first(tmp_path: Path) -> None:
+    commands = Commands("refresh cdc_nndss_annual_tables")
+    run = _check(tmp_path, commands)
+    run.others()
+    read = [c for c in commands.ran if " refresh " in c]
+    assert any(c.endswith("cdc_nndss_annual_tables") for c in read)
+    assert not any(c.endswith(f" {SOURCE}") for c in read)
+    (step,) = run.steps  # one that fails is named, and the run goes on: it is not the new source's fault
+    assert step.status == "PASS" and any("could not be read" in x for x in step.lines)
+
+
+def test_extra_questions_are_split_at_semicolons() -> None:
+    assert check.extra_questions(" flu in adults?; ;RSV ") == ["flu in adults?", "RSV"]
+    assert check.extra_questions("") == []
+
+
+def test_every_place_label_is_asked_and_a_wrong_one_is_named(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    columns = ["source_id", "location", "year", "value"]
+    back = {"Ohio": ["Ohio"], "Michigan": ["Michigan", "Wisconsin"], "Utah": []}
+
+    def answer(_r: object, _e: object, _c: str, places: Sequence[str], source: str) -> dict[str, object]:
+        return {"columns": columns, "rows": [[source, p, 2024, 1] for p in back[places[0]]]}
+
+    monkeypatch.setattr(check, "every_page", answer)
+    rows = [[SOURCE, place, 2024, 1] for place in back]
+    check._ask_every_label((_registry(), None), _registry().get(SOURCE), {"Pertussis": rows})  # type: ignore[arg-type]
+    out = capsys.readouterr().out
+    assert "'Michigan' also returns 'Wisconsin'" in out and "'Utah' returns no row" in out
+    assert "3 place label(s) asked one by one, 2 to check" in out
+
+
+def test_a_series_is_compared_and_trended_where_it_has_figures() -> None:
+    nndss = _registry().get(SOURCE)
+    rows = [[SOURCE, "Ohio", 2024, 1], [SOURCE, "Michigan", "2024-25", 2], [SOURCE, "Michigan", 2023, 3],
+            [SOURCE, "Utah", 2024, None]]  # fmt: skip
+    assert check.analysis_asks(rows, nndss) == ("Michigan", "Ohio", [2023, 2024])
+    assert check.analysis_asks([[SOURCE, "Utah", 2024, None]], nndss) is None
+
+
+def test_a_comparison_is_shown_by_its_differences_and_a_refusal_by_its_reason() -> None:
+    answer = {"columns": ["what", "estimate"], "rows": [["Michigan", 2], ["difference (a - b)", 1]]}
+    assert check.outcome(answer) == ["2 row(s)", "estimate: 1"]
+    assert check.outcome({"refused": "not_comparable", "message": "Not these."}) == [
+        "refused (not_comparable): Not these."
+    ]
+
+
+def test_a_county_answered_to_a_state_question_is_another_place() -> None:
+    nndss = _registry().get(SOURCE)
+    rows = [[SOURCE, "Michigan", 2024, 1], [SOURCE, "Alcona County, Michigan", 2024, 2]]
+    assert check.other_places(rows, "Michigan", nndss) == ["Alcona County, Michigan"]
+
+
+def test_the_second_place_is_another_one_with_the_same_latest_year() -> None:
+    nndss = _registry().get(SOURCE)
+    rows = [[SOURCE, "United States", y, 1] for y in (2023, 2024)]
+    rows += [[SOURCE, "US RESIDENTS", 2024, 1], [SOURCE, "Utah", 2023, 1], [SOURCE, "Ohio", 2024, 1]]
+    assert check.analysis_asks(rows, nndss) == ("United States", "Ohio", [2023, 2024])
+    one_year = [[SOURCE, "United States", 2024, 1], *([SOURCE, "Ohio", y, 1] for y in (2023, 2024))]
+    assert check.analysis_asks(one_year, nndss) == ("Ohio", "United States", [2023, 2024])
+
+
+def test_only_takes_answers_and_nothing_else(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("ONLY", "tests")
+    with pytest.raises(SystemExit):
+        check.main([SOURCE])
+    assert "ONLY=answers" in capsys.readouterr().err

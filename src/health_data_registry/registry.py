@@ -165,27 +165,6 @@ class Licence(_Strict):
         return self
 
 
-class WideToLong(_Strict):
-    """A purely structural pivot of a wide file: columns named <stub><key> become one record per key.
-
-    Each `keep` column is copied unchanged onto every record; for each key (e.g. the year 2023 in
-    POPESTIMATE2023) the record gets `key_field` = the key text and, for each stub, `<stub>` = that column's
-    value exactly as published. No value is changed, computed or dropped.
-    """
-
-    keep: list[str]
-    stubs: list[str]
-    key_field: str
-    key_pattern: str = r"\d{4}"
-    # The exact keys the file layout (codebook) lists, e.g. the vintage's years; a file with any other set of
-    # keys (a year renamed, missing or added) is refused rather than pivoted. Empty: not declared.
-    expected_keys: list[str] = Field(default_factory=list)
-
-
-class Reshape(_Strict):
-    wide_to_long: WideToLong
-
-
 _DOI = re.compile(r"^10\.\d{4,9}/\S+$")
 _ISSN = re.compile(r"^\d{4}-\d{3}[\dX]$")
 
@@ -367,7 +346,6 @@ class Source(_Strict):
     landing_url: str
     api_url: str
     encoding: str = "utf-8"  # https_csv only: the file's text encoding, from the publisher's documentation
-    reshape: Reshape | None = None  # https_csv only
     tableau: Tableau | None = None  # tableau only: the views and worksheets read
     # A government host (only a host on the reviewed list GOVERNMENT_HOST_SUFFIXES / GOVERNMENT_DOMAINS): by the
     # maintainer's access policy a robots.txt disallow there does not stop the crawler, nor (owner decision,
@@ -583,11 +561,6 @@ class Source(_Strict):
                 f"government_host is accepted only for hosts on the reviewed list of government suffixes and "
                 f"domains (registry.GOVERNMENT_HOST_SUFFIXES, GOVERNMENT_DOMAINS); {self.host} is not on it"
             )
-        if self.reshape is not None:
-            try:
-                re.compile(self.reshape.wide_to_long.key_pattern)
-            except re.error as e:
-                raise ValueError(f"reshape key_pattern is not a valid pattern: {e}") from e
         from health_data_registry.adapters.extensions import check_uses
 
         check_uses(kind, self.extensions)
@@ -609,10 +582,6 @@ class Source(_Strict):
             # A JSON source reads its own api_url, or one URL per year (query_years); a resolver would be ignored.
             raise ValueError(
                 "a resolve extension names one csv or xlsx file; a json source reads its own api_url"
-            )
-        if self.reshape is not None and any(u.hook == "staging" for u in self.extensions):
-            raise ValueError(
-                "a source reshapes its file once: the older reshape block (on load) or a staging extension, not both"
             )
         return self
 
