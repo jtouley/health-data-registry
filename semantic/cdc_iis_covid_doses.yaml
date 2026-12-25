@@ -90,3 +90,8 @@ breakdowns:
     source: "the contract's age_group_label column"
 constraint_notes:
   - constraint: no-significance-testing
+data_findings:
+  - rule: total_not_below_its_parts
+    says: "CDC's file has {n} figures for all adults or all children that are smaller than the figure for an age group inside them, so the two can't both be right: it gives New Jersey 27,821 people aged 18+ for October 2023-24, fewer than its 279,089 aged 65+, and the others (read 25 Dec 2026) are New Jersey from July to November 2023, Tennessee in July and August 2023, and North Dakota's children in April 2024."
+  - rule: cumulative_count_does_not_fall
+    says: "In {n} places and months of CDC's file, a count that builds up from July 1 is lower than the month before; CDC gives no reason."
