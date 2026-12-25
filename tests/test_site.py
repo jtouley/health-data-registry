@@ -84,7 +84,10 @@ def test_the_pages_use_a_doctors_words_and_say_who_they_are_not() -> None:
         assert not re.search(
             r"\bMCP\b|\bserver\b|\bsnapshot\b|data contract|still early|early version|\bbeta\b", words, re.I
         ), rel
-        assert "Not affiliated with or endorsed by IHME, CDC, WHO or any health department." in words, rel
+        assert (
+            "Not affiliated with or endorsed by IHME, CDC, WHO, OpenEvidence or any health department."
+            in words
+        ), rel
         assert not re.search(r"[\w.+-]+@[\w-]+\.\w+", words), f"{rel} shows an email address"
         assert "{" not in words, f"{rel} has a placeholder nothing filled"
         assert "GBD" not in text.split("<title>")[1].split("</title>")[0], rel
@@ -112,10 +115,20 @@ def test_every_starter_with_a_line_is_on_the_start_page() -> None:
         assert w.title in PAGES[webpages.START_PAGE]
 
 
-def test_the_install_steps_become_a_numbered_list_with_the_address_to_copy() -> None:
+def test_the_guide_folds_adding_it_by_hand_with_the_address_to_copy() -> None:
     steps = distribution.install_steps(distribution.settings(ROOT))
-    page = webpages.install_html(steps)
-    assert page.count("<li>") == 2 and "<pre" in page and "screenshot" not in page and "**" not in page
+    assert len(webpages.install_items(steps)) == 2
+    by_hand = webpages.by_hand_html(steps)
+    assert "<pre" in by_hand and "screenshot" not in by_hand and "**" not in by_hand
+    assert "If the link didn" not in by_hand
+
+
+def test_the_guide_links_the_install_window_only_from_its_buttons() -> None:
+    link = distribution.install_link(distribution.settings(ROOT).public_url)
+    hrefs = [
+        (a.get("class"), a.get("href")) for tag, a in _Seen(PAGES[webpages.GUIDE_PAGE]).tags if tag == "a"
+    ]
+    assert [cls for cls, href in hrefs if href == link] == ["button", "button"]  # the top bar and step 1
 
 
 def test_text_is_escaped_before_the_little_markdown_is_read() -> None:

@@ -8,7 +8,10 @@
 headline: Infectious-disease numbers from official public data
 opening: >-
   Ask Claude, an AI assistant, a question the way you would ask a colleague. You get the number, and where it came from.
-under_button: Free. Nothing to install. Set it up on a computer first.
+under_button: Free. Reads public data only. No patient data, and no login beyond Claude.
+who_for: >-
+  For research, teaching and what is happening locally: grand rounds, a case report, a quality project or an IDWeek
+  abstract.
 description: >-
   Ask Claude about infectious diseases in your state or country and get the number from official public data, with
   its source.
@@ -17,15 +20,18 @@ topics:
   - name: Cases and deaths
     line: Reported counts by year, week and place, such as *C. auris*, measles or Lyme disease.
     question: How many measles cases has Michigan reported each year since 2023?
+  - name: Figures by country
+    line: WHO figures by country, such as tuberculosis, HIV and malaria.
+    question: What was WHO's estimate of tuberculosis incidence in South Africa each year since 2019?
   - name: Rates and trends
     line: Rates per 100,000, and whether something is rising.
     question: What was Michigan's tuberculosis rate in 2023 and 2024?
   - name: Comparing places or groups
     line: One state against another, one year against another, or one age group against another.
-    question: Was the legionellosis rate higher in Ohio than in Michigan in 2024?
+    question: Was the legionellosis rate higher in Ohio than in Pennsylvania in 2024?
   - name: Antibiotic resistance
     line: The share of hospital infections that resist a drug, by state.
-    question: What share of *Klebsiella* from hospital infections in Michigan was carbapenem-resistant?
+    question: What share of *Klebsiella* from hospital infections in Texas was carbapenem-resistant?
   - name: Vaccination
     line: Coverage for children, teenagers and adults, by state.
     question: What percent of Michigan adults 65 and older got a flu shot last season?
@@ -35,7 +41,7 @@ topics:
 
 read_on: 25 December 2026
 
-cards_heading: Here's what you get when you ask about Michigan
+cards_heading: What you get when you ask
 cards:
   - question: How many clinical *C. auris* cases did Michigan report each year from 2022 to 2025?
     kind: bars
@@ -60,43 +66,61 @@ cards:
     source: CDC, Influenza Vaccination Coverage for All Ages
     link: https://data.cdc.gov/d/vh55-3he6
 
-  - question: Was the legionellosis rate higher in Ohio than in Michigan in 2024?
+  - question: Was the legionellosis rate higher in Ohio than in Pennsylvania in 2024?
     kind: bars
     unit: cases per 100,000 people
     bars:
       - {label: Ohio, value: 4.8, shown: "4.8"}
-      - {label: Michigan, value: 3.4, shown: "3.4"}
+      - {label: Pennsylvania, value: 2.6, shown: "2.6"}
     note: >-
-      Yes: Ohio's rate was 1.39 times Michigan's (95% interval 1.21 to 1.58). With CDC's later counts, Michigan's
-      rate is 4.0 and the ratio 1.18 (1.04 to 1.35). The tool worked these rates out from CDC's counts; they are not
-      age-adjusted. Legionellosis counts Pontiac fever as well as Legionnaires' disease.
+      Yes: Ohio's rate was 1.85 times Pennsylvania's (95% interval 1.61 to 2.11). With CDC's later counts,
+      Pennsylvania's rate is 2.8 and the ratio 1.73 (1.51 to 1.97). The tool worked these rates out from CDC's counts;
+      they are not age-adjusted. Legionellosis counts Pontiac fever as well as Legionnaires' disease.
     source: CDC, NNDSS Weekly Data, with US Census Bureau population estimates
     link: https://data.cdc.gov/d/x9gk-5huc
 
-  - question: What share of *Klebsiella* from hospital infections in Michigan was carbapenem-resistant?
+  - question: What share of *Klebsiella* from hospital infections in Texas was carbapenem-resistant?
     kind: table
     columns: [Year, Resistant, 95% interval]
     rows:
-      - ["2023", "6.0%", "3.4 to 9.6"]
-      - ["2024", "5.5%", "2.9 to 9.4"]
-      - ["2025", "6.9%", "4.0 to 11.1"]
+      - ["2023", "2.7%", "1.7 to 4.2"]
+      - ["2024", "4.1%", "2.7 to 6.0"]
+      - ["2025", "5.8%", "4.1 to 8.1"]
     note: >-
       Only central-line bloodstream, catheter urinary and surgical-site infections (not ventilator pneumonia), in
       acute care, rehabilitation and long-term acute care hospitals.
     source: CDC, National Healthcare Safety Network, Antimicrobial Resistance
     link: https://data.cdc.gov/d/7wz3-n6um
 
+tools:
+  heading: How this fits with tools you already use
+  intro: They work side by side. Use each for the question it is built for.
+  columns: [Tool, Good for, Where its answers come from, What you need]
+  rows:
+    - - "[OpenEvidence](https://www.openevidence.com/about)"
+      - Questions at the point of care
+      - Published medical research and guidelines, including NEJM, JAMA and NCCN
+      - A free account for verified U.S. clinicians
+    - - "[IHME GBD connector](https://claude.com/connectors/ihme-gbd)"
+      - Modeled burden worldwide, such as deaths and DALYs
+      - IHME's Global Burden of Disease estimates
+      - A Claude account and a free IHME account; free for non-commercial use
+    - - This tool
+      - Counts and rates that CDC, WHO and states publish, plus case reports and conference abstracts
+      - "{publishers}; PubMed and meeting abstracts"
+      - A Claude account
+
 getting_started:
-  need: "You need a Claude account. A free one is fine."
+  need: "You need a Claude account. A free one is fine. Set it up on a computer first."
+  opens: Claude opens a window with the name and web address already filled in.
   steps:
-    - "Click **Add to Claude**. Claude opens a window with the name and web address already filled in."
     - "Check that the address is `{url}`, then click **Add**."
     - "Start a new chat. Click **+** under the message box, then **Connectors**, and switch health-data-registry on."
     - >-
-      Start your question with “Use health-data-registry:”. If Claude asks before using it, allow it: it only reads
-      public data.
+      Ask your question the way you would ask a colleague. If the answer doesn't name a source such as CDC, add
+      “using health-data-registry”. If Claude asks before using the tool, allow it: it only reads public data.
   team: >-
-    On a Team or Enterprise plan you may not be able to add it yourself. Send your organisation's Claude owner
+    On a Team or Enterprise plan you may not be able to add it yourself. Send your organization's Claude owner
     [this link]({owner_install}).
 
 starters_intro: >-
@@ -109,14 +133,14 @@ conversation:
     - question: How many measles cases has Michigan reported each year since 2023?
       answer:
         - >-
-          CDC counts cases caught in the United States and cases caught abroad on separate lines. Caught in the
-          United States: 1 in 2023, 4 in 2024 (5 in CDC's later count) and 22 in 2025. Caught abroad: none reported
-          in 2023, 2 in 2024 and 8 in 2025.
+          CDC counts US-acquired cases (its table calls them “indigenous”) and imported cases separately.
+          US-acquired: 1 in 2023, 4 in 2024 (5 in CDC's later count) and 22 in 2025. Imported: none reported in 2023,
+          2 in 2024 and 8 in 2025.
         - "Source: CDC, NNDSS Weekly Data."
     - question: And this year?
       answer:
         - >-
-          So far in 2026, through week 50: 57 caught in the United States and 4 caught abroad. The year is not over,
+          So far in 2026, through week 50: 57 US-acquired and 4 imported. The year is not over,
           so these are running totals.
     - question: Where do I check that?
       answer:
@@ -150,8 +174,7 @@ questions:
       tools.
   - question: Who do I tell about a wrong number?
     answer: >-
-      [Report it here]({repository}/issues/new/choose) (a free GitHub account is needed). If the publisher's page
-      disagrees with an answer, trust the publisher.
+      [Report it here]({repository}/issues/new/choose) (a free GitHub account is needed).
 
 guide:
   title: User guide
@@ -164,12 +187,7 @@ guide:
       title: Get started
       install: true
       paragraphs:
-        - "You need a Claude account (a free one is fine). Set it up on a computer first."
-        - "Then start a new chat: a tool you add only appears in chats started after that."
-        - >-
-          Click **+** under the message box, then **Connectors**, and switch health-data-registry on. To check it,
-          pick the starter **Start here: check my tools work**.
-        - "Start your question with “Use health-data-registry:”. If Claude asks before using it, allow it."
+        - "To check it, pick the starter **Start here: check my tools work**."
     - id: ask
       title: Ask a good question
       icon: "M4 5h16v11H9l-5 4z"
@@ -208,7 +226,7 @@ guide:
       icon: "M10 14l4-4M8 12l-2 2a3 3 0 004 4l2-2M16 12l2-2a3 3 0 00-4-4l-2 2"
       paragraphs:
         - >-
-          Use each for its own job: IHME's GBD connector for modelled burden, this tool for reported numbers, and
+          Use each for its own job: IHME's GBD connector for modeled burden, this tool for reported numbers, and
           PubMed for papers.
         - >-
           The [setup guide]({repository}/blob/main/docs/setup.md#ihme-gbd-connector) shows how to add the other two.
@@ -249,7 +267,7 @@ news:
 news_on_start_page: 3
 
 footer:
-  - "Not affiliated with or endorsed by IHME, CDC, WHO or any health department."
+  - "Not affiliated with or endorsed by IHME, CDC, WHO, OpenEvidence or any health department."
   - "{owner} made it and looks after it. It's open source."
 footer_links:
   - ["Setup guide", "{repository}/blob/main/docs/setup.md"]

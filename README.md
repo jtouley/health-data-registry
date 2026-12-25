@@ -11,7 +11,7 @@ its source.
 </picture>
 
 It's free, for infectious-disease fellows and physicians who already use Claude, and needs no technical skills.
-[Setting it up](#start-in-claude) takes five steps. It's still early: when it can't answer yet, it says so.
+[Setting it up](#start-in-claude) takes five steps.
 
 <!-- screenshot: a Claude chat with a question, the answer, and the source lines under it -->
 
@@ -22,6 +22,7 @@ It's free, for infectious-disease fellows and physicians who already use Claude,
 Ask about:
 
 - **Cases and deaths.** Reported counts by year, week and place, such as *C. auris*, measles or Lyme disease.
+- **Figures by country.** WHO figures by country, such as tuberculosis, HIV and malaria.
 - **Rates and trends.** Rates per 100,000, and whether something is rising.
 - **Comparing places or groups.** One state against another, one year against another, or one age group against another.
 - **Antibiotic resistance.** The share of hospital infections that resist a drug, by state.
@@ -32,8 +33,8 @@ For example:
 
 - "How many clinical C. auris cases did Michigan report each year from 2022 to 2025?"
 - "What percent of Michigan adults 65 and older got a flu shot last season?"
-- "Was the legionellosis rate higher in Ohio than in Michigan in 2024?"
-- "What share of Klebsiella from hospital infections in Michigan was carbapenem-resistant?"
+- "Was the legionellosis rate higher in Ohio than in Pennsylvania in 2024?"
+- "What share of Klebsiella from hospital infections in Texas was carbapenem-resistant?"
 
 <!-- ask:end -->
 
@@ -66,9 +67,9 @@ You set this up once. You need a Claude account; there's nothing to download, an
    You'll see health-data-registry in your list of connectors.
    <!-- screenshot: the Add custom connector window, filled in from the link -->
 
-   On a Team or Enterprise plan where you can't add connectors yourself, send your organisation's Claude owner
-   this page, or this link: [Add health-data-registry for your organisation](https://claude.ai/admin-settings/connectors?modal=add-custom-connector&connectorName=health-data-registry&connectorUrl=https%3A%2F%2Fjtouley-health-data-registry-mcp.hf.space%2Fmcp).
-   It opens the same window in the organisation's settings. Before clicking **Add**, the owner checks that the
+   On a Team or Enterprise plan where you can't add connectors yourself, send your organization's Claude owner
+   this page, or this link: [Add health-data-registry for your organization](https://claude.ai/admin-settings/connectors?modal=add-custom-connector&connectorName=health-data-registry&connectorUrl=https%3A%2F%2Fjtouley-health-data-registry-mcp.hf.space%2Fmcp).
+   It opens the same window in the organization's settings. Before clicking **Add**, the owner checks that the
    address is `https://jtouley-health-data-registry-mcp.hf.space/mcp`. It adds health-data-registry for everyone, and each member then switches it on in their own
    chats.
 2. **If the link didn't work, add it by hand.** Skip this step if health-data-registry is already in your list of
@@ -92,10 +93,10 @@ You set this up once. You need a Claude account; there's nothing to download, an
    **Start here: check my tools work**. You'll see one line per tool saying whether it works, and steps for any
    that are missing. If the menu doesn't show it, copy [Start
    here](docs/helpers.md#start-here-check-my-tools-work) and paste it as your message.
-5. Start your question with "Use health-data-registry:", then ask one of the questions above. If Claude asks
-   before using it, allow it: it only reads public data. You'll see a table of yearly figures, then where the
-   numbers came from; ask for the link and date. If Claude names no source, it didn't use health-data-registry: go
-   back to step 3.
+5. Ask your question the way you would ask a colleague, such as one of the questions above. If Claude asks before
+   using the tool, allow it: it only reads public data. You'll see a table of yearly figures, then where the numbers
+   came from; ask for the link and date. If the answer doesn't name a source such as CDC, add "using
+   health-data-registry".
 
 Stuck? The [setup guide](docs/setup.md) walks through every click, including what to do if your work account
 won't let you add a connector.

@@ -165,6 +165,31 @@ def _table(card: dict[str, Any]) -> str:
 _PICTURES = {"bars": _bars, "number": _number, "table": _table}
 
 
+def _tools(tools: dict[str, Any]) -> str:
+    """The comparison table. On a phone each row stacks, so each cell also carries its column's name."""
+    columns = tools["columns"]
+    head = "".join(f'<th scope="col" role="columnheader">{inline(c)}</th>' for c in columns)
+    rows = [
+        f'<tr role="row"><th scope="row" role="rowheader">{inline(name)}</th>'
+        + "".join(
+            f'<td role="cell"><span class="column">{inline(c)}: </span>{inline(v)}</td>'
+            for c, v in zip(columns[1:], cells, strict=True)
+        )
+        + "</tr>"
+        for name, *cells in tools["rows"]
+    ]
+    return "\n".join(
+        [
+            '<table class="tools" role="table">',
+            f'<thead role="rowgroup"><tr role="row">{head}</tr></thead>',
+            '<tbody role="rowgroup">',
+            *rows,
+            "</tbody>",
+            "</table>",
+        ]
+    )
+
+
 def _card(card: dict[str, Any], read_on: str) -> str:
     return "\n".join(
         [
@@ -198,7 +223,7 @@ def _news(cards: list[dict[str, Any]], guide: str) -> str:
         "\n".join(
             [
                 '<article class="news">',
-                f'<div class="news-head"><h3>{inline(n["title"])}</h3><p class="tag">{inline(n["month"])}</p></div>',
+                f'<div class="news-head"><h3>{inline(n["title"])}</h3><p class="when">{inline(n["month"])}</p></div>',
                 _p(n["text"]),
                 f'<p><a href="{guide}#{n["topic"]}">Learn more<span class="vh"> about {inline(n["title"])}</span>'
                 ' <span aria-hidden="true">→</span></a></p>',
@@ -209,8 +234,8 @@ def _news(cards: list[dict[str, Any]], guide: str) -> str:
     )
 
 
-def install_html(steps: str) -> str:
-    """distribution.install_steps as HTML: the numbered steps, their paragraphs and the address to copy."""
+def install_items(steps: str) -> list[list[str]]:
+    """distribution.install_steps as its numbered steps, each the list of its blocks (paragraphs and code)."""
     text = re.sub(r"\n\s*<!--.*?-->", "", steps, flags=re.S)
     items: list[list[str]] = []
     for block in re.split(r"\n\s*\n", text):
@@ -222,10 +247,13 @@ def install_html(steps: str) -> str:
                 items.append([])
                 part = part[number.end() :]
             items[-1].append(part)
-    out = ["<ol>"]
-    for blocks in items:
-        out.append("<li>" + "\n".join(_install_block(b) for b in blocks) + "</li>")
-    return "\n".join([*out, "</ol>"])
+    return items
+
+
+def by_hand_html(steps: str) -> str:
+    """The second install step (adding it by hand), without its bold title: the folded answer's title says it."""
+    first, *rest = install_items(steps)[1]
+    return "\n".join(_install_block(b) for b in [re.sub(r"^\*\*[^*]+\*\*\s*", "", first), *rest])
 
 
 def _install_block(block: str) -> str:
@@ -270,7 +298,10 @@ def _head(site: Site, title: str, page: str) -> str:
             '<a class="skip" href="#main">Skip to the text</a>',
             '<header class="top">',
             '<p><a href="index.html">health-data-registry</a></p>',
+            '<div class="actions">',
+            '<p><a href="guide.html">User guide</a></p>',
             _button(site),
+            "</div>",
             "</header>",
         ]
     )
@@ -289,14 +320,18 @@ def start_page(site: Site) -> str:
     start = c["getting_started"]
     sections = [
         ("ask", "What you can ask", [_ul([f"**{t['name']}.** {t['line']}" for t in c["topics"]])]),
-        ("michigan", c["cards_heading"], [_card(card, c["read_on"]) for card in c["cards"]]),
+        (
+            "examples",
+            c["cards_heading"],
+            ['<div class="cards">', *[_card(card, c["read_on"]) for card in c["cards"]], "</div>"],
+        ),
+        ("tools", c["tools"]["heading"], [_p(c["tools"]["intro"]), _tools(c["tools"])]),
         (
             "get-started",
             "Getting started",
             [
                 _p(start["need"]),
-                _ol(start["steps"]),
-                _button(site),
+                _ol([f"Click **{ADD_LABEL}**. {start['opens']}", *start["steps"]]),
                 _p(start["team"]),
                 _p("More on each step is in the [user guide](guide.html#get-started)."),
             ],
@@ -331,6 +366,7 @@ def start_page(site: Site) -> str:
             '<main id="main">',
             f"<h1>{inline(c['headline'])}</h1>",
             _p(c["opening"], "opening"),
+            _p(c["who_for"]),
             _button(site),
             _p(c["under_button"]),
             '<nav aria-label="Topics on this page">',
@@ -344,12 +380,27 @@ def start_page(site: Site) -> str:
     )
 
 
+def _folded(title: str, body: str) -> str:
+    return f"<details>\n<summary>{inline(title)}</summary>\n{body}\n</details>"
+
+
+def _install(site: Site) -> list[str]:
+    """The guide's "Get started": the button as step 1, the start page's steps, and the two rarer cases folded."""
+    start = site.c["getting_started"]
+    items = [f"<li>{_button(site)}{_p(start['opens'])}</li>"] + [
+        f"<li>{inline(s)}</li>" for s in start["steps"]
+    ]
+    return [
+        _p(start["need"]),
+        "<ol>\n" + "\n".join(items) + "\n</ol>",
+        _folded("On a Team or Enterprise plan", _p(start["team"])),
+        _folded("If the link didn't work", by_hand_html(distribution.install_steps(site.settings))),
+    ]
+
+
 def _guide_topic(site: Site, topic: dict[str, Any]) -> str:
-    body: list[str] = []
-    paragraphs = [_p(t) for t in topic.get("paragraphs", [])]
-    if topic.get("install"):
-        paragraphs.insert(1, install_html(distribution.install_steps(site.settings)))
-    body += paragraphs
+    body: list[str] = _install(site) if topic.get("install") else []
+    body += [_p(t) for t in topic.get("paragraphs", [])]
     if topic.get("bullets"):
         body.append(_ul(topic["bullets"]))
     return _section(topic["id"], topic["title"], body)
