@@ -464,6 +464,9 @@ def build_server(
         locations: list[str] | None = None,
         year_end: int | None = None,
         source_id: str | None = None,
+        sex: str | None = None,
+        age_group: str | None = None,
+        race_ethnicity: str | None = None,
         page: int | None = None,
         pin: str | None = None,
         fmt: Fmt = "csv",
@@ -474,7 +477,9 @@ def build_server(
         one. Suppressed counts stay empty, never zero; the source's own unreliable-rate rule is applied when its
         contract records one; the measure column says whether a row counts cases, deaths or hospitalized patients.
         year_end: the last year, one row per year from year. source_id: limit the answer to one source (from search_datasets) when several report the
-        condition."""
+        condition. sex (e.g. "women"), age_group (e.g. "65+") and race_ethnicity (e.g. "Hispanic"): the publisher's
+        own rate, percent or estimate for that group, under its own label, where it publishes one; no group's rate
+        is worked out from counts here."""
         return safe(
             "get_rate",
             lambda: analysis.get_rate(
@@ -485,6 +490,9 @@ def build_server(
                 year=year,
                 year_end=year_end,
                 source_id=source_id,
+                sex=sex,
+                age_group=age_group,
+                race_ethnicity=race_ethnicity,
                 page=page,
                 pin=pin,
                 fmt=fmt,
@@ -513,8 +521,10 @@ def build_server(
         difference with 95% intervals, between two places in one year (other_location), one place in two years
         (other_year) or two groups (group_by), from counts (cases, deaths or hospitalized patients) or from the
         publisher's own rates, percents and estimates. Intervals come from the published ones, where they exist. week: for a weekly series, the MMWR
-        week to compare (default: the latest week both sides have); with other_week, that week against another. Two groups of a published rate: group_by (a
-        dimension describe_dataset lists, e.g. sex), group and other_group.
+        week to compare (default: the latest week both sides have); with other_week, that week against another. Two
+        groups of a published rate: group_by (sex, age_group or race_ethnicity, or a dimension describe_dataset
+        lists), group and other_group (e.g. "women" and "men"), each read as the publisher's own group, under its own
+        label.
 
         source_id: limit the answer to one source (from search_datasets) when several report the condition."""
         return safe(

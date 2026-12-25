@@ -20,9 +20,11 @@ from __future__ import annotations
 import re
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from typing import Any
+
+import duckdb
 
 from health_data_registry import geo, stats
 from health_data_registry.period_status import row_status, year_not_over
@@ -39,6 +41,7 @@ from health_data_registry.publisher_advice import (
 from health_data_registry.query import BREAKDOWN_PREFIX, PART_PERIODS, Engine, QueryRefused
 from health_data_registry.registry import (
     AdviceUse,
+    Breakdown,
     Dataset,
     Registry,
     Series,
@@ -47,10 +50,12 @@ from health_data_registry.registry import (
     unconfirmed_notes,
 )
 from health_data_registry.tools import (
+    BREAKDOWN_KIND,
     Fmt,
     Out,
     Result,
     _match_places,
+    _subgroup_phrase,
     elsewhere,
     in_percent,
     is_share,
@@ -60,6 +65,7 @@ from health_data_registry.tools import (
     series_for,
     split_unconfirmed,
     unconfirmed_clause,
+    with_breakdowns,
 )
 
 # The series measures a publisher computes itself (registry.SeriesMeasure): the ones this module answers.
@@ -631,12 +637,28 @@ def get_rate(
     prior: Sequence[str] = (),
     source_id: str | None = None,
     year_end: int | None = None,
+    asked: Mapping[str, str] | None = None,
 ) -> Result | Out:
     """The publisher's own figures from year through year_end (or the one year): every row, as published, with its
-    interval where it has one."""
+    interval where it has one. asked (breakdown kind: the group's words) reads the publisher's own figures for one
+    subgroup, through the model's declared breakdowns, as get_series does."""
     last = year if year_end is None else max(year, year_end)
     span = str(year) if last == year else f"{year}-{last}"
     pub = matches(registry, condition, source_id)
+    split_notes: list[str] = []
+    if asked:
+        pub, split_notes, available = with_breakdowns(registry, engine, pub, asked, tool="get_rate")
+        if not pub:
+            said = " and ".join(_subgroup_phrase(k, v) for k, v in asked.items())
+            return message(
+                f"No source that publishes its own figures for '{condition}' publishes them for {said}"
+                + (" (the groups each one publishes are listed below)." if available else "."),
+                fmt,
+                refused="no_breakdown",
+                next_step=None if available else "Ask again without that subgroup.",
+                available=available,
+                nearest_served=[*prior, *split_notes][:8],
+            )
     run = _Run()
     cols = ["location", "period", "condition", "value", "unit", "lower_95", "upper_95", "interval", "period_status",
             "flags", "source_id"]  # fmt: skip
@@ -659,7 +681,7 @@ def get_rate(
     return _answer(
         cols,
         rows,
-        run.all_notes(engine, advice, notes, prior),
+        run.all_notes(engine, advice, [*notes, *split_notes], prior),
         "as published: the publisher's own figure, not computed here",
     )
 
@@ -934,6 +956,191 @@ def _nothing_between(
     return _printed_groups(found, group_by) or [_nothing(condition, where, f"in {when}")]
 
 
+def _compare_series(
+    run: _Run,
+    engine: Engine,
+    ds: Dataset,
+    s: Series,
+    sides: tuple[_Side, _Side],
+    metric: str | None,
+    dimension: str | None,
+    rows: list[list[Any]],
+    notes: list[str],
+) -> None:
+    """One series between two sides, with what goes beside it: a case definition that changed between the years
+    compared, and the publisher's age-adjusted figure for the same two groups (dimension: the one grouped)."""
+    a_side, b_side = sides
+    crude = (
+        "the publisher's crude (not age-adjusted) figure"
+        if s.publisher_age_adjusted is not None
+        else f"the publisher's {scale_kind(ds, s)}"
+    )
+    got, said = _compare_one(run, engine, ds, s, a_side, b_side, metric, crude)
+    rows += got
+    notes += said
+    run.shows(ds, s, (a_side.year, b_side.year), got)
+    low, high = sorted((a_side.year, b_side.year))
+    if got and low != high:
+        between = [y for y, _ in case_definition_years(ds, s.condition) if low < y <= high]
+        if between:
+            notes.insert(
+                0,
+                f"'{s.label}' ({ds.id}): the case definition changed in {', '.join(map(str, between))}, between "
+                "the two years compared: part of any difference may be the definition, not the disease.",
+            )
+    adj = s.publisher_age_adjusted
+    if adj is not None and dimension is not None and adj.by in (None, dimension):
+        # The publisher's age-adjusted figure for the same two groups, beside the crude comparison.
+        got, said = _compare_one(
+            run, engine, ds, s, a_side, b_side, adj.metric, "the publisher's age-adjusted figure"
+        )
+        rows += got
+        notes += said
+
+
+def _breakdown_of(ds: Dataset, s: Series, kind: str) -> Breakdown | None:
+    """The breakdown of this kind that splits series s, or that s is one group's own figure of (own_groups)."""
+    return next(
+        (
+            b
+            for b in ds.semantic.breakdowns
+            if b.by == kind
+            and (b.applies_to(s) or (b.own_groups and isinstance(s.filters.get(b.dimension), str)))
+        ),
+        None,
+    )
+
+
+def _named_as_written(engine: Engine, ds: Dataset, s: Series, group_by: str, labels: Collection[str]) -> bool:
+    """Whether group_by names a declared dimension and every group asked is one of its values as written, on the
+    series' own metric: read as asked, never re-matched by words (MDHHS's "White" is its own label, though the
+    words alone don't say non-Hispanic)."""
+    splits = [
+        b for k in BREAKDOWN_KIND.values() if (b := _breakdown_of(ds, s, k)) and b.dimension == group_by
+    ]
+    if not splits or any(b.metrics or b.filters for b in splits):
+        return False
+    try:
+        values = engine.distinct_values(ds.id, ds.semantic.dimension(group_by).column, {}, metric=s.metric)
+    except (QueryRefused, duckdb.Error, OSError):
+        return False  # the read of each group says why
+    return set(labels) <= {str(v) for v in values}
+
+
+def _breakdown_split(
+    found: Sequence[tuple[Dataset, Series]], group_by: str
+) -> tuple[dict[str, list[tuple[Dataset, Series]]], list[tuple[Dataset, Series]]]:
+    """The series a declared breakdown splits by group_by, by kind, and the rest. group_by is the breakdown's kind
+    (sex, age_group, race_ethnicity) or its dimension, the dimension only where one kind alone reads it (ABCs reads
+    age and sex from one column, so "stratum" names neither)."""
+    via: dict[str, list[tuple[Dataset, Series]]] = {}
+    rest: list[tuple[Dataset, Series]] = []
+    for ds, s in found:
+        kinds = [k for k in BREAKDOWN_KIND.values() if _breakdown_of(ds, s, k) is not None]
+        by_dimension = [k for k in kinds if (b := _breakdown_of(ds, s, k)) and b.dimension == group_by]
+        kind = group_by if group_by in kinds else by_dimension[0] if len(by_dimension) == 1 else None
+        if kind is None:
+            rest.append((ds, s))
+        else:
+            via.setdefault(kind, []).append((ds, s))
+    return via, rest
+
+
+def _one_group(
+    ds: Dataset, b: Breakdown, s: Series, asked: str, bound: Sequence[Series], notes: list[str]
+) -> Series | None:
+    """The one publisher's group the words asked for name: a comparison never picks among several or joins them."""
+    if len(bound) > 1:
+        said = asked.strip().casefold()
+        exact = [
+            x
+            for x in bound
+            if said
+            in {str(x.filters[b.dimension]).casefold(), b.said(str(x.filters[b.dimension])).casefold()}
+        ]
+        if len(exact) != 1:
+            names = ", ".join(f"'{b.said(str(x.filters[b.dimension]))}'" for x in bound)
+            notes.append(
+                f"'{s.label}' ({ds.id}): '{asked}' matches more than one of the publisher's groups ({names}), so "
+                "nothing is compared for it; no group is picked and none are combined. What to do next: Ask again "
+                "with one of these labels as written."
+            )
+            return None
+        return exact[0]
+    return bound[0] if bound else None  # none: with_breakdowns' own note says which groups there are
+
+
+def _compare_breakdown(
+    run: _Run,
+    registry: Registry,
+    engine: Engine,
+    found: Sequence[tuple[Dataset, Series]],
+    kind: str,
+    sides: tuple[_Side, _Side],
+    rows: list[list[Any]],
+    notes: list[str],
+) -> bool:
+    """Compare two subgroups (kind) of each series a declared breakdown splits, each side the publisher's own figure
+    for the one label its group's words match, never a group worked out here. False when no series had both groups
+    to set side by side (the notes say why)."""
+    figures: dict[tuple[str, str, str, str], list[tuple[Dataset, Series]]] = {}
+    splits: dict[tuple[str, str, str, str], Breakdown] = {}
+    for ds, s in found:  # series that are each one group's figure (own_groups) are one figure split by group
+        if b := _breakdown_of(ds, s, kind):
+            key = _group_key(ds, s, b.dimension)
+            figures.setdefault(key, []).append((ds, s))
+            splits[key] = b
+    paired = [
+        _compare_groups(run, registry, engine, series, kind, splits[key], sides, rows, notes)
+        for key, series in figures.items()
+    ]
+    return any(paired)
+
+
+def _compare_groups(
+    run: _Run,
+    registry: Registry,
+    engine: Engine,
+    series: Sequence[tuple[Dataset, Series]],
+    kind: str,
+    b: Breakdown,
+    sides: tuple[_Side, _Side],
+    rows: list[list[Any]],
+    notes: list[str],
+) -> bool:
+    """One figure's two groups, compared; False when a side has no one group to read."""
+    ds = series[0][0]
+    chosen: list[Series] = []
+    for side in sides:
+        bound, said, _ = with_breakdowns(registry, engine, series, {kind: side.group}, tool="compare_rates")
+        notes += said
+        if (one := _one_group(ds, b, series[0][1], side.group, [x for _, x in bound], notes)) is not None:
+            chosen.append(one)
+    if len(chosen) < len(sides):
+        return False
+    a_side, b_side = sides
+    sa, sb = chosen
+    va, vb = str(sa.filters[b.dimension]), str(sb.filters[b.dimension])
+    same_side = (_place_key(a_side.location), a_side.year, a_side.week) == (
+        _place_key(b_side.location),
+        b_side.year,
+        b_side.week,
+    )
+    if va == vb and same_side:
+        notes.append(
+            f"'{sa.label}' ({ds.id}): '{a_side.group}' and '{b_side.group}' both name the publisher's group "
+            f"'{b.said(va)}', so there is nothing to compare. What to do next: Ask again with two different groups."
+        )
+        return False
+    base = sa if va == vb else sa.model_copy(update={"label": f"{sa.label} vs {b.said(vb)}"})
+    pinned = (
+        replace(a_side, pin={b.dimension: va}, group=b.said(va)),
+        replace(b_side, pin={b.dimension: vb}, group=b.said(vb)),
+    )
+    _compare_series(run, engine, ds, base, pinned, None, b.dimension, rows, notes)
+    return True
+
+
 def compare_rates(
     registry: Registry,
     engine: Engine,
@@ -966,13 +1173,32 @@ def compare_rates(
     rows: list[list[Any]] = []
     notes: list[str] = []
     found = list(matches(registry, condition, source_id, limits=False))
+    others, unpaired = found, False
+    if by_group:
+        # Two groups of a declared breakdown (group_by its kind, e.g. sex, or its dimension): each group's own
+        # published figure, its label matched as get_series matches it. The rest go the way below (group_metric).
+        written = [
+            (ds, s)
+            for ds, s in found
+            if _named_as_written(engine, ds, s, str(group_by), [str(group), str(other_group)])
+        ]
+        via, others = _breakdown_split([x for x in found if x not in written], str(group_by))
+        others += written
+        sides = (
+            _Side(location, year, {}, str(group), week),
+            _Side(loc_b, year_b, {}, str(other_group), week_b),
+        )
+        paired = [
+            _compare_breakdown(run, registry, engine, ms, k, sides, rows, notes) for k, ms in via.items()
+        ]
+        unpaired = bool(via) and not any(paired)
     # Series pinned to one group of the grouped dimension, counted per source, condition, metric and other filters:
     # where one condition has a series per group, those series are one figure split by group.
     pinned = Counter(
-        _group_key(ds, s, str(group_by)) for ds, s in found if by_group and group_by in s.filters
+        _group_key(ds, s, str(group_by)) for ds, s in others if by_group and group_by in s.filters
     )
     one_per_group: set[tuple[str, str, str, str]] = set()
-    for ds, s in found:
+    for ds, s in others:
         if by_group:
             dims = {d.name: d for d in ds.semantic.dimensions}
             dim = dims.get(str(group_by))
@@ -1007,38 +1233,17 @@ def compare_rates(
         else:
             dim = None
             a_side, b_side = _Side(location, year, {}, "", week), _Side(loc_b, year_b, {}, "", week_b)
-        crude = (
-            "the publisher's crude (not age-adjusted) figure"
-            if s.publisher_age_adjusted is not None
-            else f"the publisher's {scale_kind(ds, s)}"
-        )
         metric = s.group_metric if dim is not None else None
-        got, said = _compare_one(run, engine, ds, s, a_side, b_side, metric, crude)
-        rows += got
-        notes += said
-        run.shows(ds, s, (year, year_b), got)
-        if got and year != year_b:
-            between = [
-                y
-                for y, _ in case_definition_years(ds, s.condition)
-                if min(year, year_b) < y <= max(year, year_b)
-            ]
-            if between:
-                notes.insert(
-                    0,
-                    f"'{s.label}' ({ds.id}): the case definition changed in {', '.join(map(str, between))}, between "
-                    "the two years compared: part of any difference may be the definition, not the disease.",
-                )
-        adj = s.publisher_age_adjusted
-        if adj is not None and dim is not None and adj.by in (None, dim.name):
-            # The publisher's age-adjusted figure for the same two groups, beside the crude comparison.
-            got, said = _compare_one(
-                run, engine, ds, s, a_side, b_side, adj.metric, "the publisher's age-adjusted figure"
-            )
-            rows += got
-            notes += said
+        _compare_series(
+            run, engine, ds, s, (a_side, b_side), metric, dim.name if dim is not None else None, rows, notes
+        )
     if not rows:
-        notes[:0] = _nothing_between(condition, (location, loc_b), (year, year_b), found, group_by)
+        # Where no two groups could be set side by side, the notes already say why: never "nothing published".
+        notes[:0] = (
+            _printed_groups(found, group_by)
+            if unpaired
+            else _nothing_between(condition, (location, loc_b), (year, year_b), found, group_by)
+        )
     notes += [
         "Method: the ratio, the difference and the percent change (100 x (ratio - 1)) of two published figures. "
         "Where both are published with 95% "

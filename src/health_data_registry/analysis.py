@@ -48,6 +48,7 @@ from health_data_registry.registry import (
     Dataset,
     Registry,
     Series,
+    breakdown_words,
     standing_notes,
     unconfirmed_notes,
 )
@@ -68,6 +69,7 @@ from health_data_registry.tools import (
     sources,
     spelling_notes,
     split_unconfirmed,
+    subgroups_asked,
     unconfirmed_clause,
     unknown_condition,
 )
@@ -2683,10 +2685,44 @@ def get_rate(
     condition: str,
     year: int,
     locations: Sequence[str] = (),
+    sex: str | None = None,
+    age_group: str | None = None,
+    race_ethnicity: str | None = None,
     year_end: int | None = None,
     source_id: str | None = None,
     fmt: Fmt = "csv",
 ) -> Result | Out:
+    asked = subgroups_asked(registry, sex, age_group, race_ethnicity)
+    if asked:
+        # One subgroup: the publisher's own figure for it, read through the model's declared breakdowns as
+        # get_series reads it. A count is never divided by everyone's population for one group's rate (it would
+        # understate it), so counts get no rate per group here; the answer says so and where to read them.
+        said = " and ".join(breakdown_words(k) for k in asked)
+        counted = list(
+            dict.fromkeys(ds.id for ds, _ in count_series(registry, condition, source_id=source_id))
+        )
+        pub = published.matches(registry, condition, source_id)
+        if not pub and counted:
+            return message(
+                f"'{condition}' is published here as counts of cases, deaths or hospitalized patients "
+                f"({', '.join(counted)}), and no rate per {said} group is worked out from counts here: a group's "
+                "rate needs that group's own population, and its count divided by the whole population would "
+                "understate it.",
+                fmt,
+                refused="no_population_by_group",
+                next_step=f"Use get_series with {' and '.join(asked)} to read the group's count as published, or "
+                "get_rate without it for the crude rate of the whole population.",
+            )
+        if pub:
+            return published.get_rate(
+                registry, engine, condition=condition, year=year, locations=locations, fmt=fmt,
+                prior=[
+                    f"The case counts for '{condition}' ({', '.join(counted)}) get no rate per {said} group here: a "
+                    "group's rate needs that group's own population. get_series reads each group's count as "
+                    "published."
+                ] if counted else [],
+                source_id=source_id, year_end=year_end, asked=asked,
+            )  # fmt: skip
     out = published.either(
         fmt,
         condition,
@@ -2722,8 +2758,12 @@ def _count_group_dimension(
     registry: Registry, condition: str, group_by: str, source_id: str | None
 ) -> str | None:
     """The declared name of the categorical dimension `group_by` names in a count series of the condition (never
-    its place or time), or None when no such series declares one."""
+    its place or time), or of a declared breakdown that splits one by group_by (its kind, e.g. sex), or None when
+    no such series declares one."""
     for ds, s in count_series(registry, condition, source_id=source_id):
+        for bd in ds.semantic.breakdowns:
+            if group_by in (bd.by, bd.dimension) and bd.applies_to(s):
+                return bd.dimension
         for d in ds.semantic.dimensions:
             if (
                 d.name == group_by
@@ -2783,9 +2823,16 @@ def compare_rates(
                 next_step="Use get_series to read each group's count as published (describe_dataset lists the "
                 "groups), or get_rate for the crude rate of the whole population.",
             )
+        # Counts by that group get no rate per group here: said beside the publisher's own comparison.
+        counted = [
+            f"The case counts for '{condition}' get no rate per group here, so only the publisher's own figures "
+            "are compared: a group's rate needs that group's own population. get_series reads each group's count "
+            "as published."
+        ]
         return published.compare_rates(
             registry, engine, condition=condition, location=location, year=year, other_location=other_location,
             other_year=other_year, week=week, fmt=fmt, group_by=group_by, group=group, other_group=other_group, source_id=source_id,
+            prior=counted if dim is not None else [],
             other_week=other_week,
         )  # fmt: skip
     return published.either(
