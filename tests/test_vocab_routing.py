@@ -17,7 +17,7 @@ from hypothesis import strategies as st
 
 from health_data_registry import cli, geo, tools
 from health_data_registry.query import DEFAULT_NEXT_STEP, Engine, QueryRefused, compile_metric, next_step_for
-from health_data_registry.registry import Registry, RegistryError, load_registry, norm_label
+from health_data_registry.registry import Dataset, Registry, RegistryError, load_registry, norm_label
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import CATALOG, RECORDS, SEMANTIC, raw_fetch, write_registry
 
@@ -145,12 +145,17 @@ def test_real_catalogs_list_every_named_series_condition() -> None:
                 assert any(set(norm_label(w).split()) <= words for w in s.asked_with), (ds.id, s.condition)
 
 
+def _with_series(reg: Registry) -> list[Dataset]:
+    """Every dataset but one read with query_sql only (tools.table_only_sources names it): no metric to compile."""
+    return [ds for ds in reg if ds.semantic.series or ds.semantic.generic_series]
+
+
 def test_every_real_catalogued_label_compiles_with_its_aggregation_rule() -> None:
     """Regression: any catalogued label reads through get_series' series lookup and compiles; a running total is
     read at the last week of each year (never weeks added), a rate or percent is never summed."""
     reg = load_registry(ROOT)
     checked = 0
-    for ds in reg:
+    for ds in _with_series(reg):
         gated = [s for s in ds.semantic.series if s.asked_with]
         for label in ds.condition_labels:
             found = tools.series_for(reg, label, source_id=ds.id)

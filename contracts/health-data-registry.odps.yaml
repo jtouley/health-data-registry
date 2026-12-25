@@ -193,6 +193,14 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cdc_abcs_pneumococcal_serotypes
+    description: ABCs case counts of invasive pneumococcal disease by serotype, age group and surveillance site, 1998 to 2024 (surveillance catchments, not states or the nation).
+    type: tables
+    version: 0.1.0
+    contractId: cdc_abcs_pneumococcal_serotypes
+    customProperties:
+    - property: hosted
+      value: true
   - name: cdc_adult_vax_coverage
     description: AdultVaxView (BRFSS) pneumococcal, tetanus and zoster vaccination coverage among adults, by place, survey year, age group and race and Hispanic origin.
     type: tables
@@ -361,6 +369,14 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cdc_hcp_flu_vax_coverage
+    description: Influenza vaccination coverage among hospital health care personnel (NHSN), by nation and state, season and personnel group.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_hcp_flu_vax_coverage
+    customProperties:
+    - property: hosted
+      value: true
   - name: cdc_heptracker
     description: HepTracker (hepatitis A, B and C cases reported to NNDSS and viral hepatitis deaths from NVSS, nationwide and by state), with CDC's codes kept beside every count and rate.
     type: tables
@@ -505,6 +521,22 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cdc_nrevss_covid_regions
+    description: NREVSS weekly percent of COVID-19 NAATs positive with test counts, the United States and HHS regions, every release CDC has kept since July 2026.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nrevss_covid_regions
+    customProperties:
+    - property: hosted
+      value: true
+  - name: cdc_nrevss_enteric_positivity
+    description: NREVSS weekly percent of NAATs positive for norovirus, rotavirus and enteric adenovirus (3-week centred moving average) with test counts, the United States and the four Census regions.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nrevss_enteric_positivity
+    customProperties:
+    - property: hosted
+      value: true
   - name: cdc_nrevss_positivity
     description: NREVSS weekly national percent of laboratory tests positive for COVID-19, influenza and RSV.
     type: tables
@@ -534,6 +566,14 @@ outputPorts:
     type: tables
     version: 0.3.0
     contractId: cdc_nssp_lab_positivity
+    customProperties:
+    - property: hosted
+      value: true
+  - name: cdc_nursing_home_vax_coverage
+    description: Influenza and pneumococcal vaccination coverage among nursing home residents (CMS Minimum Data Set), by nation, HHS region and state, season or year and resident group.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nursing_home_vax_coverage
     customProperties:
     - property: hosted
       value: true
@@ -593,6 +633,22 @@ outputPorts:
       value: false
     - property: tier
       value: live
+  - name: cdc_preliminary_covid_burden_estimates
+    description: CDC's preliminary modelled ranges of cumulative US COVID-19 illnesses, outpatient visits, hospitalizations and deaths since the start of each respiratory season.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_preliminary_covid_burden_estimates
+    customProperties:
+    - property: hosted
+      value: true
+  - name: cdc_preliminary_rsv_burden_estimates
+    description: CDC's preliminary modelled ranges of cumulative US RSV outpatient visits, hospitalizations and deaths (no illnesses) since the start of each respiratory season.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_preliminary_rsv_burden_estimates
+    customProperties:
+    - property: hosted
+      value: true
   - name: cdc_respnet
     description: RESP-NET hospitalization rates and clinical data (COVID-NET, FluSurv-NET, RSV-NET).
     type: tables
@@ -1018,6 +1074,14 @@ outputPorts:
     type: tables
     version: 0.4.0
     contractId: nchs_resp_deaths_pct
+    customProperties:
+    - property: hosted
+      value: true
+  - name: nchs_resp_deaths_week_age
+    description: NCHS provisional weekly counts of deaths involving COVID-19, pneumonia and influenza by state, HHS region and age group of residence, weeks of 2020 to October 2023.
+    type: tables
+    version: 0.1.0
+    contractId: nchs_resp_deaths_week_age
     customProperties:
     - property: hosted
       value: true
