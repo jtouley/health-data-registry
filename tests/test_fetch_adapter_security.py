@@ -7,11 +7,12 @@ import json
 import zipfile
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qsl, urlsplit
 
 import pytest
 
 from health_data_registry import private
-from health_data_registry.adapters import html, socrata, tableau, xlsx
+from health_data_registry.adapters import html, odata, socrata, tableau, xlsx
 from health_data_registry.adapters.archive import Caps
 from health_data_registry.adapters.errors import LayoutError
 from health_data_registry.fetch import FetchResult
@@ -143,24 +144,91 @@ def _socrata_entry() -> Any:
     return next(d.entry for d in load_registry() if d.entry.source.kind == "socrata")
 
 
+def _reply(body: bytes) -> Any:
+    return lambda url: FetchResult(url, url, 200, body, "application/json", "a" * 64, "2026-01-01T00:00:00Z")
+
+
 def test_socrata_malformed_json_and_metadata_raise_layout_error() -> None:
     entry = _socrata_entry()
-
-    def reply(body: bytes) -> Any:
-        return lambda url: FetchResult(
-            url, url, 200, body, "application/json", "a" * 64, "2026-01-01T00:00:00Z"
-        )
-
     with pytest.raises(LayoutError):
-        list(socrata.pages(entry, reply(b"{not json"), max_rows=5))
+        list(socrata.pages(entry, _reply(b"{not json"), max_rows=5))
     # A JSON array of things that aren't rows parses: nothing of it is typed, and each is kept with the reason.
     for body in (b"[1, 2]", b"[" * 2000 + b"]" * 2000):
-        (page,) = socrata.pages(entry, reply(body), max_rows=5)
+        (page,) = socrata.pages(entry, _reply(body), max_rows=5)
         assert page.records == [] and {r["reason"] for r in page.rejected} == {"not a JSON object"}
 
     for body in (b"{not json", b'{"columns": null}', b'{"columns": [{}]}'):
         with pytest.raises(LayoutError):
-            socrata.publisher_fields(entry, reply(body))
+            socrata.publisher_fields(entry, _reply(body))
+
+
+JSON_WRONG_SHAPE = (
+    b"[1]",
+    b"[]",
+    b"null",
+    b'"s"',
+    b'{"value": {"a": 1}}',
+    b'{"value": "x"}',
+    b"[" * 100_000,
+    b"\xff\xfe\xfa",
+    b"9" * 5000,
+)
+
+
+@pytest.mark.parametrize("body", JSON_WRONG_SHAPE, ids=lambda b: repr(b[:12]))
+def test_odata_reply_of_the_wrong_shape_is_refused_with_the_source_and_address(body: bytes) -> None:
+    entry = _socrata_entry()
+    url = entry.source.api_url
+
+    reply = _reply(body)
+    for read in (lambda: list(odata.pages(entry, reply)), lambda: odata.publisher_fields(entry, reply)):
+        with pytest.raises(LayoutError, match=entry.id) as exc:
+            read()
+        assert url in str(exc.value)
+
+
+def test_odata_rows_that_are_not_objects() -> None:
+    entry = _socrata_entry()
+
+    (page,) = odata.pages(entry, _reply(b'{"value": [1, [[2]], {"a": "1"}]}'))
+    assert page.records == [{"a": "1"}] and len(page.rejected) == 2
+    for body in (b'{"value": [1]}', b'{"value": [[1]]}'):
+        with pytest.raises(LayoutError, match="not an object"):
+            odata.publisher_fields(entry, _reply(body))
+
+
+@pytest.mark.parametrize("module", [socrata, odata], ids=["socrata", "odata"])
+def test_a_deeply_nested_value_is_kept_as_text_not_refused(module: Any) -> None:
+    deep = "[" * 700 + "1.50" + "]" * 700
+    rows = f'[{{"a": {deep}}}, {deep}]'
+    body = rows if module is socrata else f'{{"value": {rows}}}'
+    (page,) = module.pages(_socrata_entry(), _reply(body.encode()), max_rows=5)
+    assert page.records == [{"a": deep}] and len(page.rejected) == 1
+
+
+def test_socrata_over_delivery_is_cut_only_at_max_rows() -> None:
+    entry = _socrata_entry()
+    rows = [{"a": str(i)} for i in range(12)]
+
+    def publisher(extra: int) -> Any:
+        """Sends `extra` rows more than each $limit asks for."""
+
+        def fetch(url: str) -> Any:
+            q = dict(parse_qsl(urlsplit(url).query))
+            start, limit = int(q["$offset"]), int(q["$limit"])
+            return _reply(json.dumps(rows[start : start + limit + extra]).encode())(url)
+
+        return fetch
+
+    def got(**kw: Any) -> list[str]:
+        return [r["a"] for p in socrata.pages(entry, publisher(3), **kw) for r in p.records]
+
+    assert got(max_rows=5) == [str(i) for i in range(5)]
+    assert got(max_rows=9, page_size=2) == [str(i) for i in range(9)]
+    assert got(page_size=2) == [str(i) for i in range(12)]  # every row sent, none twice
+    mixed = _reply(b'[{"a": "1"}, 2, 3, {"a": "4"}, 5]')
+    (page,) = socrata.pages(entry, mixed, max_rows=2)
+    assert page.records == [{"a": "1"}] and len(page.rejected) == 1
 
 
 def test_socrata_max_pages_in_config_and_not_reported_as_layout_changed() -> None:

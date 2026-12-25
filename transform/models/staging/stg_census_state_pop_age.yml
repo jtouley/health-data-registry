@@ -2,9 +2,9 @@
 version: 2
 models:
 - name: stg_census_state_pop_age
-  description: 'One row per state, sex, Hispanic origin, race group, single year of age and year (after the structural
-    wide-to-long pivot described under servers). Staging reshapes the raw load (wide_to_long): one row per raw row
-    and YEAR; no row is dropped.'
+  description: 'One row per state, sex, Hispanic origin, race group, single year of age and year (each published
+    row is first made into one row per year, a purely structural step that changes no value). Staging reshapes the
+    raw load (wide_to_long): one row per raw row and YEAR; no row is dropped.'
   config:
     materialized: table
     contract:

@@ -22,8 +22,9 @@ from health_data_registry.query import Engine
 from health_data_registry.registry import Registry
 from health_data_registry.store import RawFetch, build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
+from tests.csv_answer_helpers import rows_of as _rows
 from tests.smoke.fixtures import CENSUS_URL
-from tests.source_cdc_lyme_county_helpers import NOW, RECORDS, _lake, _rows
+from tests.source_cdc_lyme_county_helpers import NOW, RECORDS, _lake
 from tests.source_census_state_pop_age_helpers import DS as POP_AGE
 from tests.source_census_state_pop_age_helpers import URL as POP_AGE_URL
 from tests.source_census_state_pop_age_helpers import _csv_bytes

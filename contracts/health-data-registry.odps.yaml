@@ -644,7 +644,7 @@ outputPorts:
   - name: cdc_tb_age_group
     description: CDC tuberculosis cases, percentages and incidence rates by age group, United States, 1993-2024 (Reported Tuberculosis in the United States, 2024).
     type: tables
-    version: 0.2.1
+    version: 0.2.2
     contractId: cdc_tb_age_group
     customProperties:
     - property: hosted

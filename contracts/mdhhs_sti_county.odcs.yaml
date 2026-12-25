@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_sti_county
 name: "Chlamydia, gonorrhea and syphilis cases and rates by sex, Michigan and its counties, 2001-2024 (MDHHS)"
-version: 0.4.0
+version: 0.4.1
 status: draft
 domain: infectious_disease
 description:
@@ -107,9 +107,9 @@ schema:
     type: sql
     description: "The page's own heading names the place the catalog lists for its code: Michigan for S 0, and the county\
       \ in MDHHS's alphabetical order for C 1 to 83 (checked on 2026-12-11 for 0, 42 Keweenaw and 82 Wayne). A heading naming\
-      \ another place means the codes moved: every row still carries the place its own page names, and a failed check puts\
-      \ a caveat beside the answer (on a live read a failed rule qualifies the answer; it does not hold it back) so the\
-      \ list is corrected."
+      \ another place means the codes moved: each page is checked as it is read (the catalog's place_field),\
+      \ and a live question that needs such a page is refused whole, while the monthly fill stores nothing for that place and\
+      \ goes on with the others. This rule checks the rows held or read, and a failed check puts a caveat beside the answer."
     query: "SELECT COUNT(*) FROM {object} WHERE NOT ends_with(regexp_replace(area_heading, ', \\d{4}-\\d{4}$', ''), CASE WHEN\
       \ area_type = 'S' AND area_code = '0' THEN ' by Sex Michigan Residents' ELSE ' by Sex ' || CASE area_code WHEN '1' THEN\
       \ 'Alcona County, Michigan Residents' WHEN '2' THEN 'Alger County, Michigan Residents' WHEN '3' THEN 'Allegan County,\
@@ -598,5 +598,6 @@ customProperties:
     \ stated."
   - "Last updated: the pages print 'Last Updated: 01/15/2026', which is not read into the rows; a later update can change\
     \ earlier years."
-  - "The area codes 1 to 83 are taken as MDHHS's alphabetical county order, checked for 42 (Keweenaw) and 82 (Wayne); the\
-    \ rule area_heading_names_the_listed_place checks every page read against its own heading."
+  - "The area codes 1 to 83 are taken as MDHHS's alphabetical county order, checked for 42 (Keweenaw) and 82 (Wayne); each\
+    \ page is checked against its own heading as it is read (the catalog's place_field), and the rule\
+    \ area_heading_names_the_listed_place checks the rows."

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import hashlib
 from datetime import UTC, datetime
 from pathlib import Path
@@ -89,6 +90,22 @@ def test_publisher_fields_report_drift() -> None:
 def test_malformed_files_are_refused(content: bytes, match: str) -> None:
     with pytest.raises(ValueError, match=match):
         https_csv.read_rows(entry(), content)
+
+
+@pytest.mark.parametrize(
+    "content", [b"x" * 140_000 + b"\n1\n", b"a\n" + b"x" * 140_000 + b"\n"], ids=["header", "row"]
+)
+def test_a_field_over_the_csv_limit_is_refused_naming_the_source(content: bytes, tmp_path: Path) -> None:
+    saved = tmp_path / "file.csv"
+    saved.write_bytes(content)
+    on_disk = RawFetch(URL, b"", "a" * 64, datetime(2026, 11, 24, tzinfo=UTC), path=saved)
+    limit = csv.field_size_limit()
+    for get in (fetcher(content), lambda _url: on_disk):  # whole, and read from disk in chunks
+        with pytest.raises(ValueError, match="toy_pop: the file couldn't be read as CSV"):
+            list(pages(entry(), get))
+    with pytest.raises(ValueError, match="toy_pop"):
+        publisher_fields(entry(), fetcher(content))
+    assert csv.field_size_limit() == limit
 
 
 def test_source_rules() -> None:

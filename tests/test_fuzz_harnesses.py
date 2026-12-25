@@ -180,34 +180,22 @@ def test_sql_cte_names_resolve_per_scope(load: Callable[[str], Any]) -> None:
 
 # --- fuzz_json_adapters ------------------------------------------------------------------------------------------
 
-JSON_58 = [b"[1]", b"[]", b'{"value":[1]}', b"[" * 100_000]
+# Issue #58, fixed: each reproducer is refused with ValueError, so the harness passes it with no allowance.
+JSON_58 = [b"[1]", b"[]", b'{"value":[1]}', b"[" * 100_000, b'{"columns":[1]}', b'{"columns":[{}]}']
 TWELVE = b"[" + b",".join(b'{"a":1}' for _ in range(12)) + b"]"
 
 
 @pytest.mark.parametrize("body", JSON_58, ids=lambda b: b[:20].decode())
-def test_json_wrong_shape_is_skipped_only_while_flagged(load: Callable[[str], Any], body: bytes) -> None:
+def test_json_wrong_shape_passes_with_no_allowance(load: Callable[[str], Any], body: bytes) -> None:
     h = load("fuzz_json_adapters")
-    h.TestOneInput(body)
-    h.KNOWN_WRONG_SHAPE = False
-    with pytest.raises((AttributeError, TypeError, KeyError, RecursionError)):
-        h.TestOneInput(body)
-
-
-@pytest.mark.parametrize("body", [b'{"columns":[1]}', b'{"columns":[{}]}'], ids=lambda b: b.decode())
-def test_json_socrata_publisher_fields_wrong_shape_now_refuses_cleanly(
-    load: Callable[[str], Any], body: bytes
-) -> None:
-    h = load("fuzz_json_adapters")
-    h.KNOWN_WRONG_SHAPE = False
+    assert not hasattr(h, "KNOWN_WRONG_SHAPE")
     h.TestOneInput(body)
 
 
-def test_json_socrata_over_max_rows_is_skipped_only_while_flagged(load: Callable[[str], Any]) -> None:
+def test_json_socrata_over_delivery_passes_with_no_allowance(load: Callable[[str], Any]) -> None:
     h = load("fuzz_json_adapters")
-    h.TestOneInput(TWELVE)  # issue #73
-    h.KNOWN_SOCRATA_OVER_MAX_ROWS = False
-    with pytest.raises(h.OverMaxRows, match="12 records"):
-        h.TestOneInput(TWELVE)
+    assert not hasattr(h, "KNOWN_SOCRATA_OVER_MAX_ROWS")  # issue #73, fixed
+    h.TestOneInput(TWELVE)
 
 
 def test_json_over_max_rows_from_who_gho_still_fails(
@@ -221,20 +209,6 @@ def test_json_over_max_rows_from_who_gho_still_fails(
     monkeypatch.setattr(h.who_gho, "pages", pages)
     with pytest.raises(h.OverMaxRows):
         h.TestOneInput(b'{"value":[]}')
-
-
-def test_json_same_error_raised_outside_the_adapter_still_fails(
-    load: Callable[[str], Any], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    h = load("fuzz_json_adapters")
-
-    def pages(*_a: object, **_k: object) -> Iterator[SimpleNamespace]:
-        raise AttributeError("'int' object has no attribute 'items'")
-        yield  # pragma: no cover
-
-    monkeypatch.setattr(h.socrata, "pages", pages)
-    with pytest.raises(AttributeError):
-        h.TestOneInput(b"[1]")
 
 
 def test_json_seeds_pass(load: Callable[[str], Any]) -> None:
@@ -251,32 +225,22 @@ SITEMAP_59 = [
 ]
 
 
-@pytest.mark.parametrize("body", SITEMAP_59)
-def test_sitemap_encoding_errors_are_skipped_only_while_flagged(
-    load: Callable[[str], Any], body: bytes
-) -> None:
+def test_sitemap_encoding_errors_are_refused_with_no_allowance(load: Callable[[str], Any]) -> None:
     h = load("fuzz_sitemap_parse")
-    h.TestOneInput(body)
-    h.KNOWN_ENCODING_ERRORS = False
-    with pytest.raises((LookupError, ValueError)):
+    assert not hasattr(h, "KNOWN_ENCODING_ERRORS")  # issue #59, fixed
+    for body in SITEMAP_59:
+        with pytest.raises(h.SitemapError, match="not XML"):
+            h.parse(body)
         h.TestOneInput(body)
 
 
-@pytest.mark.parametrize(
-    "body,error",
-    [
-        (b'<?xml version="1.0" encoding="x"?><urlset/>', ValueError("bad encoding in the gzip stream")),
-        (b"<urlset/>", LookupError("unknown encoding: x")),  # no encoding declared: not #59's input
-        (b'<?xml version="1.0" encoding="x"?><urlset/>', LookupError("no codec search function")),
-    ],
-)
 def test_sitemap_unrelated_failures_still_fail(
-    load: Callable[[str], Any], monkeypatch: pytest.MonkeyPatch, body: bytes, error: Exception
+    load: Callable[[str], Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     h = load("fuzz_sitemap_parse")
-    monkeypatch.setattr(h, "parse", _guard_raising(error))
-    with pytest.raises(type(error)):
-        h.TestOneInput(body)
+    monkeypatch.setattr(h, "parse", _guard_raising(LookupError("unknown encoding: x")))
+    with pytest.raises(LookupError):
+        h.TestOneInput(SITEMAP_59[0])
 
 
 def test_sitemap_seeds_pass(load: Callable[[str], Any]) -> None:
@@ -290,12 +254,10 @@ def test_sitemap_seeds_pass(load: Callable[[str], Any]) -> None:
 CSV_60 = b"a\n" + b"x" * 140_000 + b"\n"
 
 
-def test_csv_field_limit_is_skipped_only_while_flagged(load: Callable[[str], Any]) -> None:
+def test_csv_field_limit_is_refused_with_no_allowance(load: Callable[[str], Any]) -> None:
     h = load("fuzz_https_csv")
+    assert not hasattr(h, "KNOWN_CSV_ERROR")  # issue #60, fixed
     h.TestOneInput(CSV_60)
-    h.KNOWN_CSV_ERROR = False
-    with pytest.raises(csv.Error):
-        h.TestOneInput(CSV_60)
 
 
 def test_csv_unrelated_csv_error_still_fails(

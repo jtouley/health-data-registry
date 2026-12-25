@@ -25,7 +25,8 @@ REG = load_registry(Path(__file__).resolve().parents[1])
 def _census(state: str, fips: str, county: str, name: str) -> dict[str, str]:
     return {
         "SUMLEV": "040" if county == "000" else "050", "REGION": "2", "DIVISION": "3", "STATE": fips,
-        "COUNTY": county, "STNAME": state, "CTYNAME": name, "YEAR": "2023", "POPESTIMATE": "1000",
+        "COUNTY": county, "STNAME": state, "CTYNAME": name,
+        **{f"POPESTIMATE{year}": "1000" for year in range(2020, 2026)},
     }  # fmt: skip
 
 

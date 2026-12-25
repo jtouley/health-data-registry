@@ -390,6 +390,24 @@ def _week_words(weeks: Sequence[str]) -> str:
     return words if weeks else ""
 
 
+def _dimension_words(dim: Dimension) -> str:
+    """A dimension in clinical words for a refusal: its description and, where the model gives one, the reason its
+    values are never added (hard rule 12); never its internal name."""
+    what = dim.description.rstrip(".") or "one of the source's groupings"
+    return f"{what} ({dim.non_additive_reason})" if dim.non_additive_reason else what
+
+
+def _dimensions_words(dims: Mapping[str, Dimension], names: Sequence[str]) -> str:
+    return "; ".join(_dimension_words(dims[n]) for n in names)
+
+
+def _never_added(unit: str | None, dim: Dimension) -> str:
+    return (
+        f"These {unit or 'figures'} are never added up across groups that overlap or count different things: "
+        f"{_dimension_words(dim)}. Ask for one of them, or ask to see each one on its own row."
+    )
+
+
 def compile_metric(
     ds: Dataset,
     metric_name: str,
@@ -433,11 +451,11 @@ def compile_metric(
         # A count whose values of d overlap (Michigan includes Detroit) or are different things (conditions): each
         # answer row holds one value of d, by a filter to one value or by grouping by it; never added across them.
         elif not held(d):
+            # Plain words only (hard rule 12): the dimension's clinical description and the reason its values can't
+            # be added, never the metric's or the dimension's internal name.
             raise QueryRefused(
                 "needs_single_value",
-                f"{metric.name} is never added up across {d}s: they overlap or count different things (for example "
-                f"a state's count already includes its cities). Filter {d} to one value, or group by {d} to get one "
-                "row each.",
+                _never_added(measure.unit, dims[d]),
             )
     # Weeks and the running total's own dimensions are handled above, each with its note: the week is let through
     # the non-additive check only when the query holds it or the sum across weeks above is worked out with its note.
@@ -595,16 +613,18 @@ def compile_metric(
             # The running-total path reads raw columns; it can't read a row once per value it holds.
             raise QueryRefused(
                 "multi_valued_running_total",
-                f"{metric.name} is a running total, which is read at one value a row, and {', '.join(multi_grouped)} "
-                "holds several values a row. Ask without grouping by it, or filter it to the values you want.",
+                "This figure is a running total, which is read at one value a row, and "
+                f"{_dimensions_words(dims, multi_grouped)} holds several values a row. Ask "
+                "without grouping by it, or filter it to the values you want.",
             )
         banded = [d for d in [*group_by, *(filters or {})] if ds.contract.column(dim(d)).value_bands]
         if banded:
             # The running-total path reads raw columns; grouping a banded one there would answer in single values.
             raise QueryRefused(
                 "banded_running_total",
-                f"{metric.name} is a running total, which can't be grouped into the declared groups of "
-                f"{', '.join(banded)}. Ask without grouping or filtering by {', '.join(banded)}.",
+                "This figure is a running total, which can't be grouped into the declared groups of "
+                f"{_dimensions_words(dims, banded)}. Ask without grouping or filtering by "
+                "those groups.",
             )
         return _compile_cumulative(
             ds, metric, where, params, period_where, period_params, period_col, group_by, filters or {}
@@ -1237,11 +1257,13 @@ def _compile_cumulative(
     if tname is None:
         raise QueryRefused(
             "needs_period",
-            f"{metric.name} is a running total read once per period, and this source has no period to read it by.",
+            "This figure is a running total read once per period, and this source has no period to read it by.",
         )
     if tname == metric.order_by:
         raise QueryRefused(
-            "needs_period", f"{metric.name} can't be grouped by {tname}, the within-period order."
+            "needs_period",
+            f"This running total can't be grouped by {_dimension_words(sem.dimension(tname))}: it is the order the "
+            "total runs along within each period. Ask for one period at a time.",
         )
     # A running total is read once per group (place, condition, period). Asked for several at once, each group's
     # figure is read on its own, then they are added up, with a note (ADR 0018).
@@ -1531,6 +1553,21 @@ def _dashboard_live(ds: Dataset, refused: QueryRefused) -> str:
     return (
         f"This answer read {e.publisher}'s dashboard live, in memory only: it shows what the dashboard showed "
         "today, without earlier reads, and nothing was kept."
+    )
+
+
+def _unusable_words(ds: Dataset, why: Exception) -> str:
+    """Why an answer the publisher did send was not used: it isn't as the catalog describes it (a changed page, a
+    page of another place, a report too large to read), or it reads as one row per person (hard rule 4)."""
+    from health_data_registry.adapters.row_guard import RowLevelRefused
+
+    said = f"{ds.entry.title}: {ds.entry.publisher} answered, but "
+    if isinstance(why, RowLevelRefused):
+        return said + "what it sent reads as one row per person, and only population counts are shown here."
+    return (
+        said
+        + "what it sent could not be read the way this registry expects (a page or file may have changed), so "
+        "no numbers are shown. Trying again won't help until a maintainer has looked at it."
     )
 
 
@@ -2059,7 +2096,8 @@ class Engine:
         """One live read of a source from its publisher, in memory (live.LiveTable); every failure but the call's
         own deadline becomes a plain refusal (QueryRefused). `fallback` says why a private store's source is read
         live instead."""
-        from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
+        from health_data_registry.adapters.errors import LayoutError, LiveReadTooLarge, PageScopeRefused
+        from health_data_registry.adapters.row_guard import RowLevelRefused
         from health_data_registry.crawl import fetcher, shared_robots
         from health_data_registry.deadline import DeadlineExceeded
         from health_data_registry.live import asked_places, fetch_live, page_scope
@@ -2101,6 +2139,9 @@ class Engine:
                 f"{ds.entry.title} from {ds.entry.publisher} could not be read here: how this server reads it needs "
                 "a maintainer's fix, so no numbers are shown.",
             ) from e
+        except (LayoutError, RowLevelRefused) as e:
+            # The publisher answered; asking again gives the same answer until a maintainer looks.
+            raise QueryRefused("publisher_layout_changed", _unusable_words(ds, e)) from e
         except Exception as e:  # noqa: BLE001 - any publisher failure becomes one plain refusal
             why = _unreached_words(ds, fallback)
             raise QueryRefused("publisher_unreachable", f"{why} Try again in a few minutes.") from e
