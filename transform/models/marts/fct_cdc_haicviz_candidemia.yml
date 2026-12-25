@@ -54,8 +54,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_haicviz_candidemia_year_not_null
   - name: topic
     data_type: varchar
     description: 'What the figure measures, as CDC labels it: Incidence, Mortality, Species or Drug resistance.
@@ -67,8 +68,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_haicviz_candidemia_topic_not_null
   - name: view
     data_type: varchar
     description: 'The breakdown, as CDC labels it (viewby in the source): All cases, Age, Sex, Race, Area, a mortality
@@ -80,8 +82,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_haicviz_candidemia_view_not_null
   - name: stratum
     data_type: varchar
     description: 'The group the figure is for, as CDC labels it (series in the source): All cases, an age group,
@@ -93,8 +96,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_haicviz_candidemia_stratum_not_null
   - name: value
     data_type: double
     description: 'The published figure, as CDC sent it, never rescaled. Its unit is in unit_note: cases per 100,000
@@ -106,8 +110,9 @@ models:
       unit: see unit_note
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_haicviz_candidemia_value_not_null
   - name: is_total_row
     data_type: boolean
     description: 'True for CDC''s all-cases rows (stratum ''All cases''): the figure the groups and sites beside
@@ -121,8 +126,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_haicviz_candidemia_is_total_row_not_null
   - name: condition
     data_type: varchar
     description: 'The one condition the whole source covers, as its catalog entry names it: Candidemia. The key
@@ -137,8 +143,9 @@ models:
       derived_by:
         value:
           catalog: conditions.labels
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_haicviz_candidemia_condition_not_null
   - name: unit_note
     data_type: varchar
     description: 'What the value is measured in, on every row: cases per 100,000 population for Incidence (CDC''s
@@ -158,9 +165,9 @@ models:
             equals: Incidence
           then: cases per 100,000 population (CDC's candidemia data page)
         otherwise: CDC states no unit for this figure; shown as published (an open question in the source contract)
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_haicviz_candidemia_unit_note_not_null
     - accepted_values:
         name: fct_cdc_haicviz_candidemia_unit_note_declared
         arguments:
@@ -234,9 +241,9 @@ models:
           then: 'one EIP candidemia site: that state''s surveillance catchment, not the whole state'
         otherwise: 'not known: CDC''s labels for this row are not in the contract, so whether it covers all EIP
           sites or one is not stated (never a whole state or the United States)'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_haicviz_candidemia_place_scope_not_null
     - accepted_values:
         name: fct_cdc_haicviz_candidemia_place_scope_declared
         arguments:
@@ -258,8 +265,9 @@ models:
       missing_codes: []
       derived_by:
         value: year
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_haicviz_candidemia_period_grain_not_null
   - name: interval_note
     data_type: varchar
     description: 'What uncertainty CDC publishes for the figure: none, on every row, so an answer never implies
@@ -273,8 +281,9 @@ models:
       missing_codes: []
       derived_by:
         value: CDC gives no confidence interval for this figure
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_haicviz_candidemia_interval_note_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
@@ -286,8 +295,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_haicviz_candidemia_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprints of the raw pages the load was parsed from, space-separated in fetch order:
@@ -299,5 +309,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_haicviz_candidemia_raw_sha256_not_null

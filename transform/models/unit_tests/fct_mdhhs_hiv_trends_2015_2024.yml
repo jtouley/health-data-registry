@@ -1,0 +1,29 @@
+# MDHHS's HIV tables, the mart: the city of Detroit and its health department's wider area are two places, and only
+# the city has a place key; a cell that isn't a number stays as printed; a row printed again is kept and marked.
+unit_tests:
+- name: fct_mdhhs_hiv_trends_2015_2024_keeps_the_city_and_the_jurisdiction_apart
+  model: fct_mdhhs_hiv_trends_2015_2024
+  config:
+    enabled: "{{ var('live_only_models', false) }}"
+  given:
+  - input: ref('dim_place')
+    rows: [{place_key: US-26}, {place_key: US-26081}, {place_key: US-26163/detroit}]
+  - input: ref('int_mdhhs_hiv_trends_2015_2024')
+    format: sql
+    rows: |
+      select cast(1 as bigint) as "row_number", cast(2024 as bigint) as "year", 'Detroit' as "place", 'city' as "place_kind", 'All' as "sex", 'All' as "race", 'All' as "age_group", 'All' as "transmission", 'All' as "population_group", 'count' as "statistic", cast(340 as double) as "value", cast(null as varchar) as "value_flag", 'n' as "figure_note", false as "printed_again", 't' as "table_title", cast(null as varchar) as "section", cast(null as varchar) as "parent_label", 'l' as "row_label", 'count' as "measure", 'n' as "row_note", 'p' as "page_notes", cast(5 as bigint) as "page_number", '2015-2024' as "edition", 'January, 2026' as "data_as_of", 'https://example.invalid/t.pdf' as "document_url", 'h1' as "document_sha256", cast('2026-01-08 00:00:00' as timestamp) as "document_retrieved_at", true as "is_total_row", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select cast(2 as bigint) as "row_number", cast(2024 as bigint) as "year", 'Detroit Health Department jurisdiction' as "place", 'health department' as "place_kind", 'All' as "sex", 'All' as "race", 'All' as "age_group", 'All' as "transmission", 'All' as "population_group", 'count' as "statistic", cast(360 as double) as "value", cast(null as varchar) as "value_flag", 'n' as "figure_note", false as "printed_again", 't' as "table_title", cast(null as varchar) as "section", cast(null as varchar) as "parent_label", 'l' as "row_label", 'count' as "measure", 'n' as "row_note", 'p' as "page_notes", cast(5 as bigint) as "page_number", '2015-2024' as "edition", 'January, 2026' as "data_as_of", 'https://example.invalid/t.pdf' as "document_url", 'h1' as "document_sha256", cast('2026-01-08 00:00:00' as timestamp) as "document_retrieved_at", true as "is_total_row", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select cast(3 as bigint) as "row_number", cast(2024 as bigint) as "year", 'Kent County' as "place", 'health department' as "place_kind", 'All' as "sex", 'All' as "race", 'All' as "age_group", 'All' as "transmission", 'All' as "population_group", 'rate' as "statistic", cast(50.0 as double) as "value", cast(null as varchar) as "value_flag", 'n' as "figure_note", false as "printed_again", 't' as "table_title", cast(null as varchar) as "section", cast(null as varchar) as "parent_label", 'l' as "row_label", 'count' as "measure", 'n' as "row_note", 'p' as "page_notes", cast(5 as bigint) as "page_number", '2015-2024' as "edition", 'January, 2026' as "data_as_of", 'https://example.invalid/t.pdf' as "document_url", 'h1' as "document_sha256", cast('2026-01-08 00:00:00' as timestamp) as "document_retrieved_at", true as "is_total_row", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select cast(4 as bigint) as "row_number", cast(2024 as bigint) as "year", 'Michigan' as "place", 'state' as "place_kind", 'Male' as "sex", 'All' as "race", 'All' as "age_group", 'All' as "transmission", 'All' as "population_group", 'count' as "statistic", cast(null as double) as "value", '?' as "value_flag", 'n' as "figure_note", false as "printed_again", 't' as "table_title", cast(null as varchar) as "section", cast(null as varchar) as "parent_label", 'l' as "row_label", 'count' as "measure", 'n' as "row_note", 'p' as "page_notes", cast(5 as bigint) as "page_number", '2015-2024' as "edition", 'January, 2026' as "data_as_of", 'https://example.invalid/t.pdf' as "document_url", 'h1' as "document_sha256", cast('2026-01-08 00:00:00' as timestamp) as "document_retrieved_at", false as "is_total_row", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select cast(5 as bigint) as "row_number", cast(2024 as bigint) as "year", 'Detroit' as "place", 'city' as "place_kind", 'All' as "sex", 'All' as "race", 'All' as "age_group", 'All' as "transmission", 'All' as "population_group", 'count' as "statistic", cast(340 as double) as "value", cast(null as varchar) as "value_flag", 'n' as "figure_note", true as "printed_again", 't' as "table_title", cast(null as varchar) as "section", cast(null as varchar) as "parent_label", 'l' as "row_label", 'count' as "measure", 'n' as "row_note", 'p' as "page_notes", cast(5 as bigint) as "page_number", '2015-2024' as "edition", 'January, 2026' as "data_as_of", 'https://example.invalid/t.pdf' as "document_url", 'h1' as "document_sha256", cast('2026-01-08 00:00:00' as timestamp) as "document_retrieved_at", true as "is_total_row", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+  expect:
+    rows:
+    - {row_number: 1, place: Detroit, place_key: US-26163/detroit, condition: HIV, value: 340.0, value_status: published, printed_again: false}
+    - {row_number: 2, place: Detroit Health Department jurisdiction, place_key: null, condition: HIV, value: 360.0, value_status: published, printed_again: false}
+    - {row_number: 3, place: Kent County, place_key: US-26081, condition: HIV, value: 50.0, value_status: published, printed_again: false}
+    - {row_number: 4, place: Michigan, place_key: US-26, condition: HIV, value: null, value_status: "not published: the publisher wrote '?' in its place, which the report doesn't explain", printed_again: false}
+    - {row_number: 5, place: Detroit, place_key: US-26163/detroit, condition: HIV, value: 340.0, value_status: published, printed_again: true}

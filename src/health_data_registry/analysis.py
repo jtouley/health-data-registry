@@ -16,10 +16,26 @@ from typing import Any, Literal
 from health_data_registry import geo, published, stats
 from health_data_registry.live import asks_places
 from health_data_registry.paging import paged
+from health_data_registry.period_status import (
+    MARKED_STATUS,
+    PART_YEAR,
+    PART_YEARS,
+    row_status,
+    year_not_over,
+)
+from health_data_registry.publisher_advice import (
+    TREND,
+    YEARS,
+    Read,
+    advice_notes,
+    beside_series,
+    compared_uses,
+    shown_uses,
+    without_years,
+    years_out_of_trends,
+)
 from health_data_registry.query import (
     PART_COUNT_PERIODS,
-    PART_YEAR,
-    PERIOD_END_UNSTATED,
     Engine,
     QueryRefused,
     breakdown_notes,
@@ -28,10 +44,12 @@ from health_data_registry.query import (
 from health_data_registry.registry import (
     BREAKDOWN_AGE_GROUP,
     AgeBand,
+    Column,
     Dataset,
     Registry,
     Series,
     standing_notes,
+    unconfirmed_notes,
 )
 from health_data_registry.tools import (
     NEXT_STEP_HEADING,
@@ -39,6 +57,7 @@ from health_data_registry.tools import (
     Out,
     Result,
     _match_places,
+    elsewhere,
     link_notes,
     linked_labels,
     message,
@@ -109,6 +128,8 @@ def _unlocated_place(ds: Dataset, s: Series) -> str:
     A series' place_coverage (e.g. "the Emerging Infections Program sites combined") says its figure covers less
     than the whole country, so it is never keyed to the nation or divided by the nation's population: the
     catalog's geography level is not a declaration about any one figure's area (hard rule 1)."""
+    if s.place_is is not None:
+        return s.place_is
     nation = geo.place(ds.entry.country or "")
     if (
         nation is not None
@@ -120,6 +141,67 @@ def _unlocated_place(ds: Dataset, s: Series) -> str:
     ):
         return nation.name
     return "as published"
+
+
+def _not_answered(ds: Dataset, s: Series, locations: Sequence[str]) -> list[str]:
+    """The places asked that a series with one figure for the publisher's whole area doesn't answer: any other place.
+    When the place asked is that whole area (the nation, for a national source, or the city the figure is declared
+    for), the figure is read for it. None for a series by place, whose labels are matched instead."""
+    if s.location_dimension is not None:
+        return []
+    if s.place_is is not None:
+        return elsewhere(s, locations)
+    area = _unlocated_place(ds, s)
+    return list(locations) if any(_place_name(p) != area for p in locations) else []
+
+
+def _days_by_year(out: dict[str, Any], time_col: Column, when: int, keys: int) -> dict[str, Any]:
+    """The rows as read, or, for a series by day, a daily count's rows added up by year, as the analysis tools read one: a day with no number is counted in
+    suppressed_rows and never as 0, and a year the source holds only part of says so."""
+    if time_col.physical_type != "DATE":
+        return out
+    columns = list(out["columns"])
+    at = {c: i for i, c in enumerate(columns)}
+    years: dict[tuple[Any, ...], list[Sequence[Any]]] = {}
+    for r in out["rows"]:
+        years.setdefault((*r[:when], int(str(r[when])[:4]), *r[when + 1 : keys]), []).append(r)
+    rows = []
+    for key, got in years.items():
+        values = [r[keys] for r in got if r[keys] is not None]
+        flags = [r[at["flag"]] for r in got if "flag" in at and r[keys] is None]
+        first, last = min(str(r[when])[:10] for r in got), max(str(r[when])[:10] for r in got)
+        part = f"{PART_YEAR} {last}" if last < f"{key[when]}-12-31" else ""
+        if not part and first > f"{key[when]}-01-01":
+            part = f"covers only from {first}"
+        rows.append([*key, sum(values) if values else None, len(got) - len(values),
+                     flags[0] if flags and not values else None, part or None, _summed_status(got, at)])  # fmt: skip
+    cols = [*columns[: keys + 1], "suppressed_rows", "flag", "period_mark", "period_status"]
+    return {**out, "columns": cols, "rows": rows}
+
+
+def _summed_status(got: Sequence[Sequence[Any]], at: Mapping[str, int]) -> str | None:
+    """How final the publisher says a year added up from its days or weeks is, from each row's period_status
+    (period_status.py): the one status they share, else how many of them the publisher marks provisional, as
+    summed_period_status_sql says it for a total read in SQL. None where the source declares no status."""
+    if "period_status" not in at:
+        return None
+    said = [str(r[at["period_status"]] or "") for r in got]
+    if len(set(said)) == 1:
+        return said[0] or None
+    marked = sum(1 for s in said if s.startswith(MARKED_STATUS))
+    return f"provisional: the publisher marks {marked} of the {len(said)} rows in this total provisional"
+
+
+def _one_year(s: Series, period: str) -> int:
+    """The year a row's period is; a figure for a whole span ("All Time") is for no one year, so it is declined."""
+    if period.isdigit():
+        return int(period)
+    raise QueryRefused(
+        "no_time_dimension",
+        f"{s.label} is one figure for its whole period ('{period}'), not one for each year, so no yearly rate or "
+        "trend can be worked out from it. What to do next: Use get_series to see the figure as "
+        "published.",
+    )
 
 
 def read_series(
@@ -137,7 +219,7 @@ def read_series(
     table's figure for the same year is an unverified restatement and is never used as a count.
     """
     places: dict[Any, str] = {}
-    unmatched: list[str] = []
+    unmatched = _not_answered(ds, s, locations)
     filters: dict[str, Any] = dict(s.filters)
     group_by: list[str] = [s.time_dimension]
     if s.location_dimension:
@@ -146,10 +228,8 @@ def read_series(
             return [], unmatched
         filters[s.location_dimension] = list(places)
         group_by = [s.location_dimension, s.time_dimension]
-    elif locations and any(_place_name(p) != _unlocated_place(ds, s) for p in locations):
-        # One figure for the publisher's whole area: it is not the figure for any other place asked about. When
-        # the place asked is that whole area (the nation, for a national source), the figure is read for it.
-        return [], list(locations)
+    elif locations and len(unmatched) == len(locations):
+        return [], unmatched
     group_by += list(extra)
     out = engine.query_metric(
         ds.id,
@@ -158,6 +238,9 @@ def read_series(
         group_by=group_by,
         period={"dimension": s.time_dimension, "start": year_start, "end": year_end},
     )
+    # A period the publisher marks ('2024*') is read as its year; its status says what the mark means.
+    time_col = ds.contract.column(ds.semantic.dimension(s.time_dimension).column)
+    out = _days_by_year(out, time_col, group_by.index(s.time_dimension), len(group_by))
     at = {c: i for i, c in enumerate(out["columns"])}
     n = len(group_by)
     loc_col = (
@@ -166,17 +249,20 @@ def read_series(
         else None
     )
     by_key = {loc_col.canonical_label(str(k)): v for k, v in places.items()} if loc_col else {}
-    # A period the publisher marks ('2024*') is read as its year; its status says what the mark means.
-    time_col = ds.contract.column(ds.semantic.dimension(s.time_dimension).column)
     rows: list[Obs] = []
+    # A running total by its metric's aggregation: as-published and summed rows carry period_status too.
+    running = ds.semantic.metric(s.metric).aggregation == "cumulative_latest"
     told = breakdown_notes(out["rows"], out["columns"], n)
+    # A year still running when the copy was fetched holds part of its cases, whether or not the publisher says so.
+    # A running total says so itself; a population is one day's estimate; a week or month is not the year.
+    by_year = s.measure != "population" and s.week_dimension not in extra
+    fetched = published.fetched_for_years(engine, ds, s.metric, out["rows"], by_year=by_year)
     for r, apart in zip(out["rows"], told, strict=True):
-        status = str(r[at["period_status"]] or "") if "period_status" in at else ""
-        if not status and "period_mark" in at:
-            status = str(r[at["period_mark"]] or "")
-        status = (
-            f"{status}{apart}" if status else apart.removeprefix("; ")
-        )  # which of two figures for one group
+        status = row_status(
+            r[at["period_mark"]] if "period_mark" in at else None,
+            r[at["period_status"]] if "period_status" in at else None,
+        )
+        status = f"{status}{apart}".removeprefix("; ")  # which of two figures for one group
         flag = r[at["flag"]] if "flag" in at else None
         if loc_col is not None:
             raw = str(r[0])
@@ -186,15 +272,16 @@ def read_series(
         else:
             raw = place = _unlocated_place(ds, s)
             year, rest = r[0], tuple(r[1:n])
+        the_year = _one_year(s, time_col.period_value(year))
+        status = year_not_over(status, the_year, fetched)
         value = r[n]
         not_total = status if status.startswith(("incomplete", "no number")) else ""
         suppressed = int(r[at["suppressed_rows"]] or 0) if "suppressed_rows" in at else 0
-        running = "period_status" in at
         rows.append(
             Obs(
                 place,
                 raw,
-                int(time_col.period_value(year)),
+                the_year,
                 None if value is None else float(value),
                 status,
                 rest,
@@ -213,7 +300,7 @@ def read_series(
                 Obs(
                     place,
                     raw,
-                    int(time_col.period_value(year)),
+                    the_year,
                     None if restated is None else float(restated),
                     r_status,
                     rest,
@@ -367,6 +454,25 @@ def partial_area(ds: Dataset, s: Series, raw_place: str) -> str | None:
     return col.partial_note(raw_place)
 
 
+# A row's flag for a figure that may still change, and the sentence a comparison says for it.
+_CHANGE_NOTES = {
+    "provisional: may change": "At least one count is provisional and may change.",
+    "may be revised: the publisher says earlier figures may change": (
+        "At least one figure may be revised: its publisher says earlier figures may change."
+    ),
+}
+
+
+def _change_flag(status: str, ds: Dataset) -> str:
+    """What a figure whose publisher may still change it is flagged with: nothing for a settled one, or one from a
+    table its publisher stopped updating."""
+    if _may_change(status, ds):
+        return "provisional: may change"
+    if status.lower().startswith("may be revised") and ds.entry.discontinued is None:
+        return "may be revised: the publisher says earlier figures may change"
+    return ""
+
+
 def _provisional(status: str) -> bool:
     return status.lower().startswith("provisional")
 
@@ -384,8 +490,8 @@ def _in_progress(status: str) -> bool:
 
 
 def _part_year(status: str) -> bool:
-    """A year whose figure covers only part of it (a contract's periodThrough), or may."""
-    return status.lower().startswith((PART_YEAR, PERIOD_END_UNSTATED))
+    """A year whose figure covers only part of it, or may (period_status.PART_YEARS)."""
+    return status.lower().startswith(PART_YEARS)
 
 
 def _own_count(datasets: Sequence[Dataset]) -> str:
@@ -433,6 +539,7 @@ def _source_notes(
         m = engine.manifest(ds.id)
         notes += provenance_notes(ds, m)
         notes += [f"{ds.id}: {c}" for c in ds.entry.condition_caveats_of((conditions or {}).get(ds.id, ()))]
+        notes += [f"{ds.id}: {n}" for n in unconfirmed_notes(ds, (conditions or {}).get(ds.id, ()))]
         notes += [f"{ds.id}: {n}" for n in standing_notes(ds)]
         if m.partial:
             notes.append(f"{ds.id}: the local copy is a partial sample, not the full dataset.")
@@ -493,16 +600,8 @@ def _band_populations(
         found = out.setdefault(s.ages.key, {})
         band = _population_series(registry, s.ages)
         for ds in {d.id: d for d, _ in band}.values():
-            try:
-                own = [(d, b) for d, b in band if d.id == ds.id]
-                got, _ = populations(engine, own, places, year_start, year_end)
-            except QueryRefused as e:
-                if unread is None:
-                    if e.code not in SOURCE_UNAVAILABLE:
-                        raise
-                else:
-                    unread.add(ds, e)
-                continue
+            own = [(d, b) for d, b in band if d.id == ds.id]
+            got, _ = populations(engine, own, places, year_start, year_end, unread=unread or Unread())
             for k, v in got.items():
                 found.setdefault(k, v)
     return out
@@ -533,17 +632,39 @@ def _ages_unmatched(ages: AgeBand, where: str) -> str:
     )
 
 
+def _read_or_note(
+    engine: Engine,
+    ds: Dataset,
+    s: Series,
+    locations: Sequence[str],
+    year_start: int | None,
+    year_end: int | None,
+    unread: Unread | None,
+) -> tuple[list[Obs], list[str]]:
+    """read_series, but a source that can't be read goes to `unread` (when given) and reads as no rows."""
+    try:
+        return read_series(engine, ds, s, locations, year_start, year_end)
+    except QueryRefused as e:
+        if unread is None:
+            raise
+        unread.add(ds, e)
+        return [], list(locations)
+
+
 def populations(
     engine: Engine,
     pops: Sequence[tuple[Dataset, Series]],
     places: Sequence[str],
     year_start: int | None,
     year_end: int | None,
+    *,
+    unread: Unread | None = None,
 ) -> tuple[dict[tuple[str, int], tuple[float | None, Dataset, int]], set[int]]:
     """Population by (place, year) from every population series, and the years any source covers.
 
     Each figure comes with how many of the values added up into it had no number (0 when none): such a population
     is the sum of the reported values only, so it may be too low, and every rate on it says so (ADR 0018).
+    A population source that can't be read goes to `unread` (when given), so it never stops an answer it isn't in.
     """
     want_nation = not places or any(_place_name(p) == NATION for p in places)
     found: dict[tuple[str, int], tuple[float | None, Dataset, int]] = {}
@@ -554,7 +675,9 @@ def populations(
         locs = [p for p in places if _place_name(p) != NATION]
         if s.location_dimension is not None and places and not locs:
             continue
-        rows, _ = read_series(engine, ds, s, locs if s.location_dimension else [], year_start, year_end)
+        rows, _ = _read_or_note(
+            engine, ds, s, locs if s.location_dimension else [], year_start, year_end, unread
+        )
         for o in rows:
             years.add(o.year)
             if o.value is None:  # an empty figure never hides a real one from another series
@@ -609,8 +732,30 @@ def count_series(
     semantic model declares: the measure its metric reads is a count (cases, deaths or hospitalized patients, as
     the series' measure says), never a population, rate, percent or estimate. No source or condition is named here."""
     return [
-        (ds, s) for ds, s in series_for(registry, condition, None, source_id, kind=kind) if _is_count(ds, s)
+        (ds, s)
+        for ds, s in series_for(registry, condition, None, source_id, kind=kind)
+        if _is_count(ds, s) and not _why_not_by_year(ds, s)
     ]
+
+
+def _why_not_by_year(ds: Dataset, s: Series) -> str | None:
+    """Why the rate, trend and comparison methods, which work on a year's count, leave this count series to
+    get_series, in plain words with what to ask instead; None when they can work from it."""
+    if ds.semantic.dimension(s.time_dimension).bucket is not None:
+        # Adding its weeks up again would lose how many days had no number.
+        return (
+            "Counts by week are shown by get_series only. The rate, trend and comparison tools work year by year, "
+            "so ask them without 'weekly' for the yearly figure, or ask get_series for the weekly counts."
+        )
+    metric = ds.semantic.metric(s.metric)
+    if metric.aggregation == "sum" and ds.semantic.measure(metric.measure).kind == "running_count":
+        # Each date's figure is a total to date: a year's dates added up would count the same cases again.
+        return (
+            f"{s.label}: these are running totals as read on each date, not a year's count, and the source doesn't "
+            "say which period they cover, so no rate, trend or comparison is worked out from them. Ask get_series "
+            "for the total on each read date."
+        )
+    return None
 
 
 def _is_count(ds: Dataset, s: Series) -> bool:
@@ -623,6 +768,9 @@ def _is_count(ds: Dataset, s: Series) -> bool:
 def _unknown(registry: Registry, condition: str, what: str, fmt: Fmt, source_id: str | None = None) -> Out:
     """No count series for the condition (in the source asked for, when one is): what is served under these words
     as other figures, from that source only, and never a count series said to be "not counts"."""
+    for ds, series in series_for(registry, condition, None, source_id):
+        if _is_count(ds, series) and (why := _why_not_by_year(ds, series)):
+            return message(why, fmt, refused="not_a_year_count")
     return unknown_condition(registry, condition, fmt, what, source_id, needed=_is_count)
 
 
@@ -726,6 +874,74 @@ def _with_counterparts(matches: Sequence[tuple[Dataset, Series]]) -> list[tuple[
     return out
 
 
+def _with_comparison_series(matches: Sequence[tuple[Dataset, Series]]) -> list[tuple[Dataset, Series]]:
+    """The matched series, then each series the publisher points to instead of one of them (publisher_advice's
+    beside) that isn't matched already."""
+    out = list(matches)
+    for ds, s in matches:
+        c = beside_series(ds, s)
+        if c is not None and not any(d.id == ds.id and x.label == c.label for d, x in out):
+            out.append((ds, c))
+    return out
+
+
+def _beside_rate_rows(
+    registry: Registry,
+    engine: Engine,
+    ds: Dataset,
+    other: Series,
+    places_years: Sequence[tuple[str, int]],
+    observation: str,
+    fmt: Fmt,
+) -> tuple[list[list[Any]], list[str], Out | None]:
+    """Rates of `other` for each place and year, as compare_rates rows, or a note if they couldn't be read.
+    A busy engine is returned as a refusal; the comparison itself still stands if the beside figure fails."""
+    try:
+        beside = [
+            r
+            for place, y in places_years
+            for r in _rate_rows(
+                registry, engine, other.condition, [place], y, y, None, ds.id, counterparts=False
+            )[0]
+            if r.label == other.label and r.case_ds.id == ds.id and r.observation == observation
+        ]
+    except QueryRefused as e:
+        if e.code == "busy":
+            return [], [], refusal(e, fmt)
+        return (
+            [],
+            [
+                f"The rates for '{other.label}' that would go beside these couldn't be read ({plain(e)}); ask "
+                f"get_rate for '{other.label}' to see them."
+            ],
+            None,
+        )
+    rows = [[f"rate per 100,000 of {r.label}: {r.place} {r.year}", *_rate_side_cells(r)] for r in beside]
+    return rows, [], None
+
+
+def _rate_side_cells(r: RateRow) -> list[Any]:
+    """The estimate, interval, count, population, status and flags of one rate, as compare_rates prints them."""
+    return [
+        _sig(r.est.value) if r.est else None,
+        _sig(r.est.lower) if r.est else None,
+        _sig(r.est.upper) if r.est else None,
+        r.cases,
+        r.population,
+        r.status,
+        "; ".join(r.flags),
+    ]
+
+
+def _rate_reads(rows: Sequence[RateRow], matches: Sequence[tuple[Dataset, Series]]) -> list[Read]:
+    """The series whose rates an answer shows, with the years each is shown for."""
+    return [
+        Read(ds, s, frozenset(years))
+        for ds, s in matches
+        if (years := {r.year for r in rows if r.case_ds.id == ds.id and r.label == s.label})
+    ]
+
+
 def _qualified_notes(matches: Sequence[tuple[Dataset, Series]]) -> list[str]:
     """For each matched series whose rate isn't one of disease incidence, the note saying so, citing the
     declaration, and where the incidence counterpart's figure is."""
@@ -807,14 +1023,14 @@ SOURCE_UNAVAILABLE = frozenset({
     "publisher_unreachable", "publisher_bad_table", "quality_not_run", "no_snapshot", "lake_unverified",
     "private_store_refused", "private_store_token_refused", "private_store_unavailable", "too_slow", "busy", "hub_unreachable", "hub_missing_file",
     "hub_hash_mismatch", "hub_bad_manifest", "contract_mismatch", "not_a_release", "no_release", "not_on_hub",
-    "not_reproducible", "not_checked_yet",
+    "not_reproducible", "not_checked_yet", "hub_bad_build", "release_not_found",
 })  # fmt: skip
 
 
 def left_out_note(title: str, e: QueryRefused, *, answered: bool = True) -> str:
     """Why one source was left out, in plain words: of an answer others give (answered), or beside a refusal."""
     text = plain(e)
-    # A step the refusal carries apart from its message (a restricted source's own page: query.restricted_not_checked)
+    # A step the refusal carries apart from its message (a publisher's own page)
     # is printed after it, as tools._failure_note does; a code's generic step is already in the message's words.
     step = e.next_step if e.next_step != next_step_for(e.code) and e.next_step not in text else ""
     tail = f" {NEXT_STEP_HEADING} {step}" if step else ""
@@ -839,6 +1055,26 @@ class Unread:
         self.first = self.first or e  # the refusal to give when no source answers: the first one
         self.why.setdefault(ds.id, left_out_note(f"{ds.entry.title} ({ds.id})", e))
         self.refused.setdefault(ds.id, left_out_note(f"{ds.entry.title} ({ds.id})", e, answered=False))
+
+    def tell(self, to: Unread | None) -> None:
+        """Add what couldn't be read here to the answer's own list; with no list to add it to, refuse with it."""
+        if to is None:
+            if self.first is not None:
+                raise self.first
+            return
+        to.first = to.first or self.first
+        to.why = {**to.why, **self.why}
+        to.refused = {**to.refused, **self.refused}
+
+    def with_population(self, no_pop: Unread, needed: bool, used: Sequence[Dataset]) -> QueryRefused | None:
+        """Add the populations that couldn't be read, when rates were asked for and there were counts to divide by
+        them, and give the refusal that stands if nothing could be worked out: a count source's when no counts were
+        read, else the population's."""
+        if not used:
+            return self.first
+        if needed:
+            no_pop.tell(self)
+        return no_pop.first if needed else None
 
     def notes(self) -> list[str]:
         return list(self.why.values())
@@ -893,21 +1129,19 @@ def _rate_rows(
     still answer; the second value is the places asked that no series matched."""
     cases = count_series(registry, condition, source_id=source_id)
     if counterparts:
-        cases = _with_counterparts(cases)
-    pop, pop_years = populations(engine, _population_series(registry), locations, year_start, year_end)
+        cases = _with_comparison_series(_with_counterparts(cases))
+    # A population that can't be read is told only when there are counts it was needed for.
+    no_pop = Unread()
+    pop, pop_years = populations(
+        engine, _population_series(registry), locations, year_start, year_end, unread=no_pop
+    )
     band_pops = _band_populations(registry, engine, cases, locations, year_start, year_end, unread)
     covered: set[int] | None = None
     rows: list[RateRow] = []
     found: set[str] = set()
     used: list[Dataset] = []
     for ds, s in cases:
-        try:
-            got, miss = read_series(engine, ds, s, locations, year_start, year_end)
-        except QueryRefused as e:
-            if unread is None:
-                raise
-            unread.add(ds, e)
-            continue
+        got, miss = _read_or_note(engine, ds, s, locations, year_start, year_end, unread)
         found |= {loc for loc in locations if loc not in miss}
         rule = unreliable_rule(ds)
         if got:
@@ -946,6 +1180,8 @@ def _rate_rows(
                 flags.append(
                     f"the source's count {o.value:g} is not a whole, non-negative number of cases, so no rate"
                 )
+            elif denom is None and no_pop.first is not None:
+                flags.append("the Census population couldn't be read just now, so no rate")
             elif denom is None and o.year not in pop_years:
                 if covered is None:  # the years outside the question: read once, only when a year is missing
                     covered = populations(engine, _population_series(registry), locations, None, None)[1]
@@ -969,16 +1205,18 @@ def _rate_rows(
                     )
                 if ages_flag:
                     flags.append(ages_flag)
-                if o.suppressed:
-                    flags.append(_partial_sum(o))
                 if pop_gaps:
                     flags.append(_partial_population(o.place, o.year, pop_gaps))
                 if rule and rule.applies(o.value, est):
                     flags.append(f"unreliable by the source's own rule: {rule.text}")
+            if (
+                o.value is not None and o.suppressed
+            ):  # said with or without a rate: the count itself may be too low
+                flags.append(_partial_sum(o))
             if o.flag:
                 flags.append(f"source flag: {o.flag}")
-            if _may_change(o.status, ds):
-                flags.append("provisional: may change")
+            if changing := _change_flag(o.status, ds):
+                flags.append(changing)
             if est is not None and _part_year(o.status):
                 flags.append(
                     "this rate sets the cases, deaths or hospitalized patients counted so far against the whole "
@@ -1007,6 +1245,8 @@ def _rate_rows(
             )
             if pds is not None:
                 used.append(pds)
+    if rows:
+        no_pop.tell(unread)
     return rows, _not_found(locations, found), used
 
 
@@ -1160,6 +1400,11 @@ def _get_rate_counts(
         for r in rows
     ]  # fmt: skip
     out_notes = [
+        *advice_notes(
+            engine,
+            _rate_reads(rows, _with_comparison_series(_with_counterparts(matches))),
+            shown_uses({r.year for r in rows}),
+        ),
         "Method: crude rate = count / Census July 1 population x 100,000, with the exact Poisson (Garwood) 95% "
         "interval for the count divided by the population. The count is in the cases column; the measure column "
         "says whether it counts cases, deaths or hospitalized patients."
@@ -1236,6 +1481,7 @@ def _compare_rates_counts(
         return refusal(e, fmt)
     if not (a_rows or b_rows) and unread.first is not None:
         return refusal(unread.first, fmt)  # the only sources that could answer couldn't be read
+    asked_uses = compared_uses([_place_name(location), _place_name(loc_b)], [year, year_b])
     # Both sides come from one series (same source and label), so a ratio never mixes two kinds of count.
     found = sorted({(r.case_ds.id, r.label) for r in a_rows + b_rows})
     if len(found) > 1:
@@ -1286,11 +1532,10 @@ def _compare_rates_counts(
                              "no count was found in the loaded sources"])  # fmt: skip
             for r in got:
                 kind = f" ({r.observation})" if r.observation != "as_published" else ""
-                held.append([f"rate per 100,000: {r.place} {r.year}{kind}", _sig(r.est.value) if r.est else None,
-                             _sig(r.est.lower) if r.est else None, _sig(r.est.upper) if r.est else None,
-                             r.cases, r.population, r.status, "; ".join(r.flags)])  # fmt: skip
+                held.append([f"rate per 100,000: {r.place} {r.year}{kind}", *_rate_side_cells(r)])
         first = (a_rows + b_rows)[:1]
         notes = [
+            *advice_notes(engine, _rate_reads(a_rows + b_rows, matches), asked_uses),
             f"No rate ratio or difference is worked out: {reason}. The rows above are what the loaded sources hold "
             "for each side.",
             "Next question: ask get_rate or get_series for the years and places that have both a count and a "
@@ -1316,37 +1561,24 @@ def _compare_rates_counts(
     a, b = pairs[0]
     qualified = [(ds, sr) for ds, sr in matches if ds.id == a.case_ds.id and sr.label == a.label]
     side_notes: list[str] = []
+    beside_shown: list[str] = []
     for ds, sr in qualified[:1]:
-        other = counterpart_series(ds, sr)
-        if other is None:
-            continue
-        # The incidence counterpart's rates beside the qualified ones, described by what they are (ADR 0018). The
-        # counterpart is the same source's series, so only that source is read: another source with the same
-        # condition (NNDSS's annual tables beside its weekly data) is never asked, so it can't stop this.
-        try:
-            beside = [
-                r
-                for place, y in ((location, year), (loc_b, year_b))
-                for r in _rate_rows(
-                    registry, engine, other.condition, [place], y, y, None, ds.id, counterparts=False
-                )[0]
-                if r.label == other.label and r.case_ds.id == ds.id and r.observation == a.observation
-            ]
-        except QueryRefused as e:
-            if e.code == "busy":  # a poisoned engine: the clinician is told, and nothing further is read
-                return refusal(e, fmt)
-            # The figure beside the comparison is context: if it can't be read, the comparison still stands.
-            side_notes.append(
-                f"The rates for '{other.label}' that would go beside these couldn't be read ({plain(e)}); ask "
-                f"get_rate for '{other.label}' to see them."
-            )
-            beside = []
-        for r in beside:
-            table.append([f"rate per 100,000 of {r.label}: {r.place} {r.year}",
-                          _sig(r.est.value) if r.est else None, _sig(r.est.lower) if r.est else None,
-                          _sig(r.est.upper) if r.est else None, r.cases, r.population, r.status,
-                          "; ".join(r.flags)])  # fmt: skip
+        sides = ((location, year), (loc_b, year_b))
+        for other in (counterpart_series(ds, sr), beside_series(ds, sr)):
+            if other is None:
+                continue
+            # The counterpart's or the comparison series' rates beside the qualified ones (ADR 0018). Same source
+            # only, so another source with the same condition can't stop this.
+            rows, failed, refused = _beside_rate_rows(registry, engine, ds, other, sides, a.observation, fmt)
+            if refused is not None:
+                return refused
+            table += rows
+            beside_shown += [other.label] if rows else []
+            side_notes += failed
     out_notes = [
+        *advice_notes(
+            engine, _rate_reads([a, b], qualified[:1]), asked_uses, together=True, beside=beside_shown
+        ),
         "Method: the rate ratio's 95% interval uses the log method on the two Poisson case counts (standard error "
         "sqrt(1/a + 1/b)), or the exact conditional (Clopper-Pearson) interval when either group has fewer than 5 "
         "cases; the rate difference's uses a normal approximation to the Poisson variances and is not given "
@@ -1386,8 +1618,8 @@ def _compare_rates_counts(
                              "years compared: part of any difference may be the definition, not the disease.")  # fmt: skip
         elif not defs:
             out_notes[0:0] = _open_definition_notes(a.case_ds, sorted({a.year, b.year}))
-    if any(_may_change(x.status, x.case_ds) for pair in pairs for x in pair):
-        out_notes.append("At least one count is provisional and may change.")
+    changing = {_change_flag(x.status, x.case_ds) for pair in pairs for x in pair} - {""}
+    out_notes += [_CHANGE_NOTES[flag] for flag in sorted(changing)]
     out_notes += [
         f"{place} {yr} covers only part of the year ({status}): its rate, and the ratio and difference beside "
         "it, set a part year's count against a whole year's population."
@@ -1484,6 +1716,11 @@ def _span(years: set[int]) -> str:
     return f"{min(years)}-{max(years)}" if years else "no years (no population source is loaded)"
 
 
+def _places_and_years(missing: Mapping[str, Mapping[str, None]]) -> str:
+    """Each place once, with its years in order, however many series were tried for it."""
+    return "; ".join(f"{place} in {', '.join(sorted(years))}" for place, years in missing.items())
+
+
 def _segments(years: Sequence[int], changes: Sequence[tuple[int, str]]) -> list[tuple[int | None, list[int]]]:
     """Split years where the case definition changed: [(effective year or None, years in that segment)]."""
     starts = [y for y, _ in changes]
@@ -1492,6 +1729,58 @@ def _segments(years: Sequence[int], changes: Sequence[tuple[int, str]]) -> list[
         eff = max((s for s in starts if s <= y), default=None)
         out.setdefault(eff, []).append(y)
     return list(out.items())
+
+
+@dataclass(frozen=True)
+class _TrendRow:
+    """What a fitted row of get_trend says besides its fit."""
+
+    ds: Dataset
+    series: Series
+    fit_text: str
+    definition_from: int | str
+    observation: str
+
+    def fit(self, pts: Sequence[Obs], denoms: Sequence[float] | None, left_out: Sequence[str]) -> list[Any]:
+        fit = stats.poisson_trend(
+            [o.year for o in pts], [float(_count(o.value, f"the {o.year} count")) for o in pts], denoms
+        )
+        return [
+            pts[0].place, self.series.label, f"{min(o.year for o in pts)}-{max(o.year for o in pts)}", len(pts),
+            _sig(fit.apc), _sig(fit.lower), _sig(fit.upper), self.fit_text, self.definition_from,
+            "; ".join(left_out), _sig(fit.dispersion, 3), self.ds.id, self.observation,
+        ]  # fmt: skip
+
+
+def _fits(
+    engine: Engine,
+    row: _TrendRow,
+    pts: Sequence[Obs],
+    denoms: Sequence[float] | None,
+    left_out: Sequence[str],
+) -> tuple[list[list[Any]], list[str]]:
+    """The fit through every whole year, then, where the publisher advises against putting some of those years in a
+    trend, the same fit without them, beside it (hard rule 2). When the years left can't be fitted the first fit
+    stands alone, and a note says why."""
+    rows = [row.fit(pts, denoms, left_out)]
+    skip = years_out_of_trends(engine, row.ds, row.series, [o.year for o in pts])
+    keep = [i for i, o in enumerate(pts) if o.year not in skip]
+    if not skip:
+        return rows, []
+    try:
+        rows.append(
+            row.fit(
+                [pts[i] for i in keep],
+                None if denoms is None else [denoms[i] for i in keep],
+                [without_years(skip), *left_out],
+            )
+        )
+    except stats.StatsError as e:
+        why = "fewer than 3 years are left" if len(keep) < 3 else f"in the years left, {e}"
+        return rows, [
+            f"'{row.series.label}', {pts[0].place}: {without_years(skip)} is not shown, because {why}."
+        ]
+    return rows, []
 
 
 def _get_trend_counts(
@@ -1522,11 +1811,15 @@ def _get_trend_counts(
             registry, condition, "counts of cases, deaths or hospitalized patients", fmt, source_id
         )
     asked = matches
+    fitted: list[Read] = []  # each fit's own years: what the publisher advises about a trend through them
     on_rates = fit_on == "rates"
     if on_rates:
         if (only := _all_group_only(condition, matches, fmt)) is not None:
             return only
         matches = [(ds, s) for ds, s in matches if not group_only_reason(s)]
+    # A series the publisher advises against reading this way still gets a trend, and the series the publisher
+    # points to instead is fitted beside it (ADR 0018, #623).
+    matches = _with_comparison_series(matches)
     if on_rates:
         # A notIncidence series' incidence counterpart is fitted beside it (ADR 0018).
         matches = _with_counterparts(matches)
@@ -1542,10 +1835,13 @@ def _get_trend_counts(
     used: list[Dataset] = []
     conditions: dict[str, set[str]] = {}  # each source's conditions whose series answered
     too_few: list[str] = []
-    no_denominator: list[str] = []
+    no_denominator: dict[str, dict[str, None]] = {}  # each place, and its years with no population
     unread = Unread()
     try:
-        pop, pop_years = populations(engine, _population_series(registry), [location], year_start, year_end)
+        no_pop = Unread()  # told only when there are counts it was needed for
+        pop, pop_years = populations(
+            engine, _population_series(registry), [location], year_start, year_end, unread=no_pop
+        )
         band_pops = _band_populations(registry, engine, matches, [location], year_start, year_end, unread)
         for ds, s in matches:
             try:
@@ -1635,13 +1931,8 @@ def _get_trend_counts(
                     denoms = [src_pop.get((o.place, o.year), (None, None, 0))[0] for o in pts]
                     missing = [str(o.year) for o, d in zip(pts, denoms, strict=True) if d is None or d <= 0]
                     if on_rates and missing:
-                        no_denominator.append(f"{pts[0].place} in {', '.join(missing)}")
+                        no_denominator.setdefault(pts[0].place, {}).update(dict.fromkeys(missing))
                         continue
-                    fit = stats.poisson_trend(
-                        [o.year for o in pts],
-                        [float(_count(o.value, f"the {o.year} count")) for o in pts],
-                        [float(d or 0) for d in denoms] if on_rates else None,
-                    )
                     if on_rates:
                         used += [src_pop[(o.place, o.year)][1] for o in pts[:1]]
                         short = [str(o.year) for o in pts if src_pop[(o.place, o.year)][2]]
@@ -1654,12 +1945,13 @@ def _get_trend_counts(
                         # Said only of a fit that ran, so the note never describes one that was skipped.
                         if ages_note is not None and ages_note not in notes:
                             notes.append(ages_note)
-                    table.append([
-                        pts[0].place, s.label, f"{min(o.year for o in pts)}-{max(o.year for o in pts)}", len(pts),
-                        _sig(fit.apc), _sig(fit.lower), _sig(fit.upper), fit_text,
-                        eff if eff is not None else "", "; ".join(left_out), _sig(fit.dispersion, 3), ds.id,
-                        observation,
-                    ])  # fmt: skip
+                    row = _TrendRow(ds, s, fit_text, eff if eff is not None else "", observation)
+                    rows, not_shown = _fits(
+                        engine, row, pts, [float(d or 0) for d in denoms] if on_rates else None, left_out
+                    )
+                    table += rows
+                    notes += not_shown
+                    fitted.append(Read(ds, s, frozenset(o.year for o in pts)))
             if changes:
                 notes.append(
                     f"{ds.id}: the case definition changed in {', '.join(str(y) for y, _ in changes)}; the trend is "
@@ -1670,20 +1962,21 @@ def _get_trend_counts(
             else:
                 undeclared.setdefault(ds.id, (ds, set()))[1].update(o.year for o in got)
         notes += _source_notes(engine, used, conditions)
-    except (QueryRefused, stats.StatsError) as e:
-        if isinstance(e, stats.StatsError):
-            return message(
-                f"The trend can't be estimated from these counts: {e}. Use get_series to see the yearly values.",
-                fmt,
-                refused="no_trend",
-            )
+        blocker = unread.with_population(no_pop, needed=on_rates, used=used)
+    except stats.StatsError as e:
+        return message(
+            f"The trend can't be estimated from these counts: {e}. Use get_series to see the yearly values.",
+            fmt,
+            refused="no_trend",
+        )
+    except QueryRefused as e:
         return refusal(e, fmt)
-    if not table and not used and unread.first is not None:
-        return refusal(unread.first, fmt)  # the only sources that could answer couldn't be read
+    if not table and blocker is not None:
+        return refusal(blocker, fmt)  # the only sources that could answer couldn't be read
     if no_denominator and not table:
         return message(
             "A trend in rates needs a Census population for every year fitted, and it is missing for: "
-            f"{'; '.join(no_denominator)}. Census estimates here cover "
+            f"{_places_and_years(no_denominator)}. Census estimates here cover "
             f'{_span(pop_years)}. Ask for years inside that range, or ask again with fit_on="counts" for a trend '
             "in case counts that ignores population change.",
             fmt,
@@ -1721,16 +2014,16 @@ def _get_trend_counts(
     ]
     if so_far or include_provisional:
         out_notes.append(
-            "A year still in progress (running total so far) is never fitted: it is not the whole year's count. Its "
-            "count so far is shown as its own row, with no percent change. Year-end running totals are used and stay "
-            "provisional."
+            "A year still in progress (a running total so far, or a year whose figure covers only part of it) is never "
+            "fitted: it is not the whole year's count. Its count so far is shown as its own row, with "
+            "no percent change. Year-end running totals are used and stay provisional."
             + (
                 " include_provisional no longer adds a year in progress to the fit."
                 if include_provisional
                 else ""
             )
         )
-    out_notes[0:0] = [
+    out_notes[0:0] = advice_notes(engine, fitted, [YEARS, TREND], together=True) + [
         n for ds, years in undeclared.values() for n in _undeclared_definition_notes(ds, sorted(years))
     ]
     out_notes += _restatement_notes([str(r[-1]) for r in table])
@@ -1738,7 +2031,7 @@ def _get_trend_counts(
     if too_few:
         out_notes.append("Not fitted (fewer than 3 usable years): " + "; ".join(too_few) + ".")
     if no_denominator:
-        out_notes.append("Not fitted (no population for every year): " + "; ".join(no_denominator) + ".")
+        out_notes.append(f"Not fitted (no population for every year): {_places_and_years(no_denominator)}.")
     if on_rates:
         out_notes += _qualified_notes(matches)
     out_notes += _not_cases_notes(
@@ -1948,6 +2241,7 @@ def _age_adjust_counts(
         if o.value is not None and o.suppressed
     ]
     out_notes = [
+        *advice_notes(engine, [Read(cds, cs, frozenset({year}))], shown_uses([year])),
         *(
             [
                 f"{place} {year} covers only part of the year ({part}): this rate sets the cases, deaths or "
@@ -2033,6 +2327,7 @@ def _counts_by_age(
     table: list[list[Any]] = []
     unread = Unread()
     used: list[Dataset] = []
+    shown: list[Read] = []
     answered: dict[str, set[str]] = {}  # each source's conditions whose series gave rows (their caveats)
     for ds, s in case_series:
         try:
@@ -2043,6 +2338,7 @@ def _counts_by_age(
         if got:
             used.append(ds)
             answered.setdefault(ds.id, set()).add(s.condition)
+            shown.append(Read(ds, s, frozenset({year})))
         for o in got:
             empty = (
                 ""
@@ -2070,6 +2366,7 @@ def _counts_by_age(
             refused="no_rows",
         )
     notes = [
+        *advice_notes(engine, shown, shown_uses([year])),
         f"No age-adjusted rate: '{condition}' has counts by age group, but {why.reason}, so it can't be computed "
         f"here. {why.detail + ' ' if why.detail else ''}Shown instead: each age group's count as published (the groups are never added up here), and the "
         + (
@@ -2343,6 +2640,7 @@ def _check_signal_counts(
             + ".",
         )
     out_notes = [
+        *advice_notes(engine, [Read(ds, s, frozenset(y for y, _ in weekly))], [YEARS, TREND], together=True),
         "Method: CDC's historical limits for notifiable diseases (Stroup et al., Stat Med 1989; MMWR notifiable "
         f"disease tables): the current 4-week total over the mean of {len(hist)} historical 4-week totals (the "
         f"same, preceding and following 4 weeks in each past year the data holds, up to CDC's {HISTORY_YEARS}), "
@@ -2389,7 +2687,7 @@ def get_rate(
     source_id: str | None = None,
     fmt: Fmt = "csv",
 ) -> Result | Out:
-    return published.either(
+    out = published.either(
         fmt,
         condition,
         published.matches(registry, condition, source_id),
@@ -2415,6 +2713,9 @@ def get_rate(
             year_end=year_end,
         ),
     )
+    if isinstance(out, Result) and "rate_per_100k" in out.columns:
+        published.add_own_rates(registry, engine, out, condition, year, year_end, locations, source_id)
+    return out
 
 
 def _count_group_dimension(
@@ -2449,15 +2750,23 @@ def compare_rates(
     group_by: str | None = None,
     group: str | None = None,
     other_group: str | None = None,
+    other_week: int | None = None,
     fmt: Fmt = "csv",
 ) -> Result | Out:
-    if group_by is not None:
+    if other_week is not None and week is None:
+        return message(
+            "To compare two weeks, give both: week and other_week (MMWR weeks).",
+            fmt,
+            refused="nothing_to_compare",
+            next_step="Ask again with week and other_week; get_series lists the weeks there are.",
+        )
+    if group_by is not None or other_week is not None:
         # Two groups of one declared dimension (sex, race and ethnicity, age group): the publisher's own figures.
         # A condition published only as counts by group has no rate per group here: a group's rate needs that
         # group's own population, and a group's count is never divided by everyone's (it would understate it).
         # Only for a dimension a matched count series declares, with both groups named: anything else falls
         # through to published.compare_rates, which lists the dimensions there are and asks for both groups.
-        dim = _count_group_dimension(registry, condition, group_by, source_id)
+        dim = _count_group_dimension(registry, condition, group_by, source_id) if group_by else None
         if (
             dim is not None
             and group
@@ -2477,6 +2786,7 @@ def compare_rates(
         return published.compare_rates(
             registry, engine, condition=condition, location=location, year=year, other_location=other_location,
             other_year=other_year, week=week, fmt=fmt, group_by=group_by, group=group, other_group=other_group, source_id=source_id,
+            other_week=other_week,
         )  # fmt: skip
     return published.either(
         fmt,
@@ -2490,6 +2800,8 @@ def compare_rates(
             registry, engine, condition=condition, location=location, year=year, other_location=other_location,
             other_year=other_year, week=week, fmt=fmt, prior=prior, source_id=source_id,
         ),
+        # Counts that give no ratio (no population, or none for that year) never hide a rate the publisher gives.
+        answered=lambda r: any(str(row[0]).startswith("rate ratio") for row in r.rows),
     )  # fmt: skip
 
 

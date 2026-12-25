@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: owner_decisions
 name: Owner decisions (control-plane export)
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -13,7 +13,9 @@ servers:
   - id: control_plane
     server: repository
     type: local
-    location: control_plane/owner_decisions/events.ndjson
+    path: control_plane/owner_decisions/events.ndjson
+    format: ndjson
+    encoding: UTF-8
     description: "The control-plane export (ADR 0017), written by `health-data-registry decide` from the append-only log in the private ops dataset and committed through a pull request of its own; $HDR_CONTROL_PLANE (an absolute path) overrides its folder."
 schema:
   - name: owner_decisions

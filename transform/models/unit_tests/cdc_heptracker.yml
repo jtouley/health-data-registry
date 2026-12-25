@@ -68,6 +68,8 @@ unit_tests:
 - name: fct_cdc_heptracker_keeps_every_row_and_says_why_a_number_is_missing
   model: fct_cdc_heptracker
   given:
+  - input: ref('int_cdc_heptracker_place_keys')
+    rows: []
   - input: ref('int_cdc_heptracker')
     rows:
     - {condition: Acute Hepatitis C, year: 2022, grouping: Area, stratum: Total, case_or_death: Case, reported_count: 4966, count_flag: null, rate: 1.5, rate_flag: null, is_total_row: true, count_flag_meaning: null, rate_flag_meaning: null, _snapshot_id: s1, _raw_sha256: h1}

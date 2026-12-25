@@ -3,16 +3,14 @@ kind: DataContract
 id: fct_detroit_dhd_covid_archive_daily
 name: Fact - Daily COVID-19 cases in Detroit by date of illness, March 2020 to May 2026 (Detroit Health Department COVID-19
   Archived Dashboard)
-version: 0.1.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
   purpose: Every row of Daily COVID-19 cases in Detroit by date of illness, March 2020 to May 2026 (Detroit Health Department
     COVID-19 Archived Dashboard) (detroit_dhd_covid_archive_daily) as the publisher sent it, each measure with a status saying
     whether it was published and, where it was not, the publisher's code and what it means.
-  usage: 'The table every answer about detroit_dhd_covid_archive_daily reads. The source is read live and never stored (ADR
-    0009): the server builds this fact in memory on each live read from live_models.yml, and dbt builds it from int_detroit_dhd_covid_archive_daily
-    only on CI''s synthetic fixtures. Every source column keeps its name, so the semantic model reads the fact unchanged.'
+  usage: 'The table every answer about detroit_dhd_covid_archive_daily reads. The source is kept as dated reads in its own private store, read once a week and never published (catalog history): the server builds this fact in memory from live_models.yml over the stored reads, or over one live read when the store can''t be read, and dbt builds it from int_detroit_dhd_covid_archive_daily only on CI''s synthetic fixtures. Every source column keeps its name, so the semantic model reads the fact unchanged.'
   limitations: The same limits as the source contract (contracts/detroit_dhd_covid_archive_daily.odcs.yaml), which holds every
     fact about the numbers.
   authoritativeDefinitions:
@@ -34,7 +32,8 @@ schema:
       none.'
     value:
       place:
-        none: The archived dashboard covers the City of Detroit only, with no place column.
+        column: place_key
+        keyedBy: key
       condition:
         none: The dashboard counts COVID-19 cases only, with no condition column.
       time:
@@ -95,6 +94,24 @@ schema:
     logicalType: string
     required: false
     description: The dashboard's suppression marker for the day, exactly as shown ('<16'); empty when the day's count is shown.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: read_date
+    physicalType: DATE
+    logicalType: date
+    required: true
+    description: The date (UTC) the dashboard was read and showed this row, from the stored read it comes from. A later read
+      that found the dashboard unchanged is noted as a check and stored once. Not a date of illness, death or visit.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: revised_after
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: 'When the publisher changed this row between reads: the date of the last read that showed the earlier figure.
+      Empty when no stored read showed it differently.'
     customProperties:
     - property: role
       value: attribute
@@ -171,6 +188,19 @@ schema:
       value: attribute
     - property: sourceField
       value: _raw_sha256
+  - name: place_key
+    semanticType: dimension
+    relationships:
+    - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and not queued, where the contract says the label is only part of a place or a network''s catchment, or marks a suppressed or unknown value, or the row has no label. This source is read live: the column is the dbt build''s alone, because a live read has no dim_place.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: placeKey
+      value: conformed
 customProperties:
 - property: unreliableRule
   value:

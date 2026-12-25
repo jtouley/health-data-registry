@@ -22,6 +22,8 @@ unit_tests:
 - name: fct_nchs_covid_deaths_week_state_keeps_every_row_and_says_why_a_count_is_empty
   model: fct_nchs_covid_deaths_week_state
   given:
+  - input: ref('dim_place')
+    rows: [{place_key: US-26}, {place_key: US-36/nyc}, {place_key: US-39}, {place_key: US-72}, {place_key: USA}]
   - input: ref('int_nchs_covid_deaths_week_state')
     rows:
     - {state: Michigan, period_group: By Year, start_date: "2026-01-01", end_date: "2026-01-03", year: "2026", covid_19_deaths: null, total_deaths: 2000, footnote: "One or more data cells have counts between 1-9 and have been suppressed in accordance with NCHS confidentiality standards.", is_total_row: false, state_partial_note: null, data_as_of: "2026-01-07", _snapshot_id: s1, _raw_sha256: h1}
@@ -36,9 +38,9 @@ unit_tests:
     rows:
     - {place_key: US-26, jurisdiction: Michigan, period_end: "2026-01-03", covid_19_deaths: null, covid_19_deaths_status: "suppressed by NCHS (a count from 1 to 9), never a zero", all_cause_deaths: 2000, all_cause_deaths_status: published, is_total_row: false}
     - {place_key: US-26, jurisdiction: Michigan, period_end: "2025-12-31", covid_19_deaths: 0, covid_19_deaths_status: published, all_cause_deaths: 90000, all_cause_deaths_status: published, is_total_row: false}
-    - {place_key: "not keyed: New York here is New York State without New York City, not the whole state", jurisdiction: New York, period_end: "2025-12-31", covid_19_deaths: 300, covid_19_deaths_status: published, all_cause_deaths: 90000, all_cause_deaths_status: published, is_total_row: false}
+    - {place_key: null, jurisdiction: New York, period_end: "2025-12-31", covid_19_deaths: 300, covid_19_deaths_status: published, all_cause_deaths: 90000, all_cause_deaths_status: published, is_total_row: false}
     - {place_key: US-36/nyc, jurisdiction: New York City, period_end: "2025-12-31", covid_19_deaths: 300, covid_19_deaths_status: published, all_cause_deaths: 90000, all_cause_deaths_status: published, is_total_row: false}
     - {place_key: USA, jurisdiction: United States, period_end: "2025-12-31", covid_19_deaths: 3000, covid_19_deaths_status: published, all_cause_deaths: 900000, all_cause_deaths_status: published, is_total_row: true}
     - {place_key: US-72, jurisdiction: Puerto Rico, period_end: "2025-12-31", covid_19_deaths: 30, covid_19_deaths_status: published, all_cause_deaths: 9000, all_cause_deaths_status: published, is_total_row: false}
     - {place_key: US-39, jurisdiction: Ohio, period_end: "2024-12-31", covid_19_deaths: null, covid_19_deaths_status: "not published: empty with no suppression note", all_cause_deaths: 120000, all_cause_deaths_status: published, is_total_row: false}
-    - {place_key: "not keyed: jurisdiction Atlantis is not one this fact knows", jurisdiction: Atlantis, period_end: "2025-12-31", covid_19_deaths: 12, covid_19_deaths_status: published, all_cause_deaths: 400, all_cause_deaths_status: published, is_total_row: false}
+    - {place_key: null, jurisdiction: Atlantis, period_end: "2025-12-31", covid_19_deaths: 12, covid_19_deaths_status: published, all_cause_deaths: 400, all_cause_deaths_status: published, is_total_row: false}

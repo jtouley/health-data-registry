@@ -2,12 +2,13 @@
 -- Every row of int_cdc_nndss_weekly_by_mmwr_year, none removed, added or summed: each column is renamed from its contract's
 -- sourceField, or written from its derivedBy declaration, which qualifies a row and decides nothing.
 select
-  "reporting_area_key" as "place_key",
+  "reporting_area_key" as "place_label_key",
   "reporting_area" as "reporting_area",
   "reporting_area_partial_note" as "partial_place_note",
   case when trim(cast("reporting_area_key" as varchar)) = 'TOTAL' then 'all reported cases: US residents, territories and non-US residents' when trim(cast("reporting_area_key" as varchar)) = 'US RESIDENTS' then 'nation' when trim(cast("reporting_area_key" as varchar)) = 'US TERRITORIES' then 'territories combined' when trim(cast("reporting_area_key" as varchar)) = 'NON-US RESIDENTS' then 'non-US residents' when "is_total_row" = true then 'census division' when "reporting_area_partial_note" is not null then 'part of a state' when trim(cast("reporting_area_key" as varchar)) = 'NEW YORK CITY' then 'city' when trim(cast("reporting_area_printed_under" as varchar)) = 'US TERRITORIES' then 'territory' when trim(cast("reporting_area_printed_under" as varchar)) in ('TOTAL', 'US RESIDENTS', 'NON-US RESIDENTS') then 'not keyed: CDC printed this area under a summary row, not under a census division' when "reporting_area_printed_under" is not null then 'state' else 'not keyed: CDC printed this area under no heading row' end as "place_level",
   "condition_key" as "condition_key",
   "condition" as "condition",
+  case when trim(cast("condition" as varchar)) in ('COVID-19-associated pediatric mortality', 'Influenza-associated pediatric mortality') then 'deaths' else 'cases' end as "counts_what",
   "mmwr_year" as "mmwr_year",
   "period_grain" as "period_grain",
   "period_start" as "period_start",
@@ -32,5 +33,6 @@ select
   "cases_prior_year_to_date_last_mmwr_week" as "restated_last_week",
   "cases_prior_year_to_date_kind" as "restated_kind",
   "snapshot_id" as "snapshot_id",
-  "raw_sha256" as "raw_sha256"
-from {{ ref('int_cdc_nndss_weekly_by_mmwr_year') }}
+  "raw_sha256" as "raw_sha256",
+  "_place_key" as "place_key"
+from (select src.*, pk."place_key" as "_place_key" from {{ ref('int_cdc_nndss_weekly_by_mmwr_year') }} as src left join (select "states_key", case when count(distinct coalesce(place_key, '')) = 1 then min(place_key) end as place_key from {{ ref('int_cdc_nndss_weekly_place_keys') }} group by "states_key") as pk on pk."states_key" = src."reporting_area_key") as base

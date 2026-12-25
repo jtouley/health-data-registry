@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_detroit_dhd_epi_annual.odcs.yaml
     contract_id: fct_detroit_dhd_epi_annual
-    contract_version: 0.1.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -44,8 +44,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_epi_annual_view_not_null
   - name: worksheet
     data_type: varchar
     description: 'The yearly chart the row was read from, which names the condition: TByear (tuberculosis), ChlamydiaYear,
@@ -58,8 +59,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_epi_annual_worksheet_not_null
   - name: location_label
     data_type: varchar
     description: 'Which place the figures are for, as the chart''s legend names it: ''Detroit Case Rate'' (the City
@@ -71,8 +73,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_epi_annual_location_label_not_null
   - name: year
     data_type: bigint
     description: Calendar year the cases are counted in.
@@ -83,8 +86,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_epi_annual_year_not_null
   - name: cases
     data_type: bigint
     description: Cases of the condition counted for the place in the year, as the chart's tooltip gives them.
@@ -128,6 +132,32 @@ models:
       unit: null
       codes: []
       missing_codes: []
+  - name: read_date
+    data_type: date
+    description: The date (UTC) the dashboard was read and showed this row, from the stored read it comes from.
+      A later read that found the dashboard unchanged is noted as a check and stored once. Not a date of illness,
+      death or visit.
+    meta:
+      logical_type: date
+      physical_type: DATE
+      source_field: read_date
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_epi_annual_read_date_not_null
+  - name: revised_after
+    data_type: date
+    description: 'When the publisher changed this row between reads: the date of the last read that showed the earlier
+      figure. Empty when no stored read showed it differently.'
+    meta:
+      logical_type: date
+      physical_type: DATE
+      source_field: revised_after
+      unit: null
+      codes: []
+      missing_codes: []
   - name: is_total_row
     data_type: boolean
     description: 'Always false: the contract declares that this table has no total rows.'
@@ -138,8 +168,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_epi_annual_is_total_row_not_null
   - name: cases_flag_meaning
     data_type: varchar
     description: What the publisher's cases_flag code means, quoted from its codebook (the contract's flagCodes);
@@ -186,8 +217,9 @@ models:
           - text: 'not published: the publisher wrote '''
           - cases_flag
           - text: ''' in its place, a code the contract quotes no meaning for'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_epi_annual_cases_status_not_null
   - name: rate_status
     data_type: varchar
     description: 'Whether the publisher published rate in this row: ''published''; or ''not published: the publisher''s
@@ -206,9 +238,9 @@ models:
             filled: true
           then: published
         otherwise: 'not published: the publisher''s cell is empty'
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_detroit_dhd_epi_annual_rate_status_not_null
     - accepted_values:
         name: fct_detroit_dhd_epi_annual_rate_status_declared
         arguments:
@@ -227,8 +259,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_epi_annual_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each publisher response the row was parsed from, space-separated in
@@ -240,5 +273,27 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_epi_annual_raw_sha256_not_null
+  - name: place_key
+    data_type: varchar
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source
+      contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names
+      no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and
+      not queued, where the contract says the label is only part of a place or a network''s catchment, or marks
+      a suppressed or unknown value, or the row has no label. This source is read live: the column is the dbt build''s
+      alone, because a live read has no dim_place.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: place_key
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - relationships:
+        name: fct_detroit_dhd_epi_annual_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key

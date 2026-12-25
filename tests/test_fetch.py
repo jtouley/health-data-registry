@@ -901,6 +901,16 @@ def test_tlsContext_direct_verifies() -> None:
     context = fetch_mod._tls_context(proxied=False)
     assert context.verify_mode == ssl.CERT_REQUIRED and context.check_hostname
     assert context.minimum_version == ssl.TLSVersion.TLSv1_2
+    # Strict X.509 checks (#1035): loosening any of these is a test change.
+    assert context.verify_flags & ssl.VERIFY_X509_STRICT
+
+
+def test_tlsContext_proxied_verifies_as_strictly(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("HDR_EXTRA_CA_FILE", raising=False)
+    context = fetch_mod._tls_context(proxied=True)
+    assert context.verify_mode == ssl.CERT_REQUIRED and context.check_hostname
+    assert context.minimum_version == ssl.TLSVersion.TLSv1_2
+    assert context.verify_flags & ssl.VERIFY_X509_STRICT
 
 
 # ---------------------------------------------------------------------------

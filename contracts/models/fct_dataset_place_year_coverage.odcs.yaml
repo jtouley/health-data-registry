@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_dataset_place_year_coverage
 name: Fact - coverage of each place in each year, per source
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -29,6 +29,9 @@ schema:
         description: "The catalogued source."
         customProperties: [{property: role, value: dimension}]
       - name: place_key
+        semanticType: dimension
+        relationships:
+        - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
         physicalType: VARCHAR
         logicalType: string
         required: true

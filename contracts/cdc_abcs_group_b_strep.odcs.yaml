@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_abcs_group_b_strep
 name: Active Bacterial Core surveillance (ABCs) Group B Streptococcus
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -34,6 +34,10 @@ schema:
         value: "(topic IN ('Case rates', 'Death Rates', 'Death rates') AND viewby = 'Overall') OR viewby2 IN ('Overall', 'Total cases')"
         description: "Rows that sum or contain the rows beside them, labelled so by CDC (every distinct topic, viewby and viewby2 checked on the full table, 3,600 rows, 2026-12-11): viewby 'Overall' in the rate topics (the rate for all ages and races, beside the Age and Race views), viewby2 'Overall' inside the Age, Race and onset-by-race views, and 'Total cases' beside Number of deaths and Number of survivals in the view for all patients. Elsewhere viewby 'Overall' names the view for all patients, not a total: in the counts topic (Overall to 2019, and on the 2020 to 2022 survivals; ALL from 2020) a Number of deaths row there is a part, and in Syndromes, Serotypes, ALPH and Antibiotic resistance each Overall row is one syndrome, serotype, protein group or antibiotic for all patients, a share beside the others, not their total (as in the H. influenzae table's Serotypes). Whether the parts add up to these rows is not stated; nothing here is ever added."
       - {property: tableShape, value: rate_table}
+      - property: conformedDimensions
+        value:
+          place: {match: none, unresolved: "Pooled surveillance sites, not a whole place. The rows have no place column, so no label is matched."}
+        description: "How a row's place reaches dim_place."
       - property: idDimensions
         value:
           condition: bacteria

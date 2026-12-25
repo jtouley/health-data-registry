@@ -1,10 +1,11 @@
 dataset: cdc_nors_outbreaks
+# 0.2.0: what the publisher advises about comparing or trending these figures (publisher_advice), in its own words.
 # 0.1.0: first draft. Each row is one outbreak, so its counts may be added across rows: illnesses, hospitalisations
 # and deaths are summed over the outbreaks a question picks (a pathogen, a state of exposure, a year). A sum with any
 # empty count has no total and says how many rows were empty (an empty count is never read as 0).
 # 0.1.1: a sum with an empty count adds the reported counts only, and suppressed_rows says how many outbreaks did not
 # report it (ADR 0018); an empty count is still never read as 0.
-version: 0.1.1
+version: 0.2.0
 dimensions:
   - {name: year, column: year, type: time, non_additive: false, description: "Year of the earliest reported illness onset in the outbreak."}
   - {name: month, column: month, type: categorical, non_additive: false, description: "Month (1 to 12) of the earliest reported illness onset."}
@@ -535,3 +536,8 @@ series:
     case_status: "laboratory-confirmed and probable primary cases"
     case_definition: "each outbreak's own case definition, set by the health department that investigated it (not published here)"
     asked_with: ["outbreak", "outbreaks"]
+publisher_advice:
+  - limits: [years, trend]
+    kind: caution
+    quote: "Not all information was collected consistently across systems and years, so caution is advised when combining data."
+    source: https://www.cdc.gov/nors/data/index.html

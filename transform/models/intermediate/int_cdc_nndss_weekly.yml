@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nndss_weekly.odcs.yaml
     contract_id: cdc_nndss_weekly
-    contract_version: 0.6.1
+    contract_version: 0.8.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -295,7 +295,9 @@ models:
       idDimensions description and openQuestions. Case definitions: https://ndc.services.cdc.gov/. Labels whose
       counts are not new cases of disease: ''Candida auris, screening'' counts people found to carry C. auris on
       screening swabs (colonisation), not new cases of disease in the population (a rate per 100,000 people from
-      them is labelled ''screening detections, not incidence'').'
+      them is labelled ''screening detections, not incidence''). Labels whose counts are deaths, not cases: ''COVID-19-associated
+      pediatric mortality'' counts deaths of children with COVID-19 reported to CDC, not cases of COVID-19; ''Influenza-associated
+      pediatric mortality'' counts deaths of children with influenza reported to CDC, not cases of influenza.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -306,6 +308,18 @@ models:
       not_incidence:
         Candida auris, screening: people found to carry C. auris on screening swabs (colonisation), not new cases
           of disease in the population
+      counts_deaths:
+        COVID-19-associated pediatric mortality: deaths of children with COVID-19 reported to CDC, not cases of
+          COVID-19
+        Influenza-associated pediatric mortality: deaths of children with influenza reported to CDC, not cases of
+          influenza
+      counts_deaths_ages:
+        COVID-19-associated pediatric mortality:
+        - 0
+        - 17
+        Influenza-associated pediatric mortality:
+        - 0
+        - 17
       not_incidence_label:
         Candida auris, screening: screening detections, not incidence
       incidence_counterpart:
@@ -314,7 +328,9 @@ models:
     data_type: bigint
     description: 'Cases reported for this condition and area in this MMWR week (publisher column ''Current week'').
       Empty only where the flag column m1_flag holds a code; a count flagged ''-'' (no reported cases) means not
-      reported (maintainer''s declaration, see noCasesCode): it has no number and is never counted as 0.'
+      reported (maintainer''s declaration, see noCasesCode): it has no number and is never counted as 0. Under COVID-19-associated
+      pediatric mortality and influenza-associated pediatric mortality, this counts deaths of children under 18,
+      not cases.'
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -347,7 +363,9 @@ models:
   - name: m2
     data_type: bigint
     description: 'Highest weekly count in the previous 52 weeks for this condition and area, counting only weeks
-      when the condition was reportable there (publisher footnote). A maximum: never add it up.'
+      when the condition was reportable there (publisher footnote). A maximum: never add it up. Under COVID-19-associated
+      pediatric mortality and influenza-associated pediatric mortality, this counts deaths of children under 18,
+      not cases.'
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -379,7 +397,8 @@ models:
       take the latest week, never sum across weeks. Can be incomplete if the condition was reportable for only part
       of the year (publisher footnote). Empty only where the flag column m3_flag holds a code; a count flagged ''-''
       (no reported cases) means not reported (maintainer''s declaration, see noCasesCode): it has no number and
-      is never counted as 0.'
+      is never counted as 0. Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality,
+      this counts deaths of children under 18, not cases.'
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -411,7 +430,9 @@ models:
       The codebook doesn''t say whether it counts the same thing as that year''s own year-to-date (m3); for some
       conditions the two differ widely (see openQuestions), so it is shown beside m3, never in its place. Empty
       only where the flag column m4_flag holds a code; a count flagged ''-'' (no reported cases) means not reported
-      (maintainer''s declaration, see noCasesCode): it has no number and is never counted as 0.'
+      (maintainer''s declaration, see noCasesCode): it has no number and is never counted as 0. Under COVID-19-associated
+      pediatric mortality and influenza-associated pediatric mortality, this counts deaths of children under 18,
+      not cases.'
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -511,7 +532,7 @@ models:
       derived_from_contract: true
   - name: m1_flag_meaning
     data_type: varchar
-    description: What the publisher's m1_flag code means, quoted from its codebook (the contract's flagCodes); empty
+    description: What the publisher's m1_flag code means, quoted from its codebook (the contract's codes); empty
       when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
@@ -523,13 +544,13 @@ models:
       derived_from_contract: true
   - name: m2_flag_meaning
     data_type: varchar
-    description: What the publisher's m2_flag code means, quoted from its codebook (the contract's flagCodes); empty
+    description: What the publisher's m2_flag code means, quoted from its codebook (the contract's codes); empty
       when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
   - name: m3_flag_meaning
     data_type: varchar
-    description: What the publisher's m3_flag code means, quoted from its codebook (the contract's flagCodes); empty
+    description: What the publisher's m3_flag code means, quoted from its codebook (the contract's codes); empty
       when there is no code or the code is not listed.
     meta:
       derived_from_contract: true
@@ -541,7 +562,7 @@ models:
       derived_from_contract: true
   - name: m4_flag_meaning
     data_type: varchar
-    description: What the publisher's m4_flag code means, quoted from its codebook (the contract's flagCodes); empty
+    description: What the publisher's m4_flag code means, quoted from its codebook (the contract's codes); empty
       when there is no code or the code is not listed.
     meta:
       derived_from_contract: true

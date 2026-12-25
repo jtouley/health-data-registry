@@ -5,7 +5,8 @@ Every Hugging Face repository of the project starts ``<owner>/health-data-regist
     <owner>/health-data-registry                          public dataset (the open data release)
     <owner>/health-data-registry-mcp                      the Space that hosts the server
     <owner>/health-data-registry-private-<source-id>      private tier, one dataset per catalog source
-    <owner>/health-data-registry-ops-<job>                operational state of one workflow job
+    <owner>/health-data-registry-ops-<job>                operational state of one workflow job (also the name of
+                                                          the refresh's hand-off bucket)
 
 ``<source-id>`` is the catalog id with ``_`` changed to ``-``. Names are lowercase, hyphens only, and never
 abbreviated. Code, workflows and docs build names here (workflows through ``python -m
@@ -131,6 +132,34 @@ def assert_private(api: Any, repo_id: str, *, repo_type: str = "dataset") -> str
     if info.private is not True:
         raise NotPrivate(f"{repo_id} is public on Hugging Face; private data is never uploaded to it")
     return repo_id
+
+
+def assert_private_bucket(api: Any, bucket_id: str) -> str:
+    """assert_private for a Hugging Face bucket, which is public unless made otherwise: it must be a private or ops
+    name of the private owner, is created private when missing, and is refused unless Hugging Face reports it
+    private."""
+    who = private_owner()
+    prefixes = tuple(f"{who}/{PROJECT}-{tier}-" for tier in (PRIVATE_TIER, OPS_TIER))
+    if not bucket_id.startswith(prefixes) or not _NAME.fullmatch(bucket_id.partition("/")[2]):
+        raise NotPrivate(
+            f"{bucket_id!r} is not a private or ops bucket of {who} (docs/dev/naming.md); nothing was uploaded"
+        )
+    try:
+        info = api.bucket_info(bucket_id)
+    except Exception as e:  # huggingface_hub's and httpx's errors
+        if _status(e) != 404:
+            raise NotPrivate(_unreadable(bucket_id, e)) from e
+        try:
+            api.create_bucket(bucket_id, private=True, exist_ok=True)
+            info = api.bucket_info(bucket_id)
+        except Exception as created:
+            raise NotPrivate(
+                f"the bucket {bucket_id} doesn't exist on Hugging Face, and it couldn't be created "
+                f"({_why(created)}). Create it as a private bucket under that exact name; nothing was uploaded"
+            ) from created
+    if info.private is not True:
+        raise NotPrivate(f"the bucket {bucket_id} is public on Hugging Face; nothing is uploaded to it")
+    return bucket_id
 
 
 def _status(e: BaseException) -> int | None:

@@ -16,7 +16,15 @@ from health_data_registry.adapters import DOCUMENT_FIELDS, LayoutError, archive,
 from health_data_registry.adapters.archive import ArchiveRefused, Caps, SafeZip, read_member, read_members
 from health_data_registry.adapters.row_guard import RowLevelRefused
 from health_data_registry.adapters.xlsx import XlsxRefused
-from tests.adapters.helpers import HOST, Site, entry, published, xlsx_bytes, zip_bytes
+from tests.adapters.helpers import (
+    HOST,
+    Site,
+    entry,
+    flags_on_load_refuses_live,
+    published,
+    xlsx_bytes,
+    zip_bytes,
+)
 
 URL = f"https://{HOST}/toy/data"
 CSV = b'County,Year,Cases\nWayne,2024,"1,204"\nOakland,2024,*\n'
@@ -63,6 +71,18 @@ CASES = [
         {"format": "csv", "encoding": "latin-1"},
         "Place,N\nDoña Ana,3\n".encode("latin-1"),
         [{"Place": "Doña Ana", "N": "3"}],
+    ),
+    Case(
+        "csv pipe delimiter",
+        {"format": "csv", "delimiter": "|"},
+        b"STATE|STATEFP|STATE_NAME\nMI|26|Michigan\n",
+        [{"STATE": "MI", "STATEFP": "26", "STATE_NAME": "Michigan"}],
+    ),
+    Case(
+        "csv pipe delimiter keeps a comma in a field",
+        {"format": "csv", "delimiter": "|"},
+        b"STATE|STATE_NAME\nDC|Washington, District of Columbia\n",
+        [{"STATE": "DC", "STATE_NAME": "Washington, District of Columbia"}],
     ),
     Case(
         "header row 3, footer skipped",
@@ -228,6 +248,9 @@ CASES = [
 def test_https_file(case: Case) -> None:
     e = entry("https_file", case.block, **case.source)
     site = Site({URL: case.content})
+    if case.refused is RowLevelRefused:
+        flags_on_load_refuses_live(e, site, max_rows=case.max_rows)
+        return
     if case.refused is not None:
         with pytest.raises(case.refused, match=case.match):
             list(pages(e, site, max_rows=case.max_rows))
@@ -577,8 +600,9 @@ def test_json_caps_bytes_and_records() -> None:
 
 def test_json_row_level_records_are_refused_by_the_core_guard() -> None:
     doc = b'{"Year": 1, "Totals": [{"Patient Name": "X", "Age": 40, "Sex": "F"}], "BySite": [{"Site": "CA"}]}'
+    assert any(p.person_level for p in pages(entry("https_file", JSON_BLOCK), Site({URL: doc})))
     with pytest.raises(RowLevelRefused):
-        list(pages(entry("https_file", JSON_BLOCK), Site({URL: doc})))
+        list(pages(entry("https_file", JSON_BLOCK), Site({URL: doc}), live=True))
 
 
 def test_json_publisher_fields_read_the_newest_year() -> None:
@@ -1059,10 +1083,21 @@ def test_member_field_is_optional_with_zip_members() -> None:
     assert entry("https_file", {"format": "csv", "zip_members": ["a.csv", "b.csv"], "request": post})
 
 
+def test_delimiter_applies_to_csv_only() -> None:
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError, match="delimiter applies to csv only"):
+        entry("https_file", {"format": "xlsx", "sheet": "Sheet1", "delimiter": "|"})
+    with pytest.raises(ValidationError, match="delimiter"):
+        entry("https_file", {"format": "csv", "delimiter": "::"})
+
+
 def test_a_one_file_sources_config_is_dumped_as_before() -> None:
     """zip_members and member_field are left out of the dump when unused, so no other source's method digest (and
     snapshot id) changes; a source that uses them dumps them."""
     one = entry("https_file", {"format": "csv"}).source.config().model_dump()
-    assert "zip_members" not in one and "member_field" not in one
+    assert "zip_members" not in one and "member_field" not in one and "delimiter" not in one
+    piped = entry("https_file", {"format": "csv", "delimiter": "|"}).source.config().model_dump()
+    assert piped["delimiter"] == "|"
     many = entry("https_file", MEMBERS_BLOCK).source.config().model_dump()
     assert many["zip_members"] == ["cases.csv", "rates.csv"] and many["member_field"] == "data_file"

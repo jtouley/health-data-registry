@@ -20,7 +20,6 @@ from health_data_registry import tools, transform_gen
 from health_data_registry.live import load_live
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
-from health_data_registry.staging import ContractLayoutRefused
 from health_data_registry.store import RawFetch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -133,7 +132,7 @@ def test_a_us_state_question_is_told_no() -> None:
     assert "not state" in rows[DS]["why"]
 
 
-def test_an_omitted_field_refuses_the_source_in_memory_only() -> None:
+def test_an_omitted_field_is_reported() -> None:
     """A publisher that stops sending a declared field refuses the source for the session; nothing is kept."""
     reg = load_registry(ROOT)
     con = duckdb.connect()
@@ -146,13 +145,13 @@ def test_an_omitted_field_refuses_the_source_in_memory_only() -> None:
     assert good.staging.row_count == len(ROWS)
     assert all(r["status"] == "pass" for r in good.quality.results), good.quality.results
     con.execute(f'DROP TABLE "{DS}"')
-    with pytest.raises(ContractLayoutRefused):
-        load_live(
-            con,
-            reg.get(DS),
-            [{k: str(v) for k, v in r.items() if k != "Dim1"} for r in ROWS],
-            provenance=PROV,
-        )
+    renamed = load_live(
+        con,
+        reg.get(DS),
+        [{k: str(v) for k, v in r.items() if k != "Dim1"} for r in ROWS],
+        provenance=PROV,
+    )
+    assert renamed.staging.absent == ("Dim1",)
 
 
 def test_an_estimate_outside_its_bounds_warns_and_is_shown_as_published() -> None:

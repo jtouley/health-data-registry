@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nssp_ed_trajectories
 name: NSSP Emergency Department Visit Trajectories by State and Sub-State Regions (COVID-19, Influenza, RSV, Combined)
-version: 0.1.2
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -33,6 +33,10 @@ schema:
         value: "county = 'All'"
         description: "The United States row (trend_source 'United States', fips 0) and each state row (trend_source 'State', fips <state>000) have county 'All', and hsa, hsa_counties and hsa_nci_id 'All'. Structural fact checked on the full table 2026-11-25: 217 United States rows and 11,067 state rows (the 50 states and DC), every other row trend_source 'HSA' with a named county. These rows are CDC's own figures for the whole place, never the sum of its counties; no percent is ever added in any case. The semantic metrics pick the same rows by trend_source (State or United States); the rule total_rows_are_the_state_and_national_rows checks that the two agree."
       - {property: tableShape, value: surveillance_series}
+      - property: conformedDimensions
+        value:
+          place: {match: none, unresolved: "County FIPS is published as a number, so leading zeros are dropped; county names repeat across states. Keys are not guessed by padding.", column: fips}
+        description: "How a row's place reaches dim_place."
       - property: idDimensions
         value:
           condition: null

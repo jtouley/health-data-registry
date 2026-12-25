@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_fluview_ilinet.odcs.yaml
     contract_id: fct_cdc_fluview_ilinet
-    contract_version: 0.1.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -49,8 +49,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluview_ilinet_place_kind_not_null
   - name: place
     data_type: varchar
     description: 'The place as CDC wrote it: an HHS region (''Region 1'' to ''Region 10'') or a state or jurisdiction
@@ -63,8 +64,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluview_ilinet_place_not_null
   - name: place_name
     data_type: varchar
     description: 'The place by name, for joining to the place dimension: United States on national rows (where CDC
@@ -85,8 +87,9 @@ models:
         otherwise:
           concat:
           - region
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluview_ilinet_place_name_not_null
   - name: is_total_row
     data_type: boolean
     description: True on the national row and the HHS region rows, CDC's own figures for an area that holds other
@@ -100,8 +103,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluview_ilinet_is_total_row_not_null
   - name: mmwr_year
     data_type: integer
     description: The MMWR year of the week, as published (column YEAR). A flu season runs from week 40 of one year
@@ -113,8 +117,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluview_ilinet_mmwr_year_not_null
   - name: mmwr_week
     data_type: integer
     description: The MMWR week within the year, 1 to 52 or 53, as published (column WEEK).
@@ -125,8 +130,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluview_ilinet_mmwr_week_not_null
   - name: week_end
     data_type: date
     description: The Saturday that ends the row's MMWR week, worked out in staging from CDC's published year and
@@ -156,8 +162,9 @@ models:
       missing_codes: []
       derived_by:
         value: week
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluview_ilinet_period_grain_not_null
   - name: period_start
     data_type: date
     description: The Sunday that starts the row's MMWR week (the MMWR calendar, reference model mmwr_calendar);
@@ -263,8 +270,9 @@ models:
           - text: 'not published: CDC wrote '''
           - weighted_ili_percent_flag
           - text: ''', a code its contract does not list'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluview_ilinet_weighted_ili_percent_status_not_null
   - name: unweighted_ili_percent
     data_type: double
     description: 'Percent of all reported outpatient visits in the week that were for influenza-like illness, not
@@ -337,8 +345,9 @@ models:
           - text: 'not published: CDC wrote '''
           - unweighted_ili_percent_flag
           - text: ''', a code its contract does not list'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluview_ilinet_unweighted_ili_percent_status_not_null
   - name: ili_visits_age_0_4
     data_type: bigint
     description: Visits for influenza-like illness by patients aged 0-4 years in the week; a count of visits, not
@@ -411,8 +420,9 @@ models:
           - text: 'not published: CDC wrote '''
           - ili_visits_age_0_4_flag
           - text: ''', a code its contract does not list'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluview_ilinet_ili_visits_age_0_4_status_not_null
   - name: ili_visits_age_5_24
     data_type: bigint
     description: Visits for influenza-like illness by patients aged 5-24 years in the week. Empty where CDC wrote
@@ -485,8 +495,9 @@ models:
           - text: 'not published: CDC wrote '''
           - ili_visits_age_5_24_flag
           - text: ''', a code its contract does not list'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluview_ilinet_ili_visits_age_5_24_status_not_null
   - name: ili_visits_age_25_49
     data_type: bigint
     description: Visits for influenza-like illness by patients aged 25-49 years in the week. Empty where CDC wrote
@@ -559,8 +570,9 @@ models:
           - text: 'not published: CDC wrote '''
           - ili_visits_age_25_49_flag
           - text: ''', a code its contract does not list'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluview_ilinet_ili_visits_age_25_49_status_not_null
   - name: ili_visits_age_25_64
     data_type: bigint
     description: 'Visits for influenza-like illness by patients aged 25-64 years in the week: the older seasons''
@@ -634,8 +646,9 @@ models:
           - text: 'not published: CDC wrote '''
           - ili_visits_age_25_64_flag
           - text: ''', a code its contract does not list'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluview_ilinet_ili_visits_age_25_64_status_not_null
   - name: ili_visits_age_50_64
     data_type: bigint
     description: Visits for influenza-like illness by patients aged 50-64 years in the week. Empty where CDC wrote
@@ -708,8 +721,9 @@ models:
           - text: 'not published: CDC wrote '''
           - ili_visits_age_50_64_flag
           - text: ''', a code its contract does not list'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluview_ilinet_ili_visits_age_50_64_status_not_null
   - name: ili_visits_age_65_plus
     data_type: bigint
     description: Visits for influenza-like illness by patients aged 65 years and older in the week. Empty where
@@ -782,8 +796,9 @@ models:
           - text: 'not published: CDC wrote '''
           - ili_visits_age_65_plus_flag
           - text: ''', a code its contract does not list'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluview_ilinet_ili_visits_age_65_plus_status_not_null
   - name: ili_visits_total
     data_type: bigint
     description: All visits for influenza-like illness reported in the week, all ages; it rises and falls with the
@@ -856,8 +871,9 @@ models:
           - text: 'not published: CDC wrote '''
           - ili_visits_total_flag
           - text: ''', a code its contract does not list'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluview_ilinet_ili_visits_total_status_not_null
   - name: providers_reporting
     data_type: bigint
     description: Number of ILINet outpatient providers reporting in the week. Empty where CDC wrote X or left the
@@ -930,8 +946,9 @@ models:
           - text: 'not published: CDC wrote '''
           - providers_reporting_flag
           - text: ''', a code its contract does not list'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluview_ilinet_providers_reporting_status_not_null
   - name: total_patient_visits
     data_type: bigint
     description: 'All patient visits, for any reason, reported by those providers in the week: the denominator of
@@ -1004,8 +1021,24 @@ models:
           - text: 'not published: CDC wrote '''
           - total_patient_visits_flag
           - text: ''', a code its contract does not list'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluview_ilinet_total_patient_visits_status_not_null
+  - name: period_status
+    data_type: varchar
+    description: 'How final CDC says the row is: its statement for the whole dataset, "ILINet and Influenza/NREVSS
+      Collaborating Laboratory surveillance data are preliminary and subject to change as more data becomes available.",
+      quoted on every row. It qualifies the row and removes nothing.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: period_status
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluview_ilinet_period_status_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake load (snapshot id) every value in the row came from; its manifest gives the source address,
@@ -1017,8 +1050,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluview_ilinet_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -1030,5 +1064,30 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_fluview_ilinet_raw_sha256_not_null
+  - name: place_key
+    data_type: varchar
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source
+      contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names
+      no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and
+      not queued, where the contract says the label is only part of a place or a network''s catchment, or marks
+      a suppressed or unknown value, or the row has no label.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: place_key
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: fct_cdc_fluview_ilinet_place_key_filled
+        config:
+          severity: '{{ ''error'' if var(''live_only_models'', false) else ''warn'' }}'
+    - relationships:
+        name: fct_cdc_fluview_ilinet_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key

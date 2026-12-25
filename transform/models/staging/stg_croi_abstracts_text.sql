@@ -5,11 +5,11 @@
 {{ config(enabled=var('private_tier', false), schema='private') }}
 select
   "Abstract Number" AS "abstract_number",
-  CASE WHEN CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) IS NULL THEN NULL WHEN CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) = trunc(CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6))) THEN CAST(CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) AS INTEGER) ELSE error('the publisher''s data has a value in year that has a fraction, so it isn''t a whole count') END AS "year",
+  CASE WHEN TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) AS INTEGER) END AS "year",
   "body" AS "abstract_text",
-  "document_url" AS "page_url",
-  "document_sha256" AS "raw_sha256",
-  CAST(CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "retrieved_at",
+  CASE WHEN trim("document_url") <> '' THEN "document_url" END AS "page_url",
+  CASE WHEN trim("document_sha256") <> '' THEN "document_sha256" END AS "raw_sha256",
+  TRY_CAST(TRY_CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "retrieved_at",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('private_raw', 'croi_abstracts_text') }}

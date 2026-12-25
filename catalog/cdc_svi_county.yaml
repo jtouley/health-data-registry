@@ -1,5 +1,6 @@
 id: cdc_svi_county
 title: "CDC/ATSDR Social Vulnerability Index 2022, US counties (SVI 2022 U.S. county database)"
+summary: "CDC/ATSDR Social Vulnerability Index 2022 for US counties, a covariate read beside an infectious-disease rate for the same places (never a denominator)."
 agency: CDC
 publisher: "Centers for Disease Control and Prevention / Agency for Toxic Substances and Disease Registry, Geospatial Research, Analysis, and Services Program (GRASP)"
 level: federal

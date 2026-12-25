@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: tb_us_reporting_areas
 name: Data product view - verified TB cases and incidence rates by reporting area
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -12,7 +12,7 @@ description:
     ''TB cases and rates, US to Detroit, and abroad?'': every row of fct_cdc_tb_reporting_areas, the verified TB cases and
     crude incidence rates per 100,000 for the United States and each reporting area in 2023 and 2024, as CDC printed them,
     with the row''s source and snapshot.'
-  usage: Read one reporting area's cases or rate in one year, matching places on place_key. Never add the United States row
+  usage: Read one reporting area's cases or rate in one year, matching places on place_label_key. Never add the United States row
     to the areas beside it, never add rates, never read New York State as the whole state (partial_place_note), and never
     add these verified counts to NNDSS's provisional weekly ones (tb_nndss_weekly). Built by transform/models/marts/tb_us_reporting_areas.sql,
     generated from this contract's view of fct_cdc_tb_reporting_areas.
@@ -56,6 +56,8 @@ schema:
   - property: totalRows
     value: is_total_row
   properties:
+  # `make contracts` writes these from the mart's contract, after the view's own columns (derivedBy). By hand: those, and
+  # the description of the column the view's where reads.
   - name: source_id
     physicalType: VARCHAR
     logicalType: string
@@ -98,35 +100,35 @@ schema:
     logicalType: string
     required: false
     description: The reporting area exactly as CDC printed it, footnote marker included ('United States1', 'New York State2');
-      empty on the blank spacer rows. Match places on place_key.
+      empty on the blank spacer rows. Match places on place_label_key.
     customProperties:
     - property: role
       value: dimension
     - property: sourceField
       value: reporting_area
-  - name: place_key
+  - name: place_label_key
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: 'The reporting area as a key for matching places: upper case without dots, and without CDC''s footnote marker
-      (''UNITED STATES'', ''NEW YORK STATE''), the source contract''s renamedLabels. Empty on the spacer rows. A whole-place
-      match must also read partial_place_note.'
+    description: 'The reporting area as a key for matching places: upper case without dots, and without CDC''s footnote
+      marker (''UNITED STATES'', ''NEW YORK STATE''), the source contract''s renamedLabels. Empty on the spacer rows. A
+      whole-place match must also read partial_place_note.'
     customProperties:
     - property: role
       value: dimension
     - property: sourceField
-      value: place_key
+      value: place_label_key
   - name: place_level
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'What kind of place the row is, from CDC''s own table, so a comparison never mixes kinds: nation (CDC''s United
-      States row, the source contract''s totalRows), state (every other printed area, which the technical notes put in the U.S.
-      total: a state or DC; the source contract''s us_total_reconciles check warns when they stop adding up to it), part of
-      a state (New York State without New York City, footnote 2 and the source contract''s partialPlaces), city (New York City,
-      which footnote 2 says reports on its own), or territory or freely associated state (the eight areas CDC''s footnote 1
-      names as outside the U.S. total). A blank spacer row keeps its row and says it has no place. Compare places of one level
-      only.'
+    description: 'What kind of place the row is, from CDC''s own table, so a comparison never mixes kinds: nation (CDC''s
+      United States row, the source contract''s totalRows), state (every other printed area, which the technical notes put
+      in the U.S. total: a state or DC; the source contract''s us_total_reconciles check warns when they stop adding up
+      to it), part of a state (New York State without New York City, footnote 2 and the source contract''s partialPlaces),
+      city (New York City, which footnote 2 says reports on its own), or territory or freely associated state (the eight
+      areas CDC''s footnote 1 names as outside the U.S. total). A blank spacer row keeps its row and says it has no place.
+      Compare places of one level only.'
     customProperties:
     - property: role
       value: dimension
@@ -208,8 +210,8 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: 'CDC''s TB incidence rate: cases that year per 100,000 population, crude, printed to one decimal. Empty only
-      on the spacer rows, never a zero.'
+    description: 'CDC''s TB incidence rate: cases that year per 100,000 population, crude, printed to one decimal. Empty
+      only on the spacer rows, never a zero.'
     customProperties:
     - property: role
       value: measure
@@ -244,8 +246,8 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: CDC's percentage change in the incidence rate from 2023 to 2024, computed by CDC from unrounded rates, as
-      printed. The same on both year rows of an area.
+    description: CDC's percentage change in the incidence rate from 2023 to 2024, computed by CDC from unrounded rates,
+      as printed. The same on both year rows of an area.
     customProperties:
     - property: role
       value: attribute
@@ -257,8 +259,8 @@ schema:
     physicalType: BIGINT
     logicalType: integer
     required: false
-    description: CDC's population estimate for the area on July 1, 2024, the 2024 rate's denominator. Shown on the 2023 row
-      too, where it is not that year's denominator.
+    description: CDC's population estimate for the area on July 1, 2024, the 2024 rate's denominator. Shown on the 2023
+      row too, where it is not that year's denominator.
     customProperties:
     - property: role
       value: attribute
@@ -330,6 +332,25 @@ schema:
       value: attribute
     - property: sourceField
       value: raw_sha256
+  - name: place_key
+    semanticType: dimension
+    relationships:
+    - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source contract''s
+      conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names no place in dim_place
+      or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and not queued, where the contract
+      says the label is only part of a place or a network''s catchment, or marks a suppressed or unknown value, or the row
+      has no label.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: placeKey
+      value: conformed
+    - property: sourceField
+      value: place_key
 customProperties:
 - property: unreliableRule
   value:

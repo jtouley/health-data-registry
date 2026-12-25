@@ -15,7 +15,7 @@ from health_data_registry.adapters.html import SelectorError, parse_html, parse_
 from health_data_registry.adapters.html_table import read_table
 from health_data_registry.adapters.row_guard import RowLevelRefused
 from health_data_registry.source_config import HtmlTableConfig
-from tests.adapters.helpers import HOST, Site, config_of, entry, published
+from tests.adapters.helpers import HOST, Site, config_of, entry, flags_on_load_refuses_live, published
 
 URL = f"https://{HOST}/toy/data"
 
@@ -167,6 +167,9 @@ CASES = [
 def test_html_table(case: Case) -> None:
     e = entry("html_table", case.block)
     site = Site({URL: case.content})
+    if case.refused is RowLevelRefused:
+        flags_on_load_refuses_live(e, site)
+        return
     if case.refused is not None:
         with pytest.raises(case.refused, match=case.match):
             list(pages(e, site))
@@ -297,14 +300,14 @@ def test_a_table_page_follows_a_redirect_only_inside_its_scope() -> None:
 
 
 def test_an_item_page_with_none_of_its_fields_is_refused() -> None:
-    from health_data_registry.adapters.html_table import item_records
-    from tests.adapters.test_listing import item, listing_entry
+    from health_data_registry.adapters.html_table import check_access
+    from tests.adapters.listing_helpers import item, listing_entry
 
     e = listing_entry()
     cfg = config_of(e, HtmlTableConfig).listing
     assert cfg is not None
-    with pytest.raises(LayoutError, match="none of the fields the catalog names"):
-        item_records(e, cfg, b"<main><h2>Redesigned</h2></main>", item("a"))
+    with pytest.raises(LayoutError, match="not one of the publisher's item pages"):
+        check_access(e, cfg, b"<main><h2>Redesigned</h2></main>", item("a"))
 
 
 def test_row_field_is_a_publisher_field_only_when_named() -> None:
@@ -320,7 +323,7 @@ def test_row_field_is_a_publisher_field_only_when_named() -> None:
 
 
 def test_row_field_is_for_tables_only() -> None:
-    from tests.adapters.test_listing import LISTING
+    from tests.adapters.listing_helpers import LISTING
 
     with pytest.raises(ValidationError, match="shape table only"):
         HtmlTableConfig.model_validate({"shape": "listing", "row_field": "table_row", "listing": LISTING})

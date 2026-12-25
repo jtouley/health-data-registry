@@ -9,8 +9,11 @@ select
   "week_ending" as "week_ending",
   "share_of_ed_visits" as "share_of_ed_visits",
   "share_flag" as "share_flag",
+  "read_date" as "read_date",
+  "revised_after" as "revised_after",
   "is_total_row" as "is_total_row",
   case when "share_of_ed_visits" is not null then 'published' when nullif(trim(cast("share_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published: the publisher wrote ''' || "share_flag" || ''' in its place, a code the contract quotes no meaning for' end as "share_of_ed_visits_status",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
+  "_raw_sha256" as "raw_sha256",
+  'US-26163/detroit' as "place_key"
 from {{ ref('int_detroit_dhd_resp_ed_weekly') }}

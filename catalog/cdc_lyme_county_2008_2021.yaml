@@ -1,5 +1,6 @@
 id: cdc_lyme_county_2008_2021
 title: "Lyme disease public use aggregated data with geography, 2008-2021"
+summary: "CDC Lyme disease cases by county of residence, case status, sex and age group, 2008-2021."
 agency: CDC
 publisher: "Centers for Disease Control and Prevention, National Center for Emerging and Zoonotic Infectious Diseases, Division of Vector-Borne Diseases (National Notifiable Diseases Surveillance System)"
 level: federal

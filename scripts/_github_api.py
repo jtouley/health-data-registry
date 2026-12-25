@@ -1,5 +1,5 @@
-"""The one GitHub REST client the CI scripts share (ci_time.py, live_checks_nightly.py,
-mutation_nightly.py).
+"""The one GitHub REST client the CI scripts share (ci_time.py, crawl_slo.py,
+last_good.py, live_checks_nightly.py, mutation_nightly.py).
 
 https only, and the token never leaves api.github.com's host: it is sent as an unredirected header, and any
 redirect is refused rather than followed. urllib's default redirect handler copies every header but
@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -81,6 +82,36 @@ def get_json(token: str, api_url: str | None = None) -> GetJson:
     """A GET for paths under the API root (`/repos/...`), authorised with `token`."""
     base = api_base(api_url)
     return lambda path: _open(request(base + path, token))
+
+
+def retrying(get: GetJson, waits: tuple[float, ...] = (2, 4, 8, 16)) -> GetJson:
+    """`get`, asked again after each wait when GitHub is briefly unavailable (a 5xx, a 429 or no connection)."""
+
+    def again(path: str) -> Any:
+        for wait in waits:
+            try:
+                return get(path)
+            except urllib.error.HTTPError as e:
+                if e.code < 500 and e.code != 429:
+                    raise
+            except (urllib.error.URLError, TimeoutError):
+                pass
+            time.sleep(wait)
+        return get(path)
+
+    return again
+
+
+def pages(get: GetJson, path: str, key: str) -> list[Any]:
+    """Every item under `key` of a paged listing."""
+    out: list[Any] = []
+    page = 1
+    while True:
+        got = get(f"{path}?per_page=100&page={page}")[key]
+        out += got
+        if len(got) < 100:
+            return out
+        page += 1
 
 
 def send_json(token: str, api_url: str | None = None) -> SendJson:

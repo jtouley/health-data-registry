@@ -532,3 +532,11 @@ def test_a_view_header_says_which_rows_it_keeps() -> None:
     ):
         mart, ds = tg.view_mart(MODELS[name], MODELS, REGISTRY)
         assert words in tg.view_sql(MODELS[name], "x", mart, ds)
+
+
+def test_the_respiratory_product_serves_respnet_rates_as_a_view() -> None:
+    resp = load_products(REPO)["respiratory_viruses"]
+    assert resp.question == "How busy are COVID-19, flu and RSV, nationally and in Detroit?"
+    assert [p.contract_id for p in resp.outputs] == ["respnet_hospitalization_rates"]
+    view = tg.mart_view(MODELS["respnet_hospitalization_rates"]) or {}
+    assert view == {"model": "fct_cdc_respnet", "where": {"column": "unit", "in": ["Rate per 100,000"]}}

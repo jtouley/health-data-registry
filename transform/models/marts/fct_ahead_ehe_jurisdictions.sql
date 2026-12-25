@@ -35,5 +35,6 @@ select
   "document_sha256" as "document_sha256",
   "document_retrieved_at" as "document_retrieved_at",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
+  "_raw_sha256" as "raw_sha256",
+  cast(null as varchar) as "place_key"
 from {{ ref('int_ahead_ehe_jurisdictions') }}

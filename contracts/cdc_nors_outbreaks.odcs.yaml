@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nors_outbreaks
 name: National Outbreak Reporting System (NORS)
-version: 0.1.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -33,6 +33,16 @@ schema:
         value: none
         description: "No total, all-state or all-pathogen row: every row is one outbreak (Socrata rowLabel 'Outbreak'). 'Multistate' is an outbreak with exposure in more than one state, not a total of states (column description of state). 66,713 rows on 2026-12-02."
       - {property: tableShape, value: record_level}
+      - property: conformedDimensions
+        value:
+          place:
+            match: state_name
+            matchOnly: true
+            column: state
+            places:
+              Multistate: {parent: USA, level: catchment, note: "exposure in more than one state"}
+          time: {year: year}
+        description: "The state of exposure by full name. Multistate is not one state."
       - property: idDimensions
         value:
           condition: etiology
@@ -41,7 +51,11 @@ schema:
           organismResistance: null
           period: year
           provisionalFlag: null
-        description: "Condition is the etiology (genus and species as CDC writes it; several separated by semicolons). Each outbreak has its own case definition, not published here; etiology_status says whether the etiology was laboratory-confirmed or suspected, which is not a case status. Period is the year of the earliest illness onset. No row is marked provisional: CDC releases data after close-out, 12 to 18 months after the reporting year, but says reports can still change (documentation)."
+          datasetStatus:
+            status: may be revised
+            statement: "NORS is a dynamic system, and reports can be modified when new information is available, even months or years after data have been closed out."
+            source: "https://www.cdc.gov/nors/data/index.html"
+        description: "Condition is the etiology (genus and species as CDC writes it; several separated by semicolons). Each outbreak has its own case definition, not published here; etiology_status says whether the etiology was laboratory-confirmed or suspected, which is not a case status. Period is the year of the earliest illness onset. No row is marked provisional: CDC releases data after close-out, 12 to 18 months after the reporting year, but says reports can still change, so datasetStatus says of every row that it may be revised (#191)."
     properties:
       - name: year
         physicalType: INTEGER

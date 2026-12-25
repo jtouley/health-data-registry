@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: dim_condition_link
 name: Conditions - labels a publisher used for a condition in different years
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -17,6 +17,8 @@ schema:
     description: "One row per source, earlier label and a label that followed it."
     customProperties:
       - {property: layer, value: marts}
+      - property: noPlaceKey
+        value: 'A link between conditions has no place.'
       - {property: totalRows, value: none}
       - {property: tableShape, value: registry}
     properties:
