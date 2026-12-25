@@ -64,9 +64,6 @@ schema:
         url: https://ghoapi.azureedge.net/api/MCV2
     - id: never-add-rates
       constraint: Do not add or average these values across places, years or groups.
-      authoritativeDefinitions:
-      - type: businessDefinition
-        url: https://ghoapi.azureedge.net/api/MCV2
     - id: coverage-not-disease
       constraint: Do not read coverage as a count or rate of measles.
       authoritativeDefinitions:
@@ -203,7 +200,7 @@ schema:
       dimension: conformity
       severity: error
       type: sql
-      description: A country row carries an ISO 3166-1 alpha-3 code, which dim_place matches.
+      description: 'A country row carries a three-letter code: ISO 3166-1 alpha-3, and XKX, which WHO uses for Kosovo.'
       query: SELECT COUNT(*) FROM {object} WHERE spatial_dim_type = 'COUNTRY' AND NOT regexp_full_match(spatial_dim,
         '[A-Z]{3}')
       mustBe: 0
@@ -339,8 +336,7 @@ customProperties:
 - property: refresh
   value: annual
 - property: rateDenominator
-  value: WHO's own denominator for the indicator (percent of children due the dose); the value is WHO's, kept as
-    published
+  value: the target population due the second dose under the national schedule
 - property: unreliableRule
   value:
     kind: none
@@ -352,6 +348,8 @@ customProperties:
     for tuberculosis.'
   - WHO has announced a successor to the GHO OData API; when ghoapi.azureedge.net is retired the adapter and api_url
     must move. Current status not checked.
+  - Does WHO revise earlier years at each release? Not stated in the texts read for this indicator; the data are
+    read live and no copy is kept, so a figure quoted today may not be reproducible later.
 - property: evidence
   value:
   - retrieved_at: '2026-12-25'

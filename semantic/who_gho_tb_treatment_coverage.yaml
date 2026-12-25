@@ -46,7 +46,6 @@ metrics:
   uncertainty:
     lower: tb_treatment_coverage_low
     upper: tb_treatment_coverage_high
-    level_stated: false
 series:
 - condition: TB_1
   label: Tuberculosis treatment coverage (WHO estimate, %)
@@ -58,3 +57,11 @@ series:
   - coverage
   - treatment
   - treated
+condition_synonyms:
+- synonym: TB
+  labels:
+  - Tuberculosis treatment coverage (%)
+  kind: abbreviation
+  source: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/tuberculosis-treatment-coverage
+  quote: tuberculosis (TB)
+  note: TB is WHO's abbreviation for tuberculosis.

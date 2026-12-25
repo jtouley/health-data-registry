@@ -107,12 +107,20 @@ schema:
   - name: dim1
     physicalType: VARCHAR
     logicalType: string
-    required: false
+    required: true
     description: 'Age group as WHO codes it: AGEGROUP_YEARSUNDER5, children under 5 years, the only value in this
       indicator.'
     customProperties:
     - property: role
       value: dimension
+  - name: data_source
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The edition WHO names as the row's source, such as DATASOURCE_GLOBAL_HEPA_REPORT_2026.
+    customProperties:
+    - property: role
+      value: attribute
   - name: value_text
     physicalType: VARCHAR
     logicalType: string

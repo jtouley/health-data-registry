@@ -13302,7 +13302,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/who_gho_hbsag_under5.odcs.yaml
       load: snapshot
       load_key: []
@@ -13310,6 +13310,7 @@ sources:
       plugin: hdr_raw
       source_fields:
       - Comments
+      - DataSourceDim
       - Date
       - Dim1
       - High
@@ -13329,6 +13330,10 @@ sources:
       data_type: varchar
       description: Publisher field Comments, as text; read into comments (WHO's free-text note on the row, when
         given (none on 2026-12-25).)
+    - name: DataSourceDim
+      data_type: varchar
+      description: Publisher field DataSourceDim, as text; read into data_source (The edition WHO names as the row's
+        source, such as DATASOURCE_GLOBAL_HEPA_REPORT_2026.)
     - name: Date
       data_type: varchar
       description: Publisher field Date, as text; read into date (Timestamp WHO gives for the row in the GHO database
@@ -13934,8 +13939,7 @@ sources:
         (ISO 8601 with offset).)
     - name: High
       data_type: varchar
-      description: Publisher field High, as text; read into high (Upper bound of WHO's range around the value (WHO's
-        page does not say what level it is).)
+      description: Publisher field High, as text; read into high (Upper bound of WHO's 95% uncertainty interval.)
     - name: Id
       data_type: varchar
       description: Publisher field Id, as text; read into id (WHO's row identifier in the GHO database; used only
@@ -13946,8 +13950,7 @@ sources:
         MDG_0000000017.)
     - name: Low
       data_type: varchar
-      description: Publisher field Low, as text; read into low (Lower bound of WHO's range around the value (WHO's
-        page does not say what level it is).)
+      description: Publisher field Low, as text; read into low (Lower bound of WHO's 95% uncertainty interval.)
     - name: NumericValue
       data_type: varchar
       description: Publisher field NumericValue, as text; read into numeric_value (Estimated tuberculosis deaths
@@ -14115,8 +14118,7 @@ sources:
         (ISO 8601 with offset).)
     - name: High
       data_type: varchar
-      description: Publisher field High, as text; read into high (Upper bound of WHO's range around the value (WHO's
-        page does not say what level it is).)
+      description: Publisher field High, as text; read into high (Upper bound of WHO's 95% uncertainty interval.)
     - name: Id
       data_type: varchar
       description: Publisher field Id, as text; read into id (WHO's row identifier in the GHO database; used only
@@ -14127,8 +14129,7 @@ sources:
         TB_1.)
     - name: Low
       data_type: varchar
-      description: Publisher field Low, as text; read into low (Lower bound of WHO's range around the value (WHO's
-        page does not say what level it is).)
+      description: Publisher field Low, as text; read into low (Lower bound of WHO's 95% uncertainty interval.)
     - name: NumericValue
       data_type: varchar
       description: Publisher field NumericValue, as text; read into numeric_value (New and relapse tuberculosis

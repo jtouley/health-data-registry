@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/who_gho_hbsag_under5.odcs.yaml
     contract_id: who_gho_hbsag_under5
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
   columns:
@@ -125,8 +125,21 @@ models:
       codes: []
       missing_codes: []
     data_tests:
+    - not_null:
+        name: stg_who_gho_hbsag_under5_dim1_not_null
+  - name: data_source
+    data_type: varchar
+    description: The edition WHO names as the row's source, such as DATASOURCE_GLOBAL_HEPA_REPORT_2026.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: DataSourceDim
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
     - not_all_empty:
-        name: stg_who_gho_hbsag_under5_dim1_filled
+        name: stg_who_gho_hbsag_under5_data_source_filled
         config:
           severity: warn
   - name: value_text

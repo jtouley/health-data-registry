@@ -6,7 +6,7 @@ dimensions:
   type: categorical
   non_additive: true
   non_additive_reason: aggregate rows contain the countries beside them
-  description: Country (ISO3) or WHO aggregate.
+  description: Country (ISO3).
 - name: place_type
   column: spatial_dim_type
   type: categorical

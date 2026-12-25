@@ -42,6 +42,7 @@ caveats:
   100%, as WHO published them.
 - 'It is not treatment success: it says nothing about whether treatment was completed or cured the patient.'
 - WHO's table has no row for India (checked against WHO's API on 2026-12-25). A missing country is not a zero.
+- WHO's table has no row for the Democratic People's Republic of Korea (checked 2026-12-25).
 - WHO's Terms and Conditions for datasets (https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions,
   read 2026-11-25) allow use for public health purposes with attribution, forbid use in promoting a commercial enterprise,
   and allow only minimal changes without WHO's written authorization; the data are fetched from WHO at run time,

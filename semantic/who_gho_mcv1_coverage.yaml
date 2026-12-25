@@ -47,4 +47,9 @@ series:
   - vaccination
   - vaccinated
   - immunization
-  - MCV1
+covers_ages:
+  groups:
+  - childhood
+  said: young children
+vaccination_coverage:
+- mcv1_coverage

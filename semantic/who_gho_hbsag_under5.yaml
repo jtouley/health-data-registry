@@ -44,7 +44,7 @@ measures:
   description: Upper bound of WHO's range.
 metrics:
 - name: hbsag_under5_prevalence
-  description: Hepatitis B surface antigen in children under 5 (WHO estimate, %).
+  description: Hepatitis B surface antigen in children under 5 (WHO, modelled or country-reported, %).
   measure: hbsag_under5_prevalence
   aggregation: none
   exclude_total_rows: false
@@ -56,7 +56,7 @@ metrics:
     level_stated: false
 series:
 - condition: SDGHEPHBSAGPRV
-  label: Hepatitis B surface antigen in children under 5 (WHO estimate, %)
+  label: Hepatitis B surface antigen in children under 5 (WHO, modelled or country-reported, %)
   metric: hbsag_under5_prevalence
   measure: percent
   location_dimension: place

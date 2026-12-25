@@ -45,7 +45,7 @@ schema:
   - property: totalRows
     value: is_total_row
   - property: tableShape
-    value: estimate_table
+    value: surveillance_series
   properties:
   - name: id
     physicalType: BIGINT

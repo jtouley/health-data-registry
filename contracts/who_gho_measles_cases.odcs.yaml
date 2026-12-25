@@ -13,8 +13,9 @@ description:
   limitations: 'Counts that national authorities reported to WHO, not estimates of how many people had measles;
     under-reporting differs between countries and years. Some rows carry no number (1,113 of 11,062 on 2026-12-25);
     each is kept and marked as not published. It is not a zero. A country''s count is not a rate. Don''t compare
-    countries of different size without a population. WHO''s Terms and Conditions for datasets apply: public health
-    purposes only, no commercial promotion, only minimal changes without WHO''s written authorization.'
+    countries of different size without a population. WHO''s ''confirmed'' includes cases confirmed clinically or
+    epidemiologically, not only by laboratory. WHO''s Terms and Conditions for datasets apply: public health purposes
+    only, no commercial promotion, only minimal changes without WHO''s written authorization.'
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://ghoapi.azureedge.net/api/WHS3_62
@@ -65,9 +66,6 @@ schema:
         url: https://ghoapi.azureedge.net/api/WHS3_62
     - id: never-add-aggregate-rows
       constraint: Do not add a region, income group or global row to the countries it already counts.
-      authoritativeDefinitions:
-      - type: businessDefinition
-        url: https://ghoapi.azureedge.net/api/WHS3_62
     - id: reported-not-estimated
       constraint: Do not present reported cases as the number of people who had measles.
       authoritativeDefinitions:
@@ -204,7 +202,7 @@ schema:
       dimension: conformity
       severity: error
       type: sql
-      description: A country row carries an ISO 3166-1 alpha-3 code, which dim_place matches.
+      description: 'A country row carries a three-letter code: ISO 3166-1 alpha-3, and XKX, which WHO uses for Kosovo.'
       query: SELECT COUNT(*) FROM {object} WHERE spatial_dim_type = 'COUNTRY' AND NOT regexp_full_match(spatial_dim,
         '[A-Z]{3}')
       mustBe: 0
@@ -326,7 +324,7 @@ customProperties:
 - property: refresh
   value: annual
 - property: rateDenominator
-  value: WHO's own denominator for the indicator (reported cases per year); the value is WHO's, kept as published
+  value: 'none: the figure is a count of reported cases, not a rate'
 - property: unreliableRule
   value:
     kind: none

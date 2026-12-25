@@ -87,7 +87,7 @@ models:
           dimension: conformity
           rule: country_code_is_three_letters
           contract: contracts/who_gho_mcv1_coverage.odcs.yaml
-          checks: A country row carries an ISO 3166-1 alpha-3 code, which dim_place matches.
+          checks: 'A country row carries a three-letter code: ISO 3166-1 alpha-3, and XKX, which WHO uses for Kosovo.'
   - odcs_check:
       name: who_gho_mcv1_coverage_region_code_is_a_who_region
       arguments:

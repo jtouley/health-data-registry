@@ -12,8 +12,9 @@ description:
     data check comes with the answer as a plain-words caveat and the rows are shown as WHO published them.
   limitations: 'Deaths among HIV-negative people only: tuberculosis deaths among people with HIV are not in this
     figure. WHO model estimates with uncertainty bounds, not registered deaths in every country; quote the bounds.
-    WHO''s Terms and Conditions for datasets apply: public health purposes only, no commercial promotion, only minimal
-    changes without WHO''s written authorization.'
+    WHO''s table has no row for the Democratic People''s Republic of Korea (checked 2026-12-25). A missing country
+    is not a zero. WHO''s Terms and Conditions for datasets apply: public health purposes only, no commercial promotion,
+    only minimal changes without WHO''s written authorization.'
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://ghoapi.azureedge.net/api/MDG_0000000017
@@ -24,6 +25,10 @@ description:
   - type: businessDefinition
     url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/deaths-due-to-tuberculosis-among-hiv-negative-people-(per-100-000-population)
     description: 'WHO''s indicator metadata: definition and method (IMRID 17, read 2026-12-25)'
+  - type: businessDefinition
+    url: https://cdn.who.int/media/docs/default-source/hq-tuberculosis/technical-appendix-global-tuberculosis-report-2026.pdf
+    description: Technical appendix of the Global tuberculosis report 2026, which WHO's indicator page refers to
+      for the method and bounds (read 2026-12-25)
   - type: businessDefinition
     url: https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions
     description: WHO's Terms and Conditions for datasets (read 2026-11-25)
@@ -64,9 +69,6 @@ schema:
         url: https://ghoapi.azureedge.net/api/MDG_0000000017
     - id: never-add-rates
       constraint: Do not add or average these values across places, years or groups.
-      authoritativeDefinitions:
-      - type: businessDefinition
-        url: https://ghoapi.azureedge.net/api/MDG_0000000017
     - id: hiv-negative-only
       constraint: Do not present this as all tuberculosis deaths; deaths among people with HIV are not in it.
       authoritativeDefinitions:
@@ -203,7 +205,7 @@ schema:
       dimension: conformity
       severity: error
       type: sql
-      description: A country row carries an ISO 3166-1 alpha-3 code, which dim_place matches.
+      description: 'A country row carries a three-letter code: ISO 3166-1 alpha-3, and XKX, which WHO uses for Kosovo.'
       query: SELECT COUNT(*) FROM {object} WHERE spatial_dim_type = 'COUNTRY' AND NOT regexp_full_match(spatial_dim,
         '[A-Z]{3}')
       mustBe: 0
@@ -308,7 +310,7 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: Lower bound of WHO's range around the value (WHO's page does not say what level it is).
+    description: Lower bound of WHO's 95% uncertainty interval.
     customProperties:
     - property: role
       value: measure
@@ -320,7 +322,7 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: Upper bound of WHO's range around the value (WHO's page does not say what level it is).
+    description: Upper bound of WHO's 95% uncertainty interval.
     customProperties:
     - property: role
       value: measure
@@ -371,8 +373,7 @@ customProperties:
 - property: refresh
   value: annual
 - property: rateDenominator
-  value: WHO's own denominator for the indicator (per 100,000 population per year); the value is WHO's, kept as
-    published
+  value: the country's or group's population (per 100,000)
 - property: unreliableRule
   value:
     kind: none
@@ -384,10 +385,8 @@ customProperties:
     for tuberculosis.'
   - WHO has announced a successor to the GHO OData API; when ghoapi.azureedge.net is retired the adapter and api_url
     must move. Current status not checked.
-  - What level is the Low-High range (95%)? Not stated in the GHO response or the indicator metadata read; until
-    confirmed, answers name it as WHO's range.
-  - Do the Global tuberculosis report's technical appendix definitions (2.5th and 97.5th percentiles) apply to this
-    indicator's Low and High? The appendix was not read for this indicator.
+  - Does WHO revise earlier years at each release? Not stated in the texts read for this indicator; the data are
+    read live and no copy is kept, so a figure quoted today may not be reproducible later.
 - property: evidence
   value:
   - retrieved_at: '2026-12-25'
@@ -398,6 +397,13 @@ customProperties:
     - Vital registration data are used where available and of sufficient quality as assessed by WHO. Elsewhere,
       estimates of mortality are derived from estimates of incidence and case fatality rates from literature review.
     - Uncertainty bounds are provided in addition to best estimates.
+    - 'Associated terms: Tuberculosis deaths among HIV-negative people (per 100 000 population)'
+  - retrieved_at: '2026-12-25'
+    url: https://cdn.who.int/media/docs/default-source/hq-tuberculosis/technical-appendix-global-tuberculosis-report-2026.pdf
+    document_date: 12 November 2026
+    raw_sha256: 367cfa74c03873e7084035f6b031a1f34571a3e50486baaed4ce1ad15f4e54f7
+    quotes:
+    - Uncertainty bounds and ranges are defined as the 2.5th and 97.5th percentiles of outcome distributions.
   - retrieved_at: '2026-12-25'
     url: https://ghoapi.azureedge.net/api/MDG_0000000017
     raw_sha256: 321aa9092b5e85ad368323152cc8edac9fadfa9507c964626c90671626d726db

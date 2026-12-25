@@ -149,8 +149,21 @@ models:
       codes: []
       missing_codes: []
     data_tests:
+    - not_null:
+        name: fct_who_gho_hbsag_under5_dim1_not_null
+  - name: data_source
+    data_type: varchar
+    description: The edition WHO names as the row's source, such as DATASOURCE_GLOBAL_HEPA_REPORT_2026.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: data_source
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
     - not_all_empty:
-        name: fct_who_gho_hbsag_under5_dim1_filled
+        name: fct_who_gho_hbsag_under5_data_source_filled
         config:
           severity: warn
   - name: value_text

@@ -11,6 +11,7 @@ select
   "parent_location" as "parent_location",
   "time_dim" as "time_dim",
   "dim1" as "dim1",
+  "data_source" as "data_source",
   "value_text" as "value_text",
   "numeric_value" as "numeric_value",
   "low" as "low",

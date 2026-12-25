@@ -20,7 +20,7 @@ geography:
 shape: estimate_table
 grain: One row is one country, WHO region or aggregate group in one year, with the estimated percentage of children
   under 5 years who test positive for hepatitis B surface antigen (chronic HBV infection).
-refresh: annual
+refresh: irregular
 licence:
   id: WHO-dataset-terms
   name: WHO's Terms and Conditions for datasets
@@ -41,6 +41,9 @@ caveats:
 - Children under 5 years only. It says nothing about adults or about a country's whole population.
 - Modelled estimates from serological surveys and other evidence; WHO says they may differ from national estimates.
   Quote the bounds; WHO's page does not say what level they are.
+- WHO says this table combines country-reported data with its modelled estimates, and that comparing the two, or
+  countries with different kinds, should be done with caution. No field read says which kind a row is.
+- WHO says the indicator is disseminated every two years.
 - WHO's Terms and Conditions for datasets (https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions,
   read 2026-11-25) allow use for public health purposes with attribution, forbid use in promoting a commercial enterprise,
   and allow only minimal changes without WHO's written authorization; the data are fetched from WHO at run time,

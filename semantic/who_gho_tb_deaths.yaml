@@ -45,7 +45,6 @@ metrics:
   uncertainty:
     lower: tb_death_rate_hiv_negative_low
     upper: tb_death_rate_hiv_negative_high
-    level_stated: false
 series:
 - condition: MDG_0000000017
   label: Tuberculosis deaths among HIV-negative people per 100,000 (WHO estimate)
@@ -57,3 +56,11 @@ series:
   - deaths
   - mortality
   - died
+condition_synonyms:
+- synonym: TB
+  labels:
+  - Deaths due to tuberculosis among HIV-negative people (per 100 000 population)
+  kind: abbreviation
+  source: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/deaths-due-to-tuberculosis-among-hiv-negative-people-(per-100-000-population)
+  quote: tuberculosis (TB)
+  note: TB is WHO's abbreviation for tuberculosis.

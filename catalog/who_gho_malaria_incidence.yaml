@@ -42,6 +42,7 @@ caveats:
   it can't be set beside a rate for a whole population without saying so.
 - WHO's table holds 107 countries (checked against WHO's API on 2026-12-25); the United States has no row. A missing
   country is not a zero.
+- WHO's table has no row for India or the Russian Federation (checked 2026-12-25). A missing country is not a zero.
 - WHO's Terms and Conditions for datasets (https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions,
   read 2026-11-25) allow use for public health purposes with attribution, forbid use in promoting a commercial enterprise,
   and allow only minimal changes without WHO's written authorization; the data are fetched from WHO at run time,

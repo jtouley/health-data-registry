@@ -66,11 +66,6 @@ schema:
       authoritativeDefinitions:
       - type: businessDefinition
         url: https://ghoapi.azureedge.net/api/AMR_INFECT_MRSA
-    - id: never-add-rates
-      constraint: Do not add or average these values across places, years or groups.
-      authoritativeDefinitions:
-      - type: businessDefinition
-        url: https://ghoapi.azureedge.net/api/AMR_INFECT_MRSA
     - id: not-population-prevalence
       constraint: Do not present this as a share of a country's population or as representative of the country.
       authoritativeDefinitions:
@@ -183,7 +178,7 @@ schema:
       dimension: conformity
       severity: error
       type: sql
-      description: A country row carries an ISO 3166-1 alpha-3 code, which dim_place matches.
+      description: 'A country row carries a three-letter code: ISO 3166-1 alpha-3, and XKX, which WHO uses for Kosovo.'
       query: SELECT COUNT(*) FROM {object} WHERE spatial_dim_type = 'COUNTRY' AND NOT regexp_full_match(spatial_dim,
         '[A-Z]{3}')
       mustBe: 0
@@ -311,8 +306,7 @@ customProperties:
 - property: refresh
   value: annual
 - property: rateDenominator
-  value: WHO's own denominator for the indicator (percent of S. aureus bloodstream infections); the value is WHO's,
-    kept as published
+  value: patients with S. aureus growth in tested blood samples
 - property: unreliableRule
   value:
     kind: none
@@ -342,6 +336,8 @@ customProperties:
     - From 2020 onwards, the proportion of patients with bloodstream infections due to selected antimicrobial resistant
       organisms is only shown for countries, territories and areas reporting at least 10 bacteriologically confirmed
       bloodstream infections with antimicrobial susceptibility test results in one calendar year.
+    - Although national representativeness of generated AMR rates is not a strict requirement, GLASS encourages
+      countries to derive representative national data.
   - retrieved_at: '2026-12-25'
     url: https://ghoapi.azureedge.net/api/AMR_INFECT_MRSA
     raw_sha256: f50280e9f9f1fa70912a9e615d1e676c124f3fd76e882225dc6f5434ea51b361

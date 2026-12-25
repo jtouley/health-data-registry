@@ -11,10 +11,10 @@ description:
   usage: Read one value and its range for a place and year. Fetched from WHO at run time; never mirrored. A failed
     data check comes with the answer as a plain-words caveat and the rows are shown as WHO published them.
   limitations: 'The denominator, people living with HIV, is itself an estimate; quote the range. WHO prints some
-    upper limits as ''>98'', where the number column holds 98. WHO''s table holds 145 countries (checked against
-    WHO''s API on 2026-12-25); the United States, China and Russia have no row. A missing country is not a zero.
-    WHO''s Terms and Conditions for datasets apply: public health purposes only, no commercial promotion, only minimal
-    changes without WHO''s written authorization.'
+    values and upper limits as ''>98'', where the number column holds 98. WHO''s table holds 145 countries (checked
+    against WHO''s API on 2026-12-25); the United States, China and Russia have no row. A missing country is not
+    a zero. WHO''s Terms and Conditions for datasets apply: public health purposes only, no commercial promotion,
+    only minimal changes without WHO''s written authorization.'
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://ghoapi.azureedge.net/api/HIV_ARTCOVERAGE
@@ -65,11 +65,8 @@ schema:
         url: https://ghoapi.azureedge.net/api/HIV_ARTCOVERAGE
     - id: never-add-rates
       constraint: Do not add or average these values across places, years or groups.
-      authoritativeDefinitions:
-      - type: businessDefinition
-        url: https://ghoapi.azureedge.net/api/HIV_ARTCOVERAGE
     - id: greater-than-limits
-      constraint: Do not quote an upper limit of 98 as exact; WHO prints some as greater than 98.
+      constraint: Do not quote a value or upper limit of 98 as exact; WHO prints some as greater than 98.
       authoritativeDefinitions:
       - type: businessDefinition
         url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/estimated-antiretroviral-therapy-coverage-among-people-living-with-hiv-(-)
@@ -201,7 +198,7 @@ schema:
       dimension: conformity
       severity: error
       type: sql
-      description: A country row carries an ISO 3166-1 alpha-3 code, which dim_place matches.
+      description: 'A country row carries a three-letter code: ISO 3166-1 alpha-3, and XKX, which WHO uses for Kosovo.'
       query: SELECT COUNT(*) FROM {object} WHERE spatial_dim_type = 'COUNTRY' AND NOT regexp_full_match(spatial_dim,
         '[A-Z]{3}')
       mustBe: 0
@@ -256,8 +253,8 @@ schema:
       value: Value
     - property: displayFor
       value: numeric_value
-      description: WHO prints a range such as '58 [38 - >98]' where High holds 98 (read 2026-12-25), so a figure
-        printed with < or > is a limit, and answers say so.
+      description: WHO prints a range such as '58 [38 - >98]' where High holds 98 (read 2026-12-25), so a value
+        or bound printed with < or > is a limit, and answers say so.
   - name: numeric_value
     physicalType: DOUBLE
     logicalType: number
@@ -380,8 +377,7 @@ customProperties:
 - property: refresh
   value: annual
 - property: rateDenominator
-  value: WHO's own denominator for the indicator (percent of people living with HIV); the value is WHO's, kept as
-    published
+  value: WHO's estimated number of people living with HIV
 - property: unreliableRule
   value:
     kind: none
@@ -395,6 +391,8 @@ customProperties:
     must move. Current status not checked.
   - What level is the Low-High range (95%)? Not stated in the GHO response or the indicator metadata read; until
     confirmed, answers name it as WHO's range.
+  - Does WHO revise earlier years at each release? Not stated in the texts read for this indicator; the data are
+    read live and no copy is kept, so a figure quoted today may not be reproducible later.
 - property: evidence
   value:
   - retrieved_at: '2026-12-25'

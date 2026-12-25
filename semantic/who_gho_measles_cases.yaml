@@ -39,3 +39,5 @@ series:
   measure: cases
   location_dimension: place
   time_dimension: year
+  case_definition: Confirmed measles cases, including those confirmed clinically, epidemiologically, or by laboratory
+    investigation.

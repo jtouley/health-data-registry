@@ -7010,9 +7010,10 @@ datasets:
         column: raw_sha256
   who_gho_hbsag_under5:
     contract: contracts/who_gho_hbsag_under5.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     raw_fields:
     - Comments
+    - DataSourceDim
     - Date
     - Dim1
     - High
@@ -7043,7 +7044,8 @@ datasets:
           "ParentLocationCode" AS "parent_location_code",
           "ParentLocation" AS "parent_location",
           CASE WHEN TRY_CAST(NULLIF(trim("TimeDim"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("TimeDim"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("TimeDim"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "time_dim",
-          "Dim1" AS "dim1",
+          CASE WHEN trim("Dim1") <> '' THEN "Dim1" END AS "dim1",
+          "DataSourceDim" AS "data_source",
           "Value" AS "value_text",
           TRY_CAST(NULLIF(trim("NumericValue"), '') AS DOUBLE) AS "numeric_value",
           TRY_CAST(NULLIF(trim("Low"), '') AS DOUBLE) AS "low",
@@ -7080,6 +7082,7 @@ datasets:
           "parent_location" as "parent_location",
           "time_dim" as "time_dim",
           "dim1" as "dim1",
+          "data_source" as "data_source",
           "value_text" as "value_text",
           "numeric_value" as "numeric_value",
           "low" as "low",
@@ -7131,10 +7134,14 @@ datasets:
         severity: error
         test: not_null
         column: time_dim
-      - id: fct_who_gho_hbsag_under5_dim1_filled
+      - id: fct_who_gho_hbsag_under5_dim1_not_null
+        severity: error
+        test: not_null
+        column: dim1
+      - id: fct_who_gho_hbsag_under5_data_source_filled
         severity: warn
         test: not_all_empty
-        column: dim1
+        column: data_source
       - id: fct_who_gho_hbsag_under5_value_text_filled
         severity: warn
         test: not_all_empty

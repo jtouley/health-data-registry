@@ -10,7 +10,7 @@ models:
     - live_only
   meta:
     contract: contracts/who_gho_hbsag_under5.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.2.0
   data_tests:
   - one_row_per_key:
       name: int_who_gho_hbsag_under5_place_keys_one_row_per_label

@@ -87,7 +87,7 @@ models:
           dimension: conformity
           rule: country_code_is_three_letters
           contract: contracts/who_gho_tb_treatment_coverage.odcs.yaml
-          checks: A country row carries an ISO 3166-1 alpha-3 code, which dim_place matches.
+          checks: 'A country row carries a three-letter code: ISO 3166-1 alpha-3, and XKX, which WHO uses for Kosovo.'
   - odcs_check:
       name: who_gho_tb_treatment_coverage_region_code_is_a_who_region
       arguments:
@@ -216,8 +216,7 @@ models:
           dimension: completeness
           rule: fill_rate_low
           contract: contracts/who_gho_tb_treatment_coverage.odcs.yaml
-          checks: No row has a value for lower bound of WHO's range around the value (WHO's page does not say what
-            level it is).
+          checks: No row has a value for lower bound of WHO's 95% uncertainty interval.
   - odcs_check:
       name: who_gho_tb_treatment_coverage_fill_rate_high
       arguments:
@@ -230,8 +229,7 @@ models:
           dimension: completeness
           rule: fill_rate_high
           contract: contracts/who_gho_tb_treatment_coverage.odcs.yaml
-          checks: No row has a value for upper bound of WHO's range around the value (WHO's page does not say what
-            level it is).
+          checks: No row has a value for upper bound of WHO's 95% uncertainty interval.
   - odcs_check:
       name: who_gho_tb_treatment_coverage_fill_rate_date
       arguments:
@@ -342,7 +340,7 @@ models:
       missing_codes: []
   - name: low
     data_type: double
-    description: Lower bound of WHO's range around the value (WHO's page does not say what level it is).
+    description: Lower bound of WHO's 95% uncertainty interval.
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -352,7 +350,7 @@ models:
       missing_codes: []
   - name: high
     data_type: double
-    description: Upper bound of WHO's range around the value (WHO's page does not say what level it is).
+    description: Upper bound of WHO's 95% uncertainty interval.
     meta:
       logical_type: number
       physical_type: DOUBLE

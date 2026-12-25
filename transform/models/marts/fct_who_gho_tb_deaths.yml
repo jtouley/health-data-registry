@@ -171,7 +171,7 @@ models:
           severity: warn
   - name: low
     data_type: double
-    description: Lower bound of WHO's range around the value (WHO's page does not say what level it is).
+    description: Lower bound of WHO's 95% uncertainty interval.
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -186,7 +186,7 @@ models:
           severity: warn
   - name: high
     data_type: double
-    description: Upper bound of WHO's range around the value (WHO's page does not say what level it is).
+    description: Upper bound of WHO's 95% uncertainty interval.
     meta:
       logical_type: number
       physical_type: DOUBLE

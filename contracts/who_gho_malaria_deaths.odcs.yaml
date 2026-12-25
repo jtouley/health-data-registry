@@ -13,8 +13,11 @@ description:
   limitations: 'These are WHO estimates of deaths, not registered deaths. Many rows carry no range (1,272 of 2,964
     on 2026-12-25); where WHO gives one, quote it. Counts, not rates: don''t compare countries of different size
     without a population. WHO''s table holds 107 countries (checked against WHO''s API on 2026-12-25); the United
-    States has no row. A missing country is not a zero. WHO''s Terms and Conditions for datasets apply: public health
-    purposes only, no commercial promotion, only minimal changes without WHO''s written authorization.'
+    States has no row. A missing country is not a zero. WHO''s table has no row for India or the Russian Federation
+    (checked 2026-12-25). A missing country is not a zero. For countries in pre-elimination and elimination, and
+    those whose vital registration reports more than half of deaths, WHO derives the figure from reported deaths,
+    adjusted for completeness. WHO''s Terms and Conditions for datasets apply: public health purposes only, no commercial
+    promotion, only minimal changes without WHO''s written authorization.'
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://ghoapi.azureedge.net/api/MALARIA_EST_DEATHS
@@ -62,11 +65,8 @@ schema:
       authoritativeDefinitions:
       - type: businessDefinition
         url: https://ghoapi.azureedge.net/api/MALARIA_EST_DEATHS
-    - id: never-add-rates
-      constraint: Do not add or average these values across places, years or groups.
-      authoritativeDefinitions:
-      - type: businessDefinition
-        url: https://ghoapi.azureedge.net/api/MALARIA_EST_DEATHS
+    - id: never-add-aggregate-rows
+      constraint: Do not add a region, income group or global row to the countries it already counts.
     - id: estimates-not-registrations
       constraint: Do not call these registered deaths; they are WHO's estimates.
       authoritativeDefinitions:
@@ -80,7 +80,7 @@ schema:
     value: spatial_dim_type IN ('REGION', 'GLOBAL')
     description: WHO's aggregate places. They are kept as published and never added to the countries.
   - property: tableShape
-    value: estimate_table
+    value: surveillance_series
   - property: conformedDimensions
     value:
       place:
@@ -200,7 +200,7 @@ schema:
       dimension: conformity
       severity: error
       type: sql
-      description: A country row carries an ISO 3166-1 alpha-3 code, which dim_place matches.
+      description: 'A country row carries a three-letter code: ISO 3166-1 alpha-3, and XKX, which WHO uses for Kosovo.'
       query: SELECT COUNT(*) FROM {object} WHERE spatial_dim_type = 'COUNTRY' AND NOT regexp_full_match(spatial_dim,
         '[A-Z]{3}')
       mustBe: 0
@@ -368,7 +368,7 @@ customProperties:
 - property: refresh
   value: annual
 - property: rateDenominator
-  value: WHO's own denominator for the indicator (deaths per year); the value is WHO's, kept as published
+  value: 'none: the figure is a count of deaths, not a rate'
 - property: unreliableRule
   value:
     kind: none
@@ -382,6 +382,10 @@ customProperties:
     must move. Current status not checked.
   - What level is the Low-High range (95%)? Not stated in the GHO response or the indicator metadata read; until
     confirmed, answers name it as WHO's range.
+  - Does WHO revise earlier years at each release? Not stated in the texts read for this indicator; the data are
+    read live and no copy is kept, so a figure quoted today may not be reproducible later.
+  - Why do some rows have no range (1,272 on 2026-12-25)? Whether they are the figures derived from reported deaths
+    is not stated.
 - property: evidence
   value:
   - retrieved_at: '2026-12-25'
@@ -390,6 +394,10 @@ customProperties:
     - 'Definition: Estimated number of deaths due to malaria'
     - The number of malaria estimated cases per Plasmodium species was used to estimate deaths after applying a
       species-specific case fatality rates.
+    - For countries in the pre-elimination and elimination phases, and those with vital registration systems that
+      reported more than 50% of all deaths (determined by comparing the number of reported deaths with those expected
+      given a country’s population size and crude deaths rate), the number of malaria deaths was derived from the
+      number of reported deaths, adjusting for completeness of reporting.
   - retrieved_at: '2026-12-25'
     url: https://ghoapi.azureedge.net/api/MALARIA_EST_DEATHS
     raw_sha256: 8921dc809a2882463a3c89eef9d3c26b2746c6984db81f2c65ecce5ac302a0b4

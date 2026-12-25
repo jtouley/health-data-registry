@@ -22,7 +22,7 @@ dimensions:
 measures:
 - name: malaria_deaths
   column: numeric_value
-  kind: estimate
+  kind: count
   unit: deaths per year
   description: The estimated number of deaths due to malaria in the year.
 - name: malaria_deaths_low
@@ -50,7 +50,7 @@ series:
 - condition: MALARIA_EST_DEATHS
   label: Malaria deaths (WHO estimate)
   metric: malaria_deaths
-  measure: estimate
+  measure: deaths
   location_dimension: place
   time_dimension: year
   asked_with:

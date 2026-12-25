@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/who_gho_hbsag_under5.odcs.yaml
     contract_id: who_gho_hbsag_under5
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -86,7 +86,7 @@ models:
           dimension: conformity
           rule: country_code_is_three_letters
           contract: contracts/who_gho_hbsag_under5.odcs.yaml
-          checks: A country row carries an ISO 3166-1 alpha-3 code, which dim_place matches.
+          checks: 'A country row carries a three-letter code: ISO 3166-1 alpha-3, and XKX, which WHO uses for Kosovo.'
   - odcs_check:
       name: who_gho_hbsag_under5_region_code_is_a_who_region
       arguments:
@@ -205,19 +205,18 @@ models:
           contract: contracts/who_gho_hbsag_under5.odcs.yaml
           checks: No row has a value for WHO region name of the country; empty for aggregate rows.
   - odcs_check:
-      name: who_gho_hbsag_under5_fill_rate_dim1
+      name: who_gho_hbsag_under5_fill_rate_data_source
       arguments:
-        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("dim1" IS NULL OR trim(CAST("dim1"
-          AS VARCHAR)) = '')) / count(*) END FROM {object}
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("data_source" IS NULL OR
+          trim(CAST("data_source" AS VARCHAR)) = '')) / count(*) END FROM {object}
         condition: measured < 1.0
       config:
         severity: warn
         meta:
           dimension: completeness
-          rule: fill_rate_dim1
+          rule: fill_rate_data_source
           contract: contracts/who_gho_hbsag_under5.odcs.yaml
-          checks: 'No row has a value for age group as WHO codes it: AGEGROUP_YEARSUNDER5, children under 5 years,
-            the only value in this indicator.'
+          checks: No row has a value for the edition WHO names as the row's source, such as DATASOURCE_GLOBAL_HEPA_REPORT_2026.
   - odcs_check:
       name: who_gho_hbsag_under5_fill_rate_value_text
       arguments:
@@ -366,6 +365,16 @@ models:
       logical_type: string
       physical_type: VARCHAR
       source_field: Dim1
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: data_source
+    data_type: varchar
+    description: The edition WHO names as the row's source, such as DATASOURCE_GLOBAL_HEPA_REPORT_2026.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: DataSourceDim
       unit: null
       codes: []
       missing_codes: []

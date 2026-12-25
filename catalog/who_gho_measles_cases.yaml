@@ -42,6 +42,7 @@ caveats:
 - Some rows carry no number (1,113 of 11,062 on 2026-12-25); each is kept and marked as not published. It is not
   a zero.
 - A country's count is not a rate. Don't compare countries of different size without a population.
+- WHO's 'confirmed' includes cases confirmed clinically or epidemiologically, not only by laboratory.
 - WHO's Terms and Conditions for datasets (https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions,
   read 2026-11-25) allow use for public health purposes with attribution, forbid use in promoting a commercial enterprise,
   and allow only minimal changes without WHO's written authorization; the data are fetched from WHO at run time,

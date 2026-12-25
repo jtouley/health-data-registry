@@ -1046,7 +1046,7 @@ outputPorts:
   - name: who_gho_hbsag_under5
     description: WHO modelled hepatitis B surface antigen prevalence in children under 5. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: who_gho_hbsag_under5
     customProperties:
     - property: hosted

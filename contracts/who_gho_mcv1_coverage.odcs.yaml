@@ -13,6 +13,7 @@ description:
   limitations: 'These are WHO/UNICEF estimates of national coverage, with no uncertainty range in this table; they
     can differ from a country''s own administrative figures. Where the first dose is recommended after 12 months
     of age, WHO counts children aged 12 to 23 months, so countries are not all measured at the same age. WHO''s
+    indicator name says ''among 1-year-olds'' while its definition says ''children under one year of age''. WHO''s
     Terms and Conditions for datasets apply: public health purposes only, no commercial promotion, only minimal
     changes without WHO''s written authorization.'
   authoritativeDefinitions:
@@ -65,9 +66,6 @@ schema:
         url: https://ghoapi.azureedge.net/api/WHS8_110
     - id: never-add-rates
       constraint: Do not add or average these values across places, years or groups.
-      authoritativeDefinitions:
-      - type: businessDefinition
-        url: https://ghoapi.azureedge.net/api/WHS8_110
     - id: coverage-not-disease
       constraint: Do not read coverage as a count or rate of measles.
       authoritativeDefinitions:
@@ -204,7 +202,7 @@ schema:
       dimension: conformity
       severity: error
       type: sql
-      description: A country row carries an ISO 3166-1 alpha-3 code, which dim_place matches.
+      description: 'A country row carries a three-letter code: ISO 3166-1 alpha-3, and XKX, which WHO uses for Kosovo.'
       query: SELECT COUNT(*) FROM {object} WHERE spatial_dim_type = 'COUNTRY' AND NOT regexp_full_match(spatial_dim,
         '[A-Z]{3}')
       mustBe: 0
@@ -339,7 +337,8 @@ customProperties:
 - property: refresh
   value: annual
 - property: rateDenominator
-  value: WHO's own denominator for the indicator (percent of 1-year-olds); the value is WHO's, kept as published
+  value: the target population of children (WHO's name says 1-year-olds; its definition says children under one
+    year, or 12 to 23 months where the first dose is later)
 - property: unreliableRule
   value:
     kind: none
@@ -351,6 +350,9 @@ customProperties:
     for tuberculosis.'
   - WHO has announced a successor to the GHO OData API; when ghoapi.azureedge.net is retired the adapter and api_url
     must move. Current status not checked.
+  - Does WHO revise earlier years at each release? Not stated in the texts read for this indicator; the data are
+    read live and no copy is kept, so a figure quoted today may not be reproducible later.
+  - 'Which children are the denominator: 1-year-olds (the indicator''s name) or children under one year (its definition)?'
 - property: evidence
   value:
   - retrieved_at: '2026-12-25'

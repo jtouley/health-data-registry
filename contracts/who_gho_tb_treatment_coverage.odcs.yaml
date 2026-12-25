@@ -13,8 +13,9 @@ description:
   limitations: 'The denominator is WHO''s estimate of incident cases, which is uncertain; quote the bounds. Some
     figures are above 100%, as WHO published them. It is not treatment success: it says nothing about whether treatment
     was completed or cured the patient. WHO''s table has no row for India (checked against WHO''s API on 2026-12-25).
-    A missing country is not a zero. WHO''s Terms and Conditions for datasets apply: public health purposes only,
-    no commercial promotion, only minimal changes without WHO''s written authorization.'
+    A missing country is not a zero. WHO''s table has no row for the Democratic People''s Republic of Korea (checked
+    2026-12-25). WHO''s Terms and Conditions for datasets apply: public health purposes only, no commercial promotion,
+    only minimal changes without WHO''s written authorization.'
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://ghoapi.azureedge.net/api/TB_1
@@ -25,6 +26,10 @@ description:
   - type: businessDefinition
     url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/tuberculosis-treatment-coverage
     description: 'WHO''s indicator metadata: definition and method (IMRID 1422, read 2026-12-25)'
+  - type: businessDefinition
+    url: https://cdn.who.int/media/docs/default-source/hq-tuberculosis/technical-appendix-global-tuberculosis-report-2026.pdf
+    description: Technical appendix of the Global tuberculosis report 2026, which WHO's indicator page refers to
+      for the method and bounds (read 2026-12-25)
   - type: businessDefinition
     url: https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions
     description: WHO's Terms and Conditions for datasets (read 2026-11-25)
@@ -65,9 +70,6 @@ schema:
         url: https://ghoapi.azureedge.net/api/TB_1
     - id: never-add-rates
       constraint: Do not add or average these values across places, years or groups.
-      authoritativeDefinitions:
-      - type: businessDefinition
-        url: https://ghoapi.azureedge.net/api/TB_1
     - id: not-treatment-success
       constraint: Do not read treatment coverage as treatment success or cure.
       authoritativeDefinitions:
@@ -204,7 +206,7 @@ schema:
       dimension: conformity
       severity: error
       type: sql
-      description: A country row carries an ISO 3166-1 alpha-3 code, which dim_place matches.
+      description: 'A country row carries a three-letter code: ISO 3166-1 alpha-3, and XKX, which WHO uses for Kosovo.'
       query: SELECT COUNT(*) FROM {object} WHERE spatial_dim_type = 'COUNTRY' AND NOT regexp_full_match(spatial_dim,
         '[A-Z]{3}')
       mustBe: 0
@@ -311,7 +313,7 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: Lower bound of WHO's range around the value (WHO's page does not say what level it is).
+    description: Lower bound of WHO's 95% uncertainty interval.
     customProperties:
     - property: role
       value: measure
@@ -323,7 +325,7 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: Upper bound of WHO's range around the value (WHO's page does not say what level it is).
+    description: Upper bound of WHO's 95% uncertainty interval.
     customProperties:
     - property: role
       value: measure
@@ -374,8 +376,7 @@ customProperties:
 - property: refresh
   value: annual
 - property: rateDenominator
-  value: WHO's own denominator for the indicator (percent of estimated incident cases); the value is WHO's, kept
-    as published
+  value: WHO's estimated number of incident tuberculosis cases in the same year
 - property: unreliableRule
   value:
     kind: none
@@ -387,12 +388,10 @@ customProperties:
     for tuberculosis.'
   - WHO has announced a successor to the GHO OData API; when ghoapi.azureedge.net is retired the adapter and api_url
     must move. Current status not checked.
-  - What level is the Low-High range (95%)? Not stated in the GHO response or the indicator metadata read; until
-    confirmed, answers name it as WHO's range.
-  - Do the Global tuberculosis report's technical appendix definitions (2.5th and 97.5th percentiles) apply to this
-    indicator's Low and High? The appendix was not read for this indicator.
   - Some coverage values are above 100 (to 260 on 2026-12-25), and some upper bounds reach 1600. WHO's page does
     not say how to read either.
+  - Does WHO revise earlier years at each release? Not stated in the texts read for this indicator; the data are
+    read live and no copy is kept, so a figure quoted today may not be reproducible later.
 - property: evidence
   value:
   - retrieved_at: '2026-12-25'
@@ -404,6 +403,12 @@ customProperties:
       the denominator (estimated number of incident TB cases during a calendar year) is not directly measurable
       and there is, thus, considerable uncertainty about its true value.
     - Uncertainty bounds are provided in addition to best estimates.
+  - retrieved_at: '2026-12-25'
+    url: https://cdn.who.int/media/docs/default-source/hq-tuberculosis/technical-appendix-global-tuberculosis-report-2026.pdf
+    document_date: 12 November 2026
+    raw_sha256: 367cfa74c03873e7084035f6b031a1f34571a3e50486baaed4ce1ad15f4e54f7
+    quotes:
+    - Uncertainty bounds and ranges are defined as the 2.5th and 97.5th percentiles of outcome distributions.
   - retrieved_at: '2026-12-25'
     url: https://ghoapi.azureedge.net/api/TB_1
     raw_sha256: d1dc7959fc7323080026116b1e94148794701523f3c8fd819d20e9ba63955347

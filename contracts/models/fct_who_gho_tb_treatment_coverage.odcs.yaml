@@ -127,7 +127,7 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: Lower bound of WHO's range around the value (WHO's page does not say what level it is).
+    description: Lower bound of WHO's 95% uncertainty interval.
     customProperties:
     - property: role
       value: measure
@@ -135,7 +135,7 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: Upper bound of WHO's range around the value (WHO's page does not say what level it is).
+    description: Upper bound of WHO's 95% uncertainty interval.
     customProperties:
     - property: role
       value: measure

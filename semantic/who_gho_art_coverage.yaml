@@ -56,3 +56,12 @@ series:
   asked_with:
   - coverage
   - therapy
+  - treatment
+condition_synonyms:
+- synonym: ART
+  labels:
+  - Estimated antiretroviral therapy coverage among people living with HIV (%)
+  kind: abbreviation
+  source: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/estimated-antiretroviral-therapy-coverage-among-people-living-with-hiv-(-)
+  quote: people living with HIV who received ART
+  note: ART is WHO's abbreviation for antiretroviral therapy.

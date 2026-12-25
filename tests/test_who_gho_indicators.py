@@ -84,9 +84,9 @@ def test_read_live_with_whos_terms_and_never_stored(who_registry: Registry, tmp_
     mine = sorted((int(r["TimeDim"]), float(r["NumericValue"])) for r in rows if r["SpatialDim"] == "AAA")
     assert [(r["year"], r["value"]) for r in got] == mine
     if "low" in entry.contract.column_names:
-        assert [(r["lower"], r["upper"]) for r in got] == [
+        assert sorted((r["lower"], r["upper"]) for r in got) == sorted(
             (float(r["Low"]), float(r["High"])) for r in rows if r["SpatialDim"] == "AAA"
-        ]
+        )
     notes = " ".join(out["notes"])
     assert "Terms and Conditions for datasets" in notes and "not stored" in notes
     assert not list((tmp_path / "lake").rglob("*"))
@@ -156,3 +156,43 @@ def test_every_range_code_and_interval_rule_can_fail(who_registry: Registry, ds:
         assert got[rule] in ("fail", "warn"), (rule, got[rule])
     empty = _rules(who_registry, ds, [{**r, "NumericValue": None, "Low": None, "High": None} for r in rows])
     assert empty["some_values_present"] == "fail"
+
+
+# How clinicians ask, and what each phrase must and must not reach (the review of #1162).
+@pytest.mark.parametrize(
+    ("asked", "sources"),
+    [
+        ("HIV deaths", []),
+        ("HIV mortality", []),
+        ("TB deaths", ["who_gho_tb_deaths"]),
+        ("TB coverage", ["who_gho_tb_treatment_coverage"]),
+        ("hepatitis A prevalence", []),
+        ("hepatitis A antigen", []),
+        ("hepatitis B prevalence", ["who_gho_hbsag_under5"]),
+        ("hepatitis B", []),
+        ("MCV1 coverage", ["who_gho_mcv1_coverage"]),
+        ("MCV2 coverage", ["who_gho_mcv2_coverage"]),
+        ("childhood measles vaccination", ["who_gho_mcv1_coverage", "who_gho_mcv2_coverage"]),
+        ("measles", ["who_gho_measles_cases"]),
+        ("HIV treatment coverage", ["who_gho_art_coverage"]),
+        ("ART coverage", ["who_gho_art_coverage"]),
+        ("malaria", ["who_gho_malaria_incidence"]),
+    ],
+)
+def test_a_phrase_reaches_what_it_names_and_nothing_else(
+    who_registry: Registry, asked: str, sources: list[str]
+) -> None:
+    found = {ds.id for ds, _ in tools.series_for(who_registry, asked) if ds.id in SOURCES}
+    assert sorted(found) == sources
+
+
+def test_malaria_deaths_can_be_asked_for_by_measure(who_registry: Registry) -> None:
+    found = {ds.id for ds, _ in tools.series_for(who_registry, "malaria", measure="deaths")}
+    assert "who_gho_malaria_deaths" in found
+
+
+def test_a_shared_word_alone_is_not_called_vaccination_coverage(who_registry: Registry) -> None:
+    text = tools.suggest_datasets(who_registry, "HIV treatment coverage in South Africa")
+    assert isinstance(text, str)
+    mine = [line for line in text.splitlines() if line.startswith("who_gho_tb_treatment_coverage,")]
+    assert all("vaccination coverage" not in line for line in mine)

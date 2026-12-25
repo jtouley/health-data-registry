@@ -66,11 +66,6 @@ schema:
       authoritativeDefinitions:
       - type: businessDefinition
         url: https://ghoapi.azureedge.net/api/AMR_INFECT_ECOLI
-    - id: never-add-rates
-      constraint: Do not add or average these values across places, years or groups.
-      authoritativeDefinitions:
-      - type: businessDefinition
-        url: https://ghoapi.azureedge.net/api/AMR_INFECT_ECOLI
     - id: not-population-prevalence
       constraint: Do not present this as a share of a country's population or as representative of the country.
       authoritativeDefinitions:
@@ -183,7 +178,7 @@ schema:
       dimension: conformity
       severity: error
       type: sql
-      description: A country row carries an ISO 3166-1 alpha-3 code, which dim_place matches.
+      description: 'A country row carries a three-letter code: ISO 3166-1 alpha-3, and XKX, which WHO uses for Kosovo.'
       query: SELECT COUNT(*) FROM {object} WHERE spatial_dim_type = 'COUNTRY' AND NOT regexp_full_match(spatial_dim,
         '[A-Z]{3}')
       mustBe: 0
@@ -311,8 +306,7 @@ customProperties:
 - property: refresh
   value: annual
 - property: rateDenominator
-  value: WHO's own denominator for the indicator (percent of E. coli bloodstream infections); the value is WHO's,
-    kept as published
+  value: patients with E. coli growth in tested blood samples
 - property: unreliableRule
   value:
     kind: none
