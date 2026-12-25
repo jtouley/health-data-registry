@@ -9,6 +9,7 @@ our own.
 | [`refresh.yml`](../../.github/workflows/refresh.yml) | Fetches each public source in its own job, keeps a failed one at its last good pull, then publishes and tags one immutable `release-<date>` | Tuesday 06:17 | Public dataset `jtouley/health-data-registry`; private raw archive; an issue on failure |
 | [`crawl-croi.yml`](../../.github/workflows/crawl-croi.yml) | Indexes CROI abstracts at CROI's robots.txt crawl delay, in slices of ~4.7 h | 00:23, 06:23, 12:23, 18:23 daily | Three private datasets (state, metadata, text) |
 | [`crawl-doi.yml`](../../.github/workflows/crawl-doi.yml) | Harvests each DOI-published conference in the catalog (IDWeek, SHEA, APIC, ICID and others), one job per conference | Wednesday 03:41 | One private dataset per conference |
+| [`keep-live.yml`](../../.github/workflows/keep-live.yml) | Reads each source that is read live and keeps its intermediate and mart tables privately (`ingest --scheduled`), never raw | 08:41 daily; each source when due | One private dataset, a folder per source |
 | [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026), its STI trends tables and its HIV tables | The 17th of each month, 09:13 (night in US time) | One private dataset per source |
 | [`fill-dashboards.yml`](../../.github/workflows/fill-dashboards.yml) | Reads the dashboards whose catalog entry has `history` into dated private copies (`fill-private --if-due`); today five Detroit dashboards, weekly, and MDHHS measles, daily (the maintainer's decision of 23 Dec 2026) | 09:23 daily | One private dataset per source |
 | [`sitemaps.yml`](../../.github/workflows/sitemaps.yml) | Takes a weekly copy of the seed sitemaps named in the private settings, with the week's diff | Monday 04:43 | Private dataset `jtouley/health-data-registry-ops-sitemaps`; an issue when refused |
@@ -236,7 +237,7 @@ CROI is catalogued as config on the crawler factory (ADR 0016): `croi_abstracts_
 are `html_table` listings with identical source blocks, so one crawl fills both private stores
 (`private_listing.py`). CROI's robots.txt asks for 120 s between requests, and the catalog's `min_interval_s: 120`
 is a floor (config can only slow the pace), so a conference year (about 1,400 requests) takes about 47 hours. The
-crawl runs in slices: each run is one job that sends at most `max_requests` requests (default
+crawl runs in slices: each run is one job that sends at most `max_requests` requests, retries counted (default
 `listing_max_requests`, 140, about 4.7 h), under a 360-minute job timeout. Four slices a day finish a year in about two days.
 
 Each run:
@@ -254,8 +255,15 @@ Each run:
    saved pages, so a parsing fix reaches it. Each abstract page's bytes are saved as CROI sent them and
    checkpointed before anything is read from them. When the request budget is spent it stops between two requests, prints "this
    slice is done; run the same command again to carry on" and exits 0; the next run resumes from the
-   checkpoints. A year is stored, with a manifest that says it is complete, only when every abstract page CROI's
-   listing counts for it has been saved; part of a year is never stored. A page that didn't parse in full never
+   checkpoints. A year is stored as complete (its manifest says so) only when every abstract page CROI's listing
+   counts for it has been saved. Until then, a slice that ends on its request budget, its time limit, a publisher
+   error or a block stores the abstracts saved so far, with no further request, marked not complete and with the
+   listing's total (`listing_total`); each later slice replaces that copy with a fuller one. It never replaces a
+   complete year or a fuller copy, dbt never reads it, and answers say how much of the year it is. Nothing is
+   stored this way when the layout changed or a page reads as one row per person. The one way a year is complete
+   with pages lacking (#161): a listed page
+   CROI answers with 404 or 410 doesn't hold the rest back. The manifest names it (`missing_pages`), answers from
+   that year say how many are missing, and each later run checks the listing's total and asks for just those pages. A page that didn't parse in full never
    holds a year back: it is stored with its unread fields empty, and the job summary counts and names such pages,
    and item numbers two pages share, the day they are saved (the contracts' `every_page_parsed` and
    `one_page_per_abstract` quality rules count them too). A reply that isn't an abstract page (a challenge or error
@@ -335,6 +343,17 @@ A source with `history.blocked` is left out of the scheduled run; a run by hand 
 live: with no stored read, an answer says its figures aren't available here. The weekly crawl report doesn't cover
 this workflow yet, because `control_plane/crawl_slo.yaml` doesn't list it (a change to that file goes in a pull
 request of its own).
+
+### Saved tables of live sources (`keep-live.yml`)
+
+Daily at 08:41 UTC, one job per source read live, one at a time (several share a publisher host). Each runs
+`health-data-registry ingest <source> --scheduled`, which reads the source only when its catalog's `refresh` makes
+it due (weekly 7 days, monthly 28, quarterly 91, annual 365, irregular 7), or sooner where
+`control_plane/ingestion.yaml` sets `crawl.live_copy_max_age_days`, through the server's live path, and saves
+its intermediate and mart tables, never the raw response, in the source's folder of one private dataset
+(`saved-live-tables` in the private naming); unchanged figures add no copy. Only from `main`. The job creates that
+dataset private on its first run if its token may, else it fails naming it. The hosted server answers from the
+newest saved mart, downloaded with `HDR_PRIVATE_HF_TOKEN` (ADR 0009's note of 25 Dec 2026).
 
 ### Private-store fill (`fill-private.yml`)
 
@@ -511,7 +530,6 @@ records the file's sha256 and the dataset commit.
 Anyone holding a token with write access to that dataset can change these files, with no pull request, and so
 change what the jobs list and take. What the settings can't change is fixed in code: government hosts only, the
 catalog API's path, the pace and the caps, the floor of the person-level cut-off, its base terms and its question.
-`control_plane/discovery.yaml`, still in this repository, is read by nothing; the next pull request removes it.
 
 The hosted server keeps the last good copy when a later read fails, asks again after a minute, and logs why (no
 token, no value from the files). A maintainer running `sitemaps snapshot --from-file` with no `HF_TOKEN` set uses
@@ -583,7 +601,8 @@ sha256>.age` and `golive/<dataset>/fix_items/<set sha256>.json.age`). That copy 
 audit a judge's verdict, check a disputed answer key, or read a fix item's words. Without the variable nothing of a
 set outlives the job but its sha256 (`control_plane/readiness_runs/sets.jsonl`, with `ciphertext_sha256` null) and
 its scored record, and the fix items survive only as their redacted form. Either way no agent, and nothing in git or
-on Hugging Face, holds a question in plaintext (hard rule 14). The job summary, the artifact and the issues carry
+on Hugging Face, holds a question in plaintext (hard rule 14). When `control_plane/golive.yaml` names a
+`seal_recipient`, the variable must hold that same key: with any other, each dataset's job fails before anything is spent. The job summary, the artifact and the issues carry
 only where, a file the repository holds, and a key; issues are de-duplicated by that key against every earlier fix
 issue, open or closed, and capped at `ci.max_issues_per_run` a run.
 

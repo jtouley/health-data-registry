@@ -763,10 +763,12 @@ def _add_analysis_commands(sub: Any) -> None:
         "get-provenance": [("--year", {"type": int})],
         "query-sql": [],
         "get-rate": [("--year", {"type": int, "required": True}), ("--year-end", {"type": int}),
-                     ("--location", {"action": "append"}), ("--source-id", {})],
+                     ("--location", {"action": "append"}), ("--source-id", {}), ("--sex", {}),
+                     ("--age-group", {}), ("--race-ethnicity", {})],
         "compare-rates": [("--location", {"required": True}), ("--year", {"type": int, "required": True}),
                           ("--other-location", {}), ("--other-year", {"type": int}), ("--week", {"type": int}),
-                          ("--other-week", {"type": int}), ("--source-id", {})],
+                          ("--other-week", {"type": int}), ("--source-id", {}), ("--group-by", {}),
+                          ("--group", {}), ("--other-group", {})],
         "get-trend": [("--location", {"required": True}), ("--year-start", {"type": int}),
                       ("--year-end", {"type": int}), ("--include-provisional", {"action": "store_true"}),
                       ("--fit-on", {"choices": ["rates", "counts"], "default": "rates"}), ("--source-id", {})],
@@ -802,13 +804,13 @@ def run_analysis(registry: Registry, a: argparse.Namespace) -> int:
     calls: dict[str, Callable[[], Any]] = {
         "get-rate": lambda: analysis.get_rate(
             registry, eng, condition=a.condition, year=a.year, year_end=a.year_end, locations=a.location or [],
-            source_id=a.source_id,
+            source_id=a.source_id, sex=a.sex, age_group=a.age_group, race_ethnicity=a.race_ethnicity,
             **pg,
         ),
         "compare-rates": lambda: analysis.compare_rates(
             registry, eng, condition=a.condition, location=a.location, year=a.year,
             other_location=a.other_location, other_year=a.other_year, week=a.week, other_week=a.other_week,
-            source_id=a.source_id, **pg,
+            source_id=a.source_id, group_by=a.group_by, group=a.group, other_group=a.other_group, **pg,
         ),
         "get-trend": lambda: analysis.get_trend(
             registry, eng, condition=a.condition, location=a.location, year_start=a.year_start,
@@ -1209,13 +1211,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     pa = sub.add_parser("parse", help="read a source's last saved responses again, with no network")
     pa.add_argument("source")
     ij = sub.add_parser("ingest-jobs", help="the catalog's sources of one kind of ingest, as a job matrix")
-    ij.add_argument("kind", choices=["harvest", "listing", "fill", "dashboard"])
+    ij.add_argument("kind", choices=["harvest", "listing", "fill", "dashboard", "keep"])
     ij.add_argument("--scheduled", action="store_true", help="leave out sources marked as blocked")
     ig = sub.add_parser("ingest", help="run one source's crawl, keeping it in private storage as it goes")
     ig.add_argument("dataset")
     ig.add_argument("--years", help="a year, a range, or all (default: the latest, or every listed year)")
     ig.add_argument("--scheduled", action="store_true", help="read a dashboard only when it is due")
-    ig.add_argument("--max-requests", type=int, help="one slice of a listing crawl (default: the config's)")
+    ig.add_argument(
+        "--max-requests",
+        type=int,
+        help="one slice of a listing crawl: the most requests to send, retries after a busy or slow answer included (default: the config's)",
+    )
     ig.add_argument("--no-store", action="store_true", help="read without restoring or keeping anything")
     fp = sub.add_parser(
         "fill-private",
@@ -1304,7 +1310,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     cl.add_argument(
         "--max-requests", type=int, default=None,
-        help="send at most this many requests this run, then stop with everything kept (the next run carries on)",
+        help="send at most this many requests this run, retries after a busy or slow answer counted, then stop with everything kept (the next run carries on)",
     )  # fmt: skip
     po = sub.add_parser(
         "publication-outlook",

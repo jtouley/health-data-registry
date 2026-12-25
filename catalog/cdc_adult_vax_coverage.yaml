@@ -52,11 +52,6 @@ conditions:
     - "Pneumococcal"
     - "Tetanus"
     - "Zoster (Shingles)"
-  aliases:
-    - alias: "Td or Tdap"
-      label: "Tetanus"
-      source: "https://data.cdc.gov/resource/aetd-68ew.json (the dose column of the Tetanus rows reads 'Td or Tdap', the tetanus-containing doses counted together; read 2026-12-23)"
-      review: publisher_codebook
 contract: contracts/cdc_adult_vax_coverage.odcs.yaml
 semantic_model: semantic/cdc_adult_vax_coverage.yaml
 status: draft

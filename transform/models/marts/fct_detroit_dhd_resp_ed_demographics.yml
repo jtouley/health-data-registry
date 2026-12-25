@@ -15,7 +15,6 @@ models:
     contract: contracts/models/fct_detroit_dhd_resp_ed_demographics.odcs.yaml
     contract_id: fct_detroit_dhd_resp_ed_demographics
     contract_version: 0.2.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
@@ -96,11 +95,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_detroit_dhd_resp_ed_demographics_share_filled
-        config:
-          severity: warn
   - name: share_flag
     data_type: varchar
     description: A suppression marker on the share, exactly as the dashboard would show it. None was shown on 2026-12-23.

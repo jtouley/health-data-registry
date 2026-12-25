@@ -15,7 +15,6 @@ models:
     contract: contracts/cdc_tb_age_group.odcs.yaml
     contract_id: cdc_tb_age_group
     contract_version: 0.2.2
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: cdc_tb_age_group_has_rows

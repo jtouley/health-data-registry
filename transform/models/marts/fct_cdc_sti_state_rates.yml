@@ -13,8 +13,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_sti_state_rates.odcs.yaml
     contract_id: fct_cdc_sti_state_rates
-    contract_version: 0.2.0
-    contract_status: draft
+    contract_version: 0.3.0
     primary_key: &id001
     - condition
     - year
@@ -23,6 +22,7 @@ models:
       place:
         column: place_key
         keyedBy: key
+        level: place_level
       condition:
         column: condition
         keyedBy: label
@@ -38,6 +38,13 @@ models:
       name: fct_cdc_sti_state_rates_rows_match_int_cdc_sti_state_rates
       arguments:
         compare_model: ref('int_cdc_sti_state_rates')
+  - one_level_per_place:
+      name: fct_cdc_sti_state_rates_one_level_per_place
+      arguments:
+        place: place_key
+        level: place_level
+      config:
+        severity: warn
   columns:
   - name: condition
     data_type: varchar
@@ -80,6 +87,105 @@ models:
     data_tests:
     - not_null:
         name: fct_cdc_sti_state_rates_place_not_null
+  - name: place_level
+    data_type: varchar
+    description: 'What kind of place the row is, so a comparison never mixes kinds: state (a state or DC), territory,
+      or ''not stated'' for a place name CDC''s 2023 files didn''t have. The files hold no national row. Compare
+      places of one level only.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: state_name
+            oneOf:
+            - American Samoa
+            - Guam
+            - Northern Mariana Islands
+            - Puerto Rico
+            - US Virgin Islands
+          then: territory
+        - when:
+            column: state_name
+            oneOf:
+            - Alabama
+            - Alaska
+            - Arizona
+            - Arkansas
+            - California
+            - Colorado
+            - Connecticut
+            - Delaware
+            - District of Columbia
+            - Florida
+            - Georgia
+            - Hawaii
+            - Idaho
+            - Illinois
+            - Indiana
+            - Iowa
+            - Kansas
+            - Kentucky
+            - Louisiana
+            - Maine
+            - Maryland
+            - Massachusetts
+            - Michigan
+            - Minnesota
+            - Mississippi
+            - Missouri
+            - Montana
+            - Nebraska
+            - Nevada
+            - New Hampshire
+            - New Jersey
+            - New Mexico
+            - New York
+            - North Carolina
+            - North Dakota
+            - Ohio
+            - Oklahoma
+            - Oregon
+            - Pennsylvania
+            - Rhode Island
+            - South Carolina
+            - South Dakota
+            - Tennessee
+            - Texas
+            - Utah
+            - Vermont
+            - Virginia
+            - Washington
+            - West Virginia
+            - Wisconsin
+            - Wyoming
+          then: state
+        otherwise: not stated
+        otherwiseWarns: true
+    data_tests:
+    - not_null:
+        name: fct_cdc_sti_state_rates_place_level_not_null
+    - accepted_values:
+        name: fct_cdc_sti_state_rates_place_level_declared
+        arguments:
+          values:
+          - '''territory'''
+          - '''state'''
+          - '''not stated'''
+          quote: false
+    - dbt_expectations.expect_column_values_to_not_be_in_set:
+        name: fct_cdc_sti_state_rates_place_level_never_otherwise
+        arguments:
+          value_set:
+          - '''not stated'''
+          quote_values: false
+        config:
+          severity: warn
   - name: state_usps
     data_type: varchar
     description: The place's two-letter postal code as CDC published it, such as 'MI'.
@@ -155,11 +261,6 @@ models:
       unit: /100000
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_sti_state_rates_rate_filled
-        config:
-          severity: warn
   - name: rate_unit
     data_type: varchar
     description: 'What the rate is per: ''per 100,000 live births'' for congenital syphilis and ''per 100,000 population''

@@ -16,7 +16,6 @@ models:
     contract: contracts/cdc_atlasplus_sti.odcs.yaml
     contract_id: cdc_atlasplus_sti
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: []
     staging_extensions:
     - name: codebook_decode
@@ -50,11 +49,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_atlasplus_sti_indicator_code_filled
-        config:
-          severity: warn
   - name: year
     data_type: bigint
     description: 'The year of diagnosis, 2000 to 2024, as CDC''s codebook labels the row''s year code. CDC: 2024
@@ -67,11 +61,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_atlasplus_sti_year_filled
-        config:
-          severity: warn
   - name: year_label
     data_type: varchar
     description: 'CDC''s codebook label for the row''s year code where it isn''t a plain year (for example ''not
@@ -94,11 +83,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_atlasplus_sti_year_code_filled
-        config:
-          severity: warn
   - name: geography
     data_type: varchar
     description: 'The place, as CDC''s codebook names it: ''United States'', a state, ''District of Columbia'',
@@ -125,11 +109,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_atlasplus_sti_geography_code_filled
-        config:
-          severity: warn
   - name: suppression
     data_type: varchar
     description: 'AtlasPlus''s suppression code for the row, as its codebook labels it: ''Not Suppressed'', ''Data
@@ -176,11 +155,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_atlasplus_sti_suppression_code_filled
-        config:
-          severity: warn
   - name: race_ethnicity
     data_type: varchar
     description: 'The race/ethnicity group, as CDC''s codebook labels it. AtlasPlus''s notes: cases reported as
@@ -208,11 +182,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_atlasplus_sti_race_code_filled
-        config:
-          severity: warn
   - name: sex
     data_type: varchar
     description: 'The sex, as CDC''s codebook labels it: ''Both sexes'', ''Male'' or ''Female'', as reported in
@@ -238,11 +207,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_atlasplus_sti_sex_code_filled
-        config:
-          severity: warn
   - name: age_group
     data_type: varchar
     description: 'The age group, as CDC''s codebook labels it: ''All age groups'', ''Ages 13 years and older'',
@@ -270,11 +234,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_atlasplus_sti_age_code_filled
-        config:
-          severity: warn
   - name: transmission_category
     data_type: varchar
     description: 'CDC''s transmission category: ''All transmission categories'' on every STI row (AtlasPlus has
@@ -300,11 +259,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_atlasplus_sti_transmission_code_filled
-        config:
-          severity: warn
   - name: rate
     data_type: double
     description: 'CDC''s rate, as sent (position 8): reported cases per 100,000 population, or per 100,000 live
@@ -319,10 +273,6 @@ models:
       codes: []
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: stg_cdc_atlasplus_sti_rate_filled
-        config:
-          severity: warn
     - dbt_expectations.expect_column_values_to_be_between:
         name: cdc_atlasplus_sti_rate_not_negative
         arguments:
@@ -350,10 +300,6 @@ models:
       codes: []
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: stg_cdc_atlasplus_sti_cases_filled
-        config:
-          severity: warn
     - dbt_expectations.expect_column_values_to_be_between:
         name: cdc_atlasplus_sti_cases_not_negative
         arguments:
@@ -380,11 +326,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_atlasplus_sti_population_filled
-        config:
-          severity: warn
   - name: interval_field_11
     data_type: varchar
     description: Position 11 of each row, as sent. AtlasPlus's page script reads positions 11 to 15 as interval

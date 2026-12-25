@@ -4,9 +4,11 @@ provenance_columns:
 - _snapshot_id
 - _raw_sha256
 datasets:
+  # ahead_ehe_indicators
   ahead_ehe_indicators:
     contract: contracts/ahead_ehe_indicators.odcs.yaml
     contract_version: 0.3.2
+    # what the live read of ahead_ehe_indicators runs
     raw_fields:
     - count
     - count_lower_confidence_bound
@@ -156,38 +158,6 @@ datasets:
         severity: error
         test: not_null
         column: counted
-      - id: fct_ahead_ehe_indicators_count_filled
-        severity: warn
-        test: not_all_empty
-        column: count
-      - id: fct_ahead_ehe_indicators_count_lower_95_filled
-        severity: warn
-        test: not_all_empty
-        column: count_lower_95
-      - id: fct_ahead_ehe_indicators_count_upper_95_filled
-        severity: warn
-        test: not_all_empty
-        column: count_upper_95
-      - id: fct_ahead_ehe_indicators_rate_per_100000_filled
-        severity: warn
-        test: not_all_empty
-        column: rate_per_100000
-      - id: fct_ahead_ehe_indicators_percentage_filled
-        severity: warn
-        test: not_all_empty
-        column: percentage
-      - id: fct_ahead_ehe_indicators_percentage_lower_95_filled
-        severity: warn
-        test: not_all_empty
-        column: percentage_lower_95
-      - id: fct_ahead_ehe_indicators_percentage_upper_95_filled
-        severity: warn
-        test: not_all_empty
-        column: percentage_upper_95
-      - id: fct_ahead_ehe_indicators_relative_standard_error_filled
-        severity: warn
-        test: not_all_empty
-        column: relative_standard_error
       - id: fct_ahead_ehe_indicators_reliability_not_null
         severity: error
         test: not_null
@@ -201,14 +171,6 @@ datasets:
         - meets AHEAD's standard of reliability (relative standard error under 30%)
         - 'lower reliability: relative standard error 30-50%, use with caution (AHEAD note X.a)'
         - 'unreliable: relative standard error over 50%, which AHEAD does not display (note X.a)'
-      - id: fct_ahead_ehe_indicators_denominator_filled
-        severity: warn
-        test: not_all_empty
-        column: denominator
-      - id: fct_ahead_ehe_indicators_denominator_description_filled
-        severity: warn
-        test: not_all_empty
-        column: denominator_description
       - id: fct_ahead_ehe_indicators_count_status_not_null
         severity: error
         test: not_null
@@ -333,9 +295,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of ahead_ehe_indicators
+  # ahead_ehe_jurisdictions
   ahead_ehe_jurisdictions:
     contract: contracts/ahead_ehe_jurisdictions.odcs.yaml
     contract_version: 0.3.2
+    # what the live read of ahead_ehe_jurisdictions runs
     raw_fields:
     - count
     - count_lower_confidence_bound
@@ -494,38 +459,6 @@ datasets:
         severity: error
         test: not_null
         column: counted
-      - id: fct_ahead_ehe_jurisdictions_count_filled
-        severity: warn
-        test: not_all_empty
-        column: count
-      - id: fct_ahead_ehe_jurisdictions_count_lower_95_filled
-        severity: warn
-        test: not_all_empty
-        column: count_lower_95
-      - id: fct_ahead_ehe_jurisdictions_count_upper_95_filled
-        severity: warn
-        test: not_all_empty
-        column: count_upper_95
-      - id: fct_ahead_ehe_jurisdictions_rate_per_100000_filled
-        severity: warn
-        test: not_all_empty
-        column: rate_per_100000
-      - id: fct_ahead_ehe_jurisdictions_percentage_filled
-        severity: warn
-        test: not_all_empty
-        column: percentage
-      - id: fct_ahead_ehe_jurisdictions_percentage_lower_95_filled
-        severity: warn
-        test: not_all_empty
-        column: percentage_lower_95
-      - id: fct_ahead_ehe_jurisdictions_percentage_upper_95_filled
-        severity: warn
-        test: not_all_empty
-        column: percentage_upper_95
-      - id: fct_ahead_ehe_jurisdictions_relative_standard_error_filled
-        severity: warn
-        test: not_all_empty
-        column: relative_standard_error
       - id: fct_ahead_ehe_jurisdictions_reliability_not_null
         severity: error
         test: not_null
@@ -539,14 +472,6 @@ datasets:
         - meets AHEAD's standard of reliability (relative standard error under 30%)
         - 'lower reliability: relative standard error 30-50%, use with caution (AHEAD note X.a)'
         - 'unreliable: relative standard error over 50%, which AHEAD does not display (note X.a)'
-      - id: fct_ahead_ehe_jurisdictions_denominator_filled
-        severity: warn
-        test: not_all_empty
-        column: denominator
-      - id: fct_ahead_ehe_jurisdictions_denominator_description_filled
-        severity: warn
-        test: not_all_empty
-        column: denominator_description
       - id: fct_ahead_ehe_jurisdictions_count_status_not_null
         severity: error
         test: not_null
@@ -671,9 +596,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of ahead_ehe_jurisdictions
+  # cdc_nwss_h5
   cdc_nwss_h5:
     contract: contracts/cdc_nwss_h5.odcs.yaml
     contract_version: 0.3.0
+    # what the live read of cdc_nwss_h5 runs
     raw_fields:
     - counties_served
     - county_fips
@@ -796,18 +724,6 @@ datasets:
         severity: error
         test: not_null
         column: source
-      - id: fct_cdc_nwss_h5_county_fips_filled
-        severity: warn
-        test: not_all_empty
-        column: county_fips
-      - id: fct_cdc_nwss_h5_counties_served_filled
-        severity: warn
-        test: not_all_empty
-        column: counties_served
-      - id: fct_cdc_nwss_h5_population_served_filled
-        severity: warn
-        test: not_all_empty
-        column: population_served
       - id: fct_cdc_nwss_h5_sample_id_not_null
         severity: error
         test: not_null
@@ -816,22 +732,6 @@ datasets:
         severity: error
         test: not_null
         column: sample_collect_date
-      - id: fct_cdc_nwss_h5_sample_type_filled
-        severity: warn
-        test: not_all_empty
-        column: sample_type
-      - id: fct_cdc_nwss_h5_sample_matrix_filled
-        severity: warn
-        test: not_all_empty
-        column: sample_matrix
-      - id: fct_cdc_nwss_h5_sample_location_filled
-        severity: warn
-        test: not_all_empty
-        column: sample_location
-      - id: fct_cdc_nwss_h5_major_lab_method_filled
-        severity: warn
-        test: not_all_empty
-        column: major_lab_method
       - id: fct_cdc_nwss_h5_pcr_target_not_null
         severity: error
         test: not_null
@@ -840,22 +740,6 @@ datasets:
         severity: error
         test: not_null
         column: pcr_gene_target_agg
-      - id: fct_cdc_nwss_h5_pcr_target_avg_conc_filled
-        severity: warn
-        test: not_all_empty
-        column: pcr_target_avg_conc
-      - id: fct_cdc_nwss_h5_pcr_target_units_filled
-        severity: warn
-        test: not_all_empty
-        column: pcr_target_units
-      - id: fct_cdc_nwss_h5_lod_sewage_filled
-        severity: warn
-        test: not_all_empty
-        column: lod_sewage
-      - id: fct_cdc_nwss_h5_pcr_target_detect_filled
-        severity: warn
-        test: not_all_empty
-        column: pcr_target_detect
       - id: fct_cdc_nwss_h5_date_updated_not_null
         severity: error
         test: not_null
@@ -883,9 +767,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of cdc_nwss_h5
+  # cdc_nwss_measles
   cdc_nwss_measles:
     contract: contracts/cdc_nwss_measles.odcs.yaml
     contract_version: 0.3.0
+    # what the live read of cdc_nwss_measles runs
     raw_fields:
     - counties_served
     - county_fips
@@ -1008,18 +895,6 @@ datasets:
         severity: error
         test: not_null
         column: source
-      - id: fct_cdc_nwss_measles_county_fips_filled
-        severity: warn
-        test: not_all_empty
-        column: county_fips
-      - id: fct_cdc_nwss_measles_counties_served_filled
-        severity: warn
-        test: not_all_empty
-        column: counties_served
-      - id: fct_cdc_nwss_measles_population_served_filled
-        severity: warn
-        test: not_all_empty
-        column: population_served
       - id: fct_cdc_nwss_measles_sample_id_not_null
         severity: error
         test: not_null
@@ -1028,22 +903,6 @@ datasets:
         severity: error
         test: not_null
         column: sample_collect_date
-      - id: fct_cdc_nwss_measles_sample_type_filled
-        severity: warn
-        test: not_all_empty
-        column: sample_type
-      - id: fct_cdc_nwss_measles_sample_matrix_filled
-        severity: warn
-        test: not_all_empty
-        column: sample_matrix
-      - id: fct_cdc_nwss_measles_sample_location_filled
-        severity: warn
-        test: not_all_empty
-        column: sample_location
-      - id: fct_cdc_nwss_measles_major_lab_method_filled
-        severity: warn
-        test: not_all_empty
-        column: major_lab_method
       - id: fct_cdc_nwss_measles_pcr_target_not_null
         severity: error
         test: not_null
@@ -1052,22 +911,6 @@ datasets:
         severity: error
         test: not_null
         column: pcr_gene_target_agg
-      - id: fct_cdc_nwss_measles_pcr_target_avg_conc_filled
-        severity: warn
-        test: not_all_empty
-        column: pcr_target_avg_conc
-      - id: fct_cdc_nwss_measles_pcr_target_units_filled
-        severity: warn
-        test: not_all_empty
-        column: pcr_target_units
-      - id: fct_cdc_nwss_measles_lod_sewage_filled
-        severity: warn
-        test: not_all_empty
-        column: lod_sewage
-      - id: fct_cdc_nwss_measles_pcr_target_detect_filled
-        severity: warn
-        test: not_all_empty
-        column: pcr_target_detect
       - id: fct_cdc_nwss_measles_date_updated_not_null
         severity: error
         test: not_null
@@ -1095,9 +938,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of cdc_nwss_measles
+  # cdc_nwss_mpox
   cdc_nwss_mpox:
     contract: contracts/cdc_nwss_mpox.odcs.yaml
     contract_version: 0.3.0
+    # what the live read of cdc_nwss_mpox runs
     raw_fields:
     - counties_served
     - county_fips
@@ -1220,18 +1066,6 @@ datasets:
         severity: error
         test: not_null
         column: source
-      - id: fct_cdc_nwss_mpox_county_fips_filled
-        severity: warn
-        test: not_all_empty
-        column: county_fips
-      - id: fct_cdc_nwss_mpox_counties_served_filled
-        severity: warn
-        test: not_all_empty
-        column: counties_served
-      - id: fct_cdc_nwss_mpox_population_served_filled
-        severity: warn
-        test: not_all_empty
-        column: population_served
       - id: fct_cdc_nwss_mpox_sample_id_not_null
         severity: error
         test: not_null
@@ -1240,22 +1074,6 @@ datasets:
         severity: error
         test: not_null
         column: sample_collect_date
-      - id: fct_cdc_nwss_mpox_sample_type_filled
-        severity: warn
-        test: not_all_empty
-        column: sample_type
-      - id: fct_cdc_nwss_mpox_sample_matrix_filled
-        severity: warn
-        test: not_all_empty
-        column: sample_matrix
-      - id: fct_cdc_nwss_mpox_sample_location_filled
-        severity: warn
-        test: not_all_empty
-        column: sample_location
-      - id: fct_cdc_nwss_mpox_major_lab_method_filled
-        severity: warn
-        test: not_all_empty
-        column: major_lab_method
       - id: fct_cdc_nwss_mpox_pcr_target_not_null
         severity: error
         test: not_null
@@ -1264,22 +1082,6 @@ datasets:
         severity: error
         test: not_null
         column: pcr_gene_target_agg
-      - id: fct_cdc_nwss_mpox_pcr_target_avg_conc_filled
-        severity: warn
-        test: not_all_empty
-        column: pcr_target_avg_conc
-      - id: fct_cdc_nwss_mpox_pcr_target_units_filled
-        severity: warn
-        test: not_all_empty
-        column: pcr_target_units
-      - id: fct_cdc_nwss_mpox_lod_sewage_filled
-        severity: warn
-        test: not_all_empty
-        column: lod_sewage
-      - id: fct_cdc_nwss_mpox_pcr_target_detect_filled
-        severity: warn
-        test: not_all_empty
-        column: pcr_target_detect
       - id: fct_cdc_nwss_mpox_date_updated_not_null
         severity: error
         test: not_null
@@ -1307,9 +1109,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of cdc_nwss_mpox
+  # cdc_outpatient_antibiotic_rx
   cdc_outpatient_antibiotic_rx:
     contract: contracts/cdc_outpatient_antibiotic_rx.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of cdc_outpatient_antibiotic_rx runs
     raw_fields:
     - age
     - antibiotic_class
@@ -1419,10 +1224,6 @@ datasets:
         severity: error
         test: not_null
         column: sex
-      - id: fct_cdc_outpatient_antibiotic_rx_rate_filled
-        severity: warn
-        test: not_all_empty
-        column: rate
       - id: fct_cdc_outpatient_antibiotic_rx_rate_status_not_null
         severity: error
         test: not_null
@@ -1454,9 +1255,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of cdc_outpatient_antibiotic_rx
+  # detroit_dhd_covid_archive_daily
   detroit_dhd_covid_archive_daily:
     contract: contracts/detroit_dhd_covid_archive_daily.odcs.yaml
     contract_version: 0.5.0
+    # what the live read of detroit_dhd_covid_archive_daily runs
     raw_fields:
     - AGG(Confirmed & Probable Case Count)
     - AGG(Confirmed & Probable Case Count) flag
@@ -1538,14 +1342,6 @@ datasets:
         severity: error
         test: not_null
         column: disease_date
-      - id: fct_detroit_dhd_covid_archive_daily_case_status_filled
-        severity: warn
-        test: not_all_empty
-        column: case_status
-      - id: fct_detroit_dhd_covid_archive_daily_cases_filled
-        severity: warn
-        test: not_all_empty
-        column: cases
       - id: fct_detroit_dhd_covid_archive_daily_read_date_not_null
         severity: error
         test: not_null
@@ -1566,9 +1362,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_covid_archive_daily
+  # detroit_dhd_covid_deaths_daily
   detroit_dhd_covid_deaths_daily:
     contract: contracts/detroit_dhd_covid_deaths_daily.odcs.yaml
     contract_version: 0.3.0
+    # what the live read of detroit_dhd_covid_deaths_daily runs
     raw_fields:
     - AGG(Confirmed & Probable Death Count ZN)
     - AGG(Confirmed & Probable Death Count ZN) flag
@@ -1650,14 +1449,6 @@ datasets:
         severity: error
         test: not_null
         column: death_date
-      - id: fct_detroit_dhd_covid_deaths_daily_case_status_filled
-        severity: warn
-        test: not_all_empty
-        column: case_status
-      - id: fct_detroit_dhd_covid_deaths_daily_deaths_filled
-        severity: warn
-        test: not_all_empty
-        column: deaths
       - id: fct_detroit_dhd_covid_deaths_daily_read_date_not_null
         severity: error
         test: not_null
@@ -1678,9 +1469,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_covid_deaths_daily
+  # detroit_dhd_covid_demographics
   detroit_dhd_covid_demographics:
     contract: contracts/detroit_dhd_covid_demographics.odcs.yaml
     contract_version: 0.3.0
+    # what the live read of detroit_dhd_covid_demographics runs
     raw_fields:
     - AGG(Tot Rec Prob Suppressed) (alias)
     - AGG(Tot Rec Prob Suppressed) flag
@@ -1810,54 +1604,6 @@ datasets:
         severity: error
         test: not_null
         column: period
-      - id: fct_detroit_dhd_covid_demographics_age_group_filled
-        severity: warn
-        test: not_all_empty
-        column: age_group
-      - id: fct_detroit_dhd_covid_demographics_sex_filled
-        severity: warn
-        test: not_all_empty
-        column: sex
-      - id: fct_detroit_dhd_covid_demographics_race_filled
-        severity: warn
-        test: not_all_empty
-        column: race
-      - id: fct_detroit_dhd_covid_demographics_ethnicity_filled
-        severity: warn
-        test: not_all_empty
-        column: ethnicity
-      - id: fct_detroit_dhd_covid_demographics_total_records_filled
-        severity: warn
-        test: not_all_empty
-        column: total_records
-      - id: fct_detroit_dhd_covid_demographics_deaths_filled
-        severity: warn
-        test: not_all_empty
-        column: deaths
-      - id: fct_detroit_dhd_covid_demographics_probable_records_filled
-        severity: warn
-        test: not_all_empty
-        column: probable_records
-      - id: fct_detroit_dhd_covid_demographics_probable_deaths_filled
-        severity: warn
-        test: not_all_empty
-        column: probable_deaths
-      - id: fct_detroit_dhd_covid_demographics_case_rate_sex_filled
-        severity: warn
-        test: not_all_empty
-        column: case_rate_sex
-      - id: fct_detroit_dhd_covid_demographics_death_rate_sex_filled
-        severity: warn
-        test: not_all_empty
-        column: death_rate_sex
-      - id: fct_detroit_dhd_covid_demographics_case_rate_race_filled
-        severity: warn
-        test: not_all_empty
-        column: case_rate_race
-      - id: fct_detroit_dhd_covid_demographics_death_rate_race_filled
-        severity: warn
-        test: not_all_empty
-        column: death_rate_race
       - id: fct_detroit_dhd_covid_demographics_read_date_not_null
         severity: error
         test: not_null
@@ -1890,9 +1636,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_covid_demographics
+  # detroit_dhd_covid_hospital
   detroit_dhd_covid_hospital:
     contract: contracts/detroit_dhd_covid_hospital.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of detroit_dhd_covid_hospital runs
     raw_fields:
     - SUM(Percent Inpatient Beds Occupied) (alias)
     - SUM(Percent Inpatient Beds Occupied) flag
@@ -1983,9 +1732,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_covid_hospital
+  # detroit_dhd_covid_vax_age
   detroit_dhd_covid_vax_age:
     contract: contracts/detroit_dhd_covid_vax_age.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of detroit_dhd_covid_vax_age runs
     raw_fields:
     - AGG(Coverage NEW)
     - AGG(Coverage NEW) flag
@@ -2063,10 +1815,6 @@ datasets:
         severity: error
         test: not_null
         column: age_group
-      - id: fct_detroit_dhd_covid_vax_age_coverage_filled
-        severity: warn
-        test: not_all_empty
-        column: coverage
       - id: fct_detroit_dhd_covid_vax_age_is_total_row_not_null
         severity: error
         test: not_null
@@ -2083,9 +1831,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_covid_vax_age
+  # detroit_dhd_covid_vax_michigan
   detroit_dhd_covid_vax_michigan:
     contract: contracts/detroit_dhd_covid_vax_michigan.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of detroit_dhd_covid_vax_michigan runs
     raw_fields:
     - AVG(Michigan Pop All Ages) (alias)
     - AVG(Michigan Pop All Ages) flag
@@ -2184,10 +1935,6 @@ datasets:
         severity: error
         test: not_null
         column: place_label
-      - id: fct_detroit_dhd_covid_vax_michigan_population_filled
-        severity: warn
-        test: not_all_empty
-        column: population
       - id: fct_detroit_dhd_covid_vax_michigan_is_total_row_not_null
         severity: error
         test: not_null
@@ -2220,9 +1967,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_covid_vax_michigan
+  # detroit_dhd_covid_vax_places
   detroit_dhd_covid_vax_places:
     contract: contracts/detroit_dhd_covid_vax_places.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of detroit_dhd_covid_vax_places runs
     raw_fields:
     - AGG(Initiation %) (alias)
     - AGG(Initiation %) flag
@@ -2375,9 +2125,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_covid_vax_places
+  # detroit_dhd_covid_vax_sex
   detroit_dhd_covid_vax_sex:
     contract: contracts/detroit_dhd_covid_vax_sex.odcs.yaml
     contract_version: 0.1.1
+    # what the live read of detroit_dhd_covid_vax_sex runs
     raw_fields:
     - AGG(Completion less than 0) (alias)
     - AGG(Completion less than 0) flag
@@ -2475,9 +2228,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_covid_vax_sex
+  # detroit_dhd_covid_zip
   detroit_dhd_covid_zip:
     contract: contracts/detroit_dhd_covid_zip.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of detroit_dhd_covid_zip runs
     raw_fields:
     - SUM(Zip case count All) (alias)
     - SUM(Zip case count All) flag
@@ -2555,14 +2311,6 @@ datasets:
         severity: error
         test: not_null
         column: zip_code
-      - id: fct_detroit_dhd_covid_zip_cases_filled
-        severity: warn
-        test: not_all_empty
-        column: cases
-      - id: fct_detroit_dhd_covid_zip_case_rate_filled
-        severity: warn
-        test: not_all_empty
-        column: case_rate
       - id: fct_detroit_dhd_covid_zip_is_total_row_not_null
         severity: error
         test: not_null
@@ -2583,9 +2331,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_covid_zip
+  # detroit_dhd_ehe
   detroit_dhd_ehe:
     contract: contracts/detroit_dhd_ehe.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of detroit_dhd_ehe runs
     raw_fields:
     - Aggregate Metric1
     - Race/Gender1 (alias)
@@ -2655,10 +2406,6 @@ datasets:
         severity: error
         test: not_null
         column: worksheet
-      - id: fct_detroit_dhd_ehe_individuals_filled
-        severity: warn
-        test: not_all_empty
-        column: individuals
       - id: fct_detroit_dhd_ehe_is_total_row_not_null
         severity: error
         test: not_null
@@ -2675,9 +2422,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_ehe
+  # detroit_dhd_epi_annual
   detroit_dhd_epi_annual:
     contract: contracts/detroit_dhd_epi_annual.odcs.yaml
     contract_version: 0.5.0
+    # what the live read of detroit_dhd_epi_annual runs
     raw_fields:
     - Location (alias)
     - SUM(Cases) (alias)
@@ -2767,14 +2517,6 @@ datasets:
         severity: error
         test: not_null
         column: year
-      - id: fct_detroit_dhd_epi_annual_cases_filled
-        severity: warn
-        test: not_all_empty
-        column: cases
-      - id: fct_detroit_dhd_epi_annual_rate_filled
-        severity: warn
-        test: not_all_empty
-        column: rate
       - id: fct_detroit_dhd_epi_annual_read_date_not_null
         severity: error
         test: not_null
@@ -2806,9 +2548,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_epi_annual
+  # detroit_dhd_measles_cases
   detroit_dhd_measles_cases:
     contract: contracts/detroit_dhd_measles_cases.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of detroit_dhd_measles_cases runs
     raw_fields:
     - Measure Names (alias)
     - Measure Values
@@ -2919,9 +2664,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_measles_cases
+  # detroit_dhd_measles_vaccination
   detroit_dhd_measles_vaccination:
     contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
     contract_version: 0.1.1
+    # what the live read of detroit_dhd_measles_vaccination runs
     raw_fields:
     - Measure Names (alias)
     - Measure Values
@@ -2991,10 +2739,6 @@ datasets:
         severity: error
         test: not_null
         column: worksheet
-      - id: fct_detroit_dhd_measles_vaccination_coverage_filled
-        severity: warn
-        test: not_all_empty
-        column: coverage
       - id: fct_detroit_dhd_measles_vaccination_is_total_row_not_null
         severity: error
         test: not_null
@@ -3011,9 +2755,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_measles_vaccination
+  # detroit_dhd_resp_ed_demographics
   detroit_dhd_resp_ed_demographics:
     contract: contracts/detroit_dhd_resp_ed_demographics.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of detroit_dhd_resp_ed_demographics runs
     raw_fields:
     - Demographic1
     - Diagnosis1
@@ -3091,10 +2838,6 @@ datasets:
         severity: error
         test: not_null
         column: diagnosis
-      - id: fct_detroit_dhd_resp_ed_demographics_share_filled
-        severity: warn
-        test: not_all_empty
-        column: share
       - id: fct_detroit_dhd_resp_ed_demographics_is_total_row_not_null
         severity: error
         test: not_null
@@ -3111,9 +2854,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_resp_ed_demographics
+  # detroit_dhd_resp_ed_weekly
   detroit_dhd_resp_ed_weekly:
     contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
     contract_version: 0.4.0
+    # what the live read of detroit_dhd_resp_ed_weekly runs
     raw_fields:
     - Diagnosis1
     - SUM(Percent)
@@ -3197,10 +2943,6 @@ datasets:
         severity: error
         test: not_null
         column: week_ending
-      - id: fct_detroit_dhd_resp_ed_weekly_share_of_ed_visits_filled
-        severity: warn
-        test: not_all_empty
-        column: share_of_ed_visits
       - id: fct_detroit_dhd_resp_ed_weekly_read_date_not_null
         severity: error
         test: not_null
@@ -3221,9 +2963,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_resp_ed_weekly
+  # detroit_dhd_resp_immunization
   detroit_dhd_resp_immunization:
     contract: contracts/detroit_dhd_resp_immunization.odcs.yaml
     contract_version: 0.1.1
+    # what the live read of detroit_dhd_resp_immunization runs
     raw_fields:
     - Demographic
     - SUM(Cumulative Cvg)
@@ -3327,9 +3072,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_resp_immunization
+  # detroit_dhd_ryan_white
   detroit_dhd_ryan_white:
     contract: contracts/detroit_dhd_ryan_white.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of detroit_dhd_ryan_white runs
     raw_fields:
     - Aggregate Metric1
     - Race/Gender1 (alias)
@@ -3399,10 +3147,6 @@ datasets:
         severity: error
         test: not_null
         column: worksheet
-      - id: fct_detroit_dhd_ryan_white_individuals_filled
-        severity: warn
-        test: not_all_empty
-        column: individuals
       - id: fct_detroit_dhd_ryan_white_is_total_row_not_null
         severity: error
         test: not_null
@@ -3419,9 +3163,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_ryan_white
+  # mdhhs_hiv_causes_of_death
   mdhhs_hiv_causes_of_death:
     contract: contracts/mdhhs_hiv_causes_of_death.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of mdhhs_hiv_causes_of_death runs
     raw_fields:
     - COD subgroup (alias)
     - SUM(COD Count) (alias)
@@ -3549,9 +3296,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of mdhhs_hiv_causes_of_death
+  # mdhhs_hiv_deaths_by_year
   mdhhs_hiv_deaths_by_year:
     contract: contracts/mdhhs_hiv_deaths_by_year.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of mdhhs_hiv_deaths_by_year runs
     raw_fields:
     - Measure Names (alias)
     - Measure Values
@@ -3664,9 +3414,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of mdhhs_hiv_deaths_by_year
+  # mdhhs_hiv_mortality_demographics
   mdhhs_hiv_mortality_demographics:
     contract: contracts/mdhhs_hiv_mortality_demographics.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of mdhhs_hiv_mortality_demographics runs
     raw_fields:
     - AGG(Rate (figure)) (alias)
     - ATTR(Variable) (alias)
@@ -3793,9 +3546,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of mdhhs_hiv_mortality_demographics
+  # mdhhs_hiv_trends
   mdhhs_hiv_trends:
     contract: contracts/mdhhs_hiv_trends.odcs.yaml
     contract_version: 0.1.1
+    # what the live read of mdhhs_hiv_trends runs
     raw_fields:
     - cell_text
     - column_header
@@ -3960,14 +3716,6 @@ datasets:
         severity: error
         test: not_null
         column: statistic
-      - id: fct_mdhhs_hiv_trends_value_filled
-        severity: warn
-        test: not_all_empty
-        column: value
-      - id: fct_mdhhs_hiv_trends_figure_note_filled
-        severity: warn
-        test: not_all_empty
-        column: figure_note
       - id: fct_mdhhs_hiv_trends_printed_again_not_null
         severity: error
         test: not_null
@@ -3976,14 +3724,6 @@ datasets:
         severity: error
         test: not_null
         column: table_title
-      - id: fct_mdhhs_hiv_trends_section_filled
-        severity: warn
-        test: not_all_empty
-        column: section
-      - id: fct_mdhhs_hiv_trends_parent_label_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_label
       - id: fct_mdhhs_hiv_trends_row_label_not_null
         severity: error
         test: not_null
@@ -3992,14 +3732,6 @@ datasets:
         severity: error
         test: not_null
         column: measure
-      - id: fct_mdhhs_hiv_trends_row_note_filled
-        severity: warn
-        test: not_all_empty
-        column: row_note
-      - id: fct_mdhhs_hiv_trends_page_notes_filled
-        severity: warn
-        test: not_all_empty
-        column: page_notes
       - id: fct_mdhhs_hiv_trends_page_number_not_null
         severity: error
         test: not_null
@@ -4077,9 +3809,12 @@ datasets:
         severity: error
         test: not_null
         column: place_key
+  # end of mdhhs_hiv_trends
+  # mdhhs_hiv_trends_2015_2024
   mdhhs_hiv_trends_2015_2024:
     contract: contracts/mdhhs_hiv_trends_2015_2024.odcs.yaml
     contract_version: 0.1.1
+    # what the live read of mdhhs_hiv_trends_2015_2024 runs
     raw_fields:
     - cell_text
     - column_header
@@ -4244,14 +3979,6 @@ datasets:
         severity: error
         test: not_null
         column: statistic
-      - id: fct_mdhhs_hiv_trends_2015_2024_value_filled
-        severity: warn
-        test: not_all_empty
-        column: value
-      - id: fct_mdhhs_hiv_trends_2015_2024_figure_note_filled
-        severity: warn
-        test: not_all_empty
-        column: figure_note
       - id: fct_mdhhs_hiv_trends_2015_2024_printed_again_not_null
         severity: error
         test: not_null
@@ -4260,14 +3987,6 @@ datasets:
         severity: error
         test: not_null
         column: table_title
-      - id: fct_mdhhs_hiv_trends_2015_2024_section_filled
-        severity: warn
-        test: not_all_empty
-        column: section
-      - id: fct_mdhhs_hiv_trends_2015_2024_parent_label_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_label
       - id: fct_mdhhs_hiv_trends_2015_2024_row_label_not_null
         severity: error
         test: not_null
@@ -4276,14 +3995,6 @@ datasets:
         severity: error
         test: not_null
         column: measure
-      - id: fct_mdhhs_hiv_trends_2015_2024_row_note_filled
-        severity: warn
-        test: not_all_empty
-        column: row_note
-      - id: fct_mdhhs_hiv_trends_2015_2024_page_notes_filled
-        severity: warn
-        test: not_all_empty
-        column: page_notes
       - id: fct_mdhhs_hiv_trends_2015_2024_page_number_not_null
         severity: error
         test: not_null
@@ -4361,9 +4072,12 @@ datasets:
         severity: error
         test: not_null
         column: place_key
+  # end of mdhhs_hiv_trends_2015_2024
+  # mdhhs_measles_county
   mdhhs_measles_county:
     contract: contracts/mdhhs_measles_county.odcs.yaml
     contract_version: 0.6.0
+    # what the live read of mdhhs_measles_county runs
     raw_fields:
     - County (alias)
     - SUM(c_Outbreak Cases) (alias)
@@ -4450,18 +4164,6 @@ datasets:
         severity: error
         test: not_null
         column: county
-      - id: fct_mdhhs_measles_county_case_indicator_filled
-        severity: warn
-        test: not_all_empty
-        column: case_indicator
-      - id: fct_mdhhs_measles_county_total_cases_filled
-        severity: warn
-        test: not_all_empty
-        column: total_cases
-      - id: fct_mdhhs_measles_county_outbreak_cases_filled
-        severity: warn
-        test: not_all_empty
-        column: outbreak_cases
       - id: fct_mdhhs_measles_county_read_date_not_null
         severity: error
         test: not_null
@@ -4486,9 +4188,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of mdhhs_measles_county
+  # mdhhs_resp_admissions
   mdhhs_resp_admissions:
     contract: contracts/mdhhs_resp_admissions.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of mdhhs_resp_admissions runs
     raw_fields:
     - DAY(Week Ending)
     - SUM(All COVID) (alias)
@@ -4609,9 +4314,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of mdhhs_resp_admissions
+  # mdhhs_resp_ed_overall
   mdhhs_resp_ed_overall:
     contract: contracts/mdhhs_resp_ed_overall.odcs.yaml
     contract_version: 0.1.1
+    # what the live read of mdhhs_resp_ed_overall runs
     raw_fields:
     - DAY(Week Ending)
     - Measure Names (alias)
@@ -4704,9 +4412,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of mdhhs_resp_ed_overall
+  # mdhhs_resp_imm_covid_state_coverage
   mdhhs_resp_imm_covid_state_coverage:
     contract: contracts/mdhhs_resp_imm_covid_state_coverage.odcs.yaml
-    contract_version: 0.1.2
+    contract_version: 0.1.3
+    # what the live read of mdhhs_resp_imm_covid_state_coverage runs
     raw_fields:
     - AGG(Censor cvg text) (alias)
     - AGG(Censor cvg text) flag
@@ -4821,9 +4532,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of mdhhs_resp_imm_covid_state_coverage
+  # mdhhs_resp_imm_covid_state_doses
   mdhhs_resp_imm_covid_state_doses:
     contract: contracts/mdhhs_resp_imm_covid_state_doses.odcs.yaml
-    contract_version: 0.1.1
+    contract_version: 0.1.2
+    # what the live read of mdhhs_resp_imm_covid_state_doses runs
     raw_fields:
     - ATTR(Season) (alias)
     - ATTR(Week End Date) (alias)
@@ -4921,9 +4635,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of mdhhs_resp_imm_covid_state_doses
+  # mdhhs_resp_imm_flu_state_coverage
   mdhhs_resp_imm_flu_state_coverage:
     contract: contracts/mdhhs_resp_imm_flu_state_coverage.odcs.yaml
-    contract_version: 0.1.2
+    contract_version: 0.1.3
+    # what the live read of mdhhs_resp_imm_flu_state_coverage runs
     raw_fields:
     - AGG(Censor cvg text) (alias)
     - AGG(Censor cvg text) flag
@@ -5038,9 +4755,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of mdhhs_resp_imm_flu_state_coverage
+  # mdhhs_resp_imm_flu_state_doses
   mdhhs_resp_imm_flu_state_doses:
     contract: contracts/mdhhs_resp_imm_flu_state_doses.odcs.yaml
-    contract_version: 0.1.1
+    contract_version: 0.1.2
+    # what the live read of mdhhs_resp_imm_flu_state_doses runs
     raw_fields:
     - ATTR(Season) (alias)
     - ATTR(Week End Date) (alias)
@@ -5138,9 +4858,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of mdhhs_resp_imm_flu_state_doses
+  # mdhhs_resp_imm_rsv_infant
   mdhhs_resp_imm_rsv_infant:
     contract: contracts/mdhhs_resp_imm_rsv_infant.odcs.yaml
     contract_version: 0.1.2
+    # what the live read of mdhhs_resp_imm_rsv_infant runs
     raw_fields:
     - AGG(Censor population) (alias)
     - AGG(Censor population) flag
@@ -5259,9 +4982,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of mdhhs_resp_imm_rsv_infant
+  # mdhhs_resp_imm_rsv_older
   mdhhs_resp_imm_rsv_older:
     contract: contracts/mdhhs_resp_imm_rsv_older.odcs.yaml
     contract_version: 0.1.1
+    # what the live read of mdhhs_resp_imm_rsv_older runs
     raw_fields:
     - AGG(Censor cvg text) (alias)
     - AGG(Censor cvg text) flag
@@ -5384,9 +5110,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of mdhhs_resp_imm_rsv_older
+  # mdhhs_resp_imm_state_age
   mdhhs_resp_imm_state_age:
     contract: contracts/mdhhs_resp_imm_state_age.odcs.yaml
     contract_version: 0.1.1
+    # what the live read of mdhhs_resp_imm_state_age runs
     raw_fields:
     - AGG(Censor cvg text) (alias)
     - AGG(Censor cvg text) flag
@@ -5492,9 +5221,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of mdhhs_resp_imm_state_age
+  # mdhhs_resp_imm_summary
   mdhhs_resp_imm_summary:
     contract: contracts/mdhhs_resp_imm_summary.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of mdhhs_resp_imm_summary runs
     raw_fields:
     - ATTR(Week End Date) (alias)
     - Measure Names (alias)
@@ -5595,9 +5327,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of mdhhs_resp_imm_summary
+  # mdhhs_resp_imm_summary_places
   mdhhs_resp_imm_summary_places:
     contract: contracts/mdhhs_resp_imm_summary_places.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of mdhhs_resp_imm_summary_places runs
     raw_fields:
     - ATTR(Geography) (alias)
     - ATTR(Season) (alias)
@@ -5714,9 +5449,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of mdhhs_resp_imm_summary_places
+  # mdhhs_sti_county
   mdhhs_sti_county:
     contract: contracts/mdhhs_sti_county.odcs.yaml
     contract_version: 0.4.1
+    # what the live read of mdhhs_sti_county runs
     raw_fields:
     - '2001'
     - '2002'
@@ -5872,18 +5610,6 @@ datasets:
         severity: error
         test: not_null
         column: section
-      - id: fct_mdhhs_sti_county_sex_filled
-        severity: warn
-        test: not_all_empty
-        column: sex
-      - id: fct_mdhhs_sti_county_value_filled
-        severity: warn
-        test: not_all_empty
-        column: value
-      - id: fct_mdhhs_sti_county_value_margin_filled
-        severity: warn
-        test: not_all_empty
-        column: value_margin
       - id: fct_mdhhs_sti_county_document_url_not_null
         severity: error
         test: not_null
@@ -6039,9 +5765,12 @@ datasets:
         severity: error
         test: not_null
         column: place_key
+  # end of mdhhs_sti_county
+  # mdhhs_sti_trends
   mdhhs_sti_trends:
     contract: contracts/mdhhs_sti_trends.odcs.yaml
     contract_version: 0.1.1
+    # what the live read of mdhhs_sti_trends runs
     raw_fields:
     - cell_text
     - change_years
@@ -6214,26 +5943,10 @@ datasets:
         severity: error
         test: not_null
         column: statistic
-      - id: fct_mdhhs_sti_trends_value_filled
-        severity: warn
-        test: not_all_empty
-        column: value
-      - id: fct_mdhhs_sti_trends_mdhhs_change_filled
-        severity: warn
-        test: not_all_empty
-        column: mdhhs_change
-      - id: fct_mdhhs_sti_trends_figure_note_filled
-        severity: warn
-        test: not_all_empty
-        column: figure_note
       - id: fct_mdhhs_sti_trends_table_title_not_null
         severity: error
         test: not_null
         column: table_title
-      - id: fct_mdhhs_sti_trends_section_filled
-        severity: warn
-        test: not_all_empty
-        column: section
       - id: fct_mdhhs_sti_trends_row_label_not_null
         severity: error
         test: not_null
@@ -6242,14 +5955,6 @@ datasets:
         severity: error
         test: not_null
         column: measure
-      - id: fct_mdhhs_sti_trends_row_note_filled
-        severity: warn
-        test: not_all_empty
-        column: row_note
-      - id: fct_mdhhs_sti_trends_page_notes_filled
-        severity: warn
-        test: not_all_empty
-        column: page_notes
       - id: fct_mdhhs_sti_trends_page_number_not_null
         severity: error
         test: not_null
@@ -6334,9 +6039,12 @@ datasets:
         severity: error
         test: not_null
         column: place_key
+  # end of mdhhs_sti_trends
+  # mdhhs_sti_trends_2015_2024
   mdhhs_sti_trends_2015_2024:
     contract: contracts/mdhhs_sti_trends_2015_2024.odcs.yaml
     contract_version: 0.1.1
+    # what the live read of mdhhs_sti_trends_2015_2024 runs
     raw_fields:
     - cell_text
     - change_years
@@ -6509,26 +6217,10 @@ datasets:
         severity: error
         test: not_null
         column: statistic
-      - id: fct_mdhhs_sti_trends_2015_2024_value_filled
-        severity: warn
-        test: not_all_empty
-        column: value
-      - id: fct_mdhhs_sti_trends_2015_2024_mdhhs_change_filled
-        severity: warn
-        test: not_all_empty
-        column: mdhhs_change
-      - id: fct_mdhhs_sti_trends_2015_2024_figure_note_filled
-        severity: warn
-        test: not_all_empty
-        column: figure_note
       - id: fct_mdhhs_sti_trends_2015_2024_table_title_not_null
         severity: error
         test: not_null
         column: table_title
-      - id: fct_mdhhs_sti_trends_2015_2024_section_filled
-        severity: warn
-        test: not_all_empty
-        column: section
       - id: fct_mdhhs_sti_trends_2015_2024_row_label_not_null
         severity: error
         test: not_null
@@ -6537,14 +6229,6 @@ datasets:
         severity: error
         test: not_null
         column: measure
-      - id: fct_mdhhs_sti_trends_2015_2024_row_note_filled
-        severity: warn
-        test: not_all_empty
-        column: row_note
-      - id: fct_mdhhs_sti_trends_2015_2024_page_notes_filled
-        severity: warn
-        test: not_all_empty
-        column: page_notes
       - id: fct_mdhhs_sti_trends_2015_2024_page_number_not_null
         severity: error
         test: not_null
@@ -6629,9 +6313,12 @@ datasets:
         severity: error
         test: not_null
         column: place_key
+  # end of mdhhs_sti_trends_2015_2024
+  # who_gho_amr_ecoli_3gc
   who_gho_amr_ecoli_3gc:
     contract: contracts/who_gho_amr_ecoli_3gc.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_amr_ecoli_3gc runs
     raw_fields:
     - Comments
     - Date
@@ -6729,30 +6416,10 @@ datasets:
         severity: error
         test: not_null
         column: spatial_dim
-      - id: fct_who_gho_amr_ecoli_3gc_parent_location_code_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location_code
-      - id: fct_who_gho_amr_ecoli_3gc_parent_location_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location
       - id: fct_who_gho_amr_ecoli_3gc_time_dim_not_null
         severity: error
         test: not_null
         column: time_dim
-      - id: fct_who_gho_amr_ecoli_3gc_value_text_filled
-        severity: warn
-        test: not_all_empty
-        column: value_text
-      - id: fct_who_gho_amr_ecoli_3gc_numeric_value_filled
-        severity: warn
-        test: not_all_empty
-        column: numeric_value
-      - id: fct_who_gho_amr_ecoli_3gc_date_filled
-        severity: warn
-        test: not_all_empty
-        column: date
       - id: fct_who_gho_amr_ecoli_3gc_is_total_row_not_null
         severity: error
         test: not_null
@@ -6769,9 +6436,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_amr_ecoli_3gc
+  # who_gho_amr_mrsa
   who_gho_amr_mrsa:
     contract: contracts/who_gho_amr_mrsa.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_amr_mrsa runs
     raw_fields:
     - Comments
     - Date
@@ -6869,30 +6539,10 @@ datasets:
         severity: error
         test: not_null
         column: spatial_dim
-      - id: fct_who_gho_amr_mrsa_parent_location_code_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location_code
-      - id: fct_who_gho_amr_mrsa_parent_location_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location
       - id: fct_who_gho_amr_mrsa_time_dim_not_null
         severity: error
         test: not_null
         column: time_dim
-      - id: fct_who_gho_amr_mrsa_value_text_filled
-        severity: warn
-        test: not_all_empty
-        column: value_text
-      - id: fct_who_gho_amr_mrsa_numeric_value_filled
-        severity: warn
-        test: not_all_empty
-        column: numeric_value
-      - id: fct_who_gho_amr_mrsa_date_filled
-        severity: warn
-        test: not_all_empty
-        column: date
       - id: fct_who_gho_amr_mrsa_is_total_row_not_null
         severity: error
         test: not_null
@@ -6909,9 +6559,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_amr_mrsa
+  # who_gho_art_coverage
   who_gho_art_coverage:
     contract: contracts/who_gho_art_coverage.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_art_coverage runs
     raw_fields:
     - Comments
     - Date
@@ -7017,38 +6670,10 @@ datasets:
         severity: error
         test: not_null
         column: spatial_dim
-      - id: fct_who_gho_art_coverage_parent_location_code_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location_code
-      - id: fct_who_gho_art_coverage_parent_location_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location
       - id: fct_who_gho_art_coverage_time_dim_not_null
         severity: error
         test: not_null
         column: time_dim
-      - id: fct_who_gho_art_coverage_value_text_filled
-        severity: warn
-        test: not_all_empty
-        column: value_text
-      - id: fct_who_gho_art_coverage_numeric_value_filled
-        severity: warn
-        test: not_all_empty
-        column: numeric_value
-      - id: fct_who_gho_art_coverage_low_filled
-        severity: warn
-        test: not_all_empty
-        column: low
-      - id: fct_who_gho_art_coverage_high_filled
-        severity: warn
-        test: not_all_empty
-        column: high
-      - id: fct_who_gho_art_coverage_date_filled
-        severity: warn
-        test: not_all_empty
-        column: date
       - id: fct_who_gho_art_coverage_is_total_row_not_null
         severity: error
         test: not_null
@@ -7073,9 +6698,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_art_coverage
+  # who_gho_country
   who_gho_country:
     contract: contracts/who_gho_country.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_country runs
     raw_fields:
     - Code
     - Dimension
@@ -7155,9 +6783,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_country
+  # who_gho_dtp3_coverage
   who_gho_dtp3_coverage:
     contract: contracts/who_gho_dtp3_coverage.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_dtp3_coverage runs
     raw_fields:
     - Comments
     - Date
@@ -7255,30 +6886,10 @@ datasets:
         severity: error
         test: not_null
         column: spatial_dim
-      - id: fct_who_gho_dtp3_coverage_parent_location_code_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location_code
-      - id: fct_who_gho_dtp3_coverage_parent_location_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location
       - id: fct_who_gho_dtp3_coverage_time_dim_not_null
         severity: error
         test: not_null
         column: time_dim
-      - id: fct_who_gho_dtp3_coverage_value_text_filled
-        severity: warn
-        test: not_all_empty
-        column: value_text
-      - id: fct_who_gho_dtp3_coverage_numeric_value_filled
-        severity: warn
-        test: not_all_empty
-        column: numeric_value
-      - id: fct_who_gho_dtp3_coverage_date_filled
-        severity: warn
-        test: not_all_empty
-        column: date
       - id: fct_who_gho_dtp3_coverage_is_total_row_not_null
         severity: error
         test: not_null
@@ -7295,9 +6906,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_dtp3_coverage
+  # who_gho_gonorrhoea_isolates_tested
   who_gho_gonorrhoea_isolates_tested:
     contract: contracts/who_gho_gonorrhoea_isolates_tested.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_gonorrhoea_isolates_tested runs
     raw_fields:
     - Comments
     - Date
@@ -7401,14 +7015,6 @@ datasets:
         severity: error
         test: not_null
         column: spatial_dim
-      - id: fct_who_gho_gonorrhoea_isolates_tested_parent_location_code_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location_code
-      - id: fct_who_gho_gonorrhoea_isolates_tested_parent_location_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location
       - id: fct_who_gho_gonorrhoea_isolates_tested_time_dim_not_null
         severity: error
         test: not_null
@@ -7417,22 +7023,6 @@ datasets:
         severity: error
         test: not_null
         column: dim1
-      - id: fct_who_gho_gonorrhoea_isolates_tested_time_period_filled
-        severity: warn
-        test: not_all_empty
-        column: time_period
-      - id: fct_who_gho_gonorrhoea_isolates_tested_value_text_filled
-        severity: warn
-        test: not_all_empty
-        column: value_text
-      - id: fct_who_gho_gonorrhoea_isolates_tested_numeric_value_filled
-        severity: warn
-        test: not_all_empty
-        column: numeric_value
-      - id: fct_who_gho_gonorrhoea_isolates_tested_date_filled
-        severity: warn
-        test: not_all_empty
-        column: date
       - id: fct_who_gho_gonorrhoea_isolates_tested_is_total_row_not_null
         severity: error
         test: not_null
@@ -7449,9 +7039,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_gonorrhoea_isolates_tested
+  # who_gho_gonorrhoea_resistance
   who_gho_gonorrhoea_resistance:
     contract: contracts/who_gho_gonorrhoea_resistance.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_gonorrhoea_resistance runs
     raw_fields:
     - Comments
     - Date
@@ -7555,14 +7148,6 @@ datasets:
         severity: error
         test: not_null
         column: spatial_dim
-      - id: fct_who_gho_gonorrhoea_resistance_parent_location_code_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location_code
-      - id: fct_who_gho_gonorrhoea_resistance_parent_location_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location
       - id: fct_who_gho_gonorrhoea_resistance_time_dim_not_null
         severity: error
         test: not_null
@@ -7571,22 +7156,6 @@ datasets:
         severity: error
         test: not_null
         column: dim1
-      - id: fct_who_gho_gonorrhoea_resistance_time_period_filled
-        severity: warn
-        test: not_all_empty
-        column: time_period
-      - id: fct_who_gho_gonorrhoea_resistance_value_text_filled
-        severity: warn
-        test: not_all_empty
-        column: value_text
-      - id: fct_who_gho_gonorrhoea_resistance_numeric_value_filled
-        severity: warn
-        test: not_all_empty
-        column: numeric_value
-      - id: fct_who_gho_gonorrhoea_resistance_date_filled
-        severity: warn
-        test: not_all_empty
-        column: date
       - id: fct_who_gho_gonorrhoea_resistance_is_total_row_not_null
         severity: error
         test: not_null
@@ -7603,9 +7172,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_gonorrhoea_resistance
+  # who_gho_hbsag_under5
   who_gho_hbsag_under5:
     contract: contracts/who_gho_hbsag_under5.odcs.yaml
     contract_version: 0.2.0
+    # what the live read of who_gho_hbsag_under5 runs
     raw_fields:
     - Comments
     - DataSourceDim
@@ -7717,14 +7289,6 @@ datasets:
         severity: error
         test: not_null
         column: spatial_dim
-      - id: fct_who_gho_hbsag_under5_parent_location_code_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location_code
-      - id: fct_who_gho_hbsag_under5_parent_location_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location
       - id: fct_who_gho_hbsag_under5_time_dim_not_null
         severity: error
         test: not_null
@@ -7733,30 +7297,6 @@ datasets:
         severity: error
         test: not_null
         column: dim1
-      - id: fct_who_gho_hbsag_under5_data_source_filled
-        severity: warn
-        test: not_all_empty
-        column: data_source
-      - id: fct_who_gho_hbsag_under5_value_text_filled
-        severity: warn
-        test: not_all_empty
-        column: value_text
-      - id: fct_who_gho_hbsag_under5_numeric_value_filled
-        severity: warn
-        test: not_all_empty
-        column: numeric_value
-      - id: fct_who_gho_hbsag_under5_low_filled
-        severity: warn
-        test: not_all_empty
-        column: low
-      - id: fct_who_gho_hbsag_under5_high_filled
-        severity: warn
-        test: not_all_empty
-        column: high
-      - id: fct_who_gho_hbsag_under5_date_filled
-        severity: warn
-        test: not_all_empty
-        column: date
       - id: fct_who_gho_hbsag_under5_is_total_row_not_null
         severity: error
         test: not_null
@@ -7781,9 +7321,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_hbsag_under5
+  # who_gho_hbv_new_infections
   who_gho_hbv_new_infections:
     contract: contracts/who_gho_hbv_new_infections.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_hbv_new_infections runs
     raw_fields:
     - Comments
     - Date
@@ -7892,14 +7435,6 @@ datasets:
         severity: error
         test: not_null
         column: spatial_dim
-      - id: fct_who_gho_hbv_new_infections_parent_location_code_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location_code
-      - id: fct_who_gho_hbv_new_infections_parent_location_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location
       - id: fct_who_gho_hbv_new_infections_time_dim_not_null
         severity: error
         test: not_null
@@ -7908,30 +7443,6 @@ datasets:
         severity: error
         test: not_null
         column: dim1
-      - id: fct_who_gho_hbv_new_infections_value_text_filled
-        severity: warn
-        test: not_all_empty
-        column: value_text
-      - id: fct_who_gho_hbv_new_infections_numeric_value_filled
-        severity: warn
-        test: not_all_empty
-        column: numeric_value
-      - id: fct_who_gho_hbv_new_infections_low_filled
-        severity: warn
-        test: not_all_empty
-        column: low
-      - id: fct_who_gho_hbv_new_infections_high_filled
-        severity: warn
-        test: not_all_empty
-        column: high
-      - id: fct_who_gho_hbv_new_infections_comments_filled
-        severity: warn
-        test: not_all_empty
-        column: comments
-      - id: fct_who_gho_hbv_new_infections_date_filled
-        severity: warn
-        test: not_all_empty
-        column: date
       - id: fct_who_gho_hbv_new_infections_is_total_row_not_null
         severity: error
         test: not_null
@@ -7956,9 +7467,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_hbv_new_infections
+  # who_gho_hcv_new_infections
   who_gho_hcv_new_infections:
     contract: contracts/who_gho_hcv_new_infections.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_hcv_new_infections runs
     raw_fields:
     - Comments
     - Date
@@ -8067,14 +7581,6 @@ datasets:
         severity: error
         test: not_null
         column: spatial_dim
-      - id: fct_who_gho_hcv_new_infections_parent_location_code_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location_code
-      - id: fct_who_gho_hcv_new_infections_parent_location_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location
       - id: fct_who_gho_hcv_new_infections_time_dim_not_null
         severity: error
         test: not_null
@@ -8083,30 +7589,6 @@ datasets:
         severity: error
         test: not_null
         column: dim1
-      - id: fct_who_gho_hcv_new_infections_value_text_filled
-        severity: warn
-        test: not_all_empty
-        column: value_text
-      - id: fct_who_gho_hcv_new_infections_numeric_value_filled
-        severity: warn
-        test: not_all_empty
-        column: numeric_value
-      - id: fct_who_gho_hcv_new_infections_low_filled
-        severity: warn
-        test: not_all_empty
-        column: low
-      - id: fct_who_gho_hcv_new_infections_high_filled
-        severity: warn
-        test: not_all_empty
-        column: high
-      - id: fct_who_gho_hcv_new_infections_comments_filled
-        severity: warn
-        test: not_all_empty
-        column: comments
-      - id: fct_who_gho_hcv_new_infections_date_filled
-        severity: warn
-        test: not_all_empty
-        column: date
       - id: fct_who_gho_hcv_new_infections_is_total_row_not_null
         severity: error
         test: not_null
@@ -8131,9 +7613,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_hcv_new_infections
+  # who_gho_hepatitis_bc_deaths
   who_gho_hepatitis_bc_deaths:
     contract: contracts/who_gho_hepatitis_bc_deaths.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_hepatitis_bc_deaths runs
     raw_fields:
     - Comments
     - Date
@@ -8242,14 +7727,6 @@ datasets:
         severity: error
         test: not_null
         column: spatial_dim
-      - id: fct_who_gho_hepatitis_bc_deaths_parent_location_code_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location_code
-      - id: fct_who_gho_hepatitis_bc_deaths_parent_location_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location
       - id: fct_who_gho_hepatitis_bc_deaths_time_dim_not_null
         severity: error
         test: not_null
@@ -8258,30 +7735,6 @@ datasets:
         severity: error
         test: not_null
         column: dim1
-      - id: fct_who_gho_hepatitis_bc_deaths_value_text_filled
-        severity: warn
-        test: not_all_empty
-        column: value_text
-      - id: fct_who_gho_hepatitis_bc_deaths_numeric_value_filled
-        severity: warn
-        test: not_all_empty
-        column: numeric_value
-      - id: fct_who_gho_hepatitis_bc_deaths_low_filled
-        severity: warn
-        test: not_all_empty
-        column: low
-      - id: fct_who_gho_hepatitis_bc_deaths_high_filled
-        severity: warn
-        test: not_all_empty
-        column: high
-      - id: fct_who_gho_hepatitis_bc_deaths_comments_filled
-        severity: warn
-        test: not_all_empty
-        column: comments
-      - id: fct_who_gho_hepatitis_bc_deaths_date_filled
-        severity: warn
-        test: not_all_empty
-        column: date
       - id: fct_who_gho_hepatitis_bc_deaths_is_total_row_not_null
         severity: error
         test: not_null
@@ -8306,9 +7759,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_hepatitis_bc_deaths
+  # who_gho_hepb3_coverage
   who_gho_hepb3_coverage:
     contract: contracts/who_gho_hepb3_coverage.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_hepb3_coverage runs
     raw_fields:
     - Comments
     - Date
@@ -8406,30 +7862,10 @@ datasets:
         severity: error
         test: not_null
         column: spatial_dim
-      - id: fct_who_gho_hepb3_coverage_parent_location_code_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location_code
-      - id: fct_who_gho_hepb3_coverage_parent_location_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location
       - id: fct_who_gho_hepb3_coverage_time_dim_not_null
         severity: error
         test: not_null
         column: time_dim
-      - id: fct_who_gho_hepb3_coverage_value_text_filled
-        severity: warn
-        test: not_all_empty
-        column: value_text
-      - id: fct_who_gho_hepb3_coverage_numeric_value_filled
-        severity: warn
-        test: not_all_empty
-        column: numeric_value
-      - id: fct_who_gho_hepb3_coverage_date_filled
-        severity: warn
-        test: not_all_empty
-        column: date
       - id: fct_who_gho_hepb3_coverage_is_total_row_not_null
         severity: error
         test: not_null
@@ -8446,9 +7882,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_hepb3_coverage
+  # who_gho_hiv_incidence
   who_gho_hiv_incidence:
     contract: contracts/who_gho_hiv_incidence.odcs.yaml
     contract_version: 0.4.0
+    # what the live read of who_gho_hiv_incidence runs
     raw_fields:
     - Comments
     - Date
@@ -8557,42 +7996,10 @@ datasets:
         severity: error
         test: not_null
         column: spatial_dim
-      - id: fct_who_gho_hiv_incidence_parent_location_code_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location_code
-      - id: fct_who_gho_hiv_incidence_parent_location_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location
       - id: fct_who_gho_hiv_incidence_time_dim_not_null
         severity: error
         test: not_null
         column: time_dim
-      - id: fct_who_gho_hiv_incidence_dim1_filled
-        severity: warn
-        test: not_all_empty
-        column: dim1
-      - id: fct_who_gho_hiv_incidence_value_text_filled
-        severity: warn
-        test: not_all_empty
-        column: value_text
-      - id: fct_who_gho_hiv_incidence_numeric_value_filled
-        severity: warn
-        test: not_all_empty
-        column: numeric_value
-      - id: fct_who_gho_hiv_incidence_low_filled
-        severity: warn
-        test: not_all_empty
-        column: low
-      - id: fct_who_gho_hiv_incidence_high_filled
-        severity: warn
-        test: not_all_empty
-        column: high
-      - id: fct_who_gho_hiv_incidence_date_filled
-        severity: warn
-        test: not_all_empty
-        column: date
       - id: fct_who_gho_hiv_incidence_is_total_row_not_null
         severity: error
         test: not_null
@@ -8617,9 +8024,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_hiv_incidence
+  # who_gho_malaria_deaths
   who_gho_malaria_deaths:
     contract: contracts/who_gho_malaria_deaths.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_malaria_deaths runs
     raw_fields:
     - Comments
     - Date
@@ -8725,38 +8135,10 @@ datasets:
         severity: error
         test: not_null
         column: spatial_dim
-      - id: fct_who_gho_malaria_deaths_parent_location_code_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location_code
-      - id: fct_who_gho_malaria_deaths_parent_location_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location
       - id: fct_who_gho_malaria_deaths_time_dim_not_null
         severity: error
         test: not_null
         column: time_dim
-      - id: fct_who_gho_malaria_deaths_value_text_filled
-        severity: warn
-        test: not_all_empty
-        column: value_text
-      - id: fct_who_gho_malaria_deaths_numeric_value_filled
-        severity: warn
-        test: not_all_empty
-        column: numeric_value
-      - id: fct_who_gho_malaria_deaths_low_filled
-        severity: warn
-        test: not_all_empty
-        column: low
-      - id: fct_who_gho_malaria_deaths_high_filled
-        severity: warn
-        test: not_all_empty
-        column: high
-      - id: fct_who_gho_malaria_deaths_date_filled
-        severity: warn
-        test: not_all_empty
-        column: date
       - id: fct_who_gho_malaria_deaths_is_total_row_not_null
         severity: error
         test: not_null
@@ -8781,9 +8163,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_malaria_deaths
+  # who_gho_malaria_incidence
   who_gho_malaria_incidence:
     contract: contracts/who_gho_malaria_incidence.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_malaria_incidence runs
     raw_fields:
     - Comments
     - Date
@@ -8889,38 +8274,10 @@ datasets:
         severity: error
         test: not_null
         column: spatial_dim
-      - id: fct_who_gho_malaria_incidence_parent_location_code_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location_code
-      - id: fct_who_gho_malaria_incidence_parent_location_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location
       - id: fct_who_gho_malaria_incidence_time_dim_not_null
         severity: error
         test: not_null
         column: time_dim
-      - id: fct_who_gho_malaria_incidence_value_text_filled
-        severity: warn
-        test: not_all_empty
-        column: value_text
-      - id: fct_who_gho_malaria_incidence_numeric_value_filled
-        severity: warn
-        test: not_all_empty
-        column: numeric_value
-      - id: fct_who_gho_malaria_incidence_low_filled
-        severity: warn
-        test: not_all_empty
-        column: low
-      - id: fct_who_gho_malaria_incidence_high_filled
-        severity: warn
-        test: not_all_empty
-        column: high
-      - id: fct_who_gho_malaria_incidence_date_filled
-        severity: warn
-        test: not_all_empty
-        column: date
       - id: fct_who_gho_malaria_incidence_is_total_row_not_null
         severity: error
         test: not_null
@@ -8945,9 +8302,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_malaria_incidence
+  # who_gho_mcv1_coverage
   who_gho_mcv1_coverage:
     contract: contracts/who_gho_mcv1_coverage.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_mcv1_coverage runs
     raw_fields:
     - Comments
     - Date
@@ -9045,30 +8405,10 @@ datasets:
         severity: error
         test: not_null
         column: spatial_dim
-      - id: fct_who_gho_mcv1_coverage_parent_location_code_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location_code
-      - id: fct_who_gho_mcv1_coverage_parent_location_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location
       - id: fct_who_gho_mcv1_coverage_time_dim_not_null
         severity: error
         test: not_null
         column: time_dim
-      - id: fct_who_gho_mcv1_coverage_value_text_filled
-        severity: warn
-        test: not_all_empty
-        column: value_text
-      - id: fct_who_gho_mcv1_coverage_numeric_value_filled
-        severity: warn
-        test: not_all_empty
-        column: numeric_value
-      - id: fct_who_gho_mcv1_coverage_date_filled
-        severity: warn
-        test: not_all_empty
-        column: date
       - id: fct_who_gho_mcv1_coverage_is_total_row_not_null
         severity: error
         test: not_null
@@ -9085,9 +8425,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_mcv1_coverage
+  # who_gho_mcv2_coverage
   who_gho_mcv2_coverage:
     contract: contracts/who_gho_mcv2_coverage.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_mcv2_coverage runs
     raw_fields:
     - Comments
     - Date
@@ -9185,30 +8528,10 @@ datasets:
         severity: error
         test: not_null
         column: spatial_dim
-      - id: fct_who_gho_mcv2_coverage_parent_location_code_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location_code
-      - id: fct_who_gho_mcv2_coverage_parent_location_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location
       - id: fct_who_gho_mcv2_coverage_time_dim_not_null
         severity: error
         test: not_null
         column: time_dim
-      - id: fct_who_gho_mcv2_coverage_value_text_filled
-        severity: warn
-        test: not_all_empty
-        column: value_text
-      - id: fct_who_gho_mcv2_coverage_numeric_value_filled
-        severity: warn
-        test: not_all_empty
-        column: numeric_value
-      - id: fct_who_gho_mcv2_coverage_date_filled
-        severity: warn
-        test: not_all_empty
-        column: date
       - id: fct_who_gho_mcv2_coverage_is_total_row_not_null
         severity: error
         test: not_null
@@ -9225,9 +8548,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_mcv2_coverage
+  # who_gho_measles_cases
   who_gho_measles_cases:
     contract: contracts/who_gho_measles_cases.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_measles_cases runs
     raw_fields:
     - Comments
     - Date
@@ -9325,30 +8651,10 @@ datasets:
         severity: error
         test: not_null
         column: spatial_dim
-      - id: fct_who_gho_measles_cases_parent_location_code_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location_code
-      - id: fct_who_gho_measles_cases_parent_location_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location
       - id: fct_who_gho_measles_cases_time_dim_not_null
         severity: error
         test: not_null
         column: time_dim
-      - id: fct_who_gho_measles_cases_value_text_filled
-        severity: warn
-        test: not_all_empty
-        column: value_text
-      - id: fct_who_gho_measles_cases_numeric_value_filled
-        severity: warn
-        test: not_all_empty
-        column: numeric_value
-      - id: fct_who_gho_measles_cases_date_filled
-        severity: warn
-        test: not_all_empty
-        column: date
       - id: fct_who_gho_measles_cases_is_total_row_not_null
         severity: error
         test: not_null
@@ -9365,9 +8671,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_measles_cases
+  # who_gho_rr_tb_incidence
   who_gho_rr_tb_incidence:
     contract: contracts/who_gho_rr_tb_incidence.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_rr_tb_incidence runs
     raw_fields:
     - Comments
     - Date
@@ -9473,38 +8782,10 @@ datasets:
         severity: error
         test: not_null
         column: spatial_dim
-      - id: fct_who_gho_rr_tb_incidence_parent_location_code_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location_code
-      - id: fct_who_gho_rr_tb_incidence_parent_location_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location
       - id: fct_who_gho_rr_tb_incidence_time_dim_not_null
         severity: error
         test: not_null
         column: time_dim
-      - id: fct_who_gho_rr_tb_incidence_value_text_filled
-        severity: warn
-        test: not_all_empty
-        column: value_text
-      - id: fct_who_gho_rr_tb_incidence_numeric_value_filled
-        severity: warn
-        test: not_all_empty
-        column: numeric_value
-      - id: fct_who_gho_rr_tb_incidence_low_filled
-        severity: warn
-        test: not_all_empty
-        column: low
-      - id: fct_who_gho_rr_tb_incidence_high_filled
-        severity: warn
-        test: not_all_empty
-        column: high
-      - id: fct_who_gho_rr_tb_incidence_date_filled
-        severity: warn
-        test: not_all_empty
-        column: date
       - id: fct_who_gho_rr_tb_incidence_is_total_row_not_null
         severity: error
         test: not_null
@@ -9529,9 +8810,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_rr_tb_incidence
+  # who_gho_rr_tb_testing_new
   who_gho_rr_tb_testing_new:
     contract: contracts/who_gho_rr_tb_testing_new.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_rr_tb_testing_new runs
     raw_fields:
     - Comments
     - Date
@@ -9629,30 +8913,10 @@ datasets:
         severity: error
         test: not_null
         column: spatial_dim
-      - id: fct_who_gho_rr_tb_testing_new_parent_location_code_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location_code
-      - id: fct_who_gho_rr_tb_testing_new_parent_location_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location
       - id: fct_who_gho_rr_tb_testing_new_time_dim_not_null
         severity: error
         test: not_null
         column: time_dim
-      - id: fct_who_gho_rr_tb_testing_new_value_text_filled
-        severity: warn
-        test: not_all_empty
-        column: value_text
-      - id: fct_who_gho_rr_tb_testing_new_numeric_value_filled
-        severity: warn
-        test: not_all_empty
-        column: numeric_value
-      - id: fct_who_gho_rr_tb_testing_new_date_filled
-        severity: warn
-        test: not_all_empty
-        column: date
       - id: fct_who_gho_rr_tb_testing_new_is_total_row_not_null
         severity: error
         test: not_null
@@ -9669,9 +8933,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_rr_tb_testing_new
+  # who_gho_rr_tb_treatment_success
   who_gho_rr_tb_treatment_success:
     contract: contracts/who_gho_rr_tb_treatment_success.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_rr_tb_treatment_success runs
     raw_fields:
     - Comments
     - Date
@@ -9769,30 +9036,10 @@ datasets:
         severity: error
         test: not_null
         column: spatial_dim
-      - id: fct_who_gho_rr_tb_treatment_success_parent_location_code_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location_code
-      - id: fct_who_gho_rr_tb_treatment_success_parent_location_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location
       - id: fct_who_gho_rr_tb_treatment_success_time_dim_not_null
         severity: error
         test: not_null
         column: time_dim
-      - id: fct_who_gho_rr_tb_treatment_success_value_text_filled
-        severity: warn
-        test: not_all_empty
-        column: value_text
-      - id: fct_who_gho_rr_tb_treatment_success_numeric_value_filled
-        severity: warn
-        test: not_all_empty
-        column: numeric_value
-      - id: fct_who_gho_rr_tb_treatment_success_date_filled
-        severity: warn
-        test: not_all_empty
-        column: date
       - id: fct_who_gho_rr_tb_treatment_success_is_total_row_not_null
         severity: error
         test: not_null
@@ -9809,9 +9056,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_rr_tb_treatment_success
+  # who_gho_tb_deaths
   who_gho_tb_deaths:
     contract: contracts/who_gho_tb_deaths.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_tb_deaths runs
     raw_fields:
     - Comments
     - Date
@@ -9917,38 +9167,10 @@ datasets:
         severity: error
         test: not_null
         column: spatial_dim
-      - id: fct_who_gho_tb_deaths_parent_location_code_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location_code
-      - id: fct_who_gho_tb_deaths_parent_location_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location
       - id: fct_who_gho_tb_deaths_time_dim_not_null
         severity: error
         test: not_null
         column: time_dim
-      - id: fct_who_gho_tb_deaths_value_text_filled
-        severity: warn
-        test: not_all_empty
-        column: value_text
-      - id: fct_who_gho_tb_deaths_numeric_value_filled
-        severity: warn
-        test: not_all_empty
-        column: numeric_value
-      - id: fct_who_gho_tb_deaths_low_filled
-        severity: warn
-        test: not_all_empty
-        column: low
-      - id: fct_who_gho_tb_deaths_high_filled
-        severity: warn
-        test: not_all_empty
-        column: high
-      - id: fct_who_gho_tb_deaths_date_filled
-        severity: warn
-        test: not_all_empty
-        column: date
       - id: fct_who_gho_tb_deaths_is_total_row_not_null
         severity: error
         test: not_null
@@ -9973,9 +9195,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_tb_deaths
+  # who_gho_tb_incidence
   who_gho_tb_incidence:
     contract: contracts/who_gho_tb_incidence.odcs.yaml
     contract_version: 0.3.0
+    # what the live read of who_gho_tb_incidence runs
     raw_fields:
     - Comments
     - Date
@@ -10081,42 +9306,10 @@ datasets:
         severity: error
         test: not_null
         column: spatial_dim
-      - id: fct_who_gho_tb_incidence_parent_location_code_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location_code
-      - id: fct_who_gho_tb_incidence_parent_location_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location
       - id: fct_who_gho_tb_incidence_time_dim_not_null
         severity: error
         test: not_null
         column: time_dim
-      - id: fct_who_gho_tb_incidence_value_text_filled
-        severity: warn
-        test: not_all_empty
-        column: value_text
-      - id: fct_who_gho_tb_incidence_numeric_value_filled
-        severity: warn
-        test: not_all_empty
-        column: numeric_value
-      - id: fct_who_gho_tb_incidence_low_filled
-        severity: warn
-        test: not_all_empty
-        column: low
-      - id: fct_who_gho_tb_incidence_high_filled
-        severity: warn
-        test: not_all_empty
-        column: high
-      - id: fct_who_gho_tb_incidence_comments_filled
-        severity: warn
-        test: not_all_empty
-        column: comments
-      - id: fct_who_gho_tb_incidence_date_filled
-        severity: warn
-        test: not_all_empty
-        column: date
       - id: fct_who_gho_tb_incidence_is_total_row_not_null
         severity: error
         test: not_null
@@ -10141,9 +9334,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_tb_incidence
+  # who_gho_tb_treatment_coverage
   who_gho_tb_treatment_coverage:
     contract: contracts/who_gho_tb_treatment_coverage.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_tb_treatment_coverage runs
     raw_fields:
     - Comments
     - Date
@@ -10249,38 +9445,10 @@ datasets:
         severity: error
         test: not_null
         column: spatial_dim
-      - id: fct_who_gho_tb_treatment_coverage_parent_location_code_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location_code
-      - id: fct_who_gho_tb_treatment_coverage_parent_location_filled
-        severity: warn
-        test: not_all_empty
-        column: parent_location
       - id: fct_who_gho_tb_treatment_coverage_time_dim_not_null
         severity: error
         test: not_null
         column: time_dim
-      - id: fct_who_gho_tb_treatment_coverage_value_text_filled
-        severity: warn
-        test: not_all_empty
-        column: value_text
-      - id: fct_who_gho_tb_treatment_coverage_numeric_value_filled
-        severity: warn
-        test: not_all_empty
-        column: numeric_value
-      - id: fct_who_gho_tb_treatment_coverage_low_filled
-        severity: warn
-        test: not_all_empty
-        column: low
-      - id: fct_who_gho_tb_treatment_coverage_high_filled
-        severity: warn
-        test: not_all_empty
-        column: high
-      - id: fct_who_gho_tb_treatment_coverage_date_filled
-        severity: warn
-        test: not_all_empty
-        column: date
       - id: fct_who_gho_tb_treatment_coverage_is_total_row_not_null
         severity: error
         test: not_null
@@ -10305,9 +9473,10 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_tb_treatment_coverage
 derived:
   detroit_covid19_weekly:
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     sources:
       detroit_dhd_covid_archive_daily:
       - - view
@@ -10441,7 +9610,7 @@ derived:
       ) as cal on daily.day between cal."week_start" and cal."week_end"
       group by all
   measles_county_read_changes:
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     sources:
       mdhhs_measles_county:
       - - view

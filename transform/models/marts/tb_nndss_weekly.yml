@@ -16,7 +16,6 @@ models:
     contract: contracts/models/tb_nndss_weekly.odcs.yaml
     contract_id: tb_nndss_weekly
     contract_version: 0.4.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
