@@ -15,7 +15,7 @@ import pytest
 
 from health_data_registry import browser_fetch as bf
 from health_data_registry import crawl
-from health_data_registry.fetch import USER_AGENT, FetchRefused
+from health_data_registry.fetch import USER_AGENT, FetchRefused, NotInstalled
 from health_data_registry.registry import load_registry
 
 HOSTS = frozenset({"dash.example.gov"})
@@ -1216,3 +1216,11 @@ def test_a_block_outranks_the_size_cap() -> None:
     with pytest.raises(FetchRefused) as e:
         run(Script(responses=[Resp(VIEW), refused, big]), capture=CAPTURE, max_bytes=100)
     assert e.value.code == "blocked"
+
+
+def test_an_uninstalled_run_opens_no_page(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("health_data_registry.fetch.__version__", "0+unknown")
+    rec: dict[str, Any] = {}
+    with pytest.raises(NotInstalled, match="uv sync"):
+        run(Script(responses=[Resp(VIEW)]), rec)
+    assert "launch" not in rec

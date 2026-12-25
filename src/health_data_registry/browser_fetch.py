@@ -72,6 +72,7 @@ from health_data_registry.fetch import (
     FetchRefused,
     FetchResult,
     _proxy_from_env,
+    require_installed,
     validate_url,
 )
 
@@ -679,6 +680,7 @@ def browser_fetch(
     if max_bytes < 1 or not timeout > 0:
         raise ValueError("max_bytes and timeout must be positive")
     validate_url(url, allowed_hosts)
+    require_installed()
     host = _host(url)
     check_addresses = resolve or _fetch.public_addresses
     resolved: dict[str, Sequence[str] | None] = {}
