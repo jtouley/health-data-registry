@@ -57,21 +57,24 @@ and this decision holds:
 - `make transform` checks that the SQL dbt compiled for these models is the SQL the live read runs, apart from
   relation names, and the tests prove a live read writes nothing.
 
-## Note, 25 December 2026: live sources' intermediate and mart tables are saved, privately
+## Note, 25 December 2026: live sources' intermediate and mart tables are saved, privately, and answer from there
 
-The maintainer's decision of 25 December 2026, relayed in the lead session session_01TipAHLZan3wdSdyhFTcNzr: "we
-don't save the raw, we do save the intermediates, since they're now our data". It replaces the parts of the note
-above that say nothing of a live-only source is written to disk.
+The maintainer's decisions of 25 December 2026, relayed in the lead session session_01TipAHLZan3wdSdyhFTcNzr: "we
+don't save the raw, we do save the intermediates, since they're now our data", and that a question shouldn't wait
+for the publisher when a saved copy exists, because a dashboard read takes minutes and a doctor shouldn't wait for
+it. They replace the parts of the note above that say nothing of a live-only source is written to disk.
 
-- For every source read live, a scheduled job (`keep-live.yml`, running `ingest`) reads it once a week and saves
-  its intermediate and mart tables in one private Hugging Face dataset, a folder per source (`kept_live.py`). The raw response, the raw records and
-  the staging rows are never saved.
+- For every source read live, a scheduled job (`keep-live.yml`, running `ingest`) reads it as often as its catalog's
+  `refresh` says and saves its intermediate and mart tables in one private Hugging Face dataset, a folder per source
+  (`kept_live.py`). The raw response, the raw records and the staging rows are never saved.
 - Each copy carries the pages it was read from, when, the sha256 of their bytes (not the bytes), the contract
-  version, the licence and attribution, and the data checks. A copy is never rewritten, and a read that found the
-  same figures adds none.
+  version and the data checks. A copy is never rewritten, and a read that found the same figures adds none.
 - The copies are never published or mirrored. WHO's, Michigan's and Stanford's terms still hold for them.
+- A question is answered from the newest saved mart, as from any stored source: it says when it was read and the
+  period it runs through, where the source has a time column that orders (otherwise the date read only). The
+  publisher is read, as before, only when there is no copy the current contract and models can read.
 - A saved copy's data checks count as a stored copy's do: a failed one is said beside the answer, and one that did
   not run holds the copy back.
-- The server writes nothing. It answers from the publisher as before; only when the publisher can't be reached does
-  it answer from the newest saved mart that the current contract reads, saying the period it runs through
-  ([ADR 0022](0022-data-currency-declared-observed-derived.md) section 4).
+- The server stores nothing from a live read. It keeps a downloaded copy of the newest saved mart, readable by its
+  owner only.
+- To remove one source's copies for good, `purge` deletes its folder and squashes the shared dataset's history.

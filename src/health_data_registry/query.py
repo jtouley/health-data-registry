@@ -1541,7 +1541,7 @@ class Engine:
     published hub release (downloaded on first use, checked against its sha256, bounded cache). A restricted
     source (e.g. WHO GHO) is served live: fetched from the publisher per request, held in memory for at most
     live.LIVE_TTL_S (live.DASHBOARD_TTL_S for a dashboard read with the browser, stated in its provenance), and the
-    server writes nothing of it to disk; when the publisher isn't reached, a saved mart answers (kept_live.py).
+    server stores nothing from a live read; where a saved mart exists, it answers instead (kept_live.py).
     """
 
     registry: Registry
@@ -1693,7 +1693,7 @@ class Engine:
 
         table = self._live.get(ds.id)
         if table is None:
-            return  # a live source is read from disk only as a saved copy, when its publisher wasn't reached
+            return  # a live source comes from disk only as a saved copy (kept_live)
         if table.saved is not None:
             self._saved_table(con, ds, table, sources)
             return
@@ -1961,6 +1961,9 @@ class Engine:
             except HubError as e:
                 raise QueryRefused(e.code, str(e)) from e
             return True
+        if (saved := self._saved_copy(ds)) is not None:  # answered as any stored source is, with no wait
+            self._live[ds.id] = saved
+            return True
         if not self.fetch_at_run_time:
             return False
         if (refused := self._prefetch_refused.pop(ds.id, None)) is not None:
@@ -1974,7 +1977,9 @@ class Engine:
         if not self.fetch_at_run_time or ds.entry.licence.redistribution or ds.entry.tier == "private":
             return False
         held = self._live.get(ds.id)
-        return held is None or not held.fresh() or not self._live_covers(ds, held)
+        if held is not None and held.fresh() and self._live_covers(ds, held):
+            return False
+        return self._saved_copy(ds) is None
 
     @contextlib.contextmanager
     def prefetched_live(self, datasets: Sequence[Dataset]) -> Iterator[None]:
@@ -2055,8 +2060,6 @@ class Engine:
                 )
             return table
         except DeadlineExceeded:
-            if (saved := self._saved_copy(ds)) is not None:
-                return saved
             raise  # the hosted call's budget ran out: its own plain message, not "unreachable"
         except LiveReadTooLarge as e:
             if scope is None and place_set_declared(ds):
@@ -2083,8 +2086,6 @@ class Engine:
                 "a maintainer's fix, so no numbers are shown.",
             ) from e
         except Exception as e:  # noqa: BLE001 - any publisher failure becomes one plain refusal
-            if (saved := self._saved_copy(ds)) is not None:
-                return saved
             why = _unreached_words(ds, fallback)
             raise QueryRefused("publisher_unreachable", f"{why} Try again in a few minutes.") from e
 

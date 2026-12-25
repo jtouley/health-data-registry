@@ -1065,6 +1065,23 @@ def notes(ds: Dataset) -> list[str]:
 # ------------------------------------------------------------------------------------------------ purge
 
 
+def _purge_kept(api: Any, source_id: str, owner: str | None) -> list[str]:
+    """Delete a live source's folder of the shared saved-tables dataset (kept_live), and squash the dataset's
+    history so the files are gone for good."""
+    shared = hf_repo("saved_live_tables", owner)
+    if (
+        shared is None
+        or not hasattr(api, "list_repo_files")
+        or not api.repo_exists(shared, repo_type="dataset")
+    ):
+        return []
+    if not any(f.startswith(f"{source_id}/") for f in api.list_repo_files(shared, repo_type="dataset")):
+        return []
+    api.delete_folder(path_in_repo=source_id, repo_id=shared, repo_type="dataset")
+    api.super_squash_history(shared, repo_type="dataset")
+    return [f"deleted {source_id}'s saved tables from {shared}, and its history"]
+
+
 def purge(lake: Path, source_id: str, *, api: Any = None, owner: str | None = None) -> list[str]:
     """Delete every private copy of one source: its local area, its hub cache and its private hub dataset.
 
@@ -1083,6 +1100,11 @@ def purge(lake: Path, source_id: str, *, api: Any = None, owner: str | None = No
             shutil.rmtree(folder)
             done.append(f"deleted the {what} {folder}")
     repo = hf_repo(source_id, owner)
+    if repo is not None and api is None and os.environ.get("HF_TOKEN"):
+        from huggingface_hub import HfApi
+
+        api = HfApi(token=os.environ["HF_TOKEN"])
+    done += _purge_kept(api, source_id, owner)
     if repo is not None:
         if api is None and os.environ.get("HF_TOKEN"):
             from huggingface_hub import HfApi

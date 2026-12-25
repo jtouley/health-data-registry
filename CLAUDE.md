@@ -251,7 +251,7 @@ src/health_data_registry/
                   from git history; the export and the config change only in PRs of their own
   live.py         restricted sources (WHO GHO) read live per question, in memory; the server stores nothing
   kept_live.py    live sources' intermediate and mart tables, saved privately by keep-live.yml (never raw, never
-                  public); the server reads the newest mart only when the publisher can't be reached
+                  public); the server answers from the newest mart, and reads the publisher only without one
   editions.py     read one published file, keep each new edition by sha256, log it (the two jobs below)
   source_notes.py  each refresh: save the notes the catalog and contracts declare, private; counts and ids only
   document_watch.py  the weekly check of saved publisher documents for new editions and new documents, from the

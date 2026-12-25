@@ -11,8 +11,9 @@ name: Keep live tables
 
 on:
   schedule:
-    # Mondays, 08:41 UTC: outside the hours clinicians use the hosted server, and away from the other crawls.
-    - cron: "41 8 * * 1"
+    # Daily, 08:41 UTC, outside the hours clinicians use the hosted server: each source is read only when its
+    # catalog's `refresh` cadence makes it due.
+    - cron: "41 8 * * *"
   workflow_dispatch:
 
 permissions:
@@ -41,13 +42,14 @@ jobs:
         run: uv run --no-sync health-data-registry ingest-jobs keep >> "$GITHUB_OUTPUT"
 
   keep:
-    name: Keep ${{ matrix.source }}
+    # A literal name, so the Trusted gate can resolve it; GitHub adds the source.
+    name: Keep a live source
     needs: plan
     if: needs.plan.outputs.sources != '[]'   # GitHub refuses an empty matrix
     runs-on: ubuntu-latest
     timeout-minutes: 90
     container:
-      image: mcr.microsoft.com/playwright/python:v1.65.3-noble@sha256:480ed4660a817474a498c4d4f8cd58871a6d4354e57aa048d8ed53c3f2cc17f6
+      image: mcr.microsoft.com/playwright/python:v1.66.0-noble@sha256:3bf4f79ee1a783259b966e0b6f5ec2275c50090afdcb08b12bb4cc03d53396d0
       options: --shm-size=1g
     concurrency:
       group: keep-live-${{ matrix.source }}
@@ -77,4 +79,5 @@ jobs:
         env:
           HF_TOKEN: ${{ github.ref == 'refs/heads/main' && (secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN) || '' }} # main only
           KEEP: ${{ github.ref != 'refs/heads/main' && '--no-store' || '' }}
-        run: uv run --no-sync health-data-registry ingest "$SOURCE" ${KEEP:+"$KEEP"}
+          SCHEDULED: ${{ github.event_name == 'schedule' && '--scheduled' || '' }}
+        run: uv run --no-sync health-data-registry ingest "$SOURCE" ${SCHEDULED:+"$SCHEDULED"} ${KEEP:+"$KEEP"}

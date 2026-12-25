@@ -288,9 +288,19 @@ def ingest(job: Job, *, api: Any = None, sleep: Callable[[float], None] = time.s
     """Run one source's crawl, keeping it in private storage when `api` is given; 0 when it finished."""
     if job.ds.entry.tier == "live":
         from health_data_registry import kept_live
+        from health_data_registry.crawl import fetcher, shared_robots
 
+        # No fetch log: with one, a file type streams the publisher's file to lake/raw/, and no raw response of a
+        # live source is saved. The pace is the access policy's, as on the server.
+        get = job.get or fetcher(job.registry, None, robots=shared_robots(job.registry))
         return kept_live.run(
-            job.lake, job.ds, _polite(job), api=api, retry_waits_s=job.cfg.retry_waits_s, sleep=sleep
+            job.lake,
+            job.ds,
+            get,
+            api=api,
+            scheduled=job.scheduled,
+            retry_waits_s=job.cfg.retry_waits_s,
+            sleep=sleep,
         )
     kind = kind_of(job.ds)
     if kind is None:
