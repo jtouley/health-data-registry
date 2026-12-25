@@ -67,9 +67,9 @@ RECORDS = [
     _stage(MEN_FILE, "2023", "Male", "Primary and secondary", "390"),
     _stage(MEN_FILE, "2023", "Male", "Unknown duration or late", "600"),
 ]  # fmt: skip
-# A synthetic Census denominator: one state row a year, so the nation's population is that row.
+# A synthetic Census denominator: one state row, every year the same, so the nation's population is that row.
 POP = [{"SUMLEV": "040", "REGION": "1", "DIVISION": "2", "STATE": "26", "COUNTY": "000", "STNAME": "Michigan",
-        "CTYNAME": "Michigan", "YEAR": str(y), "POPESTIMATE": "1000000"} for y in range(2021, 2025)]  # fmt: skip
+        "CTYNAME": "Michigan"} | dict.fromkeys((f"POPESTIMATE{y}" for y in range(2020, 2026)), str(10**6))]  # fmt: skip
 
 
 @pytest.fixture

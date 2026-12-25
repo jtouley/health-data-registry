@@ -556,14 +556,6 @@ def test_a_contract_key_without_the_unpivots_key_field_is_refused(tmp_path: Path
         load_registry(write_registry(tmp_path / "nokey", catalog=WIDE_CATALOG))
 
 
-def test_reshape_and_a_staging_extension_together_are_refused() -> None:
-    from tests.adapters.helpers import entry
-
-    with pytest.raises(ValidationError, match="reshapes its file once"):
-        entry("https_csv", None, reshape={"wide_to_long": {"keep": ["STATE"], "stubs": ["POP"], "key_field": "YEAR"}},
-              extensions=[{"name": "wide_to_long", "hook": "staging", "args": ARGS}])  # fmt: skip
-
-
 def test_an_html_table_row_field_the_contract_does_not_read_is_refused(tmp_path: Path) -> None:
     from health_data_registry.registry import RegistryError
 
@@ -801,3 +793,26 @@ def test_person_level_fields_a_step_makes_are_flagged_on_a_stored_load(
     (manifest,) = [Manifest.read(p) for p in lake.rglob("manifest.json")]
     assert "one row per person" in manifest.person_level and manifest.row_count == 6
     assert latest_snapshot(lake, wide.id) is None
+
+
+def test_a_pivot_with_no_key_at_all_declares_the_row_count_it_makes(tmp_path: Path) -> None:
+    """census_county_pop's case (#162): no key confirmed yet, so the contract declares raw rows times the pivot's."""
+    from health_data_registry.registry import RegistryError
+
+    def rule(factor: int) -> str:
+        return (
+            "    quality:\n"
+            "      - {id: rows_raw_to_staging, type: custom, engine: dbt-expectations, dimension: consistency,\n"
+            f"         implementation: {{check: row_count_times, model: staging, compare: raw, factor: {factor}}},\n"
+            "         severity: error, description: Staging has two rows for each raw row.}\n"
+            "    properties:\n"
+        )
+
+    for factor, loads in ((2, True), (3, False)):
+        contract = CONTRACT.replace("    properties:\n", rule(factor), 1)
+        root = write_registry(tmp_path / str(factor), catalog=WIDE_CATALOG, contract=contract)
+        if loads:
+            assert load_registry(root).get("toy_cases")
+        else:
+            with pytest.raises(RegistryError, match="primary key includes the column reading year"):
+                load_registry(root)

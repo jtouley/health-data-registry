@@ -2,8 +2,9 @@
 version: 2
 models:
 - name: stg_census_county_pop
-  description: One row per state or county and year (each published row is first made into one row per year, a purely
-    structural step that changes no value).
+  description: 'One row per state or county and year (each published row is first made into one row per year, a
+    purely structural step that changes no value). Staging reshapes the raw load (wide_to_long): one row per raw
+    row and YEAR; no row is dropped.'
   config:
     materialized: table
     contract:
@@ -13,23 +14,31 @@ models:
   meta:
     contract: contracts/census_county_pop.odcs.yaml
     contract_id: census_county_pop
-    contract_version: 0.3.2
+    contract_version: 0.4.0
     contract_status: draft
     primary_key: []
+    staging_extensions:
+    - name: wide_to_long
+      hook: staging
+      rows_per_row: 6
+      adds_to_grain:
+      - YEAR
   data_tests:
-  - dbt_expectations.expect_table_row_count_to_equal_other_table:
+  - dbt_expectations.expect_table_row_count_to_equal_other_table_times_factor:
       name: census_county_pop_rows_raw_to_staging
       arguments:
         compare_model: source('raw', 'census_county_pop')
+        factor: 6
       config:
         severity: error
         meta:
           dimension: consistency
           rule: rows_raw_to_staging
           contract: contracts/census_county_pop.odcs.yaml
-          check: row_count_matches
-          checks: 'Staging has exactly as many rows as the raw load it types: staging drops and adds no row (an
-            exact structural fact of the generated staging model).'
+          check: row_count_times
+          checks: 'Staging has exactly six rows for each row of the raw load, one for each year column POPESTIMATE2020
+            to POPESTIMATE2025 the file layout lists: the pivot drops and adds no row (an exact structural fact
+            of the generated staging model).'
   - dbt_expectations.expect_row_values_to_have_recent_data:
       name: census_county_pop_load_within_refresh
       arguments:
@@ -151,6 +160,7 @@ models:
       unit: null
       codes: []
       missing_codes: []
+      made_by: wide_to_long
     data_tests:
     - not_null:
         name: stg_census_county_pop_year_not_null
@@ -161,7 +171,7 @@ models:
     meta:
       logical_type: integer
       physical_type: BIGINT
-      source_field: POPESTIMATE
+      source_field: POPESTIMATE count
       unit: persons
       codes: []
       missing_codes: []

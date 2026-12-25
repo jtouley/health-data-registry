@@ -271,21 +271,6 @@ def test_csv_unrelated_csv_error_still_fails(
         h.TestOneInput(CSV_60)
 
 
-def test_csv_pivot_matches_the_catalog_and_reaches_the_key_refusal(load: Callable[[str], Any]) -> None:
-    import yaml
-
-    h = load("fuzz_https_csv")
-    catalog = yaml.safe_load((ROOT / "catalog" / "census_county_pop.yaml").read_text())
-    assert h._PIVOT.model_dump() == {"wide_to_long": catalog["source"]["reshape"]["wide_to_long"]}
-    pivot = next(e for e in h.ENTRIES if e.source.reshape is not None)
-    seeds = FUZZ / "corpus" / "fuzz_https_csv"
-    assert len(h.https_csv.records(pivot, (seeds / "wide.csv").read_bytes())) == 12
-    with pytest.raises(ValueError, match="its layout lists exactly"):
-        h.https_csv.records(pivot, (seeds / "wide_wrong_years.csv").read_bytes())
-    for path in sorted(seeds.iterdir()):
-        h.TestOneInput(path.read_bytes())
-
-
 # --- fuzz/requirements.txt ---------------------------------------------------------------------------------------
 
 

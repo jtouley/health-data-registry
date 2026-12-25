@@ -272,15 +272,13 @@ def nndss(tmp_path_factory: pytest.TempPathFactory) -> Engine:
         cell | {"Reporting Area": "Vermont", "column_header": "Tuberculosis", "cell_text": "N"},
     ]
     county = fixture_records("census_county_pop")[0]
+    # The Census files have one column a year, so each place is one row.
     by_county = [
-        county | {"STATE": code, "STNAME": place, "CTYNAME": place, "YEAR": str(year)}
-        for place, code in PLACES.items()
-        for year in YEARS
+        county | {"STATE": code, "STNAME": place, "CTYNAME": place} for place, code in PLACES.items()
     ]
     by_age = [
-        r | {"NAME": place, "STATE": code, "YEAR": str(year)}
+        r | {"NAME": place, "STATE": code}
         for place, code in PLACES.items()
-        for year in YEARS
         for r in fixture_records("census_state_pop_age")
     ]
     tmp = tmp_path_factory.mktemp("nndss")

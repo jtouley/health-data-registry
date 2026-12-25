@@ -185,27 +185,6 @@ class Licence(_Strict):
         return self
 
 
-class WideToLong(_Strict):
-    """A purely structural pivot of a wide file: columns named <stub><key> become one record per key.
-
-    Each `keep` column is copied unchanged onto every record; for each key (e.g. the year 2023 in
-    POPESTIMATE2023) the record gets `key_field` = the key text and, for each stub, `<stub>` = that column's
-    value exactly as published. No value is changed, computed or dropped.
-    """
-
-    keep: list[str]
-    stubs: list[str]
-    key_field: str
-    key_pattern: str = r"\d{4}"
-    # The exact keys the file layout (codebook) lists, e.g. the vintage's years; a file with any other set of
-    # keys (a year renamed, missing or added) is refused rather than pivoted. Empty: not declared.
-    expected_keys: list[str] = Field(default_factory=list)
-
-
-class Reshape(_Strict):
-    wide_to_long: WideToLong
-
-
 _DOI = re.compile(r"^10\.\d{4,9}/\S+$")
 _ISSN = re.compile(r"^\d{4}-\d{3}[\dX]$")
 
@@ -387,7 +366,6 @@ class Source(_Strict):
     landing_url: str
     api_url: str
     encoding: str = "utf-8"  # https_csv only: the file's text encoding, from the publisher's documentation
-    reshape: Reshape | None = None  # https_csv only
     tableau: Tableau | None = None  # tableau only: the views and worksheets read
     # A government host (only a host on the reviewed list GOVERNMENT_HOST_SUFFIXES / GOVERNMENT_DOMAINS): by the
     # maintainer's access policy a robots.txt disallow there does not stop the crawler, nor (owner decision,
@@ -603,11 +581,6 @@ class Source(_Strict):
                 f"government_host is accepted only for hosts on the reviewed list of government suffixes and "
                 f"domains (registry.GOVERNMENT_HOST_SUFFIXES, GOVERNMENT_DOMAINS); {self.host} is not on it"
             )
-        if self.reshape is not None:
-            try:
-                re.compile(self.reshape.wide_to_long.key_pattern)
-            except re.error as e:
-                raise ValueError(f"reshape key_pattern is not a valid pattern: {e}") from e
         from health_data_registry.adapters.extensions import check_uses
 
         check_uses(kind, self.extensions)
@@ -629,10 +602,6 @@ class Source(_Strict):
             # A JSON source reads its own api_url, or one URL per year (query_years); a resolver would be ignored.
             raise ValueError(
                 "a resolve extension names one csv or xlsx file; a json source reads its own api_url"
-            )
-        if self.reshape is not None and any(u.hook == "staging" for u in self.extensions):
-            raise ValueError(
-                "a source reshapes its file once: the older reshape block (on load) or a staging extension, not both"
             )
         return self
 
@@ -5431,11 +5400,12 @@ def _check_staging_step(
     ext: Any,
     args: Any,
     by_field: dict[str, list[Column]],
-    keyed: set[str],
+    schema: Mapping[str, Any],
     catalog_added: list[str],
 ) -> None:
     """One staging step: a row-picking step is first, it does not reuse a catalog-added name, and a key field it
-    makes is in the contract's primary key."""
+    makes is in the contract's primary key. A contract with no key at all (none confirmed yet) declares the step's
+    row count instead (``checks``: its schema object's quality rules), so the grain is still checked."""
     reads = list(ext.input_fields(args)) if ext.input_fields is not None else []
     step = ext.run(args, "raw", reads)
     if step.raw_rows_where and i:
@@ -5443,6 +5413,9 @@ def _check_staging_step(
             f"{entry.id}: staging extension {ext.name} picks which raw records are staged, so it is the first "
             "staging step (only the first reads the raw records), and the only one that picks them"
         )
+    keyed = {str(p.get("name")) for p in schema.get("properties") or [] if p.get("primaryKey") is True}
+    counted = {"check": "row_count_times", "model": "staging", "compare": "raw", "factor": step.rows_per_row}
+    checks = [q.get("implementation") for q in schema.get("quality") or []]
     made = {f.casefold() for f in (*step.key_fields, *(f for f in step.fields if f not in reads))}
     clash = [f for f in catalog_added if f.casefold() in made]
     if clash:
@@ -5451,7 +5424,7 @@ def _check_staging_step(
             f"{ext.name} makes; give it another name"
         )
     for f in step.key_fields:
-        if not any(c.name in keyed for c in by_field.get(f, [])):
+        if not any(c.name in keyed for c in by_field.get(f, [])) and (keyed or counted not in checks):
             raise RegistryError(
                 f"{entry.id}: staging extension {ext.name} makes one row per {f}, so the contract's primary key "
                 f"includes the column reading {f}"
@@ -5461,14 +5434,14 @@ def _check_staging_step(
 def _check_staging_steps(
     entry: CatalogEntry,
     by_field: dict[str, list[Column]],
-    keyed: set[str],
+    schema: Mapping[str, Any],
     catalog_added: list[str],
 ) -> None:
     """Each staging step's grain and names, as ``_check_load_metadata`` requires."""
     from health_data_registry.adapters.extensions import resolved
 
     for i, (ext, args) in enumerate(resolved(entry.source.extensions, "staging")):
-        _check_staging_step(entry, i, ext, args, by_field, keyed, catalog_added)
+        _check_staging_step(entry, i, ext, args, by_field, schema, catalog_added)
 
 
 def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
@@ -5478,7 +5451,8 @@ def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
     each level of its ``section_rows`` when the catalog names them) needs a contract column reading each, typed; a
     column a staging step makes never takes one of those names; and a staging step that adds to the grain
     (wide_to_long's ``key_field``) needs the contract's primary key to include it, so the staged model's
-    one-row-per-key test checks the grain the step makes instead of failing on good data."""
+    one-row-per-key test checks the grain the step makes instead of failing on good data (or, with no key, the
+    step's row count declared as a check)."""
     by_field: dict[str, list[Column]] = {}
     for c in contract.columns:
         by_field.setdefault(c.source_field, []).append(c)
@@ -5486,8 +5460,7 @@ def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
     added = [*_adapter_added_fields(entry), *catalog_added]
     _check_added_fields_declared(entry, added, by_field)
     schema = (contract.raw.get("schema") or [{}])[0]
-    keyed = {str(p.get("name")) for p in schema.get("properties") or [] if p.get("primaryKey") is True}
-    _check_staging_steps(entry, by_field, keyed, catalog_added)
+    _check_staging_steps(entry, by_field, schema, catalog_added)
 
 
 def load_registry(root: Path | None = None) -> Registry:

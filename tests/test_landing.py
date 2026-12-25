@@ -23,9 +23,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def wide_file(ds: Dataset, values: list[str]) -> bytes:
     """A made-up wide file of the source's columns, one line per value, repeated across the line."""
-    assert ds.entry.source.reshape is not None
-    spec = ds.entry.source.reshape.wide_to_long
-    header = [*spec.keep, *(f"{stub}{year}" for stub in spec.stubs for year in spec.expected_keys)]
+    (pivot,) = ds.entry.source.extensions
+    args = pivot.args
+    header = [*args["keep"], *(f"{stub}{year}" for stub in args["stubs"] for year in args["expected_keys"])]
     return "\n".join([",".join(header), *(",".join(v for _ in header) for v in values)]).encode("utf-8")
 
 
