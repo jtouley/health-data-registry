@@ -72,8 +72,8 @@ models:
           rule: m1_total_equals_its_areas
           contract: contracts/cdc_nndss_weekly.odcs.yaml
           checks: The largest difference between CDC's TOTAL row and the sum of its single areas and Non-U.S. Residents,
-            for one condition and week (this week's cases, m1). Exact in every week checked on 2026-12-25; a difference
-            means an area's count and the total were not updated together, so compare with CDC's own table.
+            for one condition and week (this week's cases, m1). Exact in every week checked on 2026-12-25. CDC does
+            not say why they would differ, so if they do, compare with CDC's own table.
   - odcs_check:
       name: cdc_nndss_weekly_m1_heading_equals_its_areas
       arguments:
@@ -159,8 +159,8 @@ models:
           rule: m3_total_equals_its_areas
           contract: contracts/cdc_nndss_weekly.odcs.yaml
           checks: The largest difference between CDC's TOTAL row and the sum of its single areas and Non-U.S. Residents,
-            for one condition and week (year-to-date cases, m3). Exact in every week checked on 2026-12-25; a difference
-            means an area's count and the total were not updated together, so compare with CDC's own table.
+            for one condition and week (year-to-date cases, m3). Exact in every week checked on 2026-12-25. CDC
+            does not say why they would differ, so if they do, compare with CDC's own table.
   - odcs_check:
       name: cdc_nndss_weekly_m3_empty_only_where_flagged
       arguments:

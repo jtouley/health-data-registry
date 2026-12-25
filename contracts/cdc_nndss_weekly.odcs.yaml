@@ -260,7 +260,7 @@ schema:
             type: sql
             query: "SELECT coalesce(max(abs(gap)), 0) FROM (SELECT sum(m1) FILTER (WHERE upper(location2) = 'TOTAL') - coalesce(sum(m1) FILTER (WHERE nullif(trim(location1), '') IS NOT NULL OR replace(upper(location2), '.', '') = 'NON-US RESIDENTS'), 0) AS gap FROM {object} GROUP BY year, week, label) AS t"
             mustBe: 0
-            description: "The largest difference between CDC's TOTAL row and the sum of its single areas and Non-U.S. Residents, for one condition and week (this week's cases, m1). Exact in every week checked on 2026-12-25; a difference means an area's count and the total were not updated together, so compare with CDC's own table."
+            description: "The largest difference between CDC's TOTAL row and the sum of its single areas and Non-U.S. Residents, for one condition and week (this week's cases, m1). Exact in every week checked on 2026-12-25. CDC does not say why they would differ, so if they do, compare with CDC's own table."
           - id: m1_heading_equals_its_areas
             dimension: consistency
             severity: warn
@@ -349,7 +349,7 @@ schema:
             type: sql
             query: "SELECT coalesce(max(abs(gap)), 0) FROM (SELECT sum(m3) FILTER (WHERE upper(location2) = 'TOTAL') - coalesce(sum(m3) FILTER (WHERE nullif(trim(location1), '') IS NOT NULL OR replace(upper(location2), '.', '') = 'NON-US RESIDENTS'), 0) AS gap FROM {object} GROUP BY year, week, label) AS t"
             mustBe: 0
-            description: "The largest difference between CDC's TOTAL row and the sum of its single areas and Non-U.S. Residents, for one condition and week (year-to-date cases, m3). Exact in every week checked on 2026-12-25; a difference means an area's count and the total were not updated together, so compare with CDC's own table."
+            description: "The largest difference between CDC's TOTAL row and the sum of its single areas and Non-U.S. Residents, for one condition and week (year-to-date cases, m3). Exact in every week checked on 2026-12-25. CDC does not say why they would differ, so if they do, compare with CDC's own table."
           - id: m3_empty_only_where_flagged
             dimension: consistency
             severity: warn
