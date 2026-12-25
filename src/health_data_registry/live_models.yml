@@ -2222,7 +2222,7 @@ datasets:
         column: raw_sha256
   detroit_dhd_covid_vax_places:
     contract: contracts/detroit_dhd_covid_vax_places.odcs.yaml
-    contract_version: 0.1.1
+    contract_version: 0.2.0
     raw_fields:
     - AGG(Initiation %) (alias)
     - AGG(Initiation %) flag

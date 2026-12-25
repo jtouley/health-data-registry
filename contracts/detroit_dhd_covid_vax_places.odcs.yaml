@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_covid_vax_places
 name: COVID-19 vaccination by place on the Detroit citywide stats tab
-version: 0.1.1
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -40,8 +40,8 @@ schema:
         constraint: "Do not add figures from two charts without saying that initiation and completion, and the two age groups, describe the same people."
       - id: doses-not-people
         constraint: "Do not give a count of doses as a number of people."
-      - id: two-scales
-        constraint: "Do not compare the columns for the two age groups without checking their scales. Those for ages 5 and older are shares of 1; those for 65 and older are recorded as percents as published."
+      - id: share-of-one
+        constraint: "Do not read a percent column as a percent as it stands. It is a share of 1, which the dashboard shows as a percent."
       - id: no-year
         constraint: "Do not say which year or date the figure is for. The dashboard shows its as-of date without a year."
     verifiedStatements:
@@ -282,7 +282,7 @@ schema:
     - property: sourceField
       value: SUM(Doses Administered % Detroit Pop 65+ Initial) (alias)
     - property: unit
-      value: percent as published
+      value: proportion (0 to 1) as published; the dashboard shows it as a percent
     - property: mayBeEmpty
       value: true
       description: Not every worksheet of this source carries this figure; a row from another chart leaves
@@ -313,7 +313,7 @@ schema:
     - property: sourceField
       value: SUM(Doses Administered % Detroit Pop 65+ UpToDate) (alias)
     - property: unit
-      value: percent as published
+      value: proportion (0 to 1) as published; the dashboard shows it as a percent
     - property: mayBeEmpty
       value: true
       description: Not every worksheet of this source carries this figure; a row from another chart leaves

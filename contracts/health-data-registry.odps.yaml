@@ -754,7 +754,7 @@ outputPorts:
   - name: detroit_dhd_covid_vax_places
     description: COVID-19 vaccination initiation and completion for Detroit and nearby counties (Detroit Health Department COVID-19 Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.1
+    version: 0.2.0
     contractId: detroit_dhd_covid_vax_places
     customProperties:
     - property: hosted

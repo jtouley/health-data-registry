@@ -32,8 +32,6 @@ schema:
   context:
     instructions: "Read one age group, or one series in one year."
     constraints:
-      - id: fraction-shown-as-percent
-        constraint: "Do not read coverage as a percent as it stands. The chart's data carry a fraction, which the chart labels as a percent."
       - id: coverage-not-added
         constraint: "Do not add percentages across age groups, series or years without saying that the sum is not a coverage figure."
       - id: series-is-not-mmr
@@ -132,7 +130,7 @@ schema:
       value: percent (0 to 100), as the dashboard shows it
     - property: measureMeaning
       value:
-        is: Coverage as the chart's data carry it, a fraction.
+        is: Coverage as the chart's data carry it, a percent from 0 to 100.
         isNot: 'Not a count of measles cases: it is MMR and childhood-series coverage, and it is never added
           across age groups or years.'
       description: From this column's description and the catalog caveats. Shown with every answer that reads

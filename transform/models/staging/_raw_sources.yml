@@ -10159,7 +10159,7 @@ sources:
       (ADR 0009): never in the lake. The server reads it from the publisher on each question and runs these models
       in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/detroit_dhd_covid_vax_places.odcs.yaml
       load: snapshot
       load_key: []

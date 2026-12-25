@@ -47,8 +47,8 @@ source:
         MMR by Year: d3b9cd0557d0f2934307e6ce8ce48e7795301403cf759fb3173291761afb31ba
 codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Vaccinations
 caveats:
-- Coverage is the fraction the chart's data carry; the chart labels it as a percent. Percentages are never
-  added.
+- Coverage is a percent from 0 to 100, as the chart's data carry it (checked 25 Dec 2026). Percentages are
+  never added.
 - 'The MMR by Zip map is not read: its worksheet names two ZIP fields and a figure called Measure Values,
   and the person-level guard refuses a ZIP table whose figure is not named as a count.'
 - The Detroit Health Department states no terms for reuse, so this source is read live from the city and
