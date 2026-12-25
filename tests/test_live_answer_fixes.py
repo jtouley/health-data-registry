@@ -57,3 +57,9 @@ def test_a_national_row_labelled_all_us_is_the_united_states() -> None:
 def test_a_county_written_with_its_state_reads_that_states_wastewater_rows() -> None:
     scope = live.page_scope(REGISTRY.get("cdc_nwss_h5"), ["Washtenaw County, Michigan"], str)
     assert scope is not None and scope["state_territory"] == frozenset({"mi"})
+
+
+def test_anonymous_sampling_sites_are_not_listed_but_found_by_county() -> None:
+    ds = REGISTRY.get("cdc_nwss_wval")
+    said = tools._places_said(ds, ds.contract.column("site"), ["ID:10", "ID:100"])
+    assert "ID:10" not in said and "counties_served" in said and "2 sampling sites" in said

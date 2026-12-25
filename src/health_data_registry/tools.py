@@ -5453,6 +5453,18 @@ def no_rows_note(engine: Engine, ds: Dataset, s: Series, unmatched: Sequence[str
     )
 
 
+def _places_said(ds: Dataset, col: Column, places: Sequence[str]) -> str:
+    """The values a decline lists for a source's place column. Sampling sites known only by an anonymous ID are no
+    use as a list: where the table says which counties each serves, the answer says how to find them."""
+    if "counties_served" in ds.contract.column_names:
+        return (
+            f"{len(places)} sampling sites, each known only by an ID, not by name. To find the sites serving a "
+            f"county, ask query_sql for the columns {col.name}, state_territory and counties_served of the "
+            f"table {ds.id}, keeping the rows whose counties_served names your county."
+        )
+    return ", ".join(places[:80]) + (" ..." if len(places) > 80 else "")
+
+
 def matched_nothing(
     engine: Engine,
     ran: Sequence[tuple[Dataset, Series, list[str]]],
@@ -5480,7 +5492,7 @@ def matched_nothing(
             # A state row that covers only part of the state (NNDSS New York leaves out New York City) may not
             # hold the place asked for, so it is never offered as the nearest thing served.
             partial = {name for raw, name in by_raw.items() if col.partial_note(str(raw))}
-            available[f"{ds.id} places"] = ", ".join(places[:80]) + (" ..." if len(places) > 80 else "")
+            available[f"{ds.id} places"] = _places_said(ds, col, places)
         available[f"{ds.id} years"] = _years(ds)
         for loc in unmatched:
             nearest += near_hospitals(engine, ds, s, loc)
