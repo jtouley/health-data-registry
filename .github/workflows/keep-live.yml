@@ -55,6 +55,8 @@ jobs:
           version: "0.11.32"
           python-version: "3.13"
           enable-cache: false
+      - name: Install main's dependencies (locked)
+        run: uv sync --locked --no-dev
       - name: List main's live sources
         id: main
         run: uv run --no-sync health-data-registry ingest-jobs keep >> "$GITHUB_OUTPUT"

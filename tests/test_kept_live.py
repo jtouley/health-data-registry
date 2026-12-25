@@ -512,6 +512,21 @@ def test_the_workflow_reads_nothing_without_a_served_release_of_main(
     assert _resolve(tmp_path, **over) == (1, "")
 
 
+@pytest.mark.parametrize("job", ["plan", "keep"])
+def test_every_checkout_is_installed_before_the_registry_is_run(job: str) -> None:
+    """A checkout cleans the workspace, environment and all, so each needs its own install."""
+    installed, checkouts = False, 0
+    for step in _jobs("keep-live.yml")[job]["steps"]:
+        if "actions/checkout" in step.get("uses", ""):
+            installed, checkouts = False, checkouts + 1
+        run = step.get("run", "")
+        if "uv sync --locked" in run:
+            installed = True
+        if "uv run --no-sync" in run:
+            assert installed, step["name"]
+    assert checkouts
+
+
 def test_a_source_main_no_longer_lists_is_not_read(tmp_path: Path) -> None:
     stubs = {"uv": 'echo \'sources=["kept","removed_on_main"]\''}
     env = {"MAIN": '["kept","new_on_main"]'}
