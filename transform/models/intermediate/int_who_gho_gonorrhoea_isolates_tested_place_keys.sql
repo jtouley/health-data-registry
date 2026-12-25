@@ -11,11 +11,11 @@ select src."spatial_dim", src.row_count, k.place_key as place_key from labels as
 left join (
         select label_key, min(place_key) as place_key
         from (
-            select regexp_replace(upper(trim(CAST(place_key AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
+            select regexp_replace(upper(trim(regexp_replace(CAST(place_key AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('country', 'nation')
         ) as named
         where place_key in (select place_key from {{ ref('dim_place') }})
         group by label_key
         having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."spatial_dim" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
+    ) as k on regexp_replace(upper(trim(regexp_replace(CAST(src."spatial_dim" AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
