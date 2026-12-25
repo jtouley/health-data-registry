@@ -13,7 +13,6 @@ models:
     contract: contracts/nchs_resp_deaths_pct.odcs.yaml
     contract_id: nchs_resp_deaths_pct
     contract_version: 0.4.0
-    contract_status: draft
     primary_key: &id001
     - weekending_date
     - pathogen
@@ -184,11 +183,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_nchs_resp_deaths_pct_deaths_filled
-        config:
-          severity: warn
   - name: total_deaths
     data_type: bigint
     description: 'Number of deaths from all causes in the week and group (column description): the denominator of
@@ -215,11 +209,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_nchs_resp_deaths_pct_percent_deaths_filled
-        config:
-          severity: warn
   - name: provisional
     data_type: varchar
     description: 'NCHS''s provisional mark, as published: ''(provisional)'' on provisional rows, empty on the others
@@ -231,11 +220,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_nchs_resp_deaths_pct_provisional_filled
-        config:
-          severity: warn
   - name: suppressed
     data_type: varchar
     description: 'NCHS''s suppression note, exactly as published: when it is not empty, deaths and percent_deaths

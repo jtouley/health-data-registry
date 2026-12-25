@@ -13,7 +13,6 @@ models:
     contract: contracts/cdc_nrevss_rsv_2010_2020.odcs.yaml
     contract_id: cdc_nrevss_rsv_2010_2020
     contract_version: 0.1.0
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: cdc_nrevss_rsv_2010_2020_has_rows

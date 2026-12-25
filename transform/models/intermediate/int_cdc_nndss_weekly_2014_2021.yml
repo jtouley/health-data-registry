@@ -13,7 +13,6 @@ models:
     contract: contracts/cdc_nndss_weekly_2014_2021.odcs.yaml
     contract_id: cdc_nndss_weekly_2014_2021
     contract_version: 0.1.0
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: cdc_nndss_weekly_2014_2021_has_rows

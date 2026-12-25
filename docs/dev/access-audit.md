@@ -157,10 +157,9 @@ flagged `snapshot_built`, and also `partial_snapshot` for a snapshot cut short w
   `unreadable_manifests` in the export, and reported once on standard error; the rest of the audit runs. A key the
   store no longer writes is ignored.
 
-Not logged yet: the crawler's final refusal after repeated 429s, a fetch it gives up because the publisher asked
-for too long a wait, and a call that runs out of time
-([#924](https://github.com/jtouley/health-data-registry/issues/924)). Until then the audit sees only the attempts
-before them.
+An attempt that ends a fetch carries the ending refusal's code on its own row, so there is one row per attempt:
+`blocked` for the last of repeated 429s, `rate_limited` when the publisher asks for too long a wait, and `timeout`
+when the call runs out of time (also a row of its own when nothing could be sent).
 
 ## Policy conflicts
 

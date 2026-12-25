@@ -13,8 +13,7 @@ models:
   meta:
     contract: contracts/models/dim_place.odcs.yaml
     contract_id: dim_place
-    contract_version: 0.5.0
-    contract_status: draft
+    contract_version: 0.6.0
     primary_key: &id001
     - place_key
   data_tests:

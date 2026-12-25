@@ -56,6 +56,7 @@ class Vocabulary:
     outlook_outcomes: tuple[str, ...]
     literature_words: frozenset[str]
     search_filler: frozenset[str]
+    search_names: tuple[tuple[tuple[str, ...], str, str], ...]  # (names searched together, relation, source)
     literature_connectors: tuple[tuple[str, str], ...]  # (id, name)
     not_a_meeting: frozenset[str]
     place_lead: frozenset[str]
@@ -69,6 +70,27 @@ def _words_of(raw: Mapping[str, Any], key: str) -> tuple[str, ...]:
     if not isinstance(got, list) or not got or not all(isinstance(w, str) and w.strip() for w in got):
         raise VocabularyError(f"{VOCABULARY_FILE}: '{key}' must be a non-empty list of words")
     return tuple(w.strip().lower() for w in got)
+
+
+def _name_groups(raw: Mapping[str, Any]) -> tuple[tuple[tuple[str, ...], str, str], ...]:
+    groups = raw.get("search_names")
+    if (
+        not isinstance(groups, list)
+        or not groups
+        or not all(
+            isinstance(g, Mapping)
+            and all(isinstance(g.get(k), str) and g[k] for k in ("relation", "source"))
+            and len(g.get("names") or []) > 1
+            for g in groups
+        )
+    ):
+        raise VocabularyError(
+            f"{VOCABULARY_FILE}: 'search_names' must list each group's names (two or more), relation and source"
+        )
+    for g in groups:
+        _words_of(g, "names")  # refuses a name that isn't text
+    # As written in the file, so an answer says "S. bovis" and "TAVR", not the lower-cased form.
+    return tuple((tuple(g["names"]), g["relation"], g["source"]) for g in groups)
 
 
 def parse_vocabulary(raw: Any) -> Vocabulary:
@@ -106,6 +128,7 @@ def parse_vocabulary(raw: Any) -> Vocabulary:
         outlook_outcomes=_words_of(outlook, "outcomes"),
         literature_words=frozenset(_words_of(raw, "literature_words")),
         search_filler=frozenset(_words_of(raw, "search_filler")),
+        search_names=_name_groups(raw),
         literature_connectors=tuple((c["id"], c["name"]) for c in connectors),
         not_a_meeting=frozenset(_words_of(raw, "not_a_meeting")),
         place_lead=frozenset(_words_of(raw, "place_lead")),

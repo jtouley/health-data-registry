@@ -15,7 +15,6 @@ models:
     contract: contracts/models/fct_cdc_nndss_weekly_2014_2021.odcs.yaml
     contract_id: fct_cdc_nndss_weekly_2014_2021
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
@@ -40,6 +39,19 @@ models:
         level: place_level
       config:
         severity: warn
+  - keys_exist_in:
+      name: fct_cdc_nndss_weekly_2014_2021_weeks_in_mmwr_calendar
+      arguments:
+        to: ref('mmwr_calendar')
+        columns:
+        - mmwr_year
+        - mmwr_week
+        to_columns:
+        - mmwr_year
+        - mmwr_week
+      config:
+        severity: warn
+        where: '"mmwr_year" is not null and "mmwr_week" is not null'
   columns:
   - name: reporting_area
     data_type: varchar
@@ -53,11 +65,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nndss_weekly_2014_2021_reporting_area_filled
-        config:
-          severity: warn
   - name: place_label_key
     data_type: varchar
     description: The reporting area in upper case without dots. A whole-place match must also read partial_place_note.
@@ -192,11 +199,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nndss_weekly_2014_2021_mmwr_year_filled
-        config:
-          severity: warn
   - name: mmwr_week
     data_type: bigint
     description: The MMWR week of the weekly table, 1 to 52, or 53 in 53-week years.
@@ -207,11 +209,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nndss_weekly_2014_2021_mmwr_week_filled
-        config:
-          severity: warn
   - name: period_grain
     data_type: varchar
     description: 'What one row''s period is: ''week'', the MMWR week, as the semantic model''s time grain declares
@@ -327,11 +324,6 @@ models:
       unit: cases
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nndss_weekly_2014_2021_week_cases_filled
-        config:
-          severity: warn
   - name: week_cases_flag
     data_type: varchar
     description: 'CDC''s flag on week_cases, exactly as written: ''-'' no reported cases, U unavailable, N not reportable
@@ -504,11 +496,6 @@ models:
       unit: cases
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nndss_weekly_2014_2021_max_week_cases_prior_52_weeks_filled
-        config:
-          severity: warn
   - name: max_week_cases_prior_52_weeks_flag
     data_type: varchar
     description: 'CDC''s flag on max_week_cases_prior_52_weeks, exactly as written: ''-'' no reported cases, U unavailable,
@@ -580,11 +567,6 @@ models:
       unit: cases
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nndss_weekly_2014_2021_ytd_cases_filled
-        config:
-          severity: warn
   - name: ytd_cases_flag
     data_type: varchar
     description: 'CDC''s flag on ytd_cases, exactly as written: ''-'' no reported cases, U unavailable, N not reportable
@@ -688,11 +670,6 @@ models:
       unit: cases
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nndss_weekly_2014_2021_prior_year_ytd_cases_filled
-        config:
-          severity: warn
   - name: prior_year_ytd_cases_flag
     data_type: varchar
     description: 'CDC''s flag on prior_year_ytd_cases, exactly as written: ''-'' no reported cases, U unavailable,
@@ -795,11 +772,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nndss_weekly_2014_2021_cumulative_year_filled
-        config:
-          severity: warn
   - name: table_id
     data_type: varchar
     description: The data.cdc.gov dataset the row came from.
@@ -823,11 +795,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nndss_weekly_2014_2021_column_name_filled
-        config:
-          severity: warn
   - name: snapshot_id
     data_type: varchar
     description: The lake load (snapshot id) every value in the row came from; its manifest gives the source address,

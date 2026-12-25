@@ -14,7 +14,6 @@ models:
     contract: contracts/mdhhs_hiv_mortality_demographics.odcs.yaml
     contract_id: mdhhs_hiv_mortality_demographics
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: []
   columns:
   - name: view

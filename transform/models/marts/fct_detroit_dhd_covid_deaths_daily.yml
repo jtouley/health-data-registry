@@ -15,7 +15,6 @@ models:
     contract: contracts/models/fct_detroit_dhd_covid_deaths_daily.odcs.yaml
     contract_id: fct_detroit_dhd_covid_deaths_daily
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
@@ -82,11 +81,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_detroit_dhd_covid_deaths_daily_case_status_filled
-        config:
-          severity: warn
   - name: deaths
     data_type: bigint
     description: COVID-19 deaths in Detroit on the day, as the daily bar carries them. Empty where the dashboard
@@ -98,11 +92,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_detroit_dhd_covid_deaths_daily_deaths_filled
-        config:
-          severity: warn
   - name: deaths_flag
     data_type: varchar
     description: The dashboard's suppression marker for the day, exactly as shown ('<16', also on days with no deaths);

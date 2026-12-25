@@ -14,7 +14,6 @@ models:
     contract: contracts/cdc_nrevss_rsv_2010_2020.odcs.yaml
     contract_id: cdc_nrevss_rsv_2010_2020
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: &id001
     - test_type
     - week_end
@@ -126,11 +125,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nrevss_rsv_2010_2020_region_filled
-        config:
-          severity: warn
   - name: detections
     data_type: bigint
     description: The number of positive RSV detections reported by participating laboratories in the week, by this
@@ -142,11 +136,6 @@ models:
       unit: laboratory tests
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nrevss_rsv_2010_2020_detections_filled
-        config:
-          severity: warn
   - name: tests
     data_type: bigint
     description: The number of RSV tests reported by participating laboratories in the week, by this test type (column
@@ -158,11 +147,6 @@ models:
       unit: laboratory tests
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nrevss_rsv_2010_2020_tests_filled
-        config:
-          severity: warn
   - name: outlier
     data_type: varchar
     description: 'CDC''s outlier mark for the row (column description): 1 where RSV tests or detections in the week

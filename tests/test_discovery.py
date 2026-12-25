@@ -21,8 +21,7 @@ NOW = datetime(2026, 12, 17, 12, 0, tzinfo=UTC)
 KEY = "test-key-not-real"
 
 
-# A synthetic config, so a config-only pull request that changes a value in control_plane/discovery.yaml (hard rule
-# 16: it changes alone) never has to change these tests. None of these tests reads the real settings.
+# A synthetic config: the real settings are private (private_settings.py), and none of these tests reads them.
 SYNTHETIC: dict[str, Any] = {
     "version": 1,
     "portals": ["data.cdc.gov"],

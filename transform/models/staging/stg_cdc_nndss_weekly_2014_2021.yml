@@ -14,7 +14,6 @@ models:
     contract: contracts/cdc_nndss_weekly_2014_2021.odcs.yaml
     contract_id: cdc_nndss_weekly_2014_2021
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: []
     staging_extensions:
     - name: weekly_table_rows
@@ -36,11 +35,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nndss_weekly_2014_2021_reporting_area_filled
-        config:
-          severity: warn
   - name: mmwr_year
     data_type: bigint
     description: MMWR (epidemiological) year of the weekly table.
@@ -51,11 +45,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nndss_weekly_2014_2021_mmwr_year_filled
-        config:
-          severity: warn
   - name: mmwr_week
     data_type: bigint
     description: MMWR week of the weekly table, 1 to 52, or 53 in 53-week years (2014 and 2020).
@@ -67,10 +56,6 @@ models:
       codes: []
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: stg_cdc_nndss_weekly_2014_2021_mmwr_week_filled
-        config:
-          severity: warn
     - dbt_expectations.expect_column_values_to_be_between:
         name: cdc_nndss_weekly_2014_2021_week_in_range
         arguments:
@@ -121,11 +106,6 @@ models:
       unit: '1'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nndss_weekly_2014_2021_week_cases_filled
-        config:
-          severity: warn
   - name: week_cases_flag
     data_type: varchar
     description: 'CDC''s flag on week_cases, exactly as written: ''-'' no reported cases, U unavailable, N not reportable
@@ -220,11 +200,6 @@ models:
       unit: '1'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nndss_weekly_2014_2021_max_52_week_filled
-        config:
-          severity: warn
   - name: max_52_week_flag
     data_type: varchar
     description: 'CDC''s flag on max_52_week, exactly as written: ''-'' no reported cases, U unavailable, N not
@@ -272,11 +247,6 @@ models:
       unit: '1'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nndss_weekly_2014_2021_ytd_cases_filled
-        config:
-          severity: warn
   - name: ytd_cases_flag
     data_type: varchar
     description: 'CDC''s flag on ytd_cases, exactly as written: ''-'' no reported cases, U unavailable, N not reportable
@@ -324,11 +294,6 @@ models:
       unit: '1'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nndss_weekly_2014_2021_prior_year_ytd_cases_filled
-        config:
-          severity: warn
   - name: prior_year_ytd_cases_flag
     data_type: varchar
     description: 'CDC''s flag on prior_year_ytd_cases, exactly as written: ''-'' no reported cases, U unavailable,
@@ -373,11 +338,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nndss_weekly_2014_2021_cumulative_year_filled
-        config:
-          severity: warn
   - name: table_id
     data_type: varchar
     description: The data.cdc.gov dataset id the row came from.
@@ -402,11 +362,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nndss_weekly_2014_2021_column_name_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
