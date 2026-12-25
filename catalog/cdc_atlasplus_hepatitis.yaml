@@ -1,0 +1,486 @@
+id: cdc_atlasplus_hepatitis
+title: 'NCHHSTP AtlasPlus: acute hepatitis A, B and C by state, and nationally by race/ethnicity, sex and age group,
+  2000-2023'
+summary: CDC's reported acute hepatitis A, B and C cases and rates, by state, and for the United States also by race/ethnicity,
+  sex or age group, 2000 to 2023.
+agency: CDC
+publisher: Centers for Disease Control and Prevention, National Center for HIV, Viral Hepatitis, STD, and TB Prevention
+  (NCHHSTP AtlasPlus)
+level: federal
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- hepatitis
+years:
+  start: 2000
+  end: 2023
+geography:
+- nation
+- state
+shape: rate_table
+grain: One row is one virus, year, place and group, with CDC's case count, rate per 100,000 and population.
+refresh: annual
+licence:
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: Centers for Disease Control and Prevention. NCHHSTP AtlasPlus. https://www.cdc.gov/nchhstp/about/atlasplus.html
+  (accessed <retrieved_at>).
+apa:
+  author: Centers for Disease Control and Prevention
+  publisher: U.S. Department of Health and Human Services
+source:
+  type: dashboard_export
+  host: gis.cdc.gov
+  dataset: atlasplus-hepatitis
+  landing_url: https://www.cdc.gov/nchhstp/about/atlasplus.html
+  api_url: https://gis.cdc.gov/api/AtlasPlus/qtOutputData
+  read_timeout_s: 130
+  dashboard_export:
+    flavour: atlasplus
+    atlasplus:
+      codebook_url: https://gis.cdc.gov/api/AtlasPlus/getInitData/0
+      notes_url: https://gis.cdc.gov/api/AtlasPlus/getFootnotes
+      row_width: 16
+      request:
+        method: POST
+        encoding: json
+        bodies:
+        - VariableIDs:
+            id_text:
+            - - 210
+              - 211
+              - 212
+            - first: 522
+              last: 525
+            - first: 5000
+              last: 5056
+            - - 551
+              - 552
+              - 553
+              - 554
+              - 555
+              - 556
+              - 557
+              - 559
+              - 560
+              - 561
+              - 562
+            - - 601
+              - 602
+              - 603
+            - - 650
+              - 651
+              - 652
+              - 653
+              - 654
+              - 655
+              - 656
+              - 657
+              - 658
+              - 659
+              - 660
+              - 661
+              - 662
+              - 663
+              - 664
+              - 665
+              - 666
+              - 667
+              - 668
+              - 669
+              - 670
+              - 671
+              - 672
+              - 673
+              - 674
+              - 675
+              - 676
+              - 677
+              - 678
+              - 679
+              - 680
+              - 681
+              - 682
+              - 683
+            - - 801
+        - VariableIDs:
+            id_text:
+            - - 210
+              - 211
+              - 212
+            - first: 526
+              last: 529
+            - first: 5000
+              last: 5056
+            - - 551
+              - 552
+              - 553
+              - 554
+              - 555
+              - 556
+              - 557
+              - 559
+              - 560
+              - 561
+              - 562
+            - - 601
+              - 602
+              - 603
+            - - 650
+              - 651
+              - 652
+              - 653
+              - 654
+              - 655
+              - 656
+              - 657
+              - 658
+              - 659
+              - 660
+              - 661
+              - 662
+              - 663
+              - 664
+              - 665
+              - 666
+              - 667
+              - 668
+              - 669
+              - 670
+              - 671
+              - 672
+              - 673
+              - 674
+              - 675
+              - 676
+              - 677
+              - 678
+              - 679
+              - 680
+              - 681
+              - 682
+              - 683
+            - - 801
+        - VariableIDs:
+            id_text:
+            - - 210
+              - 211
+              - 212
+            - first: 530
+              last: 533
+            - first: 5000
+              last: 5056
+            - - 551
+              - 552
+              - 553
+              - 554
+              - 555
+              - 556
+              - 557
+              - 559
+              - 560
+              - 561
+              - 562
+            - - 601
+              - 602
+              - 603
+            - - 650
+              - 651
+              - 652
+              - 653
+              - 654
+              - 655
+              - 656
+              - 657
+              - 658
+              - 659
+              - 660
+              - 661
+              - 662
+              - 663
+              - 664
+              - 665
+              - 666
+              - 667
+              - 668
+              - 669
+              - 670
+              - 671
+              - 672
+              - 673
+              - 674
+              - 675
+              - 676
+              - 677
+              - 678
+              - 679
+              - 680
+              - 681
+              - 682
+              - 683
+            - - 801
+        - VariableIDs:
+            id_text:
+            - - 210
+              - 211
+              - 212
+            - first: 534
+              last: 537
+            - first: 5000
+              last: 5056
+            - - 551
+              - 552
+              - 553
+              - 554
+              - 555
+              - 556
+              - 557
+              - 559
+              - 560
+              - 561
+              - 562
+            - - 601
+              - 602
+              - 603
+            - - 650
+              - 651
+              - 652
+              - 653
+              - 654
+              - 655
+              - 656
+              - 657
+              - 658
+              - 659
+              - 660
+              - 661
+              - 662
+              - 663
+              - 664
+              - 665
+              - 666
+              - 667
+              - 668
+              - 669
+              - 670
+              - 671
+              - 672
+              - 673
+              - 674
+              - 675
+              - 676
+              - 677
+              - 678
+              - 679
+              - 680
+              - 681
+              - 682
+              - 683
+            - - 801
+        - VariableIDs:
+            id_text:
+            - - 210
+              - 211
+              - 212
+            - first: 538
+              last: 541
+            - first: 5000
+              last: 5056
+            - - 551
+              - 552
+              - 553
+              - 554
+              - 555
+              - 556
+              - 557
+              - 559
+              - 560
+              - 561
+              - 562
+            - - 601
+              - 602
+              - 603
+            - - 650
+              - 651
+              - 652
+              - 653
+              - 654
+              - 655
+              - 656
+              - 657
+              - 658
+              - 659
+              - 660
+              - 661
+              - 662
+              - 663
+              - 664
+              - 665
+              - 666
+              - 667
+              - 668
+              - 669
+              - 670
+              - 671
+              - 672
+              - 673
+              - 674
+              - 675
+              - 676
+              - 677
+              - 678
+              - 679
+              - 680
+              - 681
+              - 682
+              - 683
+            - - 801
+        - VariableIDs:
+            id_text:
+            - - 210
+              - 211
+              - 212
+            - first: 542
+              last: 545
+            - first: 5000
+              last: 5056
+            - - 551
+              - 552
+              - 553
+              - 554
+              - 555
+              - 556
+              - 557
+              - 559
+              - 560
+              - 561
+              - 562
+            - - 601
+              - 602
+              - 603
+            - - 650
+              - 651
+              - 652
+              - 653
+              - 654
+              - 655
+              - 656
+              - 657
+              - 658
+              - 659
+              - 660
+              - 661
+              - 662
+              - 663
+              - 664
+              - 665
+              - 666
+              - 667
+              - 668
+              - 669
+              - 670
+              - 671
+              - 672
+              - 673
+              - 674
+              - 675
+              - 676
+              - 677
+              - 678
+              - 679
+              - 680
+              - 681
+              - 682
+              - 683
+            - - 801
+  extensions:
+  - name: codebook_decode
+    hook: staging
+    args:
+      kind_field: record_kind
+      data_kind: sourcedata
+      codebook_kind: codebook
+      code_field: id
+      type_field: vtid
+      label_field: name
+      as_of_field: document_retrieved_at
+      publisher: CDC
+      decode:
+      - field: p00
+        type: '1'
+        into: indicator
+      - field: p01
+        type: '2'
+        into: year
+      - field: p02
+        type: '3'
+        into: geography
+      - field: p03
+        type: '4'
+        into: suppression
+      - field: p04
+        type: '5'
+        into: race_ethnicity
+      - field: p05
+        type: '6'
+        into: sex
+      - field: p06
+        type: '7'
+        into: age_group
+      - field: p07
+        type: '8'
+        into: transmission_category
+      names:
+        p08: rate
+        p09: cases
+        p10: population
+codebook_url: https://gis.cdc.gov/api/AtlasPlus/getFootnotes
+caveats:
+- 'Reported confirmed acute cases only, a large undercount: CDC estimates many infections are never reported (its notes
+  give 2023 multipliers of 2.0 for A, 6.5 for B and 13.9 for C).'
+- State figures are totals only; the race/ethnicity, sex and age splits are for the United States.
+- '''No reported cases'' and ''Data not available'' (not reportable or unavailable in that place) are different, and
+  neither is read as a zero here.'
+- Some records lack sex, age or race/ethnicity, so the national splits may not add to the total.
+- 'Rate denominators: bridged-race Census estimates to 2020, single-race from 2021, so a change at 2021 can be partly
+  the denominator.'
+- From 2011 this largely repeats cdc_heptracker's state case figures; what it adds is 2000 to 2010 and CDC's finer age
+  groups.
+gbd:
+  location_column: geography
+  causes:
+  - condition: Hepatitis  A
+    cause: Acute hepatitis A
+  - condition: Acute Viral Hepatitis B
+    cause: Acute hepatitis B
+  - condition: Acute Viral Hepatitis C
+    cause: Acute hepatitis C
+conditions:
+  dimension: indicator
+  source: AtlasPlus's codebook labels (getInitData/0, variable type Indicator), exactly as CDC writes them (read 2026-12-25).
+  labels:
+  - Acute Viral Hepatitis B
+  - Acute Viral Hepatitis C
+  - Hepatitis  A
+  aliases:
+  - alias: acute hepatitis A
+    label: Hepatitis  A
+    source: 'https://gis.cdc.gov/api/AtlasPlus/getFootnotes (section 4: ''counts of confirmed acute cases of viral hepatitis
+      A, B, and C''; read 2026-12-25)'
+    review: publisher_codebook
+  - alias: acute hepatitis B
+    label: Acute Viral Hepatitis B
+    source: 'https://gis.cdc.gov/api/AtlasPlus/getFootnotes (section 4: ''counts of confirmed acute cases of viral hepatitis
+      A, B, and C''; read 2026-12-25)'
+    review: publisher_codebook
+  - alias: acute hepatitis C
+    label: Acute Viral Hepatitis C
+    source: 'https://gis.cdc.gov/api/AtlasPlus/getFootnotes (section 4: ''counts of confirmed acute cases of viral hepatitis
+      A, B, and C''; read 2026-12-25)'
+    review: publisher_codebook
+contract: contracts/cdc_atlasplus_hepatitis.odcs.yaml
+semantic_model: semantic/cdc_atlasplus_hepatitis.yaml
+status: draft
+hosting: public

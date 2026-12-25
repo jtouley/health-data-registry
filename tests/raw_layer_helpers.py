@@ -27,6 +27,7 @@ STORED = (
     "cdc_arbonet_wnv",
     "cdc_arln_cauris",
     "cdc_atlasplus_hiv_historic",
+    "cdc_atlasplus_hepatitis",
     "cdc_atlasplus_sti",
     "cdc_atlasplus_tb",
     "cdc_beam_report",

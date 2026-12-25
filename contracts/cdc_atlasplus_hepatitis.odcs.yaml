@@ -1,0 +1,673 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_atlasplus_hepatitis
+name: 'NCHHSTP AtlasPlus: acute hepatitis A, B and C by state, and nationally by race/ethnicity, sex and age group, 2000-2023'
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: CDC's confirmed acute viral hepatitis A, B and C cases and rates per 100,000, by state and nationally by group,
+    2000 to 2023.
+  usage: Read one virus, year, place and group. Never add across groups or viruses.
+  limitations: 'Reported confirmed acute cases only, a large undercount: CDC estimates many infections are never reported
+    (its notes give 2023 multipliers of 2.0 for A, 6.5 for B and 13.9 for C). State figures are totals only; the race/ethnicity,
+    sex and age splits are for the United States. ''No reported cases'' and ''Data not available'' (not reportable or
+    unavailable in that place) are different, and neither is read as a zero here. Some records lack sex, age or race/ethnicity,
+    so the national splits may not add to the total. Rate denominators: bridged-race Census estimates to 2020, single-race
+    from 2021, so a change at 2021 can be partly the denominator. From 2011 this largely repeats cdc_heptracker''s state
+    case figures; what it adds is 2000 to 2010 and CDC''s finer age groups.'
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://www.cdc.gov/nchhstp/about/atlasplus.html
+    description: The AtlasPlus page and CDC's suggested citation (read 2026-12-12)
+  - type: businessDefinition
+    url: https://gis.cdc.gov/api/AtlasPlus/getFootnotes
+    description: AtlasPlus's technical notes, section 4 (Viral Hepatitis) (read 2026-12-25)
+  - type: businessDefinition
+    url: https://gis.cdc.gov/api/AtlasPlus/getInitData/0
+    description: 'AtlasPlus''s codebook: every id''s label and variable type, and the valid combinations per disease
+      (read 2026-12-25); fetched with every refresh and kept in the same snapshot'
+  - type: businessDefinition
+    url: https://gis.cdc.gov/grasp/nchhstpatlas/Scripts/2.bundle.js
+    description: 'AtlasPlus''s page script: the order of the 16 values in each sourcedata row (indicator, year, geography,
+      suppression, race, sex, age group, transmission category, rate, cases, population, then five interval fields),
+      the structural fact this contract reads by position (read 2026-12-12)'
+context:
+  instructions: Acute hepatitis A, B and C from CDC's AtlasPlus. Race, sex and age splits are national only. From 2011,
+    cdc_heptracker also holds state figures, chronic infection and deaths.
+servers:
+- id: gis_cdc_gov
+  server: gis.cdc.gov
+  type: api
+  location: https://gis.cdc.gov/api/AtlasPlus/qtOutputData
+schema:
+- name: cdc_atlasplus_hepatitis
+  physicalName: cdc_atlasplus_hepatitis
+  physicalType: table
+  logicalType: object
+  description: One row is one virus, year, place and group, with CDC's case count, rate per 100,000 and population.
+  dataGranularityDescription: indicator x year x geography x race/ethnicity x sex x age group x transmission category
+  context:
+    instructions: Read one indicator, year, place and group as published. The all-groups rows sit beside their parts.
+    constraints:
+    - id: blank-is-not-zero
+      constraint: Do not read a figure that is not reported or not available as 0.
+      authoritativeDefinitions:
+      - type: businessDefinition
+        url: https://gis.cdc.gov/api/AtlasPlus/getFootnotes
+    - id: reported-not-estimated
+      constraint: Do not present reported cases as the number of infections.
+      authoritativeDefinitions:
+      - type: businessDefinition
+        url: https://gis.cdc.gov/api/AtlasPlus/getFootnotes
+    verifiedStatements:
+    - question: How did reported acute hepatitis B in Michigan change from 2000 to 2023?
+    - question: What was the acute hepatitis C rate by age group in the United States in 2023?
+  customProperties:
+  - property: totalRows
+    value: none
+    description: No row is marked as a total. The all-groups categories sit beside their groups in their own columns,
+      and the plain series read exactly those rows.
+  - property: tableShape
+    value: rate_table
+  - property: conformedDimensions
+    value:
+      place:
+        match: state_name
+        matchOnly: true
+        column: geography
+        places:
+          United States:
+            key: USA
+            level: nation
+          American Samoa:
+            key: US-60
+            level: state
+          Guam:
+            key: US-66
+            level: state
+          Northern Mariana Islands:
+            key: US-69
+            level: state
+          Puerto Rico:
+            key: US-72
+            level: state
+          U.S. Virgin Islands:
+            key: US-78
+            level: state
+    description: United States, a state, DC or a territory, by the name CDC's codebook gives it.
+  - property: idDimensions
+    value:
+      condition: indicator
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: year
+      provisionalFlag: null
+    description: The indicator names the disease; AtlasPlus holds no case definition text. Period is the year.
+  quality:
+  - id: rows_staging_to_intermediate
+    type: custom
+    engine: dbt-expectations
+    implementation:
+      check: row_count_matches
+      model: intermediate
+      compare: staging
+    dimension: consistency
+    severity: error
+    description: 'The intermediate model has exactly as many rows as staging: it only adds columns beside each staging
+      row (an exact structural fact). Staging keeps every data row of the raw load and leaves out the codebook''s records,
+      which the load step counts (ADR 0023).'
+  - id: one_row_per_cell
+    dimension: uniqueness
+    severity: warn
+    type: sql
+    description: 'One row per cell: no repeated cell in 10,728 rows on 2026-12-25, but not a key CDC states, so a warning.'
+    query: SELECT COUNT(*) FROM (SELECT indicator, year, geography, race_ethnicity, sex, age_group, transmission_category
+      FROM {object} GROUP BY indicator, year, geography, race_ethnicity, sex, age_group, transmission_category HAVING
+      COUNT(*) > 1)
+    mustBe: 0
+  - id: every_code_in_the_codebook
+    dimension: conformity
+    severity: warn
+    type: sql
+    description: 'Every code in a row is listed in CDC''s codebook of the same refresh under its own variable type (ADR
+      0023 section 5). A code it doesn''t list keeps its code and a label saying so (''not in CDC''s codebook of <date>:
+      code <n>''); the row is still served under that label, so a warning, and an answer that reads one says so.'
+    query: SELECT COUNT(*) FROM {object} WHERE year_label LIKE 'not in CDC''s codebook of %' OR indicator LIKE 'not in
+      CDC''s codebook of %' OR geography LIKE 'not in CDC''s codebook of %' OR suppression LIKE 'not in CDC''s codebook
+      of %' OR race_ethnicity LIKE 'not in CDC''s codebook of %' OR sex LIKE 'not in CDC''s codebook of %' OR age_group
+      LIKE 'not in CDC''s codebook of %' OR transmission_category LIKE 'not in CDC''s codebook of %'
+    mustBe: 0
+  - id: a_count_or_a_suppression_code
+    dimension: completeness
+    severity: warn
+    type: sql
+    description: 'A row without a count carries a suppression code other than ''Not Suppressed'': on 2026-12-12 every
+      ''Not Suppressed'' row had a count. A ''Not Suppressed'' row with no count is reported for review; it is still
+      shown (ADR 0018).'
+    query: SELECT COUNT(*) FROM {object} WHERE cases IS NULL AND suppression = 'Not Suppressed'
+    mustBe: 0
+  properties:
+  - name: indicator
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The virus, as CDC''s codebook labels it: ''Hepatitis  A'' (with two spaces), ''Acute Viral Hepatitis
+      B'' or ''Acute Viral Hepatitis C''.'
+    enum:
+    - value: Acute Viral Hepatitis B
+    - value: Acute Viral Hepatitis C
+    - value: Hepatitis  A
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: indicator
+    quality:
+    - id: indicator_is_acute_hepatitis
+      dimension: conformity
+      severity: warn
+      type: sql
+      description: 'Every indicator is one the catalog entry asks for: every series filters on these exact labels. A
+        warning.'
+      query: SELECT COUNT(*) FROM {object} WHERE indicator IS NULL OR indicator NOT IN ('Acute Viral Hepatitis B', 'Acute
+        Viral Hepatitis C', 'Hepatitis  A')
+      mustBe: 0
+  - name: indicator_code
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: the integer code AtlasPlus sends for the STI, as CDC sent it (position 0 of each row); indicator holds
+      the label CDC's codebook gives it.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: p00
+  - name: year
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: The year, 2000 to 2023, as CDC's codebook labels the row's year code.
+    examples:
+    - 2000
+    - 2023
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: year
+    quality:
+    - id: year_decoded
+      dimension: completeness
+      severity: warn
+      type: sql
+      description: 'Every row has a year: on 2026-12-12 every declared year id (522 to 546) had a four-digit label in
+        CDC''s codebook. A row whose code the codebook doesn''t list, or labels other than as a year, keeps its label
+        in year_label and is reported here; the rest of the dataset is still served (ADR 0018).'
+      query: SELECT COUNT(*) FROM {object} WHERE year IS NULL
+      mustBe: 0
+  - name: year_label
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'CDC''s codebook label for the row''s year code where it isn''t a plain year (for example ''not in CDC''s
+      codebook of <date>: code <n>''). Empty beside a year.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: year
+    - property: flagFor
+      value: year
+    - property: inlineCodes
+      value: true
+    - property: flagCodes
+      value: {}
+      description: 'Known codes, list may not be complete. None is listed: the column holds CDC''s codebook label itself.'
+  - name: year_code
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: the integer code AtlasPlus sends for the year, as CDC sent it (position 1 of each row); year holds the
+      label CDC's codebook gives it.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: p01
+  - name: geography
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The place, as CDC''s codebook names it: ''United States'', a state, DC or a territory.'
+    examples:
+    - United States
+    - Michigan
+    - Puerto Rico
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: geography
+  - name: geography_code
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: the integer code AtlasPlus sends for the place, as CDC sent it (position 2 of each row); geography holds
+      the label CDC's codebook gives it.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: p02
+  - name: suppression
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: AtlasPlus's status code for the row, as its codebook labels it. Kept on every row and never turned into
+      a number. Some 'Data not available' rows still carry a count, kept as sent.
+    examples:
+    - Data not available
+    - No reported cases
+    - Not Suppressed
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: suppression
+    - property: flagFor
+      value: cases
+    - property: flagCodes
+      value:
+        Data not available: 'CDC has no figure: for a place, the condition was not reportable or unavailable.'
+        No reported cases: No cases were reported to CDC for this cell.
+        Not Suppressed: CDC published the figures for this row.
+      description: Known codes, list may not be complete.
+    quality:
+    - id: suppression_codes_known
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - Data not available
+        - No reported cases
+        - Not Suppressed
+      mustBe: 0
+      description: The status labels AtlasPlus sent for these rows on 2026-12-25. Another is kept as sent and reported.
+  - name: suppression_code
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: the integer code AtlasPlus sends for the suppression status, as CDC sent it (position 3 of each row);
+      suppression holds the label CDC's codebook gives it.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: p03
+  - name: race_ethnicity
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The race/ethnicity group, as CDC's codebook labels it. 'Unknown' holds cases with no race reported.
+    enum:
+    - value: All races/ethnicities
+    - value: American Indian/Alaska Native
+    - value: Asian/Pacific Islander
+    - value: Black/African American
+    - value: Hispanic/Latino
+    - value: Other
+    - value: Unknown
+    - value: White
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: race_ethnicity
+    quality:
+    - id: race_ethnicity_is_a_published_group
+      dimension: conformity
+      severity: warn
+      type: sql
+      description: Every group is one AtlasPlus sent on 2026-12-25; a new or relabelled group is reported here and still
+        served.
+      query: SELECT COUNT(*) FROM {object} WHERE race_ethnicity IS NULL OR race_ethnicity NOT IN ('All races/ethnicities',
+        'American Indian/Alaska Native', 'Asian/Pacific Islander', 'Black/African American', 'Hispanic/Latino', 'Other',
+        'Unknown', 'White')
+      mustBe: 0
+  - name: race_code
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: the integer code AtlasPlus sends for the race/ethnicity group, as CDC sent it (position 4 of each row);
+      race_ethnicity holds the label CDC's codebook gives it.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: p04
+  - name: sex
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The sex, as CDC''s codebook labels it: ''Both sexes'', ''Male'' or ''Female''.'
+    enum:
+    - value: Both sexes
+    - value: Female
+    - value: Male
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: sex
+    quality:
+    - id: sex_is_a_published_category
+      dimension: conformity
+      severity: warn
+      type: sql
+      description: Every value is one AtlasPlus sent on 2026-12-25.
+      query: SELECT COUNT(*) FROM {object} WHERE sex IS NULL OR sex NOT IN ('Both sexes', 'Female', 'Male')
+      mustBe: 0
+  - name: sex_code
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: the integer code AtlasPlus sends for the sex, as CDC sent it (position 5 of each row); sex holds the
+      label CDC's codebook gives it.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: p05
+  - name: age_group
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The age group, as CDC's codebook labels it. The groups overlap and are never added.
+    enum:
+    - value: 0-14
+    - value: 0-4
+    - value: 05-14
+    - value: 13-24
+    - value: 15-19
+    - value: 15-24
+    - value: 20-24
+    - value: 25-29
+    - value: 25-34
+    - value: 30-34
+    - value: 35-39
+    - value: 35-44
+    - value: 40-44
+    - value: 45-54
+    - value: 55+
+    - value: 55-64
+    - value: 65+
+    - value: Ages 13 years and older
+    - value: All age groups
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: age_group
+    quality:
+    - id: age_group_is_a_published_group
+      dimension: conformity
+      severity: warn
+      type: sql
+      description: Every age group is one AtlasPlus sent on 2026-12-25; every plain series reads 'All age groups'.
+      query: SELECT COUNT(*) FROM {object} WHERE age_group IS NULL OR age_group NOT IN ('0-14', '0-4', '05-14', '13-24',
+        '15-19', '15-24', '20-24', '25-29', '25-34', '30-34', '35-39', '35-44', '40-44', '45-54', '55+', '55-64', '65+',
+        'Ages 13 years and older', 'All age groups')
+      mustBe: 0
+  - name: age_code
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: the integer code AtlasPlus sends for the age group, as CDC sent it (position 6 of each row); age_group
+      holds the label CDC's codebook gives it.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: p06
+  - name: transmission_category
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: '''All transmission categories'' on every hepatitis row.'
+    examples:
+    - All transmission categories
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: transmission_category
+    quality:
+    - id: transmission_category_is_known
+      dimension: conformity
+      severity: warn
+      type: sql
+      description: The categories AtlasPlus sent on 2026-12-25; every plain series reads 'All transmission categories'.
+      query: SELECT COUNT(*) FROM {object} WHERE transmission_category IS NULL OR transmission_category NOT IN ('All
+        transmission categories')
+      mustBe: 0
+  - name: transmission_code
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: the integer code AtlasPlus sends for the transmission category, as CDC sent it (position 7 of each row);
+      transmission_category holds the label CDC's codebook gives it.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: p07
+  - name: rate
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: CDC's rate of reported acute viral hepatitis cases per 100,000 population for one virus, place, year
+      and group.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: rate
+    - property: unit
+      value: per 100,000 population
+    - property: measureMeaning
+      value:
+        is: CDC's rate of reported acute viral hepatitis cases per 100,000 population for one virus, place, year and
+          group.
+        isNot: Not the rate of infections (most are never reported), not chronic infection, and never recomputed here.
+      description: From AtlasPlus's technical notes, section 4 (Viral Hepatitis).
+    quality:
+    - id: rate_not_negative
+      type: custom
+      engine: dbt-expectations
+      implementation:
+        check: values_between
+        model: staging
+        min: 0
+      dimension: conformity
+      severity: warn
+      description: Never negative; a warning, since CDC states no rule.
+  - name: cases
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: CDC's count of reported confirmed acute cases of one hepatitis virus for one place, year and group.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: cases
+    - property: unit
+      value: cases
+    - property: measureMeaning
+      value:
+        is: CDC's count of reported confirmed acute cases of one hepatitis virus for one place, year and group.
+        isNot: Not all infections, not chronic infection, and never added across groups or viruses.
+      description: From AtlasPlus's technical notes, section 4 (Viral Hepatitis).
+    quality:
+    - id: cases_not_negative
+      type: custom
+      engine: dbt-expectations
+      implementation:
+        check: values_between
+        model: staging
+        min: 0
+      dimension: conformity
+      severity: warn
+      description: Never negative; a warning, since CDC states no rule.
+  - name: population
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'The denominator CDC divided by, as sent (position 10): the population for the place, year and group.
+      Empty where CDC sent none.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: population
+  - name: interval_field_11
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Position 11 of each row, as sent. AtlasPlus's page script reads positions 11 to 15 as interval fields
+      for estimated indicators. Empty on every row of this table on 2026-12-25.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: p11
+    - property: mayBeEmpty
+      value: true
+  - name: interval_field_12
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Position 12 of each row, as sent. AtlasPlus's page script reads positions 11 to 15 as interval fields
+      for estimated indicators. Empty on every row of this table on 2026-12-25.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: p12
+    - property: mayBeEmpty
+      value: true
+  - name: interval_field_13
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Position 13 of each row, as sent. AtlasPlus's page script reads positions 11 to 15 as interval fields
+      for estimated indicators. Empty on every row of this table on 2026-12-25.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: p13
+    - property: mayBeEmpty
+      value: true
+  - name: interval_field_14
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Position 14 of each row, as sent. AtlasPlus's page script reads positions 11 to 15 as interval fields
+      for estimated indicators. Empty on every row of this table on 2026-12-25.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: p14
+    - property: mayBeEmpty
+      value: true
+  - name: interval_field_15
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Position 15 of each row, as sent. AtlasPlus's page script reads positions 11 to 15 as interval fields
+      for estimated indicators. Empty on every row of this table on 2026-12-25.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: p15
+    - property: mayBeEmpty
+      value: true
+  - name: record_kind
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Added by the adapter, not by CDC: the kind of record, ''sourcedata'' on every row of this table (the
+      codebook''s own records, kind ''codebook'', stay in the raw load).'
+    enum:
+    - value: sourcedata
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: record_kind
+  - name: document_url
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Added by the adapter, not by CDC: the address of the request this row came from (AtlasPlus''s data
+      service).'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_url
+  - name: document_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Added by the adapter, not by CDC: the sha256 fingerprint of the raw answer this row came from, as kept
+      in the lake''s raw store.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_sha256
+  - name: document_retrieved_at
+    physicalType: TIMESTAMP
+    logicalType: timestamp
+    required: true
+    description: 'Added by the adapter, not by CDC: when the answer was fetched (UTC).'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_retrieved_at
+customProperties:
+- property: licence
+  value: public-domain-us-federal
+- property: citation
+  value: Centers for Disease Control and Prevention. NCHHSTP AtlasPlus. https://www.cdc.gov/nchhstp/about/atlasplus.html
+- property: refresh
+  value: annual
+- property: rawLoad
+  value:
+    mode: snapshot
+  description: Each refresh asks AtlasPlus for every year again (six bodies), so one load is the whole dataset as CDC
+    serves it that day, decoded by the codebook fetched in the same refresh.
+- property: geographyBasis
+  value: the reporting state (NNDSS); AtlasPlus's viral hepatitis notes
+- property: unreliableRule
+  value:
+    kind: none
+    description: CDC marks unavailable cells with its status code (kept in suppression); its notes state no caution threshold
+      for small counts.
+- property: openQuestions
+  value:
+  - 'Licence: AtlasPlus states no licence; public-domain-us-federal assumed from its being a CDC work. Maintainer to
+    confirm.'
+  - 'Column positions: the 16 positions are read from AtlasPlus''s page script, not from a CDC data dictionary (ADR 0023,
+    open question 3).'
+  - Why some 'Data not available' rows carry a count is not stated.

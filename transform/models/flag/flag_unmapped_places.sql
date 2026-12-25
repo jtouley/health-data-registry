@@ -46,6 +46,11 @@ from {{ ref('int_cdc_arln_cauris_place_keys') }} as src
 where src."state_abbreviation" is not null and src.place_key is null
 group by src."state_abbreviation"
 union all
+select 'cdc_atlasplus_hepatitis' as dataset, cast(src."geography" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_atlasplus_hepatitis_place_keys') }} as src
+where src."geography" is not null and src.place_key is null
+group by src."geography"
+union all
 select 'cdc_atlasplus_hiv_historic' as dataset, cast(src."geography" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_cdc_atlasplus_hiv_historic_place_keys') }} as src
 where src."geography" is not null and src.place_key is null
