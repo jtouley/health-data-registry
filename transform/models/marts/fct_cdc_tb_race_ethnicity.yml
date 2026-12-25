@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_tb_race_ethnicity.odcs.yaml
     contract_id: fct_cdc_tb_race_ethnicity
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     contract_status: draft
     primary_key: &id001
     - year
@@ -157,6 +157,44 @@ models:
         name: fct_cdc_tb_race_ethnicity_percent_of_cases_filled
         config:
           severity: warn
+  - name: percent_status
+    data_type: varchar
+    description: 'Whether CDC printed a percentage in this cell: ''published'', or why not. ''--'' is CDC''s code:
+      ''Double dashes (--) indicate that data are not available'' (the table''s note), never zero.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: percent_of_cases
+            equals: --
+          then: 'not published: data are not available (''--'' in CDC''s table)'
+        - when:
+            column: percent_of_cases
+            filled: true
+          then: published
+        - when:
+            column: is_total_row
+            equals: true
+          then: 'not published: CDC prints no percentage for the total'
+        otherwise: 'not published: the publisher''s cell is empty'
+    data_tests:
+    - not_null:
+        name: fct_cdc_tb_race_ethnicity_percent_status_not_null
+    - accepted_values:
+        name: fct_cdc_tb_race_ethnicity_percent_status_declared
+        arguments:
+          values:
+          - '''not published: data are not available (''''--'''' in CDC''''s table)'''
+          - '''published'''
+          - '''not published: CDC prints no percentage for the total'''
+          - '''not published: the publisher''''s cell is empty'''
+          quote: false
   - name: incidence_rate
     data_type: double
     description: CDC's TB incidence rate per 100,000 persons in the group, crude, printed to one decimal. Empty

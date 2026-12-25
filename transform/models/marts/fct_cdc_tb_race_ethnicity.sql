@@ -9,6 +9,7 @@ select
   case when "cases" is not null then 'published' when trim(cast("cases_flag" as varchar)) = '--' then 'not published: data are not available (''--'' in CDC''s table)' else 'not published: the publisher''s cell is empty' end as "cases_status",
   "cases_flag" as "cases_flag",
   "percent_of_cases" as "percent_of_cases",
+  case when trim(cast("percent_of_cases" as varchar)) = '--' then 'not published: data are not available (''--'' in CDC''s table)' when "percent_of_cases" is not null then 'published' when "is_total_row" = true then 'not published: CDC prints no percentage for the total' else 'not published: the publisher''s cell is empty' end as "percent_status",
   "incidence_rate" as "incidence_rate",
   case when "incidence_rate" is not null then 'published' when trim(cast("race_ethnicity" as varchar)) in ('Total cases', 'Non-Hispanic | Other race4', 'Unknown or missing') then 'not published: CDC prints no rate column for this group' when trim(cast("rate_flag" as varchar)) = '--' then 'not published: data are not available (''--'' in CDC''s table)' else 'not published: the publisher''s cell is empty' end as "rate_status",
   "rate_flag" as "rate_flag",

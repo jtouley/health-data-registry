@@ -9029,7 +9029,7 @@ sources:
       2023 and 2024 as the adapter hands them on, every value as text: the file exactly as the publisher laid it
       out; staging reshapes it (wide_to_long). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_tb_reporting_areas.odcs.yaml
       load: snapshot
       load_key: []

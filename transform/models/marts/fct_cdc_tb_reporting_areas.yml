@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_tb_reporting_areas.odcs.yaml
     contract_id: fct_cdc_tb_reporting_areas
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     contract_status: draft
     primary_key: &id001
     - table_row
@@ -136,14 +136,7 @@ models:
         - when:
             column: reporting_area
             oneOf:
-            - American Samoa
-            - Federated States of Micronesia
-            - Guam
-            - Republic of the Marshall Islands
-            - Northern Mariana Islands
-            - Puerto Rico
-            - Republic of Palau
-            - U.S. Virgin Islands
+              sourceContract: areasOutsideUsTotal
           then: territory or freely associated state
         - when:
             column: reporting_area_partial_note

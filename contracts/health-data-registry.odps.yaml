@@ -660,7 +660,7 @@ outputPorts:
   - name: cdc_tb_reporting_areas
     description: CDC tuberculosis cases and incidence rates by U.S. reporting area, 2023 and 2024 (Reported Tuberculosis in the United States, 2024).
     type: tables
-    version: 0.2.1
+    version: 0.3.0
     contractId: cdc_tb_reporting_areas
     customProperties:
     - property: hosted

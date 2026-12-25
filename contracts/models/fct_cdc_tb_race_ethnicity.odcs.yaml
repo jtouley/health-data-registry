@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_tb_race_ethnicity
 name: "Fact - Tuberculosis cases and incidence rates by race and ethnicity, United States"
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -92,6 +92,20 @@ schema:
         required: false
         description: "CDC's percentage of the year's cases in the group, kept as printed text, parentheses included ('(37.4)'), or '--' where data are not available (the group was not reported separately that year), never a zero. Empty on the 'Total cases' row."
         customProperties: [{property: role, value: attribute}, {property: sourceField, value: percent_of_cases}]
+      - name: percent_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Whether CDC printed a percentage in this cell: 'published', or why not. '--' is CDC's code: 'Double dashes (--) indicate that data are not available' (the table's note), never zero."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            value:
+              cases:
+                - {when: {column: percent_of_cases, equals: "--"}, then: "not published: data are not available ('--' in CDC's table)"}
+                - {when: {column: percent_of_cases, filled: true}, then: published}
+                - {when: {column: is_total_row, equals: true}, then: "not published: CDC prints no percentage for the total"}
+              otherwise: "not published: the publisher's cell is empty"
       - name: incidence_rate
         physicalType: DOUBLE
         logicalType: number
