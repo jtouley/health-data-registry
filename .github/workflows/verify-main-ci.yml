@@ -9,6 +9,7 @@
 #   refresh.yml       verify, before publish (tag: false; the run is on main)
 # One copy, so the publish paths can't disagree on what "passed CI on main" means (tests/test_mutation_nightly.py).
 #
+# If the API allowance is used up it waits and asks again; any other answer it can't use fails the check.
 # A commit whose push run of ci.yml has not finished yet fails here: re-run the failed job once CI is green.
 name: Verify main and CI
 
@@ -31,7 +32,7 @@ jobs:
   check:
     name: Commit on main that passed CI
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 40 # seconds, unless it waits for the API allowance (up to 31 minutes)
     permissions:
       actions: read # read CI's runs for this commit
       contents: read # compare the commit with main
@@ -47,13 +48,32 @@ jobs:
             echo "::error::$REF is not a release tag (vX.Y.Z). $OUTCOME"
             exit 1
           fi
+          # GitHub's answer. When the answer is that the hourly API allowance all workflows share is used up, wait and
+          # ask again, up to five times. Any other failure, or a sixth refusal, fails this step (bash -e).
+          ask() {
+            local answer waits=(60 120 240 480 960)
+            while true; do
+              if answer=$(gh api "$@" 2> "$RUNNER_TEMP/refusal.txt"); then
+                printf '%s\n' "$answer"
+                return 0
+              fi
+              cat "$RUNNER_TEMP/refusal.txt" >&2
+              if ! grep -qi 'rate limit' "$RUNNER_TEMP/refusal.txt" || [ "${#waits[@]}" -eq 0 ]; then
+                echo "::error::GitHub could not be asked about $GITHUB_SHA. $OUTCOME" >&2
+                return 1
+              fi
+              echo "The API allowance is used up. Asking again in ${waits[0]} seconds." >&2
+              sleep "${waits[0]}"
+              waits=("${waits[@]:1}")
+            done
+          }
           # "identical" or "behind": the commit is main's head or one of its ancestors.
-          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status)
+          status=$(ask "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status)
           case "$status" in
             identical|behind) ;;
             *) echo "::error::$REF ($GITHUB_SHA) is not on main (compare: $status). $OUTCOME"; exit 1 ;;
           esac
-          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=main&event=push&status=success" \
+          passed=$(ask "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=main&event=push&status=success" \
             --jq .total_count)
           if [ "${passed:-0}" -lt 1 ]; then
             echo "::error::CI has not passed on main for $GITHUB_SHA. $OUTCOME Re-run this job once it has. Each main commit has a CI run of its own (ci.yml's concurrency), so if its run was cancelled or failed for a reason outside the change, re-run that CI run on main first."
