@@ -21,11 +21,14 @@ left join (
             and regexp_replace(upper(trim(regexp_replace(CAST(postal AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('NATIONAL')
             union select 'NATIONAL', 'USA'
             union select 'ALL US', 'USA'
+            union select 'COMMONWEALTH OF NORTHERN MARIANA ISLANDS', 'US-69'
+            union select 'COMMONWEALTH OF THE NORTHERN MARIANA ISLANDS', 'US-69'
             union select 'DC', 'US-11'
             union select 'NATION', 'USA'
             union select 'NEW YORK STATE', 'US-36'
             union select 'US', 'USA'
             union select 'US RESIDENTS', 'USA'
+            union select 'US VIRGIN ISLANDS', 'US-78'
             union select 'UNITED STATES', 'USA'
             union select 'USA', 'USA'
         ) as named

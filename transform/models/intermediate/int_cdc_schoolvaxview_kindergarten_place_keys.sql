@@ -21,12 +21,15 @@ left join (
             union select 'UNITED STATES', 'USA'
             union select 'NY-CITY OF NEW YORK', 'US-36/nyc'
             union select 'ALL US', 'USA'
+            union select 'COMMONWEALTH OF NORTHERN MARIANA ISLANDS', 'US-69'
+            union select 'COMMONWEALTH OF THE NORTHERN MARIANA ISLANDS', 'US-69'
             union select 'DC', 'US-11'
             union select 'NATION', 'USA'
             union select 'NATIONAL', 'USA'
             union select 'NEW YORK STATE', 'US-36'
             union select 'US', 'USA'
             union select 'US RESIDENTS', 'USA'
+            union select 'US VIRGIN ISLANDS', 'US-78'
             union select 'USA', 'USA'
         ) as named
         group by label_key
