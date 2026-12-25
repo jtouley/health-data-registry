@@ -95,8 +95,8 @@ jobs:
         id: list
         env:
           ONLY: ${{ inputs.source }}
-          # How many jobs share a host's sources, where not one. data.cdc.gov, CDC's data portal, has been read by one
-          # job per source, about 40 side by side, in every weekly refresh, and has never refused us for it.
+          # How many jobs share a host's sources, where not one. data.cdc.gov, CDC's data portal, was read by one
+          # job per source, 42 side by side, in the refresh of 25 December 2026, and every one passed.
           SPLIT: '{"data.cdc.gov": 4}'
         run: |
           uv run --no-sync python - <<'PY'
