@@ -41,6 +41,7 @@ from health_data_registry.registry import (
     AdviceUse,
     Column,
     Dataset,
+    PublisherAgeAdjusted,
     Registry,
     Series,
     Uncertainty,
@@ -1384,6 +1385,47 @@ def _published_trend_row(
 # ---------------------------------------------------------------------------------- age_adjust
 
 
+def _adjusted_note(
+    ds: Dataset, s: Series, adj: PublisherAgeAdjusted, location: str, year: int, *, shown: bool
+) -> str:
+    """What one series' age-adjusted rows are, or that the publisher gives none for this place and year."""
+    if not shown:
+        return (
+            f"'{s.label}' ({ds.id}): the publisher's age-adjusted figure has no row for {location} in {year}, so "
+            "none is shown here; any figure shown for it is crude (not age-adjusted)."
+        )
+    note = (
+        f"'{s.label}' ({ds.id}): the publisher's own age-adjusted figure, beside its crude figure for the same "
+        "group and period. Each is named for what it is; neither is computed here. The standard population is the "
+        "publisher's (see describe_dataset), so never compare it with GBD's age-standardised rates, which use "
+        "GBD's own world standard."
+    )
+    if adj.by:
+        by = ds.semantic.dimension(adj.by).description.rstrip(".").lower()
+        note += (
+            f" The publisher gives its age-adjusted figure only by {by}, so every group is shown on its own rows, "
+            "and none is the whole population's figure."
+        )
+    return note
+
+
+def _age_adjust_method(found: Sequence[tuple[Dataset, Series]], beside: bool) -> str:
+    """What the answer holds: the publisher's own age-adjusted figure, or why there is none. Never one computed here."""
+    why = (
+        "that needs counts of cases, deaths or hospitalized patients, and populations, by the standard population's "
+        "age groups"
+    )
+    if beside:
+        return (
+            "The publisher's own age-adjusted rate is shown beside its crude rate; no age-adjusted rate is computed "
+            f"here, because {why}."
+        )
+    declared = any(s.publisher_age_adjusted is not None for _, s in found)
+    return f"No age-adjusted rate is computed here for these series: {why}" + (
+        "." if declared else ", and these sources publish their own rates or percents instead."
+    )
+
+
 def age_adjust(
     registry: Registry,
     engine: Engine,
@@ -1402,15 +1444,8 @@ def age_adjust(
             "source_id"]  # fmt: skip
     rows: list[list[Any]] = []
     found = matches(registry, condition, source_id)
-    notes: list[str] = [
-        "The publisher's own age-adjusted rate is shown beside its crude rate; no age-adjusted rate is computed "
-        "here, because that needs counts of cases, deaths or hospitalized patients, and populations, by the "
-        "standard population's age groups."
-        if any(s.publisher_age_adjusted is not None for _, s in found)
-        else "No age-adjusted rate is computed here for these series: that needs counts of cases, deaths or "
-        "hospitalized patients, and populations, by the standard population's age groups, and these sources "
-        "publish their own rates or percents instead."
-    ]
+    notes: list[str] = []
+    beside = False  # whether any publisher's age-adjusted figure is among the rows
     for ds, s in found:
         adj = s.publisher_age_adjusted
         u = unit(ds, s)
@@ -1438,18 +1473,9 @@ def age_adjust(
                          interval_note(ds, s, metric), _flags(p, ds), ds.id])  # fmt: skip
         run.shows(ds, s, [year], rows[before:])
         rows.sort(key=lambda r: (r[0], r[1], r[3], r[4]))
-        notes.append(
-            f"'{s.label}' ({ds.id}): the publisher's own age-adjusted figure, beside its crude figure for the "
-            "same group and period. Each is named for what it is; neither is computed here. The standard "
-            "population is the publisher's (see describe_dataset), so never compare it with GBD's "
-            "age-standardised rates, which use GBD's own world standard."
-            + (
-                f" The publisher gives its age-adjusted figure only by {ds.semantic.dimension(adj.by).description.rstrip('.').lower()}, "
-                "so every group is shown on its own rows, and none is the whole population's figure."
-                if adj.by
-                else ""
-            )
-        )
+        beside = beside or bool(adjusted)
+        notes.append(_adjusted_note(ds, s, adj, location, year, shown=bool(adjusted)))
+    notes.insert(0, _age_adjust_method(found, beside))
     if not rows:
         notes.insert(0, _nothing(condition, location, f"in {year}"))
     advice = advice_notes(engine, run.reads, shown_uses([year]))
