@@ -58,7 +58,7 @@ def test_a_year_outside_keeps_the_caution_and_each_measure_keeps_its_own_years(a
     # No 2020 case figure for the nation: the nearest figures held come back, saying first what differs.
     first = _ask(abcs_engine, 2020, 2020, measure="cases")["notes"][0]
     assert first.startswith("NOT EXACTLY WHAT WAS ASKED.") and UNSAID in first
-    assert "CDC calls the 2021 to 2024 cases figures national estimates for the United States." in first
+    assert "CDC calls the 2021 to 2024 figures for cases national estimates for the United States." in first
     both = _ask(abcs_engine, 2020, 2020)
     assert [(r["measure"], r["value"]) for r in rows(both)] == [("deaths", 120)]
     assert any("cases (ABCs, rounded)', for 2020: " + UNSAID in n for n in both["notes"])

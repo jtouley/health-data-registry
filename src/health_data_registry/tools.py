@@ -4828,7 +4828,7 @@ def estimate_left_out(
 def _confirmed_said(matches: Sequence[tuple[Dataset, Series]], locations: Sequence[str]) -> str:
     """Sentences for a decline of a place: the years each series' publisher does call its figure that place's."""
     said = dict.fromkeys(
-        f"{ds.entry.agency} calls the {year_span(c.first, c.last)} {s.measure} figures {c.estimate}s for the {c.place}."
+        f"{ds.entry.agency} calls the {year_span(c.first, c.last)} figures for {s.measure} {c.estimate}s for the {c.place}."
         for ds, s in matches
         if (c := confirmed_years(s, locations)) is not None
     )
