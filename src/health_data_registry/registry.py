@@ -4641,19 +4641,23 @@ def _check_history_key(entry: CatalogEntry, contract: Contract) -> None:
 
 
 def _check_template_labels(
-    dataset_id: str, labels: Sequence[str], templates: Sequence[GenericSeries]
+    dataset_id: str, labels: Sequence[str], templates: Sequence[GenericSeries], named: Sequence[Series]
 ) -> None:
-    """A template's labels and except_labels name catalogued labels, and every catalogued label has a template."""
+    """A template's labels and except_labels name catalogued labels, and every catalogued label has a template or a
+    series of its own."""
     for g in templates:
         if unknown := sorted((set(g.labels) | set(g.except_labels)) - set(labels)):
             raise RegistryError(
                 f"{dataset_id}: generic series {g.metric} names {', '.join(map(repr, unknown))}, which "
                 "conditions.labels doesn't list; a template's labels and except_labels name catalogued labels"
             )
-    if templates and (unserved := [x for x in labels if not any(g.serves(x) for g in templates)]):
+    own = {n.condition for n in named}
+    if templates and (
+        unserved := [x for x in labels if x not in own and not any(g.serves(x) for g in templates)]
+    ):
         raise RegistryError(
-            f"{dataset_id}: no generic series serves {', '.join(map(repr, unserved))}; every catalogued label "
-            "needs one"
+            f"{dataset_id}: no generic series serves {', '.join(map(repr, unserved))}, and no series of its own "
+            "is named for it; every catalogued label needs one or the other"
         )
 
 
@@ -4817,7 +4821,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
             raise RegistryError(
                 f"{entry.id}: a generic series may not fix {cond.dimension}; the label asked for pins it"
             )
-    _check_template_labels(entry.id, cond.labels, semantic.generic_series)
+    _check_template_labels(entry.id, cond.labels, semantic.generic_series, semantic.series)
     # Every series of a summed metric pins or groups each non-additive dimension, so no question routed through
     # it can add overlapping labels; the compiler refuses the same at run time for any other caller.
     templates = [g.bind("(any catalogued condition)", cond.dimension) for g in semantic.generic_series]

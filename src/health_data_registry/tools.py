@@ -1225,6 +1225,21 @@ def _age_step(registry: Registry, condition: str, source_id: str | None, otherwi
     return otherwise
 
 
+def _left_out_hints(registry: Registry, condition: str, source_id: str | None) -> list[str]:
+    """For a label the words name that its source's templates all leave out (except_labels), the source's own
+    series of that label, each named with what to ask: said first, so word overlap never crowds them out."""
+    out: list[str] = []
+    for ds in registry:
+        if not ds.semantic.generic_series or (source_id and ds.id != source_id):
+            continue
+        for label in _generic_labels_asking(registry, ds, condition):
+            own = [s.label for s in ds.semantic.series if s.condition == label]
+            if own and not ds.condition_series(label):
+                said = " and ".join(f"{x} ({ds.id})" for x in dict.fromkeys(own))
+                out.append(f"{said}: ask for '{label}'")
+    return out
+
+
 def unknown_condition(
     registry: Registry,
     condition: str,
@@ -1269,6 +1284,7 @@ def unknown_condition(
     )
     who = f"{source_id} doesn't report" if source_id else "No loaded source reports"
     near = [
+        *_left_out_hints(registry, condition, source_id),
         *gated_hints(registry, condition, source_id),
         *table_only_sources(registry, condition),
         *nearest[: matching.nearest_max_labels],

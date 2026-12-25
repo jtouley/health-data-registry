@@ -297,3 +297,14 @@ def test_each_rule_fires_on_the_case_it_names() -> None:
         == "pass"
     )
     assert _status([{"cases": None}], "a_count_or_a_suppression_code") == "warn"
+
+
+def test_congenital_syphilis_still_returns_its_cases_and_its_live_birth_rate(
+    atlasplus_sti_engine: tuple[Registry, Engine],
+) -> None:
+    """The per-population rate template leaves the label out; its own series still serve it."""
+    reg, eng = atlasplus_sti_engine
+    rows = _table(tools.get_series(reg, eng, condition="Congenital Syphilis", locations=["United States"],
+                                   source_id=DS, fmt="json"))  # fmt: skip
+    assert {(r["measure"], r["value"]) for r in rows} == {("cases", 3600), ("rate", 100.0)}
+    assert any("per 100,000 live births" in r["condition"] for r in rows)

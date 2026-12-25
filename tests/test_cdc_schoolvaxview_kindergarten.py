@@ -149,3 +149,26 @@ def test_a_coverage_question_is_routed_here(built: tuple[Registry, Engine]) -> N
         assert rows[0]["source_id"] == DS and rows[0]["can_answer"] == "unknown", question
         assert rows[0]["why"].startswith("this source doesn't declare which places it covers yet"), question
         assert ";" not in rows[0]["why"], question
+
+
+def test_exemption_is_never_offered_as_vaccination_coverage() -> None:
+    """The coverage metric filters exemption rows out, so its template leaves the label out (except_labels)."""
+    reg = load_registry(ROOT)
+    assert reg.get(DS).condition_series("Exemption") == []
+    for question in ("exemption", "kindergarten exemption"):
+        assert "Kindergarten Exemption vaccination coverage" not in " ".join(tools.gated_hints(reg, question))
+        served = {s.label for d, s in tools.series_for(reg, question) if d.id == DS}
+        assert served == {
+            "Kindergartners with any exemption",
+            "Kindergartners with a non-medical exemption",
+        }, question
+
+
+def test_a_declined_exemption_coverage_question_names_the_exemption_series_first() -> None:
+    reg = load_registry(ROOT)
+    out = tools.unknown_condition(reg, "Kindergarten Exemption vaccination coverage", "json")
+    assert isinstance(out, dict)
+    assert out["nearest_served"][0] == (
+        f"Kindergartners with any exemption ({DS}) and Kindergartners with a non-medical exemption ({DS}): "
+        "ask for 'Exemption'"
+    )

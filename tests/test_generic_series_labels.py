@@ -36,18 +36,19 @@ def test_a_template_without_labels_serves_every_label() -> None:
         GenericSeries(metric="m", measure="rate", time_dimension="year", labels=["A"], except_labels=["B"])
 
 
-def _with_templates(tmp_path: Path, templates: list[dict[str, object]]) -> Path:
+def _with_templates(tmp_path: Path, templates: list[dict[str, object]], *, unnamed: str = "") -> Path:
     root = tmp_path / "repo"
     for d in ("catalog", "contracts", "semantic", "control_plane", "transform"):
         shutil.copytree(ROOT / d, root / d)
     path = root / "semantic" / f"{DS}.yaml"
     model = yaml.safe_load(path.read_text(encoding="utf-8"))
     model["generic_series"] = templates
+    model["series"] = [s for s in model["series"] if s["condition"] != unnamed]
     path.write_text(yaml.safe_dump(model), encoding="utf-8")
     return root
 
 
-def test_the_registry_refuses_a_label_no_catalog_lists_or_no_template_serves(tmp_path: Path) -> None:
+def test_the_registry_refuses_a_label_no_catalog_lists_or_nothing_serves(tmp_path: Path) -> None:
     base = {"measure": "rate", "location_dimension": "place", "time_dimension": "year"}
     misspelt = [
         {**base, "metric": "state_rate", "except_labels": ["Congenital syphillis"]},
@@ -56,5 +57,9 @@ def test_the_registry_refuses_a_label_no_catalog_lists_or_no_template_serves(tmp
     with pytest.raises(RegistryError, match="doesn't list"):
         load_registry(_with_templates(tmp_path / "a", misspelt))
     unserved = [{**base, "metric": "state_congenital_syphilis_rate", "labels": ["Congenital syphilis"]}]
-    with pytest.raises(RegistryError, match="no generic series serves"):
-        load_registry(_with_templates(tmp_path / "b", unserved))
+    # Every label the template leaves out still has a series of its own, so it is served.
+    ds = load_registry(_with_templates(tmp_path / "b", unserved)).get(DS)
+    assert ds.condition_series("Chlamydia") == []
+    # With no template and no series named for it, the label is served by nothing: the load fails, naming it.
+    with pytest.raises(RegistryError, match="no generic series serves 'Chlamydia', and no series of its own"):
+        load_registry(_with_templates(tmp_path / "c", unserved, unnamed="Chlamydia"))

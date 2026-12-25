@@ -4,7 +4,9 @@ dataset: cdc_atlasplus_sti
 # transmission categories'), and the breakdowns read one race/ethnicity group, sex or age group from CDC's own rows,
 # under CDC's own labels. Rates are CDC's own (per 100,000 population; per 100,000 live births for congenital
 # syphilis), never recomputed. Each metric pins its STI by the codebook's label.
-version: 0.1.0
+# 0.2.0: the per-population rate template leaves congenital syphilis out (except_labels): its metric filters that
+# label out, and its rate per live births and its cases have series of their own.
+version: 0.2.0
 dimensions:
   - {name: indicator, column: indicator, type: categorical, non_additive: true, non_additive_reason: "each indicator is a different STI or stage of syphilis", description: "The STI, as AtlasPlus's codebook labels it."}
   - {name: place, column: geography, type: categorical, non_additive: true, non_additive_reason: "the United States sits beside the states, and its figures include non-U.S. residents and exclude the territories", description: "The United States, a state, DC or a territory, as AtlasPlus's codebook names it."}
@@ -214,6 +216,7 @@ generic_series:
     location_dimension: place
     time_dimension: year
     label_template: "{label} rate per 100,000 population (CDC's own rate; CDC AtlasPlus)"
+    except_labels: ["Congenital Syphilis"]
 # CDC publishes every STI again by race/ethnicity, sex and age group, and their crossings (e.g. Black/African
 # American women aged 20-24): the breakdowns read one group from CDC's own rows; the crossings are in the mart and
 # query_sql.
