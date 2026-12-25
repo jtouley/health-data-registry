@@ -65,3 +65,4 @@ customProperties:
   - property: openQuestions
     value:
       - "Issue #14: for each pair here, does the area report the condition at all? '-' is read as not reported (maintainer's declaration of 25 Nov 2026), so no answer treats the period as zero; ask the publisher whether the area reports it."
+      - "Which condition labels that change spelling between years are the same condition? Matching them needs a reviewed label key."

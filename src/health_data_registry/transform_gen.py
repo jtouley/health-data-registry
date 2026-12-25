@@ -2137,8 +2137,8 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
                     f"{c.name}_partial_note",
                     "varchar",
                     f"CASE WHEN {_q(c.name)} IS NULL THEN NULL ELSE {body} END",
-                    "Why this label covers only part of the place it is named after, in the publisher's words; "
-                    "empty for a whole place.",
+                    "Why this label covers only part of the place it is named after, as this registry's contract for the "
+                    "source explains it; empty for a whole place.",
                 )
             )
         if c.printed_under:

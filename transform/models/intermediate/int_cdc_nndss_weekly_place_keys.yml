@@ -31,8 +31,8 @@ models:
       upper case, with dots and edge spaces removed, and a label the publisher renamed read as the label it continues.'
   - name: states_partial_note
     data_type: varchar
-    description: Why this label covers only part of the place it is named after, in the publisher's words; empty
-      for a whole place.
+    description: Why this label covers only part of the place it is named after, as this registry's contract for
+      the source explains it; empty for a whole place.
   - name: row_count
     data_type: bigint
     description: How many of the source's rows carry this label.

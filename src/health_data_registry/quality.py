@@ -17,8 +17,9 @@ error): an empty table passes every count and value check, and "the table has ro
 And every column that is not required gets a fill-rate check (severity warn): an all-empty column passes every
 value check, so "is anything there at all" is asked separately. A flag column (flagFor) is empty wherever its
 count is published, and a column the contract marks mayBeEmpty may be empty by design, so neither gets one. And
-every column with an enum gets an invalidValues check (severity warn) on the values it lists, unless the contract
-writes its own invalidValues rule for that column (enum_rules, #193): a closed list a contract states is checked.
+every column with an enum gets an invalidValues check (severity warn) on the values it lists, unless it is a flag
+column or the contract already checks the column's values itself (enum_rules and own_value_rule, #193): a closed
+list a contract states is checked.
 
 Contract SQL is untrusted text (hard rule 3 lets a model draft a contract). A sql rule must pass the same guard as
 query_sql (sql_guard.guard_sql: one SELECT, allowlisted functions, the contract's own columns) when the contract

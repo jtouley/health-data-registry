@@ -65,7 +65,7 @@ schema:
           - {property: role, value: attribute}
           - property: mayBeEmpty
             value: true
-            description: "Empty wherever the publisher flagged nothing, which is the usual case: no flag is a clean row, not a broken field."
+            description: "May be empty in every row, when each listed year-to-date is a published number with no flag. An empty year-to-date with no flag is a read failure (the NNDSS contract's rule on m3)."
       - name: prior_year_ytd
         physicalType: BIGINT
         logicalType: integer
@@ -83,6 +83,7 @@ customProperties:
   - property: openQuestions
     value:
       - "The thresholds (at most 1 this year after at least 10 the year before) are a starting point for review, not a codebook fact; a maintainer confirms or changes them. Until then they stand as the lead's declaration below, pending maintainer review."
+      - "Which condition labels that change spelling between years are the same condition? Matching them needs a reviewed label key."
   - property: declaration
     value:
       - declared: "2026-12-01"

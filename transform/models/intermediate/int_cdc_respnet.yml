@@ -288,8 +288,8 @@ models:
       derived_from_contract: true
   - name: state_partial_note
     data_type: varchar
-    description: Why this label covers only part of the place it is named after, in the publisher's words; empty
-      for a whole place.
+    description: Why this label covers only part of the place it is named after, as this registry's contract for
+      the source explains it; empty for a whole place.
     meta:
       derived_from_contract: true
   - name: period_status

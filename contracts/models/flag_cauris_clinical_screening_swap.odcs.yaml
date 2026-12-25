@@ -8,7 +8,7 @@ domain: infectious_disease
 description:
   purpose: "Lists NNDSS area-years where the year-to-date count for 'Candida auris, clinical' is larger than for 'Candida auris, screening' at the year's latest week, the pattern issue #16 reported, so a maintainer can check it against CDC."
   usage: "A review queue for maintainers. It removes and changes nothing: the published counts stay as they are, and a confirmed finding becomes an open question and a caveat in contracts/cdc_nndss_weekly.odcs.yaml."
-  limitations: "A heuristic, not a fact: nothing in the codebook says screening counts must be the larger. A row here is a question for review, never a correction. An area-year with no clinical row at its latest week has no clinical year-to-date to compare, so it is not listed."
+  limitations: "A heuristic, not a fact: nothing in the codebook says screening counts must be the larger. A row here is a question for review, never a correction. An area-year with no clinical row at its latest week, or with an empty clinical count there, has no clinical year-to-date to compare, so it is not listed."
 schema:
   - name: flag_cauris_clinical_screening_swap
     physicalName: flag_cauris_clinical_screening_swap
