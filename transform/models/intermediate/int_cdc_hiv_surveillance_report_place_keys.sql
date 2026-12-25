@@ -13,10 +13,13 @@ left join (
             select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('state')
-
+            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('REPUBLIC OF PALAU', 'REPUBLIC OF THE MARSHALL ISLANDS')
             union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('state')
+            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('REPUBLIC OF PALAU', 'REPUBLIC OF THE MARSHALL ISLANDS')
+            union select 'REPUBLIC OF PALAU', 'PLW'
+            union select 'REPUBLIC OF THE MARSHALL ISLANDS', 'MHL'
             union select 'NEW YORK STATE', 'US-36'
         ) as named
         group by label_key

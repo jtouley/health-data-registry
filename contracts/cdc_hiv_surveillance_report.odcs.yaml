@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_hiv_surveillance_report
 name: "HIV diagnoses (2024) and persons living with diagnosed HIV (year-end 2024), by area of residence (NHSS Table 16)"
-version: 0.2.3
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -59,9 +59,15 @@ schema:
       - {property: tableShape, value: rate_table}
       - property: conformedDimensions
         value:
-          place: {match: state_name, column: area}
+          place:
+            match: state_name
+            matchOnly: true
+            column: area
+            places:
+              Republic of Palau: {key: PLW}
+              Republic of the Marshall Islands: {key: MHL}
           time: {year: diagnosis_year}
-        description: "The area of residence by the name CDC prints."
+        description: "The area of residence by the name CDC prints. The Republic of Palau and the Republic of the Marshall Islands are those countries' formal names (UNGEGN List of Country Names, E/CONF.105/13/CRP.13, 17 July 2017, https://unstats.un.org/unsd/geoinfo/ungegn/docs/11th-uncsgn-docs/E_Conf.105_13_CRP.13_15_UNGEGN%20WG%20Country%20Names%20Document.pdf), with the codes PLW and MHL (UN M49, https://unstats.un.org/unsd/methodology/m49/); both read 2026-12-25."
       - property: idDimensions
         value:
           condition: null
