@@ -218,6 +218,7 @@ class Document:
     records: list[dict[str, str | None]]
     table: GuardTable
     notes: str = ""  # what is printed below the table, when the catalog asks for it (printed_notes)
+    notes_located: bool = True  # False: not found below the table, so notes holds the last page instead
 
 
 def _text_below(text: str, label: str, values: Collection[str]) -> str:
@@ -232,11 +233,16 @@ def _text_below(text: str, label: str, values: Collection[str]) -> str:
     return ""
 
 
-def _printed_below(cfg: PdfTableConfig, geometry: Sequence[PageGeometry], rows: Sequence[TableRow]) -> str:
+def _printed_below(
+    cfg: PdfTableConfig, geometry: Sequence[PageGeometry], rows: Sequence[TableRow]
+) -> tuple[str, bool]:
+    """What is printed below the table, and True; when the table's last row or anything under it isn't found, the
+    last page's text and False, so a layout this doesn't foresee still keeps the notes."""
     if cfg.printed_notes is None:
-        return ""
+        return "", True
     last = rows[-1]
-    return _text_below(document_text(geometry), last.label, [c.raw for c in last.cells if c.raw])
+    below = _text_below(document_text(geometry), last.label, [c.raw for c in last.cells if c.raw])
+    return (below, True) if below else (document_text(geometry[-1:]).strip(), False)
 
 
 def _notes_provenance(
@@ -246,11 +252,19 @@ def _notes_provenance(
     live read, which keeps no manifest."""
     if cfg.printed_notes is None or live:
         return {}
-    cut = len(doc.notes) > cfg.printed_notes.max_chars
-    status = "not found" if not doc.notes else "cut at max_chars" if cut else "found"
+    bound = cfg.printed_notes.max_chars
+    cut = len(doc.notes) > bound
+    # Notes sit at the foot of a page, so a page too long for the bound keeps its end.
+    kept = doc.notes[:bound] if doc.notes_located else doc.notes[-bound:]
+    if not doc.notes:
+        status = "not found"
+    elif not doc.notes_located:
+        status = f"notes not located: {'end of ' if cut else ''}last page kept"
+    else:
+        status = "cut at max_chars" if cut else "found"
     out = {f"printed_notes_status_{n}": status, f"printed_notes_document_sha256_{n}": sha256}
     if doc.notes:
-        out[f"printed_notes_{n}"] = doc.notes[: cfg.printed_notes.max_chars]
+        out[f"printed_notes_{n}"] = kept
     return out
 
 
@@ -379,11 +393,9 @@ def read_document(
                 {**({group_h: rec[group_h]} if group_h else {}), label_h: row.label, LONG_FIELDS[0]: c.column,
                  LONG_FIELDS[1]: c.raw, **facts, **cell}
             )  # fmt: skip
-    return Document(
-        records=out,
-        table=GuardTable(url or "report", [*labels, *headers], wide),
-        notes=_printed_below(cfg, geometry, rows),
-    )
+    notes, located = _printed_below(cfg, geometry, rows)
+    table = GuardTable(url or "report", [*labels, *headers], wide)
+    return Document(records=out, table=table, notes=notes, notes_located=located)
 
 
 def records_of(
