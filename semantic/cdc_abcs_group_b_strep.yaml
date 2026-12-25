@@ -8,7 +8,21 @@ dataset: cdc_abcs_group_b_strep
 # surveillance areas' counts; the metrics read them as published.
 # 0.2.0: CDC's case rates by age (CDC publishes no sex view of this table), declared as breakdowns, so get_series answers a question about an age group from CDC's own rows.
 # 0.4.0: CDC's case rates by race (its Race view, under CDC's own labels, which don't say whether they count Hispanic patients), declared as a breakdown read through the by-race metric.
-version: 0.4.0
+# 0.5.0: 'group B strep' and 'GBS' are read as CDC's label.
+version: 0.5.0
+condition_synonyms:
+  - synonym: "group B strep"
+    labels: ["group B Streptococcus", "Group B Streptococcus"]
+    kind: other_name
+    source: "https://www.cdc.gov/group-b-strep/about/index.html"
+    quote: "Group B Streptococcus (group B strep, GBS)"
+    note: "CDC calls group B Streptococcus 'group B strep'."
+  - synonym: "GBS"
+    labels: ["group B Streptococcus", "Group B Streptococcus"]
+    kind: abbreviation
+    source: "https://www.cdc.gov/group-b-strep/about/index.html"
+    quote: "Group B Streptococcus (group B strep, GBS)"
+    note: "GBS is CDC's abbreviation for group B Streptococcus."
 dimensions:
   - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Surveillance year (1997 onward; syndromes start in 1998 and ALPH in 2015, so earlier answers for them are empty)."}
   - {name: bacterium, column: bacteria, type: categorical, non_additive: false, description: "The bacterium, as CDC writes it: group B Streptococcus or Group B Streptococcus (one bacterium, two spellings; both are the catalog's condition labels, so a question on either finds every year)."}

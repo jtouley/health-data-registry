@@ -36,3 +36,15 @@ def test_a_day_with_one_sample_still_says_its_site_and_units() -> None:
     assert breakdown_notes(rows, columns, 2) == [
         ""
     ]  # no fact of one figure: a lone row needs no telling apart
+
+
+def test_group_a_streptococcus_never_brings_group_b() -> None:
+    for asked in ("Group A Streptococcus", "group A strep"):
+        assert _sources(asked) == {"cdc_abcs_group_a_strep"}, asked
+    for asked in ("group B strep", "GBS"):
+        assert _sources(asked) == {"cdc_abcs_group_b_strep"}, asked
+
+
+def test_arboviral_abbreviations_reach_their_source() -> None:
+    assert "cdc_arbonet_eee" in _sources("EEE")
+    assert "cdc_arbonet_lac" in _sources("LAC")

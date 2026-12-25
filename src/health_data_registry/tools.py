@@ -999,7 +999,19 @@ def catalogued_labels(registry: Registry, ds: Dataset, condition: str) -> list[s
     hits = {n.label for n in dim.of(ds.id) if every <= set(n.name_words.split())} or {
         n.label for n in dim.of(ds.id) if words <= set(n.name_words.split())
     }
-    return [n.label for n in own if n.label in hits]
+    return [n.label for n in own if n.label in hits and not _other_letter(want, n.name_words)]
+
+
+def _other_letter(want: str, name: str) -> bool:
+    """Whether the words asked say one letter after a word ("group A", "hepatitis B") and the name says another
+    letter there and not that one ("group B"): a different organism, never a looser match of the same words."""
+    asked, named = want.split(), name.split()
+    said = set(zip(asked, asked[1:], strict=False))
+    held = set(zip(named, named[1:], strict=False))
+    return any(
+        len(letter) == 1 and (word, letter) not in held and any(w == word and len(x) == 1 for w, x in held)
+        for word, letter in said
+    )
 
 
 def sources(datasets: Iterable[Dataset]) -> list[Dataset]:
