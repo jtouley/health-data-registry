@@ -75,7 +75,24 @@ def _nndss(
     }  # fmt: skip
 
 
+def _ed(week: str, place: str, source: str, county: str, fips: str, **percents: str) -> dict[str, Any]:
+    """One made-up NSSP emergency department row; a county row carries its Health Service Area."""
+    row: dict[str, Any] = dict.fromkeys(fixture_records("cdc_nssp_ed_trajectories")[0])
+    return row | {"week_end": week, "geography": place, "trend_source": source, "county": county, "fips": fips,
+                  "hsa": county, "hsa_counties": county, "hsa_nci_id": fips, "buildnumber": week} | percents  # fmt: skip
+
+
+def _resp(week: str, rate: str, season: str = "2025-26", state: str = "Michigan") -> dict[str, Any]:
+    """One made-up RESP-NET cumulative-rate row for all patients of one site."""
+    return {"surveillance_network": "FluSurv-NET", "season": season, "date_type": "Week Ending Date",
+            "date": f"{week}T00:00:00.000", "age_category": "Overall", "race": "All", "sex": "All", "state": state,
+            "data_type": "Cumulative Rate", "estimate_type": "Rate per 100,000", "rate_type": "Observed",
+            "estimate": rate}  # fmt: skip
+
+
 CAURIS, LEGIONELLOSIS = "Candida auris, clinical", "Legionellosis"
+
+
 # Made-up rows for each source with stored queries, and what each query says of them, in the contract's order. CDC
 # renamed its areas in 2025, so each place is there under both spellings.
 STORED_QUERIES: dict[str, tuple[list[dict[str, Any]], list[list[list[Any]]]]] = {
@@ -104,7 +121,30 @@ STORED_QUERIES: dict[str, tuple[list[dict[str, Any]], list[list[list[Any]]]]] = 
                 ["FLORIDA", None, None, "N"],
             ],
         ],
-    )
+    ),
+    "cdc_nssp_ed_trajectories": (
+        [
+            _ed("2024-11-02", "Michigan", "State", "All", "26000", percent_visits_influenza="1.5"),
+            _ed("2024-11-09", "Michigan", "State", "All", "26000", percent_visits_influenza="2.5"),
+            # Ohio's counties have no COVID-19 percent in the latest week; an older week's doesn't count.
+            _ed("2024-11-02", "Ohio", "HSA", "Toy", "39001", percent_visits_covid="1.0"),
+            _ed("2024-11-09", "Ohio", "HSA", "Toy", "39001"),
+            _ed("2024-11-09", "Michigan", "HSA", "Toy", "26001", percent_visits_covid="0.0"),
+        ],
+        [
+            [["2024-11-09", 2.5], ["2024-11-02", 1.5]],
+            [["Ohio"]],
+        ],
+    ),
+    "cdc_respnet": (
+        [
+            _resp("2026-09-26", "40.0"),
+            _resp("2026-10-03", "41.0"),
+            _resp("2026-10-10", "1.0", "2026-27"),
+            _resp("2026-10-03", "90.0", state="Ohio"),
+        ],
+        [[["2026-10-03", 41.0]]],
+    ),
 }
 
 

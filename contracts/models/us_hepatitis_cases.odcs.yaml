@@ -4,14 +4,14 @@ apiVersion: v3.2.0
 kind: DataContract
 id: us_hepatitis_cases
 name: Data product view - reported viral hepatitis cases from CDC HepTracker
-version: 0.4.0
+version: 0.4.1
 status: draft
 domain: infectious_disease
 description:
   purpose: 'The first output port of the viral hepatitis data product (contracts/products/viral_hepatitis.odps.yaml), for
     the question ''Acute and chronic hepatitis A, B and C, and how many carry it?'': every case row of fct_cdc_heptracker,
     reported cases of hepatitis A and of acute, chronic and perinatal hepatitis B and C, by year, nationally and by state,
-    HHS region, age, sex, race and ethnicity and risk exposure, each count and rate with CDC''s code and its meaning in place
+    age, sex, race and ethnicity and risk exposure, each count and rate with CDC''s code and its meaning in place
     of any number not published, and the row''s source and snapshot.'
   usage: Read one condition, grouping and group for one year, or follow it over the years. Never add rates, never add a state
     to the nationwide Total, never add groups across groupings (each grouping counts the same cases again), never add acute,
@@ -20,7 +20,8 @@ description:
     fct_cdc_heptracker.
   limitations: 'The same limits as the source contract: reported cases, not all infections; case definitions,
     denominators and code thresholds are open questions there. Reported cases are not how many people carry hepatitis
-    B or C. Deaths are not in this port.'
+    B or C. Deaths are not in this port (us_hepatitis_deaths has them), and CDC sent no HHS region rows for cases
+    (4 December 2026).'
   authoritativeDefinitions:
   - type: businessDefinition
     url: contracts/models/fct_cdc_heptracker.odcs.yaml

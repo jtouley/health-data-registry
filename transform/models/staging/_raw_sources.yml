@@ -1895,7 +1895,7 @@ sources:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.4.1
       contract: contracts/cdc_covid_variants.odcs.yaml
       load: snapshot
       load_key: []
@@ -2067,7 +2067,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/cdc_fluvaxview_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -2684,7 +2684,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.4.1
       contract: contracts/cdc_heptracker.odcs.yaml
       load: snapshot
       load_key: []
@@ -6904,7 +6904,7 @@ sources:
       or for a wide table the adapter''s structural reshaping of them (see the staging model). Only the full load
       the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/cdc_nssp_ed_trajectories.odcs.yaml
       load: snapshot
       load_key: []
@@ -7736,7 +7736,7 @@ sources:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.5.0
+      raw_contract_version: 0.5.1
       contract: contracts/cdc_respnet.odcs.yaml
       load: snapshot
       load_key: []
@@ -7760,10 +7760,11 @@ sources:
     - name: age_category
       data_type: varchar
       description: Publisher field age_category, as text; read into age_category (Age group of hospitalized patients.
-        The all-ages label is Overall on every rate row (Weekly Rate, Cumulative Rate) and on FluSurv-NET's clinical-outcome
-        rows, and All on COVID-NET's and RSV-NET's clinical-outcome rows (ICU admission, mechanical ventilation,
-        in-hospital death, underlying condition), as the published rows show. Labels differ between rate rows (e.g.
-        '65+ yr') and clinical rows (e.g. '≥65 years').)
+        Rows for one age group are published only for all sites combined. The all-ages label is Overall on every
+        rate row (Weekly Rate, Cumulative Rate) and on FluSurv-NET's clinical-outcome rows, and All on COVID-NET's
+        and RSV-NET's clinical-outcome rows (ICU admission, mechanical ventilation, in-hospital death, underlying
+        condition), as the published rows show. Labels differ between rate rows (e.g. '65+ yr') and clinical rows
+        (e.g. '≥65 years').)
     - name: data_type
       data_type: varchar
       description: 'Publisher field data_type, as text; read into data_type (What the estimate is: Weekly Rate or
@@ -7789,8 +7790,9 @@ sources:
         per 100,000 or Percent.)'
     - name: race
       data_type: varchar
-      description: Publisher field race, as text; read into race (Race and ethnicity group, or All. Labels differ
-        between rate rows (e.g. 'Black, NH') and clinical rows (e.g. 'Non-Hispanic Black').)
+      description: Publisher field race, as text; read into race (Race and ethnicity group, or All. Rows for one
+        group are published only for all sites combined. Labels differ between rate rows (e.g. 'Black, NH') and
+        clinical rows (e.g. 'Non-Hispanic Black').)
     - name: rate_type
       data_type: varchar
       description: 'Publisher field rate_type, as text; read into rate_type (For rates: Observed (crude), Age-Adjusted,
@@ -7801,7 +7803,9 @@ sources:
         2025-26.)
     - name: sex
       data_type: varchar
-      description: 'Publisher field sex, as text; read into sex (Sex of patients: Female, Male or All.)'
+      description: 'Publisher field sex, as text; read into sex (Sex of patients: Female, Male or All. Female and
+        Male rows are published only for all sites combined, as are rows for one age group or one race and ethnicity
+        group (the live table, 2026-12-25).)'
     - name: state
       data_type: varchar
       description: Publisher field state, as text; read into state (RESP-NET surveillance site, named by state (the
@@ -11624,7 +11628,7 @@ sources:
       it only from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag
       cover every source whose models run in memory).'
     meta:
-      raw_contract_version: 0.6.0
+      raw_contract_version: 0.6.1
       contract: contracts/mdhhs_measles_county.odcs.yaml
       load: snapshot
       load_key: []
@@ -14483,7 +14487,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.4.1
       contract: contracts/who_gho_hiv_incidence.odcs.yaml
       load: snapshot
       load_key: []
@@ -15321,7 +15325,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.4.0
       contract: contracts/who_gho_tb_incidence.odcs.yaml
       load: snapshot
       load_key: []
