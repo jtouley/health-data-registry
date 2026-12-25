@@ -408,6 +408,7 @@ _NOT_MOVED = {
     ("document-watch.yml", "watch"),
     ("fill-dashboards.yml", "fill"),
     ("fill-private.yml", "fill"),
+    ("keep-live.yml", "keep"),
     ("sitemaps.yml", "snapshot"),
     # refresh.yml's fetch job calls this file, where its steps now are: one job, moved with refresh.yml's others.
     ("fetch-sources.yml", "fetch"),

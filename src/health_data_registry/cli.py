@@ -1209,7 +1209,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     pa = sub.add_parser("parse", help="read a source's last saved responses again, with no network")
     pa.add_argument("source")
     ij = sub.add_parser("ingest-jobs", help="the catalog's sources of one kind of ingest, as a job matrix")
-    ij.add_argument("kind", choices=["harvest", "listing", "fill", "dashboard"])
+    ij.add_argument("kind", choices=["harvest", "listing", "fill", "dashboard", "keep"])
     ij.add_argument("--scheduled", action="store_true", help="leave out sources marked as blocked")
     ig = sub.add_parser("ingest", help="run one source's crawl, keeping it in private storage as it goes")
     ig.add_argument("dataset")

@@ -1,0 +1,83 @@
+# Saved tables of the sources read live (the maintainer's decision of 25 Dec 2026; ADR 0009's note): read each one
+# whole and keep its intermediate and mart tables, never the raw response, in one PRIVATE Hugging Face dataset for
+# all of them, a folder per source. Nothing from this workflow reaches a public release, the public lake or git.
+#
+# The job list is the catalog's (`ingest-jobs keep`), and each job runs `ingest <source>`: it restores only the manifests of the copies already
+# kept, reads the source once through the server's own live path (same pace and refusals), and uploads the new
+# copy when the figures changed. Only from main.
+#
+# Secrets: HF_CRAWL_TOKEN (a token limited to the private datasets), else HF_TOKEN. With neither the job fails.
+name: Keep live tables
+
+on:
+  schedule:
+    # Daily, 08:41 UTC, outside the hours clinicians use the hosted server: each source is read only when its
+    # catalog's `refresh` cadence makes it due.
+    - cron: "41 8 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: List the live sources
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      sources: ${{ steps.list.outputs.sources }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          enable-cache: false
+      - name: Install dependencies (locked)
+        run: uv sync --locked --no-dev
+      - name: List the catalog's live sources
+        id: list
+        run: uv run --no-sync health-data-registry ingest-jobs keep >> "$GITHUB_OUTPUT"
+
+  keep:
+    # A literal name, so the Trusted gate can resolve it; GitHub adds the source.
+    name: Keep a live source
+    needs: plan
+    if: needs.plan.outputs.sources != '[]'   # GitHub refuses an empty matrix
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    container:
+      image: mcr.microsoft.com/playwright/python:v1.66.0-noble@sha256:3bf4f79ee1a783259b966e0b6f5ec2275c50090afdcb08b12bb4cc03d53396d0
+      options: --shm-size=1g
+    concurrency:
+      group: keep-live-${{ matrix.source }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      max-parallel: 1   # several sources share a host and each job paces only itself, so one at a time
+      matrix:
+        source: ${{ fromJSON(needs.plan.outputs.sources) }}
+    env:
+      HDR_LAKE: ${{ github.workspace }}/lake
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+      SOURCE: ${{ matrix.source }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          enable-cache: false
+      - name: Install dependencies (locked)
+        run: uv sync --locked --no-dev --extra browser
+      - name: Read and keep ${{ matrix.source }}
+        env:
+          HF_TOKEN: ${{ github.ref == 'refs/heads/main' && (secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN) || '' }} # main only
+          KEEP: ${{ github.ref != 'refs/heads/main' && '--no-store' || '' }}
+          SCHEDULED: ${{ github.event_name == 'schedule' && '--scheduled' || '' }}
+        run: uv run --no-sync health-data-registry ingest "$SOURCE" ${SCHEDULED:+"$SCHEDULED"} ${KEEP:+"$KEEP"}

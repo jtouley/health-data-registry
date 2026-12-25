@@ -74,8 +74,8 @@ attempt under `fetch_log/source=<id>/`. `refresh --max-rows N` takes a developme
 partial. The lake is for maintainers and CI: the server reads a hosted source from the hub release in `$HDR_HUB`
 (checked against its sha256), cached under `$HDR_CACHE` (default `~/.cache/health-data-registry`, bounded by `$HDR_CACHE_MAX_GB`, default 5, least
 recently used first out; publishers' raw bytes are never kept there); `hub.py` has the order. Reading the hub needs no sign-in or
-token. A restricted source (WHO GHO, under WHO's Terms and Conditions for datasets) is never stored anywhere, not even in the
-maintainers' lake: `live.py` reads it from the publisher per question, keeps the parsed records in memory for at
+token. A restricted source (WHO GHO, under WHO's Terms and Conditions for datasets) is never published, and its raw
+responses are never stored; its intermediate and mart tables are saved privately (`kept_live.py`): `live.py` reads it from the publisher per question, keeps the parsed records in memory for at
 most 10 minutes, and every answer carries the attribution, licence and terms URL. `refresh --all` skips it. The server reads
 only an immutable release: `HDR_HUB=hf://datasets/<org>/<name>@release-<run date>` pins one, and an unpinned
 hub resolves to its newest `release-*` tag (the hosted server: the newest it can read,

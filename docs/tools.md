@@ -84,7 +84,8 @@ for them ("Rate per 100,000" for `rate_per_100k`); only `query_sql` keeps the na
   `period_status`, on every row, says how final it is (provisional, a running total so far, incomplete, or what the
   publisher marks). See [Data conventions](data-conventions.md).
 - **Restricted sources are read live.** Sources whose terms don't allow anyone to host a copy (today, WHO) are
-  read from the publisher when you ask, held in memory for a few minutes and never stored. Each answer starts with
+  read from the publisher when you ask, and never republished. Where the registry has a private saved copy, the answer comes from it and says when it was
+  read and the period it runs through; otherwise the publisher is read when you ask. Each answer starts with
   a line saying so, with WHO's terms and how to cite it.
 - **Computed numbers say so.** Rows from the analysis tools end with a `computed` column naming the method, so a
   rate or interval worked out here can't be mistaken for a published one.
