@@ -3,7 +3,8 @@
 Issues and pull requests are welcome. The project has one maintainer, so for anything larger than a small fix,
 open an issue first to agree the change.
 
-- **Bugs, wrong numbers and dataset requests:** use the forms in `.github/ISSUE_TEMPLATE/`.
+- **Bugs, wrong numbers and dataset requests:** use the forms in `.github/ISSUE_TEMPLATE/`. A
+  Wrong number report starts with `type: bug` and `priority: p1`.
 - **Issues carry a type, an area and a priority.** Every issue an agent files carries a `type: ...`, an
   `area: ...` and a `priority: ...` label (p0 only when a physician is misled or blocked today), and a phase label
   when it belongs to the current plan. Other follow-ups and findings use the **Task or finding** form, which asks
@@ -84,15 +85,16 @@ chosen by the paths your change touches (security-sensitive code first, then ODC
 merge gating, then docs), and a second area review only when the change spans two or more of those areas
 ([CLAUDE.md](CLAUDE.md#review-round)). A change in none of those areas gets the code review only. For data changes,
 the evaluation's sealed question sets (`make eval` checks them) are the functional review. Then you, the builder,
-run the one fix round ([the fix-round skill](.claude/skills/fix-round/SKILL.md)): answer every posted finding by
-fixing it, filing it as a follow-up or saying why it is not a defect. Anything posted after the fix round starts
-becomes a follow-up issue or a later pull request, which goes through the same cycle. There is no second review
-round, so expect a short, predictable path to merge rather than repeated back-and-forth. Every pull request is
+run the one fix round ([the fix-round skill](.claude/skills/fix-round/SKILL.md)): every posted finding is either
+fixed in the pull request or noted in it as a nit, and nothing else: no follow-up issues. A finding posted later is
+handled the same way, in the same pull request. There is no second review round, so expect a short, predictable
+path to merge rather than repeated back-and-forth. Every pull request is
 squash-merged into `main`, and its branch is deleted afterwards.
 
 ## Adding a dataset
 
-A dataset is added in one pull request with four parts:
+A dataset is added in one pull request. Agents follow the
+[add-source skill](.claude/skills/add-source/SKILL.md), which gives the whole order of work. Its core is three files:
 
 1. **Catalog entry** in `catalog/`: agency, years, geography, research area (infectious disease, population
    denominator, covariate, or a place-code list), licence and terms, citation, and the publisher hosts it is fetched
@@ -103,17 +105,18 @@ A dataset is added in one pull request with four parts:
    place labels reach `dim_place` ([adding a dataset](docs/dev/README.md#adding-a-dataset)).
 3. **Semantic model** in `semantic/`: the metrics a question can ask for, with how each aggregates (rates and
    totals are never summed).
-4. **Blind questions**: 8 to 10 clinician questions written by someone who has not seen the connector, each answer
-   computed twice (Polars and independent SQL), sealed with a hash under `eval/sealed/`. The author of the contract
-   does not write them.
 
-Each fact about a dataset is written in one of the first three files, once. `make contracts` writes everything that
+No question sets come with the pull request. After it merges, the go-live eval, when it is enabled, writes and runs
+new ones for `hosting: public` datasets ([go-live eval](docs/dev/automation.md#go-live-eval-golive-evalyml)).
+
+Each fact about a dataset is written in one of these three files, once. `make contracts` writes everything that
 repeats it: the staging and intermediate models, the condition lists and the dataset's port in the hub's data product.
 A mart's columns need one more file, its model contract
 ([docs/dev/README.md](docs/dev/README.md#adding-a-dataset)).
 
-`make check-contracts` must pass against the live source. A dataset is merged only after the maintainer has reviewed
-the contract against the publisher's documentation, and the maintainer records that review with
+`make check-contracts` must pass against the live source. The contract stays `status: draft`. For a
+`hosting: public` dataset the passing question sets are its review (hard rule 17); any other dataset gets none, so
+the maintainer reviews its contract before it merges (hard rule 3). The maintainer may record a review with
 `health-data-registry decide review` ([docs/dev/README.md](docs/dev/README.md#contract-versions-and-owner-decisions)),
 never by editing `status:` in the catalog. Sources whose terms forbid redistribution are fetched at run
 time and never snapshotted.

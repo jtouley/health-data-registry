@@ -18,7 +18,7 @@ select
   "percentage_lower_95" as "percentage_lower_95",
   "percentage_upper_95" as "percentage_upper_95",
   "relative_standard_error" as "relative_standard_error",
-  case when "relative_standard_error" is null then 'no relative standard error published for this row' when "relative_standard_error" < 30 then 'meets AHEAD''s standard of reliability (relative standard error under 30%)' when "relative_standard_error" < 50.000001 then 'lower reliability: relative standard error 30-50%, use with caution (AHEAD note X.a)' else 'unreliable: relative standard error over 50%, which AHEAD does not display (note X.a)' end as "reliability",
+  case when "relative_standard_error" is null then 'no relative standard error published for this row' when "relative_standard_error" < 30 then 'meets AHEAD''s standard of reliability (relative standard error under 30%)' when "relative_standard_error" <= 50 then 'lower reliability: relative standard error 30-50%, use with caution (AHEAD note X.a)' else 'unreliable: relative standard error over 50%, which AHEAD does not display (note X.a)' end as "reliability",
   "denominator" as "denominator",
   "denominator_description" as "denominator_description",
   case when "count" is not null then 'published' else 'not published: AHEAD''s cell is empty, which its note IX.a reads as data incomplete, not reported, or suppressed due to high uncertainty' end as "count_status",

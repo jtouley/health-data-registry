@@ -5,7 +5,8 @@ dataset: cdc_haicviz_isa
 # 0.2.0: the time dimension declares its grain (year), so the analysis tools read the period as declared.
 # 0.3.0: CDC's case rates by age group and by sex, declared as breakdowns read through isa_case_rate_by_stratum, so get_series answers a question about an age group or women from CDC's own rows.
 # 0.5.0: CDC's case rates by race (its Race rows, under CDC's own labels) declared as a breakdown.
-version: 0.5.0
+# 0.6.0: the case rate and death rate are declared as one condition measured two ways (#234).
+version: 0.6.0
 dimensions:
   - {name: year, column: yearname, type: time, grain: year, non_additive: false, description: "Surveillance year."}
   - name: topic
@@ -63,6 +64,8 @@ metrics:
     filters: ["topic = 'Death rates'", "viewby = 'Epi class'"]
     uncertainty: none
     uncertainty_reason: "CDC's HAICViz table gives no confidence interval for these rates."
+measured_two_ways:
+  - [isa_case_rate, isa_death_rate]
 series:
   - condition: "Invasive Staphylococcus aureus"
     label: "Invasive Staphylococcus aureus case rate (EIP sites, all ages)"

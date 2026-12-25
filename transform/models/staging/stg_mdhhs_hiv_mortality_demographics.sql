@@ -6,12 +6,12 @@
 select
   CASE WHEN trim("view") <> '' THEN "view" END AS "view",
   CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
-  CASE WHEN TRY_CAST(NULLIF(trim("ATTR(Year (for tooltip)) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("ATTR(Year (for tooltip)) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("ATTR(Year (for tooltip)) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
+  CASE WHEN regexp_full_match(trim("ATTR(Year (for tooltip)) (alias)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("ATTR(Year (for tooltip)) (alias)") AS BIGINT) WHEN regexp_full_match(trim("ATTR(Year (for tooltip)) (alias)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("ATTR(Year (for tooltip)) (alias)") AS DOUBLE) = trunc(TRY_CAST(trim("ATTR(Year (for tooltip)) (alias)") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("ATTR(Year (for tooltip)) (alias)") AS DOUBLE) AS BIGINT) END END AS "year",
   CASE WHEN trim("Category (alias)") <> '' THEN "Category (alias)" END AS "category",
   CASE WHEN trim("ATTR(Variable) (alias)") <> '' THEN "ATTR(Variable) (alias)" END AS "variable",
   CASE WHEN trim("Demographic (alias)") <> '' THEN "Demographic (alias)" END AS "group_label",
-  CASE WHEN TRY_CAST(NULLIF(trim("SUM(Number) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(Number) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(Number) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "deaths",
-  TRY_CAST(NULLIF(trim("AGG(Rate (figure)) (alias)"), '') AS DOUBLE) AS "rate",
+  CASE WHEN regexp_full_match(trim("SUM(Number) (alias)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("SUM(Number) (alias)") AS BIGINT) WHEN regexp_full_match(trim("SUM(Number) (alias)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("SUM(Number) (alias)") AS DOUBLE) = trunc(TRY_CAST(trim("SUM(Number) (alias)") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("SUM(Number) (alias)") AS DOUBLE) AS BIGINT) END END AS "deaths",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("AGG(Rate (figure)) (alias)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("AGG(Rate (figure)) (alias)") END AS DOUBLE), 'inf'), '-inf') AS "rate",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'mdhhs_hiv_mortality_demographics') }}

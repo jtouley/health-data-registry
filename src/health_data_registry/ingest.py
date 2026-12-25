@@ -155,6 +155,9 @@ class Run:
     done: bool
     said: list[str]
     failed: str | None = None  # why it didn't finish, when a publisher or a check stopped it
+    # Every page was asked for, though some couldn't be read: the next run asks for them all afresh, since a saved
+    # page that can't be read would otherwise be read again, unchanged, every time.
+    asked_all: bool = False
 
 
 Reader = Callable[["Job", checkpoint.Crawl], Run]
@@ -209,7 +212,7 @@ def _by_year(
 
 def _pubmed(job: Job, crawl: checkpoint.Crawl) -> Run:
     from health_data_registry import eutils_harvest
-    from health_data_registry.adapters.eutils import EutilsLayoutError
+    from health_data_registry.adapters.eutils import EutilsBusy, EutilsLayoutError
     from health_data_registry.fetch import FetchRefused
 
     get = crawl.wrap(
@@ -220,21 +223,36 @@ def _pubmed(job: Job, crawl: checkpoint.Crawl) -> Run:
     except eutils_harvest.HarvestRefused as e:
         raise IngestRefused(str(e)) from e
     refused = (eutils_harvest.HarvestRefused, EutilsLayoutError, FetchRefused)
+    if not asked:
+        first = eutils_harvest.config(job.ds).first_year
+        return Run(True, [f"{job.ds.id}: nothing to read for {job.years}; this source starts in {first}"])
+
+    def keeping(ask: Callable[[], Any]) -> Any:
+        """A saved answer that can't be read would be replayed, and fail every later run the same way, so all are
+        forgotten. A busy answer is already dropped and a failed request saved nothing: the rest are kept."""
+        try:
+            return ask()
+        except EutilsBusy:
+            raise
+        except EutilsLayoutError:
+            crawl.forget()
+            raise
 
     def read(year: int | None) -> Any:
-        return eutils_harvest.harvest(job.registry, job.lake, job.ds, int(year or 0), get=get)
+        return keeping(
+            lambda: eutils_harvest.harvest(job.registry, job.lake, job.ds, int(year or 0), get=get)
+        )
 
     try:
         run = _by_year(asked, read, refused)
         if (
             run.done and job.years is None
         ):  # the weekly run reads recent years: fetch retractions elsewhere too
-            run.said += eutils_harvest.sweep_retractions(job.registry, job.lake, job.ds, get=get)
+            run.said += keeping(
+                lambda: eutils_harvest.sweep_retractions(job.registry, job.lake, job.ds, get=get)
+            )
     except refused as e:
         run = Run(False, [], failed=getattr(e, "message", str(e)))
-    if not run.done:
-        # A saved answer that can't be read would be replayed, and fail every later run the same way.
-        crawl.forget()
     return run
 
 
@@ -285,6 +303,12 @@ def _fill(job: Job, crawl: checkpoint.Crawl) -> Run:
     said += [f"::warning::{job.ds.id}: {w}" for w in summary.warnings]
     if summary.failed is not None:
         return Run(False, said, failed=f"stopped at partition {summary.failed}: {summary.reason}")
+    if summary.unread:
+        said += [
+            f"::warning::{job.ds.id}: {name} couldn't be read: {why}" for name, why in summary.unread.items()
+        ]
+        failed = f"{len(summary.unread)} partitions couldn't be read ({', '.join(summary.unread)})"
+        return Run(False, said, failed=failed, asked_all=True)
     if dashboard:
         from health_data_registry.derived_marts import materialize
 
@@ -340,6 +364,13 @@ def ingest(job: Job, *, api: Any = None, sleep: Callable[[float], None] = time.s
             held.save()
     if run.done:
         return 0
+    if run.asked_all:
+        said = (
+            f"FAIL {job.ds.id}: {run.failed}. The others are stored; the next run asks for every page again"
+        )
+        print(said, file=sys.stderr)
+        _summary([said])
+        return 1
     error = next(iter(crawl.errors.values()), None)
     said = (
         f"FAIL {job.ds.id}: {run.failed}. {len(crawl.units)} responses saved; the next run goes on from there"
@@ -364,7 +395,7 @@ def _attempts(job: Job, read: Reader, crawl: checkpoint.Crawl, sleep: Callable[[
         except CrawlStopped as e:  # another crawler holds the host
             run = Run(False, [], failed=str(e))
         _say(run.said)
-        if run.done:
+        if run.done or run.asked_all:
             crawl.complete()
             return run
         if not waits or not crawl.errors or crawl.blocked:

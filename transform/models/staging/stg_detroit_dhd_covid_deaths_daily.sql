@@ -8,7 +8,7 @@ select
   CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
   TRY_CAST(TRY_CAST(NULLIF(trim("Confirmed & Probable Date of Death"), '') AS TIMESTAMP) AS DATE) AS "death_date",
   "Confirmed & Probably Case Status (alias)" AS "case_status",
-  CASE WHEN TRY_CAST(NULLIF(trim("AGG(Confirmed & Probable Death Count ZN)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("AGG(Confirmed & Probable Death Count ZN)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("AGG(Confirmed & Probable Death Count ZN)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "deaths",
+  CASE WHEN regexp_full_match(trim("AGG(Confirmed & Probable Death Count ZN)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("AGG(Confirmed & Probable Death Count ZN)") AS BIGINT) WHEN regexp_full_match(trim("AGG(Confirmed & Probable Death Count ZN)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("AGG(Confirmed & Probable Death Count ZN)") AS DOUBLE) = trunc(TRY_CAST(trim("AGG(Confirmed & Probable Death Count ZN)") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("AGG(Confirmed & Probable Death Count ZN)") AS DOUBLE) AS BIGINT) END END AS "deaths",
   "AGG(Confirmed & Probable Death Count ZN) flag" AS "deaths_flag",
   TRY_CAST(TRY_CAST(NULLIF(trim("hdr_read_date"), '') AS TIMESTAMP) AS DATE) AS "read_date",
   TRY_CAST(TRY_CAST(NULLIF(trim("hdr_revised_after"), '') AS TIMESTAMP) AS DATE) AS "revised_after",

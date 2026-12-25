@@ -15,7 +15,7 @@ one full run; make check and make precheck are optional. -->
 **Checklist**
 - [ ] New features and bug fixes add tests
 - [ ] No data, secrets or patient information committed
-- [ ] New dataset: catalog entry, ODCS contract, semantic model and sealed blind questions, licence recorded
+- [ ] New dataset: catalog entry, ODCS contract with a `context` block, semantic model and dbt models, licence recorded
 - [ ] A changelog fragment in `changelog.d/` (never CHANGELOG.md), if users would notice
 - [ ] Review round posted to this PR by fresh agents, unedited (`/code-review <PR number>`)
 - [ ] Area reviews posted for the paths touched (security, ODCS contracts, data, CI and merge gating, docs; see CLAUDE.md), one per skill (`/<skill> <PR number>`)
