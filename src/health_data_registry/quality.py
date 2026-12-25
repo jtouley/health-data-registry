@@ -12,11 +12,14 @@ or a reviewed structural fact sets, a dimension and a severity. Two outcomes are
                   about the numbers. The generated dbt test raises an error on the same NULL (odcs_check.sql),
                   so the read path and the gate agree.
 
-Beside the contract's own rules, two kinds of check are generated. The table must have rows (has_rows, severity
+Beside the contract's own rules, three kinds of check are generated. The table must have rows (has_rows, severity
 error): an empty table passes every count and value check, and "the table has rows" is an exact structural fact.
 And every column that is not required gets a fill-rate check (severity warn): an all-empty column passes every
 value check, so "is anything there at all" is asked separately. A flag column (flagFor) is empty wherever its
-count is published, and a column the contract marks mayBeEmpty may be empty by design, so neither gets one.
+count is published, and a column the contract marks mayBeEmpty may be empty by design, so neither gets one. And
+every column with an enum gets an invalidValues check (severity warn) on the values it lists, unless it is a flag
+column or the contract already checks the column's values itself (enum_rules and own_value_rule, #193): a closed
+list a contract states is checked.
 
 Contract SQL is untrusted text (hard rule 3 lets a model draft a contract). A sql rule must pass the same guard as
 query_sql (sql_guard.guard_sql: one SELECT, allowlisted functions, the contract's own columns) when the contract
@@ -25,6 +28,13 @@ connection (staging.check_snapshot).
 
 The same rules become named dbt tests (transform_gen.py), so the transform build and the read path check the
 same things.
+
+What "not evaluated" covers (#156): a library invalidValues rule on a column with no values at all is not evaluated
+(it blocks at error severity), because the rule judges that one column's values. A sql rule counts the rows its own
+query names, so on an all-empty column it counts none and passes: its guarantee is only "no row breaks this", and
+the column's fill-rate check is what says the column is empty. Every sql rule in the contracts is a count (COUNT, or
+a CASE over counts; tests/test_quality.py checks this), so none returns NULL over an empty table; were one to, NULL
+would be a rule error as above, and the rule should be rewritten as a count.
 
 A run that leaves a check with no result proves nothing (issue #222). Every report carries the ids of the checks
 it was asked to run (`expected_checks`); an expected check with neither a result nor a rule error, a result whose
@@ -263,16 +273,31 @@ def parse_rules(doc: Mapping[str, Any], where: str) -> tuple[Rule, ...]:
     ids = [r.id for r in rules] + [str(i) for i in checks]
     if len(set(ids)) != len(ids):
         raise QualityRuleInvalid(f"{where}: quality rule ids must be unique")
-    if any(i.startswith(FILL_RATE_PREFIX) or i == HAS_ROWS for i in ids):
+    if any(i.startswith((FILL_RATE_PREFIX, ENUM_PREFIX)) or i == HAS_ROWS for i in ids):
         raise QualityRuleInvalid(
-            f"{where}: the id {HAS_ROWS} and ids starting {FILL_RATE_PREFIX} are kept for the generated checks"
+            f"{where}: the id {HAS_ROWS} and ids starting {FILL_RATE_PREFIX} or {ENUM_PREFIX} are kept for the "
+            "generated checks"
         )
     return tuple(rules)
 
 
+# Abbreviations whose stop doesn't end a sentence, so a description's first sentence isn't cut after them.
+_ABBREVIATIONS = re.compile(r"\b(?:e\.g|i\.e|etc|vs|approx|incl|no|U\.S|Dr|St)\.$", re.IGNORECASE)
+
+
+def _first_sentence(text: str) -> str:
+    """Up to the first ". " that ends a sentence, never one that ends an abbreviation such as "e.g."."""
+    start = 0
+    while (cut := text.find(". ", start)) != -1:
+        if not _ABBREVIATIONS.search(text[: cut + 1]):
+            return text[:cut]
+        start = cut + 2
+    return text
+
+
 def _phrase(description: str) -> str:
     """A contract column description as a phrase inside a sentence: its first sentence, no closing stop."""
-    first = description.strip().split(". ")[0].strip().rstrip(".")
+    first = _first_sentence(description.strip()).strip().rstrip(".")
     return first[:1].lower() + first[1:] if first[1:2].islower() else first
 
 
@@ -308,6 +333,44 @@ def fill_rate_rules(columns: Sequence[Any]) -> tuple[Rule, ...]:
         for c in columns
         if not c.required and c.flag_for is None and not c.may_be_empty
     )
+
+
+ENUM_PREFIX = "enum_"
+
+
+def enum_rules(columns: Sequence[Any], own: Sequence[Rule] = ()) -> tuple[Rule, ...]:
+    """One invalidValues check (severity warn) per contract column with an enum, so a closed list the contract
+    states is checked, not only described (#193). A column the contract already checks itself keeps its own rule
+    alone (own_value_rule), so a new value is reported once. A flag column (flagFor) is left out: its codes already
+    have their own report of a code the list doesn't hold (#1152). Empty is never judged here: an empty value is
+    the fill-rate check's question."""
+    return tuple(
+        Rule(
+            id=f"{ENUM_PREFIX}{c.name}",
+            kind="library",
+            description=f"A value of {c.name} is not one the contract lists for it: a new value to review, never "
+            "read as one of the listed ones.",
+            dimension="conformity",
+            severity="warn",
+            comparator="mustBe",
+            bound=0,
+            column=c.name,
+            metric="invalidValues",
+            valid_values=tuple(c.enum),
+            may_be_empty=True,
+        )
+        for c in columns
+        if c.enum and c.flag_for is None and not any(own_value_rule(r, c.name) for r in own)
+    )
+
+
+def own_value_rule(rule: Rule, column: str) -> bool:
+    """Does a contract rule already check which values `column` takes: an invalidValues or conformity rule on the
+    column, or a sql rule that tests the column with NOT IN (e.g. "WHERE topic NOT IN (...)")?"""
+    if rule.column == column and (rule.metric == "invalidValues" or rule.dimension == "conformity"):
+        return True
+    pattern = rf'(?<![\w])"?{re.escape(column)}"?\s+NOT\s+IN\b'
+    return rule.kind == "sql" and re.search(pattern, str(rule.query or ""), re.IGNORECASE) is not None
 
 
 def _q(ident: str) -> str:
@@ -662,8 +725,10 @@ def _checks(ids: Sequence[str]) -> str:
 
 
 def rules_for(contract: Any) -> tuple[Rule, ...]:
-    """The volume check, the contract's own quality rules, then the fill-rate checks (fill_rate_rules)."""
-    return (has_rows_rule(), *contract.quality, *fill_rate_rules(contract.columns))
+    """The volume check, the contract's own quality rules, the enum checks (enum_rules), then the fill-rate checks
+    (fill_rate_rules)."""
+    own = tuple(contract.quality)
+    return (has_rows_rule(), *own, *enum_rules(contract.columns, own), *fill_rate_rules(contract.columns))
 
 
 def run_rules(con: duckdb.DuckDBPyConnection, table: str, rules: Sequence[Rule]) -> QualityReport:
