@@ -44,12 +44,17 @@ PER_SOURCE_TESTS = (
     "tests/test_raw_layer.py",
     "tests/test_rules_seen_failing.py",
     "tests/test_model_completeness.py",
+    "tests/test_contract_context.py",
 )
 # Whole-catalog tests, chosen by trial: with three new sources added, the full suite's one failure outside them was
 # the xlsx number-format test in test_transform_gen.py; test_core.py and test_publish.py read every catalogued and
 # publishable source (docs/dev/README.md, "The PR gate", step 4). CI runs everything else.
 CATALOG_TESTS: tuple[str, ...] = ("tests/test_core.py", "tests/test_publish.py")
-CATALOG_CASES: tuple[str, ...] = ("tests/test_transform_gen.py::xlsx_adapters_number_format",)
+CATALOG_CASES: tuple[str, ...] = (
+    "tests/test_transform_gen.py::xlsx_adapters_number_format",
+    "tests/test_vocab_routing.py::test_real_catalogs_list_every_named_series_condition",
+    "tests/test_vocab_routing.py::test_every_real_catalogued_label_compiles_with_its_aggregation_rule",
+)
 # Settings of yours that would change what a step reads. Without a pin, dbt reads the load LATEST names, and its
 # settings stay the same between runs, so it parses only what changed.
 IGNORED_ENV = ("HDR_SOURCES_OFF", "HDR_CONTROL_PLANE", "HDR_BUILD_PIN", "DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID")
@@ -221,7 +226,8 @@ class Check:
     def tests(self) -> None:
         start = time.monotonic()
         cases = [c.split("::")[0] for c in CATALOG_CASES]
-        files = list(dict.fromkeys((*PER_SOURCE_TESTS, *CATALOG_TESTS, *cases)))
+        own = [f for i in self.ids if (self.root / (f := f"tests/test_source_{i}.py")).is_file()]
+        files = list(dict.fromkeys((*PER_SOURCE_TESTS, *CATALOG_TESTS, *cases, *own)))
         cmd = ["-m", "pytest", "-q", "-p", "no:cacheprovider", "-n", "4", "--dist", "worksteal", "-rf"]
         code, out = self.python(*cmd, *files, "-k", test_expression(self.ids))
         shown = [x for x in out.splitlines() if x.startswith(("FAILED", "ERROR"))][:TAIL]
