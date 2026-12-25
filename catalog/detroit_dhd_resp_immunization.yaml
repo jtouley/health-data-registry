@@ -50,7 +50,7 @@ codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashb
 caveats:
 - 'No race or ethnicity breakdown is served: the dashboard says validation of race and ethnicity data
   for the 2026-2027 season is ongoing and will be posted as soon as it is available.'
-- Coverage is the fraction the chart's data carry; the chart labels it as a percent. Coverage is cumulative
+- Coverage is in percent (0 to 100), as the chart's data carry it and the chart labels it. Coverage is cumulative
   and is never added across weeks or age groups.
 - Doses in a week are counts of doses, not of people.
 - The Coverage by Age chart uses different age bands from the Illness tab, and does not show the infant
