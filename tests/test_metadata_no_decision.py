@@ -18,6 +18,7 @@ import pytest
 import yaml
 
 from health_data_registry import contract_check, contract_history
+from health_data_registry import hub as hub_module
 from health_data_registry.contract_changes import classify, load_config
 from health_data_registry.hub import Hub, HubError
 from health_data_registry.publish import CONTRACT_FILE
@@ -35,6 +36,11 @@ from tests.contract_compatibility_helpers import (
 
 DS = HOSTED[0]
 ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(autouse=True)
+def no_release_text_read_yet(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(hub_module, "_RELEASE_TEXTS", {})  # kept for the process, by the text's sha256
 
 
 def _keep(root: Path, ds_id: str, text: bytes) -> Path:
@@ -148,14 +154,10 @@ def _ship_text(release: Path, text: bytes, listed: str | None = None) -> None:
 
 
 def test_the_releases_own_contract_text_is_read_when_none_is_kept(tmp_path: Path) -> None:
-    root, _ = _repo(tmp_path)
-    before = _contract(root, DS).read_bytes()
-    old, _new = _bump(root, DS, _reword, "patch")
+    root, old, before = _reworded_with_no_kept_text(tmp_path)
     ds = load_registry(root).get(DS)
     assert ds.metadata_from == frozenset()  # nothing kept in contracts/_history
-    released = _release(tmp_path / "release", DS, old, hashlib.sha256(before).hexdigest())
-    _ship_text(released, before)
-    hub = Hub(url=str(released), cache=tmp_path / "cache")
+    hub = Hub(url=str(_shipped(tmp_path / "release", old, before)), cache=tmp_path / "cache")
     assert hub.why_unreadable(ds) is None
     _, m = hub.snapshot(ds)
     assert m.release_contract_version == old
@@ -182,21 +184,61 @@ def test_the_releases_own_contract_text_fails_closed(tmp_path: Path, case: str) 
     assert refused.value.code == "contract_mismatch"
 
 
-def test_the_release_text_is_fetched_only_when_nothing_else_allows_the_read(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    fetched: list[str] = []
+@pytest.fixture
+def fetched(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Every file a Hub is asked to fetch."""
+    seen: list[str] = []
     fetch = Hub.fetch
 
     def counting(self: Hub, path: str) -> Path:
-        fetched.append(path)
+        seen.append(path)
         return fetch(self, path)
 
     monkeypatch.setattr(Hub, "fetch", counting)
+    return seen
+
+
+def _reworded_with_no_kept_text(tmp_path: Path) -> tuple[Path, str, bytes]:
+    """A registry after a rewording that kept no earlier text, with that text and its version."""
+    root, _ = _repo(tmp_path)
+    before = _contract(root, DS).read_bytes()
+    old, _new = _bump(root, DS, _reword, "patch")
+    return root, old, before
+
+
+def _shipped(at: Path, version: str, text: bytes) -> Path:
+    released = _release(at, DS, version, hashlib.sha256(text).hexdigest())
+    _ship_text(released, text)
+    return released
+
+
+def test_one_download_of_a_release_text_answers_for_every_release_that_holds_it(
+    tmp_path: Path, fetched: list[str]
+) -> None:
+    root, old, before = _reworded_with_no_kept_text(tmp_path)
+    ds = load_registry(root).get(DS)
+    for name in ("first", "second"):
+        hub = Hub(url=str(_shipped(tmp_path / name, old, before)), cache=tmp_path / "cache")
+        assert hub.why_unreadable(ds) is None
+    assert fetched.count(f"{DS}/{CONTRACT_FILE}") == 1
+
+
+def test_a_release_text_that_cant_be_fetched_is_refused_as_without_it(tmp_path: Path) -> None:
+    root, old, before = _reworded_with_no_kept_text(tmp_path)
+    released = _shipped(tmp_path / "release", old, before)
+    (released / DS / CONTRACT_FILE).unlink()  # listed, but the hub doesn't give it
+    refused = Hub(url=str(released), cache=tmp_path / "cache").why_unreadable(load_registry(root).get(DS))
+    assert refused is not None and refused.code == "contract_mismatch"
+
+
+def test_the_release_text_is_fetched_only_when_nothing_else_allows_the_read(
+    tmp_path: Path, fetched: list[str]
+) -> None:
     root, old, _new, old_sha = _changed(tmp_path, _reword)  # the earlier text is kept
-    released = _release(tmp_path / "release", DS, old, old_sha)
-    _ship_text(released, (root / contract_history.history_path(DS, old, old_sha)).read_bytes())
-    Hub(url=str(released), cache=tmp_path / "cache").snapshot(load_registry(root).get(DS))
+    kept = (root / contract_history.history_path(DS, old, old_sha)).read_bytes()
+    Hub(url=str(_shipped(tmp_path / "release", old, kept)), cache=tmp_path / "cache").snapshot(
+        load_registry(root).get(DS)
+    )
     assert f"{DS}/{CONTRACT_FILE}" not in fetched
 
 

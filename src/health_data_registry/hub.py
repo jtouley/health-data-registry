@@ -208,6 +208,46 @@ def _log_metadata_read(ds: Dataset, release_version: str, release_sha256: str) -
         )  # fmt: skip
 
 
+# Whether an earlier contract text, by (dataset, its version, its sha256, the installed text's sha256), is read by
+# the installed one. The text is its sha256, so one download answers for every release that holds the same one.
+_RELEASE_TEXTS: dict[tuple[str, str, str, str], bool] = {}
+
+
+def _release_text_allows(hub: Hub, ds: Dataset, version: str, sha: object, files: Mapping[str, Any]) -> bool:
+    """Every change from the release's own copy of its contract text to the installed contract is metadata
+    (ADR 0026), by the code that reads contracts/_history (contract_history.readable_from). Asked only where
+    nothing else allows the read, and the copy is fetched only for an earlier version; it is read only when its
+    sha256 is the one the release's manifest records for the source's contract. A release without the copy, a
+    copy that can't be fetched and any other doubt are False, which is the refusal given without it."""
+    path = f"{ds.id}/{CONTRACT_FILE}"
+    meta = files.get(path)
+    if not isinstance(sha, str) or ds.root is None or not _release_is_older(ds, version):
+        return False
+    if not isinstance(meta, dict) or meta.get("sha256") != sha:
+        return False
+    key = (ds.id, version, sha, ds.contract_sha256)
+    if key not in _RELEASE_TEXTS:
+        try:
+            local = hub.fetch(path)
+            data = local.read_bytes()
+            config = load_config(ds.root)
+        except (HubError, ChangeConfigError, OSError) as e:
+            if isinstance(e, deadline.DeadlineExceeded):
+                raise  # out of time is not an answer about the text (it is an OSError)
+            logger.warning("%s: the release's contract text was not read (%s)", ds.id, type(e).__name__)
+            return False
+        if hashlib.sha256(data).hexdigest() != sha:
+            local.unlink(missing_ok=True)  # never kept: the next question downloads it afresh
+            return False
+        found = readable_from(
+            ds.contract.id, ds.contract.version, ds.contract.raw, config, [(f"{version}-{sha}.yaml", data)]
+        )
+        _RELEASE_TEXTS[key] = (version, sha) in found
+    if _RELEASE_TEXTS[key]:
+        _log_metadata_read(ds, version, sha)
+    return _RELEASE_TEXTS[key]
+
+
 def _semver_key(version: str) -> tuple[int, ...] | None:
     try:
         return tuple(int(x) for x in version.split("."))
@@ -441,8 +481,6 @@ class Hub:
     _rev: str | None = field(default=None, repr=False)
     _commit: str | None = field(default=None, repr=False)  # the commit _rev names (remote hubs only)
     _build: dict[str, Any] | None = field(default=None, repr=False)  # build.json, checked (checked_build)
-    # Whether a release's own copy of an earlier contract text allows the read, once checked (_release_text_allows).
-    _texts: dict[tuple[str, str, str, str], bool] = field(default_factory=dict, repr=False)
     # Files this hub handed to a reader (a DuckDB view reads them by path). They are counted in the registry
     # shared by every Hub on this cache (_IN_USE) and never evicted until release_files() gives them back.
     _in_use: set[Path] = field(default_factory=set, repr=False)
@@ -701,8 +739,7 @@ class Hub:
 
     def why_unreadable(self, ds: Dataset) -> HubError | None:
         """The refusal this release gives `ds` (with its `phrase`), or None when it can serve it, from the release
-        manifest, and where the contract versions differ the release's copy of the earlier contract text
-        (_release_text_allows): no data file is downloaded. The same checks snapshot() makes before it reads anything, so a
+        manifest alone: no data file is downloaded. The same checks snapshot() makes before it reads anything, so a
         tool that only describes a source (suggest_datasets) and one that reads its numbers give the same reason.
         A release that can't be read at all, or whose manifest isn't shaped as a release's is, raises its own
         HubError (hub_unreachable, no_release, hub_bad_manifest)."""
@@ -724,50 +761,14 @@ class Hub:
         if golive.grandfathered_match(ds, sm, files):
             return None
         release_cv = str(contract.get("version", ""))
-        release_sha = str(contract["sha256"]) if contract.get("sha256") else None
-        if not contract_compatible(ds, release_cv, release_sha) and not self._release_text_allows(
-            ds, release_cv, release_sha, files
-        ):
+        release_sha = contract.get("sha256")
+        if not contract_compatible(
+            ds, release_cv, str(release_sha) if release_sha else None
+        ) and not _release_text_allows(self, ds, release_cv, release_sha, files):
             return HubError(
                 "contract_mismatch", mismatch_message(ds, release_cv), phrase=mismatch_phrase(ds, release_cv)
             )
         return None
-
-    def _release_text_allows(self, ds: Dataset, version: str, sha: str | None, files: dict[str, Any]) -> bool:
-        """Every change from the release's own copy of its contract text to the installed contract is metadata
-        (ADR 0026), by the code that reads contracts/_history (contract_history.readable_from). The copy is fetched
-        only for an earlier version, and read only when its sha256 is the one the release's manifest records for the
-        source's contract. A release without the copy, and any doubt, is False; a release that can't be reached
-        raises HubError, as for any file."""
-        path = f"{ds.id}/{CONTRACT_FILE}"
-        meta = files.get(path)
-        if sha is None or ds.root is None or not _release_is_older(ds, version):
-            return False
-        if not isinstance(meta, dict) or meta.get("sha256") != sha:
-            return False
-        key = (ds.id, version, sha, ds.contract_sha256)
-        if key not in self._texts:
-            local = self.fetch(path)
-            try:
-                data = local.read_bytes()
-                config = load_config(ds.root)
-            except (OSError, ChangeConfigError) as e:
-                logger.warning("%s: the release's contract text was not read (%s)", ds.id, type(e).__name__)
-                return False
-            if hashlib.sha256(data).hexdigest() != sha:
-                local.unlink(missing_ok=True)  # never kept: the next question downloads it afresh
-                return False
-            found = readable_from(
-                ds.contract.id,
-                ds.contract.version,
-                ds.contract.raw,
-                config,
-                [(f"{version}-{sha}.yaml", data)],
-            )
-            self._texts[key] = (version, sha) in found
-        if self._texts[key]:
-            _log_metadata_read(ds, version, sha)
-        return self._texts[key]
 
     def checked_build(self, rel: dict[str, Any], sm: dict[str, Any]) -> tuple[str | None, str | None]:
         """The build a source's release entry names (release_build), once build.json itself is checked: downloaded

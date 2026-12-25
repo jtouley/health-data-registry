@@ -1086,6 +1086,10 @@ def purge(lake: Path, source_id: str, *, api: Any = None, owner: str | None = No
 # ------------------------------------------------------------------------------------------------ the leak check's copy
 
 
+class _NotCopied(RuntimeError):
+    """Why one text store wasn't copied, in words that are safe to print."""
+
+
 def _fetch_text_store(
     lake: Path, ds: Dataset, token: str, wait_s: float, downloader: Downloader
 ) -> str | None:
@@ -1099,15 +1103,15 @@ def _fetch_text_store(
     if not token:
         return "there is no Hugging Face token"
     try:
-        try:
-            _within(fetch, wait_s)
-        except PrivateRefused as e:  # require_private_repo's: the dataset is not private
-            raise PrivateRefused("not_read", "it is not a private dataset") from e
-        except Exception as e:  # huggingface_hub's and httpx's errors: only the type is kept
-            raise PrivateRefused("not_read", f"it couldn't be read ({type(e).__name__})") from e
+        _within(fetch, wait_s)
+    except PrivateRefused:  # require_private_repo's
+        return "it is not a private dataset"
+    except Exception as e:  # huggingface_hub's and httpx's errors: only the type is kept
+        raise _NotCopied(f"it couldn't be read ({type(e).__name__})") from e
+    try:
         return None if held_rows(lake, ds) else "it holds no rows"
-    except (OSError, ValueError) as e:  # PrivateRefused is a ValueError
-        return str(e) if isinstance(e, PrivateRefused) else f"its copy can't be read ({type(e).__name__})"
+    except (OSError, ValueError) as e:
+        return f"its copy can't be read ({type(e).__name__})"
 
 
 def main(
@@ -1133,7 +1137,11 @@ def main(
         for ds in registry if registry is not None else load_registry():
             if text_column(ds) is None:
                 continue
-            if why := _fetch_text_store(args.lake, ds, token, args.wait_s, downloader):
+            try:
+                why = _fetch_text_store(args.lake, ds, token, args.wait_s, downloader)
+            except _NotCopied as e:
+                why = str(e)
+            if why:
                 print(
                     f"::warning::The private text check does not cover {ds.id}: {why}. The release is checked "
                     "only for links into the private area there."
