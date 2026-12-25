@@ -553,6 +553,18 @@ class Source(_Strict):
         return [unquote(urlsplit(u).path) for u in (cfg.atlasplus.codebook_url, cfg.atlasplus.notes_url)]
 
     @model_validator(mode="after")
+    def _kept_links_on_own_hosts(self) -> Source:
+        from health_data_registry.adapters.extensions.page_attributes import linked_hosts
+
+        for use in self.extensions:
+            if use.name == "page_attributes" and (other := sorted(linked_hosts(use.args) - self.hosts)):
+                raise ValueError(
+                    f"page_attributes keeps links only on the source's own hosts ({', '.join(sorted(self.hosts))}): "
+                    f"href_prefix names {', '.join(other)}; correct it, or catalogue that host for this source"
+                )
+        return self
+
+    @model_validator(mode="after")
     def _type_settings(self) -> Source:
         if (self.portal is None) == (self.type is None):
             raise ValueError(
