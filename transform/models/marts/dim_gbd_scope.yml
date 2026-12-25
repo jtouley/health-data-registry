@@ -22,6 +22,16 @@ models:
       name: dim_gbd_scope_one_row_per_dataset_condition
       arguments:
         columns: *id001
+  - keys_exist_in:
+      name: dim_gbd_scope_condition_rows_match_dim_condition
+      arguments:
+        to: ref('dim_condition')
+        columns:
+        - dataset
+        - condition
+        to_columns:
+        - dataset
+        - label
   columns:
   - name: dataset
     data_type: varchar

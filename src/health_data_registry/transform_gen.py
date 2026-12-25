@@ -1541,6 +1541,42 @@ def unique_tests(contract: Contract) -> list[dict[str, Any]]:
     ]
 
 
+def check_condition_literals(contract: Contract, ds: Dataset) -> None:
+    """Refuse a mart keyed to its condition by label whose column is written from the contract or catalog with a
+    text the source's catalog doesn't list as a condition label: it would name no condition in dim_condition. A
+    column that passes the publisher's label through is queued by flag_unmapped_labels instead."""
+    binding = (conformed_dimensions(contract) or {}).get("condition") or {}
+    if binding.get("keyedBy") != "label" or not ds.condition_labels:
+        return
+    spec = _custom_props(_mart_prop(contract, str(binding["column"])) or {}).get(DERIVED_BY) or {}
+    given = [_resolve(spec["value"], ds)] if "value" in spec else _labels(spec) or []
+    unlisted = [v for v in given if v not in ds.condition_labels]
+    if unlisted:
+        raise ValueError(
+            f"{contract.id}: its condition column {binding['column']} gives {unlisted[0]!r}, which is not a "
+            f"condition label catalog/{ds.id} lists"
+        )
+
+
+def gbd_scope_tests(contract: Contract) -> list[dict[str, Any]]:
+    """dim_gbd_scope's join, as its contract states it: every (dataset, condition) is a label of that dataset in
+    dim_condition. Both are built from our own declarations, so a miss is an error (a rows_match name)."""
+    if contract.id != DIM_GBD_SCOPE.stem:
+        return []
+    return [
+        {
+            "keys_exist_in": {
+                "name": f"{contract.id}_condition_rows_match_{DIM_CONDITION.stem}",
+                "arguments": {
+                    "to": f"ref('{DIM_CONDITION.stem}')",
+                    "columns": ["dataset", "condition"],
+                    "to_columns": ["dataset", "label"],
+                },
+            }
+        }
+    ]
+
+
 def calendar_tests(contract: Contract, by_id: Mapping[str, Contract], live: bool) -> list[dict[str, Any]]:
     """For a mart that joins a calendar: refuse a joinOn that could match two of its rows (the reference model's
     primary key, or a column its contract declares unique, is covered), and warn on the rows whose join columns
@@ -4858,7 +4894,7 @@ def generate(registry: Registry) -> dict[Path, str]:
                 str(path),
                 _hand_written_tags(layer, contract.id, live_names),
                 column_tests=derived_by_tests(contract),
-                extra_tests=unique_tests(contract),
+                extra_tests=unique_tests(contract) + gbd_scope_tests(contract),
                 meta={"conformed_dimensions": conformed} if conformed else None,
             )
             if contract.id == "dim_place":
@@ -4869,6 +4905,7 @@ def generate(registry: Registry) -> dict[Path, str]:
                 out[MODELS_DIR / layer / "int_observed_places.sql"] = observed_places_sql(registry)
             continue
         tests, column_tests = mart_tests(contract)
+        check_condition_literals(contract, registry.get(str(mart_source(contract))))
         conformed = conformed_dimensions(contract)
         live = mart_source(contract) in live_ids  # off on the lake, run in memory on each live read
         if (

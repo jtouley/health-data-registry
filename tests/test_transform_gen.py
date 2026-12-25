@@ -1358,6 +1358,28 @@ def test_staged_week_ending_dates_are_checked_against_the_calendar_as_an_error()
     assert all("severity" not in t["config"] for t in found)
 
 
+def test_a_condition_column_written_from_a_declaration_names_a_catalogued_label(tmp_path: Path) -> None:
+    # #412: a literal condition that is no label of its source would name nothing in dim_condition.
+    literal = TOY_MART.replace(
+        'condition: {none: "Toy reason."}', "condition: {column: status, keyedBy: label}"
+    )
+    root = _toy_mart(tmp_path, literal)
+    catalog = root / "catalog" / "toy_cases.yaml"
+    doc = yaml.safe_load(catalog.read_text(encoding="utf-8"))
+    doc["conditions"] = {"labels": ["Legionellosis"], "source": "Toy codebook."}
+    catalog.write_text(yaml.safe_dump(doc), encoding="utf-8")
+    with pytest.raises(ValueError, match="condition column status gives .* not a condition label"):
+        tg.generate(load_registry(root))
+
+
+def test_dim_gbd_scope_conditions_are_checked_against_dim_condition() -> None:
+    files = tg.generate(load_registry(REPO))
+    (model,) = yaml.safe_load(files[tg.MODELS_DIR / "marts" / "dim_gbd_scope.yml"])["models"]
+    (test,) = [t["keys_exist_in"] for t in model["data_tests"] if "keys_exist_in" in t]
+    assert test["arguments"]["to_columns"] == ["dataset", "label"] and "config" not in test
+    assert rg.structural(test["name"], "keys_exist_in")
+
+
 FLAG_MART = """\
 apiVersion: v3.2.0
 kind: DataContract
