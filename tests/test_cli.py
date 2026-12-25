@@ -376,6 +376,12 @@ def test_fetch_reads_one_source_with_its_retry_waits(
              "live_only_fixtures": False, "private_tier": False},
         ),
         (
+            "digest-build --db d --target t --out o",
+            "cli.digest_build",
+            {"db": Path("d"), "target": Path("t"), "out": Path("o")},
+        ),
+        ("pin-build --out o --commit c", "cli.pin_build", {"out": Path("o"), "commit": "c"}),
+        (
             "pin-build --id-only --live-only-fixtures --private-tier",
             "cli.pin_build",
             {"id_only": True, "live_only_fixtures": True, "private_tier": True},
@@ -408,6 +414,7 @@ def test_the_commands_with_their_own_inputs_never_load_the_registry(
             {"from": "1", "from_sha256": "f", "to": "2", "to_sha256": "t", "change_class": "k",
              "withdraw": True},
         ),
+        ("decide review c --by me --reason why --state reviewed", "cli.decide", {"state": "reviewed"}),
         ("readiness status --json", "cli.readiness", {"readiness_cmd": "status", "json": True}),
         ("readiness record r --ops o", "cli.readiness", {"record": "r", "ops": Path("o")}),
         (
