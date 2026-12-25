@@ -439,7 +439,8 @@ def build_server(
         "United States"]), one row per place and year, each with its source, fetch time and case definition.
         measure: cases, deaths, hospitalized, rate, percent. sex (e.g. "women"), age_group (e.g. "65+") and
         race_ethnicity (e.g. "Hispanic") read the publisher's own subgroup rows, under its own labels, where it
-        publishes them. Counts are added up; rates are shown as published, never added.
+        publishes them. Naming the grouping in condition instead ("tuberculosis by race") lists each group's figure
+        side by side, where the publisher splits it. Counts are added up; rates are shown as published, never added.
         Running totals give two observations per year: year_end_ytd (provisional) and
         subsequent_year_restatement (unverified, not a final count). The flag column gives the publisher's
         reason for an empty value."""

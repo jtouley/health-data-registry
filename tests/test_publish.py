@@ -515,6 +515,17 @@ def test_identical_release_is_not_published_again(
     assert f"already published as release-{RUN}; nothing uploaded" in again.summary()
 
 
+def test_an_identical_release_of_sources_not_yet_checked_is_not_published_again(
+    tmp_path: Path, hub_registry: Registry, hub_lake: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The id compared with the published tags is the id the files carry, checks passed or not."""
+    monkeypatch.setattr(publish.golive, "at_release", lambda ds, root: publish.golive.GoLive(False))
+    first = _export(tmp_path, hub_registry, hub_lake, FakeApi(tmp=tmp_path))
+    api = FakeApi({f"release-{RUN}": first.release_id}, tmp_path)
+    again = _export(tmp_path, hub_registry, hub_lake, api)
+    assert again.release_id == first.release_id and again.unchanged and api.calls == []
+
+
 def test_correction_gets_a_new_tag_and_never_moves_one(
     tmp_path: Path, hub_registry: Registry, hub_lake: Path
 ) -> None:

@@ -3719,7 +3719,13 @@ def _period_columns(
             )
         )
         if f"{d.column}_partial_note" in derived:
-            shown.append(f"arg_max({_q(d.column + '_partial_note')}, _ord) as {_q(d.name + '_partial_note')}")
+            # From the row the number is from, as its flag is, or the last row where no week has a number.
+            # arg_max_null: arg_max skips empty values, so a row with no note would take another row's.
+            note, c = _q(d.column + "_partial_note"), _q(meas.column)
+            shown.append(
+                f"case when count({c}) > 0 then arg_max_null({note}, _ord) filter (where {c} is not null)"
+                f" else arg_max_null({note}, _ord) end as {_q(d.name + '_partial_note')}"
+            )
             cols.append(
                 (
                     f"{d.name}_partial_note",
@@ -3793,9 +3799,11 @@ def _period_columns(
             # The flag is read from the same row as the number, so a published number never sits beside a later
             # week's flag; where no week has a number, from the group's last row, which says why.
             def at_value(expr: str) -> str:
+                # arg_max_null, not arg_max, which skips empty values: an unflagged row has no meaning, and must not
+                # take an earlier week's.
                 return (
-                    f"case when count({c}) > 0 then arg_max({expr}, _ord) filter (where {c} is not null)"
-                    f" else arg_max({expr}, _ord) end"
+                    f"case when count({c}) > 0 then arg_max_null({expr}, _ord) filter (where {c} is not null)"
+                    f" else arg_max_null({expr}, _ord) end"
                 )
 
             fq = _q(f.name)
