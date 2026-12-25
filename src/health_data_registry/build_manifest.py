@@ -67,6 +67,8 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
+from health_data_registry.sql_quoting import quote_ident
+
 MANIFEST_VERSION = 1
 PIN_FILE = "build-pin.json"
 MANIFEST_FILE = "build.json"
@@ -192,17 +194,22 @@ def private_inputs(registry: Any, lake: Path) -> dict[str, Any]:
     for ds in private_tier(registry):
         try:
             found = private.complete_partitions(lake, ds.id, kind=str(ds.entry.private_store))
+            selection = private.selection_digest(ds.entry)  # which of those rows are served
         except (OSError, ValueError) as e:
             raise BuildManifestError(f"{ds.id}: its private store can't be pinned ({e})") from e
+        version = found.version
+        if selection is not None:
+            version = "private-" + private.selected_version(version.removeprefix("private-"), selection)
         out[ds.id] = {
             "snapshot_id": None,
             "raw_sha256": [],
             "partial": bool(found.left_out),
             "records": None,
             "private_store": {
-                "version": found.version if found.read else None,
+                "version": version if found.read else None,
                 "partitions": found.read,
                 "left_out": found.left_out,
+                **({} if selection is None else {"selection": selection}),
             },
         }
     return out
@@ -566,10 +573,6 @@ def manifest_of(
 # ------------------------------------------------------------------------------------------------ the outputs
 
 
-def _quoted(name: str) -> str:
-    return '"' + name.replace('"', '""') + '"'
-
-
 # The alias each row is read under (written out in _table_digest's query); a table with a column of this name is
 # refused, since DuckDB would read the column instead of the row.
 _ROW = "__hdr_digest_row__"
@@ -592,7 +595,7 @@ def _table_digest(con: Any, schema: str, table: str) -> dict[str, Any]:
         "SELECT count(*), sha256(coalesce(string_agg(h, ',' ORDER BY h), '')) "
         "FROM (SELECT md5(CAST(to_json(__hdr_digest_row__) AS VARCHAR)) AS h "
         "FROM query_table($1) AS __hdr_digest_row__)",
-        [f"{_quoted(schema)}.{_quoted(table)}"],
+        [f"{quote_ident(schema)}.{quote_ident(table)}"],
     ).fetchone()
     if row is None:  # an aggregate always returns one row
         raise BuildManifestError(f"the build's table {schema}.{table} returned no digest")

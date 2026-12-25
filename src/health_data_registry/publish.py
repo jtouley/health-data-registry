@@ -81,6 +81,7 @@ from health_data_registry.build_manifest import (
 from health_data_registry.product import Port, load_ports
 from health_data_registry.quality import blocked_message, expected_ids
 from health_data_registry.registry import Dataset, Registry, load_yaml, standing_notes
+from health_data_registry.sql_quoting import quote_ident
 from health_data_registry.store import (
     SNAPSHOT_FILES,
     Manifest,
@@ -1176,7 +1177,7 @@ def suppression_problems(snapshot_db: Path, table: str, exported: Path) -> list[
     con = duckdb.connect(":memory:")
     try:
         con.execute("ATTACH ? AS snap (READ_ONLY)", [str(snapshot_db)])
-        q = '"' + table.replace('"', '""') + '"'
+        q = quote_ident(table)
         con.execute(f"CREATE VIEW a AS SELECT * FROM snap.{q}")  # noqa: S608 - quoted catalog identifier
         con.execute(f"CREATE VIEW b AS SELECT * FROM read_parquet({_lit(str(exported))})")  # noqa: S608 - quoted path
         cols_a = [r[0] for r in con.execute("DESCRIBE a").fetchall()]
@@ -1185,7 +1186,7 @@ def suppression_problems(snapshot_db: Path, table: str, exported: Path) -> list[
             return [f"{table}: the published columns differ from the snapshot's ({cols_b} vs {cols_a})"]
         out = []
         for c in cols_a:
-            qc = '"' + c.replace('"', '""') + '"'
+            qc = quote_ident(c)
             na, nb = (
                 int((con.execute(f"SELECT count(*) - count({qc}) FROM {v}").fetchone() or (0,))[0])  # noqa: S608 - quoted column names
                 for v in ("a", "b")

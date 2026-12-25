@@ -32,7 +32,7 @@ from typing import Any, NamedTuple
 from health_data_registry import stats
 from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.live import asks_places
-from health_data_registry.paging import paged
+from health_data_registry.paging import Deferred, paged
 from health_data_registry.publisher_advice import Read
 from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import (
@@ -43,6 +43,7 @@ from health_data_registry.registry import (
     Series,
     label_key,
 )
+from health_data_registry.sql_quoting import quote_ident as _q
 from health_data_registry.tools import (
     Fmt,
     Out,
@@ -215,10 +216,6 @@ def _place_level_sql(root: Path, dataset_id: str) -> str | None:
             found.append((0 if weekly else 1, mc.id, sql))
     # The weekly mart first, then by contract id: never by the text of the expression.
     return min(found)[2] if found else None
-
-
-def _q(ident: str) -> str:
-    return '"' + ident.replace('"', '""') + '"'
 
 
 class Fetched(NamedTuple):
@@ -881,11 +878,15 @@ def _prior_work(registry: Registry, engine: Engine, conditions: Sequence[str]) -
     finally:
         engine.touched.clear()
         engine.touched.update(read)
+    return _prior_work_line(what, len(found), incomplete)
+
+
+def _prior_work_line(what: str, found: int, incomplete: bool) -> str:
+    """The prior-work line for `found` abstracts on `what` (incomplete: some years are only partly indexed)."""
     if found:
         return (
-            f"Prior work: find_prior_work lists {len(found)} conference "
-            f"{'abstract' if len(found) == 1 else 'abstracts'} on {what}; read them before taking a pattern here as "
-            "new."
+            f"Prior work: find_prior_work lists {found} conference "
+            f"{'abstract' if found == 1 else 'abstracts'} on {what}; read them before taking a pattern here as new."
         )
     if incomplete:
         return (
@@ -897,6 +898,27 @@ def _prior_work(registry: Registry, engine: Engine, conditions: Sequence[str]) -
         f"Prior work: find_prior_work found no conference abstracts on {what} in the conference years it covers "
         "(find_prior_work lists them); PubMed is the next place to look."
     )
+
+
+# The most abstracts the prior-work line is measured for before it is worked out (paging.Deferred): the abstract
+# index holds a few thousand records, so a line naming more is never shorter than the one measured.
+_PRIOR_WORK_MOST = 9_999_999
+
+
+def _deferred_prior_work(registry: Registry, engine: Engine, conditions: Sequence[str]) -> Deferred:
+    """The prior-work line, worked out only when page 1 is sent (#1028): a later page leaves the worksheet out, so it
+    never reads the abstract index. Pages are cut with the longest the line can be."""
+    what = _and(list(dict.fromkeys(conditions)))
+    widest = max(
+        [
+            _prior_work_line(what, _PRIOR_WORK_MOST, False),
+            _prior_work_line(what, 0, True),
+            _prior_work_line(what, 0, False),
+            _NO_INDEX.format(what=what),
+        ],
+        key=len,
+    )
+    return Deferred(lambda: _prior_work(registry, engine, conditions), widest)
 
 
 _NO_INDEX = (
@@ -994,7 +1016,7 @@ def compare_publications(
     rows: list[list[Any]] = []
     notes: list[str] = []
     summaries: list[str] = []
-    sheets: list[str] = []
+    sheets: list[str | Deferred] = []
     candidates_: list[dict[str, Any]] = []
     replay_inputs: list[dict[str, Any]] = []
     weeks_asked: set[int] = set()
@@ -1104,7 +1126,7 @@ def compare_publications(
         one_week = next(iter(weeks_asked)) if len(weeks_asked) == 1 else week
         sheets.append(_ask_again(condition, year, one_week, locations, cutoffs,
                                  sheet_sources[0] if source_id and sheet_sources else None))  # fmt: skip
-        sheets.append(_prior_work(registry, engine, sheet_conditions))
+        sheets.append(_deferred_prior_work(registry, engine, list(sheet_conditions)))
         extra["review_worksheet"] = sheets
     if fmt == "json":
         if first_only:
