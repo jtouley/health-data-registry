@@ -384,3 +384,13 @@ def test_a_load_knows_how_many_responses_to_expect_where_the_source_says() -> No
     by_kind = {ds.entry.source.kind: ds.entry for ds in reg}
     assert landing.expected_fetches(by_kind["https_csv"]) == 1
     assert landing.expected_fetches(by_kind["socrata"]) is None
+
+
+def test_a_later_person_level_finding_keeps_the_earlier_ones(tmp_path: Path) -> None:
+    landing.flag_person_level(tmp_path, "toy_cases", "2023", "made-up field", ["b", "a", "b"])
+    landing.flag_person_level(tmp_path, "toy_cases", "2024", "another", ["c"])
+    held = json.loads((tmp_path / "crawl_state" / "person_level" / "toy_cases.json").read_text())
+    assert held == {
+        "2023": {"reason": "made-up field", "sha256": ["a", "b"]},
+        "2024": {"reason": "another", "sha256": ["c"]},
+    }

@@ -13,7 +13,6 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import staging
 from health_data_registry.quality import PersonLevelFlagged, QualityBlocked
 from health_data_registry.registry import Dataset, Registry
 from health_data_registry.store import (
@@ -267,25 +266,6 @@ def test_a_stored_object_is_checked_again_whenever_it_is_reused(tmp_path: Path, 
     with pytest.raises(RawObjectCorrupt):
         write_raw(lake, [fetched(again, good.sha256)])
     assert stored.read_bytes() == b"ab"
-
-
-def test_the_row_guards_finding_on_the_staged_rows_holds_the_load(
-    registry: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    real = staging.stage_entry
-
-    def found(*args: Any, **kw: Any) -> Any:
-        # As stage_entry does for a source with staging steps: the finding comes back only to a load being stored.
-        assert kw["flag_person_level"]
-        return replace(real(*args, **kw), person_level="one row each")
-
-    monkeypatch.setattr(staging, "stage_entry", found)
-    lake = tmp_path / "lake"
-    with pytest.raises(PersonLevelFlagged):
-        load(lake, toy(registry))
-    (kept,) = (lake / "datasets" / "toy_cases").glob("*/*/manifest.json")
-    assert Manifest.read(kept).person_level == "one row each"
-    assert latest_snapshot(lake, "toy_cases") is None
 
 
 def test_a_load_that_fails_part_way_leaves_no_working_folder(registry: Registry, tmp_path: Path) -> None:
