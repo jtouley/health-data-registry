@@ -1558,8 +1558,10 @@ def derived_by_tests(contract: Contract) -> dict[str, list[dict[str, Any]]]:
 # changed, summed or added, so every flag, its meaning, its status and the row's provenance pass through. Each
 # column is the mart column its sourceField names (or its own name), with the same physical type; derivedBy may
 # give only {value: ...}, one value on every row (such as the source id), because a view curates and never
-# computes. Where the where column is the mart's condition column keyed by label, each value must be one of the
-# condition labels the source's catalog entry lists, so a misspelt label fails here, not as an empty port. A view
+# computes. Where the where column holds the source's condition labels (the mart's condition column keyed by
+# label, or a column passing through the source column the catalog and semantic model name as the condition's),
+# each value must be one of the labels the catalog entry lists; where it passes through a source column that
+# declares an enum, one of the enum's values. So a misspelt value fails here, not as an empty port. A view
 # keeps every column of its mart, each carrying the mart column's declaration unchanged (type, unit, required,
 # codes, description; only the where column may describe itself), so no flag, status or provenance column can be
 # left behind and no description can drift from the mart's. A derivedBy value goes only on a column the mart
@@ -1693,14 +1695,7 @@ def view_mart(
     where = _view_where(contract, view)
     if where is not None:
         column, values = where
-        condition = (conformed_dimensions(mart) or {}).get("condition", {})
-        if condition.get("column") == column and condition.get("keyedBy") == "label":
-            listed = set(ds.entry.conditions.labels)
-            unlisted = [v for v in values if v not in listed]
-            if unlisted:
-                raise ValueError(
-                    f"{contract.id}: {unlisted[0]!r} is not a condition label catalog/{ds.id} lists"
-                )
+        _check_where_values(contract, mart, ds, column, values)
         if column not in _view_read(contract):
             raise ValueError(f"{contract.id}: a {VIEW} selects the column its where reads ({column})")
     left_out = sorted(set(columns) - _view_read(contract))
@@ -1730,6 +1725,49 @@ def view_mart(
             f"{contract.id}: a {VIEW}'s limitations carry {mart.id}'s word for word, open questions included"
         )
     return mart, ds
+
+
+def _source_column(mart: Contract, ds: Dataset, column: str) -> str | None:
+    """The source contract's column a mart column passes through as it is, through a period model's lineage too;
+    None where the mart or the period model works the column out."""
+    prop = next(p for p in _mart_properties(mart) if p["name"] == column)
+    custom = _custom_props(prop)
+    if DERIVED_BY in custom:
+        return None
+    field: str | None = str(custom.get("sourceField") or column)
+    model = mart_input(mart)
+    if model != f"int_{ds.id}":
+        field = period_lineage(ds).get(model, {}).get(str(field))
+    return field if field in ds.contract.column_names else None
+
+
+def _holds_labels(mart: Contract, ds: Dataset, column: str) -> bool:
+    """Whether a mart column holds the source's condition labels, by what the mart, catalog and semantic model
+    declare."""
+    condition = (conformed_dimensions(mart) or {}).get("condition", {})
+    if condition.get("column") == column and condition.get("keyedBy") == "label":
+        return True
+    dimension = ds.entry.conditions.dimension
+    if dimension is None or ds.semantic is None or not ds.entry.conditions.labels:
+        return False
+    return _source_column(mart, ds, column) == ds.semantic.dimension(dimension).column
+
+
+def _check_where_values(
+    contract: Contract, mart: Contract, ds: Dataset, column: str, values: Sequence[str]
+) -> None:
+    """Refuse a where value the column can't hold, where a declared list says what it holds."""
+    if _holds_labels(mart, ds, column):
+        listed, said = set(ds.entry.conditions.labels), f"a condition label catalog/{ds.id} lists"
+    else:
+        source = _source_column(mart, ds, column)
+        listed = set(ds.contract.column(source).enum) if source else set()
+        said = f"a {column} value {ds.entry.contract} lists"
+        if not listed:
+            return
+    unlisted = [v for v in values if v not in listed]
+    if unlisted:
+        raise ValueError(f"{contract.id}: {unlisted[0]!r} is not {said}")
 
 
 def _limitations(contract: Contract) -> str:

@@ -167,6 +167,52 @@ def test_a_label_the_catalog_does_not_list_is_refused() -> None:
     _refused(doc, "'gonorrhea' is not a condition label catalog/cdc_nndss_weekly lists")
 
 
+def _where_view(mart_id: str, column: str, value: str) -> tuple[Contract, Contract, Any]:
+    """A synthetic view of every column of a real mart, keeping one value of one column; its mart and source."""
+    mart = MODELS[mart_id]
+    schema = copy.deepcopy(mart.raw["schema"][0])
+    for prop in schema["properties"]:
+        custom = [c for c in prop.get("customProperties") or [] if c["property"] != "derivedBy"]
+        prop["customProperties"] = [c for c in custom if c["property"] != "sourceField"]
+    where = {"column": column, "in": [value]}
+    kept = [
+        c
+        for c in schema["customProperties"]
+        if c["property"] in ("layer", "totalRows", "conformedDimensions")
+    ]
+    schema["customProperties"] = [*kept, {"property": "view", "value": {"model": mart_id, "where": where}}]
+    schema["name"] = schema["physicalName"] = "synthetic_view"
+    doc = {**copy.deepcopy(mart.raw), "id": "synthetic_view", "schema": [schema]}
+    view = _contract(doc)
+    return view, mart, REGISTRY.get(str(tg.mart_source(mart)))
+
+
+@pytest.mark.parametrize("column", ["condition", "condition_key"])
+def test_a_misspelt_label_on_a_period_models_column_is_refused(column: str) -> None:
+    # fct_cdc_nndss_annual's conformed condition column is condition_key; both columns hold the source's labels,
+    # read through the period model.
+    view, _mart, _ds = _where_view("fct_cdc_nndss_annual", column, "Mumps")
+    tg.view_mart(view, MODELS, REGISTRY)
+    view, _mart, _ds = _where_view("fct_cdc_nndss_annual", column, "Mumpz")
+    with pytest.raises(ValueError, match="'Mumpz' is not a condition label catalog/cdc_nndss_weekly lists"):
+        tg.view_mart(view, MODELS, REGISTRY)
+
+
+def test_a_misspelt_value_of_a_column_with_an_enum_is_refused() -> None:
+    ds = REGISTRY.get("cdc_heptracker")
+    column = next(c for c in ds.contract.columns if c.name == "count_flag")
+    view, _mart, _ds = _where_view("fct_cdc_heptracker", "count_flag", column.enum[0])
+    tg.view_mart(view, MODELS, REGISTRY)
+    view, _mart, _ds = _where_view("fct_cdc_heptracker", "count_flag", "Z")
+    with pytest.raises(ValueError, match="'Z' is not a count_flag value contracts/cdc_heptracker"):
+        tg.view_mart(view, MODELS, REGISTRY)
+
+
+def test_a_where_on_a_column_with_no_declared_list_is_left_unchecked() -> None:
+    view, _mart, _ds = _where_view("fct_cdc_nndss_annual", "reporting_area", "Nowhere")
+    tg.view_mart(view, MODELS, REGISTRY)
+
+
 @pytest.mark.parametrize(
     ("change", "message"),
     [
