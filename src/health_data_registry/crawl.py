@@ -141,10 +141,11 @@ def _retry_wait(e: FetchRefused, slow: int, *, floor: float, plain: bool) -> flo
 
 def _keep_timed_out_post(refusal: FetchRefused, request: int | None, source: Source | None) -> None:
     """A declared POST our own read timeout cut off is final when its type never sends one again (the publisher may
-    still be working on it), so nothing sends its body again, retries.py included."""
+    still be working on it), so nothing sends its body again, retries.py included. One that timed out while
+    connecting never reached the publisher, so it is retried like any other."""
     from health_data_registry.adapters import TYPES
 
-    if request is None or source is None or refusal.code != "timeout":
+    if request is None or source is None or refusal.code != "timeout" or not refusal.sent:
         return
     if not TYPES[source.kind].resends_timed_out_request:
         refusal.final = True

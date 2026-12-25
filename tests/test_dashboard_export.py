@@ -489,6 +489,25 @@ def test_our_own_timeout_on_a_post_is_not_re_sent_and_says_what_a_504_says(
     assert caught.value.message == crawl.POST_TOO_SLOW
 
 
+def test_a_post_that_timed_out_while_connecting_is_sent_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It never reached CDC, so no query is running there."""
+    pub = site()
+    answer = pub.answers[API]
+    posts = []
+
+    def slow_to_connect(n: int, kw: dict[str, Any]) -> Any:
+        posts.append(n)
+        if len(posts) == 1:
+            return fetch_mod.FetchRefused("timeout", "The publisher took too long to answer.", sent=False)
+        return answer(n, kw) if callable(answer) else answer
+
+    pub.answers[API] = slow_to_connect
+    read(tmp_path, atlas_entry(), pub, monkeypatch)
+    assert len(posts) == 2
+
+
 def test_a_timeout_on_the_codebook_read_is_still_retried(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -302,7 +302,8 @@ fetcher may send or how long it may hold a connection is changed only by a recor
   re-sent; it ends the refresh like CDC's 504, with the same message. An entry may set `read_timeout_s` below CDC's
   120-second CDN limit, or CDC may answer later than 130 seconds, and every re-send then starts another long query on
   CDC's server (up to four for each body). This is a capability of the adapter type
-  (`resends_timed_out_request`), not a number in code. Other sources and plain GETs keep their retries.
+  (`resends_timed_out_request`), not a number in code. A timeout while connecting, before the request was sent, is retried as before. Other sources
+  and plain GETs keep their retries.
 - **Codebook version versus data.** The data are integer codes, so a codebook from another day could decode them
   wrongly without any error. Section 5's before-and-after check, the shared snapshot and the build pin close this.
 - **Answer size.** An answer is capped by `fetch.py`'s existing byte and decompression limits. A body whose answer
