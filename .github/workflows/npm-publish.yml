@@ -20,7 +20,7 @@ on:
     tags: ["v*.*.*"]
   workflow_dispatch:
 
-permissions: read-all
+permissions: {}
 
 concurrency:
   group: npm-publish-${{ github.ref }}
