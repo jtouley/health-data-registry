@@ -15,7 +15,7 @@ from typing import Any
 import huggingface_hub
 import pytest
 
-from health_data_registry.hub import Hub
+from health_data_registry.hub import Hub, HubError
 from health_data_registry.registry import Dataset, Registry, load_registry
 
 NEWER, OLDER = "999.0.0", "0.0.1"  # a contract version the server doesn't know, and one it has left behind
@@ -131,12 +131,26 @@ def behind(
     return rel, hub(shipped, tmp_path, rel, monkeypatch, A, url=url)
 
 
-def test_an_older_release_that_cannot_be_checked_leaves_the_newest(
-    shipped: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("day", ["15", "08"])
+def test_an_unreachable_release_settles_nothing_and_the_next_question_chooses_again(
+    shipped: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, day: str
 ) -> None:
     rel, h = behind(shipped, tmp_path, monkeypatch)
-    rel.broken = {"08"}
-    assert h.revision() == "release-2026-12-15"
+    rel.broken = {day}
+    with pytest.raises(HubError, match="could not be reached"):
+        h.revision()
+    rel.broken = set()
+    assert h.revision() == "release-2026-12-08"
+
+
+def test_a_source_the_newest_release_dropped_is_not_read_from_an_earlier_one(
+    shipped: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rel = Releases(shipped, d08={A: None, B: None}, d15={A: NEWER})
+    h = hub(shipped, tmp_path, rel, monkeypatch)
+    assert h.revision() == "release-2026-12-08" and h.why_unreadable(shipped.get(A)) is None
+    why = h.why_unreadable(shipped.get(B))
+    assert why is not None and why.code == "not_on_hub"
 
 
 def test_a_pinned_release_is_read_as_pinned(

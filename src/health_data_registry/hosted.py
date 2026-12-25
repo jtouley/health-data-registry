@@ -7,7 +7,7 @@ The same tools as the stdio server (server.build_server), with these rules on to
   17) is answered all the same, with a short note saying so (ADR 0024), and so is a restricted source, read live or
   from its private store (ADR 0027). HDR_SOURCES_OFF switches sources off by id (Registry.switched).
 - Reads only an immutable release of the open data hub (HDR_HUB, default HOSTED_HUB; resolved once to its
-  newest release-<date> tag and kept for the life of the process) and restricted sources read live per their
+  newest release-<date> tag it can read and kept for the life of the process) and restricted sources read live per their
   rules (live.py, memory only). Never a local lake: the engine's lake is an empty directory nothing writes to.
 - Stateless Streamable HTTP (the SDK's stateless_http): no server-side session state, so a restart or a
   Space waking from sleep never breaks a client. No session id is handed out or kept.

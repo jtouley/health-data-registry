@@ -448,6 +448,8 @@ class Hub:
     # all (_readable_release), not simply the newest.
     serves: tuple[Dataset, ...] = field(default=(), repr=False)
     _resolving: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    # Sources the newest release no longer holds, when an earlier one was chosen: still not read.
+    _dropped: frozenset[str] = field(default=frozenset(), repr=False)
     _release: dict[str, Any] | None = field(default=None, repr=False)
     _rev: str | None = field(default=None, repr=False)
     _commit: str | None = field(default=None, repr=False)  # the commit _rev names (remote hubs only)
@@ -602,8 +604,8 @@ class Hub:
         return {ds.id: why for ds in self.serves if (why := at.why_unreadable(ds)) is not None}
 
     def _readable_release(self, repo: str, tags: Mapping[str, Any], newest: str) -> str:
-        """The newest release that reads every source the newest one holds, else the newest (whose refusals are
-        then per source). A release built from newer contracts than this server's would otherwise refuse every
+        """The newest release in which this server can read every source the newest one holds, else the newest (whose
+        refusals are then per source). A source the newest no longer holds stays unread from an earlier one. A release built from newer contracts than this server's would otherwise refuse every
         changed source until the server is updated. Says which it chose and why, in source ids and tags only.
 
         The search stops at the first release that can't be followed by a fitting one: one that predates a source,
@@ -625,20 +627,25 @@ class Hub:
                     break
                 at, why = tag, self._unread(repo, tag, str(tags[tag]))
                 if not wanted.keys() & why.keys():
+                    self._dropped = frozenset(k for k, e in unread.items() if e.code == "not_on_hub")
                     ops.warning(
-                        "hub release %s chosen over the newest, %s: this version can't read %s as the newest holds "
-                        "them; update the server to read it",
+                        "hub release %s chosen over the newest, %s: this version can't read %s in the newest; "
+                        "update the server to read it",
                         at, newest, ", ".join(sorted(mismatched)),
                     )  # fmt: skip
                     return at
         except HubError as e:
+            if e.code == "hub_unreachable":
+                raise  # nothing is settled, so the next question chooses again
             ops.warning(
-                "hub release %s chosen: the newest; no other could be checked (%s), and a restart checks again",
+                "hub release %s chosen without checking that this version can read it: the newest. The check "
+                "failed (%s), and a restart checks again",
                 newest, e.code,
             )  # fmt: skip
             return newest
         ops.warning(
-            "hub release %s chosen: the newest; no release reads every source, so %s are refused",
+            "hub release %s chosen: the newest. This version can't read these sources in it, and no earlier "
+            "release fits: %s. They are refused until the server is updated",
             newest, ", ".join(sorted(mismatched)),
         )  # fmt: skip
         return newest
@@ -780,7 +787,7 @@ class Hub:
         sm = sources.get(ds.id) if isinstance(sources, dict) else None
         if not isinstance(sources, dict) or not isinstance(files, dict) or not isinstance(sm, dict | None):
             raise HubError("hub_bad_manifest", f"The hub release at {self.url} has a damaged manifest.json.")
-        if not sm or not sm.get("hosted") or not sm.get("snapshot"):
+        if ds.id in self._dropped or not sm or not sm.get("hosted") or not sm.get("snapshot"):
             return HubError("not_on_hub", not_on_hub_message(ds), phrase=NOT_ON_HUB_PHRASE)
         contract = sm.get("contract") or {}
         if not isinstance(contract, dict) or not isinstance(sm.get("snapshot"), dict):
