@@ -37,7 +37,7 @@ RECORDS = [
      "viewby": "ALL", "viewby2": "Total cases"},
     {"year": "2023", "value": "150", "units": COUNT, "bacteria": BUG, "topic": "Number of Cases and Deaths",
      "viewby": "ALL", "viewby2": "Number of deaths"},
-    {"year": "2023", "value": "6.0", "units": PCT, "bacteria": BUG, "topic": "Syndromes", "viewby": "Meningitis"},
+    {"year": "2023", "value": "0.06", "units": PCT, "bacteria": BUG, "topic": "Syndromes", "viewby": "Meningitis"},
     {"year": "2023", "units": PCT, "bacteria": BUG, "topic": "Antibiotic resistance", "viewby": "Tetracycline3"},
 ]  # fmt: skip
 

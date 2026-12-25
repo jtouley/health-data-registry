@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/cdc_abcs_meningococcal.odcs.yaml
     contract_id: cdc_abcs_meningococcal
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -375,7 +375,7 @@ models:
       logical_type: number
       physical_type: DOUBLE
       source_field: value
-      unit: 'see units: /100000, % (as labelled) or count'
+      unit: 'see units: /100000, labelled Percent (0 to 1 as published) or count'
       codes: []
       missing_codes: []
   - name: _snapshot_id

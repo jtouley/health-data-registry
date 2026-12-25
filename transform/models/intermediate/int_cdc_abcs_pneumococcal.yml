@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/cdc_abcs_pneumococcal.odcs.yaml
     contract_id: cdc_abcs_pneumococcal
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -141,6 +141,22 @@ models:
           checks: A value the publisher's units column gives as Percent (of cases with a syndrome, or of isolates
             not susceptible to an antibiotic) lies between 0 and 100. Every one lay between 0 and 1 on 2026-12-11,
             so this bound holds on either reading of the scale; whether 0.25 means 25% is an open question.
+  - odcs_check:
+      name: cdc_abcs_pneumococcal_percents_still_published_0_to_1
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE units = 'Percent' AND value > 1
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: percents_still_published_0_to_1
+          contract: contracts/cdc_abcs_pneumococcal.odcs.yaml
+          checks: 'Every value the publisher''s units column gives as Percent lay between 0 and 1 on 2026-12-25
+            (an exact structural fact of the full table: 295 of 300 rows carried one, the largest 0.735), and the
+            notes, descriptions and open questions on its scale rest on that. A value above 1 would mean CDC changed
+            the scale: the answer then says this data check failed, and the scale wording is reviewed in a new contract
+            version. Nothing is rescaled either way.'
   - odcs_check:
       name: cdc_abcs_pneumococcal_rates_and_counts_not_negative
       arguments:
@@ -330,7 +346,7 @@ models:
       logical_type: number
       physical_type: DOUBLE
       source_field: value
-      unit: 'see units: /100000, % or count'
+      unit: 'see units: /100000, labelled Percent (0 to 1 as published) or count'
       codes: []
       missing_codes: []
   - name: _snapshot_id

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_abcs_meningococcal
 name: Active Bacterial Core surveillance (ABCs) Neisseria meningitidis
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -151,7 +151,7 @@ schema:
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: value}
-          - {property: unit, value: "see units: /100000, % (as labelled) or count"}
+          - {property: unit, value: "see units: /100000, labelled Percent (0 to 1 as published) or count"}
         quality:
           - id: percents_between_0_and_100
             dimension: conformity

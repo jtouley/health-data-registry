@@ -67,6 +67,17 @@ def test_no_race_rows_fails_the_race_fill_rate_rule(name: str) -> None:
     assert got["race_view_values_present"] == "warn"
 
 
+@pytest.mark.parametrize("name", ABCS)
+def test_a_percent_rescaled_to_0_to_100_trips_the_scale_warning(name: str) -> None:
+    """#706: the notes rest on CDC's 0 to 1 scale, which the label's own bound (0 to 100) can't see change."""
+    source = _source(name)
+    rescaled = [
+        {**r, "value": str(float(r["value"]) * 100)} if r["units"] == source.PCT and r.get("value") else r
+        for r in source.RECORDS
+    ]
+    assert statuses(source.DS, rescaled)["percents_still_published_0_to_1"] == "warn"
+
+
 def test_every_abcs_source_is_listed() -> None:
     from health_data_registry.registry import load_registry
     from tests.abcs import ROOT

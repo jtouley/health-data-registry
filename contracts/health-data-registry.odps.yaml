@@ -180,7 +180,7 @@ outputPorts:
   - name: cdc_abcs_meningococcal
     description: ABCs invasive Neisseria meningitidis disease from CDC's ABCs table, 1997 onward (rates by age, race, sex and serogroup, counts, syndromes).
     type: tables
-    version: 0.3.0
+    version: 0.4.0
     contractId: cdc_abcs_meningococcal
     customProperties:
     - property: hosted
@@ -188,7 +188,7 @@ outputPorts:
   - name: cdc_abcs_pneumococcal
     description: ABCs invasive Streptococcus pneumoniae disease, 1997 onward (rates in the ABCs surveillance areas, rounded case and death numbers, serotypes, syndromes, resistance).
     type: tables
-    version: 0.3.0
+    version: 0.4.0
     contractId: cdc_abcs_pneumococcal
     customProperties:
     - property: hosted
