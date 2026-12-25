@@ -2921,7 +2921,7 @@ datasets:
         column: raw_sha256
   detroit_dhd_measles_vaccination:
     contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - Measure Names (alias)
     - Measure Values
@@ -3223,7 +3223,7 @@ datasets:
         column: raw_sha256
   detroit_dhd_resp_immunization:
     contract: contracts/detroit_dhd_resp_immunization.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     raw_fields:
     - Demographic
     - SUM(Cumulative Cvg)

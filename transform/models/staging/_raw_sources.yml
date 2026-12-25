@@ -10587,7 +10587,7 @@ sources:
       in the lake. The server reads it from the publisher on each question and runs these models in memory; dbt
       reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
       load: snapshot
       load_key: []
@@ -10609,7 +10609,7 @@ sources:
     - name: Measure Values
       data_type: varchar
       description: Publisher field Measure Values, as text; read into coverage (Coverage as the chart's data carry
-        it.)
+        it, in percent (0 to 100).)
     - name: Measure Values flag
       data_type: varchar
       description: Publisher field Measure Values flag, as text; read into coverage_flag (A suppression marker on
@@ -10768,7 +10768,7 @@ sources:
       never in the lake. The server reads it from the publisher on each question and runs these models in memory;
       dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/detroit_dhd_resp_immunization.odcs.yaml
       load: snapshot
       load_key: []
@@ -10793,7 +10793,7 @@ sources:
     - name: SUM(Cumulative Cvg)
       data_type: varchar
       description: Publisher field SUM(Cumulative Cvg), as text; read into coverage (Cumulative coverage as the
-        chart's data carry it. Empty on Doses by Week.)
+        chart's data carry it, in percent (0 to 100). Empty on Doses by Week.)
     - name: SUM(Cumulative Cvg) flag
       data_type: varchar
       description: Publisher field SUM(Cumulative Cvg) flag, as text; read into coverage_flag (A suppression marker

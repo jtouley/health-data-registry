@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_resp_immunization.odcs.yaml
     contract_id: detroit_dhd_resp_immunization
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     contract_status: draft
     primary_key: []
   columns:
@@ -79,7 +79,7 @@ models:
       missing_codes: []
   - name: coverage
     data_type: double
-    description: Cumulative coverage as the chart's data carry it. Empty on Doses by Week.
+    description: Cumulative coverage as the chart's data carry it, in percent (0 to 100). Empty on Doses by Week.
     meta:
       logical_type: number
       physical_type: DOUBLE
