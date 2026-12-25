@@ -108,6 +108,16 @@ def test_only_infection_abstracts_are_served_and_the_store_keeps_every_one(
     assert len(private.held_rows(lake, reg.get(ID))) == 3 and stored.read_bytes() == before
 
 
+def test_a_title_only_tag_selects_by_the_title_alone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _root(tmp_path, infection_tags_title_only=["zebra_fever"])
+    monkeypatch.setenv("HDR_REGISTRY", str(root))
+    reg, lake = _stored(root, tmp_path)
+    assert _served(reg, lake) == [BY_TITLE]
+    entry = reg.get(ID).entry
+    wider = entry.model_copy(update={"infection_tags_title_only": None})
+    assert private.selection_digest(entry) != private.selection_digest(wider)
+
+
 def test_every_answer_surface_says_the_selection_can_miss_abstracts(
     tagged_root: Path, tmp_path: Path
 ) -> None:
@@ -310,6 +320,7 @@ def test_a_partition_that_changed_while_read_is_refused(tagged_root: Path, tmp_p
     ("entry", "message"),
     [
         ({"infection_tags": ["zebra_feber"]}, "no condition tag"),
+        ({"infection_tags_title_only": ["other_topic"]}, "not in infection_tags"),
         ({"infection_tags": []}, "at least 1 item"),
         ({"infection_tags": None}, "infection_tags is blank"),
         ({"research_columns": None}, "needs portal: doi"),

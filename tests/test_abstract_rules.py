@@ -174,6 +174,7 @@ def test_a_claim_a_contract_makes_is_one_the_meeting_serves(source: str, title: 
         ("aha", "Gene delivery with an adeno-associated viral vector"),
         ("aha", "A phonocardiogram model for heart failure"),
         ("asn", "Gut bacteria and uremic toxins"),
+        ("asn", "BK virus nephropathy after transplant"),
         ("acc", "Fibrosing mediastinitis with pulmonary stenosis"),
     ],
 )

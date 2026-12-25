@@ -14,20 +14,19 @@ description:
     from Crossref. Only abstracts matching the registry''s words for an infection are served. Tags are from
     fixed word rules. Only abstracts whose title or text holds one of the registry''s words for an infection are
     shown: an infection named another way, such as myocarditis or glomerulonephritis with no organism or
-    infection word, is not. The general words for bacteria select nothing here, since at this meeting they
-    mostly matched gut microbiome and laboratory studies: an abstract naming only a bacterium is shown only if
-    it also names a listed infection. A row may be labelled cre although the abstract is about Cre recombinase,
-    a tool in mouse genetics, not carbapenem-resistant Enterobacterales. CDI also means central diabetes
-    insipidus, so some abstracts about it are shown as C. difficile. A word named only in passing (ruled out, in
-    a list of exclusions, a differential diagnosis or complications) still selects an abstract. Many abstracts
-    shown only for the virus words are laboratory studies that use a virus to deliver genes or a test for one.
-    Matching to full papers (pubmed_pmid) comes only from Europe PMC when it indexes the abstract itself. Some
-    text reaches us with no formatting (OpenAlex''s), so a raised figure can run into the number before it (10
-    to the 5th power can read as 105); check numbers against the DOI link. The title, journal and text are
-    stored as sent, markup included, and staging reads them as plain text. Text read before this version shows a
-    raised figure after a space (10 5) until its year is read again. It includes abstracts that a later listing
-    of the journal supplement left out (last_listed_at is filled), some of which the publisher may have
-    withdrawn.'
+    infection word, is not. The general words for bacteria and viruses select nothing here, since at this
+    meeting they mostly matched gut microbiome, gene-delivery viruses and laboratory studies: an abstract naming
+    only a bacterium or a virus, such as BK virus or parvovirus, is shown only if it also names a listed
+    infection. A row may be labelled cre although the abstract is about Cre recombinase, a tool in mouse
+    genetics, not carbapenem-resistant Enterobacterales. CDI also means central diabetes insipidus, so some
+    abstracts about it are shown as C. difficile. A word named only in passing (ruled out, in a list of
+    exclusions, a differential diagnosis or complications) still selects an abstract. Matching to full papers
+    (pubmed_pmid) comes only from Europe PMC when it indexes the abstract itself. Some text reaches us with no
+    formatting (OpenAlex''s), so a raised figure can run into the number before it (10 to the 5th power can read
+    as 105); check numbers against the DOI link. The title, journal and text are stored as sent, markup
+    included, and staging reads them as plain text. Text read before this version shows a raised figure after a
+    space (10 5) until its year is read again. It includes abstracts that a later listing of the journal
+    supplement left out (last_listed_at is filled), some of which the publisher may have withdrawn.'
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://www.crossref.org/documentation/retrieve-metadata/rest-api/
@@ -53,9 +52,10 @@ context:
       only abstracts whose title or text matches fixed words for an infection are shown, and that match can miss
       some and include some that are mainly about something else. Only abstracts whose title or text holds one
       of the registry''s words for an infection are shown: an infection named another way, such as myocarditis
-      or glomerulonephritis with no organism or infection word, is not. The general words for bacteria select
-      nothing here, since at this meeting they mostly matched gut microbiome and laboratory studies: an abstract
-      naming only a bacterium is shown only if it also names a listed infection.'
+      or glomerulonephritis with no organism or infection word, is not. The general words for bacteria and
+      viruses select nothing here, since at this meeting they mostly matched gut microbiome, gene-delivery
+      viruses and laboratory studies: an abstract naming only a bacterium or a virus, such as BK virus or
+      parvovirus, is shown only if it also names a listed infection.'
   - id: tags-are-word-rules
     constraint: 'Do not read a missing tag as meaning the abstract does not concern that topic. Tags come from fixed word
       rules over the title and text.'

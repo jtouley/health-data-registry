@@ -13,24 +13,25 @@ description:
   limitations: 'Only what the journal supplement published by DOI, for 2025 and 2026. Only abstracts matching the
     registry''s words for an infection are served. Tags are from fixed word rules. Only abstracts whose title or
     text holds one of the registry''s words for an infection are shown: an infection named another way, such as
-    myocarditis or glomerulonephritis with no organism or infection word, is not. The pneumonia word also
-    matches interstitial, organizing, eosinophilic, hypersensitivity and lipoid pneumonia, so some abstracts
-    about lung disease that isn''t an infection are shown. A row may be labelled cre although the abstract is
-    about Cre recombinase, a tool in mouse genetics, not carbapenem-resistant Enterobacterales. A few abstracts
-    are shown only because CMV means controlled mechanical ventilation or a gene promoter, not cytomegalovirus.
-    Cervical and anal cancer count under the human papillomavirus word, so a few cancer abstracts that aren''t
-    about an infection are shown. A word named only in passing (ruled out, in a list of exclusions, a
-    differential diagnosis or complications) still selects an abstract. Many abstracts shown only for the virus,
-    bacteria, fungus, abscess or general infection words are not about an infection: EBV also means
-    endobronchial valve, and laboratory, microbiome and allergy studies name viruses, bacteria and Aspergillus.
-    The 2023 and 2024 abstracts (DOIs starting 10.1164/ajrccm-conference.) carry no ISSN in Crossref, so the doi
-    source type cannot list them. Matching to full papers (pubmed_pmid) comes only from Europe PMC when it
-    indexes the abstract itself. Some text reaches us with no formatting (OpenAlex''s), so a raised figure can
-    run into the number before it (10 to the 5th power can read as 105); check numbers against the DOI link. The
-    title, journal and text are stored as sent, markup included, and staging reads them as plain text. Text read
-    before this version shows a raised figure after a space (10 5) until its year is read again. It includes
-    abstracts that a later listing of the journal supplement left out (last_listed_at is filled), some of which
-    the publisher may have withdrawn.'
+    myocarditis or glomerulonephritis with no organism or infection word, is not. The general words for viruses,
+    bacteria, fungi, abscess and infection count only in the title, since in the text they mostly matched
+    laboratory studies and passing mentions: an abstract naming one only in its text is shown only if it also
+    names another listed infection. The pneumonia word also matches interstitial, organizing, eosinophilic,
+    hypersensitivity and lipoid pneumonia, so some abstracts about lung disease that isn''t an infection are
+    shown. A row may be labelled cre although the abstract is about Cre recombinase, a tool in mouse genetics,
+    not carbapenem-resistant Enterobacterales. A few abstracts are shown only because CMV means controlled
+    mechanical ventilation or a gene promoter, not cytomegalovirus. Cervical and anal cancer count under the
+    human papillomavirus word, so a few cancer abstracts that aren''t about an infection are shown. A word named
+    only in passing (ruled out, in a list of exclusions, a differential diagnosis or complications) still
+    selects an abstract. A few abstracts shown for a word in their title aren''t about an infection, such as a
+    study of a viral vector or of allergic fungal disease. The 2023 and 2024 abstracts (DOIs starting
+    10.1164/ajrccm-conference.) carry no ISSN in Crossref, so the doi source type cannot list them. Matching to
+    full papers (pubmed_pmid) comes only from Europe PMC when it indexes the abstract itself. Some text reaches
+    us with no formatting (OpenAlex''s), so a raised figure can run into the number before it (10 to the 5th
+    power can read as 105); check numbers against the DOI link. The title, journal and text are stored as sent,
+    markup included, and staging reads them as plain text. Text read before this version shows a raised figure
+    after a space (10 5) until its year is read again. It includes abstracts that a later listing of the journal
+    supplement left out (last_listed_at is filled), some of which the publisher may have withdrawn.'
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://www.crossref.org/documentation/retrieve-metadata/rest-api/
@@ -56,7 +57,10 @@ context:
       only abstracts whose title or text matches fixed words for an infection are shown, and that match can miss
       some and include some that are mainly about something else. Only abstracts whose title or text holds one
       of the registry''s words for an infection are shown: an infection named another way, such as myocarditis
-      or glomerulonephritis with no organism or infection word, is not.'
+      or glomerulonephritis with no organism or infection word, is not. The general words for viruses, bacteria,
+      fungi, abscess and infection count only in the title, since in the text they mostly matched laboratory
+      studies and passing mentions: an abstract naming one only in its text is shown only if it also names
+      another listed infection.'
   - id: tags-are-word-rules
     constraint: 'Do not read a missing tag as meaning the abstract does not concern that topic. Tags come from fixed word
       rules over the title and text.'

@@ -33,12 +33,13 @@ private_store: rows
 # OpenAlex text, 2023 to 2025: 239 abstracts matched cre and no other tag, none mentioning a carbapenem).
 # bacterial is left out: of 25 ASN abstracts it alone picked, about 5 were about an infection (the rest gut microbiome and
 # laboratory studies).
+# viral is left out: even counted only in the title, about 16 of 30 ASN abstracts it alone picked were about an
+# infection (gene-delivery viruses and torque teno virus as a marker of immunosuppression).
 infection_tags: [hiv, hiv_prevention, hepatitis_b, hepatitis_c, tuberculosis, covid19, mpox, syphilis, stis, cryptococcal, hpv,
   cmv, influenza, rsv, measles, c_difficile, mrsa, candida_auris, clabsi, cauti, ssi, pneumonia, sepsis,
   endocarditis, cardiac_device_infection, vascular_graft_infection, mediastinitis, empyema, abscess,
   necrotizing_infection, skin_soft_tissue_infection, bone_joint_infection, cns_infection, fungal,
-  nontuberculous_mycobacteria, viral, parasitic, tick_mosquito_animal_borne, urinary_tract_infection,
-  other_infection]
+  nontuberculous_mycobacteria, parasitic, tick_mosquito_animal_borne, urinary_tract_infection, other_infection]
 # The column roles the harvester and the publish checks read (registry.ResearchColumns, #1066): the abstract text with
 # its tier and licence, the PubMed ids, the attribution a public abstract carries, each enriching API's provenance
 # and the columns every conference's rows share in the research index.
@@ -134,11 +135,10 @@ caveats:
 - Abstract text is kept whenever an open bibliographic API returns it, whatever its licence; where none does, the row is the title, authors, meeting, year and DOI link, and is selected and tagged from the title alone.
 - Condition, design, data-source and geography tags come from fixed word rules over the title and text, not from a model; a missing tag doesn't mean the topic is absent.
 - Kept in this source's private store only for now. CC BY and CC0 abstracts may be shared publicly, always with their authors, title, journal, DOI link and licence; other licences never are.
-- 'Only abstracts whose title or text holds one of the registry''s words for an infection are shown: an infection named another way, such as myocarditis or glomerulonephritis with no organism or infection word, is not. The general words for bacteria select nothing here, since at this meeting they mostly matched gut microbiome and laboratory studies: an abstract naming only a bacterium is shown only if it also names a listed infection.'
+- 'Only abstracts whose title or text holds one of the registry''s words for an infection are shown: an infection named another way, such as myocarditis or glomerulonephritis with no organism or infection word, is not. The general words for bacteria and viruses select nothing here, since at this meeting they mostly matched gut microbiome, gene-delivery viruses and laboratory studies: an abstract naming only a bacterium or a virus, such as BK virus or parvovirus, is shown only if it also names a listed infection.'
 - A row may be labelled cre although the abstract is about Cre recombinase, a tool in mouse genetics, not carbapenem-resistant Enterobacterales.
 - CDI also means central diabetes insipidus, so some abstracts about it are shown as C. difficile.
 - A word named only in passing (ruled out, in a list of exclusions, a differential diagnosis or complications) still selects an abstract.
-- Many abstracts shown only for the virus words are laboratory studies that use a virus to deliver genes or a test for one.
 contract: contracts/asn_abstracts.odcs.yaml
 semantic_model: semantic/asn_abstracts.yaml
 status: draft

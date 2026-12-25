@@ -766,6 +766,7 @@ def selection_digest(entry: CatalogEntry) -> str | None:
     t = _rules_in_use(entry)
     what = [
         sorted(entry.infection_tags),
+        sorted(entry.infection_tags_title_only or []),
         t["CONDITION_RULES"],
         t["DESIGN_RULES"],
         t["DATA_SOURCE_RULES"],
@@ -785,7 +786,7 @@ def selected_version(version: str, selection: str | None) -> str:
 
 def served_rows(entry: CatalogEntry, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The stored rows of a source that are served: all of them, unless its catalog entry names infection_tags; then
-    only the abstracts that carry one (hard rule 11). Every reader of a store of rows goes through here (read_rows,
+    only the abstracts that carry one (hard rule 11), and for a tag in infection_tags_title_only only in the title. Every reader of a store of rows goes through here (read_rows,
     and dbt_raw for the private-tier models); the harvest and the publish leak check read the store whole.
 
     The tags are worked out again from each row's title and text, by today's word rules, not taken from the tag
@@ -796,13 +797,16 @@ def served_rows(entry: CatalogEntry, rows: list[dict[str, Any]]) -> list[dict[st
     if entry.infection_tags is None:
         return rows
     conditions = _rules_in_use(entry)["CONDITION_RULES"]
-    wanted = {tag: conditions[tag] for tag in entry.infection_tags}
+    in_title = {tag: conditions[tag] for tag in entry.infection_tags_title_only or []}
+    wanted = {tag: conditions[tag] for tag in entry.infection_tags if tag not in in_title}
     text = entry.research_columns.text if entry.research_columns else ""
     out = []
     for r in rows:
         deadline.check()
         title, body = str(r.get("title") or ""), str(r.get(text) or "")
-        if research_tags.tags(wanted, research_tags.words_read(title, body)):
+        if research_tags.tags(wanted, research_tags.words_read(title, body)) or research_tags.tags(
+            in_title, research_tags.words_read(title, "")
+        ):
             out.append({**r, **research_tags.tag_record(title, body)})
     return out
 

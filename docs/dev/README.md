@@ -843,6 +843,8 @@ tags of `control_plane/research_tags.yaml` count as an infection:
 infection_tags: [hiv, tuberculosis, sepsis]
 ```
 
+- A tag whose words mostly match something else in the text at that meeting (a laboratory study, say) can also be
+  named in `infection_tags_title_only`: it then selects an abstract only by its title.
 - The harvest is unchanged: the private store keeps every abstract and every raw response.
 - Each read (`private.served_rows`) keeps only the abstracts with one of those tags, for the tools, `query_sql` and
   the private-tier dbt models alike. It works the tags out again from the title and text by the current rules, so a
