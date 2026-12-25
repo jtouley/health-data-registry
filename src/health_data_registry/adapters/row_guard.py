@@ -211,6 +211,10 @@ def _check_facility(
     """A table declared one row per facility (catalog facility_grain): its facility ID is there on every row, each
     facility has one value in each of its contact columns, and no other column names or describes a person. Any
     that does is refused on its own, not only beside a second one."""
+    if is_identifier(id_column) or person_kind(id_column) is not None:
+        raise RowLevelRefused(
+            f"{name} names a person's field ({id_column}) as its facility ID, so its rows aren't served."
+        )
     if id_column not in fields or any(_blank(r.get(id_column)) for r in rows):
         raise RowLevelRefused(
             f"{name} is declared one row per facility, but its facility ID ({id_column}) is missing or empty on some "

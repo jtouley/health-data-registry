@@ -55,10 +55,6 @@ conditions:
   labels:
     - "La Crosse virus disease"
   aliases:
-    - alias: "La Crosse virus"
-      label: "La Crosse virus disease"
-      source: "https://www.cdc.gov/la-crosse-encephalitis/data-maps/historic-data.html (CDC's historic data page: 'The visuals on this dashboard display La Crosse virus data from 2003 – 2025'; read 2026-12-11)"
-      review: publisher_codebook
     - alias: "La Crosse encephalitis"
       label: "La Crosse virus disease"
       source: "https://www.cdc.gov/la-crosse-encephalitis/data-maps/historic-data.html (CDC's page path /la-crosse-encephalitis/ for the same data; read 2026-12-11)"

@@ -786,7 +786,7 @@ def test_person_level_fields_a_step_makes_are_flagged_on_a_stored_load(
     from health_data_registry.store import Manifest, build_snapshot, latest_snapshot, write_ndjson
     from tests.conftest import raw_fetch
 
-    def made_fields_read_as_persons(name: str, *_a: object) -> None:
+    def made_fields_read_as_persons(name: str, *_a: object, **_declared: object) -> None:
         if name.endswith("(staged)"):
             raise RowLevelRefused(f"{name}: one row per person")
 

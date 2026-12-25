@@ -15,10 +15,11 @@ Run from the repo root. Python 3.13, managed with [uv](https://docs.astral.sh/uv
 | Command | What it does |
 |---|---|
 | `make install` | `uv sync` |
-| `make check` | lint, typecheck, test: the quick local loop, not all of CI |
+| `make check` | Optional: lint, typecheck, every test; not all of CI |
 | `make precheck` | Optional: the full CI run locally (the CI checks plus a generated-files drift check, stopping at the first failure) |
-| `make hooks` | Install the pre-commit hooks (`uv run pre-commit install`); once per checkout |
+| `make hooks` | Install the pre-commit hooks (`uv run pre-commit install`); once per checkout. They run the tests a commit affects |
 | `make test` | Offline tests with coverage, one worker per core (pytest-xdist; floor 85%) |
+| `make source ID=<id>` | Check one new source before its PR (`ID="a b c"` for several): generate, validate, fixture draft, its tests, its dbt models on the fixtures, a live read into a scratch lake, answers and routing before and after ([docs/dev/README.md](docs/dev/README.md#the-short-path)). Gates nothing; CI runs everything |
 | `make test-network` | Live publisher checks in `tests/integration` (marker `network`) |
 | `make smoke` | The C. auris in Michigan journey through the MCP server on a synthetic lake, scored with `eval/scorer.py` (marker `smoke`; [docs/dev/README.md](docs/dev/README.md#smoke-journey)) |
 | `make sprawl` | No new test-to-test imports, duplicate fixture names, dead code, dead fixtures or copy-paste, against `.sprawl-baseline.json` and `.jscpd-baseline.json`; hooks and CI run the same checks. Shared test setup goes in a `tests/*_helpers.py` module, not a `test_*.py`. After fixing a finding, `make sprawl-update` (only drops entries); adding debt or changing the checks' settings takes `make sprawl-accept-new`, said why in the PR |
@@ -28,7 +29,7 @@ Run from the repo root. Python 3.13, managed with [uv](https://docs.astral.sh/uv
 | `make refresh` / `make serve` | Fetch every source into the lake / run the MCP server on stdio |
 | `make serve-http` | The hosted read-only server (Streamable HTTP, hub releases only; [docs/dev/hosting.md](docs/dev/hosting.md)) |
 | `make check-contracts` | Check each publisher still serves the fields its contract reads |
-| `make contracts` | Regenerate `transform/`'s raw sources, staging models and every model's schema from `contracts/`, and the parts of `contracts/` that repeat another file (the data products' ports, each view's columns); CI fails if the committed files differ |
+| `make contracts` | Regenerate `transform/`'s raw sources, staging models and every model's schema from `contracts/` (writing a plain mart for a source with none), and the parts of `contracts/` that repeat another file (the data products' ports, each view's columns); CI fails if the committed files differ |
 | `make transform` | `dbt build` (models and tests) on the synthetic fixtures in `tests/fixtures/transform/`, as CI runs it, then its checks on that build: the bad-fixture scenarios, a corrupt raw object stopping its staging model, and the live mart checks matching dbt's tests |
 | `make contract-versions` | Check that every contract changed since `BASE` carries the bump its change class needs (`contracts/_change_classes.yaml`) and every new owner decision matches git history; CI's Checks job runs the same check |
 | `make ratchet` | The Trusted gate's ratchet on `HEAD` against `BASE`, without the required-check rule ([docs/dev/README.md](docs/dev/README.md#the-trusted-gate)) |
@@ -73,8 +74,9 @@ agent that built a PR or ran its fix round never approves or merges it: someone 
 checks that they were answered.
 
 The pre-commit hooks run the fast steps of CI's Checks job at commit (ruff, mypy, the lock file, contract versions
-and generated files), refuse a commit on main, and run the quick test that new sources most often
-failed in CI (model completeness). There is no push hook. The rest
+and generated files), refuse a commit on main, and run the tests the staged files affect
+(`scripts/impacted_tests.py`; model completeness has its own hook). There is no push hook, and nobody needs to run the
+full suite before a PR: the PR's CI is the one full run. The rest
 of the tests, dbt (`make transform`) and the Projects kit (`make kit`) run only in CI, so a clean commit can still go
 red there. A merge commit runs no commit hooks, so after merging main, `make docs`, `make contracts` and
 `make contract-versions` save a red run. `make precheck`, the full CI run locally, is optional and slow on a 4-core
@@ -203,6 +205,8 @@ src/health_data_registry/
                   every model schema, the contract rules as dbt tests and the unmapped-labels queue, and in contracts/
                   each view's columns (its mart's) and the ODPS ports that repeat another file (product.py); deletes
                   only its own stale files in staging/ and refuses on anything hand-written there
+  mart_contract.py  `make contracts`: the plain mart contract (contracts/models/fct_<id>) for a source with no
+                  hand-written mart
   dbt_raw.py      the dbt-duckdb plugin: each raw source is the full load the build's pin names (HDR_BUILD_PIN,
                   with its build id in DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID; without a pin, the one LATEST names),
                   read from a scratch copy hashed as it was made, with snapshot id and raw sha256 on every row;

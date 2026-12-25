@@ -763,10 +763,12 @@ def _add_analysis_commands(sub: Any) -> None:
         "get-provenance": [("--year", {"type": int})],
         "query-sql": [],
         "get-rate": [("--year", {"type": int, "required": True}), ("--year-end", {"type": int}),
-                     ("--location", {"action": "append"}), ("--source-id", {})],
+                     ("--location", {"action": "append"}), ("--source-id", {}), ("--sex", {}),
+                     ("--age-group", {}), ("--race-ethnicity", {})],
         "compare-rates": [("--location", {"required": True}), ("--year", {"type": int, "required": True}),
                           ("--other-location", {}), ("--other-year", {"type": int}), ("--week", {"type": int}),
-                          ("--other-week", {"type": int}), ("--source-id", {})],
+                          ("--other-week", {"type": int}), ("--source-id", {}), ("--group-by", {}),
+                          ("--group", {}), ("--other-group", {})],
         "get-trend": [("--location", {"required": True}), ("--year-start", {"type": int}),
                       ("--year-end", {"type": int}), ("--include-provisional", {"action": "store_true"}),
                       ("--fit-on", {"choices": ["rates", "counts"], "default": "rates"}), ("--source-id", {})],
@@ -802,13 +804,13 @@ def run_analysis(registry: Registry, a: argparse.Namespace) -> int:
     calls: dict[str, Callable[[], Any]] = {
         "get-rate": lambda: analysis.get_rate(
             registry, eng, condition=a.condition, year=a.year, year_end=a.year_end, locations=a.location or [],
-            source_id=a.source_id,
+            source_id=a.source_id, sex=a.sex, age_group=a.age_group, race_ethnicity=a.race_ethnicity,
             **pg,
         ),
         "compare-rates": lambda: analysis.compare_rates(
             registry, eng, condition=a.condition, location=a.location, year=a.year,
             other_location=a.other_location, other_year=a.other_year, week=a.week, other_week=a.other_week,
-            source_id=a.source_id, **pg,
+            source_id=a.source_id, group_by=a.group_by, group=a.group, other_group=a.other_group, **pg,
         ),
         "get-trend": lambda: analysis.get_trend(
             registry, eng, condition=a.condition, location=a.location, year_start=a.year_start,

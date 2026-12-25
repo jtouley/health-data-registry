@@ -75,7 +75,12 @@ def test_an_address_that_differs_within_a_facility_is_not_the_facilitys() -> Non
         check(rows)
 
 
-@pytest.mark.parametrize("column", ["Patient ID", "Age", ""])
+@pytest.mark.parametrize("column", ["Patient ID", "Age"])
 def test_a_persons_field_is_never_the_facility_id(column: str) -> None:
+    with pytest.raises(RowLevelRefused, match="as its facility ID"):
+        check(with_column(column), column)
+
+
+def test_an_empty_facility_id_column_is_no_declaration() -> None:
     with pytest.raises(ValidationError):
-        FacilityGrain(id_column=column)
+        FacilityGrain(id_column="")

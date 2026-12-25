@@ -931,19 +931,9 @@ class FacilityGrain(_Strict):
     """A source whose rows are facilities (hospitals), never people (ADR 0032): the row guard reads its address,
     telephone, city and ZIP columns as the facility's own. A maintainer's reviewed declaration."""
 
-    # The publisher's facility ID column, by its published name (CMS: the certification number).
-    id_column: str
-
-    @field_validator("id_column")
-    @classmethod
-    def _not_a_person(cls, v: str) -> str:
-        from health_data_registry.adapters import row_guard  # it imports source_config, which imports this
-
-        if not v.strip() or row_guard.is_identifier(v) or row_guard.person_kind(v):
-            raise ValueError(
-                "facility_grain.id_column must name the facility's own ID, never a person's field"
-            )
-        return v
+    # The publisher's facility ID column, by its published name (CMS: the certification number). The row guard
+    # refuses a person's field here.
+    id_column: str = Field(min_length=1)
 
 
 class CatalogEntry(_Strict):
@@ -3833,7 +3823,8 @@ class Breakdown(_Strict):
 
         The subgroup keeps s's `ages` unchanged: that band names the ages of the all-groups row s reads, not the
         subgroup's own ages or population (one age group, one sex or one race and ethnicity group), and nothing
-        that reads a bound subgroup (get_series) reads `ages`. The rate tools read only unbound series. Its
+        that reads a bound subgroup reads `ages`: get_series, and get_rate and compare_rates, which read only the
+        publisher's own figures for one. No rate is computed from a bound count. Its
         `covers_ages` is dropped where the subgroup's rows come from another grouping of the table (an age series
         read for a race and ethnicity group), since those ages are not theirs."""
         fields = s.model_dump()
