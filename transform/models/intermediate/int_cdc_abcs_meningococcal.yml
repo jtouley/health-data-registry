@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/cdc_abcs_meningococcal.odcs.yaml
     contract_id: cdc_abcs_meningococcal
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -280,8 +280,9 @@ models:
           contract: contracts/cdc_abcs_meningococcal.odcs.yaml
           checks: 'No row has a value for the second breakdown: the age group, race group or sex (or Overall) for
             case rates; Total cases, Number of deaths, Number of survivals or NNDSS Total cases (NNDSS Total cases†
-            before 2019) for counts; or the syndrome (Meningitis, Bacteremia with pneumonia, Bacteremia without
-            focus) for Syndromes.'
+            before 2019) for counts (NNDSS Total cases is, in 2020, 2022 and 2024, the confirmed and probable cases
+            reported nationally to NNDSS, as CDC''s annual reports say); or the syndrome (Meningitis, Bacteremia
+            with pneumonia, Bacteremia without focus) for Syndromes.'
   - odcs_check:
       name: cdc_abcs_meningococcal_fill_rate_value
       arguments:
@@ -295,8 +296,8 @@ models:
           rule: fill_rate_value
           contract: contracts/cdc_abcs_meningococcal.odcs.yaml
           checks: 'No row has a value for the published figure, in the row''s unit: a rate per 100,000 population,
-            a count, or a Syndromes share labelled Percent (between 0.05 and 0.58 on 2026-12-11, so whether it is
-            a fraction or a percent is an open question; never rescaled).'
+            a count, or (Syndromes) a share of 1 that CDC labels Percent (0.38 is 38%), as CDC''s annual reports
+            print the same figures; never rescaled.'
   columns:
   - name: year
     data_type: bigint
@@ -332,7 +333,8 @@ models:
   - name: viewby
     data_type: varchar
     description: 'The first breakdown, which depends on the topic: Overall, Age, Race or Sex for case rates; Overall
-      for the death rate; the serogroup (B, C, Y or Other) for Serogroups; All for counts (every year for Total
+      for the death rate; the serogroup (B, C, Y or Other; Other is serogroup W and non-groupable isolates in 2020,
+      2022 and 2024, as CDC''s annual reports footnote it) for Serogroups; All for counts (every year for Total
       cases, Number of deaths and Number of survivals; to 2018 for NNDSS Total cases), ALL for NNDSS Total cases
       from 2019, and All (1997 to 2018) or ALL (2019 on) for syndromes, written both ways by CDC and kept as sent.'
     meta:
@@ -345,9 +347,10 @@ models:
   - name: viewby2
     data_type: varchar
     description: 'The second breakdown: the age group, race group or sex (or Overall) for case rates; Total cases,
-      Number of deaths, Number of survivals or NNDSS Total cases (NNDSS Total cases† before 2019) for counts; or
-      the syndrome (Meningitis, Bacteremia with pneumonia, Bacteremia without focus) for Syndromes. Empty where
-      there is no second breakdown (the overall rate rows and Serogroups).'
+      Number of deaths, Number of survivals or NNDSS Total cases (NNDSS Total cases† before 2019) for counts (NNDSS
+      Total cases is, in 2020, 2022 and 2024, the confirmed and probable cases reported nationally to NNDSS, as
+      CDC''s annual reports say); or the syndrome (Meningitis, Bacteremia with pneumonia, Bacteremia without focus)
+      for Syndromes. Empty where there is no second breakdown (the overall rate rows and Serogroups).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -367,15 +370,15 @@ models:
       missing_codes: []
   - name: value
     data_type: double
-    description: 'The published figure, in the row''s unit: a rate per 100,000 population, a count, or a Syndromes
-      share labelled Percent (between 0.05 and 0.58 on 2026-12-11, so whether it is a fraction or a percent is an
-      open question; never rescaled). Every one of the 756 rows had a value on 2026-12-11; an empty one would be
-      kept empty, never read as zero.'
+    description: 'The published figure, in the row''s unit: a rate per 100,000 population, a count, or (Syndromes)
+      a share of 1 that CDC labels Percent (0.38 is 38%), as CDC''s annual reports print the same figures; never
+      rescaled. Every one of the 756 rows had a value on 2026-12-11; an empty one would be kept empty, never read
+      as zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
       source_field: value
-      unit: 'see units: /100000, % (as labelled) or count'
+      unit: 'see units: /100000, a share of 1 labelled Percent (0.5 is 50%) or count'
       codes: []
       missing_codes: []
   - name: _snapshot_id

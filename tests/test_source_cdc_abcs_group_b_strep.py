@@ -67,7 +67,8 @@ def test_the_case_rate_reads_both_spellings_of_the_bacterium(real: tuple[Registr
     out = tools.get_series(reg, eng, condition=LABEL, measure="rate", source_id=DS, fmt="json")
     assert isinstance(out, dict), out
     at = {c: i for i, c in enumerate(out["columns"])}
-    assert sorted((r[at["year"]], r[at["value"]]) for r in out["rows"]) == [(2018, 8.0), (2020, 8.1)]
+    overall = [r for r in out["rows"] if "all ages" in r[at["condition"]]]
+    assert sorted((r[at["year"]], r[at["value"]]) for r in overall) == [(2018, 8.0), (2020, 8.1)]
     assert {r[at["location"]] for r in out["rows"]} == {
         "ABCs surveillance areas (a catchment of selected counties, not the United States)"
     }
@@ -108,11 +109,11 @@ def test_a_by_age_rate_leaves_out_the_publishers_overall_row(real: tuple[Registr
 
 
 def test_counts_offer_no_series_until_their_place_is_confirmed() -> None:
-    """The counts may be CDC's national estimates (an open question), so no series names them as the surveillance
-    areas' cases; the overall case rate is the only series."""
+    """Only some years' counts are known to be national estimates, so no series offers the counts; the series are
+    the overall case rate and the infant onset rates."""
     reg = load_registry(ROOT)
     found = {s.metric for _, s in tools.series_for(reg, LABEL, source_id=DS)}
-    assert found == {"gbs_case_rate"}
+    assert found == {"gbs_case_rate", "gbs_infant_onset_rate"}
 
 
 def test_raw_layer_keeps_the_publisher_values_as_sent(real: tuple[Registry, Engine, Path]) -> None:

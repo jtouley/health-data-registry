@@ -2,19 +2,22 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_abcs_group_a_strep
 name: Active Bacterial Core surveillance (ABCs) Group A Streptococcus
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
   purpose: "Annual figures for invasive group A Streptococcus disease from CDC's Active Bacterial Core surveillance since 1997: case and death rates, syndrome rates, numbers of cases and deaths, emm type shares and antibiotic resistance (dataset description, https://data.cdc.gov/api/views/9y49-tura.json)."
-  usage: "Read one topic, view, stratum and year as published, or follow one over the years. Never add across topics, age groups, race groups, sex groups, emm types, syndromes or antibiotics, and never add rates. Name the place of the rates and shares as the ABCs surveillance areas, never the United States; whether the counts of cases and deaths are for the areas or estimates for the United States is not stated."
-  limitations: "A surveillance catchment, not the whole country; the areas and the methods changed over time (missing data handled by multiple imputation from 2010); whether rates are crude or projected, whether the rounded counts are projected to the United States, the denominator population, the scale of the rows labelled Percent (their values are between 0 and 1) and what the numbers beside each emm type mean are not in the data."
+  usage: "Read one topic, view, stratum and year as published, or follow one over the years. Never add across topics, age groups, race groups, sex groups, emm types, syndromes or antibiotics, and never add rates. Name the place of the rates and shares as the ABCs surveillance areas, never the United States; the 2022 and 2024 case counts and the 2020, 2022 and 2024 death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States."
+  limitations: "A surveillance catchment, not the whole country; the areas and the methods changed over time (missing data handled by multiple imputation from 2010); whether rates are crude or projected, which years' rounded counts outside those checked are national estimates, the denominator population, the scale of the rows labelled Percent (their values are between 0 and 1) and what the numbers beside each emm type mean are not in the data."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/9y49-tura", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/9y49-tura.json", description: "Socrata metadata (dataset description, footnotes, column names), read 2026-12-11"}
-    - {type: businessDefinition, url: "https://www.cdc.gov/abcs/methodology/index.html", description: "ABCs methodology, linked from the dataset description (not fetched; see openQuestions)"}
-    - {type: businessDefinition, url: "https://www.cdc.gov/abcs/about/surv-areas-and-populations.html", description: "ABCs surveillance areas and populations, linked from the dataset description (not fetched; see openQuestions)"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/abcs/methodology/index.html", description: "ABCs methodology, linked from the dataset description (read 2026-12-25)"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/abcs/about/surv-areas-and-populations.html", description: "ABCs surveillance areas and populations, linked from the dataset description (read 2026-12-25)"}
     - {type: businessDefinition, url: "https://www.cdc.gov/abcs/reports/index.html", description: "ABCs reports with the case definition and the methods for rates and estimated numbers in the United States by year, linked from the dataset description (not fetched)"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/abcs/media/pdfs/2026/04/GAS_Surveillance_Report_2024.pdf", description: "CDC's 2024 ABCs surveillance report for this bacterium (read 2026-12-25)"}
+context:
+  instructions: "Yearly figures on invasive group A Streptococcus disease from CDC's ABCs surveillance. ABCs collects cases in surveillance areas in 10 states, not the whole country. Rates, counts and figures labelled Percent share one table."
 servers:
   - id: data_cdc_gov
     server: data.cdc.gov
@@ -27,6 +30,37 @@ schema:
     logicalType: object
     description: "Long table: one published ABCs figure for invasive group A Streptococcus disease (the table has no place column; rates and shares are for the ABCs surveillance areas, a catchment of selected counties) per year x topic x view x stratum, with its unit."
     dataGranularityDescription: "year x topic x viewby x viewby2. The unit follows from topic and viewby (inside Antibiotic resistance, Number of isolates is Counts and every antibiotic is Percent), so it is not part of the key."
+    context:
+      instructions: "Pick one topic, year, view (viewby) and stratum (viewby2). The overall case or death rate is viewby 'Overall' with an empty viewby2. Counts are topic 'Number of cases and deaths'. For an emm type share the type is the topic. An antibiotic share is topic 'Antibiotic resistance' with the drug in viewby. Figures labelled Percent run from 0 to 1 as published."
+      constraints:
+        - id: catchment-not-nation
+          constraint: "Do not present a rate or a share as a United States or state figure without saying that ABCs collects cases only in its surveillance areas in 10 states and that whether its rates are projected to the United States is not stated."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/abcs/methodology/index.html"}
+        - id: count-area-not-stated
+          constraint: "Do not give a count of cases, deaths or survivals without saying which area it is for: the 2022 and 2024 case counts and the 2020, 2022 and 2024 death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/abcs/media/pdfs/2026/04/GAS_Surveillance_Report_2024.pdf"}
+        - id: strata-not-added
+          constraint: "Do not add rates or shares across topics, age, race or sex groups, emm types or antibiotics without saying that the sum is not a figure CDC publishes."
+        - id: percent-scale-not-stated
+          constraint: "Do not turn a figure labelled Percent into a percentage without saying that CDC's table does not state its scale."
+        - id: number-beside-emm-type
+          constraint: "Do not call the number beside an emm type a count of isolates without saying that CDC does not say what it is."
+        - id: resistant-or-nonsusceptible
+          constraint: "Do not call an antibiotic share resistance without saying that CDC's table does not say whether it counts only resistant isolates or all nonsusceptible ones."
+        - id: race-groups-may-count-hispanic
+          constraint: "Do not read a race group (Black, White, Other races) as non-Hispanic without saying that CDC does not say whether it counts Hispanic patients."
+        - id: trend-with-publisher-caution
+          constraint: "Do not report a trend over the years without saying that CDC advises caution, because the surveillance areas and methods changed."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/9y49-tura.json"}
+      verifiedStatements:
+        - question: "What was the rate of invasive group A strep in the ABCs areas in 2024?"
+          answer: "SELECT year, value FROM cdc_abcs_group_a_strep WHERE topic = 'Case rates' AND viewby = 'Overall' AND viewby2 IS NULL AND year = 2024"
+        - question: "How did the 2024 case rate differ by race group?"
+          answer: "SELECT viewby2, value FROM cdc_abcs_group_a_strep WHERE topic = 'Case rates' AND viewby = 'Race' AND year = 2024 ORDER BY viewby2"
+        - question: "What share of group A strep isolates are not susceptible to clindamycin?"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/9y49-tura.json"}
     customProperties:
@@ -218,6 +252,12 @@ schema:
         query: "SELECT COUNT(*) FROM (SELECT year, topic, viewby, viewby2 FROM {object} GROUP BY year, topic, viewby, viewby2 HAVING COUNT(*) > 1)"
         mustBe: 0
 customProperties:
+  - property: coverage
+    description: "ABCs collects cases in surveillance areas in 10 states, some statewide and some only certain counties, never the whole country. CDC: 'ABCs conducts surveillance across 10 states representing a population of approximately 45.9 million.' (https://www.cdc.gov/abcs/methodology/index.html, read 2026-12-25) and 'most states further restrict the population for certain pathogens to ensure complete reporting.' (https://www.cdc.gov/abcs/about/surv-areas-and-populations.html, read 2026-12-25). Which sites and counties contributed in each year is an open question, so no place is declared and routing treats the places as unknown. This says where ABCs collects cases, not which area a figure here is for: whether the rates are projected to the United States and whether the counts are national estimates are open questions."
+    value:
+      kind: catchment
+      denominator: not_stated
+      places: []
   - {property: licence, value: public-domain-us-federal}
   - {property: licenceSource, value: "No licence field in the Socrata metadata (read 2026-12-11); attribution CDC, https://www.cdc.gov/abcs/bact-facts/data-dashboard.html. A CDC work on data.cdc.gov, a US federal work under 17 USC 105. A maintainer confirms the wording (see openQuestions)."}
   - {property: citation, value: "Centers for Disease Control and Prevention, Active Bacterial Core surveillance. Active Bacterial Core surveillance (ABCs) Group A Streptococcus. https://data.cdc.gov/d/9y49-tura. Accessed on <date>."}
@@ -225,14 +265,14 @@ customProperties:
   - property: rawLoad
     value: {mode: snapshot}
     description: "Each refresh stores the complete table as a dated, append-only load. Incremental loading waits for a reviewed row key and the publisher's update field."
-  - {property: geographyBasis, value: "ABCs surveillance areas for the rates and shares: the catchment of the Active Bacterial Core surveillance sites combined, not the United States and not a GBD location; which counties, and when they changed, is not in the data. Whether the rounded counts of cases, deaths and survivals are for the areas or estimates for the United States is not stated (see openQuestions)"}
+  - {property: geographyBasis, value: "ABCs surveillance areas for the rates and shares: the catchment of the Active Bacterial Core surveillance sites combined, not the United States and not a GBD location; which counties, and when they changed, is not in the data. For the counts, the 2022 and 2024 case counts and the 2020, 2022 and 2024 death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States (see openQuestions)"}
   - {property: rateDenominator, value: "unresolved: per 100,000 population (units column), but which population (the surveillance-area population, or a projection to the United States) and which census estimates are not stated in the data (see openQuestions)"}
   - {property: unreliableRule, value: {kind: none, description: "None with a threshold: the dataset footnote says small numbers for some topics or filters may make year-to-year changes difficult to interpret, but states no cut-off and marks no value."}}
   - property: openQuestions
     value:
       - "Scale of the rows labelled Percent: every such value (the emm type shares, Other, and the antibiotic resistance shares) lay between 0 and 1 on 2026-12-11, and the emm types with Other add to 1 (within rounding) in each year, so they read as fractions of 1 rather than percents. Does CDC mean 0.25 as 25%? Until confirmed, no value is rescaled and each is shown as CDC sent it, with its unit label and this note."
       - "The whole number in viewby beside each emm type and Other (e.g. 632 beside emm 1 in 2024): it divides by the year's sum of these numbers to give the value (an exact structural fact on 2026-12-11), so it reads as the number of typed isolates of that emm type, but that is not stated. Confirm before any answer calls it a count."
-      - "The numbers of cases, deaths and survivals (topic Number of cases and deaths) are rounded, every one a multiple of 5 and 39 of 84 a multiple of 100 (e.g. 41,400 cases in 2024), while the numbers of isolates tested are not. CDC's dataset description says the ABCs reports describe the methods for 'estimated numbers in the United States', so these may be national estimates, not counts in the surveillance areas. Which are they? Until confirmed, no answer calls them the surveillance areas' counts or the nation's."
+      - "Are the counts of cases, deaths and survivals in the other years national estimates too (#683)? Settled for some: CDC's annual ABCs reports print this table's 2022 and 2024 case counts and 2020, 2022 and 2024 death counts (the 2020 report prints 20,270 cases where the table holds 20,280, so that cell is not declared) under 'National Estimates of Invasive Disease' (https://www.cdc.gov/abcs/downloads/GAS_Surveillance_Report_2020.pdf and https://www.cdc.gov/abcs/downloads/GAS_Surveillance_Report_2022.pdf, https://www.cdc.gov/abcs/media/pdfs/2026/04/GAS_Surveillance_Report_2024.pdf, read 2026-12-25). No report before 2020 was read (CDC's reports page lists 2020 to 2024), 2021 and 2023 were not compared, and the reports print no national count of survivals."
       - "One table mixes rates, counts and shares (topic and units). Each topic is its own measure and is never added. Does 'Antibiotic resistance' mean resistant or nonsusceptible isolates? Until confirmed, every description says 'not susceptible as CDC reports it'."
       - "The viewby/viewby2 strata and their total rows: do the age, race and sex groups add up to Overall, and do the emm types with Other cover every typed isolate? The Age view's Overall equals the Overall row in every year, and Number of deaths plus Number of survivals equals Total cases in every year (exact structural facts on 2026-12-11), but the rest is not stated; totalRows marks the labelled totals and nothing is added."
       - "Which ABCs sites and counties make up the surveillance areas each year, and when did they change? Must come from the ABCs methods (surveillance areas and populations page), not inferred."
