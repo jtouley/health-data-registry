@@ -3104,6 +3104,9 @@ class Dimension(_Strict):
     # which never names a series. Neither: its values are apart only where two of them share a period.
     separates: bool = False
     per_figure: bool = False
+    # A figure means nothing without it (a wastewater sample's identifier): an answer grouped by it says every
+    # breakdown on every row, a lone row included.
+    said_always: bool = False
     # Set when one row holds several values of this dimension in one text value, joined by this separator (a
     # research abstract's word-rule tags: 'hiv; tuberculosis'). A metric grouped by it counts each row once under
     # each of its values, and one filtered to a value reads the rows that hold it among others; never the whole
@@ -3167,6 +3170,9 @@ class Measure(_Strict):
     # without the flag is left out too and counted with the other values that have no number (ADR 0018). validate
     # checks the range against the contract's unreliableRule and the flag against its columns.
     suppressed: Suppression | None = None
+    # A flag column whose code is, by the contract's own description, for the whole row, though the contract ties it
+    # to another measure (flagFor names one): CDC AtlasPlus's suppression, tied to the cases, is the rate's too.
+    row_flag: str | None = None
     # For a record_count whose records are keyed by more than one column (a CROI abstract: its number and its
     # meeting year): the model's primary entity, whose columns are counted together, each distinct key once. Its
     # column is then one of the entity's columns. Unset, a record_count counts its one-column primary key.
@@ -4766,6 +4772,22 @@ def check_predicate(sql: str, columns: frozenset[str], *, where: str) -> None:
                 raise RegistryError(f"{where}: predicate function {name!r} is not allowed")
 
 
+def _check_row_flag(dataset: str, contract: Contract, m: Measure) -> None:
+    """A measure's row_flag is a contract column with declared codes, and the measure has no flag of its own."""
+    if m.row_flag is None:
+        return
+    flag = next((c for c in contract.columns if c.name == m.row_flag), None)
+    if flag is None or not flag.flag_codes:
+        raise RegistryError(
+            f"{dataset}: measure {m.name} names row_flag {m.row_flag!r}, which is not a contract column with flagCodes"
+        )
+    if (own := contract.flag_column(m.column)) is not None:
+        raise RegistryError(
+            f"{dataset}: measure {m.name} names row_flag {m.row_flag!r}, but the contract gives its column the flag "
+            f"{own.name!r}"
+        )
+
+
 def _check_suppressed(dataset: str, contract: Contract, m: Measure) -> None:
     """A measure's suppressed range is the contract's own rule, so the two can't drift: the contract declares
     unreliableRule publisher_suppressed, the range ends just below its threshold, and the flag is a contract
@@ -4863,20 +4885,37 @@ def _check_history_key(entry: CatalogEntry, contract: Contract) -> None:
 
 
 def _check_template_labels(
-    dataset_id: str, labels: Sequence[str], templates: Sequence[GenericSeries]
+    dataset_id: str, labels: Sequence[str], templates: Sequence[GenericSeries], named: Sequence[Series]
 ) -> None:
-    """A template's labels and except_labels name catalogued labels, and every catalogued label has a template."""
+    """A template's labels and except_labels name catalogued labels, and every catalogued label has a template or a
+    series of its own."""
     for g in templates:
         if unknown := sorted((set(g.labels) | set(g.except_labels)) - set(labels)):
             raise RegistryError(
                 f"{dataset_id}: generic series {g.metric} names {', '.join(map(repr, unknown))}, which "
                 "conditions.labels doesn't list; a template's labels and except_labels name catalogued labels"
             )
-    if templates and (unserved := [x for x in labels if not any(g.serves(x) for g in templates)]):
+    own = {n.condition for n in named}
+    if templates and (
+        unserved := [x for x in labels if x not in own and not any(g.serves(x) for g in templates)]
+    ):
         raise RegistryError(
-            f"{dataset_id}: no generic series serves {', '.join(map(repr, unserved))}; every catalogued label "
-            "needs one"
+            f"{dataset_id}: no generic series serves {', '.join(map(repr, unserved))}, and no series of its own "
+            "is named for it; every catalogued label needs one or the other"
         )
+
+
+def _check_left_out_labels(dataset_id: str, semantic: SemanticModel) -> None:
+    """A template leaves a label out only where its metric's own filters name that label, so none is dropped by
+    mistake (tests compare the two lists in full)."""
+    for g in semantic.generic_series:
+        filters = " ".join(semantic.metric(g.metric).filters)
+        for label in g.except_labels:
+            if "'" + label.replace("'", "''") + "'" not in filters:
+                raise RegistryError(
+                    f"{dataset_id}: generic series {g.metric} leaves out {label!r}, which its metric's filters don't "
+                    "name; a label its metric reads is served"
+                )
 
 
 def _text_is_readable_in_the_store(entry: CatalogEntry) -> None:
@@ -5012,6 +5051,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
                 f"{entry.id}: measure {m.name} column {m.column} is not a measure in the contract"
             )
         _check_suppressed(entry.id, contract, m)
+        _check_row_flag(entry.id, contract, m)
     years = {d.column for d in semantic.dimensions if d.type == "time" and d.grain == "year"}
     for c in contract.columns:
         if c.period_through is not None and c.name not in years:
@@ -5039,7 +5079,8 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
             raise RegistryError(
                 f"{entry.id}: a generic series may not fix {cond.dimension}; the label asked for pins it"
             )
-    _check_template_labels(entry.id, cond.labels, semantic.generic_series)
+    _check_template_labels(entry.id, cond.labels, semantic.generic_series, semantic.series)
+    _check_left_out_labels(entry.id, semantic)
     # Every series of a summed metric pins or groups each non-additive dimension, so no question routed through
     # it can add overlapping labels; the compiler refuses the same at run time for any other caller.
     templates = [g.bind("(any catalogued condition)", cond.dimension) for g in semantic.generic_series]
