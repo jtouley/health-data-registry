@@ -43,7 +43,7 @@ import json
 import logging
 import re
 import threading
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Final
 
@@ -1007,6 +1007,21 @@ def _is_splitter(node: exp.Expr) -> bool:
     )
 
 
+# After ConcatWs, a Concat. PropertyEQ is a struct's field, and its key is part of the struct's text.
+_JOINING: Final = (
+    exp.ConcatWs, exp.PropertyEQ, exp.DPipe, exp.Concat, exp.Array, exp.Struct, exp.Tuple,
+)  # fmt: skip
+
+
+def _joined_size(node: exp.Expr, children: list[float]) -> float:
+    if isinstance(node, exp.ConcatWs):
+        separator, *values = children or [0]
+        return sum(values) + separator * max(0, len(values) - 1)
+    if isinstance(node, exp.PropertyEQ):
+        return len(node.this.name) / MAX_PAD_LENGTH + (children[-1] if children else 0)
+    return sum(children)
+
+
 def _node_size(node: exp.Expr, children: list[float], column_size: float) -> float:
     """How large one node's value can be, in units of the largest value a table cell holds, from its children's.
 
@@ -1021,13 +1036,8 @@ def _node_size(node: exp.Expr, children: list[float], column_size: float) -> flo
         return len(node.name) / MAX_PAD_LENGTH if node.is_string else 0
     if isinstance(node, exp.Pad):
         return max(1, max(children, default=0))
-    if isinstance(node, exp.ConcatWs):
-        separator, *values = children or [0]
-        return sum(values) + separator * max(0, len(values) - 1)
-    if isinstance(
-        node, exp.DPipe | exp.Concat | exp.Array | exp.Struct | exp.Tuple
-    ):  # after ConcatWs, a Concat
-        return sum(children)
+    if isinstance(node, _JOINING):
+        return _joined_size(node, children)
     if isinstance(node, exp.Replace | exp.RegexpReplace):
         return max(1, children[0]) * _factor(node) if children else 0
     if _is_splitter(node):
@@ -1072,6 +1082,24 @@ def _check_format(fmt: exp.Expr | None) -> None:
         )
 
 
+def _alias_sizes(
+    scope: Scope, measure: Callable[[exp.Expr, Scope, Mapping[str, float]], None], size: Mapping[int, float]
+) -> dict[str, float]:
+    """The size of each output alias of a SELECT, measured in order: a later expression may reuse an earlier one."""
+    aliases: dict[str, float] = {}
+    for e in scope.expression.expressions if isinstance(scope.expression, exp.Select) else []:
+        measure(e, scope, aliases)
+        if isinstance(e, exp.Alias):
+            aliases[e.alias.casefold()] = size[id(e)]
+    return aliases
+
+
+def _alias_size(node: exp.Expr, aliases: Mapping[str, float]) -> float:
+    if isinstance(node, exp.Column) and not node.table:
+        return aliases.get(node.name.casefold(), 0)
+    return 0
+
+
 def _check_output_size(tree: exp.Expr, scopes: list[Scope]) -> None:
     """Bound how large a value the query can build, before it runs (issue #74).
 
@@ -1099,7 +1127,8 @@ def _check_output_size(tree: exp.Expr, scopes: list[Scope]) -> None:
     def _output(scope: Scope) -> float:
         key = id(scope.expression)
         if key not in size:
-            _measure(scope.expression, scope)
+            aliases = _alias_sizes(scope, _measure, size)
+            _measure(scope.expression, scope, aliases)
         return size[key]
 
     def _derived(scope: Scope | None, qualifier: str = "") -> float:
@@ -1124,7 +1153,7 @@ def _check_output_size(tree: exp.Expr, scopes: list[Scope]) -> None:
                 stack.extend(node.iter_expressions())
         return found
 
-    def _measure(root: exp.Expr, scope: Scope | None) -> None:
+    def _measure(root: exp.Expr, scope: Scope | None, aliases: Mapping[str, float]) -> None:
         for node in reversed(_in_scope(root)):  # children before parents
             if id(node) in size:
                 continue
@@ -1135,6 +1164,7 @@ def _check_output_size(tree: exp.Expr, scopes: list[Scope]) -> None:
             column_size: float = 1
             if isinstance(node, exp.Column | exp.Star):
                 column_size = _derived(scope, node.table.casefold() if isinstance(node, exp.Column) else "")
+                column_size = max(column_size, _alias_size(node, aliases))
             if inner is not None and isinstance(node, exp.Select):
                 value = max((size[id(e)] for e in node.expressions), default=0)
             else:
@@ -1145,7 +1175,7 @@ def _check_output_size(tree: exp.Expr, scopes: list[Scope]) -> None:
 
     for scope in scopes:
         _output(scope)
-    _measure(tree, by_expression.get(id(tree)))
+    _measure(tree, by_expression.get(id(tree)), {})
 
 
 def _check_clauses(node: exp.Expr) -> None:
@@ -1291,6 +1321,7 @@ def _check_columns(scope: Scope, tables: Mapping[str, frozenset[str]]) -> None:
             continue
         if isinstance(column.this, exp.Star):
             continue
+        _refuse_whole_row(scope, column.name)
         if not _unqualified_known(scope, column.name.casefold(), tables):
             known = _columns_in_reach(scope, tables)
             raise SqlRefused(
@@ -1298,6 +1329,31 @@ def _check_columns(scope: Scope, tables: Mapping[str, frozenset[str]]) -> None:
                 f"There is no column named {column.name} in the tables this query reads."
                 + _closest(column.name, known),
             )
+
+
+def _refuse_whole_row(scope: Scope | None, name: str) -> None:
+    """A CTE's or derived table's own name used as a value is the whole row, column names included, which the size
+    check can't bound."""
+    wanted = name.casefold()
+    while scope is not None:
+        if any(
+            _is_whole_row(alias, source, wanted) for alias, (_n, source) in scope.selected_sources.items()
+        ):
+            raise SqlRefused(
+                "too_large",
+                f"{name} names a whole row here, which can't be used as one value. Name the columns you need.",
+            )
+        scope = scope.parent
+
+
+def _is_whole_row(alias: str, source: object, wanted: str) -> bool:
+    if (
+        alias.casefold() != wanted
+        or not isinstance(source, Scope)
+        or not isinstance(source.expression, exp.Query)
+    ):
+        return False
+    return wanted not in (n.casefold() for n in source.expression.named_selects)
 
 
 def _check_star_has_a_table(tree: exp.Expr) -> None:
