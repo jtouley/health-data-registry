@@ -23,7 +23,7 @@ prior_work_area: research_landscape
 tag_rules:
   condition_tags:
     hiv: ['\bhiv\b', '\bpwh\b', '\bplwh\b', 'antiretroviral', '(?-i:\bART\b)', 'human immunodeficiency virus',
-          '\baids[- ](?:defining|associated|related)', '\band aids\b']
+          '(?-i:\bAIDS[- ](?:[Dd]efining|[Aa]ssociated|[Rr]elated))', '(?-i:\b[Aa]nd AIDS\b)']
     hiv_prevention: ['(?-i:\bP[Rr][Ee]P\b)', 'pre-exposure prophylaxis', '(?-i:\bPEP\b)', 'lenacapavir', 'cab-la']
     hepatitis_b: ['hepatitis b', '\bhbv\b']
     hepatitis_c: ['hepatitis c', '\bhcv\b']
@@ -53,23 +53,24 @@ tag_rules:
     # the whole tag, so a rule for one organism or syndrome inside a broader tag ends in [^a-z]: it still tags text
     # (the title is always followed by a line break or space), but "pseudomonas" searches for that word alone, not
     # every bacterial abstract.
-    endocarditis: ['endocarditis']
-    cardiac_device_infection: ['\b(?:cied|device|driveline|pacemaker|defibrillator|lvad)(?:[- ](?:related|associated|pocket|lead))? infect',
+    endocarditis: ['endocarditis', '\b(?:aortic|mitral|tricuspid|pulmonic|prosthetic|native) valve infections?[^a-z]']
+    cardiac_device_infection: ['\b(?:cied|driveline|pacemaker|defibrillator|lvad)(?:[- ](?:related|associated|pocket|lead))? infect',
                                '\binfections? of (?:\w+ ){0,3}(?:pacemaker|defibrillator|cardiac (?:implantable )?(?:electronic )?devices?)',
                                '\bcardiac (?:implantable )?(?:electronic )?device[- ](?:related |associated )?infect',
                                '\b(?:cardiovascular|cardiac) implantable electronic device infect',
-                               '\binfected (?:\w+ ){0,3}(?:pacemaker|defibrillator|icd|cied|watchman|lvad|driveline|leads?|electronic de)']
-    vascular_graft_infection: ['\b(?:endo)?graft infect', '\baort(?:a|ic) (?:\w+ )?infect', '\binfect(?:ed|ious) (?:\w+ )?(?:endo)?graft',
-                               '\binfect(?:ed|ious) (?:\w+ )?(?:aneurysm|aorta|aortitis)', 'mycotic (?:\w+ )?(?:pseudo)?aneurysm']
-    mediastinitis: ['mediastinitis', 'mediastinal abscess', 'sternal (?:wound )?infect']
-    empyema: ['empyema', 'parapneumonic', 'pleural infection']
+                               '\binfected (?:\w+ ){0,3}(?:pacemaker|defibrillator|icd|cied|watchman|lvad|driveline|electronic de)',
+                               '\binfected (?:(?:pacemaker|defibrillator|icd|pacing|device) leads?|leads)\b[^a-z]']
+    vascular_graft_infection: ['\b(?:endo)?graft infect', '\baort(?:a|ic) (?:(?:aneurysm|graft|root|wall|stent) )?infect', '\binfect(?:ed|ious) (?:\w+ )?(?:endo)?graft',
+                               '\binfect(?:ed|ious) (?:\w+ )?(?:aneurysm|aorta|aortitis)', 'mycotic (?:\w+ )?(?:pseudo)?aneurysms?[^a-z]']
+    mediastinitis: ['mediastinitis', 'mediastinal abscess(?:es)?[^a-z]', 'sternal (?:wound )?infect']
+    empyema: ['empyema', 'parapneumonic[^a-z]', 'pleural infections?[^a-z]']
     abscess: ['\babscess(?:es|ed)?\b']
-    necrotizing_infection: ['necroti[sz]ing (?:fasciitis|soft[- ]tissue|infection|pneumonia)[^a-z]', 'fournier[^a-z]', 'gas gangrene[^a-z]', 'myonecrosis[^a-z]']
+    necrotizing_infection: ['necroti[sz]ing (?:fasciitis|soft[- ]tissue|infections?|pneumonias?)[^a-z]', 'fournier[^a-z]', 'gas gangrene[^a-z]', 'myonecrosis[^a-z]']
     skin_soft_tissue_infection: ['cellulitis[^a-z]', 'soft[- ]tissue infect', 'erysipelas[^a-z]']
-    bone_joint_infection: ['osteomyelitis[^a-z]', 'septic arthritis[^a-z]', '(?:prosthetic )?joint infection[^a-z]', 'spondylodiscitis[^a-z]', '\bdiscitis[^a-z]', 'pott.?s? puffy[^a-z]']
+    bone_joint_infection: ['osteomyelitis[^a-z]', 'septic arthritis[^a-z]', '(?:prosthetic )?joint infections?[^a-z]', 'spondylodiscitis[^a-z]', '\bdiscitis[^a-z]', 'pott.?s? puffy[^a-z]']
     cns_infection: ['meningitis[^a-z]', 'meningoencephalitis[^a-z]', 'ventriculitis[^a-z]', 'brain abscess(?:es)?[^a-z]',
                     '\b(?:viral|bacterial|infectious|herpes|herpetic|virus|zoster|west nile) encephalitis[^a-z]']
-    fungal: ['\bfung(?:al|us|i|emia)\b', 'antifungal', 'aspergill', 'candidemia[^a-z]', 'candidiasis[^a-z]', 'candidal[^a-z]',
+    fungal: ['\bfung(?:al|us|i|emia)\b', 'antifungals?[^a-z]', 'aspergill', 'candidemia[^a-z]', 'candidiasis[^a-z]', 'candidal[^a-z]',
              # "Candida auris" has its own tag, so the genus counts here only when the next word doesn't start with a.
              '\bcandida(?:\s+$|\s*[^a-z\s]|\s+[b-z])', '\bcandida albicans[^a-z]', 'histoplasm',
              'coccidioid', 'blastomyc', 'mucor(?:myc|al|\b)', 'pneumocystis[^a-z]', '\bpjp\b[^a-z]', 'sporotrich', 'fusarium[^a-z]',
@@ -81,20 +82,22 @@ tag_rules:
                 'legionell', 'mycoplasma[^a-z]', 'neisseria[^a-z]', 'gonorrhoeae[^a-z]', 'meningococc', 'pneumococc', 'h[a]?emophilus[^a-z]',
                 'capnocytophaga[^a-z]', 'bacteroides[^a-z]', 'bartonella[^a-z]', 'listeria[^a-z]', 'salmonella[^a-z]', 'escherichia[^a-z]', 'shiga toxin[^a-z]',
                 'toxic shock[^a-z]', 'tetanus[^a-z]', 'brucell', 'leptospir', 'fusobacterium[^a-z]']
-    viral: ['\bviral\b', '\bvirus(?:es)?\b', 'rhinovirus[^a-z]', 'adenovir', 'metapneumovirus[^a-z]', 'herpes(?:virus(?:es)?)?[^a-z]', 'varicella[^a-z]', '\bzoster\b[^a-z]',
-            'epstein[- ]barr[^a-z]', '\bebv\b[^a-z]', '\bhhv[- ]?8\b[^a-z]', 'parvovirus[^a-z]', 'hantavirus[^a-z]', 'dengue[^a-z]', '\bcroup\b[^a-z]',
-            '\bbronchiolitis(?:\s+$|\s*[^a-z\s]|\s+[^o\s])']
+    viral: ['\bviral\b', '\bvirus(?:es)?\b', 'rhinovirus(?:es)?[^a-z]', 'adenovir', 'metapneumovirus[^a-z]', 'herpes(?:virus(?:es)?)?[^a-z]', 'varicella[^a-z]', '\bzoster\b[^a-z]',
+            'epstein[- ]barr[^a-z]', '\bebv\b[^a-z]', '\bhhv[- ]?8\b[^a-z]', 'parvovirus[^a-z]', 'hantavirus(?:es)?[^a-z]', 'dengue[^a-z]', '\bcroup\b[^a-z]',
+            '\b(?:acute|viral|rsv|infant) bronchiolitis(?:\s+$|\s*[^a-z\s]|\s+[^o\s])']
     parasitic: ['malaria(?:l)?[^a-z]', 'plasmodium[^a-z]', 'parasit', 'chagas(?:ic)?[^a-z]', 'trypanosom', 'toxoplasm', 'schistosom', 'strongyloid', 'leishman',
                 'babesi', 'toxocar', 'echinococc', 'cysticerc', 'histolytica[^a-z]', 'am(?:o)?ebiasis[^a-z]', 'helminth']
     tick_mosquito_animal_borne: ['lyme disease[^a-z]', 'anaplasm', 'ehrlichi', 'rickettsi', 'typhus[^a-z]', 'spotted fever[^a-z]', 'tularemia[^a-z]', 'babesi',
-                                 'west nile[^a-z]', 'dengue[^a-z]', 'zika[^a-z]', 'chikungunya[^a-z]', 'hantavirus[^a-z]', 'jamestown canyon[^a-z]', 'leptospir']
+                                 'west nile[^a-z]', 'dengue[^a-z]', 'zika[^a-z]', 'chikungunya[^a-z]', 'hantavirus(?:es)?[^a-z]', 'jamestown canyon[^a-z]', 'leptospir']
     urinary_tract_infection: ['pyelonephritis[^a-z]', 'urinary[- ]tract infect', 'urosepsis[^a-z]']
     # Phrases that name an infection without naming which. Not the bare word "infection", which infection
     # prevention and surgical site titles also use.
-    other_infection: ['\binfective\b[^a-z]', '\binfected\b[^a-z]', '\binfectious (?:disease|complication|etiolog|cause|agent)',
-                      '\b(?:opportunistic|disseminated|bacterial|viral|fungal|respiratory|pulmonary|lung|thoracic|abdominal|wound|tract|invasive|severe|recurrent|concurrent|secondary|acquired|nosocomial) infections?\b',
-                      '\b(?:co-?|super-?|re)infection', 'infections? (?:in|among|after|following|due to|with) ',
-                      '\b(?:risk|rates?|source) of infection', 'purulent[^a-z]', 'peritonitis[^a-z]']
+    other_infection: ['\binfective\b[^a-z]',
+                      '\binfected (?:pancrea\w*|necrosis|cysts?|pseudocysts?|h[a]?ematomas?|ulcers?|wounds?|prosthe\w*|catheters?|valves?|thrombus|mass|tissues?|collections?|effusions?|fluid|stones?|kidneys?|joints?|knees?|hips?|bones?|feet|foot|mesh)[^a-z]',
+                      '\binfectious (?:diseases?|complications?|etiolog(?:y|ies)|causes?|agents?)[^a-z]',
+                      '\b(?:opportunistic|disseminated|bacterial|viral|fungal|respiratory|pulmonary|lung|thoracic|abdominal|wound|tract|invasive|severe|recurrent|concurrent|secondary|acquired|nosocomial) infections?[^a-z]',
+                      '\b(?:co-?|super-?|re)infections?[^a-z]',
+                      '\b(?:risk|rates?|source) of infections?[^a-z]', 'purulent[^a-z]', 'peritonitis[^a-z]']
   design_tags:
     randomized_trial: ['randomi[sz]ed', '\brct\b', 'placebo']
     cohort: ['\bcohort\b', 'prospective', 'retrospective']
@@ -107,8 +110,9 @@ tag_rules:
     quality_improvement: ['quality improvement', '\bpdsa\b']
     outbreak_investigation: ['outbreak']
     # A case report, read from the title alone (the first line of what is tagged): the abstract says so itself.
-    case_report: ['^[^\n]*\bcase[- ](?:report|series)\b', '^[^\n]*\ba case of\b',
-                  '^[^\n]*\b(?:rare|unusual|uncommon|atypical) (?:case|cause|presentation)\b']
+    case_report: ['^[^\n]*\bcase[- ]reports?(?:\s*\n|\s*[^a-z\s]|\s*$|\s+(?:and|of|from|on|with)\b)',
+                  '^[^\n]*\bcase[- ]series\b', '^[^\n]*\ba case of\b',
+                  '^[^\n]*\b(?:rare|unusual|uncommon|atypical) cases? of\b']
   data_source_tags:
     surveillance: ['surveillance', '\bnndss\b', 'notifiable', '\bnhsn\b']
     ehr: ['electronic health record', '\behr\b', 'medical records']
