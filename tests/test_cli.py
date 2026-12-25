@@ -213,11 +213,14 @@ def test_serve_starts_the_server(env: Path, monkeypatch: pytest.MonkeyPatch) -> 
 class Named:
     """A registry that only names what `main` passes on."""
 
-    datasets: dict[str, None] = dataclasses.field(default_factory=lambda: {"b": None, "a": None})
+    datasets: dict[str, str | None] = dataclasses.field(default_factory=lambda: {"b": None, "a": None})
     root: Path = Path("/registry")
 
     def served(self) -> str:
         return "what is served"
+
+    def get(self, source_id: str) -> Any:
+        return self.datasets[source_id]
 
 
 @pytest.fixture
@@ -518,3 +521,63 @@ def test_parse_reads_the_saved_responses_of_one_source(
     registry: Any = SimpleNamespace(get={"toy": "the toy source"}.__getitem__)
     assert cli.parse(registry, "toy", lake=tmp_path) == code
     assert read == [("the toy source", tmp_path)]
+
+
+def test_a_row_command_runs_over_what_is_served(
+    named: tuple[Named, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = stub(monkeypatch, "cli.run_analysis")
+    assert cli.main(["query-sql", "select 1"]) == 7
+    (((served, given), _),) = calls
+    assert (served, given.cmd, given.sql) == ("what is served", "query-sql", "select 1")
+
+
+def test_a_context_pack_is_built_for_the_dataset_named_and_written_where_asked(
+    named: tuple[Named, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    from health_data_registry import context_pack
+
+    registry, lake = named
+    registry.datasets = {"a": "dataset a"}
+    built: list[tuple[Any, ...]] = []
+    monkeypatch.setattr(context_pack, "build", lambda *args: built.append(args) or "pack")
+    monkeypatch.setattr(context_pack, "render", lambda pack: f"the {pack}, rendered")
+    out = tmp_path / "pack.md"
+    assert cli.main(["context-pack", "a", "--out", str(out)]) == 0
+    assert (out.read_text(encoding="utf-8"), built) == ("the pack, rendered", [(registry, "dataset a", lake)])
+    assert cli.main(["context-pack", "a"]) == 0
+    assert "the pack, rendered" in capsys.readouterr().out
+    assert cli.main(["context-pack", "no_such"]) == 1 and len(built) == 2
+
+
+@pytest.mark.parametrize(
+    "typed",
+    [
+        "",
+        "ingest-jobs other",
+        "choose-output-format --contribution c --data-maturity m --worked-examples 1",
+        "choose-output-format --contribution c --data-maturity m --worked-examples 1 --needs-methods-section ok",
+        "decide",
+        "decide review c --by me --reason why",
+        "decide review c --by me --reason why --state maybe",
+        "decide compatibility c --by me --reason why --from 1",
+        "readiness",
+        "sitemaps",
+    ],
+)
+def test_a_command_missing_what_it_needs_runs_nothing(
+    named: tuple[Named, Path], monkeypatch: pytest.MonkeyPatch, typed: str
+) -> None:
+    for target in ("decide", "readiness", "choose_output_format", "private_command", "refresh"):
+        monkeypatch.setattr(cli, target, lambda *_a, **_k: pytest.fail("ran"))
+    with pytest.raises(SystemExit) as stopped:
+        cli.main(typed.split())
+    assert stopped.value.code == 2
+
+
+@pytest.mark.parametrize("kind", ["harvest", "listing", "fill", "dashboard"])
+def test_every_kind_of_ingest_can_be_listed(
+    named: tuple[Named, Path], monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    calls = stub(monkeypatch, "cli.private_command")
+    assert cli.main(["ingest-jobs", kind]) == 7 and calls[0][0][1].kind == kind
