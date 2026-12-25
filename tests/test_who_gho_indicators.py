@@ -15,9 +15,9 @@ from typing import Any
 import duckdb
 import pytest
 
-from health_data_registry import live, tools
+from health_data_registry import analysis, live, tools
 from health_data_registry.query import Engine
-from health_data_registry.registry import Registry, load_registry
+from health_data_registry.registry import COUNT_KINDS, Registry, load_registry
 from health_data_registry.store import RawFetch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,6 +35,16 @@ SOURCES = (
     "who_gho_art_coverage",
     "who_gho_amr_ecoli_3gc",
     "who_gho_amr_mrsa",
+    "who_gho_hbv_new_infections",
+    "who_gho_hcv_new_infections",
+    "who_gho_hepatitis_bc_deaths",
+    "who_gho_dtp3_coverage",
+    "who_gho_hepb3_coverage",
+    "who_gho_gonorrhoea_resistance",
+    "who_gho_gonorrhoea_isolates_tested",
+    "who_gho_rr_tb_incidence",
+    "who_gho_rr_tb_testing_new",
+    "who_gho_rr_tb_treatment_success",
 )
 PROV = ("live-20260101T000000Z-test", "a" * 64)
 
@@ -47,6 +57,10 @@ def who_registry() -> Registry:
 def _synthetic(ds: str) -> list[dict[str, Any]]:
     (path,) = (FIXTURES / ds).glob("*.ndjson")
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def _number(text: str | None) -> float | None:
+    return None if text is None else float(text)
 
 
 def _engine(who_registry: Registry, lake: Path, ds: str, rows: list[dict[str, Any]]) -> Engine:
@@ -75,17 +89,17 @@ def test_read_live_with_whos_terms_and_never_stored(who_registry: Registry, tmp_
     assert entry.entry.tier == "live" and not entry.entry.licence.redistribution and not entry.entry.hosted
     rows = _synthetic(ds)
     eng = _engine(who_registry, tmp_path / "lake", ds, rows)
-    (series,) = entry.semantic.series
+    series = entry.semantic.series[0]  # one condition; a source may read it as several series (antibiotics)
     out = tools.get_series(
         who_registry, eng, condition=series.condition, locations=["AAA"], source_id=ds, fmt="json"
     )
     assert isinstance(out, dict), out
     got = [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
     mine = sorted((int(r["TimeDim"]), float(r["NumericValue"])) for r in rows if r["SpatialDim"] == "AAA")
-    assert [(r["year"], r["value"]) for r in got] == mine
+    assert sorted((r["year"], r["value"]) for r in got) == mine
     if "low" in entry.contract.column_names:
-        assert sorted((r["lower"], r["upper"]) for r in got) == sorted(
-            (float(r["Low"]), float(r["High"])) for r in rows if r["SpatialDim"] == "AAA"
+        assert sorted((str(r["lower"]), str(r["upper"])) for r in got) == sorted(
+            (str(_number(r["Low"])), str(_number(r["High"]))) for r in rows if r["SpatialDim"] == "AAA"
         )
     notes = " ".join(out["notes"])
     assert "Terms and Conditions for datasets" in notes and "not stored" in notes
@@ -124,6 +138,8 @@ def test_a_measles_row_with_no_number_is_kept_and_is_not_zero(who_registry: Regi
         ("measles cases in India by year", "who_gho_measles_cases"),
         ("MRSA bloodstream infections in other countries", "who_gho_amr_mrsa"),
         ("antiretroviral therapy coverage in South Africa", "who_gho_art_coverage"),
+        ("gonorrhoea resistance to azithromycin", "who_gho_gonorrhoea_resistance"),
+        ("new hepatitis C infections in Egypt", "who_gho_hcv_new_infections"),
     ],
 )
 def test_a_plain_question_finds_the_source(who_registry: Registry, question: str, ds: str) -> None:
@@ -141,6 +157,9 @@ BAD_ROWS = {
     "bounds_hold_the_value": {"Low": "9999", "TimeDim": "1901"},
     "bounds_given_together": {"High": None, "TimeDim": "1901"},
     "age_group_is_the_one_the_series_reads": {"Dim1": "AGEGROUP_OTHER", "TimeDim": "1901"},
+    "data_nature_is_one_the_series_read": {"Dim1": "DATANATURE_OTHER", "TimeDim": "1901"},
+    "antibiotic_is_one_the_series_read": {"Dim1": "ANTIBIOTIC_OTHER", "TimeDim": "1901"},
+    "row_covers_one_year": {"TimeDimensionValue": "1900-1901", "TimeDim": "1901"},
 }
 
 
@@ -151,7 +170,8 @@ def test_every_range_code_and_interval_rule_can_fail(who_registry: Registry, ds:
     declared = sorted(set(BAD_ROWS) & set(clean))
     assert "place_kind_is_one_whos_data_had" in declared and "country_code_is_three_letters" in declared
     for rule in declared:
-        assert clean[rule] == "pass", rule
+        # The fixtures hold a pooled row, as WHO sends some, so that rule fires on them already.
+        assert clean[rule] == ("warn" if rule == "row_covers_one_year" else "pass"), rule
         got = _rules(who_registry, ds, [*rows, {**rows[0], **BAD_ROWS[rule]}])
         assert got[rule] in ("fail", "warn"), (rule, got[rule])
     empty = _rules(who_registry, ds, [{**r, "NumericValue": None, "Low": None, "High": None} for r in rows])
@@ -169,7 +189,7 @@ def test_every_range_code_and_interval_rule_can_fail(who_registry: Registry, ds:
         ("hepatitis A prevalence", []),
         ("hepatitis A antigen", []),
         ("hepatitis B prevalence", ["who_gho_hbsag_under5"]),
-        ("hepatitis B", []),
+        ("hepatitis B", ["who_gho_hbv_new_infections"]),
         ("MCV1 coverage", ["who_gho_mcv1_coverage"]),
         ("MCV2 coverage", ["who_gho_mcv2_coverage"]),
         ("childhood measles vaccination", ["who_gho_mcv1_coverage", "who_gho_mcv2_coverage"]),
@@ -177,6 +197,13 @@ def test_every_range_code_and_interval_rule_can_fail(who_registry: Registry, ds:
         ("HIV treatment coverage", ["who_gho_art_coverage"]),
         ("ART coverage", ["who_gho_art_coverage"]),
         ("malaria", ["who_gho_malaria_incidence"]),
+        ("DTP3 coverage", ["who_gho_dtp3_coverage"]),
+        ("HepB3 coverage", ["who_gho_hepb3_coverage"]),
+        ("acute hepatitis B", []),
+        ("gonorrhea azithromycin resistance", ["who_gho_gonorrhoea_resistance"]),
+        ("rifampin-resistant tuberculosis", ["who_gho_rr_tb_incidence", "who_gho_rr_tb_treatment_success"]),
+        ("RR-TB", ["who_gho_rr_tb_incidence", "who_gho_rr_tb_treatment_success"]),
+        ("tuberculosis treatment success", []),
     ],
 )
 def test_a_phrase_reaches_what_it_names_and_nothing_else(
@@ -186,9 +213,36 @@ def test_a_phrase_reaches_what_it_names_and_nothing_else(
     assert sorted(found) == sources
 
 
-def test_malaria_deaths_can_be_asked_for_by_measure(who_registry: Registry) -> None:
-    found = {ds.id for ds, _ in tools.series_for(who_registry, "malaria", measure="deaths")}
-    assert "who_gho_malaria_deaths" in found
+def test_only_a_reported_count_is_typed_as_a_count(who_registry: Registry) -> None:
+    """A count gets an interval worked out from the number of events, which would stand in for WHO's own range on a
+    modelled figure. Measles cases are the one reported count of cases or deaths."""
+    counts = {
+        ds.id
+        for ds in who_registry
+        if ds.id.startswith("who_gho_") and any(m.kind in COUNT_KINDS for m in ds.semantic.measures)
+    }
+    assert counts == {"who_gho_measles_cases"}
+
+
+def test_malaria_deaths_keep_whos_own_range_in_a_rate_question(
+    who_registry: Registry, tmp_path: Path
+) -> None:
+    ds = "who_gho_malaria_deaths"
+    rows = _synthetic(ds)
+    eng = _engine(who_registry, tmp_path / "lake", ds, rows)
+    mine = next(r for r in rows if r["SpatialDim"] == "AAA" and r["Low"] is not None)
+    out = analysis.get_rate(
+        who_registry,
+        eng,
+        condition=who_registry.get(ds).semantic.series[0].condition,
+        year=int(mine["TimeDim"]),
+        locations=["AAA"],
+        source_id=ds,
+        fmt="json",
+    )
+    assert isinstance(out, dict), out
+    (got,) = [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
+    assert (float(got["lower_95"]), float(got["upper_95"])) == (float(mine["Low"]), float(mine["High"]))
 
 
 def test_a_shared_word_alone_is_not_called_vaccination_coverage(who_registry: Registry) -> None:
@@ -196,3 +250,9 @@ def test_a_shared_word_alone_is_not_called_vaccination_coverage(who_registry: Re
     assert isinstance(text, str)
     mine = [line for line in text.splitlines() if line.startswith("who_gho_tb_treatment_coverage,")]
     assert all("vaccination coverage" not in line for line in mine)
+
+
+@pytest.mark.parametrize("asked", ["malaria deths", "tuberculosis deths"])
+def test_a_misspelt_question_is_still_offered_the_death_series(who_registry: Registry, asked: str) -> None:
+    offered = tools.near_spellings(who_registry, asked)
+    assert any("death" in label.lower() for label in offered), offered
