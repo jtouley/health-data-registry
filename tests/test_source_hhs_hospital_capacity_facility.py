@@ -7,9 +7,7 @@ suppression code and the dates' format are the copy's.
 
 from __future__ import annotations
 
-import csv
 import functools
-import io
 import json
 from dataclasses import replace
 from pathlib import Path
@@ -159,7 +157,7 @@ def test_a_city_gets_its_hospitals_by_name_and_no_city_figure(
 def _suggested(question: str) -> dict[str, str]:
     out = tools.suggest_datasets(_registry(), question)
     text = out if isinstance(out, str) else out.render("csv")
-    rows = csv.DictReader(line for line in io.StringIO(text) if not line.startswith("#"))
+    rows = tools.csv_records(text)
     return next(r for r in rows if r["source_id"] == DS)
 
 

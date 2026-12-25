@@ -124,7 +124,7 @@ def test_over_budget_gives_page_one_with_rows_a_header_and_the_next_call(
     page, pages, lo, hi, total = (int(g.replace(",", "")) for g in found.groups())
     assert (page, lo) == (1, 1) and pages > 1 and total == TOTAL
     cols, rows = csv_rows(out)
-    assert cols[:3] == ["location", "year", "value"] and len(rows) == hi
+    assert cols[:3] == ["Place", "Year", "Reported value"] and len(rows) == hi
     m = latest_snapshot(eng.lake, "toy_cases")
     assert m is not None
     nxt = next_call(out)

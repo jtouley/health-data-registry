@@ -20,7 +20,7 @@ from typing import IO, TYPE_CHECKING, Any, Final, Literal, cast, get_args
 from urllib.parse import unquote, urlsplit
 
 import yaml
-from pydantic import Field, ValidationError, field_validator, model_validator
+from pydantic import Field, ValidationError, ValidationInfo, field_validator, model_validator
 
 from health_data_registry import geo, golive
 from health_data_registry.decisions import DecisionError, DecisionLog, load_export
@@ -242,6 +242,9 @@ class Supplement(_Strict):
     # unverified year harvests one record at most (a route check), never a full year. Which conference year a
     # supplement holds stays the maintainer's to confirm (an open question in the contract) either way.
     verified: bool = False
+    # A regular expression for text the APIs give in place of an abstract (e.g. only the congress name and dates).
+    # A text it matches whole is stored as sent but tags nothing, so the congress's name and city don't tag the study.
+    placeholder_pattern: str | None = None
 
     @field_validator("issn")
     @classmethod
@@ -257,15 +260,15 @@ class Supplement(_Strict):
             raise ValueError("publication dates are YYYY-MM-DD")
         return v
 
-    @field_validator("doi_pattern")
+    @field_validator("doi_pattern", "placeholder_pattern")
     @classmethod
-    def _pattern(cls, v: str | None) -> str | None:
+    def _pattern(cls, v: str | None, info: ValidationInfo) -> str | None:
         if v is not None:
             try:
                 re.compile(v)
             except re.error as e:
-                raise ValueError(f"doi_pattern is not a regular expression: {e}") from e
-            if v != v.lower():
+                raise ValueError(f"{info.field_name} is not a regular expression: {e}") from e
+            if info.field_name == "doi_pattern" and v != v.lower():
                 raise ValueError("doi_pattern matches lower-case DOIs, so write it in lower case")
         return v
 
@@ -3347,6 +3350,9 @@ class Series(_Strict):
     # "coverage" for a vaccination coverage series, or "deaths" for a percent of deaths. Such a figure names a
     # disease but is not a measure of the disease itself, so a plain disease question ("COVID-19 in Ohio") never
     # gets it unasked. Empty: any question that names the series' condition.
+    # asked_with words (a drug's name) that open the series only beside the condition's name or another asked_with
+    # word: by themselves they never make the source a candidate ("amphotericin B for leishmaniasis").
+    never_alone: list[str] = Field(default_factory=list)
     asked_with: list[str] = Field(default_factory=list)
     # A question that names this source by source_id gets its asked_with series without their words. With this set, a
     # question whose condition is another series of the source ("HIV") gets that one, and is told of this series ("HIV
@@ -3383,6 +3389,12 @@ class Series(_Strict):
     @classmethod
     def _asked_with_words(cls, v: list[str]) -> list[str]:
         return _check_asked_with(v)
+
+    @model_validator(mode="after")
+    def _never_alone_is_asked_with(self) -> Series:
+        if not set(self.never_alone) <= set(self.asked_with):
+            raise ValueError("never_alone lists only words the series also has in asked_with")
+        return self
 
     @field_validator("place_unconfirmed")
     @classmethod
@@ -3696,6 +3708,9 @@ class SemanticModel(_Strict):
     measures: list[Measure]
     metrics: list[Metric]
     series: list[Series] = Field(default_factory=list)
+    # Metrics that are one condition measured different ways for the same people (a case rate and a death rate):
+    # get_series says so of their rows. Never inferred from shared filters (#234).
+    measured_two_ways: list[list[str]] = Field(default_factory=list)
     # Templates for any catalogued condition label (catalog conditions.labels), pinned on conditions.dimension.
     generic_series: list[GenericSeries] = Field(default_factory=list)
     # Other names physicians use for the publisher's condition labels, each with its source (ConditionSynonym).
