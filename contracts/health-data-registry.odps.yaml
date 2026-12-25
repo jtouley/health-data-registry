@@ -476,7 +476,7 @@ outputPorts:
   - name: cdc_nndss_annual_tables
     description: NNDSS finalized annual Table 2, reported cases of notifiable infectious diseases by reporting area, as CDC printed it (CDC Stacks).
     type: tables
-    version: 0.5.0
+    version: 0.5.1
     contractId: cdc_nndss_annual_tables
     customProperties:
     - property: hosted

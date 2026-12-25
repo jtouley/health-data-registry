@@ -1,4 +1,5 @@
 dataset: cdc_nndss_annual_tables
+# 0.4.0: the contract's Legionellosis constraint travels with a Legionellosis count. No metric or number changes.
 # 0.3.0: constraint_notes, the contract's constraint said when these counts are shown beside the weekly tables'. No
 # metric, measure or number changes.
 # 0.2.0: what the publisher advises about comparing or trending these figures (publisher_advice), in its own words.
@@ -9,7 +10,7 @@ dataset: cdc_nndss_annual_tables
 # Probable and Total series of one condition side by side.
 # 0.1.1 (#903): finalized_annual_cases declares its publication stage and the weekly labels it finalizes, for
 # compare_publications. No metric, measure or number changes.
-version: 0.3.0
+version: 0.4.0
 dimensions:
   - {name: reporting_area, column: reporting_area, type: categorical, non_additive: false, description: "State, New York City, District of Columbia, territory, census region, or a US summary row, where the cases were reported."}
   - {name: table_year, column: table_year, type: time, grain: year, non_additive: false, description: "The year the annual table counts."}
@@ -88,3 +89,5 @@ publisher_advice:
 # already say this one, so only an answer without them (a count analysis) says it here.
 constraint_notes:
   - {constraint: not-the-weekly-tables, beside_source: cdc_nndss_weekly, said_in_caveats: true}
+  - constraint: legionellosis-is-broader
+    conditions: ["Legionellosis"]

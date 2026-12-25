@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nndss_annual_tables.odcs.yaml
     contract_id: cdc_nndss_annual_tables
-    contract_version: 0.5.0
+    contract_version: 0.5.1
     contract_status: draft
   data_tests:
   - odcs_check:
