@@ -456,7 +456,7 @@ class FakeListing:
 
     def __call__(self, _r: Any, _lake: Path, source: str, years: Any, *, get: Any, max_requests: int) -> Any:
         self.seen.append((source, years, get, max_requests))
-        return SimpleNamespace(ok=self.ok, lines=lambda: ["one year looked at"])
+        return SimpleNamespace(ok=self.ok, lines=lambda: ["one year looked at"], requests=0)
 
 
 def listed(monkeypatch: pytest.MonkeyPatch, *, ok: bool = True) -> FakeListing:
@@ -505,6 +505,27 @@ def test_a_publisher_that_keeps_failing_ends_the_run_after_the_configured_waits(
     waited: list[float] = []
     assert ingest.ingest(job(catalogue, tmp_path, "idweek", down), sleep=waited.append) == 1
     assert waited == [5.0]
+
+
+@pytest.mark.parametrize(("per_try", "asked_for"), [(2, [5, 3]), (5, [5])])
+def test_the_listing_request_limit_holds_across_every_try_of_one_job(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, per_try: int, asked_for: list[int]
+) -> None:
+    limits: list[int] = []
+
+    def crawl(*_args: Any, get: Any, max_requests: int) -> Any:
+        limits.append(max_requests)
+        with pytest.raises(FetchRefused):
+            get("u")
+        return SimpleNamespace(ok=False, lines=lambda: [], requests=per_try)
+
+    def down(_url: str) -> RawFetch:
+        raise FetchRefused("rate_limited", "Run it again later.")
+
+    monkeypatch.setattr(private_listing, "crawl_into_private", crawl)
+    run = job(catalogue, tmp_path, "croi_abstracts_index", down, max_requests=5)
+    assert ingest.ingest(run, sleep=lambda _s: None) == 1
+    assert limits == asked_for
 
 
 @pytest.mark.parametrize(

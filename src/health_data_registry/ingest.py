@@ -166,6 +166,7 @@ class Run:
     # Every page was asked for, though some couldn't be read: the next run asks for them all afresh, since a saved
     # page that can't be read would otherwise be read again, unchanged, every time.
     asked_all: bool = False
+    spent: bool = False  # the job's request limit is used up, so nothing more is asked
 
 
 Reader = Callable[["Job", checkpoint.Crawl], Run]
@@ -181,6 +182,7 @@ class Job:
     scheduled: bool = False
     max_requests: int | None = None  # one listing slice; None: the config's
     get: Any = None  # tests pass a fake; else the polite getter
+    requests_sent: int = 0  # by every attempt so far; the limit holds for the whole job
 
 
 def _polite(job: Job) -> Any:
@@ -287,15 +289,18 @@ def _listing(job: Job, crawl: checkpoint.Crawl) -> Run:
     if job.years:
         first, _, last = job.years.partition("-")
         years = range(int(first), int(last or first) + 1)
+    limit = job.max_requests or job.cfg.listing_max_requests
     result = crawl_into_private(
         job.registry,
         job.lake,
         job.ds.id,
         years,
         get=crawl.wrap(_polite(job), replay=False),
-        max_requests=job.max_requests or job.cfg.listing_max_requests,
+        max_requests=limit - job.requests_sent,
     )
-    return Run(done=result.ok, said=result.lines(), failed=None if result.ok else "a year was not stored")
+    job.requests_sent += result.requests or 0
+    failed = None if result.ok else "a year was not stored"
+    return Run(done=result.ok, said=result.lines(), failed=failed, spent=job.requests_sent >= limit)
 
 
 def _fill(job: Job, crawl: checkpoint.Crawl) -> Run:
@@ -423,7 +428,7 @@ def _attempts(job: Job, read: Reader, crawl: checkpoint.Crawl, sleep: Callable[[
         if run.done or run.asked_all:
             crawl.complete()
             return run
-        if not waits or not crawl.errors or crawl.blocked:
+        if run.spent or not waits or not crawl.errors or crawl.blocked:
             return run
         print(f"{job.ds.id}: {run.failed}; trying again in {waits[0]:.0f} s")
         sleep(waits.pop(0))
