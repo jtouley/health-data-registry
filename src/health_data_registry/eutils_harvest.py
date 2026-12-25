@@ -1,0 +1,210 @@
+"""Read one publication year of a PubMed selection into its private store (ADR 0031).
+
+Run by ``health-data-registry ingest <source> [--years YYYY|all]`` (ingest.py), never inside the MCP server: a
+clinician's question is answered from the stored copy, so it is never sent to PubMed.
+
+For each year: ESearch the catalog's term within that year (split when it selects more than ESearch gives), EFetch the
+records, and write ``lake/private/<source>/year=<year>.jsonl``. PubMed's year search matches a record's online date as
+well as its journal issue's, so a record is kept only in the year of its journal issue: one record, one year. A
+record whose date names no year is kept in the year that found it. A year read whole replaces the stored year, so a
+record PubMed no longer selects goes. Raw answers are kept in the source's private area (``raw/<sha256>``).
+"""
+
+from __future__ import annotations
+
+import html
+import re
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from datetime import UTC, date
+from pathlib import Path
+from typing import Any, NamedTuple
+
+from health_data_registry import private, research_tags
+from health_data_registry.adapters import eutils
+from health_data_registry.registry import Dataset, Registry
+from health_data_registry.source_config import EutilsConfig
+from health_data_registry.store import FetchLog, RawFetch
+
+Getter = Callable[[str], RawFetch]
+# NCBI allows three requests a second without a key. A catalogued government host is paced more slowly still (10 s,
+# crawl.Robots), which this never shortens.
+MIN_INTERVAL_S = 0.5
+
+
+class HarvestRefused(ValueError):
+    """The harvest can't start; the message is plain words."""
+
+
+def config(ds: Dataset) -> EutilsConfig:
+    cfg = ds.entry.source.config()
+    if not isinstance(cfg, EutilsConfig):
+        raise HarvestRefused(f"{ds.id} is not read through PubMed's E-utilities")
+    return cfg
+
+
+def years(ds: Dataset, asked: str | None, *, today: date | None = None) -> list[int]:
+    """The years one run reads: the one asked, ``all`` from the catalog's first year, else last year, this year and
+    next (new records, late ones for the year before, and issues dated next year that are already online)."""
+    this = (today or date.today()).year
+    first = config(ds).first_year
+    if asked is None:
+        return [y for y in (this - 1, this, this + 1) if y >= first]
+    if asked == "all":
+        return list(range(first, this + 2))
+    if not asked.isdigit():
+        raise HarvestRefused(f"--years is a year or `all` for {ds.id}, not {asked!r}")
+    return [int(asked)] if first <= int(asked) <= this + 1 else []
+
+
+@dataclass
+class HarvestSummary:
+    source: str
+    year: int
+    selected: int = 0  # records the year's search selects
+    rows: int = 0  # records stored in this year
+    other_year: int = 0  # records the search selected whose journal issue is another year's
+    missing: int = 0  # ids the search gave that no article record came back for
+    complete: bool = False
+
+    def lines(self) -> list[str]:
+        out = [
+            f"{self.source} {self.year}: {self.selected} selected, {self.rows} stored, {self.other_year} of "
+            "another year"
+        ]
+        if self.missing:
+            out.append(
+                f"note: {self.missing} selected ids gave no article record (a book chapter, or a record just "
+                "removed), so the year is not marked as read in full"
+            )
+        return out
+
+
+def _row(
+    record: dict[str, str | None], *, year: int, name: str, url: str, sha: str, when: str
+) -> dict[str, Any]:
+    """PubMed's elements as sent, with the metadata this registry adds: the collection, the year searched, where and
+    when it was read, and our word-rule tags over the record's plain text."""
+    plain = re.sub(r"<[^>]*>", " ", f"{record['article_title'] or ''} {record['abstract_parts'] or ''}")
+    return {
+        **record,
+        "collection": name,
+        "search_year": str(year),
+        "source_url": url,
+        "raw_sha256": sha,
+        "retrieved_at": when,
+        **research_tags.tag_record(record["article_title"] or "", html.unescape(plain)),
+    }
+
+
+def getter(registry: Registry, lake: Path, ds: Dataset) -> Getter:
+    """The polite getter every read uses, held to this source's host."""
+    from health_data_registry.crawl import Robots, fetcher
+
+    hosts = ds.entry.source.hosts
+    source = ds.entry.source
+    robots = Robots(
+        hosts,
+        government_hosts=frozenset({source.host} if source.government_host else ()),
+        api_intervals={source.host: MIN_INTERVAL_S},
+    )
+    return fetcher(registry, FetchLog(lake, ds.id), robots=robots, hosts=hosts)
+
+
+class _Pubmed:
+    """One source's E-utilities calls: every answer kept in the source's private raw area as it arrives."""
+
+    def __init__(self, registry: Registry, lake: Path, ds: Dataset, get: Getter | None) -> None:
+        private.require_private(ds)
+        self.lake, self.ds, self.cfg = lake, ds, config(ds)
+        self.ask = get if get is not None else getter(registry, lake, ds)
+        self.base = ds.entry.source.api_url.rstrip("/")
+
+    def call(self, url: str) -> RawFetch:
+        got = self.ask(url)
+        private.write_raw_private(self.lake, self.ds, [got])
+        return got
+
+    def ids(self, term: str) -> list[str]:
+        def search(part: str, limit: int) -> tuple[int, list[str]]:
+            url = eutils.search_url(self.base, self.cfg.database, part, limit)
+            return eutils.parse_search(self.call(url).content)
+
+        return eutils.all_ids(search, term, self.cfg.ids_per_search)
+
+    def records(self, ids: list[str]) -> Iterator[_Fetch]:
+        """The records of ``ids``, a fetch at a time."""
+        for i in range(0, len(ids), self.cfg.records_per_fetch):
+            batch = ids[i : i + self.cfg.records_per_fetch]
+            got = self.call(eutils.fetch_url(self.base, self.cfg.database, batch))
+            yield _Fetch(batch, eutils.parse_records(got.content), got)
+
+
+class _Fetch(NamedTuple):
+    asked: list[str]
+    records: list[dict[str, str | None]]
+    got: RawFetch
+
+    def row(self, record: dict[str, str | None], *, year: int, name: str) -> dict[str, Any]:
+        when = self.got.retrieved_at.astimezone(UTC).isoformat(timespec="seconds")
+        return _row(record, year=year, name=name, url=self.got.url, sha=self.got.sha256, when=when)
+
+
+def harvest(
+    registry: Registry, lake: Path, ds: Dataset, year: int, *, get: Getter | None = None
+) -> HarvestSummary:
+    """Read one publication year into the source's private store. See the module doc."""
+    pubmed = _Pubmed(registry, lake, ds, get)
+    ids = pubmed.ids(eutils.year_term(pubmed.cfg.term, year))
+    summary = HarvestSummary(source=ds.id, year=year, selected=len(ids))
+    name = _collection(ds)
+    rows: dict[str, dict[str, Any]] = {}
+    for fetch in pubmed.records(ids):
+        summary.missing += len(set(fetch.asked) - {r["pmid"] for r in fetch.records})
+        for r in fetch.records:
+            if eutils.publication_year(r) not in (None, year):
+                summary.other_year += 1
+                continue
+            rows[str(r["pmid"])] = fetch.row(r, year=year, name=name)
+    summary.rows = len(rows)
+    summary.complete = summary.missing == 0
+    partition = f"year={year}"
+    # Written before the older year lets go of a moved record, so a failed write never loses one.
+    private.write_rows(lake, ds, partition, list(rows.values()), complete=summary.complete,
+                       replace=summary.complete, moving=True)  # fmt: skip
+    _drop_moved(lake, ds, partition, set(rows))
+    return summary
+
+
+def sweep_retractions(registry: Registry, lake: Path, ds: Dataset, *, get: Getter | None = None) -> list[str]:
+    """Re-read every record PubMed now marks retracted, whatever its year, into the stored year that holds it: the
+    weekly run reads only recent years, and a retraction can come long after. Returns the run's lines."""
+    pubmed = _Pubmed(registry, lake, ds, get)
+    ids = pubmed.ids(f"({pubmed.cfg.term}) AND {eutils.RETRACTED_TERM}")
+    stored = {key[0]: p for p in private.partitions(lake, ds) for key in private.stored_rows(lake, ds, p)}
+    changed = 0
+    for fetch in pubmed.records([i for i in ids if i in stored]):
+        for r in fetch.records:
+            partition = stored[str(r["pmid"])]
+            row = fetch.row(r, year=int(partition.removeprefix("year=")), name=_collection(ds))
+            private.write_rows(lake, ds, partition, [row], complete=private.is_complete(lake, ds, partition))
+            changed += 1
+    return [f"{ds.id}: {len(ids)} retracted records on PubMed, {changed} of them held and read again"]
+
+
+def _collection(ds: Dataset) -> str:
+    return ds.entry.source.conference_name or ds.entry.title
+
+
+def _drop_moved(lake: Path, ds: Dataset, partition: str, pmids: set[str]) -> None:
+    """A record whose journal date PubMed has since changed is taken out of the year it was stored in before, so it
+    stays one row (private.write_rows refuses the same id in two years)."""
+    for other in private.partitions(lake, ds):
+        if other == partition:
+            continue
+        held = private.stored_rows(lake, ds, other)
+        if moved := {key for key in held if key[0] in pmids}:
+            keep = [row for key, row in held.items() if key not in moved]
+            private.write_rows(
+                lake, ds, other, keep, complete=private.is_complete(lake, ds, other), replace=True
+            )

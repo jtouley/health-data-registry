@@ -1,7 +1,8 @@
 """A scripted reference client: turns tool responses into the reply a careful client would give.
 
-It writes only what the tools returned: each row of a series or rate table, the provenance lines that came with
-it, and a decline when nothing fits. It never adds, compares or rounds numbers. The smoke test scores its replies
+It writes only what the tools returned: each row of a series or rate table, each source named in plain words as its
+tool response says to name it (never the audit record: no hash, snapshot id or contract version, #431), and a
+decline when nothing fits. It never adds, compares or rounds numbers. The smoke test scores its replies
 with eval/scorer.py, so a server change that drops provenance, merges series or loses a flag fails the same rules
 the behaviour eval applies to a real client.
 """
@@ -11,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from eval import numbers as num
-from eval.scorer import PROVENANCE_RE
+from eval.scorer import NAME_RE
 
 SEPARATE_SERIES = (
     "Each condition below is its own series, reported as published and never added to another; each year's "
@@ -28,9 +29,10 @@ def table_rows(response: str) -> list[dict[str, str]]:
     return out
 
 
-def provenance_lines(responses: Sequence[str]) -> list[str]:
-    """Every `Provenance for <id>: ...` line the responses carried, once each, as the reply must repeat them."""
-    return list(dict.fromkeys(m.group(0) for r in responses for m in PROVENANCE_RE.finditer(r)))
+def source_lines(responses: Sequence[str]) -> list[str]:
+    """Each source the responses read, once, named in plain words as the tool says to name it."""
+    names = dict.fromkeys(m.group(1) for r in responses for m in NAME_RE.finditer(r))
+    return [f"Source: {n}." for n in names]
 
 
 def _series_sentence(r: dict[str, str]) -> str:
@@ -56,7 +58,7 @@ def _rate_sentence(r: dict[str, str]) -> str:
 
 
 def answer(responses: Sequence[str]) -> str:
-    """The reply built from the series and rate tables in `responses`, then their provenance lines."""
+    """The reply built from the series and rate tables in `responses`, then their sources in plain words."""
     lines = [SEPARATE_SERIES]
     for resp in responses:
         for r in table_rows(resp):
@@ -64,7 +66,7 @@ def answer(responses: Sequence[str]) -> str:
                 lines.append(_series_sentence(r))
             elif "rate_per_100k" in r:
                 lines.append(_rate_sentence(r))
-    return "\n".join(lines + provenance_lines(responses)) + "\n"
+    return "\n".join(lines + source_lines(responses)) + "\n"
 
 
 def fitting_sources(suggest_response: str) -> list[str]:

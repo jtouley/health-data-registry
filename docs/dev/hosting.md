@@ -18,7 +18,7 @@ Claude (Anthropic's servers) --HTTPS 443--> <owner>-<space>.hf.space (Hugging Fa
   lives on the server, so a restart or a Space waking from sleep never breaks a client. The 2026-07-28 protocol
   is sessionless in the SDK anyway.
 - **Data:** only an immutable release of the open data hub: `HDR_HUB`, default `hf://datasets/jtouley/health-data-registry`,
-  resolved once to its newest `release-<date>` tag (or pinned with `@release-<date>`, or with a full commit id),
+  resolved once to a `release-<date>` tag (**Which release**, below, says which; or pinned with `@release-<date>`, or with a full commit id),
   checked against the release manifest's sha256 and contract versions
   ([hub.py](../../src/health_data_registry/hub.py)). A Hugging Face tag can be moved, so the tag is resolved
   once to the commit it names, every file is downloaded at that commit into a cache folder named by the commit,
@@ -27,6 +27,18 @@ Claude (Anthropic's servers) --HTTPS 443--> <owner>-<space>.hf.space (Hugging Fa
   its pinned part) before provenance names its build. Never a
   local lake. Restricted sources are read live by their rules, or from their private store with
   `HDR_PRIVATE_HF_TOKEN`, a Space secret read only from the environment.
+- **Which release.** The newest tag, unless it was built from contracts newer than the server's (a data merge
+  published before the new version is deployed). Then the server takes the newest earlier release in which it can
+  read every source the newest one holds, and logs both tags and the source ids. Every source's data can then be
+  older than the newest release until the new version is deployed. A source the newest release no longer holds
+  isn't read from the earlier one.
+  - If no earlier release fits, it reads the newest and refuses only the sources whose contracts differ. That
+    includes a server newer than the data: publish a new release.
+  - A damaged earlier release is skipped. If the newest one's manifest is damaged, it is chosen unchecked, with a
+    warning in the log.
+  - It chooses once. If the hub's tags can't be listed, it reads the newest release already chosen in its cache,
+    if there is one, and keeps it until restart; otherwise the next question tries again
+    ([hub.py](../../src/health_data_registry/hub.py), `_readable_release`).
 - **Every source is served** ([ADR 0027](../adr/0027-every-source-served-off-switch-per-source.md)). To switch
   some off, set `HDR_SOURCES_OFF` to their ids, separated by commas (for example
   `HDR_SOURCES_OFF=mdhhs_measles_county`), and restart. The start-up log names what is off. An
@@ -73,18 +85,26 @@ of a long answer would then be larger than claude.ai takes per result. That refu
 The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_RATE_KEYS` and
 `HDR_QUERY_RESULT_MB` are no longer read; the server logs a warning naming any that is still set.
 
-- **Deadline:** one budget per call caps every fetch, retry and hub download inside it. Without it a live WHO
+- **Deadline:** one budget per call caps every fetch, retry and hub download inside it. It counts from when the
+  request arrives, so waiting for a worker thread or the engine uses it up too. Without it a live WHO
   read could retry 4 times at up to 180 s each (`crawl.RETRIES`, `crawl.FETCH_TIMEOUT_S`), per page. Each
   attempt is shortened to what is left, no retry starts once its back-off would pass the deadline, and the
   clinician gets "This question needed more time than the hosted server allows…" with a next step. If a library
   call ignores the deadline, the guard answers anyway after the grace, and the engine is poisoned until that
   call ends (see Query isolation).
-- **Live reads in parallel:** when a question (`get_series`, `get_aligned_with_gbd`) matches two or more sources
-  read live from their publishers, they are read at the same time first (`Engine.prefetched_live`), with no limit
-  of their own: each read runs within the call's deadline, as one read alone would. One host's sources are read one
-  after another by one worker, so its pace holds, and every source read with the browser shares one worker, so the
-  server runs one browser at a time. A failure of one read is that source's alone, reported beside the others' rows,
-  and is forgotten when the answer ends. The call's own deadline running out still stops the whole answer.
+- **Reads in parallel:** when a `get_series` or `get_aligned_with_gbd` question matches two or more sources that must be read afresh (a private store, or a
+  publisher live), they are read at the same time first (`Engine.prefetched_live`), with no limit of their own: each
+  read runs within the call's deadline, as one read alone would. Private stores and publishers are read together;
+  if a store can't answer and its source must be read live instead, that read comes after. One host's sources are read one after another by one
+  worker, so its pace holds, and every source read with the browser shares one worker, so the server runs one browser
+  at a time. A failure of one read is that source's alone, reported beside the others' rows, and is forgotten when
+  the answer ends. The call's own deadline running out still stops the whole answer.
+- **A stop lets calls finish:** on a redeploy or restart, the server waits for calls in flight before it exits,
+  up to the tool-call limit plus its grace (210 s by default; `uvicorn_config`). Without this, the reply stream
+  closed at once and the client got a `200` with an empty body. A platform that kills the process sooner still cuts
+  a call off, and the exit after `HDR_POISONED_EXIT_S` doesn't wait. A `GET` of `/mcp` is answered `405` and
+  `subscriptions/listen` isn't served: the server never sends anything on either, and an open stream would hold up
+  the stop.
 - **Query isolation** ([isolation.py](../../src/health_data_registry/isolation.py), issue #64). Every query,
   `query_sql` and compiled metric SQL alike, runs in a child process forked from a preloaded forkserver: 40 to
   80 ms more per query than in-process (measured on the synthetic lake, Linux; 78 ms on a 4-vCPU container). The child gets only the tables
@@ -167,7 +187,7 @@ The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_
   working after a restart, and the clinician is told to start again from page 1). A pin the server didn't sign is refused, so a forged pin can't point the
   server at another hub commit; a pin may name only a `release-<date>` tag, never a bare commit. A later page
   whose rows differ from page 1's in number or keys is refused, never mixed; a call that runs out of time is
-  refused whole, never answered with the sources it managed to read. The hosted server resolves the newest release once per process,
+  refused whole, never answered with the sources it managed to read. The hosted server resolves its release once per process,
   so a restart can move it to a newer release between two pages; a page whose pin names the older tag is then
   read from that tag (a second engine on `…@release-<date>`, at most two kept, in the same bounded cache). If
   the tag is gone, or a restricted source's in-memory read has expired (those are never kept), the page is
@@ -352,7 +372,9 @@ Deploys come from `.github/workflows/deploy-space.yml` on a release tag ([automa
    change it there and run `make docs`.
 
 Ongoing: publish a new hub release with `export-public`; restart the Space (or pin `HDR_HUB`) to move to it, since a
-running server keeps the release it resolved at start. Read the hourly counters in the Space's logs (Logs, then
+running server keeps the release it resolved at start. If the new release was built from contracts the server
+can't read, a restart reads an earlier one if one fits (**Which release**, above), and otherwise refuses those sources:
+deploy the new version first. Read the hourly counters in the Space's logs (Logs, then
 Container; search for `tool calls in the hour from`) for refusals, failures and timeouts; save the log
 and run `health-data-registry caps-report` on it to see which sources gave 5,000 rows or more or very large
 answers. A free Space

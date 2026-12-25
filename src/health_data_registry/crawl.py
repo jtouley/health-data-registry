@@ -292,7 +292,7 @@ class Robots:
 
     def _delays(self, host: str, rp: RobotFileParser | None) -> tuple[float, float]:
         """(our own floor for the host, the whole wait between two of its requests)."""
-        from health_data_registry.access import pace_s
+        from health_data_registry.access import pace_s, pace_scale
 
         ours = max(self.min_interval if host in self.paced else 0.0, self.source_intervals.get(host, 0.0))
         rate = rp.request_rate(ROBOTS_AGENT) if rp is not None else None
@@ -303,7 +303,7 @@ class Robots:
             api_interval=self.api_intervals.get(host),
             source_min=None,
         )
-        return ours, delay
+        return ours * pace_scale(), delay
 
     def pace_for(self, host: str) -> float:
         """The wait between two requests to ``host`` this policy enforces, from what it has read so far."""
@@ -338,6 +338,7 @@ class Robots:
         robots.txt disallowed the path and the government-host policy overrode it.
         """
         from health_data_registry import deadline
+        from health_data_registry.access import pace_scale
         from health_data_registry.fetch import FetchRefused
 
         host = (urlsplit(url).hostname or "").lower()
@@ -370,7 +371,9 @@ class Robots:
                 if left is not None and left <= due:  # inside a hosted call: never sleep past its deadline
                     raise deadline.DeadlineExceeded()
                 ours = max(0.0, self.last[host] + floor - now)
-                charged = due - ours
+                charged = (
+                    due - ours
+                ) / pace_scale()  # the budget counts one crawler's waits (HDR_PACE_SCALE)
                 with self._waited_lock:
                     if self.waited + charged > self.budget:
                         raise FetchRefused(
