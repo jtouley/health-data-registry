@@ -4,9 +4,11 @@ provenance_columns:
 - _snapshot_id
 - _raw_sha256
 datasets:
+  # ahead_ehe_indicators
   ahead_ehe_indicators:
     contract: contracts/ahead_ehe_indicators.odcs.yaml
     contract_version: 0.3.2
+    # what the live read of ahead_ehe_indicators runs
     raw_fields:
     - count
     - count_lower_confidence_bound
@@ -293,9 +295,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of ahead_ehe_indicators
+  # ahead_ehe_jurisdictions
   ahead_ehe_jurisdictions:
     contract: contracts/ahead_ehe_jurisdictions.odcs.yaml
     contract_version: 0.3.2
+    # what the live read of ahead_ehe_jurisdictions runs
     raw_fields:
     - count
     - count_lower_confidence_bound
@@ -591,9 +596,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of ahead_ehe_jurisdictions
+  # cdc_nwss_h5
   cdc_nwss_h5:
     contract: contracts/cdc_nwss_h5.odcs.yaml
     contract_version: 0.3.0
+    # what the live read of cdc_nwss_h5 runs
     raw_fields:
     - counties_served
     - county_fips
@@ -759,9 +767,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of cdc_nwss_h5
+  # cdc_nwss_measles
   cdc_nwss_measles:
     contract: contracts/cdc_nwss_measles.odcs.yaml
     contract_version: 0.3.0
+    # what the live read of cdc_nwss_measles runs
     raw_fields:
     - counties_served
     - county_fips
@@ -927,9 +938,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of cdc_nwss_measles
+  # cdc_nwss_mpox
   cdc_nwss_mpox:
     contract: contracts/cdc_nwss_mpox.odcs.yaml
     contract_version: 0.3.0
+    # what the live read of cdc_nwss_mpox runs
     raw_fields:
     - counties_served
     - county_fips
@@ -1095,9 +1109,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of cdc_nwss_mpox
+  # cdc_outpatient_antibiotic_rx
   cdc_outpatient_antibiotic_rx:
     contract: contracts/cdc_outpatient_antibiotic_rx.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of cdc_outpatient_antibiotic_rx runs
     raw_fields:
     - age
     - antibiotic_class
@@ -1238,9 +1255,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of cdc_outpatient_antibiotic_rx
+  # detroit_dhd_covid_archive_daily
   detroit_dhd_covid_archive_daily:
     contract: contracts/detroit_dhd_covid_archive_daily.odcs.yaml
     contract_version: 0.5.0
+    # what the live read of detroit_dhd_covid_archive_daily runs
     raw_fields:
     - AGG(Confirmed & Probable Case Count)
     - AGG(Confirmed & Probable Case Count) flag
@@ -1342,9 +1362,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_covid_archive_daily
+  # detroit_dhd_covid_deaths_daily
   detroit_dhd_covid_deaths_daily:
     contract: contracts/detroit_dhd_covid_deaths_daily.odcs.yaml
     contract_version: 0.3.0
+    # what the live read of detroit_dhd_covid_deaths_daily runs
     raw_fields:
     - AGG(Confirmed & Probable Death Count ZN)
     - AGG(Confirmed & Probable Death Count ZN) flag
@@ -1446,9 +1469,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_covid_deaths_daily
+  # detroit_dhd_covid_demographics
   detroit_dhd_covid_demographics:
     contract: contracts/detroit_dhd_covid_demographics.odcs.yaml
     contract_version: 0.3.0
+    # what the live read of detroit_dhd_covid_demographics runs
     raw_fields:
     - AGG(Tot Rec Prob Suppressed) (alias)
     - AGG(Tot Rec Prob Suppressed) flag
@@ -1610,9 +1636,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_covid_demographics
+  # detroit_dhd_covid_hospital
   detroit_dhd_covid_hospital:
     contract: contracts/detroit_dhd_covid_hospital.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of detroit_dhd_covid_hospital runs
     raw_fields:
     - SUM(Percent Inpatient Beds Occupied) (alias)
     - SUM(Percent Inpatient Beds Occupied) flag
@@ -1703,9 +1732,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_covid_hospital
+  # detroit_dhd_covid_vax_age
   detroit_dhd_covid_vax_age:
     contract: contracts/detroit_dhd_covid_vax_age.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of detroit_dhd_covid_vax_age runs
     raw_fields:
     - AGG(Coverage NEW)
     - AGG(Coverage NEW) flag
@@ -1799,9 +1831,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_covid_vax_age
+  # detroit_dhd_covid_vax_michigan
   detroit_dhd_covid_vax_michigan:
     contract: contracts/detroit_dhd_covid_vax_michigan.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of detroit_dhd_covid_vax_michigan runs
     raw_fields:
     - AVG(Michigan Pop All Ages) (alias)
     - AVG(Michigan Pop All Ages) flag
@@ -1932,9 +1967,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_covid_vax_michigan
+  # detroit_dhd_covid_vax_places
   detroit_dhd_covid_vax_places:
     contract: contracts/detroit_dhd_covid_vax_places.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of detroit_dhd_covid_vax_places runs
     raw_fields:
     - AGG(Initiation %) (alias)
     - AGG(Initiation %) flag
@@ -2087,9 +2125,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_covid_vax_places
+  # detroit_dhd_covid_vax_sex
   detroit_dhd_covid_vax_sex:
     contract: contracts/detroit_dhd_covid_vax_sex.odcs.yaml
     contract_version: 0.1.1
+    # what the live read of detroit_dhd_covid_vax_sex runs
     raw_fields:
     - AGG(Completion less than 0) (alias)
     - AGG(Completion less than 0) flag
@@ -2187,9 +2228,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_covid_vax_sex
+  # detroit_dhd_covid_zip
   detroit_dhd_covid_zip:
     contract: contracts/detroit_dhd_covid_zip.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of detroit_dhd_covid_zip runs
     raw_fields:
     - SUM(Zip case count All) (alias)
     - SUM(Zip case count All) flag
@@ -2287,9 +2331,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_covid_zip
+  # detroit_dhd_ehe
   detroit_dhd_ehe:
     contract: contracts/detroit_dhd_ehe.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of detroit_dhd_ehe runs
     raw_fields:
     - Aggregate Metric1
     - Race/Gender1 (alias)
@@ -2375,9 +2422,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_ehe
+  # detroit_dhd_epi_annual
   detroit_dhd_epi_annual:
     contract: contracts/detroit_dhd_epi_annual.odcs.yaml
     contract_version: 0.5.0
+    # what the live read of detroit_dhd_epi_annual runs
     raw_fields:
     - Location (alias)
     - SUM(Cases) (alias)
@@ -2498,9 +2548,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_epi_annual
+  # detroit_dhd_measles_cases
   detroit_dhd_measles_cases:
     contract: contracts/detroit_dhd_measles_cases.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of detroit_dhd_measles_cases runs
     raw_fields:
     - Measure Names (alias)
     - Measure Values
@@ -2611,9 +2664,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_measles_cases
+  # detroit_dhd_measles_vaccination
   detroit_dhd_measles_vaccination:
     contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
     contract_version: 0.1.1
+    # what the live read of detroit_dhd_measles_vaccination runs
     raw_fields:
     - Measure Names (alias)
     - Measure Values
@@ -2699,9 +2755,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_measles_vaccination
+  # detroit_dhd_resp_ed_demographics
   detroit_dhd_resp_ed_demographics:
     contract: contracts/detroit_dhd_resp_ed_demographics.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of detroit_dhd_resp_ed_demographics runs
     raw_fields:
     - Demographic1
     - Diagnosis1
@@ -2795,9 +2854,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_resp_ed_demographics
+  # detroit_dhd_resp_ed_weekly
   detroit_dhd_resp_ed_weekly:
     contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
     contract_version: 0.4.0
+    # what the live read of detroit_dhd_resp_ed_weekly runs
     raw_fields:
     - Diagnosis1
     - SUM(Percent)
@@ -2901,9 +2963,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_resp_ed_weekly
+  # detroit_dhd_resp_immunization
   detroit_dhd_resp_immunization:
     contract: contracts/detroit_dhd_resp_immunization.odcs.yaml
     contract_version: 0.1.1
+    # what the live read of detroit_dhd_resp_immunization runs
     raw_fields:
     - Demographic
     - SUM(Cumulative Cvg)
@@ -3007,9 +3072,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_resp_immunization
+  # detroit_dhd_ryan_white
   detroit_dhd_ryan_white:
     contract: contracts/detroit_dhd_ryan_white.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of detroit_dhd_ryan_white runs
     raw_fields:
     - Aggregate Metric1
     - Race/Gender1 (alias)
@@ -3095,9 +3163,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of detroit_dhd_ryan_white
+  # mdhhs_hiv_causes_of_death
   mdhhs_hiv_causes_of_death:
     contract: contracts/mdhhs_hiv_causes_of_death.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of mdhhs_hiv_causes_of_death runs
     raw_fields:
     - COD subgroup (alias)
     - SUM(COD Count) (alias)
@@ -3225,9 +3296,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of mdhhs_hiv_causes_of_death
+  # mdhhs_hiv_deaths_by_year
   mdhhs_hiv_deaths_by_year:
     contract: contracts/mdhhs_hiv_deaths_by_year.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of mdhhs_hiv_deaths_by_year runs
     raw_fields:
     - Measure Names (alias)
     - Measure Values
@@ -3340,9 +3414,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of mdhhs_hiv_deaths_by_year
+  # mdhhs_hiv_mortality_demographics
   mdhhs_hiv_mortality_demographics:
     contract: contracts/mdhhs_hiv_mortality_demographics.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of mdhhs_hiv_mortality_demographics runs
     raw_fields:
     - AGG(Rate (figure)) (alias)
     - ATTR(Variable) (alias)
@@ -3469,9 +3546,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of mdhhs_hiv_mortality_demographics
+  # mdhhs_hiv_trends
   mdhhs_hiv_trends:
     contract: contracts/mdhhs_hiv_trends.odcs.yaml
     contract_version: 0.1.1
+    # what the live read of mdhhs_hiv_trends runs
     raw_fields:
     - cell_text
     - column_header
@@ -3729,9 +3809,12 @@ datasets:
         severity: error
         test: not_null
         column: place_key
+  # end of mdhhs_hiv_trends
+  # mdhhs_hiv_trends_2015_2024
   mdhhs_hiv_trends_2015_2024:
     contract: contracts/mdhhs_hiv_trends_2015_2024.odcs.yaml
     contract_version: 0.1.1
+    # what the live read of mdhhs_hiv_trends_2015_2024 runs
     raw_fields:
     - cell_text
     - column_header
@@ -3989,9 +4072,12 @@ datasets:
         severity: error
         test: not_null
         column: place_key
+  # end of mdhhs_hiv_trends_2015_2024
+  # mdhhs_measles_county
   mdhhs_measles_county:
     contract: contracts/mdhhs_measles_county.odcs.yaml
     contract_version: 0.6.0
+    # what the live read of mdhhs_measles_county runs
     raw_fields:
     - County (alias)
     - SUM(c_Outbreak Cases) (alias)
@@ -4102,9 +4188,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of mdhhs_measles_county
+  # mdhhs_resp_admissions
   mdhhs_resp_admissions:
     contract: contracts/mdhhs_resp_admissions.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of mdhhs_resp_admissions runs
     raw_fields:
     - DAY(Week Ending)
     - SUM(All COVID) (alias)
@@ -4225,9 +4314,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of mdhhs_resp_admissions
+  # mdhhs_resp_ed_overall
   mdhhs_resp_ed_overall:
     contract: contracts/mdhhs_resp_ed_overall.odcs.yaml
     contract_version: 0.1.1
+    # what the live read of mdhhs_resp_ed_overall runs
     raw_fields:
     - DAY(Week Ending)
     - Measure Names (alias)
@@ -4320,9 +4412,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of mdhhs_resp_ed_overall
+  # mdhhs_resp_imm_covid_state_coverage
   mdhhs_resp_imm_covid_state_coverage:
     contract: contracts/mdhhs_resp_imm_covid_state_coverage.odcs.yaml
     contract_version: 0.1.3
+    # what the live read of mdhhs_resp_imm_covid_state_coverage runs
     raw_fields:
     - AGG(Censor cvg text) (alias)
     - AGG(Censor cvg text) flag
@@ -4437,9 +4532,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of mdhhs_resp_imm_covid_state_coverage
+  # mdhhs_resp_imm_covid_state_doses
   mdhhs_resp_imm_covid_state_doses:
     contract: contracts/mdhhs_resp_imm_covid_state_doses.odcs.yaml
     contract_version: 0.1.2
+    # what the live read of mdhhs_resp_imm_covid_state_doses runs
     raw_fields:
     - ATTR(Season) (alias)
     - ATTR(Week End Date) (alias)
@@ -4537,9 +4635,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of mdhhs_resp_imm_covid_state_doses
+  # mdhhs_resp_imm_flu_state_coverage
   mdhhs_resp_imm_flu_state_coverage:
     contract: contracts/mdhhs_resp_imm_flu_state_coverage.odcs.yaml
     contract_version: 0.1.3
+    # what the live read of mdhhs_resp_imm_flu_state_coverage runs
     raw_fields:
     - AGG(Censor cvg text) (alias)
     - AGG(Censor cvg text) flag
@@ -4654,9 +4755,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of mdhhs_resp_imm_flu_state_coverage
+  # mdhhs_resp_imm_flu_state_doses
   mdhhs_resp_imm_flu_state_doses:
     contract: contracts/mdhhs_resp_imm_flu_state_doses.odcs.yaml
     contract_version: 0.1.2
+    # what the live read of mdhhs_resp_imm_flu_state_doses runs
     raw_fields:
     - ATTR(Season) (alias)
     - ATTR(Week End Date) (alias)
@@ -4754,9 +4858,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of mdhhs_resp_imm_flu_state_doses
+  # mdhhs_resp_imm_rsv_infant
   mdhhs_resp_imm_rsv_infant:
     contract: contracts/mdhhs_resp_imm_rsv_infant.odcs.yaml
     contract_version: 0.1.2
+    # what the live read of mdhhs_resp_imm_rsv_infant runs
     raw_fields:
     - AGG(Censor population) (alias)
     - AGG(Censor population) flag
@@ -4875,9 +4982,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of mdhhs_resp_imm_rsv_infant
+  # mdhhs_resp_imm_rsv_older
   mdhhs_resp_imm_rsv_older:
     contract: contracts/mdhhs_resp_imm_rsv_older.odcs.yaml
     contract_version: 0.1.1
+    # what the live read of mdhhs_resp_imm_rsv_older runs
     raw_fields:
     - AGG(Censor cvg text) (alias)
     - AGG(Censor cvg text) flag
@@ -5000,9 +5110,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of mdhhs_resp_imm_rsv_older
+  # mdhhs_resp_imm_state_age
   mdhhs_resp_imm_state_age:
     contract: contracts/mdhhs_resp_imm_state_age.odcs.yaml
     contract_version: 0.1.1
+    # what the live read of mdhhs_resp_imm_state_age runs
     raw_fields:
     - AGG(Censor cvg text) (alias)
     - AGG(Censor cvg text) flag
@@ -5108,9 +5221,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of mdhhs_resp_imm_state_age
+  # mdhhs_resp_imm_summary
   mdhhs_resp_imm_summary:
     contract: contracts/mdhhs_resp_imm_summary.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of mdhhs_resp_imm_summary runs
     raw_fields:
     - ATTR(Week End Date) (alias)
     - Measure Names (alias)
@@ -5211,9 +5327,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of mdhhs_resp_imm_summary
+  # mdhhs_resp_imm_summary_places
   mdhhs_resp_imm_summary_places:
     contract: contracts/mdhhs_resp_imm_summary_places.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of mdhhs_resp_imm_summary_places runs
     raw_fields:
     - ATTR(Geography) (alias)
     - ATTR(Season) (alias)
@@ -5330,9 +5449,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of mdhhs_resp_imm_summary_places
+  # mdhhs_sti_county
   mdhhs_sti_county:
     contract: contracts/mdhhs_sti_county.odcs.yaml
     contract_version: 0.4.1
+    # what the live read of mdhhs_sti_county runs
     raw_fields:
     - '2001'
     - '2002'
@@ -5643,9 +5765,12 @@ datasets:
         severity: error
         test: not_null
         column: place_key
+  # end of mdhhs_sti_county
+  # mdhhs_sti_trends
   mdhhs_sti_trends:
     contract: contracts/mdhhs_sti_trends.odcs.yaml
     contract_version: 0.1.1
+    # what the live read of mdhhs_sti_trends runs
     raw_fields:
     - cell_text
     - change_years
@@ -5914,9 +6039,12 @@ datasets:
         severity: error
         test: not_null
         column: place_key
+  # end of mdhhs_sti_trends
+  # mdhhs_sti_trends_2015_2024
   mdhhs_sti_trends_2015_2024:
     contract: contracts/mdhhs_sti_trends_2015_2024.odcs.yaml
     contract_version: 0.1.1
+    # what the live read of mdhhs_sti_trends_2015_2024 runs
     raw_fields:
     - cell_text
     - change_years
@@ -6185,9 +6313,12 @@ datasets:
         severity: error
         test: not_null
         column: place_key
+  # end of mdhhs_sti_trends_2015_2024
+  # who_gho_amr_ecoli_3gc
   who_gho_amr_ecoli_3gc:
     contract: contracts/who_gho_amr_ecoli_3gc.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_amr_ecoli_3gc runs
     raw_fields:
     - Comments
     - Date
@@ -6305,9 +6436,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_amr_ecoli_3gc
+  # who_gho_amr_mrsa
   who_gho_amr_mrsa:
     contract: contracts/who_gho_amr_mrsa.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_amr_mrsa runs
     raw_fields:
     - Comments
     - Date
@@ -6425,9 +6559,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_amr_mrsa
+  # who_gho_art_coverage
   who_gho_art_coverage:
     contract: contracts/who_gho_art_coverage.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_art_coverage runs
     raw_fields:
     - Comments
     - Date
@@ -6561,9 +6698,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_art_coverage
+  # who_gho_country
   who_gho_country:
     contract: contracts/who_gho_country.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_country runs
     raw_fields:
     - Code
     - Dimension
@@ -6643,9 +6783,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_country
+  # who_gho_dtp3_coverage
   who_gho_dtp3_coverage:
     contract: contracts/who_gho_dtp3_coverage.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_dtp3_coverage runs
     raw_fields:
     - Comments
     - Date
@@ -6763,9 +6906,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_dtp3_coverage
+  # who_gho_gonorrhoea_isolates_tested
   who_gho_gonorrhoea_isolates_tested:
     contract: contracts/who_gho_gonorrhoea_isolates_tested.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_gonorrhoea_isolates_tested runs
     raw_fields:
     - Comments
     - Date
@@ -6893,9 +7039,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_gonorrhoea_isolates_tested
+  # who_gho_gonorrhoea_resistance
   who_gho_gonorrhoea_resistance:
     contract: contracts/who_gho_gonorrhoea_resistance.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_gonorrhoea_resistance runs
     raw_fields:
     - Comments
     - Date
@@ -7023,9 +7172,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_gonorrhoea_resistance
+  # who_gho_hbsag_under5
   who_gho_hbsag_under5:
     contract: contracts/who_gho_hbsag_under5.odcs.yaml
     contract_version: 0.2.0
+    # what the live read of who_gho_hbsag_under5 runs
     raw_fields:
     - Comments
     - DataSourceDim
@@ -7169,9 +7321,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_hbsag_under5
+  # who_gho_hbv_new_infections
   who_gho_hbv_new_infections:
     contract: contracts/who_gho_hbv_new_infections.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_hbv_new_infections runs
     raw_fields:
     - Comments
     - Date
@@ -7312,9 +7467,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_hbv_new_infections
+  # who_gho_hcv_new_infections
   who_gho_hcv_new_infections:
     contract: contracts/who_gho_hcv_new_infections.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_hcv_new_infections runs
     raw_fields:
     - Comments
     - Date
@@ -7455,9 +7613,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_hcv_new_infections
+  # who_gho_hepatitis_bc_deaths
   who_gho_hepatitis_bc_deaths:
     contract: contracts/who_gho_hepatitis_bc_deaths.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_hepatitis_bc_deaths runs
     raw_fields:
     - Comments
     - Date
@@ -7598,9 +7759,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_hepatitis_bc_deaths
+  # who_gho_hepb3_coverage
   who_gho_hepb3_coverage:
     contract: contracts/who_gho_hepb3_coverage.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_hepb3_coverage runs
     raw_fields:
     - Comments
     - Date
@@ -7718,9 +7882,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_hepb3_coverage
+  # who_gho_hiv_incidence
   who_gho_hiv_incidence:
     contract: contracts/who_gho_hiv_incidence.odcs.yaml
     contract_version: 0.4.0
+    # what the live read of who_gho_hiv_incidence runs
     raw_fields:
     - Comments
     - Date
@@ -7857,9 +8024,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_hiv_incidence
+  # who_gho_malaria_deaths
   who_gho_malaria_deaths:
     contract: contracts/who_gho_malaria_deaths.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_malaria_deaths runs
     raw_fields:
     - Comments
     - Date
@@ -7993,9 +8163,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_malaria_deaths
+  # who_gho_malaria_incidence
   who_gho_malaria_incidence:
     contract: contracts/who_gho_malaria_incidence.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_malaria_incidence runs
     raw_fields:
     - Comments
     - Date
@@ -8129,9 +8302,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_malaria_incidence
+  # who_gho_mcv1_coverage
   who_gho_mcv1_coverage:
     contract: contracts/who_gho_mcv1_coverage.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_mcv1_coverage runs
     raw_fields:
     - Comments
     - Date
@@ -8249,9 +8425,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_mcv1_coverage
+  # who_gho_mcv2_coverage
   who_gho_mcv2_coverage:
     contract: contracts/who_gho_mcv2_coverage.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_mcv2_coverage runs
     raw_fields:
     - Comments
     - Date
@@ -8369,9 +8548,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_mcv2_coverage
+  # who_gho_measles_cases
   who_gho_measles_cases:
     contract: contracts/who_gho_measles_cases.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_measles_cases runs
     raw_fields:
     - Comments
     - Date
@@ -8489,9 +8671,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_measles_cases
+  # who_gho_rr_tb_incidence
   who_gho_rr_tb_incidence:
     contract: contracts/who_gho_rr_tb_incidence.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_rr_tb_incidence runs
     raw_fields:
     - Comments
     - Date
@@ -8625,9 +8810,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_rr_tb_incidence
+  # who_gho_rr_tb_testing_new
   who_gho_rr_tb_testing_new:
     contract: contracts/who_gho_rr_tb_testing_new.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_rr_tb_testing_new runs
     raw_fields:
     - Comments
     - Date
@@ -8745,9 +8933,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_rr_tb_testing_new
+  # who_gho_rr_tb_treatment_success
   who_gho_rr_tb_treatment_success:
     contract: contracts/who_gho_rr_tb_treatment_success.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_rr_tb_treatment_success runs
     raw_fields:
     - Comments
     - Date
@@ -8865,9 +9056,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_rr_tb_treatment_success
+  # who_gho_tb_deaths
   who_gho_tb_deaths:
     contract: contracts/who_gho_tb_deaths.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_tb_deaths runs
     raw_fields:
     - Comments
     - Date
@@ -9001,9 +9195,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_tb_deaths
+  # who_gho_tb_incidence
   who_gho_tb_incidence:
     contract: contracts/who_gho_tb_incidence.odcs.yaml
     contract_version: 0.3.0
+    # what the live read of who_gho_tb_incidence runs
     raw_fields:
     - Comments
     - Date
@@ -9137,9 +9334,12 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_tb_incidence
+  # who_gho_tb_treatment_coverage
   who_gho_tb_treatment_coverage:
     contract: contracts/who_gho_tb_treatment_coverage.odcs.yaml
     contract_version: 0.1.0
+    # what the live read of who_gho_tb_treatment_coverage runs
     raw_fields:
     - Comments
     - Date
@@ -9273,6 +9473,7 @@ datasets:
         severity: error
         test: not_null
         column: raw_sha256
+  # end of who_gho_tb_treatment_coverage
 derived:
   detroit_covid19_weekly:
     contract_version: 0.3.0

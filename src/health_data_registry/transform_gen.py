@@ -3100,13 +3100,14 @@ def _sql_value(v: object, typ: str = "varchar") -> str:
     )
 
 
+def _row(row: Sequence[object], columns: Sequence[tuple[str, str]]) -> str:
+    return "(" + ", ".join(_sql_value(v, t) for v, (_n, t) in zip(row, columns, strict=True)) + ")"
+
+
 def _values(columns: list[tuple[str, str]], rows: list[list[object]]) -> str:
     """A typed VALUES list: every value cast to its column's type, so an empty first value can't set the type."""
     names = ", ".join(n for n, _t in columns)
-    body = ",\n    ".join(
-        "(" + ", ".join(_sql_value(v, t) for v, (_n, t) in zip(row, columns, strict=True)) + ")"
-        for row in rows
-    )
+    body = ",\n    ".join(_row(row, columns) for row in rows)
     return f"(values\n    {body}\n) as t({names})"
 
 
@@ -3332,11 +3333,14 @@ def coverage_declarations_sql(registry: Registry) -> str:
             ("contract_version", "varchar"), ("declared_in_contract_version", "varchar"), ("declared_at", "date"),
             ("dataset_first_year", "bigint"), ("dataset_last_year", "bigint"), ("reported_levels", "varchar"),
             ("national_scope", "varchar")]  # fmt: skip
-    rows: list[list[object]] = []
+    # Each row stands between lines no other source's row touches, and starts with its own comma after a first empty
+    # row, so git merges two pull requests that change or add neighbouring sources.
+    body = ["select *", "from (values", f"    {_row([None] * len(cols), cols)}"]
     for ds in registry:
         cov = ds.contract.coverage
         if cov is None:
             continue
+        rows: list[list[object]] = []
         e = ds.entry
         common = [cov.kind, cov.denominator, cov.time_unit]
         tail = [e.years.start, e.years.end, " ".join(e.geography),
@@ -3348,15 +3352,13 @@ def coverage_declarations_sql(registry: Registry) -> str:
             rows.append([ds.id, pl.place_key, pl.valid_from, pl.valid_to, *common, pl.part,
                          " ".join(pl.counties) if pl.counties else None, pl.basis_url, pl.basis_quote,
                          ds.contract.version, pl.declared_in_version, pl.declared_at, *tail])  # fmt: skip
-    # Each SQL line is its own list item, built only from quoted literals (_lit) and fixed names.
-    empty = ", ".join(f"cast(null as {t}) as {n}" for n, t in cols)
-    body = "\n".join(
-        ["select *", f"from {_values(cols, rows)}", ""] if rows else [f"select {empty}", "where false", ""]
-    )
+        body += [f"    -- {ds.id}", *(f"    , {_row(row, cols)}" for row in rows), f"    -- end of {ds.id}"]
+    body += [f") as t({', '.join(n for n, _t in cols)})", "where dataset_id is not null", ""]
     return (
         f"-- {HEADER.format(src='contracts/ (customProperties.coverage)')}\n"
         "-- One row per declared place and interval; a source that declares no place has one row with no place.\n"
-        + body
+        "-- The first row is empty and left out below, so that every source's row can start with its own comma.\n"
+        + "\n".join(body)
     )
 
 
@@ -4609,7 +4611,26 @@ def live_models_file(
         allow_unicode=True,
         width=1000,
     )
-    return f"# {HEADER.format(src='contracts/ (the live-only sources)')}\n{body}"
+    return f"# {HEADER.format(src='contracts/ (the live-only sources)')}\n{_set_apart(body, list(datasets))}"
+
+
+def _set_apart(body: str, ids: Sequence[str]) -> str:
+    """Comment lines round each source and after its contract version, which every contract change moves, so git
+    merges two pull requests that change neighbouring sources, or the version and what follows it."""
+    lines: list[str] = []
+    waiting, current = list(ids), ""
+    for line in body.splitlines():
+        if waiting and line == f"  {waiting[0]}:":
+            lines += [f"  # end of {current}"] if current else []
+            current = waiting.pop(0)
+            lines.append(f"  # {current}")
+        elif current and not waiting and line.startswith("derived:"):
+            lines.append(f"  # end of {current}")
+            current = ""
+        lines.append(line)
+        if current and line.startswith("    contract_version: "):
+            lines.append(f"    # what the live read of {current} runs")
+    return "\n".join(lines) + "\n"
 
 
 # A hand-written mart over sources' stored reads declares them (schema customProperties.overStoredReads).
