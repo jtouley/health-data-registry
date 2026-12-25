@@ -129,6 +129,33 @@ def test_get_series_reads_coverage_and_exemptions_apart(built: tuple[Registry, E
     assert [r["value"] for r in var] == [90.2]  # two doses only, never added to one dose
 
 
+def test_get_series_shows_the_code_cdc_printed(tmp_path: Path) -> None:
+    """A printed code is shown as printed, never called an empty cell; its meaning is in the source's notes here
+    (CDC defines NReq, not NR), so the row points to them and denies none. A cell that was empty still says so."""
+    reg = load_registry(ROOT)
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    rows = [*ROWS, row("Michigan", "2021-22", "MMR", ""), row("Michigan", "2020-21", "MMR", "NReq")]
+    f = tmp_path / "rows.ndjson"
+    write_ndjson(f, rows)
+    build_snapshot(lake, reg.get(DS), [raw_fetch("https://data.cdc.gov/resource/ijqb-a7ye.json", rows)], [f])
+    eng = Engine(registry=reg, lake=lake, hub=None, fetch_at_run_time=False)
+    answer = tools.get_series(reg, eng, condition="MMR", locations=["Michigan"], fmt="json")
+    out = _rows(answer)
+    said = {r["year"]: (r["value"], r["period_status"]) for r in out}
+    assert said["2022-23"] == (
+        None,
+        'not published as a number: the publisher printed "NR"; this source\'s notes say what its codes mean, where the publisher does',
+    )
+    assert said["2021-22"] == (
+        None,
+        "suppressed or not published: the publisher's cell for this row is empty",
+    )
+    assert 'the publisher printed "NReq"; this source\'s notes say' in said["2020-21"][1]
+    assert isinstance(answer, dict) and any("NReq" in n and "not required" in n for n in answer["notes"])
+    assert said["2023-24"][0] == 92.1 and "printed" not in said["2023-24"][1]
+
+
 def test_states_and_the_median_are_never_added(built: tuple[Registry, Engine]) -> None:
     """Each state's and the median's percentage comes back on its own row as published, never added (ADR 0018:
     no longer refused)."""
@@ -186,3 +213,28 @@ def test_a_medical_exemption_question_gets_the_medical_figure_under_its_own_labe
     assert got["Kindergartners with a medical exemption"] == 0.1
     assert got.get("Kindergartners with a non-medical exemption", 6.5) == 6.5
     assert "Kindergartners with any exemption" not in got
+
+
+def test_exemption_is_never_offered_as_vaccination_coverage() -> None:
+    """The coverage metric filters exemption rows out, so its template leaves the label out (except_labels)."""
+    reg = load_registry(ROOT)
+    assert reg.get(DS).condition_series("Exemption") == []
+    for question in ("exemption", "kindergarten exemption"):
+        assert "Kindergarten Exemption vaccination coverage" not in " ".join(tools.gated_hints(reg, question))
+        served = {s.label for d, s in tools.series_for(reg, question) if d.id == DS}
+        assert served == {
+            "Kindergartners with any exemption",
+            "Kindergartners with a medical exemption",
+            "Kindergartners with a non-medical exemption",
+        }, question
+
+
+def test_a_declined_exemption_coverage_question_names_the_exemption_series_first() -> None:
+    reg = load_registry(ROOT)
+    out = tools.unknown_condition(reg, "Kindergarten Exemption vaccination coverage", "json")
+    assert isinstance(out, dict)
+    assert out["nearest_served"][0] == (
+        f"Kindergartners with any exemption ({DS}) and Kindergartners with a medical exemption ({DS}) and "
+        f"Kindergartners with a non-medical exemption ({DS}): "
+        "ask for 'Exemption'"
+    )
