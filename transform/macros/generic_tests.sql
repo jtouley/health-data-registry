@@ -71,3 +71,38 @@ from {{ model }}
 where {% for f in flags %}(nullif(trim({{ adapter.quote(f) }}), '') is not null and {{ adapter.quote(f ~ '_meaning') }} is null){% if not loop.last %}
   or {% endif %}{% endfor %}
 {% endtest %}
+
+{#
+  rows_match_sum: a stacked model has exactly the rows of the models it stacks, added up (the generated stacks
+  declaration). Returns the two counts where they differ.
+#}
+{% test rows_match_sum(model, parts) %}
+select rows_in_model, rows_in_parts
+from (
+  select
+    (select count(*) from {{ model }}) as rows_in_model,
+    {% for p in parts %}(select count(*) from {{ p }}){% if not loop.last %} + {% endif %}{% endfor %} as rows_in_parts
+) as counted
+where rows_in_model <> rows_in_parts
+{% endtest %}
+
+{#
+  every_list_piece_has_a_row: an unnested model has, under each list's key, one row for every piece of that list
+  that is not empty once trimmed, as the model's generated SQL splits it. Returns each list whose counts differ.
+#}
+{% test every_list_piece_has_a_row(model, from_model, key, separator, lists) %}
+{% for code, column in lists.items() %}
+select list, pieces, rows_in_model
+from (
+  select
+    '{{ code }}' as list,
+    (select count(*) from (
+       select unnest(string_split({{ adapter.quote(column) }}, '{{ separator | replace("'", "''") }}')) as piece
+       from {{ from_model }}
+     ) as split where trim(piece) <> '') as pieces,
+    (select count(*) from {{ model }} where {{ adapter.quote(key) }} = '{{ code }}') as rows_in_model
+) as counted
+where pieces <> rows_in_model
+{% if not loop.last %}union all{% endif %}
+{% endfor %}
+{% endtest %}

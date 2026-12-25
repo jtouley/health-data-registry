@@ -34,6 +34,14 @@ models:
       name: fct_research_abstracts_one_row_per_source_id_doi
       arguments:
         columns: *id001
+  - rows_match_sum:
+      name: fct_research_abstracts_rows_match_stacked_sources
+      arguments:
+        parts:
+        - ref('int_apic_abstracts')
+        - ref('int_icid_abstracts')
+        - ref('int_idweek_abstracts')
+        - ref('int_shea_abstracts')
   columns:
   - name: source_id
     data_type: varchar

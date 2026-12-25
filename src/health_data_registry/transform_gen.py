@@ -4816,6 +4816,25 @@ def unnested_sql(contract: Contract, contract_path: str, models: Mapping[str, Co
     return _with_config(sql, PRIVATE_CONFIG) if is_private_model(contract) else sql
 
 
+def reconciliation_tests(registry: Registry, contract: Contract) -> list[dict[str, Any]]:
+    """A stacked or unnested model's row count against what it is made from, as errors (our own SQL): a stack
+    has the sum of its int_ models' rows; an unnest has a row for every non-empty piece of each list."""
+    props = _schema_props(contract)
+    if STACKS in props:
+        parts = [f"ref('int_{ds.id}')" for ds in stacked_datasets(registry, contract)]
+        name = f"{contract.id}_rows_match_stacked_sources"
+        return [{"rows_match_sum": {"name": name, "arguments": {"parts": parts}}}]
+    spec = props[UNNESTS]
+    arguments = {
+        "from_model": f"ref('{spec['from']}')",
+        "key": str(spec["key"]),
+        "separator": str(spec["separator"]),
+        "lists": {str(k): str(v) for k, v in spec["columns"].items()},
+    }
+    name = f"{contract.id}_keeps_every_row_of_each_list"
+    return [{"every_list_piece_has_a_row": {"name": name, "arguments": arguments}}]
+
+
 def private_model_names(registry: Registry) -> set[str]:
     """The dbt models built only when the private tier is on: every private-tier source's staging, intermediate and
     period models, and every model contract that declares tier: private."""
@@ -4896,6 +4915,7 @@ def generate(registry: Registry) -> dict[Path, str]:
                 contract.id,
                 str(path),
                 [layer, PRIVATE_TAG] if is_private_model(contract) else [layer],
+                extra_tests=reconciliation_tests(registry, contract),
                 meta={"conformed_dimensions": conformed} if conformed else None,
             )
             continue
