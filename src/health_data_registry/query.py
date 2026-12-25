@@ -546,9 +546,9 @@ def compile_metric(
     across = set(metric.newest_release_across) if newest else set()
     late: list[str] = []
     late_params: list[Any] = []
-    keyed_on, as_written = _condition_by_key(ds, metric, filters or {})
-    where += [_same_label_sql(ds, dim_sql(n)) for n, _key in keyed_on]
-    params += [key for _n, key in keyed_on]
+    keyed_where, keyed_params, as_written = _condition_by_key(ds, metric, filters or {})
+    where += keyed_where
+    params += keyed_params
     for name, value in as_written.items():
         col = dim_sql(name)
         bands = ds.contract.column(dim(name)).value_bands
@@ -1288,22 +1288,30 @@ def _one(value: FilterValue) -> Any:
 
 def _condition_by_key(
     ds: Dataset, metric: Metric, filters: Mapping[str, FilterValue]
-) -> tuple[list[tuple[str, str]], Mapping[str, FilterValue]]:
-    """The filters split into the condition matched on its label key, as (dimension, key), and the rest, matched as
+) -> tuple[list[str], list[Any], Mapping[str, FilterValue]]:
+    """The condition matched on its label key, as WHERE clauses and their values, and the other filters, matched as
     written."""
     name = _condition_read_by_key(ds, metric)
     asked = filters.get(name) if name else None
     if name is None or not isinstance(asked, str):
-        return [], filters
-    return [(name, label_key(asked))], {k: v for k, v in filters.items() if k != name}
+        return [], [], filters
+    column = _q(ds.semantic.dimension(name).column)
+    where, params = [_same_label_sql(ds, column)], [label_key(asked)]
+    if metric.aggregation == "sum":
+        where.append(_one_spelling_sql(ds, column))
+        params += [asked, asked]
+    return where, params, {k: v for k, v in filters.items() if k != name}
 
 
 def _condition_read_by_key(ds: Dataset, metric: Metric) -> str | None:
-    """The condition dimension of a running total the next period's table prints again, which is matched on
-    registry.label_key, as int_<id>_by_<period> matches it (#435): a label the publisher re-cased or re-dotted
-    between two tables is one condition. None for every other figure, matched as written."""
+    """The condition dimension matched on registry.label_key, as int_<id>_by_<period> matches it (#435), so a label
+    the publisher re-cased or re-dotted between two tables is one condition: for a running total the next period's
+    table prints again, and for the counts summed from the same tables (the weekly counts a signal check reads).
+    None for every other figure, matched as written."""
     name = ds.entry.conditions.dimension
-    if metric.aggregation != "cumulative_latest" or metric.restated_by is None or name is None:
+    restated = [m for m in ds.semantic.metrics if m.restated_by is not None]
+    keyed = metric in restated or (metric.aggregation == "sum" and bool(restated))
+    if not keyed or name is None:
         return None
     column = next((d.column for d in ds.semantic.dimensions if d.name == name), None)
     return name if column and ds.contract.column(column).physical_type.upper() == "VARCHAR" else None
@@ -1313,6 +1321,19 @@ def _same_label_sql(ds: Dataset, column: str) -> str:
     """The rows whose label has one label key: the key is worked out once per distinct label, not once per row."""
     labels = _select([f"DISTINCT {column} AS label"], _q(ds.id))
     return f"{column} IN ({_select(['label'], f'({labels})')} WHERE {label_key_sql('label')} = ?)"
+
+
+def _one_spelling_sql(ds: Dataset, column: str) -> str:
+    """For a sum, the rows of the asked spelling, and of another spelling only where the asked one has no row for the
+    same period and place: two spellings printed in one table are never added together."""
+    table = _q(ds.id)
+    same = [
+        f"o.{_q(d.column)} IS NOT DISTINCT FROM {table}.{_q(d.column)}"
+        for d in ds.semantic.dimensions
+        if _q(d.column) != column
+    ]
+    asked = _select(["1"], f"{table} o") + " WHERE " + " AND ".join([f"o.{column} = ?", *same])
+    return f"({column} = ? OR NOT EXISTS ({asked}))"
 
 
 def _with_next_only(

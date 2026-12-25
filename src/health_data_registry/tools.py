@@ -1266,6 +1266,50 @@ def recased_notes(
     return notes, told
 
 
+def one_spelling(matches: Sequence[tuple[Dataset, Series]], asked: str) -> list[tuple[Dataset, Series]]:
+    """The series of one spelling for each source, metric and label key, the spelling asked for first: a sum read for
+    either spelling holds both (#435), so another spelling's series would read the same rows again. Every series of
+    the spelling kept stays."""
+    spelled: dict[tuple[str, str, str], str] = {}
+    for ds, s in sorted(matches, key=lambda m: m[1].condition != asked.strip()):
+        spelled.setdefault((ds.id, s.metric, label_key(s.condition)), s.condition)
+    return [(ds, s) for ds, s in matches if spelled[(ds.id, s.metric, label_key(s.condition))] == s.condition]
+
+
+def weekly_spelling_notes(
+    engine: Engine, ds: Dataset, s: Series, places: Sequence[str], years: Sequence[int]
+) -> list[str]:
+    """What a weekly read of a re-cased condition says: the spellings, once, and any week whose table prints both for
+    the place, where only the asked spelling's row is read (#435)."""
+    name = ds.entry.conditions.dimension
+    if name is None or name not in s.filters or s.week_dimension is None or s.location_dimension is None:
+        return []
+    column, year, week, area = (
+        ds.semantic.dimension(d).column
+        for d in (name, s.time_dimension, s.week_dimension, s.location_dimension)
+    )
+    key = label_key(s.condition)
+    notes = spelling_note(ds, spelled_years(engine, ds, column, year, key, years))
+    if not notes:
+        return []
+    sql = _sql(
+        "SELECT DISTINCT", _q(year) + ",", _q(week), "FROM", _q(ds.id), "WHERE", label_key_sql(_q(column)),
+        "= ? AND", _q(area), "IN (", ", ".join("?" for _ in places), ") AND", _q(year), "IN (",
+        ", ".join("?" for _ in years), ") GROUP BY", _q(year) + ",", _q(week) + ",", _q(area),
+        "HAVING count(DISTINCT", _q(column), ") > 1 ORDER BY 1, 2",
+    )  # fmt: skip
+    _c, doubled = engine.select(ds.id, sql, [key, *places, *years])
+    if not doubled:
+        return notes
+    said = ", ".join(f"{y} week {w}" for y, w in doubled[:5])
+    more = f" and {len(doubled) - 5} more" if len(doubled) > 5 else ""
+    return [
+        *notes,
+        f"{ds.id}: the tables print both spellings for {said}{more}; the two are not added: {s.condition!r} is read "
+        "for those weeks.",
+    ]
+
+
 def spelling_notes(labels: Sequence[str]) -> list[str]:
     """A note for each condition the publisher spells more than one way (e.g. in different years): the spellings
     are shown as separate rows, never merged, until a maintainer declares them one condition (hard rule 1)."""

@@ -8,3 +8,5 @@
   restatement alone, saying the year's own table has no row for it; it is never worked into a rate or trend.
 - A condition CDC re-cased between years now finds its restated figure in the next year's table, so an ended year no
   longer reads as a running total (Coccidioidomycosis, total 2024).
+- `check_signal` reads its history across a re-cased condition label (Coccidioidomycosis, total and Total), where it
+  refused before; two spellings printed for one week are never added.

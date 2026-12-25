@@ -6,11 +6,14 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from health_data_registry import analysis, tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry
 from tests.compare_publications_helpers import _serve, _table
 from tests.release_blockers_helpers import LEGIO, rows
+from tests.smoke.fixtures import nndss
 
 OWN, NEXT = "year_end_ytd", "subsequent_year_restatement"
 LOWER, UPPER = "Coccidioidomycosis, total", "Coccidioidomycosis, Total"
@@ -88,3 +91,45 @@ def test_a_label_recased_within_a_year_is_that_years_one_figure(tmp_path: Path) 
         *_table(2025, 52, {"OHIO": ("9", None)}, label=UPPER),
     ])  # fmt: skip
     assert _figures(_series(served, LOWER)) == [(2025, OWN, 9, UPPER)]
+
+
+def _weeks(year: int, weeks: range, label: str, cases: str) -> list[dict[str, Any]]:
+    return [r for w in weeks for r in _table(year, w, {"OHIO": (None, None)}, label=label)
+            if r["states"] != "OHIO"] + [nndss("OHIO", label, year, w, m1=cases) for w in weeks]  # fmt: skip
+
+
+def _signal(served: tuple[Registry, Engine], condition: str) -> dict[str, Any]:
+    reg, eng = served
+    out = analysis.check_signal(
+        reg, eng, condition=condition, location="Ohio", year=2025, week=20, fmt="json"
+    )
+    assert isinstance(out, dict) and "rows" in out, out
+    return out
+
+
+def test_a_signal_checks_history_is_read_across_a_recased_label(tmp_path: Path) -> None:
+    served = _serve(tmp_path, [
+        *_weeks(2024, range(13, 25), LOWER, "10"),
+        *_weeks(2025, range(17, 21), UPPER, "20"),
+    ])  # fmt: skip
+    for asked in (LOWER, UPPER):
+        out = _signal(served, asked)
+        (row,) = rows(out)
+        assert (row["current_4_week_total"], row["historical_mean"]) == (80, 40), asked
+        assert row["periods_used"].startswith("3 historical 4-week totals")
+        said = [n for n in out["notes"] if f"'{LOWER}'" in n and f"'{UPPER}'" in n and "tables print" in n]
+        assert len(said) == 1
+
+
+def test_a_signal_check_never_adds_two_spellings_of_one_week(tmp_path: Path) -> None:
+    served = _serve(tmp_path, [
+        *_weeks(2024, range(13, 25), LOWER, "10"),
+        *_weeks(2024, range(18, 19), UPPER, "90"),
+        *_weeks(2025, range(17, 21), UPPER, "20"),
+    ])  # fmt: skip
+    for asked, mean in ((LOWER, 40), (UPPER, 200 / 3)):
+        out = _signal(served, asked)
+        (row,) = rows(out)
+        assert row["historical_mean"] == pytest.approx(mean, abs=0.01), asked
+        (note,) = [n for n in out["notes"] if "not added" in n]
+        assert "2024 week 18" in note and f"'{asked}'" in note

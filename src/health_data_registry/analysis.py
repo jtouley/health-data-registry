@@ -62,6 +62,7 @@ from health_data_registry.tools import (
     link_notes,
     linked_labels,
     message,
+    one_spelling,
     plain,
     provenance_notes,
     refusal,
@@ -71,6 +72,7 @@ from health_data_registry.tools import (
     split_unconfirmed,
     unconfirmed_clause,
     unknown_condition,
+    weekly_spelling_notes,
 )
 
 PER = 100_000.0
@@ -2453,6 +2455,7 @@ def _check_signal_counts(
             fmt,
             refused="week_out_of_range",
         )
+    matches = one_spelling(matches, condition)
     labels = list(dict.fromkeys(f"{s.label} ({ds.id})" for ds, s in matches))
     if len(labels) > 1:
         # Several labels match (e.g. "Q fever": Acute, Chronic and Total): one check has to use one of them.
@@ -2496,6 +2499,9 @@ def _check_signal_counts(
         )
     try:
         notes = _source_notes(engine, [ds], {ds.id: answered})
+        notes += weekly_spelling_notes(
+            engine, ds, s, sorted({o.raw_place for o in rows}), range(year - HISTORY_YEARS, year + 1)
+        )
     except QueryRefused as e:
         return refusal(e, fmt)
     weekly = {(o.year, int(o.extra[0])): o.value for o in rows}
