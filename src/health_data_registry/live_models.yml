@@ -612,7 +612,7 @@ datasets:
     # what the live read of cdc_nwss_h5 runs
     contract_sha256: d73c5547972f79f3adf5fd9f6f743d890cc6a8fec4b41eb9ea06e7a92fd37336
     mart_contract: contracts/models/fct_cdc_nwss_h5.odcs.yaml
-    mart_contract_sha256: c4c426f09a69cacda637b6d9fd6e44840872c8f7207d7e567956fbb2afeb7b14
+    mart_contract_sha256: 556d4757aaff24aa5c657ca217ad126d1373f7cd1472762ed4e7e525d9fae1a0
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
     raw_fields:
     - counties_served
@@ -790,7 +790,7 @@ datasets:
     # what the live read of cdc_nwss_measles runs
     contract_sha256: 3281be81410b68780b846593937970711de43b5f46b294097ccd9ee148a67ad9
     mart_contract: contracts/models/fct_cdc_nwss_measles.odcs.yaml
-    mart_contract_sha256: d2d2f4a005bb7faa3181d8584182e34b44314f80460da2a985d2d0f0b4d4819f
+    mart_contract_sha256: 63720e4618bca82f0312360e6040ee1fbf5d9fa505dd90435318f2e2abae02fe
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
     raw_fields:
     - counties_served
@@ -968,7 +968,7 @@ datasets:
     # what the live read of cdc_nwss_mpox runs
     contract_sha256: 39848771c3bfc4b3adedbea464cd107c4a17e4777616708f5bc350ce5c810c53
     mart_contract: contracts/models/fct_cdc_nwss_mpox.odcs.yaml
-    mart_contract_sha256: b29c624573c665e2f77fab650b695017deca9711a5ede1a1e2cffefba2b473b0
+    mart_contract_sha256: aa4ab92b73ac851002c76e59570bb60f175b13ef9aeabe61d69ae611284ac3b7
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
     raw_fields:
     - counties_served

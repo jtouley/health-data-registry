@@ -264,7 +264,9 @@ runs it on every page. A column of a source's ODCS contract can be tagged (the m
 passed on by the lead session): `not_pii` says that one column does not identify a person, so the guard is not shown
 it and still judges every other column; `pii` says it does, so the guard treats it as an identifier whatever its name.
 A column with both is refused, and one with neither is judged as before. The tag on the source's contract is the only
-setting the guard reads, so changing it is a contract change. A type that declares `guards_own_tables` changes only *where* it runs: the type returns each table through
+setting the guard reads, so changing it is a contract change. `make contracts` copies the tags to the same column of
+the source's marts and views and tags a data product `pii` while a column behind it is; a hand-written mart (one that
+declares no `source`) takes none, and no copy is ever read by the guard. A type that declares `guards_own_tables` changes only *where* it runs: the type returns each table through
 the core's helper (for example `row_guard.guarded(table)`, which returns a `GuardedTable` only after `check_grain`
 passes), and `adapters.pages` refuses a page from that type unless every table on it is a `GuardedTable`. A `parse`
 extension's records go through the page-level guard like any type's.

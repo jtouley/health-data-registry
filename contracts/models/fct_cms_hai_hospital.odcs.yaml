@@ -87,6 +87,8 @@ schema:
     logicalType: string
     required: false
     description: The city of its address.
+    tags:
+    - not_pii
     customProperties:
     - property: role
       value: attribute
@@ -107,6 +109,8 @@ schema:
     logicalType: string
     required: false
     description: The ZIP code of its address.
+    tags:
+    - not_pii
     customProperties:
     - property: role
       value: attribute
