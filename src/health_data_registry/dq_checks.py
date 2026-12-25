@@ -41,7 +41,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -78,16 +78,6 @@ SLA_UNITS: dict[str, tuple[str, int]] = {
     "year": ("year", 1),
     "years": ("year", 1),
 }
-# The catalog's `refresh` words for a cadence, as dbt's (datepart, interval): what the generated freshness check
-# (catalog_freshness) reads where a contract declares none of its own. "irregular" has no cadence, so no check.
-CATALOG_CADENCE: dict[str, tuple[str, int]] = {
-    "daily": ("day", 1),
-    "weekly": ("day", 7),
-    "monthly": ("month", 1),
-    "quarterly": ("month", 3),
-    "annual": ("year", 1),
-}
-CATALOG_FRESHNESS = "load_within_catalog_refresh"
 # The load time every row carries: its snapshot id starts with the retrieval time, in UTC (store.py). try_strptime,
 # so a malformed id reads as no load time (an empty max, which the freshness test reads as stale: a warning),
 # never as an error that would hold the build on a warn-severity check.
@@ -335,23 +325,3 @@ def dbt_test(check: Check, dataset: str, contract: str) -> dict[str, Any]:
             },
         }
     }
-
-
-def catalog_freshness(contract_checks: Sequence[Check], refresh: str) -> Check | None:
-    """The generated freshness check (#89): the latest load is no older than the cadence the catalog's `refresh`
-    states, as a warning, for a stored source whose contract declares no load_within_sla check of its own. It
-    times our copy, not the publisher's last update; None for an irregular source or one with its own check."""
-    cadence = CATALOG_CADENCE.get(refresh)
-    if cadence is None or any(c.check == "load_within_sla" for c in contract_checks):
-        return None
-    return Check(
-        id=CATALOG_FRESHNESS,
-        check="load_within_sla",
-        description=f"The latest load is no older than the catalog's {refresh} refresh. It times our copy, not "
-        "the publisher's last update; a warning, never a hold.",
-        dimension="timeliness",
-        severity="warn",
-        column=None,
-        params={"model": "staging", "sla": "catalog refresh"},
-        sla=cadence,
-    )

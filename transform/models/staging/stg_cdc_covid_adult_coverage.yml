@@ -26,21 +26,6 @@ models:
       name: stg_cdc_covid_adult_coverage_one_row_per_geographic_name_demographic_level_demographic_name_indicator_label_indicator_category_label_week_ending
       arguments:
         columns: *id001
-  - dbt_expectations.expect_row_values_to_have_recent_data:
-      name: cdc_covid_adult_coverage_load_within_catalog_refresh
-      arguments:
-        column_name: try_strptime(left(_snapshot_id, 16), '%Y%m%dT%H%M%SZ')
-        datepart: day
-        interval: 7
-      config:
-        severity: warn
-        meta:
-          dimension: timeliness
-          rule: load_within_catalog_refresh
-          contract: catalog/cdc_covid_adult_coverage.yaml
-          check: load_within_sla
-          checks: The latest load is no older than the catalog's weekly refresh. It times our copy, not the publisher's
-            last update; a warning, never a hold.
   columns:
   - name: vaccine
     data_type: varchar

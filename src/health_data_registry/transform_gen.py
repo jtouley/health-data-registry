@@ -74,7 +74,7 @@ import yaml
 
 from health_data_registry import geo
 from health_data_registry.dbt_raw import PROVENANCE, SHA256_COLUMN, SNAPSHOT_COLUMN
-from health_data_registry.dq_checks import CATALOG_FRESHNESS, Check, catalog_freshness, dbt_test
+from health_data_registry.dq_checks import dbt_test
 from health_data_registry.quality import condition_sql, measure_sql, rules_for
 from health_data_registry.registry import (
     Contract,
@@ -1821,26 +1821,13 @@ def quality_tests(ds: Dataset) -> list[dict[str, Any]]:
     ]
 
 
-def checks_for(ds: Dataset) -> tuple[Check, ...]:
-    """The dbt-expectations checks the build runs for a source: its contract's own, then the generated freshness
-    check from the catalog's refresh (dq_checks.catalog_freshness) for a source the lake stores."""
-    own = tuple(ds.contract.checks)
-    fresh = catalog_freshness(own, ds.entry.refresh) if ds.entry.licence.redistribution else None
-    return (*own, fresh) if fresh is not None else own
-
-
-def _declared_in(ds: Dataset, check: Check) -> str:
-    """Where a check is declared: the contract, or for the generated freshness check, the catalog entry."""
-    return f"catalog/{ds.id}.yaml" if check.id == CATALOG_FRESHNESS else ds.entry.contract
-
-
 def dq_tests(ds: Dataset, model: str) -> list[dict[str, Any]]:
     """The dbt-expectations tests the contract declares on one layer (staging or intermediate) that run on the
     model, as dbt config. Each is a `custom` quality rule in the contract; dq_checks.CHECK_TYPES maps its check
     type to the test. Tests dbt runs under a column are in dq_column_tests."""
     return [
-        dbt_test(c, ds.id, _declared_in(ds, c))
-        for c in checks_for(ds)
+        dbt_test(c, ds.id, ds.entry.contract)
+        for c in ds.contract.checks
         if c.model == model and not c.on_column
     ]
 
@@ -1848,9 +1835,9 @@ def dq_tests(ds: Dataset, model: str) -> list[dict[str, Any]]:
 def dq_column_tests(ds: Dataset, model: str) -> dict[str, list[dict[str, Any]]]:
     """The dbt-expectations tests on one layer that dbt runs under their column, by column name."""
     out: dict[str, list[dict[str, Any]]] = {}
-    for c in checks_for(ds):
+    for c in ds.contract.checks:
         if c.model == model and c.on_column and c.column is not None:
-            out.setdefault(c.column, []).append(dbt_test(c, ds.id, _declared_in(ds, c)))
+            out.setdefault(c.column, []).append(dbt_test(c, ds.id, ds.entry.contract))
     return out
 
 
@@ -1870,7 +1857,7 @@ def _with_column_tests(
 def dq_test_severities(ds: Dataset) -> dict[str, str]:
     """Every dbt-expectations test a source's contract declares, by test name, with its severity: the release
     gate expects each one in a build's run record."""
-    return {f"{ds.id}_{c.id}": c.severity for c in checks_for(ds)}
+    return {f"{ds.id}_{c.id}": c.severity for c in ds.contract.checks}
 
 
 UNMAPPED_LABELS = MODELS_DIR / "flag" / "flag_unmapped_labels.sql"

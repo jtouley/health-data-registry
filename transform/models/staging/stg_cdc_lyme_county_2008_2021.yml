@@ -27,21 +27,6 @@ models:
       name: stg_cdc_lyme_county_2008_2021_one_row_per_year_state_fips_case_status_sex_age_cat_yrs
       arguments:
         columns: *id001
-  - dbt_expectations.expect_row_values_to_have_recent_data:
-      name: cdc_lyme_county_2008_2021_load_within_catalog_refresh
-      arguments:
-        column_name: try_strptime(left(_snapshot_id, 16), '%Y%m%dT%H%M%SZ')
-        datepart: year
-        interval: 1
-      config:
-        severity: warn
-        meta:
-          dimension: timeliness
-          rule: load_within_catalog_refresh
-          contract: catalog/cdc_lyme_county_2008_2021.yaml
-          check: load_within_sla
-          checks: The latest load is no older than the catalog's annual refresh. It times our copy, not the publisher's
-            last update; a warning, never a hold.
   columns:
   - name: year
     data_type: bigint
