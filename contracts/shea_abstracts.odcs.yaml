@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: shea_abstracts
 name: SHEA Spring Conference abstracts (ASHE supplement)
-version: 0.3.1
+version: 0.3.2
 status: draft
 domain: research_landscape
 description:
@@ -11,7 +11,8 @@ description:
   usage: Built by `health-data-registry harvest-doi shea --year <year>`. Each row gives the title, year, authors,
     DOI link and licence, and the text whenever an API returns it.
   limitations: Only what the journal supplement published by DOI. Tags are from fixed word rules. Session details
-    are not in the APIs.
+    are not in the APIs. Some text reaches us with no formatting (OpenAlex's), so a raised figure can run into
+    the number before it (10 to the 5th power can read as 105); check numbers against the DOI link.
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://www.crossref.org/documentation/retrieve-metadata/rest-api/
@@ -105,8 +106,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: The abstract's title as Crossref gives it (markup removed), number included when the title carries
-      one.
+    description: The abstract's title as Crossref gives it (markup removed; a superscript is written after ^, as in 10^5,
+      and a subscript is joined, as in CO2), number included when the title carries one.
     customProperties:
     - property: role
       value: attribute
@@ -247,7 +248,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: The abstract's text, markup removed, kept whenever an API returns it, whatever its licence (the maintainer's
+    description: The abstract's text, markup removed (a superscript is written after ^, as in 10^5, or a footnote mark as in
+      Smith^1; a subscript is joined, as in CO2), kept whenever an API returns it, whatever its licence (the maintainer's
       decision of 23 Dec 2026); empty when no API gives one.
     customProperties:
     - property: role
