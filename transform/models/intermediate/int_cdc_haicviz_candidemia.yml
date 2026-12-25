@@ -57,6 +57,43 @@ models:
           contract: contracts/cdc_haicviz_candidemia.odcs.yaml
           checks: 'Structural fact of the table (2026-12-11): every row is one of CDC''s four topics. A new topic
             means the layout changed and its unit is unknown.'
+  - odcs_check:
+      name: cdc_haicviz_candidemia_enum_viewby
+      arguments:
+        measure_sql: 'SELECT count(*) FROM {object} WHERE NOT ("viewby" IS NULL OR trim(CAST("viewby" AS VARCHAR))
+          = '''') AND "viewby" NOT IN (''All cases'', ''Age'', ''Sex'', ''Race'', ''Area'', ''48-hour mortality'',
+          ''At hospital discharge'', ''Area: All'', ''Area: California'', ''Area: Colorado'', ''Area: Connecticut'',
+          ''Area: Georgia'', ''Area: Maryland'', ''Area: Minnesota'', ''Area: New Mexico'', ''Area: New York'',
+          ''Area: Oregon'', ''Area: Tennessee'', ''Candida albicans'', ''Candida glabrata'', ''Candida krusei'',
+          ''Candida parapsilosis'', ''Candida tropicalis'', ''California'', ''Colorado'', ''Connecticut'', ''Georgia'',
+          ''Maryland'', ''Minnesota'', ''New Mexico'', ''New York'', ''Oregon'', ''Tennessee'')'
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_viewby
+          contract: contracts/cdc_haicviz_candidemia.odcs.yaml
+          checks: 'A value of viewby is not one the contract lists for it: a new value to review, never read as
+            one of the listed ones.'
+  - odcs_check:
+      name: cdc_haicviz_candidemia_enum_series
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("series" IS NULL OR trim(CAST("series" AS VARCHAR))
+          = '') AND "series" NOT IN ('All cases', '< 1 year', '1-18 years', '19-44 years', '45-64 years', '> 65
+          years', 'Female', 'Male', 'Black', 'Non-black', 'California', 'Colorado', 'Connecticut', 'Georgia', 'Maryland',
+          'Minnesota', 'New Mexico', 'New York', 'Oregon', 'Tennessee', 'C. albicans', 'C. glabrata', 'C. krusei',
+          'C. lusitaniae', 'C. parapsilosis', 'C. tropicalis', 'Candida, multiple species', 'Candida, other species',
+          'Echinocandin', 'Fluconazole', 'Multi-drug', 'Voriconazole')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_series
+          contract: contracts/cdc_haicviz_candidemia.odcs.yaml
+          checks: 'A value of series is not one the contract lists for it: a new value to review, never read as
+            one of the listed ones.'
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
       name: cdc_haicviz_candidemia_rows_staging_to_intermediate
       arguments:
@@ -144,7 +181,7 @@ models:
       the exact bytes the publisher sent.'
   - name: is_total_row
     data_type: boolean
-    description: True on the publisher's total and summary rows (the contract's totalRows). They are kept as rows;
-      adding one to the rows it totals counts those cases twice.
+    description: True on the publisher's own total and summary rows. They are kept as rows; adding one to the rows
+      it totals would count those cases twice.
     meta:
       derived_from_contract: true
