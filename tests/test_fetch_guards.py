@@ -6,10 +6,20 @@ test_fetch.py runs the whole fetcher against a local HTTPS server; here each gua
 
 from __future__ import annotations
 
+import gzip
+import hashlib
+import http.client
+import io
 import socket
 import ssl
 import threading
+import tracemalloc
+import zlib
+from collections.abc import Iterator, Mapping
+from datetime import UTC, datetime
+from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -333,3 +343,454 @@ def test_watchdog_firesByItselfAndIsADaemon() -> None:
     idle._fire()
     idle.cancel()
     assert idle.fired is True
+
+
+# ---------------------------------------------------------------------------
+# The body
+# ---------------------------------------------------------------------------
+
+
+def _gzip_members(*parts: bytes) -> bytes:
+    return b"".join(gzip.compress(part) for part in parts)
+
+
+def _raw_deflate(data: bytes) -> bytes:
+    packer = zlib.compressobj(wbits=-zlib.MAX_WBITS)
+    return packer.compress(data) + packer.flush()
+
+
+def _collect(encoding: str | None, max_bytes: int, *chunks: bytes) -> bytes:
+    body = fetch_mod._BoundedBody(encoding, max_bytes)
+    for chunk in chunks:
+        body.feed(chunk)
+    return body.finish()
+
+
+TEXT = bytes(range(50))
+
+
+@pytest.mark.parametrize(
+    ("encoding", "wire"),
+    [
+        (None, TEXT),
+        ("", TEXT),
+        ("  ", TEXT),
+        ("identity", TEXT),
+        (" GZIP ", gzip.compress(TEXT)),
+        ("x-gzip", gzip.compress(TEXT)),
+        ("deflate", zlib.compress(TEXT)),
+        ("deflate", _raw_deflate(TEXT)),
+    ],
+)
+def test_boundedBody_knownEncodings_readWholeOneByteAtATime(encoding: str | None, wire: bytes) -> None:
+    assert _collect(encoding, 1000, *(wire[i : i + 1] for i in range(len(wire)))) == TEXT
+
+
+@pytest.mark.parametrize(
+    ("encoding", "chunks", "max_bytes"),
+    [
+        (None, (b"a" * 6, b"a" * 5), 10),
+        # Inflated size adds up across members.
+        ("gzip", (_gzip_members(b"a" * 600, b"a" * 600),), 1000),
+        # The compressed bytes alone are over the cap, though what they hold is not.
+        ("gzip", (gzip.compress(TEXT)[:40], gzip.compress(TEXT)[40:]), len(gzip.compress(TEXT)) - 1),
+    ],
+    ids=["identity-in-chunks", "inflated-in-members", "wire-in-chunks"],
+)
+def test_boundedBody_overTheCapInTotal_tooLarge(
+    encoding: str | None, chunks: tuple[bytes, ...], max_bytes: int
+) -> None:
+    with pytest.raises(FetchRefused) as caught:
+        _collect(encoding, max_bytes, *chunks)
+    assert caught.value.code == "too_large"
+
+
+def test_boundedBody_exactlyAtTheCap_kept() -> None:
+    assert _collect(None, 10, b"a" * 6, b"a" * 4) == b"a" * 10
+    assert _collect("gzip", len(gzip.compress(TEXT)), gzip.compress(TEXT)) == TEXT
+    # A first member that fills the cap, then an empty one.
+    assert _collect("gzip", 1000, _gzip_members(b"a" * 1000, b"")) == b"a" * 1000
+
+
+def test_boundedBody_bomb_isStoppedWithoutBeingInflated() -> None:
+    bomb = gzip.compress(bytes(20_000_000))
+    body = fetch_mod._BoundedBody("gzip", 100_000)
+    tracemalloc.start()
+    try:
+        with pytest.raises(FetchRefused) as caught:
+            body.feed(bomb)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert caught.value.code == "too_large"
+    assert peak < 5_000_000
+
+
+def test_boundedBody_gzipLabelOnRawDeflate_damaged() -> None:
+    with pytest.raises(FetchRefused) as caught:
+        _collect("gzip", 1000, _raw_deflate(TEXT))
+    assert caught.value.code == "damaged"
+
+
+def test_boundedBody_sink_getsTheBytesAsTheyArrive() -> None:
+    sink = io.BytesIO()
+    body = fetch_mod._BoundedBody(None, 100, sink)
+    body.feed(b"ab")
+    assert sink.getvalue() == b"ab"
+    assert body.finish() == b""
+    assert body.digest.hexdigest() == hashlib.sha256(b"ab").hexdigest()
+
+
+class Response:
+    """What fetch reads of an http.client response: status, headers (any case), then the body in chunks."""
+
+    def __init__(
+        self,
+        status: int = 200,
+        headers: Mapping[str, str] | None = None,
+        chunks: tuple[bytes, ...] = (b"abc", b"def"),
+        *,
+        ends: bool = True,
+        clock: Clock | None = None,
+        seconds_per_read: float = 0.0,
+    ) -> None:
+        self.status = status
+        self.headers = {k.lower(): v for k, v in (headers or {}).items()}
+        self.chunks = list(chunks)
+        self.ends = ends  # False: never marks itself closed, so only an empty read ends the body
+        self.clock = clock
+        self.seconds_per_read = seconds_per_read
+        self.amounts: list[int] = []
+        self.closed = False
+
+    def getheader(self, name: str) -> str | None:
+        return self.headers.get(name.lower())
+
+    def isclosed(self) -> bool:
+        return self.ends and not self.chunks
+
+    def read(self, amount: int) -> bytes:
+        self.amounts.append(amount)
+        if self.clock:
+            self.clock.now += self.seconds_per_read
+        return self.chunks.pop(0) if self.chunks else b""
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class ReadSocket(FakeSocket):
+    def __init__(self, fileno: int = 3) -> None:
+        super().__init__()
+        self.number = fileno
+
+    def fileno(self) -> int:
+        return self.number
+
+
+def _read(
+    response: Response, sock: FakeSocket | None, *, max_bytes: int = 100, seconds: float = 100.0
+) -> tuple[bytes, str]:
+    return fetch_mod._read_body(response, sock, fetch_mod._Deadline(seconds), max_bytes, 30.0)  # type: ignore[arg-type]
+
+
+def test_readBody_eachReadIsBoundedAndTimedByTheLesserLimit(fetch_clock: Clock) -> None:
+    response, sock = Response(clock=fetch_clock, seconds_per_read=15.0), ReadSocket()
+    content, digest = _read(response, sock, seconds=40.0)
+    assert content == b"abcdef" and digest == hashlib.sha256(b"abcdef").hexdigest()
+    assert response.amounts == [fetch_mod.CHUNK_BYTES] * 2
+    assert sock.timeouts == [30.0, 25.0]
+
+
+@pytest.mark.parametrize("sock", [None, ReadSocket(-1)], ids=["no-socket", "closed-socket"])
+def test_readBody_withoutAUsableSocket_stillReads(sock: ReadSocket | None) -> None:
+    assert _read(Response(), sock)[0] == b"abcdef"
+    assert sock is None or sock.timeouts == []
+
+
+def test_readBody_emptyReadEndsTheBody() -> None:
+    assert _read(Response(ends=False), None)[0] == b"abcdef"
+
+
+def test_readBody_declaredLengthOverTheCap_refusedUnread() -> None:
+    response = Response(headers={"Content-Length": " 101 "})
+    with pytest.raises(FetchRefused) as caught:
+        _read(response, None)
+    assert caught.value.code == "too_large"
+    assert response.amounts == []
+    assert _read(Response(headers={"Content-Length": "100"}), None)[0] == b"abcdef"
+    assert _read(Response(headers={"Content-Length": "lots"}), None)[0] == b"abcdef"
+
+
+def test_readBody_deadlinePassesDuringTheLastRead_timeout(fetch_clock: Clock) -> None:
+    with pytest.raises(FetchRefused) as caught:
+        _read(Response(chunks=(b"abc",), clock=fetch_clock, seconds_per_read=11.0), None, seconds=10.0)
+    assert caught.value.code == "timeout"
+
+
+# ---------------------------------------------------------------------------
+# fetch() itself, over a stand-in connection
+# ---------------------------------------------------------------------------
+
+
+class Net:
+    """Stands in for DNS, the connection and the watchdog; records what fetch asked of each."""
+
+    def __init__(self, clock: Clock) -> None:
+        self.clock = clock
+        self.replies: list[Response | Exception] = []
+        self.connections: list[dict[str, Any]] = []
+        self.watchdogs: list[SimpleNamespace] = []
+        self.fire_on_request = False
+        self.seconds_per_request = 0.0
+        self.no_socket = False
+
+    def connect(
+        self, host: str, addresses: list[str], proxy: object, timeout: float, context: object
+    ) -> SimpleNamespace:
+        record: dict[str, Any] = {"host": host, "connect_timeout": timeout, "closed": False}
+        self.connections.append(record)
+        sock = None if self.no_socket else ReadSocket()
+        record["socket"] = sock
+
+        def request(method: str, target: str, body: bytes | None, headers: dict[str, str]) -> None:
+            record.update(method=method, target=target, body=body, headers=headers)
+            self.clock.now += self.seconds_per_request
+            if self.fire_on_request:
+                self.watchdogs[-1].fired = True
+
+        def getresponse() -> Response:
+            reply = self.replies.pop(0)
+            if isinstance(reply, Exception):
+                raise reply
+            record["response"] = reply
+            return reply
+
+        return SimpleNamespace(
+            live_socket=sock,
+            request=request,
+            getresponse=getresponse,
+            close=lambda: record.update(closed=True),
+        )
+
+    def watchdog(self, connection: object, seconds: float) -> SimpleNamespace:
+        made = SimpleNamespace(fired=False, seconds=seconds, cancelled=False)
+        made.cancel = lambda: setattr(made, "cancelled", True)
+        self.watchdogs.append(made)
+        return made
+
+
+@pytest.fixture
+def net(fetch_clock: Clock, monkeypatch: pytest.MonkeyPatch) -> Iterator[Net]:
+    fake = Net(fetch_clock)
+    monkeypatch.delenv("HDR_HTTPS_PROXY", raising=False)
+    monkeypatch.setattr(fetch_mod, "public_addresses", lambda host: ["93.184.215.14"])
+    monkeypatch.setattr(fetch_mod, "_GuardedHTTPSConnection", fake.connect)
+    monkeypatch.setattr(fetch_mod, "_Watchdog", fake.watchdog)
+    yield fake
+    # Whatever happened, nothing stays open and no timer stays armed.
+    assert all(c["closed"] for c in fake.connections)
+    assert all(c["response"].closed for c in fake.connections if "response" in c)
+    assert all(w.cancelled for w in fake.watchdogs)
+
+
+def _fetch(path: str = "/a.csv", **kwargs: Any) -> fetch_mod.FetchResult:
+    return fetch_mod.fetch(f"https://{HOST}{path}", allowed_hosts=ALLOWED, **kwargs)
+
+
+def _refused(**kwargs: Any) -> FetchRefused:
+    with pytest.raises(FetchRefused) as caught:
+        _fetch(**kwargs)
+    return caught.value
+
+
+def test_fetch_resultCarriesTheResponsesProvenance(net: Net) -> None:
+    stamp = "Tue, 01 Dec 2026 10:00:00 GMT"
+    net.replies.append(Response(headers={"Content-Type": "text/csv", "ETag": '"v1"', "Last-Modified": stamp}))
+    before = datetime.now(UTC)
+    result = _fetch()
+    assert before <= result.retrieved_at <= datetime.now(UTC)
+    assert (result.content, result.status, result.method, result.path) == (b"abcdef", 200, "GET", None)
+    assert result.sha256 == hashlib.sha256(b"abcdef").hexdigest()
+    assert (result.content_type, result.etag, result.last_modified) == ("text/csv", '"v1"', stamp)
+
+
+@pytest.mark.parametrize(("path", "target"), [("", "/"), ("/a/b?x=1&y=2#frag", "/a/b?x=1&y=2")])
+def test_fetch_asksForThePathAndQueryWithItsOwnHeaders(net: Net, path: str, target: str) -> None:
+    net.replies.append(Response())
+    _fetch(path)
+    (sent,) = net.connections
+    assert (sent["method"], sent["target"], sent["body"]) == ("GET", target, None)
+    assert sent["headers"] == {
+        "User-Agent": fetch_mod.USER_AGENT,
+        "Accept": "*/*",
+        "Accept-Encoding": "gzip, deflate",
+        "Connection": "close",
+    }
+
+
+@pytest.mark.parametrize(
+    ("limits", "total", "connect", "read"),
+    [
+        ({}, 60.0, 15.0, 30.0),  # the defaults
+        ({"timeout": 10.0}, 10.0, 10.0, 8.0),  # 2 of the 10 s are gone once the request is sent
+        ({"timeout": 100.0, "read_timeout": 40.0}, 100.0, 15.0, 40.0),
+    ],
+)
+def test_fetch_everyWaitIsCappedByItsLimitAndTheDeadline(
+    net: Net, limits: dict[str, float], total: float, connect: float, read: float
+) -> None:
+    net.seconds_per_request = 2.0
+    net.replies.append(Response(chunks=()))
+    _fetch(**limits)
+    (sent,) = net.connections
+    assert sent["connect_timeout"] == connect
+    assert net.watchdogs[0].seconds == total
+    assert sent["socket"].timeouts == [read]
+
+
+@pytest.mark.parametrize(("proxy_setting", "proxied"), [(None, False), ("http://proxy.test:1", True)])
+def test_fetch_trustsTheExtraCaOnlyThroughAProxy(
+    net: Net, monkeypatch: pytest.MonkeyPatch, proxy_setting: str | None, proxied: bool
+) -> None:
+    asked: list[bool] = []
+    if proxy_setting:
+        monkeypatch.setenv("HDR_HTTPS_PROXY", proxy_setting)
+    monkeypatch.setattr(fetch_mod, "_tls_context", lambda *, proxied: asked.append(proxied))
+    net.replies.append(Response())
+    _fetch()
+    assert asked == [proxied]
+    assert asked[0] is proxied
+
+
+def test_fetch_connectionWithoutASocket_stillReads(net: Net) -> None:
+    net.no_socket = True
+    net.replies.append(Response())
+    assert _fetch().content == b"abcdef"
+
+
+@pytest.mark.parametrize(
+    ("limits", "body_bytes"),
+    [({"max_bytes": 1}, 1), ({"timeout": 0.5}, 6), ({"read_timeout": 0.5}, 6), ({}, 6)],
+)
+def test_fetch_smallestAllowedLimits_accepted(net: Net, limits: dict[str, float], body_bytes: int) -> None:
+    net.replies.append(Response(chunks=(b"abcdef"[:body_bytes],)))
+    assert len(_fetch(**limits).content) == body_bytes
+
+
+@pytest.mark.parametrize(("size", "refused"), [(50_000_000, False), (50_000_001, True)])
+def test_fetch_defaultSizeCap(net: Net, size: int, refused: bool) -> None:
+    net.replies.append(Response(headers={"Content-Length": str(size)}))
+    if refused:
+        assert _refused().code == "too_large"
+    else:
+        assert _fetch().content == b"abcdef"
+
+
+def test_fetch_postBodyAtTheCap_sent(net: Net) -> None:
+    body = b"x" * fetch_mod.MAX_POST_BODY
+    for sent in (body, b"x"):
+        net.replies.append(Response())
+        kind = "application/x-www-form-urlencoded"
+        result = _fetch(method="POST", body=sent, content_type=kind, max_redirects=0)
+        assert result.request_sha256 == hashlib.sha256(sent).hexdigest()
+        assert net.connections[-1]["body"] == sent
+        assert net.connections[-1]["headers"]["Content-Type"] == kind
+
+
+@pytest.mark.parametrize(
+    ("status", "retry_after"),
+    [(429, 7.0), (503, 7.0), (404, None), (500, None)],
+)
+def test_fetch_errorStatus_retryAfterOnlyWhereItMeansWait(
+    net: Net, status: int, retry_after: float | None
+) -> None:
+    net.replies.append(Response(status, {"Retry-After": "7"}))
+    error = _refused()
+    assert (error.code, error.status, error.retry_after) == ("http_error", status, retry_after)
+    assert net.connections[0]["response"].amounts == []  # the body of a refusal is never read
+
+
+@pytest.mark.parametrize("limit", [0, 2, fetch_mod.MAX_REDIRECTS])
+def test_fetch_redirects_followsExactlyTheLimit(net: Net, limit: int) -> None:
+    net.replies += [Response(302, {"Location": f" /hop{i} "}) for i in range(limit + 1)]
+    kwargs = {} if limit == fetch_mod.MAX_REDIRECTS else {"max_redirects": limit}
+    error = _refused(**kwargs)
+    assert (error.code, error.status) == ("too_many_redirects", 302)
+    assert error.location == f"https://{HOST}/hop{limit}"
+    assert len(net.connections) == limit + 1
+
+
+@pytest.mark.parametrize(
+    ("failure", "fired", "code"),
+    [
+        (TimeoutError(), False, "timeout"),
+        (ssl.SSLError("bad"), False, "tls_error"),
+        (ssl.SSLError("cut"), True, "timeout"),
+        (ConnectionResetError(), False, "connect_failed"),
+        (ValueError("read of closed file"), False, "connect_failed"),
+        (ValueError("read of closed file"), True, "timeout"),
+        (http.client.BadStatusLine("x"), False, "connect_failed"),
+        (fetch_mod._ProxyError("no"), False, "proxy_error"),
+        (FetchRefused("damaged", "x"), False, "damaged"),
+        (FetchRefused("damaged", "x"), True, "timeout"),
+    ],
+)
+def test_fetch_failuresDuringTheExchange_becomeRefusals(
+    net: Net, failure: Exception, fired: bool, code: str
+) -> None:
+    net.fire_on_request = fired
+    net.replies.append(failure)
+    assert _refused().code == code
+
+
+# ---------------------------------------------------------------------------
+# Spooled bodies
+# ---------------------------------------------------------------------------
+
+
+def test_fetch_spool_streamsToAFileNamedByItsHash(net: Net, tmp_path: Path) -> None:
+    spool = tmp_path / "raw" / "objects"  # neither folder exists yet
+    digest = hashlib.sha256(b"abcdef").hexdigest()
+    for _ in range(2):  # the second time the file is already there
+        net.replies.append(Response())
+        result = _fetch(spool=spool)
+        assert result.path == spool / digest
+        assert result.content == b"" and result.sha256 == digest
+        assert list(spool.iterdir()) == [spool / digest]
+        assert result.path.read_bytes() == b"abcdef"
+        assert net.connections[-1]["socket"].timeouts == [30.0, 30.0, 30.0]
+
+
+def test_receive_spool_reportsTheFilesSize_andNeverRewritesIt(tmp_path: Path) -> None:
+    digest = hashlib.sha256(b"abcdef").hexdigest()
+    (tmp_path / digest).write_bytes(b"first written")
+    watchdog: Any = SimpleNamespace(fired=False)
+    content, sha, path, size = fetch_mod._receive(
+        Response(),
+        None,
+        fetch_mod._Deadline(10.0),
+        100,
+        30.0,
+        watchdog,
+        tmp_path,  # type: ignore[arg-type]
+    )
+    assert (content, sha, path, size) == (b"", digest, tmp_path / digest, len(b"first written"))
+    assert (tmp_path / digest).read_bytes() == b"first written"
+
+
+@pytest.mark.parametrize("spooled", [False, True])
+def test_receive_cutByTheWatchdog_timeoutAndNothingLeftBehind(tmp_path: Path, spooled: bool) -> None:
+    watchdog: Any = SimpleNamespace(fired=True)
+    with pytest.raises(FetchRefused) as caught:
+        fetch_mod._receive(
+            Response(),
+            None,
+            fetch_mod._Deadline(10.0),
+            100,
+            30.0,
+            watchdog,  # type: ignore[arg-type]
+            tmp_path if spooled else None,
+        )
+    assert caught.value.code == "timeout"
+    assert list(tmp_path.iterdir()) == []
