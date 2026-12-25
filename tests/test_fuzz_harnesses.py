@@ -254,12 +254,10 @@ def test_sitemap_seeds_pass(load: Callable[[str], Any]) -> None:
 CSV_60 = b"a\n" + b"x" * 140_000 + b"\n"
 
 
-def test_csv_field_limit_is_skipped_only_while_flagged(load: Callable[[str], Any]) -> None:
+def test_csv_field_limit_is_refused_with_no_allowance(load: Callable[[str], Any]) -> None:
     h = load("fuzz_https_csv")
+    assert not hasattr(h, "KNOWN_CSV_ERROR")  # issue #60, fixed
     h.TestOneInput(CSV_60)
-    h.KNOWN_CSV_ERROR = False
-    with pytest.raises(csv.Error):
-        h.TestOneInput(CSV_60)
 
 
 def test_csv_unrelated_csv_error_still_fails(
