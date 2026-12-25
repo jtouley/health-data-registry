@@ -343,6 +343,17 @@ class Run:
 
     def passes(self, cfg: Config) -> bool:
         """This run counts toward going live under `cfg` (check_run has already refused an inconsistent one)."""
+        return self._passes_but_for_unscored(cfg) and self._few_enough_unscored(cfg)
+
+    def fails_only_on_unscored(self, cfg: Config) -> bool:
+        """The run would count but for question_sets.max_not_scored_share (#407)."""
+        return self._passes_but_for_unscored(cfg) and not self._few_enough_unscored(cfg)
+
+    def _few_enough_unscored(self, cfg: Config) -> bool:
+        cap = cfg.question_sets.max_not_scored_share
+        return cap is None or self.not_scored / self.questions <= cap
+
+    def _passes_but_for_unscored(self, cfg: Config) -> bool:
         q = cfg.question_sets
         scored = self.questions - self.not_scored
         return (
@@ -353,7 +364,6 @@ class Run:
             and self.checks == ",".join(REQUIRED_CHECKS)
             and self.models_are_configured(cfg)
             and self.versions_are_accepted(cfg)
-            and (q.max_not_scored_share is None or self.not_scored / self.questions <= q.max_not_scored_share)
         )
 
     def versions_are_accepted(self, cfg: Config) -> bool:

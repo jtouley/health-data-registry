@@ -9,7 +9,7 @@ import hashlib
 import json
 import subprocess
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -27,7 +27,7 @@ from health_data_registry.store import latest_snapshot
 
 REPO = Path(__file__).resolve().parents[1]
 PINNED = {
-    ("prompts", g.PROMPTS_VERSION): "1d43b32e4016a842bf77fccaefb10b97131580531c2ecbbf2d33e6d749efb260",
+    ("prompts", g.PROMPTS_VERSION): "ed90144798f34aaeb0cd8bba4f8047c61e742c9116a2a2ec35dcc278cd079557",
     ("rubric", g.RUBRIC_VERSION): "c29fb60f7bba22c897bc8abededd2c85452aa6203ff2d9df1580c164d5cbf325",
 }
 
@@ -89,7 +89,8 @@ def files(tmp: Path, registry: Registry, data: bytes, outcomes: dict[str, tuple[
     ds = registry.get("toy_cases")
     if register:
         g.SETS.write_text(json.dumps({"set_sha256": set_sha, "contract_sha256": ds.contract_sha256,
-                                      "dataset_id": ds.id, "questions": 15}) + "\n")  # fmt: skip
+                                      "dataset_id": ds.id, "questions": 15,
+                                      "prompts_sha256": g.prompts_sha256()}) + "\n")  # fmt: skip
     ids = sorted(outcomes)
     kinds = {str(q["id"]): str(q["expected_kind"]) for q in g.parse_set(data).questions}
     # eval/drive.py's transcript: a header naming the server commit, then one record per call.
@@ -435,6 +436,16 @@ def test_a_run_with_too_many_unscored_questions_doesnt_count(tmp_path: Path, reg
 
     assert run.not_scored == 2 and passes(None) and passes(2 / 15) and passes(1.0)
     assert not passes(0.1) and not passes(0.0)
+    # The cool-down ignores a run whose only failure is the cap, but not one that also scored too low.
+    now = datetime.fromisoformat(run.run_at) + timedelta(days=1)
+    cool = golive.Cooldown(failed_runs=2, days=7)
+    capped = golive.Config.model_validate(
+        {**doc, "question_sets": {**doc["question_sets"], "max_not_scored_share": 0.1}}
+    )
+    low = dataclasses.replace(run, correct=1.0)
+    assert ci._cooling_down(cool, capped, [run, run], now) is None
+    assert ci._cooling_down(cool, capped, [low, run], now) is None  # one failure held against it, not two
+    assert "cooling down" in str(ci._cooling_down(cool, capped, [low, low], now))
     for bad in (-0.1, 1.1):
         with pytest.raises(ValueError, match="max_not_scored_share"):
             passes(bad)
@@ -830,6 +841,29 @@ def test_seal_refuses_any_recipient_but_the_configs(
     assert g.registered()[entry["set_sha256"]]["recipient"] == theirs
     with pytest.raises(ValueError, match="seal_recipient"):
         golive.Config.model_validate(doc | {"seal_recipient": "age1example"})
+
+
+def test_a_recipient_is_checked_before_anything_is_spent(
+    registry: Registry, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The workflow's step before the writer: the config's key passes, any other is refused and the reason printed."""
+    theirs, other = "age1" + "q" * 58, "age1" + "p" * 58
+    sealing_from(registry, monkeypatch, config_doc() | {"seal_recipient": theirs})
+    assert g.main(["check-recipient", theirs]) == 0
+    assert g.main(["check-recipient", other]) == 1
+    assert "seal_recipient" in capsys.readouterr().err
+    sealing_from(registry, monkeypatch, config_doc())
+    assert g.main(["check-recipient", other]) == 0  # no seal_recipient in the config: any age key
+
+
+def test_a_set_sealed_under_other_prompts_is_not_recorded(
+    tmp_path: Path, registry: Registry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#406: its questions came from another writer prompt, so it can't be stamped with the current one."""
+    f = files(tmp_path, registry, a_set(registry), {f"q{i:02d}": ("correct", True) for i in range(15)})
+    monkeypatch.setattr(g, "prompts_sha256", lambda: "0" * 64)
+    with pytest.raises(g.RunError, match="prompts changed since the set was sealed"):
+        g.build_record(**f, answerer_model="a", evaluator_model="e", checks="", registry=registry)
 
 
 def test_a_bad_pending_export_is_left_out_and_never_stops_the_plan(

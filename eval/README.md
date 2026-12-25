@@ -411,7 +411,7 @@ With `accepted_versions` in the config (`rubric_sha256`, `prompts_sha256` and `s
 counts only when all three of its own values are named there; without the block every recorded run counts, whatever
 judged it. A run that stops counting stays in the log, but its dataset is no longer passed, its answers carry the
 note below, and the next plans run it again (`ci.cooldown` doesn't hold those runs against it). To change the rubric,
-a prompt or the scorer: first add the new value beside the old one in a config pull request (compute it with
+a prompt (`drive_prompt.md`, which CI's answerer uses, included) or the scorer: first add the new value beside the old one in a config pull request (compute it with
 `golive_run.rubric_sha256()` or `golive_run.prompts_sha256()` on the changed files, or read `score.SCORER_VERSION`),
 then merge the change, then drop the old value in another config pull request, which is when earlier passes stop
 counting. A test fails when the config doesn't accept the current three.
@@ -471,7 +471,9 @@ that block every step refuses.
 ### By hand: three agents
 
 The same pipeline can be run as three Claude Code subagents, with the harness below in place of `eval/drive.py`. Each role's
-prompt is in `golive/prompts/`; the three together have one sha256 (`golive_run.prompts_sha256`), and the rubric
+prompt is in `golive/prompts/`; the three and `drive_prompt.md`, the prompt CI's answerer uses instead of
+`answerer.md`, together have one sha256 (`golive_run.prompts_sha256`; `record` refuses a set sealed under other
+prompts), and the rubric
 and output schema another (`rubric_sha256`). Both are pinned in `tests/test_golive_run.py`: change a file, bump
 `PROMPTS_VERSION` or `RUBRIC_VERSION`, and pin the new hash. Every run records both, and `accepted_versions`
 (above) decides which ones still count.
@@ -566,7 +568,7 @@ criteria, with the weights and pass rules in `control_plane/golive.yaml`: a corr
 correct one 0.5, and a run passes at 80% with every question answered. A question whose key the judge finds wrong
 (`key_error`) is not scored, and becomes a fix item against the writer prompt; the judge never overrides the key.
 With `question_sets.max_not_scored_share` in the config, a run that left a larger share of its questions unscored
-doesn't count.
+doesn't count; `ci.cooldown` ignores a run that fails only for that, because key errors are the writer's.
 
 There is one scorer for go-live runs: `score.py`. `scorer.py` stays the behaviour scorer of the DEV and TEST sets
 above; for go-live it runs only its rule-based fabrication check, as a cheap pre-check that never disagrees silently.
