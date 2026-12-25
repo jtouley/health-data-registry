@@ -14,7 +14,8 @@ dimensions:
     description: "Notifiable condition as that year's table named it, e.g. Legionellosis or Pertussis."
 # CDC prints some weeks of some tables two or three times (rows_per_mmwr_week, one_row_per_area_week_condition):
 # each area, week and condition is read once, and where the copies differ none is chosen.
-repeated_rows: true
+repeated_rows:
+  may_differ: [median_52_week, median_52_week_flag, cumulative_year, table_id, column_name]
 measures:
   - {name: cases_this_week, column: week_cases, kind: count, unit: "cases", description: "Cases reported in the MMWR week."}
   - {name: max_weekly_cases_prior_52_weeks, column: max_52_week, kind: maximum, unit: "cases", description: "Highest weekly count in the previous 52 weeks; a maximum, never added up."}

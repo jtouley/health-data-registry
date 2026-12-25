@@ -321,3 +321,13 @@ def test_fuzz_requirements_check_catches_drift(reqs: Any, tmp_path: Path) -> Non
         "sqlglot==2.0 in requirements.txt, but uv.lock has 1.0",
     ]
     assert reqs.main(["x", "bogus"]) == 2
+
+
+# --- fuzz_weekly_table_rows --------------------------------------------------------------------------------------
+
+
+def test_the_weekly_table_harness_runs_its_seed_and_hostile_names(load: Callable[[str], Any]) -> None:
+    h = load("fuzz_weekly_table_rows")
+    seed = (FUZZ / "corpus" / "fuzz_weekly_table_rows" / "one_condition").read_bytes()
+    for data in (seed, b"", b"x\nnot json", b"'); --, Current week\n{}", seed.replace(b"Max", b"Med")):
+        h.TestOneInput(data)

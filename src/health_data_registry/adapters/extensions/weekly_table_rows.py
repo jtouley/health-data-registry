@@ -58,6 +58,9 @@ class Args(Strict):
     ignore_fields: str
     flag_suffix: str = Field(min_length=1, max_length=16)
     footnote_marks: str = Field(min_length=1, max_length=64)
+    # Case-status words a condition's name may end in (", Confirmed"), which one column of a group may carry and
+    # another not: two names are also compared without them, so a swap between differently worded columns shows.
+    status_suffixes: list[str] = Field(default_factory=list, max_length=16)
 
     @field_validator("ignore_fields")
     @classmethod
@@ -161,11 +164,14 @@ def _checked_sql(args: Args, relation: str) -> str:
         f"SELECT table_id, grp, {same.format('condition')} AS own FROM ({_groups_sql(args, relation)}) "  # noqa: S608
         f"WHERE into_name = {_lit(args.current.into)} AND NOT is_flag"
     )
+    ends = "|".join(_escaped("".join(filter(str.isalnum, s.lower()))) for s in args.status_suffixes)
+    bare = f"regexp_replace({{}}, {_lit(f'(?:{ends})$')}, '')" if ends else "{}"
     return f"""
   SELECT g.*, CASE
       WHEN g.into_name IS NULL THEN error({_lit(refused)} || g.table_id || ' has a column whose name is not a figure or a flag: ' || g.column_name)
       WHEN b.bad IS NOT NULL THEN error({_lit(refused)} || g.table_id || ' does not have each measure and its flag once per condition')
-      WHEN x.own IS NOT NULL AND {same.format("g.condition")} <> o.own THEN error({_lit(refused)} || g.table_id || ' has a column listed under another condition: ' || g.column_name)
+      WHEN (x.own IS NOT NULL AND {same.format("g.condition")} <> o.own)
+        OR (y.bare IS NOT NULL AND {bare.format(same.format("g.condition"))} <> {bare.format("o.own")}) THEN error({_lit(refused)} || g.table_id || ' has a column listed under another condition: ' || g.column_name)
     END AS _refused
   FROM ({_groups_sql(args, relation)}) g
   LEFT JOIN (
@@ -179,6 +185,8 @@ def _checked_sql(args: Args, relation: str) -> str:
       OR count(*) FILTER (WHERE into_name NOT IN ({all_names})) > 0
   ) b USING (table_id)
   LEFT JOIN ({owns}) o ON o.table_id = g.table_id AND o.grp = g.grp
+  LEFT JOIN (SELECT DISTINCT table_id, {bare.format("own")} AS bare FROM ({owns})) y
+    ON y.table_id = g.table_id AND y.bare = {bare.format(same.format("g.condition"))}
   LEFT JOIN (SELECT DISTINCT table_id, own FROM ({owns})) x
     ON x.table_id = g.table_id AND x.own = {same.format("g.condition")}"""  # noqa: S608 - quoted literals
 

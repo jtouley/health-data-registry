@@ -15,7 +15,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from health_data_registry.access import redact_url
 from health_data_registry.adapters import Fetcher, GuardTable, LayoutError, Page, not_objects
-from health_data_registry.adapters.row_guard import is_identifier
+from health_data_registry.adapters.row_guard import is_age_group, is_identifier, person_kind
 from health_data_registry.fetch import MAX_URL_LENGTH
 from health_data_registry.registry import CatalogEntry
 from health_data_registry.source_config import SocrataConfig, SocrataTable
@@ -199,6 +199,30 @@ def _column_records(table: str, fetcher: Fetcher, host: str) -> tuple[RawFetch, 
     return raw, records
 
 
+def _title_groups_the_ages(field: str, title: str) -> bool:
+    """Whether a field name reads as a person's age only because it can't write what its title does: the title is
+    an age group ("Age <5 years", "All ages"; "age_lt_5" and "all_ages" as field names) and nothing else of a
+    person's."""
+    return (
+        person_kind(field) == "age"
+        and not is_identifier(field)
+        and is_age_group(title)
+        and person_kind(title) is None
+    )
+
+
+def _guard_tables(
+    table: str, names: Mapping[str, str], rows: Sequence[Mapping[str, Any]]
+) -> tuple[GuardTable, ...]:
+    """A listed dataset for the person-level guard, twice: under its column titles, and under its field names as any
+    Socrata source is read, leaving out a field name only where its title says it is an age group."""
+    fields = list(dict.fromkeys([*names, *(k for r in rows for k in r)]))
+    titled = [{names.get(k, k): v for k, v in r.items()} for r in rows]
+    titles = list(dict.fromkeys(names.get(f, f) for f in fields))
+    named = [f for f in fields if not _title_groups_the_ages(f, names.get(f, f))]
+    return (GuardTable(table, titles, titled), GuardTable(table, named, rows))
+
+
 def table_pages(
     entry: CatalogEntry,
     fetcher: Fetcher,
@@ -219,10 +243,7 @@ def table_pages(
             return
         raw, columns = _column_records(table.id, fetcher, host)
         names = {c["field"]: c["column_name"] for c in columns}
-        # By the publisher's column names, which write an age group as one ("Age <5 years"); a field name writes
-        # it without the sign, so field names are read only for the ones that identify a person.
-        guarded = [*names.values(), *(f for f in names if is_identifier(f))]
-        yield Page(fetch=raw, records=columns, tables=(GuardTable(table.id, guarded),))
+        yield Page(fetch=raw, records=columns, tables=_guard_tables(table.id, names, []))
         sent = 0
         where = None if table.mmwr_year is None else f"mmwr_year='{table.mmwr_year}'"
         source = entry.source.model_copy(update={"api_url": f"https://{host}/resource/{table.id}.json"})
@@ -232,10 +253,9 @@ def table_pages(
         ):  # fmt: skip
             left = None if left is None else left - len(page.records)
             sent += len(page.records)
-            as_sent = [{names.get(k, k): v for k, v in r.items()} for r in page.records]
             yield replace(
                 page,
-                tables=(GuardTable(table.id, list(dict.fromkeys(k for r in as_sent for k in r)), as_sent),),
+                tables=_guard_tables(table.id, names, page.records),
                 records=[
                     {
                         "record_kind": "row",

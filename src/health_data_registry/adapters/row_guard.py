@@ -136,6 +136,11 @@ def is_identifier(field: str) -> bool:
     return bool(_IDENTIFIERS.search(_norm(field)))
 
 
+def is_age_group(field: str) -> bool:
+    """A field that names an age bound or every age ("Age <5 years", "All ages"): a group, not one person's age."""
+    return _AGE_BOUND.search(unwrap(field)) is not None
+
+
 def person_kind(field: str) -> str | None:
     """Which kind of person-level field this is (age, sex, race, ethnicity, zip, city, date), or None."""
     if re.match(r"^\s*(sum|cnt|cntd|avg|count|countd)\s*\(", str(field), re.I):

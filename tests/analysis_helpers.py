@@ -54,7 +54,7 @@ source:
   host: data.cdc.gov
   dataset: toy0-{ds[:4]}
   landing_url: https://data.cdc.gov/d/{ds}
-  api_url: https://data.cdc.gov/resource/{ds}.json
+  api_url: https://data.cdc.gov/resource/toy0-toy0.json
 codebook_url: https://data.cdc.gov/d/{ds}
 caveats: [Toy caveat.]
 contract: contracts/{ds}.odcs.yaml

@@ -939,6 +939,20 @@ customProperties:
 - property: rawLoad
   value:
     mode: snapshot
+    loadMetadata:
+    - field: record_kind
+      physicalType: VARCHAR
+      description: Added by the load. 'column' for one entry of a dataset's column list, 'row' for one of its rows.
+    - field: position
+      physicalType: VARCHAR
+      description: Added by the load. The column's position in its dataset's column list, from 0.
+    - field: publisher_row
+      physicalType: VARCHAR
+      description: Added by the load. The publisher's row whole, as JSON text, every value as sent.
+    - field: row_sha256
+      physicalType: VARCHAR
+      description: Added by the load. The sha256 of the two responses the row was read from, separated by a space
+        (the dataset's column list, then the page of rows); staging reads it as the row's _raw_sha256.
   description: Each refresh reads every listed dataset again and stores each column list and row as sent.
 - property: geographyBasis
   value: 'reporting jurisdiction: a case is counted in the jurisdiction that sends it to NNDSS; from 2019 the table

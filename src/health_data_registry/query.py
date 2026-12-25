@@ -417,7 +417,7 @@ def _relation(ds: Dataset, columns: Sequence[str]) -> str:
     per combination of its dimensions, with each value column read on its own. Copies that agree are one figure;
     copies that differ give no figure, and the column's flag says each one printed. Nothing is added or picked."""
     sem = ds.semantic
-    if not sem.repeated_rows:
+    if sem.repeated_rows is None:
         return _q(ds.id)
     dims = list(dict.fromkeys(_q(d.column) for d in sem.dimensions))
     sel = list(dims)
@@ -1272,7 +1272,7 @@ def _mmwr_weeks_sql(ds: Dataset, year_sql: str) -> str:
 def _printed_twice_status(ds: Dataset, unit: str, total: str, span: str) -> str:
     """The period status where the publisher printed the period's last row twice with different figures: the figure
     shown is from before it, and both are said. Empty for a source that repeats no rows."""
-    if not ds.semantic.repeated_rows:
+    if ds.semantic.repeated_rows is None:
         return ""
     return (
         f" WHEN c.v_at < c.last_at AND starts_with(c.last_flag, '{PRINTED_TWICE}') THEN 'incomplete: at {unit} '"

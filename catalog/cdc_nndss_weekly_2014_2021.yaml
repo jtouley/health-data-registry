@@ -252,6 +252,7 @@ source:
           mmwr_week: [mmwr_week, mmwrweek]
         ignore_fields: "reporting_area_sort|location_[0-9](?:_state|_city)?|geocod.*|tableone.*"
         flag_suffix: "flag"
+        status_suffixes: ["Confirmed", "Probable", "Total"]
         footnote_marks: "§¶†‡*^#¹²³⁴⁵⁶⁷⁸⁹⁰"
 codebook_url: https://www.cdc.gov/nndss/docs/Readers-Guide-WONDER-Tables-20210421-508.pdf
 caveats:

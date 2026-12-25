@@ -4,6 +4,7 @@ column lists and rows of its transform fixture: a 2015 table with a median, and 
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,13 @@ from health_data_registry import analysis, tools
 from health_data_registry.access import in_scope
 from health_data_registry.adapters import LayoutError, adapter_type, guard_page, socrata
 from health_data_registry.adapters.row_guard import RowLevelRefused
+from health_data_registry.registry import (
+    RegistryError,
+    RepeatedRows,
+    Source,
+    _check_repeated_rows,
+    _check_step_fields_declared,
+)
 from health_data_registry.source_config import SocrataConfig, SocrataTable
 from health_data_registry.staging import ContractLayoutRefused
 from health_data_registry.store import RawFetch
@@ -352,3 +360,92 @@ def test_only_the_listed_datasets_are_in_the_source_s_scope() -> None:
 def test_a_setting_that_would_narrow_a_whole_table_read_is_refused(extra: dict[str, Any]) -> None:
     with pytest.raises(ValueError, match="tables reads"):
         SocrataConfig.model_validate({"tables": [{"id": "aaaa-0001"}], **extra})
+
+
+@pytest.mark.parametrize(
+    "api_url", ["https://data.cdc.gov/resource", "https://data.cdc.gov/resource/zzzz-9999.json"]
+)
+def test_a_socrata_source_whose_api_url_is_not_one_listed_dataset_is_refused(api_url: str) -> None:
+    source = registry().get(DS).entry.source.model_dump(mode="json", exclude_none=True, exclude_defaults=True)
+    assert Source.model_validate(source).api_url.endswith(".json")
+    with pytest.raises(ValueError, match="one dataset|listed datasets"):
+        Source.model_validate(source | {"api_url": api_url})
+
+
+def test_a_case_list_under_vague_column_titles_is_still_flagged_by_its_field_names() -> None:
+    titles = {"age": "A", "sex": "S", "onset_date": "When it began", "zip": "Area"}
+
+    def fetch(url: str) -> RawFetch:
+        meta = {"columns": [{"fieldName": f, "name": t, "dataTypeName": "text"} for f, t in titles.items()]}
+        row = {"age": "34", "sex": "F", "onset_date": "2020-01-01", "zip": "48201"}
+        return raw_fetch(url, meta if "/api/views/" in url else [row])
+
+    pages = read_tables(fetch)
+    assert all(guard_page(DS, p).person_level for p in pages)
+    with pytest.raises(RowLevelRefused):
+        guard_page(DS, pages[1], live=True)
+
+
+def test_an_age_group_title_covers_only_its_own_age_field_name() -> None:
+    named = {
+        "disease_age_lt_5_current_week": "Disease, Age LT 5, Current week",
+        "disease_all_ages_current_week": "Disease, All ages, Current week",
+    }
+    for extra, flagged in (({}, False), ({"age": "A", "sex": "S"}, True)):
+        columns = named | extra
+
+        def fetch(url: str, columns: dict[str, str] = columns) -> RawFetch:
+            meta = {
+                "columns": [{"fieldName": f, "name": t, "dataTypeName": "text"} for f, t in columns.items()]
+            }
+            return raw_fetch(url, meta if "/api/views/" in url else [dict.fromkeys(columns, "7")])
+
+        assert [bool(guard_page(DS, p).person_level) for p in read_tables(fetch)] == [flagged, flagged]
+
+
+def test_a_swap_between_differently_worded_columns_stops_the_load(tmp_path: Path) -> None:
+    """Each condition's maximum column adds ", Confirmed" to the name; swapped, they are still told apart."""
+    records = table("synr-2020", 2020, [("MICHIGAN", c, 5, 1, 9) for c in ("Smallpox", "Mumps")])
+    maxima = [
+        r for r in records if r["record_kind"] == "column" and r["column_name"].endswith("52 weeks Max")
+    ]
+    for r in maxima:
+        condition, measure = r["column_name"].split(", ")
+        r["column_name"] = f"{condition}, Confirmed, {measure}"
+    assert built(tmp_path, DS, records)[1].row_count == 2
+    maxima[0]["position"], maxima[1]["position"] = maxima[1]["position"], maxima[0]["position"]
+    with pytest.raises(ContractLayoutRefused, match="synr-2020"):
+        built(tmp_path, DS, records)
+
+
+def test_repeated_rows_is_refused_on_a_model_it_cannot_serve() -> None:
+    other = registry().get("ahead_ehe_indicators")
+    declared = other.semantic.model_copy(update={"repeated_rows": RepeatedRows()})
+    with pytest.raises(RegistryError, match="repeated_rows can't be used"):
+        _check_repeated_rows(other.id, other.contract, declared)
+
+
+def test_rows_are_never_merged_across_a_column_nothing_declares() -> None:
+    ds = registry().get(DS)
+    assert ds.semantic.repeated_rows is not None
+    kept = [c for c in ds.semantic.repeated_rows.may_differ if c != "table_id"]
+    declared = ds.semantic.model_copy(update={"repeated_rows": RepeatedRows(may_differ=kept)})
+    with pytest.raises(RegistryError, match="may differ in table_id"):
+        _check_repeated_rows(DS, ds.contract, declared)
+
+
+def test_a_field_the_load_adds_must_be_declared_with_its_type() -> None:
+    ds = registry().get(DS)
+    by_field: dict[str, list[Any]] = {}
+    for column in ds.contract.columns:
+        by_field.setdefault(column.source_field, []).append(column)
+    _check_step_fields_declared(ds.entry, ds.contract, by_field)
+    listed = ds.contract.raw_load.metadata
+    assert [f for f, _ in listed] == ["record_kind", "position", "publisher_row", "row_sha256"]
+    for metadata, refusal in (
+        (listed[1:], "adds record_kind"),
+        ((("record_kind", "BIGINT"), *listed[1:]), "VARCHAR"),
+    ):
+        load = replace(ds.contract.raw_load, metadata=metadata)
+        with pytest.raises(RegistryError, match=refusal):
+            _check_step_fields_declared(ds.entry, replace(ds.contract, raw_load=load), by_field)
