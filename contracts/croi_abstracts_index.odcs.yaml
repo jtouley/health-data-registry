@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: croi_abstracts_index
 name: CROI conference abstracts (metadata index)
-version: 0.3.1
+version: 0.3.2
 status: draft
 domain: research_landscape
 description:
@@ -19,6 +19,8 @@ description:
   - type: canonicalUrl
     url: https://www.croiconference.org/search-abstracts/
     description: CROI's searchable abstract database (structure read 24 Nov 2026)
+context:
+  instructions: "An index of CROI abstracts: what has been presented, with each abstract's link. An abstract is a conference report, not a full paper."
 servers:
 - id: croi
   server: www.croiconference.org
@@ -33,6 +35,26 @@ schema:
   logicalType: object
   description: One row per abstract page of a conference year.
   dataGranularityDescription: abstract page (its address names one abstract of one year)
+  context:
+    instructions: "Read one row as one abstract of one conference year, cited with its authors, title, conference, year and link. This index holds no abstract text."
+    constraints:
+      - id: abstract-is-not-a-paper
+        constraint: "Do not present an abstract as a peer-reviewed or published full paper. Many are never published in full."
+      - id: counts-are-not-cases
+        constraint: "Do not read a count of abstracts as a count of cases, or as how common a disease is."
+      - id: tags-are-word-rules
+        constraint: "Do not take a missing tag to mean the abstract does not cover a topic, place, design or data source. Tags come from fixed word rules."
+      - id: study-places
+        constraint: "Do not say the index covers a place. Each study names its own."
+      - id: metadata-kept-private
+        constraint: "Do not publish or redistribute this index. Redistribution is not confirmed."
+      - id: unindexed-year-is-not-empty
+        constraint: "Do not say nothing was presented in a year the index does not hold in full. That year was not searched."
+      - id: number-needs-year
+        constraint: "Do not cite an abstract by number alone. Numbers restart each meeting, and two pages can share one, so use the link."
+    verifiedStatements:
+      - question: "What has been presented at CROI on doxycycline post-exposure prophylaxis?"
+      - question: "Which CROI abstracts from 2024 to 2026 are about long-acting PrEP?"
   quality:
   - id: one_page_per_abstract
     dimension: uniqueness

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nrevss_positivity
 name: Percent of Tests Positive for Viral Respiratory Pathogens (NREVSS)
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
@@ -14,6 +14,8 @@ description:
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/seuz-s2cv.json", description: "Socrata metadata (dataset description, column descriptions, update frequency), read 2026-11-25"}
     - {type: businessDefinition, url: "https://www.cdc.gov/surveillance/nrevss/index.html", description: "NREVSS programme page, linked from the dataset description (not fetched; see openQuestions)"}
     - {type: businessDefinition, url: "https://www.cdc.gov/flu/weekly/overview.html", description: "Influenza virologic surveillance overview, linked from the dataset description (not fetched; see openQuestions)"}
+context:
+  instructions: "The weekly percent of laboratory tests positive for COVID-19, influenza and RSV in the United States as a whole. All data are provisional."
 servers:
   - id: data_cdc_gov
     server: data.cdc.gov
@@ -26,6 +28,23 @@ schema:
     logicalType: object
     description: "Long table: one national percent of tests positive per week and virus."
     dataGranularityDescription: "MMWR week (its Saturday) x virus, for the United States as a whole"
+    context:
+      instructions: "Read one virus and one week, dated by its Saturday, as the percent of that virus's tests that were positive."
+      constraints:
+        - id: tests-are-not-people
+          constraint: "Do not call the percent a count of cases, a rate of infection or a percent of people. It is a percent of tests, and one person tested twice counts twice."
+        - id: national-only
+          constraint: "Do not give it as a state or HHS region figure. There is one national figure per week and virus."
+        - id: percents-not-pooled
+          constraint: "Do not add or average percents across viruses or weeks without saying that the number of tests behind each is not published, so they cannot be pooled."
+        - id: viruses-own-tests
+          constraint: "Do not compare the viruses' percents without saying that each comes from its own set of laboratories and tests."
+        - id: weeks-may-be-revised
+          constraint: "Do not present a recent week as final. CDC says all data are provisional and a later load can revise earlier weeks."
+      verifiedStatements:
+        - question: "What percent of tests were positive for influenza last week?"
+        - question: "Is RSV test positivity rising this month?"
+        - question: "How does this winter's COVID-19 test positivity compare with last winter's?"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/seuz-s2cv.json"}
     customProperties:

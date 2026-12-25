@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_covidnet_clinical.odcs.yaml
     contract_id: cdc_covidnet_clinical
-    contract_version: 0.3.0
+    contract_version: 0.3.1
     contract_status: draft
     primary_key: []
   columns:

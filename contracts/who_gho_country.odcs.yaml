@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_country
 name: WHO GHO COUNTRY dimension
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: reference
 description:
@@ -12,6 +12,8 @@ description:
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://ghoapi.azureedge.net/api/DIMENSION/COUNTRY/DimensionValues", description: "GHO OData COUNTRY DimensionValues (fetched 2026-12-23: 234 rows, one page)"}
     - {type: businessDefinition, url: "https://www.who.int/data/gho/info/gho-odata-api", description: "WHO GHO OData API overview"}
+context:
+  instructions: "WHO's list of countries and areas with their codes and WHO regions, read from WHO at run time. It is an internal input for matching places between sources, not health data and not a population denominator."
 servers:
   - id: who_gho
     server: ghoapi.azureedge.net
@@ -25,6 +27,22 @@ schema:
     logicalType: object
     description: "One row per country or area in WHO's COUNTRY dimension."
     dataGranularityDescription: "country or area"
+    context:
+      instructions: "Read one row as one country or area: its WHO code, title and, where WHO names one, its WHO region."
+      constraints:
+        - id: never-data-of-its-own
+          constraint: "Do not give this list, or a count of its rows, as a condition, series, rate or denominator. It only matches place names and codes between sources."
+        - id: never-mirrored
+          constraint: "Do not copy this list into a file, a release or another store. WHO's dataset terms restrict it, so it is only read from WHO."
+        - id: terms-travel
+          constraint: "Do not use it to promote a commercial enterprise, or change its values beyond minimal changes without WHO's written authorization."
+        - id: georgia-is-the-country
+          constraint: "Do not match GEO to the US state of Georgia."
+        - id: empty-region-kept
+          constraint: "Do not guess a WHO region where the list has none."
+      verifiedStatements:
+        - question: "Which WHO region is a given country in?"
+        - question: "Which code does WHO use for Georgia the country?"
     customProperties:
       - property: totalRows
         value: none

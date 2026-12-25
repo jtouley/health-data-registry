@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/mdhhs_resp_imm_summary.odcs.yaml
     contract_id: mdhhs_resp_imm_summary
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     contract_status: draft
     primary_key: []
   columns:

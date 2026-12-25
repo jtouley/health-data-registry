@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/mdhhs_resp_imm_rsv_infant.odcs.yaml
     contract_id: mdhhs_resp_imm_rsv_infant
-    contract_version: 0.1.2
+    contract_version: 0.1.3
     contract_status: draft
   data_tests:
   - odcs_check:

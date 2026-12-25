@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: croi_abstracts_text
 name: CROI conference abstracts (abstract text, private store)
-version: 0.4.1
+version: 0.4.2
 status: draft
 domain: research_landscape
 description:
@@ -18,6 +18,8 @@ description:
   - type: canonicalUrl
     url: https://www.croiconference.org/search-abstracts/
     description: CROI's searchable abstract database (structure read 24 Nov 2026)
+context:
+  instructions: "The text of each CROI abstract, © CROI Foundation, kept in a private store apart from the index."
 servers:
 - id: croi
   server: www.croiconference.org
@@ -32,6 +34,20 @@ schema:
   logicalType: object
   description: One row per abstract page of a conference year.
   dataGranularityDescription: abstract page (its address names one abstract of one year)
+  context:
+    instructions: "Read one row as the text of one abstract page, given with its citation, the link to CROI's page and 'Abstract text © CROI Foundation'."
+    constraints:
+      - id: credit-and-link
+        constraint: "Do not give an abstract's text without 'Abstract text © CROI Foundation', its citation and the link to CROI's page."
+      - id: never-published
+        constraint: "Do not publish or redistribute the text. It is for personal, non-commercial use and stays in a private store."
+      - id: paraphrase
+        constraint: "Do not copy the text into your own work. Paraphrase and cite it."
+      - id: figures-not-kept
+        constraint: "Do not take a missing figure or table to mean the abstract had none. They are not kept."
+    verifiedStatements:
+      - question: "What did CROI abstracts on doxycycline post-exposure prophylaxis report about resistance?"
+      - question: "What methods did CROI abstracts on HIV reservoir size use?"
   quality:
   - id: one_page_per_abstract
     dimension: uniqueness

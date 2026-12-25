@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/mdhhs_resp_imm_rsv_older.odcs.yaml
     contract_id: mdhhs_resp_imm_rsv_older
-    contract_version: 0.1.1
+    contract_version: 0.1.2
     contract_status: draft
   data_tests:
   - odcs_check:

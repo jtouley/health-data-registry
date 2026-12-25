@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_adult_vax_coverage
 name: "Vaccination Coverage among Adults (18+ Years)"
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:
@@ -12,6 +12,8 @@ description:
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/aetd-68ew", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/aetd-68ew.json", description: "Socrata metadata: dataset description and column descriptions, read 2026-11-25"}
+context:
+  instructions: "Self-reported pneumococcal, tetanus and zoster vaccination among US adults, from the BRFSS telephone survey, by place, survey year, age group and race and Hispanic origin. It measures vaccination, not disease."
 servers:
   - id: data_cdc_gov
     server: data.cdc.gov
@@ -25,6 +27,25 @@ schema:
     logicalType: object
     description: "One row per vaccine and dose, place, survey year, age group and group."
     dataGranularityDescription: "vaccine x dose x place (fips) x survey year x age group (dimension_type) x group (dimension)"
+    context:
+      instructions: "Read one vaccine, dose, place (by fips), survey year, age group and group, with its 95% confidence interval (ci_95, published as one text)."
+      constraints:
+        - id: vaccination-is-not-disease
+          constraint: "Do not use these to answer how common pneumococcal disease, tetanus or shingles is. They are the percent of adults who report the vaccine."
+        - id: symbols-are-not-zero
+          constraint: "Do not read '*' or 'NR' as 0 or as low coverage. The estimate has no number, and what 'NR' means is not defined."
+        - id: county-names-repeat
+          constraint: "Do not pick a county by name alone. Names repeat across states, so use fips."
+        - id: places-not-added
+          constraint: "Do not add or average percents across places, groups, years, vaccines or doses without saying that the result is not a coverage estimate. A local area sits beside its state."
+        - id: tetanus-doses-differ
+          constraint: "Do not treat 'Td or Tdap' and 'Tdap' as the same measure."
+        - id: definition-not-stated
+          constraint: "Do not say over what period a shot had to be received. The metadata does not define each vaccine's coverage."
+      verifiedStatements:
+        - question: "What percent of adults 65 and older in Michigan reported a pneumococcal vaccine, by survey year?"
+        - question: "How does shingles vaccination coverage differ by race and Hispanic origin?"
+        - question: "What is Tdap coverage among adults in my state?"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/aetd-68ew.json"}
     customProperties:

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: nchs_covid_deaths_age_state
 name: Provisional COVID-19 Deaths by Sex and Age (discontinued 27 September 2023)
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
@@ -30,6 +30,8 @@ description:
     url: https://www.cdc.gov/nchs/nvss/vsrr/covid19/index.htm
     description: 'NCHS Provisional COVID-19 Mortality Surveillance: notes on the lag, the jurisdictions and ICD-10 codes,
       read 2026-12-11'
+context:
+  instructions: "Death-certificate counts involving COVID-19, pneumonia and influenza, beside deaths from all causes, by sex, age group and the jurisdiction where the death occurred, from January 2020. NCHS stopped updating this table on 27 September 2023."
 servers:
 - id: data_cdc_gov
   server: data.cdc.gov
@@ -46,6 +48,31 @@ schema:
     whole span from 1 January 2020, as the group column says.'
   dataGranularityDescription: jurisdiction of occurrence x sex x age group x kind of period (month, year, whole span) x period
     (first and last date)
+  context:
+    instructions: "Read one jurisdiction, sex, age group, kind of period and cause column."
+    constraints:
+      - id: not-current
+        constraint: "Do not present these counts as current or final. NCHS stopped updating them, and 2023 covers only part of the year."
+        authoritativeDefinitions:
+          - {type: businessDefinition, url: "https://data.cdc.gov/api/views/9bhg-hcku.json"}
+      - id: involved-not-caused
+        constraint: "Do not call these deaths caused by a disease without saying that the disease was on the certificate, not necessarily as the underlying cause."
+      - id: causes-not-added
+        constraint: "Do not add the cause columns together. One death can count in several of them."
+      - id: age-sets-overlap
+        constraint: "Do not add the wider age groups to the eleven standard ones. They overlap."
+      - id: kinds-of-period
+        constraint: "Do not add months, years or the whole-span rows into one figure. They cover the same deaths."
+      - id: occurrence-not-residence
+        constraint: "Do not call these deaths of residents. They are counted where the death occurred."
+      - id: suppressed-not-zero
+        constraint: "Do not read an empty count as zero. NCHS suppresses counts from 1 to 9."
+      - id: new-york-excludes-the-city
+        constraint: "Do not give the New York row as the whole state without saying that it leaves out New York City."
+    verifiedStatements:
+      - question: "How many deaths involved COVID-19 in Michigan in 2022, by age group?"
+      - question: "How did deaths involving COVID-19 among people 85 and over in the United States change from 2020 to 2022?"
+      - question: "How did deaths involving COVID-19 differ between women and men in Ohio in 2021?"
   authoritativeDefinitions:
   - type: businessDefinition
     url: https://data.cdc.gov/api/views/9bhg-hcku.json

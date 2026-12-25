@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_covid_adult_coverage
 name: "COVID-19 Vaccination Coverage, Overall and by Selected Demographics and Jurisdiction, Among Adults 18 Years and Older, by Season"
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
@@ -12,6 +12,8 @@ description:
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/ksfb-ug5d", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/ksfb-ug5d.json", description: "Socrata metadata: dataset description, column descriptions and footnotes (custom_fields 'Data Quality' 'Footnotes'), read 2026-11-25"}
+context:
+  instructions: "Weekly, cumulative, self-reported COVID-19 vaccination coverage and intent among US adults 18 and older, by season, place and demographic group, from the National Immunization Survey-Fall Respiratory Virus Module. It measures vaccination, not disease."
 servers:
   - id: data_cdc_gov
     server: data.cdc.gov
@@ -25,6 +27,27 @@ schema:
     logicalType: object
     description: "One row per place, demographic group, measure, category and survey week."
     dataGranularityDescription: "geography x demographic level x demographic group x measure (Up-to-date or 4-level vaccination and intent) x category x week ending"
+    context:
+      instructions: "Read one place, group, measure and week as the percent cumulative through that week of that season, plus and minus ci_half_width_95pct percentage points."
+      constraints:
+        - id: seasons-restart
+          constraint: "Do not add weeks or seasons, or read the drop at a new season as lost coverage. Each figure is cumulative from that season's vaccine availability."
+        - id: seasons-same-point
+          constraint: "Do not compare seasons at different points without saying so; current_season_week_ending lines up the same point."
+        - id: suppressed-is-not-zero
+          constraint: "Do not read an empty estimate as 0. CDC suppresses estimates from small samples."
+        - id: parts-of-states
+          constraint: "Do not add a city, county or 'Rest of State' row to its state, or read these rows as a county breakdown."
+        - id: national-includes-territories
+          constraint: "Do not describe 'National' as the 50 states and DC only. CDC's footnotes say it also covers Puerto Rico and the US Virgin Islands."
+        - id: up-to-date-is-not-received
+          constraint: "Do not swap the Up-to-date 'Yes' figure with the 'Received a vaccination' level of the intent measure. They differ for some places, groups and weeks."
+        - id: earlier-weeks-change
+          constraint: "Do not treat an earlier week's figure as fixed. CDC recalculates earlier weeks each week."
+      verifiedStatements:
+        - question: "What percent of adults 65 and older have had this season's COVID-19 vaccine so far?"
+        - question: "How does COVID-19 vaccination coverage this season compare with last season at the same week?"
+        - question: "What percent of adults in my state say they definitely will not get the vaccine?"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/ksfb-ug5d.json"}
     customProperties:

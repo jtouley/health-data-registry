@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nhsn_hrd
 name: Weekly Hospital Respiratory Data (HRD) Metrics by Jurisdiction, National Healthcare Safety Network (NHSN)
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:
@@ -14,6 +14,8 @@ description:
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/ua7e-t2fy.json", description: "Socrata metadata (dataset description, column names and descriptions, licence, update frequency, suggested citation), read 2026-12-02"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/mpgq-jmmr.json", description: "The preliminary release's metadata, whose description names this table as the one 'considered final for a given reporting week', read 2026-12-02"}
     - {type: businessDefinition, url: "https://www.cdc.gov/nhsn/psc/hospital-respiratory-reporting.html", description: "NHSN Hospital Respiratory Data reporting guidance and bed type definitions, linked from the dataset description (not fetched; see openQuestions)"}
+context:
+  instructions: "Weekly hospital respiratory data reported to CDC's NHSN by hospitals: new admissions, patients and bed use for COVID-19, influenza and RSV, for the nation, CDC's regions, states and territories. This is CDC's final weekly release."
 servers:
   - id: data_cdc_gov
     server: data.cdc.gov
@@ -26,6 +28,27 @@ schema:
     logicalType: object
     description: "Wide table: one row per week and place (USA, a region, or a state, the District of Columbia or a territory), with one column per figure: bed capacity and occupancy, patients with each virus, new admissions with each virus by age group, rates per 100,000, CDC's week-over-week changes and the reporting coverage of each figure. Each column's description quotes CDC's own. From the dataset description, for every column: occupancy figures (beds, and patients in hospital or the ICU) are a Wednesday value from the week ending 2024-10-12 on and, before that, the weekly average of the days each hospital reported, so a value can carry a fraction; admissions are a weekly total (Sunday to Saturday), counting from the week ending 2024-10-12 on only hospitals that reported the whole week and, before that, hospitals that reported at least one day; reporting coverage (Number and Percent Hospitals Reporting) says how complete the figure beside it is and is never added to it or used to scale it; RSV was reported voluntarily until 2024-11-01, so earlier RSV figures cover only the hospitals that chose to report. An empty cell is never a zero."
     dataGranularityDescription: "MMWR week ending date x jurisdiction (USA, Region 1 to 10, state, DC or territory)"
+    context:
+      instructions: "Read one column for one place and week (ending Saturday), with that figure's percent of hospitals reporting beside it."
+      constraints:
+        - id: coverage-beside-counts
+          constraint: "Do not report a fall or a difference between places without saying what percent of hospitals reported. A low percent means hospitals are missing from the count, not that admissions fell."
+        - id: aggregates-not-added
+          constraint: "Do not add the USA or Region rows to state rows, or add states to make a region or the nation, without saying that the sum is yours. CDC's own USA and Region rows are not known to equal it."
+        - id: not-added-over-time
+          constraint: "Do not add rates, percents, occupancy figures or season-to-date totals across weeks. Read a season-to-date total at one week."
+        - id: reporting-rules-changed
+          constraint: "Do not compare across 1 May 2024 to 31 October 2024, when reporting was voluntary, without saying so. RSV was voluntary until 1 November 2024."
+        - id: occupancy-measured-differently
+          constraint: "Do not compare bed or patient counts across the week ending 12 October 2024 without saying that earlier values are weekly averages and later ones a Wednesday value."
+        - id: odd-values-kept
+          constraint: "Do not correct or drop a percent outside 0 to 100 or a negative count. They are CDC's own values, shown as published with a flag."
+        - id: empty-is-not-zero
+          constraint: "Do not read an empty cell as 0. What it means is not stated."
+      verifiedStatements:
+        - question: "How many new COVID-19, influenza and RSV admissions were there in Michigan last week, and what percent of hospitals reported?"
+        - question: "Are influenza admissions per 100,000 rising in my state?"
+        - question: "What percent of ICU beds are occupied in my state this week?"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/ua7e-t2fy.json"}
     customProperties:

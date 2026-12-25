@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/census_ansi_state.odcs.yaml
     contract_id: census_ansi_state
-    contract_version: 0.1.1
+    contract_version: 0.1.2
     contract_status: draft
     primary_key: &id001
     - state_fips

@@ -3,7 +3,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_sti_trends_2015_2024
 name: 'STIs in Michigan, 2015-2024: MDHHS Annual Review of STI Trends tables (earlier edition)'
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
@@ -15,6 +15,8 @@ description:
   limitations: Diagnoses, not infections. One edition only (data as of July 15, 2025); later editions revise earlier years.
     Cases missing a characteristic are left out of its breakdown. What the report prints inconsistently is listed in openQuestions
     and shown as printed.
+context:
+  instructions: "New chlamydia, gonorrhea, primary and secondary syphilis and latent syphilis diagnoses in Michigan from the earlier 2015-2024 edition of MDHHS's Annual Review of STI Trends. The 2016-2025 edition is mdhhs_sti_trends."
 servers:
 - id: michigan_gov
   server: www.michigan.gov
@@ -31,6 +33,40 @@ schema:
   logicalType: object
   description: 'One row per printed figure: each line of figures in the report''s tables, one row per year.'
   dataGranularityDescription: printed line (condition, place or group, and measure) x year
+  context:
+    instructions: "Read one infection, place or statewide group, measure and year, as printed. statistic says count or rate."
+    constraints:
+      - id: not-incidence
+        constraint: "Do not call these counts incidence or prevalence. They are people newly diagnosed; undiagnosed infections aren't counted."
+      - id: infections-apart
+        constraint: "Do not add infections or syphilis stages together without saying that they are different infections and stages."
+      - id: latent-is-not-early
+        constraint: "Do not call latent syphilis early syphilis. It joins early latent, late latent and syphilis of unknown duration."
+      - id: departments-inside-michigan
+        constraint: "Do not add health departments to Michigan's row without saying that Michigan's already holds them."
+      - id: departments-are-not-counties
+        constraint: "Do not read a district health department's figure as one county's. It covers several."
+      - id: detroit-is-more-than-the-city
+        constraint: "Do not read 'Detroit' as the city alone, or Wayne County as including it. 'Detroit' is the health department's area, with Hamtramck, Highland Park, Harper Woods and the Grosse Pointes."
+      - id: groups-fall-short
+        constraint: "Do not add age, race or exposure groups up to a total without saying that cases missing that detail are left out."
+      - id: no-exposure-rate
+        constraint: "Do not work out a rate for an exposure group without saying that the report gives no population for it."
+      - id: race-ethnicity-unstated
+        constraint: "Do not call the race groups non-Hispanic. The report doesn't say whether they include Hispanic people."
+      - id: multi-other-break
+        constraint: "Do not compare Multi/Other rates across 2019 and 2020 without saying that the population behind them rises sharply."
+      - id: county-source-apart
+        constraint: "Do not add these figures to mdhhs_sti_county's. It is a separate MDHHS source with its own sex totals."
+      - id: white-women-gonorrhea
+        constraint: "Do not give MDHHS's gonorrhea rate for White women without saying that it looks about half of what the counts and the other tables' populations give."
+      - id: editions-not-merged
+        constraint: "Do not merge or average these figures with mdhhs_sti_trends', the 2016-2025 edition. MDHHS revises earlier years and updates populations between editions."
+      - id: grand-traverse-2018
+        constraint: "Do not give Grand Traverse County's 2018 gonorrhea figures without saying that the next edition prints a different count and rate."
+    verifiedStatements:
+      - question: "How many chlamydia diagnoses did Michigan report in 2015?"
+      - question: "What did the 2015-2024 edition print for a year that the 2016-2025 edition later revised?"
   customProperties:
   - property: totalRows
     value: sex = 'All' AND race_sex = 'All' AND age_group = 'All' AND exposure = 'All'

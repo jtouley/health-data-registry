@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_hiv_trends
 name: "New HIV diagnoses in Michigan, 2016-2025: MDHHS HIV Trends Report tables"
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
@@ -14,6 +14,8 @@ description:
   limitations: "Diagnoses, not infections. 2020 was low, likely because testing was interrupted. One edition only (data\
     \ as of July, 2026); later editions revise earlier years. What the report prints inconsistently is listed in openQuestions\
     \ and shown as printed."
+context:
+  instructions: "New HIV diagnoses among people living in Michigan, from the 2016-2025 edition of MDHHS's HIV Trends Report: counts, populations, rates and percents by place and group."
 servers:
 - id: michigan_gov
   server: www.michigan.gov
@@ -30,6 +32,35 @@ schema:
   logicalType: object
   description: "One row per printed figure: each line of figures in the report's tables, one row per year."
   dataGranularityDescription: printed line (place, group and measure) x year
+  context:
+    instructions: "Read one place, group, measure and year, as printed. statistic says which measure the figure is."
+    constraints:
+      - id: not-incidence
+        constraint: "Do not call these new infections, HIV incidence or people living with HIV. They are people newly diagnosed in the year."
+      - id: places-overlap
+        constraint: "Do not add places without saying that Michigan, the metro areas, health departments and cities hold one another."
+      - id: printed-again
+        constraint: "Do not count a row marked printed_again beside the Michigan table's row. It is the same place printed twice."
+      - id: detroit-two-areas
+        constraint: "Do not treat the city of Detroit and the Detroit Health Department jurisdiction as one area. The jurisdiction also covers Highland Park, Hamtramck, Harper Woods and the Grosse Pointes."
+      - id: groups-overlap
+        constraint: "Do not add groups without saying that they overlap: the two sets of ages, the other population groups, and transgender people, who are also in the sex rows. People of unknown race are in no race group."
+      - id: percents-differ-by-place
+        constraint: "Do not add or compare percents of different places as shares of one total. Each is a share of its own place's new diagnoses."
+      - id: msm-population-estimated
+        constraint: "Do not set a rate for men who have sex with men beside another group's without saying its population is MDHHS's estimate, not a census count."
+      - id: trend-through-2020
+        constraint: "Do not give a trend through 2020 without saying that MDHHS left 2020 out of its trend calculations, likely because testing was interrupted."
+      - id: editions-not-joined
+        constraint: "Do not join these figures into one series with mdhhs_hiv_trends_2015_2024. Later editions revise earlier years."
+      - id: rows-a-year-behind
+        constraint: "Do not give the Detroit metro area's all-gender transmission rows, or the prison rows, without saying that they repeat the previous edition's figures for the year before and look out of date."
+      - id: age-labels-may-be-swapped
+        constraint: "Do not give the Detroit Health Department jurisdiction's ages 20-39 without saying that the rows for Black/AA men and for everyone else look swapped."
+    verifiedStatements:
+      - question: "How many people were newly diagnosed with HIV in Michigan each year?"
+      - question: "How does the rate of new HIV diagnoses in the city of Detroit compare with Michigan's?"
+      - question: "How do new HIV diagnosis rates differ by race and sex in Michigan?"
   customProperties:
   - property: totalRows
     value: "sex = 'All' AND race = 'All' AND age_group = 'All' AND transmission = 'All' AND population_group = 'All'"

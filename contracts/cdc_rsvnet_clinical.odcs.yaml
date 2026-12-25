@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_rsvnet_clinical
 name: 'RSV-NET Clinical Data: Underlying Conditions and Patient Demographics of RSV Hospitalizations'
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
@@ -18,6 +18,8 @@ description:
   - type: businessDefinition
     url: https://data.cdc.gov/api/views/29hc-w46k.json
     description: Socrata metadata (dataset description and column descriptions), read 2026-12-23
+context:
+  instructions: "Percents describing patients hospitalized with laboratory-confirmed RSV at RSV-NET surveillance sites: underlying conditions, likely reason for admission and demographics. The table also holds monthly rates per 100,000."
 servers:
 - id: data_cdc_gov
   server: data.cdc.gov
@@ -31,6 +33,25 @@ schema:
   logicalType: object
   description: 'Long table of clinical percents: one row per season, period, age, race, sex and item.'
   dataGranularityDescription: season, period, age group, race and ethnicity, sex and clinical item
+  context:
+    instructions: "Read one item for one period, age (age_category), race (race) and sex (sex) group, all sites combined, and check estimate_type first: the number is a percent, or on a monthly rate row a rate per 100,000."
+    constraints:
+      - id: sites-are-not-the-nation
+        constraint: "Do not give these as figures for the United States, a state or a county. They describe patients in RSV-NET's surveillance sites only."
+      - id: rate-rows-are-not-percents
+        constraint: "Do not read estimate as a percent without checking estimate_type, or mix Observed, Age-Adjusted and Estimated monthly rates (rate_type)."
+      - id: conditions-not-added
+        constraint: "Do not add percents across items or groups without saying that the sum is not a percent of patients: one patient can have several conditions, and the age categories overlap."
+      - id: denominator-not-stated
+        constraint: "Do not say which patients a percent is out of (a sample or all patients, and which ages). The table does not state it."
+      - id: demographic-information-meaning
+        constraint: "Do not call a Demographic Information percent the group's risk of being hospitalized, CDC's description does not say what it is a percent of."
+      - id: outcomes-are-elsewhere
+        constraint: "Do not look here for weekly or cumulative hospitalization rates, intensive care, ventilation or deaths. Those are in cdc_respnet."
+    verifiedStatements:
+      - question: "What percent of adults hospitalized with RSV in RSV-NET had an underlying medical condition last season?"
+      - question: "Which underlying conditions were most common among children hospitalized with RSV?"
+      - question: "How were patients hospitalized with RSV split by age group this season?"
   authoritativeDefinitions:
   - type: businessDefinition
     url: https://data.cdc.gov/api/views/29hc-w46k.json
