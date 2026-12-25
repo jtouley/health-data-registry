@@ -166,10 +166,9 @@ def plain(text: str | None) -> str | None:
 
 
 def as_sent(text: object) -> str | None:
-    """A title or text exactly as the API sent it, markup and spaces included; None when it holds no words."""
-    from health_data_registry.adapters.extensions.inline_markup import TAG
-
-    return text if isinstance(text, str) and re.sub(TAG, "", text).strip() else None
+    """A title or text exactly as the API sent it, markup and spaces included; None when a reader would see nothing, so
+    a blank one never stands in for another API's."""
+    return text if isinstance(text, str) and plain(text) else None
 
 
 def abstract_number(title: str | None) -> str | None:

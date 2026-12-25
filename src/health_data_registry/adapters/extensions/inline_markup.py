@@ -16,6 +16,7 @@ Text already plain (rows stored before the markup was kept) reads as it did.
 
 from __future__ import annotations
 
+import html
 from collections.abc import Iterable
 from typing import Final
 
@@ -55,16 +56,286 @@ _SCRIPTS: Final = (
     (_SUP, "^"),
     (TAG, " "),
 )
-_NUMERIC: Final = "&#(?:[xX][0-9a-fA-F]{1,5}|[0-9]{1,6});"
-# XML's escapes, and the few HTML ones a title or abstract carries; "&amp;" last, so an escaped escape stays text.
-_NAMED: Final = (
-    ("&lt;", "<"), ("&gt;", ">"), ("&quot;", '"'), ("&apos;", "'"), ("&nbsp;", " "), ("&reg;", "\u00ae"),
-    ("&trade;", "\u2122"), ("&copy;", "\u00a9"), ("&amp;", "&"),
-)  # fmt: skip
+# A character escape. An API may escape its text twice ("p &amp;lt;0.05"), so "&amp;" before one goes with it.
+_TWICE: Final = r"&amp;(#?[A-Za-z0-9]+;)"
+_ONCE: Final = r"&\1"
+_ESCAPE: Final = "&(?:#[xX][0-9a-fA-F]{1,7}|#[0-9]{1,8}|[A-Za-z][A-Za-z0-9]{1,7});"
+# HTML's named characters (Latin-1, Greek, maths, dashes and XML's own five); any other name is left as sent.
+_NAMES: Final = [
+    "AElig",
+    "Aacute",
+    "Acirc",
+    "Agrave",
+    "Alpha",
+    "Aring",
+    "Atilde",
+    "Auml",
+    "Beta",
+    "Ccedil",
+    "Chi",
+    "Dagger",
+    "Delta",
+    "ETH",
+    "Eacute",
+    "Ecirc",
+    "Egrave",
+    "Epsilon",
+    "Eta",
+    "Euml",
+    "Gamma",
+    "Iacute",
+    "Icirc",
+    "Igrave",
+    "Iota",
+    "Iuml",
+    "Kappa",
+    "Lambda",
+    "Mu",
+    "Ntilde",
+    "Nu",
+    "OElig",
+    "Oacute",
+    "Ocirc",
+    "Ograve",
+    "Omega",
+    "Omicron",
+    "Oslash",
+    "Otilde",
+    "Ouml",
+    "Phi",
+    "Pi",
+    "Prime",
+    "Psi",
+    "Rho",
+    "Scaron",
+    "Sigma",
+    "THORN",
+    "Tau",
+    "Theta",
+    "Uacute",
+    "Ucirc",
+    "Ugrave",
+    "Upsilon",
+    "Uuml",
+    "Xi",
+    "Yacute",
+    "Yuml",
+    "Zeta",
+    "aacute",
+    "acirc",
+    "acute",
+    "aelig",
+    "agrave",
+    "alefsym",
+    "alpha",
+    "amp",
+    "and",
+    "ang",
+    "aring",
+    "asymp",
+    "atilde",
+    "auml",
+    "bdquo",
+    "beta",
+    "brvbar",
+    "bull",
+    "cap",
+    "ccedil",
+    "cedil",
+    "cent",
+    "chi",
+    "circ",
+    "clubs",
+    "cong",
+    "copy",
+    "crarr",
+    "cup",
+    "curren",
+    "dArr",
+    "dagger",
+    "darr",
+    "deg",
+    "delta",
+    "diams",
+    "divide",
+    "eacute",
+    "ecirc",
+    "egrave",
+    "empty",
+    "emsp",
+    "ensp",
+    "epsilon",
+    "equiv",
+    "eta",
+    "eth",
+    "euml",
+    "euro",
+    "exist",
+    "fnof",
+    "forall",
+    "frac12",
+    "frac14",
+    "frac34",
+    "frasl",
+    "gamma",
+    "ge",
+    "gt",
+    "hArr",
+    "harr",
+    "hearts",
+    "hellip",
+    "iacute",
+    "icirc",
+    "iexcl",
+    "igrave",
+    "image",
+    "infin",
+    "int",
+    "iota",
+    "iquest",
+    "isin",
+    "iuml",
+    "kappa",
+    "lArr",
+    "lambda",
+    "lang",
+    "laquo",
+    "larr",
+    "lceil",
+    "ldquo",
+    "le",
+    "lfloor",
+    "lowast",
+    "loz",
+    "lrm",
+    "lsaquo",
+    "lsquo",
+    "lt",
+    "macr",
+    "mdash",
+    "micro",
+    "middot",
+    "minus",
+    "mu",
+    "nabla",
+    "nbsp",
+    "ndash",
+    "ne",
+    "ni",
+    "not",
+    "notin",
+    "nsub",
+    "ntilde",
+    "nu",
+    "oacute",
+    "ocirc",
+    "oelig",
+    "ograve",
+    "oline",
+    "omega",
+    "omicron",
+    "oplus",
+    "or",
+    "ordf",
+    "ordm",
+    "oslash",
+    "otilde",
+    "otimes",
+    "ouml",
+    "para",
+    "part",
+    "permil",
+    "perp",
+    "phi",
+    "pi",
+    "piv",
+    "plusmn",
+    "pound",
+    "prime",
+    "prod",
+    "prop",
+    "psi",
+    "quot",
+    "rArr",
+    "radic",
+    "rang",
+    "raquo",
+    "rarr",
+    "rceil",
+    "rdquo",
+    "real",
+    "reg",
+    "rfloor",
+    "rho",
+    "rlm",
+    "rsaquo",
+    "rsquo",
+    "sbquo",
+    "scaron",
+    "sdot",
+    "sect",
+    "shy",
+    "sigma",
+    "sigmaf",
+    "sim",
+    "spades",
+    "sub",
+    "sube",
+    "sum",
+    "sup",
+    "sup1",
+    "sup2",
+    "sup3",
+    "supe",
+    "szlig",
+    "tau",
+    "there4",
+    "theta",
+    "thetasym",
+    "thinsp",
+    "thorn",
+    "tilde",
+    "times",
+    "trade",
+    "uArr",
+    "uacute",
+    "uarr",
+    "ucirc",
+    "ugrave",
+    "uml",
+    "upsih",
+    "upsilon",
+    "uuml",
+    "weierp",
+    "xi",
+    "yacute",
+    "yen",
+    "yuml",
+    "zeta",
+    "zwj",
+    "zwnj",
+    "apos",
+]
+_NAMED: Final = {name: html.unescape(f"&{name};") for name in _NAMES}
+_UNREADABLE: Final = "\ufffd"
+# Codes 128 to 159 are read as Windows-1252, as browsers and html.unescape read them.
+_WINDOWS: Final = "".join(bytes([c]).decode("cp1252", errors="replace") for c in range(128, 160))
 
 
 def _lit(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
+
+
+def _character(x: str) -> str:
+    """The SQL reading one escape (``x``, a whole ``&...;``) as its character."""
+    code = f"CASE WHEN {x}[3] IN ('x', 'X') THEN CAST('0x' || {x}[4:-2] AS INTEGER) ELSE CAST({x}[3:-2] AS INTEGER) END"
+    # A code that is no character (zero, a surrogate, out of range) reads as U+FFFD: chr() would stop the whole read.
+    number = (
+        f"list_transform([{code}], lambda n: CASE WHEN n BETWEEN 128 AND 159 THEN {_lit(_WINDOWS)}[n - 127] "
+        f"WHEN n = 0 OR n BETWEEN 55296 AND 57343 OR n > 1114111 THEN {_lit(_UNREADABLE)} ELSE chr(n) END)[1]"
+    )
+    names = f"map(string_split({_lit(' '.join(_NAMED))}, ' '), string_split({_lit(''.join(_NAMED.values()))}, ''))"
+    return f"CASE WHEN {x}[2] = '#' THEN {number} ELSE coalesce({names}[{x}[2:-2]], {x}) END"
 
 
 def plain_sql(value: str) -> str:
@@ -72,19 +343,15 @@ def plain_sql(value: str) -> str:
     text = value
     for pattern, new in _SCRIPTS:
         text = f"regexp_replace({text}, {_lit(pattern)}, {_lit(new)}, 'gi')"
-    code = (
-        "CASE WHEN x[3] IN ('x', 'X') THEN CAST('0x' || x[4:-2] AS INTEGER) ELSE CAST(x[3:-2] AS INTEGER) END"
-    )
-    chars = f"list_transform(regexp_extract_all(t, {_lit(_NUMERIC)}), lambda x: chr({code}))"
-    parts = f"string_split_regex(t, {_lit(_NUMERIC)})"
+    text = f"regexp_replace({text}, {_lit(_TWICE)}, {_lit(_ONCE)}, 'g')"
+    chars = f"list_transform(regexp_extract_all(t, {_lit(_ESCAPE)}), lambda x: {_character('x')})"
+    parts = f"string_split_regex(t, {_lit(_ESCAPE)})"
     # The text between the escapes, each followed by its character: one more piece of text than escapes.
     decoded = (
-        f"list_transform([{text}], lambda t: CASE WHEN contains(t, '&#') THEN "
+        f"list_transform([{text}], lambda t: CASE WHEN contains(t, '&') THEN "
         f"array_to_string(list_transform(list_zip({parts}, {chars}), lambda p: p[1] || coalesce(p[2], '')), '') "
         "ELSE t END)[1]"
     )
-    for escape, char in _NAMED:
-        decoded = f"replace({decoded}, {_lit(escape)}, {_lit(char)})"
     return f"nullif(trim(regexp_replace({decoded}, '[\\s\\p{{Z}}]+', ' ', 'g')), '')"
 
 

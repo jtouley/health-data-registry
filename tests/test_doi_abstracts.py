@@ -104,6 +104,13 @@ def test_plain_removes_markup_and_space() -> None:
         ("day<sup> 1 </sup>of", "day ^1 of"),
         ("the 1<sup>st</sup> Xpert<sup>&reg;</sup> assay", "the 1st Xpert\u00ae assay"),
         ("<sup>18</sup>F-FDG", "^18F-FDG"),
+        ("p &amp;lt;0.05, p &lt;0.05, R&amp;amp;D, AT&T; &nosuch;", "p <0.05, p <0.05, R&D, AT&T; &nosuch;"),
+        (
+            "5 &plusmn; 2 &mu;g &beta; &ge;3, 10<sup>&minus;5</sup>",
+            "5 \u00b1 2 \u03bcg \u03b2 \u22653, 10^\u22125",
+        ),
+        ("a&#xD83D;&#0;&#99999999;b, aged 10&#150;20", "a\ufffd\ufffd\ufffdb, aged 10\u201320"),
+        ("&Alpha;&alpha;&apos;&quot;&#39;&#x3B2;", "\u0391\u03b1'\"'\u03b2"),
         ("values <LOD and p>5 x; <median vs >median", "values <LOD and p>5 x; <median vs >median"),
         ("age <5 and >65 years; p<0.05, OR>2<br/>", "age <5 and >65 years; p<0.05, OR>2"),
         ("<supplementary-material>a</supplementary-material><subject>b</subject>", "a b"),
@@ -621,6 +628,16 @@ _records = st.builds(
     licence=st.one_of(st.none(), st.sampled_from([CC_BY, "cc-by-nc", "other"])),
     pmid=_text,
 )
+
+
+@pytest.mark.parametrize("blank", ["<p>&#160;</p>", "<p>&nbsp;</p>", " <b> </b> "])
+def test_a_blank_title_or_text_never_hides_another_apis(blank: str) -> None:
+    page = doi.parse_crossref(crossref_body([cr_item(1, title=[blank], abstract=blank)]), SUP)
+    other = doi.ApiRecord(
+        doi=page.records[0].doi, api="europepmc", title="T", abstract="Text.", licence="cc by"
+    )
+    [a] = doi.merge([*page.records, other]).values()
+    assert (a.title, a.abstract, a.abstract_api) == ("T", "Text.", "europepmc")
 
 
 @settings(max_examples=150, deadline=None)
