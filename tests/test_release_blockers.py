@@ -640,7 +640,10 @@ def test_a_running_total_across_places_is_added_up_with_a_note(served: tuple[Reg
     # Michigan's 21, New Jersey's '-' not counted and named (was refused: read once per place).
     # Each part's status and the publisher's flag come along (code-review finding 4).
     assert rows(out) == [{"mmwr_year": 2024, "annual_cases": 21, "suppressed_rows": 1,
-                          "period_status": "provisional: running total so far (through week 52)", "flag": "-"}]  # fmt: skip
+                          "period_status": "provisional: running total so far (through week 52)", "flag": "-",
+                          # #545: no 2025 table restates 2024, so neither part has a restated figure to add.
+                          "restated_added_up": None, "restated_parts_with_no_number": 2,
+                          "restated_parts_not_the_whole_period": 0, "restated_flags": None}]  # fmt: skip
     assert "Then added up across reporting_area" in out["method"]
     assert "suppressed_rows says how many had none" in out["method"]
 

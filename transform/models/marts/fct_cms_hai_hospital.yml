@@ -13,7 +13,6 @@ models:
     contract: contracts/models/fct_cms_hai_hospital.odcs.yaml
     contract_id: fct_cms_hai_hospital
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
@@ -92,11 +91,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cms_hai_hospital_city_town_filled
-        config:
-          severity: warn
   - name: county_parish
     data_type: varchar
     description: The county of its address.
@@ -107,11 +101,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cms_hai_hospital_county_parish_filled
-        config:
-          severity: warn
   - name: zip_code
     data_type: varchar
     description: The ZIP code of its address.
@@ -122,11 +111,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cms_hai_hospital_zip_code_filled
-        config:
-          severity: warn
   - name: measure
     data_type: varchar
     description: 'CMS''s measure name exactly as published, the key to the condition dimension: the bare infection
@@ -234,11 +218,6 @@ models:
       unit: 'by Measure ID: ratio, infections, days or procedures'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cms_hai_hospital_value_filled
-        config:
-          severity: warn
   - name: compared_to_national
     data_type: varchar
     description: CMS's comparison of the SIR with the national benchmark, repeated on each statistic's row; read

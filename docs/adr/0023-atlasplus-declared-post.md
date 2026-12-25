@@ -285,7 +285,7 @@ fetcher may send or how long it may hold a connection is changed only by a recor
   time on `gis.cdc.gov`, which FluView's ILINet download (ADR 0021) shares, so an AtlasPlus refresh delays an
   ILINet refresh on the same run. That is the polite outcome and is accepted. `FETCH_TIMEOUT_S` bounds every
   attempt, and the source is never read inside a clinician's question.
-- **Retries re-send the body.** A timeout is retried up to `crawl.RETRIES` times with the identical bytes, as ADR
+- **Retries re-send the body.** (Before the amendment below.) A timeout is retried up to `crawl.RETRIES` times with the identical bytes, as ADR
   0021 allows for a read. But a CDN timeout doesn't stop CDC's own server working on the request, so a retry can
   stack a second 90-second query on top of the first. With a read timeout above 120 seconds, CDC's 504 comes first.
 - **CDN 504 versus our timeout.** The core does not retry a 504 today (only timeouts, connection failures and 503).
@@ -296,7 +296,14 @@ fetcher may send or how long it may hold a connection is changed only by a recor
   accepted: one late 504 can waste up to about 50 minutes of a one-year-per-body refresh, and the next refresh
   starts over. Reusing stored answers across refreshes is left out on purpose, because the codebook check (section
   5) needs every body decoded by the same codebook; a 504 that recurs is the signal to shrink the batches. A timeout
-  of our own (no 504 by 130 seconds) is retried under the usual rules.
+  of our own (no 504 by 130 seconds) was retried under the usual rules; see the amendment below.
+
+  **Amended 25 Dec 2026 (#852).** Our own read timeout on a declared POST of a `dashboard_export` source is no longer
+  re-sent; it ends the refresh like CDC's 504, with the same message. An entry may set `read_timeout_s` below CDC's
+  120-second CDN limit, or CDC may answer later than 130 seconds, and every re-send then starts another long query on
+  CDC's server (up to four for each body). This is a capability of the adapter type
+  (`resends_timed_out_request`), not a number in code. A timeout while connecting, before the request was sent, is retried as before. Other sources
+  and plain GETs keep their retries.
 - **Codebook version versus data.** The data are integer codes, so a codebook from another day could decode them
   wrongly without any error. Section 5's before-and-after check, the shared snapshot and the build pin close this.
 - **Answer size.** An answer is capped by `fetch.py`'s existing byte and decompression limits. A body whose answer

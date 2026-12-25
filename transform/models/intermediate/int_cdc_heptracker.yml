@@ -13,8 +13,7 @@ models:
   meta:
     contract: contracts/cdc_heptracker.odcs.yaml
     contract_id: cdc_heptracker
-    contract_version: 0.4.0
-    contract_status: draft
+    contract_version: 0.4.1
   data_tests:
   - odcs_check:
       name: cdc_heptracker_has_rows

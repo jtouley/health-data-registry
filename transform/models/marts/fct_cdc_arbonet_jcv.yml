@@ -15,7 +15,6 @@ models:
     contract: contracts/models/fct_cdc_arbonet_jcv.odcs.yaml
     contract_id: fct_cdc_arbonet_jcv
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
@@ -132,11 +131,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_arbonet_jcv_map_band_filled
-        config:
-          severity: warn
   - name: is_total_row
     data_type: boolean
     description: True on CDC's cumulative 2011-2025 rows (the source contract's totalRows), which equal the sum

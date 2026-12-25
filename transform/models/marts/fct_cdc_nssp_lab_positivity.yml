@@ -14,7 +14,6 @@ models:
     contract: contracts/models/fct_cdc_nssp_lab_positivity.odcs.yaml
     contract_id: fct_cdc_nssp_lab_positivity
     contract_version: 0.4.0
-    contract_status: draft
     primary_key: &id001
     - pathogen
     - week_end
@@ -126,11 +125,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nssp_lab_positivity_tests_filled
-        config:
-          severity: warn
   - name: positive_tests
     data_type: bigint
     description: Positive NAAT tests, as published; empty where CDC suppressed it.
@@ -141,11 +135,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nssp_lab_positivity_positive_tests_filled
-        config:
-          severity: warn
   - name: percent_positive
     data_type: double
     description: Percent of the NAAT tests that were positive, as published (positives divided by tests classified
@@ -158,11 +147,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nssp_lab_positivity_percent_positive_filled
-        config:
-          severity: warn
   - name: value_status
     data_type: varchar
     description: 'Why percent_positive is or isn''t there, read from the published counts and CDC''s suppression

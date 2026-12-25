@@ -15,8 +15,7 @@ models:
   meta:
     contract: contracts/models/fct_ahead_ehe_jurisdictions.odcs.yaml
     contract_id: fct_ahead_ehe_jurisdictions
-    contract_version: 0.3.0
-    contract_status: draft
+    contract_version: 0.3.1
     primary_key: []
     conformed_dimensions:
       place:
@@ -185,11 +184,6 @@ models:
       unit: persons
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_ahead_ehe_jurisdictions_count_filled
-        config:
-          severity: warn
   - name: count_lower_95
     data_type: bigint
     description: Lower bound of AHEAD's published 95% interval around the count; given for estimated incidence only.
@@ -200,11 +194,6 @@ models:
       unit: persons
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_ahead_ehe_jurisdictions_count_lower_95_filled
-        config:
-          severity: warn
   - name: count_upper_95
     data_type: bigint
     description: Upper bound of AHEAD's published 95% interval around the count; given for estimated incidence only.
@@ -215,11 +204,6 @@ models:
       unit: persons
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_ahead_ehe_jurisdictions_count_upper_95_filled
-        config:
-          severity: warn
   - name: rate_per_100000
     data_type: double
     description: New diagnoses or estimated new infections per 100,000 people aged 13 and over, as AHEAD published
@@ -231,11 +215,6 @@ models:
       unit: per 100,000
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_ahead_ehe_jurisdictions_rate_per_100000_filled
-        config:
-          severity: warn
   - name: percentage
     data_type: double
     description: 'The indicator as a percentage of its denominator, as AHEAD published it: knowledge of status,
@@ -248,16 +227,12 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_ahead_ehe_jurisdictions_percentage_filled
-        config:
-          severity: warn
   - name: percentage_lower_95
     data_type: double
     description: 'Lower bound of AHEAD''s published 95% interval, under AHEAD''s own column name: of the percentage
-      on knowledge-of-status rows, of the rate per 100,000 on incidence rows (an open question in the source contract
-      until a maintainer confirms it). Its unit follows the row''s indicator, so it is never compared across indicators.'
+      on knowledge-of-status rows, and on incidence rows read as that of the rate per 100,000, which AHEAD doesn''t
+      state (an open question in the source contract until a maintainer confirms it). Its unit follows the row''s
+      indicator, so it is never compared across indicators.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -265,16 +240,11 @@ models:
       unit: '% or per 100,000 (incidence rows)'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_ahead_ehe_jurisdictions_percentage_lower_95_filled
-        config:
-          severity: warn
   - name: percentage_upper_95
     data_type: double
     description: 'Upper bound of AHEAD''s published 95% interval, under AHEAD''s own column name: of the percentage
-      on knowledge-of-status rows, of the rate per 100,000 on incidence rows. Its unit follows the row''s indicator,
-      so it is never compared across indicators.'
+      on knowledge-of-status rows, and on incidence rows read as that of the rate per 100,000, which AHEAD doesn''t
+      state. Its unit follows the row''s indicator, so it is never compared across indicators.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -282,11 +252,6 @@ models:
       unit: '% or per 100,000 (incidence rows)'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_ahead_ehe_jurisdictions_percentage_upper_95_filled
-        config:
-          severity: warn
   - name: relative_standard_error
     data_type: double
     description: AHEAD's relative standard error of the estimate, in percent, for incidence and knowledge of status.
@@ -297,11 +262,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_ahead_ehe_jurisdictions_relative_standard_error_filled
-        config:
-          severity: warn
   - name: reliability
     data_type: varchar
     description: 'What AHEAD''s note X.a says about the estimate''s reliability, from its relative standard error:
@@ -353,11 +313,6 @@ models:
       unit: persons
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_ahead_ehe_jurisdictions_denominator_filled
-        config:
-          severity: warn
   - name: denominator_description
     data_type: varchar
     description: AHEAD's own label for the denominator, such as 'Living diagnosed' (viral suppression) or 'Number
@@ -369,11 +324,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_ahead_ehe_jurisdictions_denominator_description_filled
-        config:
-          severity: warn
   - name: count_status
     data_type: varchar
     description: 'Whether AHEAD published the count: ''published'', or ''not published: AHEAD''s cell is empty,

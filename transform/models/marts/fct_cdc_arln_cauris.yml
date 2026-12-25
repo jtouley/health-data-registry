@@ -15,7 +15,6 @@ models:
     contract: contracts/models/fct_cdc_arln_cauris.odcs.yaml
     contract_id: fct_cdc_arln_cauris
     contract_version: 0.2.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
@@ -75,11 +74,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_arln_cauris_place_filled
-        config:
-          severity: warn
   - name: place_level
     data_type: varchar
     description: 'What kind of place the row is: ''nation'' (the United States row), ''state'' (a state or DC),
@@ -125,11 +119,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_arln_cauris_arln_region_filled
-        config:
-          severity: warn
   - name: condition
     data_type: varchar
     description: 'The one organism the whole source covers, as its catalog entry names it (conditions.labels): Candida
