@@ -4,15 +4,15 @@
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 {{ config(enabled=var('live_only_models', false)) }}
 select
-  CASE WHEN TRY_CAST(NULLIF(trim("Id"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("Id"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("Id"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "id",
+  CASE WHEN regexp_full_match(trim("Id"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("Id") AS BIGINT) WHEN regexp_full_match(trim("Id"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("Id") AS DOUBLE) = trunc(TRY_CAST(trim("Id") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("Id") AS DOUBLE) AS BIGINT) END END AS "id",
   CASE WHEN trim("IndicatorCode") <> '' THEN "IndicatorCode" END AS "indicator_code",
   CASE WHEN trim("SpatialDimType") <> '' THEN "SpatialDimType" END AS "spatial_dim_type",
   CASE WHEN trim("SpatialDim") <> '' THEN "SpatialDim" END AS "spatial_dim",
   "ParentLocationCode" AS "parent_location_code",
   "ParentLocation" AS "parent_location",
-  CASE WHEN TRY_CAST(NULLIF(trim("TimeDim"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("TimeDim"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("TimeDim"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "time_dim",
+  CASE WHEN regexp_full_match(trim("TimeDim"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("TimeDim") AS BIGINT) WHEN regexp_full_match(trim("TimeDim"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("TimeDim") AS DOUBLE) = trunc(TRY_CAST(trim("TimeDim") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("TimeDim") AS DOUBLE) AS BIGINT) END END AS "time_dim",
   "Value" AS "value_text",
-  TRY_CAST(NULLIF(trim("NumericValue"), '') AS DOUBLE) AS "numeric_value",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("NumericValue"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("NumericValue") END AS DOUBLE), 'inf'), '-inf') AS "numeric_value",
   "Comments" AS "comments",
   "Date" AS "date",
   "_snapshot_id",

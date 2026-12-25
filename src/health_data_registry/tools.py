@@ -27,6 +27,7 @@ from sqlglot import exp
 
 from health_data_registry import coverage, geo
 from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
+from health_data_registry.conditions import Name
 from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.gbd_relation import RowFacts, relate
 from health_data_registry.golive import CHECKS_PENDING
@@ -34,7 +35,7 @@ from health_data_registry.live import SCOPE_NOTE, asking, asks_places
 from health_data_registry.paging import paged, respond
 from health_data_registry.period_status import row_status
 from health_data_registry.private import CAVEAT_NOTE
-from health_data_registry.publisher_advice import Figures, same_figure_notes
+from health_data_registry.publisher_advice import Figures, Read, advice_notes, same_figure_notes
 from health_data_registry.query import (
     DEFAULT_NEXT_STEP,
     NO_FLAG,
@@ -56,6 +57,7 @@ from health_data_registry.registry import (
     Breakdown,
     Column,
     ConditionMatching,
+    Context,
     Dataset,
     GenericSeries,
     Registry,
@@ -1114,14 +1116,23 @@ def sources(datasets: Iterable[Dataset]) -> list[Dataset]:
     return list(seen.values())
 
 
+def _synonyms_read(
+    registry: Registry, condition: str, datasets: Sequence[Dataset]
+) -> Iterator[tuple[Dataset, list[str], Name]]:
+    """Each source that read the words through a declared synonym: the labels they were read as and its row."""
+    for ds in sources(datasets):
+        labels, syn = registry.conditions.exact(ds.id, condition)
+        if (
+            syn is not None and syn.note is not None
+        ):  # a catalog alias reads as the label itself, with no note
+            yield ds, labels, syn
+
+
 def synonym_notes(registry: Registry, condition: str, datasets: Sequence[Dataset]) -> list[str]:
     """For each source that read the words through a declared synonym (dim_condition): which of its labels they
     were read as, why (the declaration's note), and the publisher's own words with the page they are on."""
     notes = []
-    for ds in sources(datasets):
-        labels, syn = registry.conditions.exact(ds.id, condition)
-        if syn is None or syn.note is None:  # a catalog alias reads as the label itself, with no note
-            continue
+    for ds, labels, syn in _synonyms_read(registry, condition, datasets):
         shown = "; ".join(f"'{x}'" for x in labels)
         notes.append(
             f"{ds.id}: '{condition}' is read as {ds.entry.agency}'s label {shown}. {syn.note} "
@@ -1812,6 +1823,46 @@ def _series_metrics(ds: Dataset) -> dict[str, dict[str, Any]]:
     return metrics
 
 
+def _context_fields(context: Context | None) -> dict[str, Any]:
+    """The contract's `context` as describe_dataset's JSON carries it: no key at all when there is none."""
+    if context is None:
+        return {}
+    constraints = [
+        {"id": c.id or None, "constraint": c.text, "sources": list(c.sources)} for c in context.constraints
+    ]
+    asked = [{"question": v.question, "answer": v.answer} for v in context.verified]
+    said = list(context.instructions)
+    return {"context": {"instructions": said, "constraints": constraints, "verified_questions": asked}}
+
+
+def _context_lines(context: Context | None) -> list[str]:
+    """The contract's `context` under plain headings, for describe_dataset's text; an empty section is left out."""
+    if context is None:
+        return []
+    constraints = [
+        f"- {c.text}" + (f" (source: {', '.join(c.sources)})" if c.sources else "")
+        for c in context.constraints
+    ]
+    questions: list[str] = []
+    for v in context.verified:
+        questions += [f"- {v.question}", *([f"  {v.answer}"] if v.answer else [])]
+    # A stored query reads what its question asks and no more; get_series also gives a later figure the publisher
+    # printed for the same year (hard rule 2: both are shown).
+    examples = (
+        " (each query under one is a checked example for query_sql; for a count or rate by place and year, ask "
+        "get_series first: it also gives any later figure the publisher printed for the same year)"
+        if any(v.answer for v in context.verified)
+        else ""
+    )
+    asked_heading = f"Questions this source can answer{examples}:"
+    sections = (
+        ("How to use this source:", list(context.instructions)),
+        ("What not to do with these figures:", constraints),
+        (asked_heading, questions),
+    )
+    return [line for heading, body in sections if body for line in ("", heading, *body)]
+
+
 def describe_dataset(
     registry: Registry, source_id: str, engine: Engine | None = None, *, fmt: Fmt = "csv"
 ) -> Out:
@@ -1870,6 +1921,7 @@ def describe_dataset(
         "one_row_is": e.grain,
         "years": _years(ds),
         "geography": e.geography,
+        **_context_fields(c.context),
         "semantic_version": s.version,
         "series_metrics": _series_metrics(ds),
         "generic_series": [
@@ -1923,6 +1975,7 @@ def describe_dataset(
         f"Publisher: {e.publisher}",
         f"One row is: {e.grain}",
         f"Years: {info['years']}. Places: {', '.join(e.geography)}. Last fetched: {info['last_fetched'] or 'n/a'}.",
+        *_context_lines(c.context),
         "",
         "Conditions you can ask for with get_series:",
     ]
@@ -5438,6 +5491,13 @@ def get_series(
         *spelling_notes(labels),
         *[n for ds in sources(ds for ds, _ in matches) for n in link_notes(registry, ds, labels)],
     ]
+    # The contract constraints declared to travel with these series. get_series carries the general caveats, and
+    # the synonym notes above, so a constraint either says is left out.
+    reads = [Read(ds, s, frozenset()) for ds, s in answered]
+    synonyms = {
+        (ds.id, syn.name_key) for ds, _, syn in _synonyms_read(registry, condition, [d for d, _ in matches])
+    }
+    notes[0:0] = advice_notes(engine, reads, (), caveats_told=True, synonyms_told=synonyms)
     notes[0:0] = meaning_notes(registry, condition, answered)
     notes.append(
         "lower and upper are the publisher's own uncertainty bounds where this server returns them; observed "
@@ -5969,6 +6029,7 @@ def get_aligned_with_gbd(
         str, tuple[list[str], list[str]]
     ] = {}  # call -> (the rows it sits beside, why it is background)
     skipped: set[str] = set()
+    answered: list[Read] = []
     read_any = False  # a source was read, rows or not: an empty table is then an answer, not a failure
     failed_any = False
     with engine.prefetched_live([ds for ds, s in matches if _reads_for(ds, s, locations)]):
@@ -6119,6 +6180,7 @@ def get_aligned_with_gbd(
                 notes.append(no_rows_note(engine, ds, s, unmatched))
             notes += span_notes(ds, s, [r.year for r in got], year_start, year_end)
             if got:
+                answered.append(Read(ds, s, frozenset()))
                 notes += _dataset_notes(ds, m, method, got, [s.condition])
     extra: dict[str, list[str]] = {}
     nothing = not rows and failed_any and not read_any  # every source failed: nothing observed to read beside
@@ -6212,6 +6274,8 @@ def get_aligned_with_gbd(
                     f"above says why). The IHME GBD connector can still show the burden of {_listed(topic)} in its own "
                     "measures, to read beside these rows, not against them."
                 )
+    # The contract constraints declared to travel with these series, as in get_series.
+    notes[0:0] = advice_notes(engine, answered, (), caveats_told=True)
     if context:
         extra["gbd_context"] = [
             f"Background only, not a counterpart to {_listed(list(dict.fromkeys(beside)))}. "

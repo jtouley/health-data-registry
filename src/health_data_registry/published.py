@@ -486,6 +486,11 @@ class _Run:
         if got:
             self.reads.append(Read(ds, s, frozenset(years)))
 
+    def advice(self, engine: Engine, uses: Collection[AdviceUse], *, together: bool = False) -> list[str]:
+        """What the publisher advises, and the contract's constraints, about the figures read. These answers carry
+        every general caveat (_source_notes), so a constraint those say is left out."""
+        return advice_notes(engine, self.reads, uses, together=together, caveats_told=True)
+
     def all_notes(
         self, engine: Engine, advice: Sequence[str], notes: Sequence[str], prior: Sequence[str]
     ) -> list[str]:
@@ -658,7 +663,7 @@ def get_rate(
         )
     if not rows:
         notes.insert(0, _nothing(condition, _places_text(locations), f"in {span}"))
-    advice = advice_notes(engine, run.reads, shown_uses({y for r in run.reads for y in r.years}))
+    advice = run.advice(engine, shown_uses({y for r in run.reads for y in r.years}))
     return _answer(
         cols,
         rows,
@@ -1081,7 +1086,7 @@ def compare_rates(
         ),
     ]
     uses = compared_uses([_place_key(location), _place_key(loc_b)], [year, year_b])
-    advice = advice_notes(engine, run.reads, uses, together=True)
+    advice = run.advice(engine, uses, together=True)
     return _answer(
         cols,
         rows,
@@ -1180,7 +1185,7 @@ def get_trend(
     )
     if not rows:
         notes.insert(0, _nothing(condition, location, "for the years asked"))
-    advice = advice_notes(engine, run.reads, uses, together=True)
+    advice = run.advice(engine, uses, together=True)
     return _answer(
         cols,
         rows,
@@ -1483,7 +1488,7 @@ def age_adjust(
         )
     if not rows:
         notes.insert(0, _nothing(condition, location, f"in {year}"))
-    advice = advice_notes(engine, run.reads, shown_uses([year]))
+    advice = run.advice(engine, shown_uses([year]))
     return _answer(
         cols,
         rows,
@@ -1597,7 +1602,7 @@ def check_signal(
         notes.insert(
             0, _nothing(condition, location, f"for the weeks of {year} and the {HISTORY_YEARS} years before")
         )
-    advice = advice_notes(engine, run.reads, [YEARS, TREND], together=True)
+    advice = run.advice(engine, [YEARS, TREND], together=True)
     return _answer(
         cols,
         rows,

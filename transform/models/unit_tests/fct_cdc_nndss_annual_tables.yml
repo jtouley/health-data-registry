@@ -37,6 +37,6 @@ unit_tests:
     - {reporting_area: Michigan, reporting_area_key: MICHIGAN, condition: Legionellosis, table_year: 2023, cases: 9, cases_flag: null, cases_flag_meaning: null, cases_flag_not_reported: false, is_total_row: false, failed_checks: '[]'}
   expect:
     rows:
-    - {condition_key: "Influenza-\u200bassociated pediatric mortality", counts_what: deaths}
-    - {condition_key: Varicella mortality, counts_what: deaths}
-    - {condition_key: Legionellosis, counts_what: cases}
+    - {condition: "Influenza-\u200bassociated pediatric mortality", condition_key: "Influenza-associated pediatric mortality", counts_what: deaths}
+    - {condition: Varicella mortality, condition_key: Varicella mortality, counts_what: deaths}
+    - {condition: Legionellosis, condition_key: Legionellosis, counts_what: cases}
