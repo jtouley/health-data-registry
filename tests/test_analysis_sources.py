@@ -351,9 +351,9 @@ def test_a_trend_says_when_the_contract_leaves_a_definition_change_unconfirmed(t
         reg, eng, condition="legionellosis", location="Ohio", fit_on="counts", fmt="json"
     )
     assert "refused" not in out and out["rows"][0][2] == "2015-2023"
-    assert not any("assumes the definition stayed the same" in n for n in out["notes"])
+    assert not any("assumes the case definition stayed the same" in n for n in out["notes"])
     (note,) = [n for n in out["notes"] if "may span a change of case definition" in n]
-    assert note == out["notes"][0] and "for example in 2020" in note and "not yet confirmed" in note
+    assert note == out["notes"][0] and "year of change isn't stated here" in note
     cmp = analysis.compare_rates(reg, eng, condition="legionellosis", location="Ohio", year=2023, other_year=2016,
                                  fmt="json")  # fmt: skip
     assert "refused" not in cmp and "may span a change of case definition" in cmp["notes"][0]

@@ -77,8 +77,8 @@ This is the main path. It needs no terminal and no install.
 
 Screenshots of these steps are coming.
 
-Not yet checked: whether Claude on the web and the mobile app show a connector's ready-made starters the way
-Claude Desktop does. If yours doesn't, use the copy-paste versions on the [helpers page](helpers.md).
+If Claude on the web or the mobile app doesn't show the connector's ready-made starters, use the copy-paste
+versions on the [helpers page](helpers.md).
 
 ## Team and Enterprise plans
 

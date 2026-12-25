@@ -40,6 +40,9 @@ caveats:
   - "The United States row is the total of the state rows plus a row with no state (CDC's geography 354, isolates not attributed to a state), checked for every year on 2026-12-05. It sits beside the states and is never added to them."
   - "Small numbers: some state rows rest on very few isolates (Michigan 2021: 2 tested). CDC's portal says 'Data from states with fewer than 5 isolates tested are not shown' in its charts; this table keeps them, so read a share from a handful of isolates with care."
   - "Data for 2021 did not undergo annual data validation with participating labs (CDC, COVID-19 disruptions)."
+  - "CDC doesn't say whether a row's state is the patient's, the facility's or the submitting laboratory's."
+  - "The table includes 2016 (30 isolates nationally) though CDC's portal page describes 2017 to 2024, and CDC doesn't say whether 2016 is complete."
+  - "CDC says supplementary testing may result in changes or corrections, so recent years can change."
 gbd:
   location_column: state_abbreviation
   causes:

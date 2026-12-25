@@ -42,6 +42,7 @@ caveats:
   enrolment only and repeats these all-ages percents, so it is not loaded.
 - Several viruses can be found in one child, so the viruses' percents are not added.
 - An empty percent is kept empty; CDC doesn't say why.
+- "The table doesn't say which sites the network covers or whether recent weeks are preliminary."
 gbd:
   location_column: null
   causes:

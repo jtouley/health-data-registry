@@ -50,8 +50,7 @@ from health_data_registry.registry import (
     Registry,
     Series,
     Uncertainty,
-    standing_notes,
-    unconfirmed_notes,
+    data_notes,
 )
 from health_data_registry.tools import (
     BREAKDOWN_KIND,
@@ -473,8 +472,7 @@ def _source_notes(
         # answered for (#763), beside its figures.
         own = (conditions or {}).get(ds.id, ())
         notes += [f"{ds.id}: {c}" for c in ds.entry.caveats_for(own)]
-        notes += [f"{ds.id}: {n}" for n in unconfirmed_notes(ds, own)]
-        notes += [f"{ds.id}: {n}" for n in standing_notes(ds)]
+        notes += [f"{ds.id}: {n}" for n in data_notes(ds, own)]
         if m.partial:
             notes.append(f"{ds.id}: the local copy is a partial sample, not the full dataset.")
         if any(x.newest_release for x in ds.semantic.metrics):

@@ -272,8 +272,9 @@ WORKFLOWS: tuple[Workflow, ...] = (
                 "2023; this public health data tool's get_series for what was actually reported, including years "
                 "after 2023 if available, and get_aligned_with_gbd to line the two up. Show one small table side "
                 "by side, saying for each row how it relates to GBD. Where the answer calls GBD a possible "
-                "counterpart, set GBD's figure beside the observed one. Where it says it isn't yet known, you can "
-                "run the call it gives, but show GBD's figure as unconfirmed and repeat what isn't known. Where it "
+                "counterpart, set GBD's figure beside the observed one. Where it says no GBD figure is listed as the "
+                "row's counterpart, don't pair one with it: you can run the call it gives, but show GBD's figure "
+                "separately and repeat the reason. Where it "
                 "says background only (another year, a broader cause or pathogen, another measure), show GBD only "
                 "as background. GBD's uncertainty range "
                 "describes GBD's model, not the reported counts, so it can't show whether a change in reported "
@@ -418,7 +419,7 @@ WORKFLOWS: tuple[Workflow, ...] = (
                 ("choose_output_format",),
             ),
             Step(
-                "List the criteria it couldn't use and why, and the rules still awaiting the maintainer's review. "
+                "List the criteria it couldn't use and why. "
                 "If I named a conference, run get_publication_outlook for it and show how often its abstracts "
                 "became full papers.",
                 ("get_publication_outlook",),

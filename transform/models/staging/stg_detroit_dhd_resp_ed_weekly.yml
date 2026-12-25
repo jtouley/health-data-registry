@@ -86,7 +86,7 @@ models:
       logical_type: number
       physical_type: DOUBLE
       source_field: SUM(Percent)
-      unit: fraction of all ED visits, as published (see openQuestions)
+      unit: fraction of all ED visits, as published
       codes: []
       missing_codes: []
   - name: share_flag

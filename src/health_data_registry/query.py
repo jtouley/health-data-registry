@@ -41,11 +41,10 @@ from health_data_registry.registry import (
     Metric,
     Registry,
     Uncertainty,
+    data_notes,
     filter_pins,
     is_single_value,
     label_key,
-    standing_notes,
-    unconfirmed_notes,
     unpinned_non_additive,
 )
 from health_data_registry.registry import label_key_sql as registry_label_key_sql
@@ -812,7 +811,7 @@ def compile_metric(
             "(flag gives the publisher's reason)."
             + (
                 f" A count flagged '{zero}' (no reported cases, in the publisher's codebook) is read as not reported "
-                "(the maintainer's declaration in the contract, noCasesCode), so it is one of those."
+                "so it is one of those."
                 if zero is not None
                 else ""
             )
@@ -1126,8 +1125,7 @@ def sum_rules(ds: Dataset) -> SumRules:
         within_reason=(week.non_additive_reason or "") if week else "",
         year_to_date=_running_total_beside(ds, None) if within else None,
         empty_meaning=(
-            f"A count flagged '{zero[0]}' ({ds.entry.agency}'s '{zero[1]}') is read as not reported, the "
-            "maintainer's declaration in the contract (noCasesCode)."
+            f"A count flagged '{zero[0]}' ({ds.entry.agency}'s '{zero[1]}') is read as not reported."
             if zero
             else ""
         ),
@@ -3322,8 +3320,7 @@ class Engine:
             printed = other_notes(m) if m.origin in ("publisher", "private") else []
             printed += said_of(ds, m)
             caveats += [f"{i}: {n}" for n in printed]
-            caveats += [f"{i}: {n}" for n in unconfirmed_notes(ds)]
-            caveats += [f"{i}: {n}" for n in standing_notes(ds)]
+            caveats += [f"{i}: {n}" for n in data_notes(ds)]
             caveats += [f"{i}: {c}" for c in _caveats_not_in_notes(ds, printed)]
             caveats += [f"{i}: {c}" for c in not_incidence_caveats(ds, q.sql)]
         return {
@@ -3478,7 +3475,6 @@ def _source(ds: Dataset, m: Manifest) -> dict[str, Any]:
         "raw_sha256": list(m.raw_sha256),
         "snapshot_id": m.snapshot_id,
         "contract_version": m.contract_version,
-        "review_status": ds.entry.status,  # the maintainer's recorded review (decisions.py), not the snapshot's
         "partial_snapshot": m.partial,
         "licence": ds.entry.licence.id,
         "terms_url": ds.entry.licence.terms_url,
@@ -3503,8 +3499,8 @@ def envelope(
     method: str,
 ) -> dict[str, Any]:
     out = [list(r) for r in rows]
-    notes = _caveats_not_in_notes(ds, m.notes)  # envelope prints the copy's own notes below
-    notes[:0] = standing_notes(ds) + unconfirmed_notes(ds)
+    notes = _caveats_not_in_notes(ds, m.notes)  # envelope prints every one of m.notes below
+    notes[:0] = data_notes(ds)
     if m.partial:
         # A development sample (refresh --max-rows) is served locally even when a blocking check failed on it;
         # the refresh exited 1 for it, and every answer from it says so too.

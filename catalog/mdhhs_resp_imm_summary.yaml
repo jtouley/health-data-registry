@@ -55,6 +55,8 @@ caveats:
 - The Summary maps are a separate source.
 - michigan.gov's terms forbid copying its content without the State's written permission; the terms are shown with every
   answer.
+- "The dashboard doesn't say whether the cumulative count is doses or people: one tab words the statewide figure as people vaccinated, while the charts are titled Doses Administered."
+- "The coverage bars include a row at 100 that sets the chart's scale; it is not a coverage figure."
 gbd:
   location_column: null
   causes:

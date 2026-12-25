@@ -97,7 +97,7 @@ models:
   - name: units
     data_type: varchar
     description: 'The unit of the figure as CDC labels it: Per 100,000 population, Percent, or Counts. Every Percent
-      figure lies between 0 and 1 (see openQuestions).'
+      figure lies between 0 and 1.'
     meta:
       logical_type: string
       physical_type: VARCHAR
