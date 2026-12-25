@@ -6808,6 +6808,77 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_nursing_home_vax_coverage
+    description: 'Raw records of Vaccination Coverage among Nursing Home Residents as the adapter hands them on,
+      every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
+      of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_nursing_home_vax_coverage.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - coverage_estimate
+      - dimension
+      - dimension_type
+      - geography
+      - geography_type
+      - population_sample_size
+      - vaccine
+      - year_season
+      live_only: false
+    columns:
+    - name: coverage_estimate
+      data_type: varchar
+      description: 'Publisher field coverage_estimate, as text; read into coverage_estimate (The estimated percent
+        of the residents in the group who were vaccinated (column ''Estimate (%)'', column description: the estimated
+        vaccination coverage), as CDC published it. Empty where CDC wrote text in place of the number, kept in estimate_flag,
+        never a zero. CDC writes some values above 100 (open question ''Above 100'').); estimate_flag (CDC''s text
+        where it published no number, as written; empty beside a published estimate. Any text in the Estimate field
+        that isn''t a number is kept here, so a new one is reported, never lost.)'
+    - name: dimension
+      data_type: varchar
+      description: 'Publisher field dimension, as text; read into dimension (The resident group (column ''Dimension''):
+        ''>=18 Years'' on All Residents rows, or an age group, sex, race and ethnicity, marital status or education
+        group. Groups overlap and are never added.)'
+    - name: dimension_type
+      data_type: varchar
+      description: 'Publisher field dimension_type, as text; read into dimension_type (What the group is defined
+        by (column ''Dimension Type''): All Residents, Age, Sex, Race and Ethnicity, Marital Status or Education.)'
+    - name: geography
+      data_type: varchar
+      description: 'Publisher field geography, as text; read into geography (The place, as CDC names it (column
+        ''Geography''): United States, an HHS region (''Region 1'' to ''Region 10''), a state or the District of
+        Columbia.)'
+    - name: geography_type
+      data_type: varchar
+      description: 'Publisher field geography_type, as text; read into geography_type (The kind of place (column
+        ''Geography Type''): ''HHS Regions/National'' or ''States''.)'
+    - name: population_sample_size
+      data_type: varchar
+      description: 'Publisher field population_sample_size, as text; read into population_sample_size (The number
+        of residents counted for the estimate (column ''Population Size'': the size of the population surveyed;
+        a population size is provided as nursing home data come from a census). Empty on some rows; 0 on some rows
+        with no estimate.)'
+    - name: vaccine
+      data_type: varchar
+      description: 'Publisher field vaccine, as text; read into vaccine (The vaccine the estimate is for, as CDC
+        names it (column ''Vaccine''): Seasonal Influenza or Pneumococcal.)'
+    - name: year_season
+      data_type: varchar
+      description: 'Publisher field year_season, as text; read into year_season (The period the estimate is for
+        (column ''Survey Year/Influenza Season''): an influenza season such as 2019-20 for influenza, a survey year
+        such as 2019 for pneumococcal (column description).)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_nvsn_positivity
     description: 'Raw records of NVSN Percent Positivity of Viral Detections among Children with Acute Respiratory
       Illness, 2017 to Present as the adapter hands them on, every value as text: the publisher''s own fields, or

@@ -116,6 +116,11 @@ from {{ ref('int_cdc_nssp_lab_positivity') }}
 where "pathogen" is not null and "pathogen" not in ('COVID-19', 'Influenza', 'RSV')
 group by "pathogen"
 union all
+select 'cdc_nursing_home_vax_coverage' as dataset, "vaccine" as label, count(*) as row_count
+from {{ ref('int_cdc_nursing_home_vax_coverage') }}
+where "vaccine" is not null and "vaccine" not in ('Seasonal Influenza', 'Pneumococcal')
+group by "vaccine"
+union all
 select 'cdc_nvsn_positivity' as dataset, "pathogen" as label, count(*) as row_count
 from {{ ref('int_cdc_nvsn_positivity') }}
 where "pathogen" is not null and "pathogen" not in ('RSV', 'Influenza', 'Adenovirus', 'SARS-CoV-2', 'HMPV', 'HCOV', 'PIV', 'RV/EV', 'EV-D68')

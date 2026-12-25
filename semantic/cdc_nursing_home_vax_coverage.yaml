@@ -1,0 +1,41 @@
+dataset: cdc_nursing_home_vax_coverage
+# 0.1.0: first draft. Every figure is one published cell; nothing is added. Every series answers only a question that
+# names nursing homes or long-term care (asked_with), so a general vaccination question never gets residents' figures.
+version: 0.1.0
+# Whose figures these are (#204): residents of the All Residents group, 18 years and older.
+covers_ages: {groups: [adult], said: "nursing home residents 18 years and older"}
+vaccination_coverage: [nursing_home_vaccination_coverage]
+dimensions:
+  - {name: vaccine, column: vaccine, type: categorical, non_additive: true, non_additive_reason: "each vaccine's coverage is its own percent", description: "Seasonal Influenza or Pneumococcal."}
+  - {name: place_type, column: geography_type, type: categorical, non_additive: true, non_additive_reason: "regions and the nation include the states", description: "HHS Regions/National or States."}
+  - {name: place, column: geography, type: categorical, non_additive: true, non_additive_reason: "the nation and HHS regions include the states", description: "United States, an HHS region, a state or the District of Columbia."}
+  - {name: season, column: year_season, type: time, grain: season, non_additive: false, description: "Influenza season such as 2019-20, or pneumococcal survey year such as 2019."}
+  - {name: group_type, column: dimension_type, type: categorical, non_additive: true, non_additive_reason: "each kind of group splits the same residents a different way", description: "All Residents, Age, Sex, Race and Ethnicity, Marital Status or Education."}
+  - {name: group, column: dimension, type: categorical, non_additive: true, non_additive_reason: "All Residents contains the other groups, and percentages are never added", description: "The resident group."}
+measures:
+  - {name: coverage, column: coverage_estimate, kind: percent, unit: "% of residents", description: "Percent of nursing home residents vaccinated, as published."}
+metrics:
+  - name: nursing_home_vaccination_coverage
+    description: "Percent of nursing home residents in one place, group and period vaccinated with one vaccine, read as published and never added up. Some published values are above 100."
+    measure: coverage
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "CDC publishes no confidence interval for these figures; describe_dataset and query_sql give the number of residents counted (population_sample_size)."
+series:
+  - condition: "Influenza vaccination of nursing home residents"
+    label: "Flu vaccination coverage (seasonal influenza), all nursing home residents, by season"
+    metric: nursing_home_vaccination_coverage
+    measure: percent
+    filters: {vaccine: "Seasonal Influenza", group_type: "All Residents", group: ">=18 Years"}
+    location_dimension: place
+    time_dimension: season
+    asked_with: &who ["nursing home", "nursing homes", "nursing home residents", "long-term care"]
+  - condition: "Pneumococcal vaccination of nursing home residents"
+    label: "Pneumococcal vaccination coverage, all nursing home residents, by year"
+    metric: nursing_home_vaccination_coverage
+    measure: percent
+    filters: {vaccine: "Pneumococcal", group_type: "All Residents", group: ">=18 Years"}
+    location_dimension: place
+    time_dimension: season
+    asked_with: *who

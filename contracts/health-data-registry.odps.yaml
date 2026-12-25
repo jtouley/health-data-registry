@@ -529,6 +529,14 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cdc_nursing_home_vax_coverage
+    description: Influenza and pneumococcal vaccination coverage among nursing home residents (CMS Minimum Data Set), by nation, HHS region and state, season or year and resident group.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nursing_home_vax_coverage
+    customProperties:
+    - property: hosted
+      value: true
   - name: cdc_nvsn_positivity
     description: NVSN weekly percent of enrolled children with acute respiratory illness positive for each virus, by age group.
     type: tables

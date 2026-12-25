@@ -181,6 +181,11 @@ from {{ ref('int_cdc_nssp_lab_positivity_place_keys') }} as src
 where src."geography_value" is not null and src.place_key is null
 group by src."geography_value"
 union all
+select 'cdc_nursing_home_vax_coverage' as dataset, cast(src."geography" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_nursing_home_vax_coverage_place_keys') }} as src
+where src."geography" is not null and src.place_key is null
+group by src."geography"
+union all
 select 'cdc_nwss_wval' as dataset, cast(src."state_territory" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_cdc_nwss_wval_place_keys') }} as src
 where src."state_territory" is not null and src.place_key is null
