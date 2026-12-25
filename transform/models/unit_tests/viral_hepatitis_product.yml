@@ -1,7 +1,8 @@
 # Hand-written dbt unit tests for the viral hepatitis data product's views (contracts/products/viral_hepatitis.odps.yaml).
 # 1. us_hepatitis_cases keeps HepTracker's case rows and leaves out its death rows (a death is not a case), whatever
 #    the condition: 'Hepatitis A' names both. A count CDC replaced with a code stays empty with its status.
-# 2. hepatitis_nndss_weekly keeps both of CDC's spellings of acute hepatitis B as two rows, never one summed row;
+# 2. us_hepatitis_deaths, its twin, keeps the death rows only, an HHS region row and a coded count included.
+# 3. hepatitis_nndss_weekly keeps both of CDC's spellings of acute hepatitis B as two rows, never one summed row;
 #    Confirmed and Probable, and a label with no case status beside its Confirmed one, stay separate rows; a label
 #    that only differs in letter case or spaces is not kept; a '-' count stays empty with its flag and status.
 version: 2
@@ -18,6 +19,18 @@ unit_tests:
     rows:
     - {source_id: cdc_heptracker, condition: Hepatitis A, case_or_death: Case, reported_count: 2265, count_flag: null, count_status: published, is_total_row: true}
     - {source_id: cdc_heptracker, condition: Acute Hepatitis C, case_or_death: Case, reported_count: null, count_flag: S, count_status: "not published: suppressed", is_total_row: false}
+- name: us_hepatitis_deaths_keeps_deaths_and_leaves_out_cases
+  model: us_hepatitis_deaths
+  given:
+  - input: ref('fct_cdc_heptracker')
+    rows:
+    - {condition: Hepatitis A, place: United States, year: 2022, grouping: Area, stratum: Total, case_or_death: Case, reported_count: 2265, count_flag: null, count_status: published, is_total_row: true, snapshot_id: s1}
+    - {condition: Hepatitis A, place: United States, year: 2022, grouping: Area, stratum: Total, case_or_death: Death, reported_count: 100, count_flag: null, count_status: published, is_total_row: true, snapshot_id: s1}
+    - {condition: Hepatitis C, place: HHS Region 5, year: 2022, grouping: HHS, stratum: "5", case_or_death: Death, reported_count: null, count_flag: S, count_status: "not published: suppressed", is_total_row: false, snapshot_id: s1}
+  expect:
+    rows:
+    - {source_id: cdc_heptracker, condition: Hepatitis A, case_or_death: Death, reported_count: 100, count_flag: null, count_status: published, is_total_row: true}
+    - {source_id: cdc_heptracker, condition: Hepatitis C, case_or_death: Death, reported_count: null, count_flag: S, count_status: "not published: suppressed", is_total_row: false}
 - name: hepatitis_nndss_weekly_keeps_each_spelling_its_own_series
   model: hepatitis_nndss_weekly
   given:

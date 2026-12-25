@@ -21,7 +21,9 @@ nothing more (ADR 0022). Readiness is per dataset and per exact contract text (i
                transform/.
     runs       `required_passing_sets` runs pass, each from a different sealed, newly written question set, each
                at least `min_correct_rate` correct and `min_answered_rate` answered (eval/README.md, "Go-live
-               runs"). A set is used once, pass or fail; a new contract text needs new sets.
+               runs"). A set is used once, pass or fail; a new contract text needs new sets. When the config names
+               accepted rubric, prompt and scorer versions, only a run judged under them counts (#406), and
+               with `max_not_scored_share` a run that left more of its questions unscored doesn't (#407).
 
 The thresholds and the model paths are control-plane config (control_plane/golive.yaml, hard rule 16); this module
 holds only the rules that read them. The runs are an append-only log, kept as decisions.py keeps owner decisions:
@@ -48,10 +50,18 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, fields
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from health_data_registry import decisions
 
@@ -101,6 +111,9 @@ class QuestionSets(BaseModel):
     min_answer_share: float = Field(gt=0, le=1)
     min_correct_rate: float = Field(gt=0, le=1)
     min_answered_rate: float = Field(gt=0, le=1)
+    # The largest share of a run's questions the judge may leave unscored (key_error) for the run to count (#407).
+    # Absent (the default): no cap beyond min_questions.
+    max_not_scored_share: float | None = Field(default=None, ge=0, le=1)
 
 
 _HF_RELEASE = re.compile(
@@ -213,6 +226,21 @@ class Ci(BaseModel):
         return v
 
 
+_Sha256 = Annotated[str, StringConstraints(pattern=_SHA256.pattern)]
+
+
+class AcceptedVersions(BaseModel):
+    """accepted_versions (optional, #406): the rubric, prompt set and scorer a run must have been judged under to
+    count, as the values a run records (eval/golive_run.py: rubric_sha256, prompts_sha256; eval/score.py:
+    SCORER_VERSION). Each is a list, so a new version can be accepted beside the old one before the old is dropped."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    rubric_sha256: list[_Sha256] = Field(min_length=1)
+    prompts_sha256: list[_Sha256] = Field(min_length=1)
+    scorer_version: list[Annotated[str, StringConstraints(min_length=1)]] = Field(min_length=1)
+
+
 class Config(BaseModel):
     """control_plane/golive.yaml: strict, so a mistyped key never leaves a threshold at a default."""
 
@@ -224,6 +252,11 @@ class Config(BaseModel):
     scoring: Scoring
     grandfathered: GrandfatheredSet | None = None
     ci: Ci | None = None
+    # Absent (the default): `golive_run seal` takes any age recipient. Set, it refuses every other (#407): whoever
+    # seals a set must not be able to seal it to a key they hold. An X25519 public key.
+    seal_recipient: str | None = Field(default=None, pattern=r"^age1[02-9ac-hj-np-z]{58}$")
+    # Absent (the default): a run counts whatever rubric, prompts and scorer judged it (#406).
+    accepted_versions: AcceptedVersions | None = None
 
     @field_validator("models")
     @classmethod
@@ -310,6 +343,17 @@ class Run:
 
     def passes(self, cfg: Config) -> bool:
         """This run counts toward going live under `cfg` (check_run has already refused an inconsistent one)."""
+        return self._passes_but_for_unscored(cfg) and self._few_enough_unscored(cfg)
+
+    def fails_only_on_unscored(self, cfg: Config) -> bool:
+        """The run would count but for question_sets.max_not_scored_share (#407)."""
+        return self._passes_but_for_unscored(cfg) and not self._few_enough_unscored(cfg)
+
+    def _few_enough_unscored(self, cfg: Config) -> bool:
+        cap = cfg.question_sets.max_not_scored_share
+        return cap is None or self.not_scored / self.questions <= cap
+
+    def _passes_but_for_unscored(self, cfg: Config) -> bool:
         q = cfg.question_sets
         scored = self.questions - self.not_scored
         return (
@@ -319,6 +363,16 @@ class Run:
             and self.answered >= q.min_answered_rate * scored
             and self.checks == ",".join(REQUIRED_CHECKS)
             and self.models_are_configured(cfg)
+            and self.versions_are_accepted(cfg)
+        )
+
+    def versions_are_accepted(self, cfg: Config) -> bool:
+        """With an accepted_versions block, a run counts only when its rubric, prompts and scorer are all named."""
+        a = cfg.accepted_versions
+        return a is None or (
+            self.rubric_sha256 in a.rubric_sha256
+            and self.prompts_sha256 in a.prompts_sha256
+            and self.scorer_version in a.scorer_version
         )
 
     def models_are_configured(self, cfg: Config) -> bool:
@@ -585,7 +639,13 @@ def assess(ds: Dataset, state: State) -> GoLive:
             missing.append(
                 f"{len(sets)} of {q.required_passing_sets} runs of new physicians' questions have passed for how this "
                 f"source's figures are read now (each run a new set of questions, at least {q.min_correct_rate:.0%} "
-                f"correct and {q.min_answered_rate:.0%} answered)"
+                f"correct and {q.min_answered_rate:.0%} answered"
+                + (
+                    ""
+                    if q.max_not_scored_share is None
+                    else f", at most {q.max_not_scored_share:.0%} of questions left unscored"
+                )
+                + ")"
             )
     # A grandfathered entry stays attached after the dataset passes, until a pull request of its own removes it:
     # a release made before it passed still carries the kept copy (grandfathered_match), and a release that can't

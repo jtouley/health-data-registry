@@ -14,7 +14,6 @@ models:
     contract: contracts/models/flag_unmapped_labels.odcs.yaml
     contract_id: flag_unmapped_labels
     contract_version: 0.2.0
-    contract_status: draft
     primary_key: &id001
     - dataset
     - label

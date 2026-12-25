@@ -14,7 +14,6 @@ models:
     contract: contracts/detroit_dhd_covid_vax_age.odcs.yaml
     contract_id: detroit_dhd_covid_vax_age
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: []
   columns:
   - name: view
@@ -79,11 +78,6 @@ models:
       unit: proportion (0 to 1) as published; the dashboard shows it as a percent
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_detroit_dhd_covid_vax_age_coverage_filled
-        config:
-          severity: warn
   - name: coverage_flag
     data_type: varchar
     description: Suppression marker on coverage.

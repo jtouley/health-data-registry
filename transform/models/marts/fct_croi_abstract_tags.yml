@@ -16,7 +16,6 @@ models:
     contract: contracts/models/fct_croi_abstract_tags.odcs.yaml
     contract_id: fct_croi_abstract_tags
     contract_version: 0.2.0
-    contract_status: draft
     primary_key: &id001
     - page_url
     - tag_kind
@@ -36,6 +35,17 @@ models:
       name: fct_croi_abstract_tags_one_row_per_page_url_tag_kind_tag
       arguments:
         columns: *id001
+  - every_list_piece_has_a_row:
+      name: fct_croi_abstract_tags_keeps_every_row_of_each_list
+      arguments:
+        from_model: ref('fct_croi_abstracts')
+        key: tag_kind
+        separator: '; '
+        lists:
+          condition: condition_tags
+          design: design_tags
+          data_source: data_source_tags
+          geography: geography_tags
   columns:
   - name: page_url
     data_type: varchar

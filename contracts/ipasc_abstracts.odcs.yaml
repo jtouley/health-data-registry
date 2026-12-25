@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: ipasc_abstracts
 name: International Pediatric Antimicrobial Stewardship Conference abstracts (JPIDS supplements)
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: research_landscape
 description:
@@ -11,7 +11,8 @@ description:
   usage: Built by `health-data-registry harvest-doi ipasc --year <year>`. Each row gives the title, year, authors,
     DOI link and licence, and the text whenever an API returns it.
   limitations: Only what the journal supplement published by DOI. Tags are from fixed word rules. Session details
-    are not in the APIs.
+    are not in the APIs. Some text reaches us with no formatting (OpenAlex's), so a raised figure can run into the number before it (10 to the 5th power can read as 105); check numbers against the DOI link. The title, journal and text
+    are stored as sent, markup included, and staging reads them as plain text. Text read before this version shows a raised figure after a space (10 5) until its year is read again.
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://academic.oup.com/jpids/supplements
@@ -153,7 +154,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: The abstract's title as Crossref gives it (markup removed), number included when the title carries
+    description: The abstract's title as Crossref gives it (markup removed; a superscript is written after ^, as in 10^5,
+      or a footnote mark as in Smith^1; ordinals and trademark signs have no ^), number included when the title carries
       one.
     customProperties:
     - property: role
@@ -304,7 +306,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: The abstract's text, markup removed, kept whenever an API returns it, whatever its licence (the maintainer's
+    description: The abstract's text, markup removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's
       decision of 23 Dec 2026); empty when no API gives one.
     customProperties:
     - property: role

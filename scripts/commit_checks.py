@@ -3,6 +3,7 @@
   python scripts/commit_checks.py contract-versions    # CI's "Contract versions bumped" step, at commit
   python scripts/commit_checks.py generated FILE...    # what CI's Checks job runs as this same hook, and validate
   python scripts/commit_checks.py model-completeness   # tests/test_model_completeness.py
+  python scripts/commit_checks.py impacted-tests       # the tests the staged files affect
   python scripts/commit_checks.py not-on-main          # every change lands through a pull request
 
 contract-versions runs on every commit, because the CI step it mirrors judges the whole branch against its merge
@@ -29,6 +30,10 @@ snapshots. None of them writes a file.
 model-completeness runs tests/test_model_completeness.py (about four seconds) when pre-commit sees a staged file it
 reads. It reads the working tree; pre-commit stashes unstaged edits before the hooks run, but leaves untracked
 files in place, so it refuses, as generated does, while an untracked file sits where it reads.
+
+impacted-tests runs, in parallel, the test files the staged changes affect (scripts/impacted_tests.py says which),
+and prints what it leaves to CI. It has no CI step: CI runs every test, so it stands aside in GitHub Actions, where
+the hooks run on every file. While a merge is being committed it looks only at files that differ from every parent.
 """
 
 from __future__ import annotations
@@ -225,6 +230,45 @@ def model_completeness() -> int:
     return subprocess.run([sys.executable, *MODEL_COMPLETENESS], cwd=ROOT, check=False).returncode
 
 
+IMPACTED_PYTEST = ["-m", "pytest", "-q", "-p", "no:cacheprovider", "-n", "auto", "-m", "not network"]
+# Untracked files here would be run or imported by the tests, so the result would not be the commit's.
+TEST_INPUTS = re.compile(
+    r"^(src|scripts|tools|eval|tests|catalog|contracts|semantic|transform|control_plane|config|docs|template|plugin"
+    r"|packaging|npm|\.github|\.claude)/"
+)
+
+
+def staged_changes() -> list[str]:
+    """What is being committed, deletions included; in a merge, only what differs from every parent."""
+    paths = set(_git_lines("diff", "--cached", "--name-only", "--no-renames"))
+    for head in merge_heads():
+        paths &= set(_git_lines("diff", "--cached", "--name-only", "--no-renames", head))
+    return sorted(paths)
+
+
+def impacted_tests() -> int:
+    if in_github_actions():
+        print("impacted tests: CI's Tests jobs run every test.")
+        return 0
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import impacted_tests as impacted
+
+    chosen = impacted.select(staged_changes(), ROOT)
+    for line in chosen.broad:
+        print(f"{line}; CI runs the rest.")
+    if not chosen.tests:
+        return 0
+    if stray := [f for f in untracked() if TEST_INPUTS.search(f)]:
+        return refuse_untracked(stray)
+    print(f"Running {len(chosen.tests)} test files the staged changes affect.", flush=True)
+    # A commit hook inherits GIT_DIR and GIT_INDEX_FILE: a test that makes its own repository must not see them.
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    code = subprocess.run(
+        [sys.executable, *IMPACTED_PYTEST, *sorted(chosen.tests)], cwd=ROOT, env=env, check=False
+    ).returncode
+    return 0 if code == 5 else code  # 5: every selected test was deselected
+
+
 def not_on_main() -> int:
     """Refuse a commit on main: every change lands through a pull request (CLAUDE.md). pre-commit-hooks'
     no-commit-to-branch would do the same, but it also fails CI's `pre-commit run --all-files`, which checks a
@@ -256,6 +300,7 @@ def main(argv: list[str] | None = None) -> int:
             "contract-versions",
             "generated",
             "model-completeness",
+            "impacted-tests",
             "not-on-main",
         ],
     )
@@ -265,6 +310,8 @@ def main(argv: list[str] | None = None) -> int:
         return generated(a.files)
     if a.check == "model-completeness":
         return model_completeness()
+    if a.check == "impacted-tests":
+        return impacted_tests()
     if a.check == "not-on-main":
         return not_on_main()
     return contract_versions()
