@@ -5,11 +5,11 @@
 {{ config(enabled=var('live_only_models', false)) }}
 select
   CASE WHEN trim("antibiotic_class") <> '' THEN "antibiotic_class" END AS "antibiotic_class",
-  CASE WHEN TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
+  CASE WHEN regexp_full_match(trim("year"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("year") AS BIGINT) WHEN regexp_full_match(trim("year"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("year") AS DOUBLE) = trunc(TRY_CAST(trim("year") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("year") AS DOUBLE) AS BIGINT) END END AS "year",
   CASE WHEN trim("location") <> '' THEN "location" END AS "location",
   CASE WHEN trim("age") <> '' THEN "age" END AS "age",
   CASE WHEN trim("sex") <> '' THEN "sex" END AS "sex",
-  TRY_CAST(NULLIF(trim("rate"), '') AS DOUBLE) AS "rate",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("rate"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("rate") END AS DOUBLE), 'inf'), '-inf') AS "rate",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'cdc_outpatient_antibiotic_rx') }}
