@@ -58,6 +58,7 @@ from health_data_registry.tools import (
     Result,
     _match_places,
     _subgroup_phrase,
+    copy_notes,
     elsewhere,
     in_percent,
     is_share,
@@ -446,6 +447,7 @@ def _source_notes(
     for ds in {d.id: d for d in used}.values():
         m = engine.manifest(ds.id)
         notes.append(provenance_note(ds, m))
+        notes += copy_notes(ds, m, checks_only=True)
         # Every general caveat, never the first few (#289), and every caveat about the conditions this source
         # answered for (#763), beside its figures.
         own = (conditions or {}).get(ds.id, ())

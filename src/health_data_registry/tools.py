@@ -36,6 +36,7 @@ from health_data_registry.paging import paged, respond
 from health_data_registry.period_status import PART_YEARS, row_status, year_not_over
 from health_data_registry.private import CAVEAT_NOTE
 from health_data_registry.publisher_advice import Read, advice_notes
+from health_data_registry.quality import is_check_note
 from health_data_registry.query import (
     DEFAULT_NEXT_STEP,
     NO_FLAG,
@@ -4826,6 +4827,14 @@ def provenance_notes(ds: Dataset, m: Any) -> list[str]:
     return notes
 
 
+def copy_notes(ds: Dataset, m: Any, *, checks_only: bool = False) -> list[str]:
+    """The served copy's own notes as an answer says them: a failed or warning data check, a code the contract
+    doesn't list, the access policy. With `checks_only`, the data checks' alone, as every answer that works from a
+    source's figures carries them (ADR 0018)."""
+    notes = getattr(m, "notes", None) or ()
+    return [f"{ds.id}: {n}" for n in notes if not checks_only or is_check_note(n)]
+
+
 def copy_note(ds: Dataset) -> str:
     """For a source read from another body's copy (catalog copy_of): whose figures they are, whose copy was read and
     why, in every answer, so the copy is never taken for the publisher's own file."""
@@ -4877,9 +4886,8 @@ def _dataset_notes(
     """The lines every answer from a dataset carries: method, provenance, caveats, review state, flags."""
     notes = [f"{ds.id}: {method}"] if method else []
     notes += provenance_notes(ds, m)
-    # The copy's own notes: a failed or warning data check, a code the contract doesn't list, the access policy.
     # A live read's first note (WHO's terms and attribution) is already in the method.
-    notes += [f"{ds.id}: {n}" for n in getattr(m, "notes", None) or () if n not in method]
+    notes += [n for n in copy_notes(ds, m) if n.removeprefix(f"{ds.id}: ") not in method]
     # Every general caveat, and those of the conditions these rows are about, beside the rows they qualify.
     said = {str(n).removeprefix(CAVEAT_NOTE) for n in getattr(m, "notes", None) or ()}
     notes += [f"{ds.id}: {c}" for c in ds.entry.caveats_for(conditions) if c not in said]

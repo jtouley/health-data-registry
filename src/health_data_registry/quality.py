@@ -455,6 +455,19 @@ def measure(con: duckdb.DuckDBPyConnection, table: str, rule: Rule) -> tuple[flo
     return value, int(value) if counts else None
 
 
+# The words a data check's caveat starts with (failed, warned, not judged), and those a fill-rate caveat ends with:
+# how is_check_note tells a data check's note from a copy's other notes, on every origin's stored text.
+_FAILED = "A data check on this source failed: "
+_WARNED = "A data check on this source gave a warning: "
+_UNJUDGED = "A data check on this source could not be judged: "
+_BLANK = " Answers that need it will be blank: ask for another measure, or check the publisher's page."
+
+
+def is_check_note(note: str) -> bool:
+    """Is this one of a copy's notes about its data checks (QualityReport.caveats)?"""
+    return note.startswith((_FAILED, _WARNED, _UNJUDGED)) or note.endswith(_BLANK)
+
+
 def _judged(r: Mapping[str, Any]) -> bool:
     """A result with a status run_rules writes: an allowlist, so an unknown status is never read as a pass."""
     status = r.get("status")
@@ -511,24 +524,17 @@ class QualityReport:
                 continue
             if r["status"] == NOT_EVALUATED:
                 out.append(
-                    f"A data check on this source could not be judged: {str(r['checks']).rstrip('.')} (no row has "
+                    f"{_UNJUDGED}{str(r['checks']).rstrip('.')} (no row has "
                     "a value in that column, so there was nothing to check). Compare with the publisher's page "
                     "before relying on these numbers."
                 )
                 continue
             if str(r["test"]).startswith(FILL_RATE_PREFIX):
-                out.append(
-                    f"{r['checks']} Answers that need it will be blank: ask for another measure, or check the "
-                    "publisher's page."
-                )
+                out.append(f"{r['checks']}{_BLANK}")
                 continue
-            lead = (
-                "A data check on this source failed"
-                if r["status"] == "fail"
-                else "A data check on this source gave a warning"
-            )
+            lead = _FAILED if r["status"] == "fail" else _WARNED
             out.append(
-                f"{lead}: {str(r['checks']).rstrip('.')} (it {r['expected']}; this copy measured {r['observed']:g}). The numbers "
+                f"{lead}{str(r['checks']).rstrip('.')} (it {r['expected']}; this copy measured {r['observed']:g}). The numbers "
                 "are shown as the publisher released them; compare with the publisher's page before relying on them."
             )
         return out
