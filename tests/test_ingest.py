@@ -200,6 +200,17 @@ def test_a_restart_on_a_new_machine_asks_for_nothing_twice(catalogue: Registry, 
     assert first.urls + second.urls == whole.urls
 
 
+def test_an_api_that_could_not_be_read_leaves_the_crawl_to_go_on_from(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    down = Apis()
+    down.epmc_fails = True
+    assert ingest.ingest(job(catalogue, tmp_path, "idweek", down), sleep=lambda _: None) == 1
+    back = Recording(Apis())
+    assert ingest.ingest(job(catalogue, tmp_path, "idweek", back)) == 0
+    assert {urlsplit(u).hostname for u in back.urls} == {doi.EUROPEPMC_HOST}
+
+
 def test_a_run_restores_then_keeps_its_stores_and_its_checkpoint(catalogue: Registry, tmp_path: Path) -> None:
     hub = FakeHub()
     assert ingest.ingest(job(catalogue, tmp_path, "idweek", Apis()), api=hub) == 0
@@ -589,7 +600,7 @@ def test_a_harvest_asks_for_the_years_the_run_names_through_its_checkpoint(
         assert conference == "idweek" and enrich
         seen.append(year)
         get(f"u{year}")
-        return SimpleNamespace(lines=list)
+        return SimpleNamespace(lines=list, retry=False)
 
     monkeypatch.setattr(doi_harvest, "harvest", harvest)
     get = Recording()

@@ -126,6 +126,8 @@ caveats:
 - Condition, design, data-source and geography tags come from fixed word rules over the title and text, not from a model; a missing tag doesn't mean the topic is absent.
 - Kept in this source's private store only for now. CC BY and CC0 abstracts may be shared publicly, always with their authors, title, journal, DOI link and licence; other licences never are.
 - Many records are titled only WITHDRAWN (abstracts withdrawn from the supplement); they carry no infection word and are not shown.
+- 'No selection word yet covers endocarditis, myocarditis, empyema, abscess, peritonitis, meningitis, bone, joint or skin infection, most bacteria, fungi and parasites by name, or nontuberculous mycobacteria by that name: such an abstract is shown only if it also names a listed infection.'
+- The pneumonia word also matches interstitial, organizing, eosinophilic, hypersensitivity and lipoid pneumonia, so some abstracts about lung disease that isn't an infection are shown.
 contract: contracts/chest_abstracts.odcs.yaml
 semantic_model: semantic/chest_abstracts.yaml
 status: draft

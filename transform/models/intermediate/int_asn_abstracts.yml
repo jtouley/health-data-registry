@@ -480,7 +480,7 @@ models:
   columns:
   - name: doi
     data_type: varchar
-    description: The abstract's DOI in lower case, without a resolver prefix (e.g. 10.1681/asn.2024abcd1234). One
+    description: The abstract's DOI in lower case, without a resolver prefix (e.g. 10.1681/asn.2024gyvvt203). One
       row per DOI.
     meta:
       logical_type: string

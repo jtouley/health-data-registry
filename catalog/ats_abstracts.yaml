@@ -30,9 +30,10 @@ hosting: private
 private_store: rows
 # This meeting covers far more than infectious disease, so only abstracts with one of these condition tags
 # (control_plane/research_tags.yaml) are served (hard rule 11); the private store keeps every abstract.
-# cre is left out: its word rule also matches Cre recombinase in mouse studies. On the 25 Dec 2026 scratch harvest
-# 56 ATS abstracts matched cre and no other tag, none of them mentioning a carbapenem.
-infection_tags: [hiv, hiv_prevention, hepatitis_b, hepatitis_c, tuberculosis, covid19, mpox, syphilis, stis, cryptococcal, hpv,
+# cre is left out: its word rule also matches Cre recombinase in mouse studies (56 ATS abstracts matched cre and no
+# other tag on the 25 Dec 2026 scratch harvest, none mentioning a carbapenem). hiv_prevention is left out: capital PEP
+# also means positive expiratory pressure and a platelet exosome product; HIV abstracts still come in through hiv.
+infection_tags: [hiv, hepatitis_b, hepatitis_c, tuberculosis, covid19, mpox, syphilis, stis, cryptococcal, hpv,
   cmv, influenza, rsv, measles, c_difficile, mrsa, candida_auris, clabsi, cauti, ssi, pneumonia, sepsis]
 # The column roles the harvester and the publish checks read (registry.ResearchColumns, #1066): the abstract text with
 # its tier and licence, the PubMed ids, the attribution a public abstract carries, each enriching API's provenance
@@ -103,6 +104,11 @@ caveats:
 - Condition, design, data-source and geography tags come from fixed word rules over the title and text, not from a model; a missing tag doesn't mean the topic is absent.
 - Kept in this source's private store only for now. CC BY and CC0 abstracts may be shared publicly, always with their authors, title, journal, DOI link and licence; other licences never are.
 - 'The 2023 and 2024 conferences are not included: Crossref lists their abstracts as conference proceedings with no journal ISSN, which this registry''s route can''t read.'
+- 'No selection word yet covers endocarditis, myocarditis, empyema, abscess, peritonitis, meningitis, bone, joint or skin infection, most bacteria, fungi and parasites by name, or nontuberculous mycobacteria by that name: such an abstract is shown only if it also names a listed infection.'
+- The pneumonia word also matches interstitial, organizing, eosinophilic, hypersensitivity and lipoid pneumonia, so some abstracts about lung disease that isn't an infection are shown.
+- A row may be labelled cre although the abstract is about Cre recombinase, a tool in mouse genetics, not carbapenem-resistant Enterobacterales.
+- A few abstracts are shown only because CMV means controlled mechanical ventilation or a gene promoter, not cytomegalovirus.
+- Cervical and anal cancer count under the human papillomavirus word, so a few cancer abstracts that aren't about an infection are shown.
 contract: contracts/ats_abstracts.odcs.yaml
 semantic_model: semantic/ats_abstracts.yaml
 status: draft

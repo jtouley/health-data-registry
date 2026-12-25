@@ -11,7 +11,14 @@ description:
   usage: Built by `health-data-registry harvest-doi chest --year <year>`. Each row gives the title, year, authors,
     DOI link and licence, and the text whenever an API returns it.
   limitations: 'Only what Chest published by DOI. Titles only: no abstract text comes from the bibliographic APIs used. Only
-    abstracts matching the registry''s words for an infection are served. Tags are from fixed word rules.'
+    abstracts matching the registry''s words for an infection are served. Tags are from fixed word rules. No
+    selection word yet covers endocarditis, myocarditis, empyema, abscess, peritonitis, meningitis, bone, joint
+    or skin infection, most bacteria, fungi and parasites by name, or nontuberculous mycobacteria by that name:
+    such an abstract is shown only if it also names a listed infection. The pneumonia word also matches
+    interstitial, organizing, eosinophilic, hypersensitivity and lipoid pneumonia, so some abstracts about lung
+    disease that isn''t an infection are shown. Titles are often set in capitals, so the word rules that match
+    only as written (for example TB or STI) skip them. Matching to full papers (pubmed_pmid) comes only from
+    Europe PMC when it indexes the abstract itself.'
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://www.crossref.org/documentation/retrieve-metadata/rest-api/
@@ -35,7 +42,10 @@ context:
   - id: selection-is-not-the-meeting
     constraint: 'Do not count the rows as all the abstracts of the meeting, or work out how much of it was about infection;
       only abstracts whose title or text matches fixed words for an infection are shown, and that match can miss
-      some and include some that are mainly about something else.'
+      some and include some that are mainly about something else. No selection word yet covers endocarditis,
+      myocarditis, empyema, abscess, peritonitis, meningitis, bone, joint or skin infection, most bacteria,
+      fungi and parasites by name, or nontuberculous mycobacteria by that name: such an abstract is shown only
+      if it also names a listed infection.'
   - id: tags-are-word-rules
     constraint: 'Do not read a missing tag as meaning the abstract does not concern that topic. Tags come from fixed word
       rules over the title and text.'
@@ -76,8 +86,8 @@ schema:
       published in Chest. Titles are often set in capitals. The records hold no abstract text, session,
       presenter or acceptance rate, so nothing about the patient or result is known beyond the title.'
     verifiedStatements:
-    - question: Has a case of this lung infection in an immunocompromised patient been presented at CHEST?
-    - question: Which CHEST abstracts name empyema or lung abscess in their title?
+    - question: Has a case of pneumonia in an immunocompromised patient been presented at CHEST?
+    - question: Which CHEST abstracts name tuberculosis in their title?
   customProperties:
   - property: totalRows
     value: none
@@ -92,7 +102,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: The abstract's DOI in lower case, without a resolver prefix (e.g. 10.1016/j.chest.2024.06.001). One
+    description: The abstract's DOI in lower case, without a resolver prefix (e.g. 10.1016/j.chest.2024.06.759). One
       row per DOI.
     primaryKey: true
     customProperties:
@@ -493,7 +503,7 @@ customProperties:
   value: doi-abstracts-mixed
 - property: licenceNote
   value: metadata from Crossref (free to use) and OpenAlex (CC0); each abstract under its own article licence, recorded
-    per row
+    per row. Crossref gives Elsevier's text-mining licences, so rows are link only.
 - property: redistribution
   value: false
 - property: tier
@@ -514,9 +524,5 @@ customProperties:
   value:
   - 'Which volume and issue holds which year is in the catalog entry, with its evidence. The 2026 supplement was
     read without a page stating the meeting and year; confirm it.'
-  - 'Titles here are set in capitals, so the word rules that match only as written (for example TB or STI) skip
-    them.'
-  - 'Crossref gives Elsevier''s text-mining licences, so rows are link only.'
   - 'Abstract text is rebuilt from OpenAlex''s inverted index or from Crossref by removing JATS markup; confirm
     that this plain-text form is acceptable as published text.'
-  - 'Matching to full papers (pubmed_pmid) comes only from Europe PMC when it indexes the abstract itself.'

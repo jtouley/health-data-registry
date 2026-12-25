@@ -14737,7 +14737,7 @@ sources:
     - name: doi
       data_type: varchar
       description: Publisher field doi, as text; read into doi (The abstract's DOI in lower case, without a resolver
-        prefix (e.g. 10.1016/s0735-1097(24)02098-0). One row per DOI.)
+        prefix (e.g. 10.1016/s0735-1097(24)05012-5). One row per DOI.)
     - name: doi_url
       data_type: varchar
       description: Publisher field doi_url, as text; read into doi_url (Link that opens the abstract at its publisher,
@@ -14962,7 +14962,7 @@ sources:
     - name: doi
       data_type: varchar
       description: Publisher field doi, as text; read into doi (The abstract's DOI in lower case, without a resolver
-        prefix (e.g. 10.1161/circ.148.suppl_1.10001). One row per DOI.)
+        prefix (e.g. 10.1161/circ.152.suppl_3.4367564). One row per DOI.)
     - name: doi_url
       data_type: varchar
       description: Publisher field doi_url, as text; read into doi_url (Link that opens the abstract at its publisher,
@@ -15410,7 +15410,7 @@ sources:
     - name: doi
       data_type: varchar
       description: Publisher field doi, as text; read into doi (The abstract's DOI in lower case, without a resolver
-        prefix (e.g. 10.1681/asn.2024abcd1234). One row per DOI.)
+        prefix (e.g. 10.1681/asn.2024gyvvt203). One row per DOI.)
     - name: doi_url
       data_type: varchar
       description: Publisher field doi_url, as text; read into doi_url (Link that opens the abstract at its publisher,
@@ -15596,8 +15596,8 @@ sources:
       data_type: varchar
       description: Publisher field abstract_number, as text; read into abstract_number (The abstract or poster number
         at the start of the published title, when the title starts with one followed by a full stop (e.g. 568.);
-        empty otherwise. ATS titles begin with a code such as A14-01 (2026) that this column does not read, so it
-        is empty.)
+        empty otherwise. 2026 titles begin with a code such as A14-01, which this column does not read, so it is
+        empty.)
     - name: abstract_text
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
@@ -16086,7 +16086,7 @@ sources:
     - name: doi
       data_type: varchar
       description: Publisher field doi, as text; read into doi (The abstract's DOI in lower case, without a resolver
-        prefix (e.g. 10.1016/j.chest.2024.06.001). One row per DOI.)
+        prefix (e.g. 10.1016/j.chest.2024.06.759). One row per DOI.)
     - name: doi_url
       data_type: varchar
       description: Publisher field doi_url, as text; read into doi_url (Link that opens the abstract at its publisher,

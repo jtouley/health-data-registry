@@ -525,7 +525,7 @@ models:
   - name: abstract_number
     data_type: varchar
     description: The abstract or poster number at the start of the published title, when the title starts with one
-      followed by a full stop (e.g. 568.); empty otherwise. ATS titles begin with a code such as A14-01 (2026) that
+      followed by a full stop (e.g. 568.); empty otherwise. 2026 titles begin with a code such as A14-01, which
       this column does not read, so it is empty.
     meta:
       logical_type: string

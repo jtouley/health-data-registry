@@ -112,3 +112,21 @@ def test_a_meeting_is_found_by_the_name_people_use(asked: str, source: str) -> N
     ds = REGISTRY.get(f"{source}_abstracts")
     assert meetings == [tools._meeting_of(ds)]
     assert tools._norm_words(asked) in tools._conference_names(ds)
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Has American Thoracic Society guidance changed tuberculosis cases in Ohio in 2023?",
+        "How many severe pneumonia cases by ATS criteria in Michigan in 2024?",
+        "Did the ACC/AHA criteria change endocarditis deaths in Michigan?",
+        "How many chest infections in Michigan?",
+    ],
+)
+def test_a_societys_criteria_in_a_data_question_name_no_meeting(question: str) -> None:
+    assert tools._meetings_named(REGISTRY, question) == ([], [])
+
+
+def test_a_societys_initials_name_its_meeting_in_a_literature_question() -> None:
+    meetings, _ = tools._meetings_named(REGISTRY, "Has this been presented at ATS or AHA?")
+    assert meetings == ["ATS International Conference", "AHA Scientific Sessions"]

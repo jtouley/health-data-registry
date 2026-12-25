@@ -28,9 +28,10 @@ hosting: private
 private_store: rows
 # This meeting covers far more than infectious disease, so only abstracts with one of these condition tags
 # (control_plane/research_tags.yaml) are served (hard rule 11); the private store keeps every abstract.
-# cre is left out: its word rule also matches Cre recombinase in mouse studies. On the 25 Dec 2026 scratch harvest
-# 111 AHA abstracts matched cre and no other tag, and none of the 117 matching cre mentioned a carbapenem.
-infection_tags: [hiv, hiv_prevention, hepatitis_b, hepatitis_c, tuberculosis, covid19, mpox, syphilis, stis, cryptococcal, hpv,
+# cre is left out: its word rule also matches Cre recombinase in mouse studies (111 AHA abstracts matched cre and no
+# other tag on the 25 Dec 2026 scratch harvest). hiv_prevention is left out: capital PEP also means pre-ejection period
+# and other things here; HIV abstracts still come in through hiv.
+infection_tags: [hiv, hepatitis_b, hepatitis_c, tuberculosis, covid19, mpox, syphilis, stis, cryptococcal, hpv,
   cmv, influenza, rsv, measles, c_difficile, mrsa, candida_auris, clabsi, cauti, ssi, pneumonia, sepsis]
 # The column roles the harvester and the publish checks read (registry.ResearchColumns, #1066): the abstract text with
 # its tier and licence, the PubMed ids, the attribution a public abstract carries, each enriching API's provenance
@@ -128,6 +129,10 @@ caveats:
 - Kept in this source's private store only for now. CC BY and CC0 abstracts may be shared publicly, always with their authors, title, journal, DOI link and licence; other licences never are.
 - A supplement may also hold abstracts of a resuscitation or other symposium held beside the Sessions.
 - A retracted abstract stays listed under a title that starts 'Retracted:'.
+- 'No selection word yet covers endocarditis, myocarditis, empyema, abscess, peritonitis, meningitis, bone, joint or skin infection, most bacteria, fungi and parasites by name, or nontuberculous mycobacteria by that name: such an abstract is shown only if it also names a listed infection.'
+- A row may be labelled cre although the abstract is about Cre recombinase, a tool in mouse genetics, not carbapenem-resistant Enterobacterales.
+- CDI also means other things, such as catheter-directed intervention, so some abstracts shown as C. difficile aren't about it.
+- Cervical and anal cancer count under the human papillomavirus word, so a few cancer abstracts that aren't about an infection are shown.
 contract: contracts/aha_abstracts.odcs.yaml
 semantic_model: semantic/aha_abstracts.yaml
 status: draft

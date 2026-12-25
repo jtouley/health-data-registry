@@ -2,8 +2,9 @@
 version: 2
 models:
 - name: fct_research_abstracts
-  description: 'One row per abstract DOI in each abstract index, from every complete partition of its private store.
-    Grain: source_id x doi. The abstract''s text is left out: read it at the DOI link, under its own licence.'
+  description: 'One row per abstract DOI in each abstract index, from every complete partition of its private store
+    (for a source served by infection tag, only the selected abstracts). Grain: source_id x doi. The abstract''s
+    text is left out: read it at the DOI link, under its own licence.'
   config:
     materialized: table
     contract:
@@ -14,7 +15,7 @@ models:
   meta:
     contract: contracts/models/fct_research_abstracts.odcs.yaml
     contract_id: fct_research_abstracts
-    contract_version: 0.2.2
+    contract_version: 0.2.3
     contract_status: draft
     primary_key: &id001
     - source_id
@@ -151,7 +152,7 @@ models:
   - name: session_type
     data_type: varchar
     description: Kind of session, where the source gives one; the journal supplements don't, so it is empty for
-      these four conferences.
+      the DOI-harvested conferences.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -161,7 +162,7 @@ models:
       missing_codes: []
   - name: session_title
     data_type: varchar
-    description: Session title, where the source gives one; empty for these four conferences.
+    description: Session title, where the source gives one; empty for the DOI-harvested conferences.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -171,7 +172,7 @@ models:
       missing_codes: []
   - name: category
     data_type: varchar
-    description: The conference's own topic track, where the source gives one; empty for these four conferences.
+    description: The conference's own topic track, where the source gives one; empty for the DOI-harvested conferences.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -270,7 +271,7 @@ models:
         name: fct_research_abstracts_doi_url_not_null
   - name: page_url
     data_type: varchar
-    description: The abstract's own page; for these four conferences the same doi.org link as doi_url.
+    description: The abstract's own page; for the DOI-harvested conferences the same doi.org link as doi_url.
     meta:
       logical_type: string
       physical_type: VARCHAR

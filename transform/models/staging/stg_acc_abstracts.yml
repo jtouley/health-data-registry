@@ -25,7 +25,7 @@ models:
   columns:
   - name: doi
     data_type: varchar
-    description: The abstract's DOI in lower case, without a resolver prefix (e.g. 10.1016/s0735-1097(24)02098-0).
+    description: The abstract's DOI in lower case, without a resolver prefix (e.g. 10.1016/s0735-1097(24)05012-5).
       One row per DOI.
     meta:
       logical_type: string

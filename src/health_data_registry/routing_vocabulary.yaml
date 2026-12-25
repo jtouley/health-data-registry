@@ -80,6 +80,10 @@ literature_connectors:
 # CHEST only as "CHEST meeting" or the like.
 not_a_meeting: [aids, "sti & hiv", sti and hiv, chest]
 
+# A society's bare name or initials also stands for its criteria and guidance ("cases by ATS criteria in
+# Michigan"), so it names the meeting only in a question that already has one of literature_phrases.
+meeting_beside_literature_word: [ats, acc, aha, asn, accp, american thoracic society]
+
 # Words after which a capitalised word may be a place ("in Lagos", "from Brazil", "in Lagos and Brazil").
 place_lead:
   [in, for, from, across, within, at, near, to, versus, vs, than, between, outside]

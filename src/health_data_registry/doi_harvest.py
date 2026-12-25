@@ -54,10 +54,13 @@ from health_data_registry.registry import (
 from health_data_registry.store import FetchLog, RawFetch
 
 Getter = Callable[[str], RawFetch]
-# The most one harvest waits in total for crawl delays and rate limits: the largest catalogued supplement (about
-# 2,500 IDWeek abstracts) is about 100 Europe PMC batches at robots.txt's 10 s, plus Crossref's pages and OpenAlex
-# batches; an hour leaves room for that and stops a run that a huge Crawl-delay would otherwise stall.
+# The most a harvest waits for crawl delays and rate limits, for each year its conference catalogues: a run of every
+# year shares one getter. The largest catalogued supplement (about 7,000 ATS abstracts) is about 280 Europe PMC
+# batches at robots.txt's 10 s, plus Crossref's pages and OpenAlex batches; an hour leaves room for that and stops a
+# run that a huge Crawl-delay would otherwise stall.
 CRAWL_DELAY_BUDGET_S = 3600.0
+# An enriching API refused to this program for good: asking again gets the same answer.
+REFUSED_FOR_GOOD = frozenset({"blocked", "robots_disallowed"})
 ENRICHERS: tuple[doi.ApiName, ...] = ("openalex", "europepmc")
 # Which column holds each role (the text, its tier and licence, the PubMed ids, the attribution and each enriching
 # API's provenance) is declared in the conference's catalog entry (research_columns, #1066), never written here.
@@ -137,6 +140,7 @@ class HarvestSummary:
     crossref_total: int | None = None  # works in the publication-date window, before the supplement filters
     complete: bool = False  # every page of the window was read (no --max-records stop)
     skipped: list[str] = field(default_factory=list)  # an enriching API that couldn't be read, in plain words
+    retry: bool = False  # one of them may be read by asking again, so the crawl isn't finished
 
     def lines(self) -> list[str]:
         reqs = ", ".join(f"{k} {v}" for k, v in sorted(self.requests.items())) or "none"
@@ -287,8 +291,17 @@ def getter(registry: Registry, lake: Path, ds: Dataset) -> Getter:
     from health_data_registry.crawl import Robots, fetcher
 
     hosts = ds.entry.source.hosts
-    robots = Robots(hosts, budget_s=CRAWL_DELAY_BUDGET_S, api_intervals=doi.MIN_INTERVAL_S)
+    budget = CRAWL_DELAY_BUDGET_S * max(1, len(ds.entry.source.supplements))
+    robots = Robots(hosts, budget_s=budget, api_intervals=doi.MIN_INTERVAL_S)
     return fetcher(registry, FetchLog(lake, ds.id), robots=robots, hosts=hosts)
+
+
+def _note_unread(summary: HarvestSummary, label: str, e: Exception) -> None:
+    """Say that an enriching API couldn't be read, and whether asking again may read it."""
+    why = e.message if isinstance(e, FetchRefused) else str(e)
+    summary.skipped.append(f"{label} could not be read ({why}); stored rows keep what it gave them before")
+    if not isinstance(e, doi.ApiLayoutError):  # its saved answer would only be replayed
+        summary.retry |= not (isinstance(e, FetchRefused) and e.code in REFUSED_FOR_GOOD)
 
 
 def harvest(
@@ -357,11 +370,8 @@ def harvest(
                             found.append(r)
                             enriched.setdefault(r.doi, {})[api] = prov
             except (FetchRefused, RuntimeError, doi.ApiLayoutError) as e:
-                why = e.message if isinstance(e, FetchRefused) else str(e)
                 missed.add(api)
-                summary.skipped.append(
-                    f"{label} could not be read ({why}); stored rows keep what it gave them before"
-                )
+                _note_unread(summary, label, e)
 
     # 3. One row per DOI, into the private store.
     merged = doi.merge(found)

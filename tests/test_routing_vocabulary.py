@@ -22,6 +22,7 @@ def _raw() -> dict[str, Any]:
         "search_filler": sorted(v.search_filler),
         "literature_connectors": [{"id": i, "name": n} for i, n in v.literature_connectors],
         "not_a_meeting": sorted(v.not_a_meeting),
+        "meeting_beside_literature_word": sorted(v.meeting_beside_literature_word),
         "place_lead": sorted(v.place_lead),
         "question_words": sorted(v.question_words),
         "population_words": list(v.population_words),
