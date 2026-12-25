@@ -67,9 +67,15 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
+from health_data_registry.sql_quoting import quote_ident
+
 MANIFEST_VERSION = 1
 PIN_FILE = "build-pin.json"
 MANIFEST_FILE = "build.json"
+# The content digest of the tables the build wrote (output_digest), written beside the pin and dbt's run record by
+# `digest-build` after dbt runs; the gate records it in build.json and checks it again at confirm (#538, #271).
+OUTPUTS_FILE = "build-outputs.json"
+OUTPUTS_VERSION = 1
 BUILDS = "builds"
 LATEST = "LATEST"
 DBT_PROJECT = Path("transform/dbt_project.yml")
@@ -204,6 +210,21 @@ def private_inputs(registry: Any, lake: Path) -> dict[str, Any]:
     return out
 
 
+def _check_raw(ds_id: str, m: Any, lake: Path) -> None:
+    """Every raw file a snapshot cites is re-hashed, never trusted for its name (#538); a mismatched, linked or
+    missing one refuses the pin. A synthetic fixture's pages were never fetched, so CI's fixture lake has no raw/ to
+    check."""
+    if is_synthetic_fixture(m):
+        return
+    from health_data_registry.store import raw_problems
+
+    bad = raw_problems(lake, list(m.raw_sha256))
+    if bad:
+        raise BuildManifestError(
+            f"{ds_id}: snapshot {m.snapshot_id} can't be built, because {'; '.join(bad)}"
+        )
+
+
 def resolve_inputs(
     registry: Any, lake: Path, *, live_only_fixtures: bool = False, private_tier: bool = False
 ) -> dict[str, Any]:
@@ -237,6 +258,7 @@ def resolve_inputs(
                 f"({m.snapshot_id}) that is not a synthetic fixture; delete that load, and pin only CI's fixture "
                 "lake with --live-only-fixtures"
             )
+        _check_raw(ds.id, m, lake)
         rel = records_path(ds.id, m.snapshot_id)
         records = None
         if not m.partial and (lake / rel).is_file():
@@ -305,6 +327,20 @@ def dbt_vars(root: Path) -> dict[str, Any]:
 
     doc = load_yaml((root / DBT_PROJECT).read_text(encoding="utf-8")) or {}
     return dict(doc.get("vars") or {})
+
+
+# Set by the release build: a failed data check is reported as a warning (transform/macros/qualify.sql). It changes
+# what a build may pass, so it is pinned with the dbt vars and is part of the build id.
+QUALIFY_ENV = "HDR_CHECKS_QUALIFY"
+
+
+def checks_qualify() -> bool:
+    """Whether this run downgrades failed data checks. Only "1" or "true" turns it on; anything else but unset is
+    refused, so "0" or "false" never reads as on."""
+    value = os.environ.get(QUALIFY_ENV, "")
+    if value not in ("", "1", "true"):
+        raise BuildManifestError(f"{QUALIFY_ENV} is {value!r}; set it to 1 or true, or leave it unset")
+    return bool(value)
 
 
 def code_state(root: Path, *, git: Callable[..., bytes], commit: str | None = None) -> dict[str, Any]:
@@ -379,7 +415,7 @@ def pin(
             "transform": transform_files(root),
             "code": dict(code),
             "engines": dict(engine_versions) if engine_versions is not None else engines(),
-            "vars": dbt_vars(root),
+            "vars": {**dbt_vars(root), **({QUALIFY_ENV: True} if checks_qualify() else {})},
         }
     except BuildManifestError:
         raise
@@ -433,22 +469,32 @@ def _check_pinned(doc: Any, where: str) -> dict[str, Any]:
     return doc
 
 
-def write_pin(path: Path, pinned: Mapping[str, Any]) -> str:
-    """Write the pin (before dbt runs); returns the build id."""
+def _write_doc(path: Path, doc: Mapping[str, Any]) -> None:
+    """Write a JSON document whole (render's bytes), swapped in one step."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    tmp.write_bytes(render(pinned))
+    tmp.write_bytes(render(doc))
     os.replace(tmp, path)
+
+
+def _read_doc(path: Path, unreadable: str) -> Any:
+    """A JSON document; one that can't be read is refused in plain words: `unreadable`, with {error} the reason."""
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise BuildManifestError(unreadable.replace("{error}", type(e).__name__)) from e
+
+
+def write_pin(path: Path, pinned: Mapping[str, Any]) -> str:
+    """Write the pin (before dbt runs); returns the build id."""
+    _write_doc(path, pinned)
     return build_id_of(pinned)
 
 
 def read_pin(path: Path) -> dict[str, Any]:
-    try:
-        doc = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as e:
-        raise BuildManifestError(
-            f"the build's pin {path} can't be read ({type(e).__name__}), so what the build read is unknown"
-        ) from e
+    doc = _read_doc(
+        path, f"the build's pin {path} can't be read ({{error}}), so what the build read is unknown"
+    )
     return _check_pinned(doc, str(path))
 
 
@@ -508,8 +554,159 @@ def verdict_of(build: Any) -> dict[str, Any]:
     }
 
 
-def manifest_of(pinned: Mapping[str, Any], build: Any) -> dict[str, Any]:
-    return {"build_id": build_id_of(pinned), "pinned": dict(pinned), "verdict": verdict_of(build)}
+def manifest_of(
+    pinned: Mapping[str, Any], build: Any, outputs: Mapping[str, Any] | None = None
+) -> dict[str, Any]:
+    """The build manifest; with `outputs` (output_digest's record), the digest of the tables the build wrote, so a
+    rebuild of the same inputs that wrote other data is refused as a conflict (write_manifest)."""
+    doc = {"build_id": build_id_of(pinned), "pinned": dict(pinned), "verdict": verdict_of(build)}
+    if outputs is not None:
+        doc["outputs"] = recorded_outputs(outputs)
+    return doc
+
+
+# ------------------------------------------------------------------------------------------------ the outputs
+
+
+# The alias each row is read under (written out in _table_digest's query); a table with a column of this name is
+# refused, since DuckDB would read the column instead of the row.
+_ROW = "__hdr_digest_row__"
+
+
+def _table_digest(con: Any, schema: str, table: str) -> dict[str, Any]:
+    """One table's row count, the sha256 of its rows' sorted md5s (each row as JSON, so NULL and the text 'NULL'
+    differ), and the sha256 of its column names and types (so INTEGER and BIGINT, or two empty tables with other
+    columns, differ)."""
+    columns = con.execute(
+        "SELECT column_name, data_type FROM duckdb_columns() WHERE database_name = current_database() "
+        "AND schema_name = $1 AND table_name = $2 ORDER BY column_index",
+        [schema, table],
+    ).fetchall()
+    if any(name == _ROW for name, _ in columns):
+        raise BuildManifestError(
+            f"the build's table {schema}.{table} has a column named {_ROW}, which the digest reads rows by"
+        )
+    row = con.execute(
+        "SELECT count(*), sha256(coalesce(string_agg(h, ',' ORDER BY h), '')) "
+        "FROM (SELECT md5(CAST(to_json(__hdr_digest_row__) AS VARCHAR)) AS h "
+        "FROM query_table($1) AS __hdr_digest_row__)",
+        [f"{quote_ident(schema)}.{quote_ident(table)}"],
+    ).fetchone()
+    if row is None:  # an aggregate always returns one row
+        raise BuildManifestError(f"the build's table {schema}.{table} returned no digest")
+    shape = hashlib.sha256(canonical([[str(n), str(t)] for n, t in columns])).hexdigest()
+    return {"rows": int(row[0]), "sha256": str(row[1]), "columns_sha256": shape}
+
+
+def output_digest(db: Path, *, build_id: str, invocation_id: str) -> dict[str, Any]:
+    """A content digest of every table the build wrote to its DuckDB file (_table_digest), and one sha256 over them
+    all, equal for equal data whatever order dbt wrote the rows in. It names the build and the dbt run it describes
+    (from the run record beside it), which the gate checks against the pin and that run record. Views are left
+    out: each is a query over the tables, pinned with the transform code."""
+    import duckdb
+
+    if not db.is_file():
+        raise BuildManifestError(
+            f"the build's database {db} is missing, so what the build wrote can't be digested"
+        )
+    try:
+        con = duckdb.connect(str(db), read_only=True)
+    except duckdb.Error as e:
+        raise BuildManifestError(f"the build's database {db} can't be opened ({type(e).__name__})") from e
+    try:
+        names = con.execute(
+            "SELECT schema_name, table_name FROM duckdb_tables() WHERE database_name = current_database() "
+            "AND NOT internal AND NOT temporary ORDER BY schema_name, table_name"
+        ).fetchall()
+        tables = {f"{schema}.{table}": _table_digest(con, schema, table) for schema, table in names}
+    except duckdb.Error as e:
+        raise BuildManifestError(f"the build's database {db} can't be read ({type(e).__name__})") from e
+    finally:
+        con.close()
+    if not tables:
+        raise BuildManifestError(
+            f"the build's database {db} holds no tables, so it is not what a build wrote"
+        )
+    return {
+        "outputs_version": OUTPUTS_VERSION,
+        "build_id": build_id,
+        "invocation_id": invocation_id,
+        "tables": tables,
+        "sha256": hashlib.sha256(canonical(tables)).hexdigest(),
+    }
+
+
+def run_identity(target: Path) -> dict[str, str]:
+    """The build id and dbt invocation id of the run record in `target` (run_results.json), which a digest names:
+    dbt writes the pin's build id into metadata.env (BUILD_ID_ENV)."""
+    doc = _read_doc(
+        target / "run_results.json",
+        f"dbt's run record in {target} can't be read ({{error}}), so the digest can't name the run it describes",
+    )
+    meta = doc.get("metadata") if isinstance(doc, dict) else None
+    meta = meta if isinstance(meta, dict) else {}
+    build_id = (meta.get("env") or {}).get(BUILD_ID_ENV) if isinstance(meta.get("env"), dict) else None
+    invocation = meta.get("invocation_id")
+    if not (_is(build_id, BUILD_ID) and isinstance(invocation, str) and invocation):
+        raise BuildManifestError(
+            f"dbt's run record in {target} names no build id or dbt run, so dbt did not run with the pin; pin the "
+            "build, run dbt build with its build id, then digest"
+        )
+    return {"build_id": str(build_id), "invocation_id": invocation}
+
+
+def recorded_outputs(outputs: Mapping[str, Any]) -> dict[str, Any]:
+    """What build.json keeps of a digest: all but dbt's invocation id, so a rebuild of the same inputs that wrote
+    the same tables writes the same bytes (the gate checks the invocation id against the run record first)."""
+    return {k: v for k, v in outputs.items() if k != "invocation_id"}
+
+
+_TABLE_KEYS = {"rows", "sha256", "columns_sha256"}
+
+
+def _check_table(name: Any, entry: Any) -> bool:
+    return (
+        isinstance(name, str)
+        and isinstance(entry, dict)
+        and set(entry) == _TABLE_KEYS
+        and isinstance(entry["rows"], int)
+        and not isinstance(entry["rows"], bool)
+        and _is(entry["sha256"], SHA256)
+        and _is(entry["columns_sha256"], SHA256)
+    )
+
+
+def _check_outputs(doc: Any, where: str, *, recorded: bool = False) -> dict[str, Any]:
+    """A digest's layout: `recorded` is build.json's copy, without the invocation id."""
+    keys = {"outputs_version", "build_id", "tables", "sha256"} | (set() if recorded else {"invocation_id"})
+    if not (
+        isinstance(doc, dict)
+        and set(doc) == keys
+        and doc["outputs_version"] == OUTPUTS_VERSION
+        and _is(doc["build_id"], BUILD_ID)
+        and (recorded or (isinstance(doc["invocation_id"], str) and bool(doc["invocation_id"])))
+        and isinstance(doc["tables"], dict)
+        and bool(doc["tables"])
+        and all(_check_table(k, v) for k, v in doc["tables"].items())
+        and doc["sha256"] == hashlib.sha256(canonical(doc["tables"])).hexdigest()
+    ):
+        raise BuildManifestError(f"{where} is not a digest of the build's tables this version can read")
+    return doc
+
+
+def write_outputs(path: Path, outputs: Mapping[str, Any]) -> str:
+    """Write the digest (after dbt runs); returns its overall sha256."""
+    _write_doc(path, outputs)
+    return str(outputs["sha256"])
+
+
+def read_outputs(path: Path) -> dict[str, Any]:
+    doc = _read_doc(
+        path,
+        f"the digest of the build's tables, {path}, can't be read ({{error}}), so what the build wrote is "
+        "unknown; run `health-data-registry digest-build` after dbt build",
+    )
+    return _check_outputs(doc, str(path))
 
 
 # ------------------------------------------------------------------------------------------------ on disk
@@ -592,9 +789,12 @@ def read_manifest(path: Path) -> dict[str, Any]:
         doc = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         raise BuildManifestError(f"the build manifest {path} can't be read ({type(e).__name__})") from e
-    if not isinstance(doc, dict) or set(doc) != {"build_id", "pinned", "verdict"}:
+    # A manifest written before #538 has no outputs; every build the gate passes since records them.
+    if not isinstance(doc, dict) or set(doc) - {"outputs"} != {"build_id", "pinned", "verdict"}:
         raise BuildManifestError(f"{path} is not a build manifest this version can read")
     _check_pinned(doc["pinned"], str(path))
+    if "outputs" in doc:
+        _check_outputs(doc["outputs"], f"{path}'s outputs", recorded=True)
     if doc["build_id"] != build_id_of(doc["pinned"]):
         raise BuildManifestError(
             f"{path}: its build id is not the hash of what it says the build read, so it was changed after it was "

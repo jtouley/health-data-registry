@@ -26,7 +26,7 @@ REPO = Path(__file__).resolve().parents[1]
 FIXTURES = REPO / "tests" / "fixtures" / "transform"
 FIELDS = ["doi", "year", "abstract_tier"]
 ABSTRACTS = {"apic_abstracts", "icid_abstracts", "idweek_abstracts", "shea_abstracts"}  # keyed by DOI
-CROI = {"croi_abstracts_index", "croi_abstracts_text"}  # keyed by abstract number and year (#300)
+CROI = {"croi_abstracts_index", "croi_abstracts_text"}  # keyed by the page's address (#300)
 PRIVATE_TIER = ABSTRACTS | CROI
 REGISTRY = load_registry(REPO)
 
@@ -289,7 +289,7 @@ def test_private_store_rows_in_the_lake_never_reach_a_public_release(tmp_path: P
     not even the source's name, and the release still passes its own pre-publish checks. One store holds a
     CROI-style row whose licence forbids sharing its text, the case hard rule 10 is for."""
     from health_data_registry.publish import check_release, export_public
-    from tests.test_publish import RUN, make_lake, write_hub_registry
+    from tests.publish_helpers import RUN, make_lake, write_hub_registry
 
     reg = load_registry(write_hub_registry(tmp_path / "reg"))
     lake = make_lake(tmp_path / "lake", reg, tmp_path)
@@ -331,7 +331,7 @@ def test_the_gate_holds_a_build_that_turns_the_private_tier_on_however_it_was_tu
 ) -> None:
     """The var may be pinned in transform/dbt_project.yml rather than passed with --vars, so the gate refuses it
     there too, and also refuses any run whose manifest declares a private-tagged node."""
-    from tests.test_release_gate import GOOD, TOY, target
+    from tests.release_gate_helpers import GOOD, TOY, target
 
     assert (rg.PRIVATE_TAG, rg.PRIVATE_VAR) == (tg.PRIVATE_TAG, tg.PRIVATE_VAR)
     pinned = {"code": {"commit": "c1"}, "engines": {"dbt-core": "1.12.7"}}
@@ -442,15 +442,14 @@ def test_a_field_two_columns_read_is_read_from_one_column_by_dbt_and_the_server_
 
 
 def test_a_text_mart_warns_on_a_key_its_index_mart_lacks() -> None:
-    """The croi_abstract entity (semantic models) becomes a warn-severity test that every (abstract_number, year)
+    """The croi_abstract entity (semantic models) becomes a warn-severity test that every page_url
     in fct_croi_abstract_texts exists in fct_croi_abstracts; no other mart gets one."""
     files = tg.generate(REGISTRY)
     texts = __import__("yaml").safe_load(files[tg.MODELS_DIR / "marts" / "fct_croi_abstract_texts.yml"])
     (found,) = [t["keys_exist_in"] for t in texts["models"][0]["data_tests"] if "keys_exist_in" in t]
     assert found == {
         "name": "fct_croi_abstract_texts_croi_abstract_in_fct_croi_abstracts",
-        "arguments": {"to": "ref('fct_croi_abstracts')", "columns": ["abstract_number", "year"],
-                      "to_columns": ["abstract_number", "year"]},
+        "arguments": {"to": "ref('fct_croi_abstracts')", "columns": ["page_url"], "to_columns": ["page_url"]},
         "config": {"severity": "warn"},
     }  # fmt: skip
     others = [p for p, text in files.items() if p.suffix == ".yml" and "keys_exist_in" in text]
@@ -459,7 +458,7 @@ def test_a_text_mart_warns_on_a_key_its_index_mart_lacks() -> None:
     assert "{% test keys_exist_in(model, to, columns, to_columns) %}" in macro
 
 
-def test_the_croi_facts_are_keyed_by_number_and_year_and_never_carry_the_text() -> None:
+def test_the_croi_facts_are_keyed_by_page_and_never_carry_the_text() -> None:
     files = tg.generate(REGISTRY)
     fact = files[tg.MODELS_DIR / "marts" / "fct_croi_abstracts.sql"]
     texts = files[tg.MODELS_DIR / "marts" / "fct_croi_abstract_texts.sql"]
@@ -470,7 +469,7 @@ def test_the_croi_facts_are_keyed_by_number_and_year_and_never_carry_the_text() 
     assert "croi" not in research  # a DOI-keyed stack: CROI has no DOI, so it sits beside it, never in it
     for name in ("fct_croi_abstracts", "fct_croi_abstract_texts"):
         schema = files[tg.MODELS_DIR / "marts" / f"{name}.yml"]
-        assert f"{name}_one_row_per_abstract_number_year" in schema
+        assert f"{name}_one_row_per_page_url" in schema
     research_contract = _contract(_fact_text())
     assert {d.id for d in tg.stacked_datasets(REGISTRY, research_contract)} == ABSTRACTS
 

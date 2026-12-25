@@ -1,8 +1,9 @@
 # CROI abstract index: a slow, resumable crawl at CROI's own robots.txt crawl delay (120 s today).
 #
 # A year is ~1,400 requests, about 47 hours at 120 s, so it is crawled in slices: each run sends at most
-# CROI_MAX_REQUESTS requests (`crawl-listing --max-requests`, default 140, about 4.7 hours) inside the 6-hour job
-# limit, four runs a day. When the budget is spent the crawl stops between two requests, everything read kept, and
+# `listing_max_requests` requests (control_plane/ingestion.yaml, 140, about 4.7 hours) inside the 6-hour job
+# limit, four runs a day. The job runs `health-data-registry ingest` (ingest.py), which keeps what it read while it
+# crawls, not only at the end. When the budget is spent the crawl stops between two requests, everything read kept, and
 # exits 0 saying to run again; the next run resumes from the checkpoints. A year is stored only once every abstract
 # CROI's listing counts for it has been read (private_listing.py), never part of one.
 #
@@ -12,10 +13,8 @@
 #       private/_crawl/ (the listing checkpoints, the pace and the raw pages read) and fetch_log/
 #   <owner>/health-data-registry-private-croi-abstracts-index   metadata rows and manifests, read by the hosted server
 #   <owner>/health-data-registry-private-croi-abstracts-text    abstract text and manifests: private tier only
-# The maintainer created all three (24 Nov 2026): the restore step fails if one is missing, so a fresh checkpoint
-# never overwrites the real one. Before every upload, `naming assert-private` checks each dataset is a private
-# dataset of HDR_PRIVATE_HF_OWNER and refuses if Hugging Face reports it public: `hf upload --private` is ignored
-# for an existing repo.
+# Before every read and upload, `naming.assert_private` checks each dataset is a private dataset of
+# HDR_PRIVATE_HF_OWNER and refuses if Hugging Face reports it public.
 #
 # robots.txt is read first on every run by the crawler (crawl.fetcher), and its Crawl-delay and Disallow rules are
 # obeyed; the catalog's 120 s floor (min_interval_s) means the pace can only be slower. Poster PDFs are outside the
@@ -28,9 +27,10 @@
 # pull request, nothing from this crawl reaches the public release, and abstract text never does.
 #
 # Secrets: HF_CRAWL_TOKEN (a token limited to the three datasets above), else HF_TOKEN. With neither, the run fails:
-# the state can't be kept. The token is set only on the restore and save steps, never on the crawl step that parses
-# CROI's pages.
+# the state can't be kept.
 name: CROI crawl
+# A run of chosen years says so in its title, so the crawl report never takes it for a scheduled one (crawl_slo.py).
+run-name: CROI crawl${{ inputs.years && format(' ({0} only)', inputs.years) || '' }}
 
 on:
   schedule:
@@ -44,7 +44,7 @@ on:
         default: ""
         type: string
       max_requests:
-        description: "Requests this slice (blank: 140, about 4.7 h at 120 s)"
+        description: "Requests this slice (blank: the ingestion config's)"
         required: false
         default: ""
         type: string
@@ -65,146 +65,53 @@ jobs:
       HDR_LAKE: ${{ github.workspace }}/lake
       HF_HUB_DISABLE_TELEMETRY: "1"
       HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
-      PRIVATE_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER || 'jtouley' }}
       YEARS_IN: ${{ inputs.years || vars.HDR_CROI_YEAR || '' }}
-      MAX_IN: ${{ inputs.max_requests || '140' }}
-      SOURCE: croi_abstracts_index
+      MAX_IN: ${{ inputs.max_requests }}
     steps:
+      # Only main's runs keep their state (the save step below), so a run from any other branch would send CROI up
+      # to a slice of requests and then lose its pace: the next main run could ask sooner than 120 s after this
+      # one's last request (#941). Such a run ends here, before anything is restored or crawled. A guard against
+      # accidents, like the save step's: a branch's run uses that branch's copy of this file.
+      - name: Refuse a run off main
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            msg="The CROI crawl runs from main only ($GITHUB_REF is not main): its pace and checkpoints are kept only by main's runs, so a slice from another branch would cut CROI's 120 s crawl delay short for the next one. Nothing was crawled."
+            echo "::error::$msg"
+            { echo "### CROI crawl: not run"; echo; echo "$msg"; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
           python-version: "3.13"
           enable-cache: false
       - name: Install dependencies (locked)
         run: uv sync --locked --no-dev
 
-      - name: Check the token and the inputs
-        id: gate
-        env:
-          HAS_TOKEN: ${{ (secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN) && 'true' || 'false' }}
+      - name: Check the inputs
         run: |
-          if [ "$HAS_TOKEN" != "true" ]; then
-            msg="No HF_CRAWL_TOKEN or HF_TOKEN secret is set, so the crawl state can't be restored or saved; nothing was crawled. Set one (docs/dev/automation.md, Secrets)."
-            echo "::error::$msg"
-            { echo "### CROI crawl: not run"; echo; echo "$msg"; } >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
           if ! [[ "$YEARS_IN" =~ ^(20[0-9]{2}(-20[0-9]{2})?)?$ ]]; then
             echo "::error::years must be a year or a range of years, e.g. 2025 or 2022-2026"
             exit 1
           fi
-          if ! [[ "$MAX_IN" =~ ^[1-9][0-9]{0,2}$ ]] || [ "$MAX_IN" -gt 160 ]; then
+          if ! [[ "$MAX_IN" =~ ^([1-9][0-9]{0,2})?$ ]] || [ "${MAX_IN:-0}" -gt 160 ]; then
             echo "::error::max_requests must be 1 to 160 (160 x 120 s is 5.3 h, inside the 6 h job limit)"
             exit 1
           fi
-          # Every repo name comes from naming.py, which also refuses a bad HDR_PRIVATE_HF_OWNER.
-          name() { uv run --no-sync python -m health_data_registry.naming --owner "$PRIVATE_OWNER" "$@"; }
-          if ! state_repo=$(name ops croi-crawl) || ! index_repo=$(name private croi_abstracts_index) \
-            || ! text_repo=$(name private croi_abstracts_text); then
-            echo "::error::HDR_PRIVATE_HF_OWNER is not a Hugging Face user or organisation name"
-            exit 1
-          fi
-          {
-            echo "years=$YEARS_IN"
-            echo "max=$MAX_IN"
-            echo "state_repo=$state_repo"
-            echo "index_repo=$index_repo"
-            echo "text_repo=$text_repo"
-          } >> "$GITHUB_OUTPUT"
 
-      # Fails (and crawls nothing) if a private dataset is missing or the token can't read it, so a fresh
-      # checkpoint never overwrites the real one. An empty dataset starts the years from page 1.
-      - name: Restore the crawl state and the stores so far
-        env:
-          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
-          STATE_DATASET: ${{ steps.gate.outputs.state_repo }}
-          INDEX_REPO: ${{ steps.gate.outputs.index_repo }}
-          TEXT_REPO: ${{ steps.gate.outputs.text_repo }}
-        run: |
-          mkdir -p lake/private/croi_abstracts_index lake/private/croi_abstracts_text
-          uv run --no-sync hf download "$STATE_DATASET" --repo-type dataset --local-dir lake \
-            --include "private/_crawl/*" --include "fetch_log/*"
-          uv run --no-sync hf download "$INDEX_REPO" --repo-type dataset \
-            --local-dir lake/private/croi_abstracts_index --include "*.jsonl" --include "*.manifest.json"
-          uv run --no-sync hf download "$TEXT_REPO" --repo-type dataset \
-            --local-dir lake/private/croi_abstracts_text --include "*.jsonl" --include "*.manifest.json"
-          rm -rf lake/.cache lake/private/croi_abstracts_index/.cache lake/private/croi_abstracts_text/.cache
-          chmod -R go-rwx lake/private
-          ls -R lake/private/_crawl/crawl_state 2>/dev/null || echo "no checkpoint yet: starting from page 1"
-          # Keep the dataset names in the log, so a wrong owner is easy to see.
-          echo "state: $STATE_DATASET; metadata: $INDEX_REPO; text: $TEXT_REPO"
-
-      # The slice: robots.txt first, then one request per crawl delay, a checkpoint after each abstract page. It
-      # stops itself at its request budget; the step timeout is below the job's, so the state is still uploaded if
-      # the slice overruns.
+      # The job list is the catalog's; the run restores its stores and checkpoint from private storage, reads one
+      # slice and keeps what it read as it goes (ingest.py).
       - name: Crawl one slice
-        id: crawl
-        timeout-minutes: 330
-        env:
-          YEARS: ${{ steps.gate.outputs.years }}
-          MAX_REQUESTS: ${{ steps.gate.outputs.max }}
-        run: |
-          # pipefail: a failed crawl fails the step, not tee's exit code.
-          set -o pipefail
-          args=(crawl-listing "$SOURCE" --max-requests "$MAX_REQUESTS")
-          if [ -n "$YEARS" ]; then
-            args+=(--years "$YEARS")
-          fi
-          status=0
-          uv run --no-sync health-data-registry "${args[@]}" | tee crawl-summary.txt || status=$?
-          {
-            echo "### CROI crawl slice"
-            echo
-            if [ -s crawl-summary.txt ]; then
-              echo '```text'
-              cat crawl-summary.txt
-              echo '```'
-            else
-              echo "The crawl printed nothing (exit $status); see the step log."
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
-          if grep -q "every year asked for is stored whole" crawl-summary.txt; then
-            echo "::notice::Every CROI year asked for is indexed. Widen the catalog's listing years, or disable this workflow."
-          fi
-          exit "$status"
-
-      # A guard against accidents, not a security boundary: a run dispatched from another branch uses that branch's
-      # copy of this workflow, so it uploads nothing unless the branch changes this line. The boundary would be an
-      # environment holding HF_CRAWL_TOKEN with a deployment rule for main only.
-      - name: Save the crawl state and the stores
-        if: ${{ always() && steps.crawl.outcome != 'skipped' && github.ref == 'refs/heads/main' }}
         env:
           HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
-          STATE_DATASET: ${{ steps.gate.outputs.state_repo }}
-          INDEX_REPO: ${{ steps.gate.outputs.index_repo }}
-          TEXT_REPO: ${{ steps.gate.outputs.text_repo }}
         run: |
-          # Every target must be a private dataset of HDR_PRIVATE_HF_OWNER before anything is uploaded (hard rule 10).
-          for repo in "$STATE_DATASET" "$INDEX_REPO" "$TEXT_REPO"; do
-            uv run --no-sync python -m health_data_registry.naming assert-private "$repo"
+          list=$(uv run --no-sync health-data-registry ingest-jobs listing --scheduled)
+          status=0
+          for source in $(jq -r '.[]' <<< "${list#sources=}"); do
+            uv run --no-sync health-data-registry ingest "$source" \
+              ${YEARS_IN:+--years "$YEARS_IN"} ${MAX_IN:+--max-requests "$MAX_IN"} || status=1
           done
-          msg="CROI crawl state, run ${GITHUB_RUN_ID}"
-          # The crawl's own state (checkpoints, pace, the raw pages it read) to the ops dataset.
-          uv run --no-sync hf upload "$STATE_DATASET" lake . --repo-type dataset --private \
-            --include "private/_crawl/*" --include "fetch_log/*" --exclude "*.tmp" --commit-message "$msg"
-          # Each store's rows with their manifests (#52): a year without its manifest is never read as complete.
-          for pair in "croi_abstracts_index:$INDEX_REPO" "croi_abstracts_text:$TEXT_REPO"; do
-            store="lake/private/${pair%%:*}"
-            if [ -n "$(ls -A "$store" 2>/dev/null)" ]; then
-              uv run --no-sync hf upload "${pair#*:}" "$store" . --repo-type dataset --private \
-                --include "*.jsonl" --include "*.manifest.json" --commit-message "$msg"
-            fi
-          done
-
-      - name: Public metadata gate
-        if: ${{ always() && steps.gate.outcome == 'success' }}
-        run: |
-          hosting=$(uv run --no-sync python -c "from health_data_registry.registry import load_registry as r; print(next((d.entry.hosting for d in r() if d.id == 'croi_abstracts_index'), 'private (not catalogued)'))")
-          if [ "$hosting" = "public" ]; then
-            echo "::notice::The maintainer has made the CROI metadata index public; the weekly refresh decides what is published."
-          else
-            echo "::notice::CROI metadata stays private (catalog hosting: $hosting). Only a reviewed catalog change publishes it."
-          fi
-          echo "CROI metadata hosting: $hosting (abstract text is never public)." >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"

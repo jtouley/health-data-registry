@@ -30,6 +30,9 @@
 #   release     GitHub release: notes from CHANGELOG.md; dists, SBOM, signatures and provenance attached
 #   pypi        PyPI upload by trusted publishing (no stored token), in the `pypi` environment
 #
+# A failure (a cut or a release, on main or a vX.Y.Z tag):
+#   report-failure  opens, or comments on, the one open "Release failed" issue (issues: write on that job only)
+#
 # Write permissions and id-token: write are granted per job, only where that job needs them.
 name: Release
 
@@ -208,6 +211,7 @@ jobs:
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
           python-version: "3.13"
           # No cache on release builds: nothing restored from another run reaches the artifacts.
           enable-cache: false
@@ -243,22 +247,12 @@ jobs:
       - name: Build sdist and wheel
         run: uv build --sdist --wheel --out-dir dist
 
-      # The SBOM describes the locked runtime dependencies (no dev group) plus the package itself.
-      - name: CycloneDX SBOM of the locked environment
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          uv sync --locked --no-dev
-          mkdir -p sbom
-          uvx --from cyclonedx-bom==8.0.1 cyclonedx-py environment \
-            --pyproject pyproject.toml --of JSON --output-reproducible \
-            -o "sbom/health-data-registry-${TAG#v}.cdx.json" .venv/bin/python
-
       # Built outside dist/ so the dist artifact stays exactly what PyPI accepts.
       - name: Claude Projects kit
         env:
           TAG: ${{ github.ref_name }}
         run: |
+          uv sync --locked --no-dev
           make kit KIT_DIR=kit/projects-kit
           (cd kit/projects-kit && zip -X -r "../health-data-registry-projects-kit-${TAG#v}.zip" .)
           rm -r kit/projects-kit
@@ -281,6 +275,37 @@ jobs:
           path: kit/
           if-no-files-found: error
           retention-days: 7
+
+  # Isolated from build: cyclonedx-bom's transitive dependencies are resolved at runtime by uvx and must never run
+  # inside the job that builds and hashes dist/.
+  sbom:
+    name: CycloneDX SBOM
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          enable-cache: false
+
+      # The SBOM describes the locked runtime dependencies (no dev group) plus the package itself.
+      - name: CycloneDX SBOM of the locked environment
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          uv sync --locked --no-dev
+          mkdir -p sbom
+          uvx --from cyclonedx-bom==8.0.1 cyclonedx-py environment \
+            --pyproject pyproject.toml --of JSON --output-reproducible \
+            -o "sbom/health-data-registry-${TAG#v}.cdx.json" .venv/bin/python
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -360,7 +385,7 @@ jobs:
 
   release:
     name: GitHub release
-    needs: [build, provenance, sign]
+    needs: [build, sbom, provenance, sign]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -407,3 +432,36 @@ jobs:
           name: dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  # Without this, a refused tag (verify ran before CI on main had passed) or a failed build or upload shows only on the
+  # Actions tab (#530). A manual run on any other ref already fails loudly in check-ref for the person who started it.
+  report-failure:
+    name: Open or update the release-failure issue
+    needs:
+      [check-ref, verify-cut, resolve, create-tag, dispatch, verify, build, sbom, slsa-pin, provenance, sign, release, pypi]
+    if: ${{ failure() && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write # open or comment on the failure issue
+    steps:
+      - name: Open or comment on the release-failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: "Release failed"
+          LABELS: "type: ci,area: ci,priority: p1"
+        run: |
+          body="The release run on $GITHUB_REF_NAME failed: $RUN_URL
+
+          A tag pushed before CI on main passed for its commit fails at verify: once CI is green, re-run the failed
+          jobs of that run. Any other failure (the changelog section, the build, signing or the PyPI upload) is in
+          the run log; fix it in a pull request, then release again. Close this issue once the release is out."
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+            --search "\"$TITLE\" in:title" --json number,title \
+            --jq "map(select(.title == \"$TITLE\")) | .[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "Failed again on $GITHUB_REF_NAME: $RUN_URL"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body" --label "$LABELS"
+          fi

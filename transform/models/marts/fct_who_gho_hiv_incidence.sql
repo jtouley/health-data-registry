@@ -22,5 +22,6 @@ select
   case when "low" is not null then 'published' when nullif(trim(cast("value_text" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published as a number: the publisher''s text for this row reads ''' || "value_text" || '''' end as "low_status",
   case when "high" is not null then 'published' when nullif(trim(cast("value_text" as varchar)), '') is null then 'not published: the publisher''s cell is empty' else 'not published as a number: the publisher''s text for this row reads ''' || "value_text" || '''' end as "high_status",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
-from {{ ref('int_who_gho_hiv_incidence') }}
+  "_raw_sha256" as "raw_sha256",
+  "_place_key" as "place_key"
+from (select src.*, pk."place_key" as "_place_key" from {{ ref('int_who_gho_hiv_incidence') }} as src left join {{ ref('int_who_gho_hiv_incidence_place_keys') }} as pk on pk."spatial_dim" = src."spatial_dim") as base

@@ -8,7 +8,8 @@ dataset: cdc_tb_race_ethnicity
 # all-groups rate series for the breakdown to split: each group's rate is its own series, gated on race and ethnicity
 # words, which get_series returns side by side for a question such as "tuberculosis rate by race".
 # 0.3.0 (#824): the non-Hispanic Asian rate series dates its group change at 2003 (footnotes 2 and 3), so get_trend is
-# split there and compare_rates across 2002 and 2003 says so.
+# split there and compare_rates across 2002 and 2003 says so. The all-groups count also declares that the age-group
+# table prints the same figure (#882).
 version: 0.3.0
 dimensions:
   - name: race_ethnicity
@@ -51,6 +52,11 @@ series:
     filters: {race_ethnicity: "Total cases"}
     place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
     time_dimension: year
+    # An exact structural fact of CDC's two tables (#882).
+    same_figure_as:
+      - dataset: cdc_tb_age_group
+        series: "Tuberculosis disease (verified cases, CDC national surveillance, United States, 1993-2024)"
+        source: "CDC's age-group and race/ethnicity tables print the same 'Total cases' in every year 1993 to 2024, checked on both pages 2026-12-25: https://www.cdc.gov/tb-surveillance-report-2024/data/age-group.html and https://www.cdc.gov/tb-surveillance-report-2024/data/race-ethnicity.html"
   - condition: "Tuberculosis"
     label: "Tuberculosis disease incidence rate, Hispanic or Latino (CDC national surveillance, United States)"
     metric: tb_incidence_rate_by_group

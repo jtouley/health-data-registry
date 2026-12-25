@@ -19,23 +19,35 @@ these rules. They follow fetch.py's where a browser allows it; where it doesn't,
   host whose DNS answer changes between the check and the connection is not caught; the operator's egress proxy
   is the backstop for that.
 - Redirects are checked after the load. A redirect does not pass through the request handler again, so every
-  document and every captured answer, and each step of its redirect chain, is checked against the allowlist and
-  the address check once the page has loaded; one that fails refuses the whole fetch (``redirect_refused``).
+  response the page receives, and each step of its redirect chain, is checked against the allowlist and the
+  address check once the page has loaded; one that fails refuses the whole fetch (``redirect_refused``) and
+  names the stray host(s).
 - A block is final. A 401/403/429 answer, or an edge challenge page (Akamai "Access Denied", Cloudflare "Just a
   moment"), raises ``FetchRefused("blocked")``: it is recorded by the caller and the fetch stops; it is never
   retried another way.
 - Pacing is the caller's (crawl.Robots): one page load per turn. The page's own scripts and its data request
   follow the page within the same load, so the pace is between page loads, not between every request.
-- What comes back is the same ``FetchResult``: the raw bytes of the page, or of the responses named in
-  ``capture`` (e.g. Tableau's ``/bootstrapSession/``), each with its sha256 and ``retrieved_at``, for the same
-  hash-addressed raw store.
+- A file the host starts as a download (a PDF Chromium will not show as a page) is kept under the same rules:
+  the download's address is checked against the allowlist, public addresses and ``allow``; it is stopped once
+  more than ``max_bytes`` have arrived, or when it isn't whole within ``timeout``; a 401/403/429 or an edge challenge
+  page is a final block, never asked again (``FetchRefused.final``); workbooks stay refused.
+  Nothing about the download is retried another way. A page the host serves in place of the file comes back as
+  that page's bytes, for the caller to read.
+- What comes back is the same ``FetchResult``: the raw bytes of the page or of the downloaded file, or of the
+  responses named in ``capture`` (e.g. Tableau's ``/bootstrapSession/``), each with its sha256 and
+  ``retrieved_at``, for the same hash-addressed raw store. With ``rendered`` the page's bytes are instead the
+  document as it stands after its scripts ran (for finding links a script adds); the answer is checked for a block
+  first, and the rendered document for a challenge page.
 """
 
 from __future__ import annotations
 
+import base64
+import functools
 import hashlib
 import ipaddress
 import logging
+import mimetypes
 import os
 import re
 import time
@@ -47,12 +59,22 @@ from typing import Any, Final
 from urllib.parse import urlsplit
 
 from health_data_registry import fetch as _fetch
-from health_data_registry.fetch import PROXY_ENV, USER_AGENT, FetchRefused, FetchResult, validate_url
+from health_data_registry.fetch import (
+    USER_AGENT,
+    FetchRefused,
+    FetchResult,
+    _proxy_from_env,
+    validate_url,
+)
 
 logger = logging.getLogger(__name__)
 
 SKIPPED_RESOURCES: Final = frozenset({"image", "font", "media"})
 CAPTURE_WAIT_S: Final = 30.0
+# When a load is done. A page read for a data answer (capture) is done once that answer is in, which is waited for
+# apart: a dashboard can keep asking its server for things and never go quiet, and its data were then lost.
+LOADED_AT: Final = {False: "networkidle", True: "domcontentloaded"}
+BROWSER_ENV: Final = ("HOME", "PATH", "TMPDIR", "LANG", "LC_ALL", "TZ", "FONTCONFIG_PATH", "LD_LIBRARY_PATH")
 BLOCK_STATUSES: Final = frozenset({401, 403, 407, 429})
 # Text an edge network serves instead of the page when it refuses a client. Matched on the main document only.
 _CHALLENGE: Final = re.compile(
@@ -117,9 +139,403 @@ def _host(url: str) -> str:
         return ""
 
 
+def _content_length_too_large(headers: Any, max_bytes: int) -> bool:
+    raw = str(headers.get("content-length") or "").strip() if hasattr(headers, "get") else ""
+    if not (raw.isascii() and raw.isdigit()):
+        return False
+    return len(raw) > 20 or int(raw) > max_bytes
+
+
+def _is_data(url: str, capture: Sequence[str]) -> bool:
+    """Whether an address is one of the data answers the caller asked to keep."""
+    path = urlsplit(url).path
+    return any(c in path for c in capture)
+
+
+def _wait_for_data(
+    page: Any,
+    capture: Sequence[str],
+    sent: list[str],
+    failed: list[str],
+    kept: Sequence[list[Any]],
+    first: float,
+    until: float,
+) -> None:
+    """Let the page run until one of ``kept`` holds an answer, never past ``until`` (time.monotonic): the end of the
+    one budget the page load and this wait share. The page has ``first`` seconds to ask for its data; once that
+    request is in ``sent`` (and has not failed), a slow server or a large answer gets all that is left."""
+    start = time.monotonic()
+    while capture and not any(kept):
+        now = time.monotonic()
+        asked = sum(_is_data(u, capture) for u in sent) > sum(_is_data(u, capture) for u in failed)
+        left = until - now if asked else min(until - now, start + first - now)
+        if left <= 0:
+            return
+        page.wait_for_timeout(min(500.0, left * 1000))
+
+
+class _LargeBodies:
+    """The data answers the browser's own short-lived cache is too small for.
+
+    Chromium drops an answer of some megabytes before Playwright can read it ("evicted from inspector cache"): a
+    state map on a Tableau dashboard is 30 MB. A second DevTools session on the same page, with room for one answer
+    of ``max_bytes``, still holds it. The browser makes no further request for it.
+    """
+
+    def __init__(self, context: Any, page: Any, capture: Sequence[str], max_bytes: int) -> None:
+        self._ids: dict[str, set[str]] = {}
+        self._capture = capture
+        self._session = context.new_cdp_session(page)
+        self._session.on("Network.responseReceived", self._seen)
+        self._session.send(
+            "Network.enable", {"maxResourceBufferSize": max_bytes, "maxTotalBufferSize": 2 * max_bytes}
+        )
+
+    def _seen(self, event: Any) -> None:
+        url = str(event["response"]["url"])
+        if _is_data(url, self._capture):
+            self._ids.setdefault(url, set()).add(event["requestId"])
+
+    def read(self, url: str) -> bytes:
+        # An address asked twice (a retry, a polled endpoint) has two answers and no way to tell them apart here,
+        # so neither is read: another answer's bytes are never stored as this one.
+        (request_id,) = self._ids[url]
+        got = self._session.send("Network.getResponseBody", {"requestId": request_id})
+        return base64.b64decode(got["body"]) if got["base64Encoded"] else got["body"].encode("utf-8")
+
+
+def _read_response_body(resp: Any, max_bytes: int, host: str, large: _LargeBodies | None) -> bytes | None:
+    if _content_length_too_large(resp.headers, max_bytes):
+        return None
+    body = b""
+    for read in (resp.body, *([functools.partial(large.read, resp.url)] if large else [])):
+        try:
+            body = read()
+            break
+        except Exception:  # noqa: BLE001 - Playwright raises its own error types when a body is gone
+            logger.info("browser fetch: a response from %s had no readable body", host)
+    return None if len(body) > max_bytes else body
+
+
+def _await_page_body(
+    page: Any, response: Any, documents: list[FetchResult], oversized: list[str], left: float
+) -> None:
+    """Wait for the shown page's bytes, up to ``left`` seconds. goto returns once the page is parsed, while a large
+    page is still being handed over; closing the browser then would leave it empty."""
+    start = time.monotonic()
+    while response is not None and not oversized and time.monotonic() - start < left:
+        if any(doc.final_url == response.url for doc in documents):
+            return
+        page.wait_for_timeout(50)
+
+
+def _document(page: Any, host: str, rendered: bool) -> bytes | None:
+    if not rendered:
+        return None
+    try:
+        return str(page.content()).encode("utf-8")
+    except Exception as e:  # Playwright raises its own error types while a page is moving
+        raise FetchRefused("connect_failed", f"The browser could not read the page from {host}.") from e
+
+
+def _rendered(main: FetchResult, dom: bytes | None, max_bytes: int, host: str) -> FetchResult:
+    """``main`` with the rendered document as its bytes, under the same size cap and challenge check."""
+    if dom is None:
+        return main
+    if len(dom) > max_bytes:
+        raise FetchRefused("too_large", f"A response from {host} is larger than the limit; it was not kept.")
+    if is_blocked(main.status, dom):
+        raise FetchRefused(
+            "blocked",
+            f"{host} showed this program a challenge page, so nothing was fetched. This is recorded and not "
+            "worked around.",
+            status=main.status,
+        )
+    return _result(main.url, main.final_url, main.status, dom, main.content_type)
+
+
+def _proxy_server() -> str | None:
+    parsed = _proxy_from_env()
+    if parsed is None:
+        return None
+    host = f"[{parsed.host}]" if ":" in parsed.host else parsed.host
+    return f"http://{host}:{parsed.port}"
+
+
+def _stray_hosts(strays: Sequence[str]) -> str:
+    hosts = sorted({_host(u) or "(unknown)" for u in strays})
+    return ", ".join(hosts)
+
+
+def _download_started(error: BaseException) -> bool:
+    """Playwright raises when Chromium starts a download instead of showing the navigation as a page."""
+    return "download is starting" in str(error).lower()
+
+
+def _goto_failed(error: Exception, host: str, downloads: Sequence[Any]) -> bool:
+    """True when the browser started a download; otherwise the navigation error is raised as a refusal."""
+    if downloads or _download_started(error):
+        return True
+    if "Timeout" in type(error).__name__:
+        raise FetchRefused("timeout", f"{host} took too long to load the page.") from error
+    raise FetchRefused("connect_failed", f"The browser could not load the page from {host}.") from error
+
+
+def _await_download(
+    page: Any, downloads: list[Any], documents: Sequence[FetchResult], timeout: float
+) -> None:
+    """The download event can arrive just after goto reports that a download started. None follows a file the host
+    refused: its answer ends the wait."""
+    start = time.monotonic()
+    limit = min(timeout, 5.0)
+    while not downloads and all(d.status < 400 for d in documents) and time.monotonic() - start < limit:
+        page.wait_for_timeout(50)
+
+
+class _DownloadProgress:
+    """How much of a download has arrived. Playwright's own calls for a file wait for all of it, however large or
+    slow; a DevTools session on the page hears each step, so a download can be stopped part way."""
+
+    def __init__(self, context: Any, page: Any) -> None:
+        self._page = page
+        self._ids: dict[str, str] = {}  # each download's address -> the id its steps carry
+        self._bytes: dict[str, int] = {}
+        self._ended: set[str] = set()
+        session = context.new_cdp_session(page)
+        session.on("Page.downloadWillBegin", self._begin)
+        session.on("Page.downloadProgress", self._step)
+        session.send("Page.enable")
+
+    def _begin(self, event: Any) -> None:
+        self._ids[str(event["url"])] = str(event["guid"])
+
+    def _step(self, event: Any) -> None:
+        guid = str(event["guid"])
+        size = max(int(event["receivedBytes"]), int(event["totalBytes"]))
+        self._bytes[guid] = max(self._bytes.get(guid, 0), size)
+        if event["state"] != "inProgress":
+            self._ended.add(guid)
+
+    def wait(self, download: Any, max_bytes: int, timeout: float, host: str) -> None:
+        """Until this download ends, for at most ``timeout`` seconds and ``max_bytes`` (the size the publisher states
+        counts as soon as it is known). Another download's steps never count for it."""
+        start = time.monotonic()
+
+        def mine() -> str:
+            return self._ids.get(str(download.url), "")
+
+        while self._bytes.get(mine(), 0) <= max_bytes and mine() not in self._ended:
+            if time.monotonic() - start >= timeout:
+                download.cancel()
+                raise FetchRefused("timeout", f"{host} took too long to send the file.")
+            self._page.wait_for_timeout(50)
+        if self._bytes.get(mine(), 0) > max_bytes:
+            download.cancel()
+            raise FetchRefused(
+                "too_large", f"A response from {host} is larger than the limit; it was not kept."
+            )
+
+
+def _read_download(download: Any, max_bytes: int, host: str) -> bytes:
+    """The downloaded file's bytes, refused when the download failed or is larger than ``max_bytes``."""
+    failure = download.failure()
+    if failure:
+        raise FetchRefused("connect_failed", f"The browser could not download the file from {host}.")
+    path = download.path()
+    if path is None:
+        raise FetchRefused("connect_failed", f"The browser got no file from {host}.")
+    name = os.fspath(path)
+    if os.path.getsize(name) > max_bytes:
+        raise FetchRefused("too_large", f"A response from {host} is larger than the limit; it was not kept.")
+    with open(name, "rb") as fh:
+        body = fh.read(max_bytes + 1)
+    if len(body) > max_bytes:
+        raise FetchRefused("too_large", f"A response from {host} is larger than the limit; it was not kept.")
+    return body
+
+
+def _workbook_download(download: Any) -> bool:
+    suggested = str(getattr(download, "suggested_filename", "") or "")
+    return bool(_WORKBOOK.search(urlsplit(str(download.url)).path) or _WORKBOOK.search(suggested))
+
+
+def _cancel_all(downloads: Sequence[Any]) -> None:
+    for download in downloads:
+        download.cancel()
+
+
+def _allowed_download(
+    download: Any,
+    *,
+    host: str,
+    allowed_hosts: frozenset[str],
+    reached: Callable[[str], bool],
+    allow: Callable[[str], bool] | None,
+    strays: list[str],
+) -> bool:
+    """True when this download may be kept. A stray address is recorded and the download cancelled."""
+    download_url = str(download.url)
+    if _workbook_download(download):
+        download.cancel()
+        raise FetchRefused(
+            "connect_failed", f"The browser started a workbook download from {host}; it was not kept."
+        )
+    if not reached(download_url) or not request_allowed(download_url, allowed_hosts):
+        download.cancel()
+        strays.append(download_url)
+        return False
+    if allow is not None and not allow(download_url):
+        download.cancel()
+        raise FetchRefused(
+            "robots_disallowed",
+            f"The publisher's robots.txt at {host} asks automated tools not to read this address, so it was not "
+            "fetched.",
+        )
+    return True
+
+
+@dataclass
+class _DownloadGuards:
+    """The checks a kept download meets, the same ones a page meets."""
+
+    asked: str
+    host: str
+    allowed_hosts: frozenset[str]
+    reached: Callable[[str], bool]
+    allow: Callable[[str], bool] | None
+    max_bytes: int
+    documents: list[FetchResult]
+    strays: list[str]
+    progress: _DownloadProgress
+    timeout: float
+
+
+def _keep_download(downloads: list[Any], guards: _DownloadGuards) -> FetchResult | None:
+    """The one file this load downloaded, under the same guards as a page. None when there is no file to keep: none
+    was started, or the page shown is the answer and the file came beside it. A page that then went to the file has
+    the file's own, unreadable response as its last document, and the file is the answer."""
+    if not downloads or (guards.documents and guards.documents[-1].content):
+        _cancel_all(downloads)
+        return None
+    if len(downloads) != 1:
+        _cancel_all(downloads)
+        raise FetchRefused(
+            "connect_failed",
+            f"The browser started more than one download from {guards.host}; none was kept.",
+        )
+    download = downloads[0]
+    if not _allowed_download(
+        download,
+        host=guards.host,
+        allowed_hosts=guards.allowed_hosts,
+        reached=guards.reached,
+        allow=guards.allow,
+        strays=guards.strays,
+    ):
+        return None
+    guards.progress.wait(download, guards.max_bytes, guards.timeout, guards.host)
+    body = _read_download(download, guards.max_bytes, guards.host)
+    seen = guards.documents[-1] if guards.documents else None
+    status = seen.status if seen is not None else 200
+    kind = (
+        "application/pdf" if body.startswith(b"%PDF") else (seen.content_type if seen is not None else None)
+    )
+    return _result(guards.asked, str(download.url), status, body, kind)
+
+
+def _open_page(
+    page: Any, url: str, capture: Sequence[str], timeout: float, host: str, downloads: list[Any]
+) -> tuple[Any, bool]:
+    """Load the page. The second value is true when Chromium started a download instead."""
+    try:
+        return page.goto(url, wait_until=LOADED_AT[bool(capture)], timeout=timeout * 1000), False
+    except FetchRefused:
+        raise
+    except Exception as e:  # noqa: BLE001 - Playwright's TimeoutError and navigation errors
+        return None, _goto_failed(e, host, downloads)
+
+
+def _names_a_file(url: str) -> bool:
+    """Whether an address names a file (report.pdf), not a page."""
+    kind = mimetypes.guess_type(urlsplit(url).path)[0]
+    return kind is not None and kind not in ("text/html", "application/xhtml+xml")
+
+
+def _check_answer(documents: Sequence[FetchResult], host: str, *, file: bool) -> None:
+    """Refuse what the host answered with, unless it is the page or the file. The answers are read before anything
+    is made of a missing page: Chromium starts no download for a file the host refuses, so its status is all there
+    is. A refusal of a ``file`` is never asked again."""
+    refused = [d.status for d in documents if is_blocked(d.status, d.content)]
+    if refused:
+        raise FetchRefused(
+            "blocked",
+            f"{host} refused this program's request (its firewall or edge network blocked it), so nothing was "
+            "fetched. This is recorded and not worked around.",
+            status=refused[-1],
+            final=file,
+        )
+    if documents and documents[-1].status != 200:
+        status = documents[-1].status
+        raise FetchRefused("http_error", f"The publisher answered with status {status}.", status=status)
+
+
+def _finish_load(
+    page: Any,
+    *,
+    started_download: bool,
+    downloads: list[Any],
+    timeout: float,
+    asked: str,
+    host: str,
+    allowed_hosts: frozenset[str],
+    reached: Callable[[str], bool],
+    allow: Callable[[str], bool] | None,
+    max_bytes: int,
+    documents: list[FetchResult],
+    strays: list[str],
+    capture: Sequence[str],
+    sent: list[str],
+    failed: list[str],
+    captured: list[FetchResult],
+    oversized: list[str],
+    capture_wait: float,
+    until: float,
+    progress: _DownloadProgress,
+) -> bool:
+    """Keep a started download, or wait for the data a page was opened to capture. True when a file was kept."""
+    went_to_file = started_download or bool(documents and not documents[-1].content)
+    if went_to_file:
+        _await_download(page, downloads, documents, timeout)
+    guards = _DownloadGuards(
+        asked, host, allowed_hosts, reached, allow, max_bytes, documents, strays, progress, timeout
+    )
+    kept = _keep_download(downloads, guards)
+    if kept is not None:
+        documents[:] = [kept]
+        return True
+    if not started_download:
+        _wait_for_data(page, capture, sent, failed, (captured, oversized), capture_wait, until)
+    return False
+
+
 def _pin_rule(host: str, address: str) -> str:
     ip = ipaddress.ip_address(address.split("%", 1)[0])
     return f"MAP {host} {'[' + str(ip) + ']' if ip.version == 6 else str(ip)}"
+
+
+def _launch_options(host: str, address: str, only_host: bool) -> dict[str, Any]:
+    """How Chromium is started: through the operator's proxy, else with the page's host pinned to the address
+    checked here, and with ``only_host`` no other name resolving at all."""
+    proxy = _proxy_server()
+    if proxy and only_host:
+        raise FetchRefused(
+            "only_host_unavailable",
+            f"Under an egress proxy the browser can't be kept to {host} alone, so nothing was opened.",
+        )
+    if proxy:
+        return {"proxy": {"server": proxy}}
+    rules = _pin_rule(host, address) + (",MAP * ~NOTFOUND" if only_host else "")
+    return {"args": [f"--host-resolver-rules={rules}"]}
 
 
 def browser_fetch(
@@ -127,12 +543,14 @@ def browser_fetch(
     *,
     allowed_hosts: frozenset[str],
     capture: Sequence[str] = (),
+    rendered: bool = False,
     timeout: float = 90.0,
     max_bytes: int = 50_000_000,
     capture_wait: float = CAPTURE_WAIT_S,
     allow: Callable[[str], bool] | None = None,
     resolve: Resolver | None = None,
     playwright: PlaywrightFactory = _default_factory,
+    only_host: bool = False,
 ) -> BrowserResult:
     """Open ``url`` in headless Chromium under the rules in the module doc.
 
@@ -140,13 +558,19 @@ def browser_fetch(
         url: the catalogued page.
         allowed_hosts: hosts the page and its requests may reach; everything else is aborted.
         capture: substrings of response paths whose bodies are kept (e.g. "/bootstrapSession/").
-        timeout: deadline for loading the page, in seconds.
+        rendered: return the document after its scripts ran, not the bytes the host sent for it.
+        timeout: the budget, in seconds, for loading the page and waiting for its data, both together; a file the
+            page starts as a download gets as long again.
         max_bytes: cap on each kept body.
-        capture_wait: how long to wait, after the page settles, for a captured response that has not come yet.
+        capture_wait: how long to wait, after the page settles, for the page to ask for its data; once it has, the
+            answer gets what is left of ``timeout``.
         allow: a further check on each request the page makes (crawl.py: robots.txt); False aborts it.
         resolve: checks a host's addresses and returns them, raising FetchRefused when one isn't public
             (default ``fetch.public_addresses``; tests pass a fake).
         playwright: factory for the Playwright context manager (tests pass a fake).
+        only_host: no name but the page's own resolves, so a redirect to another host is never requested (a
+            redirect does not pass through the request handler). Refused under an egress proxy, which resolves
+            names itself.
 
     Raises:
         FetchRefused: "blocked" when the host refuses the client, "http_error" for another failed answer,
@@ -176,6 +600,17 @@ def browser_fetch(
     strays: list[str] = []
     oversized: list[str] = []
     popups: list[Any] = []
+    large: _LargeBodies | None = None
+    sent: list[str] = []  # the requests the page was allowed to make
+    failed: list[str] = []  # those that failed with no answer
+    downloads: list[Any] = []
+    kept_file = False
+    dom: bytes | None = None
+
+    def on_download(
+        download: Any,
+    ) -> None:  # Playwright marks its handlers, which a bound list method can't be
+        downloads.append(download)
 
     def route(r: Any) -> None:
         req = r.request
@@ -188,6 +623,7 @@ def browser_fetch(
             refused_by_policy.append(req.url)
             r.abort()
         else:
+            sent.append(req.url)
             r.continue_()
 
     def reached(address: str) -> bool:
@@ -206,33 +642,26 @@ def browser_fetch(
     def on_response(resp: Any) -> None:
         # Bodies are read as they arrive: once the page moves on, the browser no longer has them.
         request = resp.request
+        strays.extend(u for u in [resp.url, *chain(request)] if not reached(u))
         is_document = (
             request.resource_type == "document"
             and request.is_navigation_request()
             and request.frame.parent_frame is None  # the page itself, not an embedded frame
         )
-        path = urlsplit(resp.url).path
-        if not is_document and not any(c in path for c in capture):
+        if not is_document and not _is_data(resp.url, capture):
             return
-        strays.extend(u for u in [resp.url, *chain(request)] if not reached(u))
-        try:
-            body = resp.body()
-        except Exception:  # noqa: BLE001 - Playwright raises its own error types when a body is gone
-            body = b""
-            logger.info("browser fetch: a response from %s had no readable body", host)
-        if len(body) > max_bytes:
+        body = _read_response_body(resp, max_bytes, host, large)
+        if body is None:
             oversized.append(resp.url)  # raised after the load: an event handler can't stop the page
             return
         result = _result(url if is_document else resp.url, resp.url, int(resp.status), body,
                          resp.headers.get("content-type"))  # fmt: skip
         (documents if is_document else captured).append(result)
 
-    proxy = os.environ.get(PROXY_ENV, "").strip()
-    launch: dict[str, Any] = (
-        {"proxy": {"server": proxy}}
-        if proxy
-        else {"args": [f"--host-resolver-rules={_pin_rule(host, main_addresses[0])}"]}
-    )
+    launch = _launch_options(host, main_addresses[0], only_host)
+    # Only what a browser needs: it runs publishers' scripts, so no server secret (a store's token, the signing key)
+    # is ever in its environment.
+    launch["env"] = {k: os.environ[k] for k in BROWSER_ENV if k in os.environ}
     page: Any = None
 
     def on_page(p: Any) -> None:
@@ -244,51 +673,65 @@ def browser_fetch(
         browser = pw.chromium.launch(**launch)
         try:
             context = browser.new_context(
-                user_agent=USER_AGENT, accept_downloads=False, service_workers="block", locale="en-US"
+                user_agent=USER_AGENT, accept_downloads=True, service_workers="block", locale="en-US"
             )
             # On the context, not the page, so a popup's requests meet the same handler.
             context.route("**/*", route)
             context.route_web_socket("**/*", lambda ws: ws.close())
             context.on("page", on_page)
             page = context.new_page()
+            large = _LargeBodies(context, page, capture, max_bytes) if capture else None
             page.on("response", on_response)
-            try:
-                response = page.goto(url, wait_until="networkidle", timeout=timeout * 1000)
-            except FetchRefused:
-                raise
-            except Exception as e:  # noqa: BLE001 - Playwright's TimeoutError and navigation errors
-                if "Timeout" in type(e).__name__:
-                    raise FetchRefused("timeout", f"{host} took too long to load the page.") from e
-                raise FetchRefused(
-                    "connect_failed", f"The browser could not load the page from {host}."
-                ) from e
-            deadline = time.monotonic() + min(timeout, capture_wait)
-            while capture and not captured and time.monotonic() < deadline:
-                page.wait_for_timeout(500)  # the data request can follow the page by a few seconds
+            page.on("requestfailed", lambda request: failed.append(request.url))
+            page.on("download", on_download)
+            progress = _DownloadProgress(context, page)
+            until = time.monotonic() + timeout
+            response, started_download = _open_page(page, url, capture, timeout, host, downloads)
+            kept_file = _finish_load(
+                page,
+                started_download=started_download,
+                downloads=downloads,
+                timeout=timeout,
+                asked=url,
+                host=host,
+                allowed_hosts=allowed_hosts,
+                reached=reached,
+                allow=allow,
+                max_bytes=max_bytes,
+                documents=documents,
+                strays=strays,
+                capture=capture,
+                sent=sent,
+                failed=failed,
+                captured=captured,
+                oversized=oversized,
+                capture_wait=capture_wait,
+                until=until,
+                progress=progress,
+            )
+            if not kept_file:
+                _await_page_body(page, response, documents, oversized, until - time.monotonic())
+                dom = _document(page, host, rendered)
         finally:
             browser.close()
     if strays:
+        bad_hosts = _stray_hosts(strays)
+        logger.warning("browser fetch: %s redirected to disallowed host(s): %s", host, bad_hosts)
         raise FetchRefused(
             "redirect_refused",
-            f"The page at {host} sent the browser to an address outside the catalogued publisher hosts, so "
-            "nothing from this load was kept.",
+            f"The page at {host} sent the browser to an address outside the catalogued publisher hosts "
+            f"({bad_hosts}), so nothing from this load was kept.",
         )
     if oversized:
         raise FetchRefused("too_large", f"A response from {host} is larger than the limit; it was not kept.")
-    if response is None or not documents:  # nothing reached the page
+    asked_for_file = any(_names_a_file(u) for u in (url, *(d.final_url for d in documents)))
+    _check_answer(documents, host, file=started_download or kept_file or asked_for_file)
+    if (response is None and not kept_file) or not documents:  # nothing reached the page
         raise FetchRefused("connect_failed", f"The browser got no answer from {host}.")
-    main = documents[-1]  # after any redirect, the page that was shown
-    if is_blocked(main.status, main.content) or any(is_blocked(d.status, d.content) for d in documents):
-        raise FetchRefused(
-            "blocked",
-            f"{host} refused this program's request (its firewall or edge network blocked it), so nothing was "
-            "fetched. This is recorded and not worked around.",
-            status=main.status,
-        )
-    if main.status != 200:
-        raise FetchRefused(
-            "http_error", f"The publisher answered with status {main.status}.", status=main.status
-        )
+    main = documents[-1]  # after any redirect, the page that was shown, or the file it went to
+    if not main.content and not captured:  # never an empty page as a success
+        raise FetchRefused("connect_failed", f"The browser got an empty answer from {host}.")
+    main = _rendered(main, dom, max_bytes, host)
     if aborted:
         logger.info("browser fetch: %d requests to other hosts were not made (host=%s)", len(aborted), host)
     if refused_by_policy:

@@ -34,7 +34,6 @@ from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.live import asks_places
 from health_data_registry.paging import Deferred, paged
 from health_data_registry.query import Engine, QueryRefused
-from health_data_registry.quoting import quote_ident as _q
 from health_data_registry.registry import (
     Column,
     Dataset,
@@ -43,6 +42,7 @@ from health_data_registry.registry import (
     Series,
     label_key,
 )
+from health_data_registry.sql_quoting import quote_ident as _q
 from health_data_registry.tools import (
     Fmt,
     Out,

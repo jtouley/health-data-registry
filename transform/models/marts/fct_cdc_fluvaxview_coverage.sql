@@ -6,6 +6,7 @@
 -- optionally followed by ' ‡'; any other text (a garbled mark, a new suffix) keeps both ends empty, never a guess.
 -- Column names follow the sibling facts (place, place_kind, value_status, period_grain), and place_key is the
 -- conformed place key in dim_place's grammar, read from fips as the source contract describes it.
+-- A code that is not a FIPS code, or that dim_place doesn't have, gets no key.
 with fct as (
   select
     *,
@@ -13,17 +14,26 @@ with fct as (
       regexp_full_match(trim(ci_95), '-?[0-9]+([.][0-9]+)? to -?[0-9]+([.][0-9]+)?( ‡)?'), false
     ) as ci_is_pair
   from {{ ref('int_cdc_fluvaxview_coverage') }}
+),
+
+keyed as (
+  select
+    fct.*,
+    dim.place_key as place_key
+  from fct
+  left join {{ ref('dim_place') }} as dim
+    on dim.place_key = case
+      when fct.geography_type = 'Counties' and regexp_full_match(fct.fips, '[0-9]{5}') then 'US-' || fct.fips
+      when fct.geography_type = 'States/Local Areas' and regexp_full_match(fct.fips, '[0-9]{2}') then 'US-' || fct.fips
+    end
 )
+
 select
   vaccine,
   geography_type as place_kind,
   geography as place,
   fips,
-  case
-    when geography_type = 'Counties' and regexp_full_match(fips, '[0-9]{5}') then 'US-' || fips
-    when geography_type = 'States/Local Areas' and regexp_full_match(fips, '[0-9]{2}') then 'US-' || fips
-    else 'not keyed (CDC''s own place code ' || fips || ', not a FIPS code)'
-  end as place_key,
+  place_key,
   year_season as season,
   case when geography_type = 'Counties' then 'survey_year' else 'flu_season' end as period_grain,
   through_month,
@@ -44,4 +54,4 @@ select
   is_total_row,
   _snapshot_id as snapshot_id,
   _raw_sha256 as raw_sha256
-from fct
+from keyed

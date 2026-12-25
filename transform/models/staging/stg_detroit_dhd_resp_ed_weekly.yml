@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
     contract_id: detroit_dhd_resp_ed_weekly
-    contract_version: 0.1.1
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: []
   columns:
@@ -27,8 +27,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_resp_ed_weekly_view_not_null
   - name: worksheet
     data_type: varchar
     description: The chart the row was read from (Diagnoses by Week); for provenance.
@@ -39,8 +40,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_resp_ed_weekly_worksheet_not_null
   - name: diagnosis
     data_type: varchar
     description: 'The respiratory illness the emergency department visits were diagnosed with, as the dashboard
@@ -52,8 +54,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_resp_ed_weekly_diagnosis_not_null
   - name: week_ending
     data_type: date
     description: 'The last day of the week the visits are counted in (the dashboard''s weeks end on a Saturday:
@@ -65,13 +68,14 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_resp_ed_weekly_week_ending_not_null
   - name: share_of_ed_visits
     data_type: double
     description: 'The share of all emergency department visits in the week that were diagnosed with this illness,
-      exactly as the chart''s data carry it: a fraction (e.g. 0.0042), which the chart''s axis labels ''Percent
-      of All ED Visits'' (so 0.0042 would show as 0.42%). Never recomputed.'
+      exactly as the chart''s data carry it: a fraction, which the chart''s axis labels ''Percent of All ED Visits''.
+      Never recomputed.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -86,13 +90,40 @@ models:
           severity: warn
   - name: share_flag
     data_type: varchar
-    description: A suppression marker on the week's share, exactly as the dashboard would show it. The chart showed
-      none on 2026-11-24, so no marker is quoted; this column is read so that a share the dashboard starts to suppress
-      comes back empty with its marker, never as a number.
+    description: A suppression marker on the week's share, exactly as the dashboard would show it. The dashboard
+      sends this field only while a share is suppressed (it sent none on 2026-11-24 or 2026-12-22), so a read without
+      it leaves the column empty; it is read so that a share the dashboard starts to suppress comes back empty with
+      its marker, never as a number.
     meta:
       logical_type: string
       physical_type: VARCHAR
       source_field: SUM(Percent) flag
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: read_date
+    data_type: date
+    description: The date (UTC) the dashboard was read and showed this row, from the stored read it comes from.
+      A later read that found the dashboard unchanged is noted as a check and stored once. Not a date of illness,
+      death or visit.
+    meta:
+      logical_type: date
+      physical_type: DATE
+      source_field: hdr_read_date
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_resp_ed_weekly_read_date_not_null
+  - name: revised_after
+    data_type: date
+    description: 'When the publisher changed this row between reads: the date of the last read that showed the earlier
+      figure. Empty when no stored read showed it differently.'
+    meta:
+      logical_type: date
+      physical_type: DATE
+      source_field: hdr_revised_after
       unit: null
       codes: []
       missing_codes: []

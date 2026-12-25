@@ -1,12 +1,11 @@
 dataset: cdc_arbonet_wnv
+# 0.2.0: what the publisher advises about comparing or trending these figures (publisher_advice), in its own words.
 # 0.1.0: first draft. Every count is read from its one published cell, never added. The two types of case are two
 # series: neuroinvasive disease (CDC's advice is to compare places and years with these) and all disease cases,
 # which includes the neuroinvasive cases and is never added to them. The cumulative 1999-2025 rows are CDC's total
 # rows (the contract's totalRows): a yearly series leaves them out because they are not a year; they stay in the
 # mart and in query_sql. Each state is read by its postal code, and a rate is the count over the Census population
 # of the state of residence (CDC publishes no state incidence in this file).
-# 0.2.0 (#623): the all-cases series quotes CDC's advice not to compare non-neuroinvasive disease between places or
-# over time, which get_rate, compare_rates and get_trend now say, with the neuroinvasive series named beside it.
 version: 0.2.0
 dimensions:
   - {name: type_of_case, column: type, type: categorical, non_additive: true, non_additive_reason: "all disease cases include the neuroinvasive cases of the same state and year", description: "All disease cases, or Neuroinvasive disease cases."}
@@ -37,9 +36,9 @@ series:
     filters: {type_of_case: "All disease cases"}
     location_dimension: place
     time_dimension: year
-    # CDC's own advice on the historic data page (its limitations of ArboNET data, read 2026-12-11), quoted, with
-    # the neuroinvasive series named beside it (#623).
-    not_for_comparison:
-      advice: "Surveillance data for non-neuroinvasive disease should not be used to make comparisons of disease activity between different locations or over time."
-      source: "https://www.cdc.gov/west-nile-virus/data-maps/historic-data.html"
-      beside: "Neuroinvasive West Nile virus disease (West Nile virus neuroinvasive disease), reported cases by state of residence (CDC ArboNET)"
+publisher_advice:
+  - limits: [places, years, trend]
+    series: ["West Nile virus disease, all reported cases (neuroinvasive and non-neuroinvasive) by state of residence (CDC ArboNET)"]
+    beside: "Neuroinvasive West Nile virus disease (West Nile virus neuroinvasive disease), reported cases by state of residence (CDC ArboNET)"
+    quote: "Surveillance data for non-neuroinvasive disease should not be used to make comparisons of disease activity between different locations or over time."
+    source: https://www.cdc.gov/west-nile-virus/data-maps/historic-data.html

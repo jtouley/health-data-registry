@@ -22,6 +22,8 @@ from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
+from tests.fixture_lake_helpers import fixture_records
+from tests.source_census_state_pop_age_helpers import _load as load_census
 
 AGE, RACE = "cdc_tb_age_group", "cdc_tb_race_ethnicity"
 FIXTURES = Path(__file__).parent / "fixtures/transform/raw_records"
@@ -206,8 +208,9 @@ def test_a_wider_race_group_lists_cdcs_groups_in_words(loaded: tuple[Registry, E
     reg, eng = loaded
     out = tools.get_series(reg, eng, condition="tuberculosis", locations=[], race_ethnicity="Black",
                            source_id=RACE, fmt="json")  # fmt: skip
-    assert isinstance(out, dict) and out["refused"] == "no_breakdown", out
-    said = " ".join(out["nearest_served"])
+    # Everyone's figures, said to be everyone's, with CDC's own groups named.
+    assert isinstance(out, dict) and "for everyone, not for the group asked" in out["notes"][0], out
+    said = next(n for n in out["notes"] if n.startswith("What is held") and "None of them names" in n)
     assert "'non-Hispanic Asian (Pacific Islander persons included 1993-2002)'" in said
     assert "Asian2" not in said and "Islander3" not in said and " | " not in said
     # The per-group rate series are CDC's figures for one group each: never said not to be published by race.
@@ -221,8 +224,8 @@ def test_the_all_groups_label_is_never_read_as_one_group(loaded: tuple[Registry,
     reg, eng = loaded
     out = tools.get_series(reg, eng, condition="tuberculosis", locations=[], race_ethnicity="Total cases",
                            source_id=RACE, fmt="json")  # fmt: skip
-    assert isinstance(out, dict) and out["refused"] == "no_breakdown", out
-    (listed,) = out["available"].values()
+    assert isinstance(out, dict) and "for everyone, not for the group asked" in out["notes"][0], out
+    listed = [n for n in out["notes"] if n.startswith("What is held")][-1]
     assert "Total cases" not in listed and "non-Hispanic White" in listed
 
 
@@ -350,22 +353,16 @@ def test_a_grouped_label_must_be_one_the_breakdown_words(tmp_path: Path) -> None
 
 
 @pytest.fixture
-def with_census(tmp_path: Path) -> tuple[Registry, Engine]:
-    """Both TB tables, test_source_census_state_pop_age's synthetic Census file (a U.S. population) and the dbt
-    fixtures' county populations, in one lake: every population source a rate reads is loaded."""
-    from tests.test_source_census_state_pop_age import _load as load_census
-
+def with_census(loaded: tuple[Registry, Engine], tmp_path: Path) -> tuple[Registry, Engine]:
+    """Both TB tables, then the synthetic Census file of source_census_state_pop_age_helpers (a U.S. population)
+    and the dbt fixtures' county populations in the same lake: every population source a rate reads is loaded."""
     lake = tmp_path / "lake"
-    lake.mkdir()
     reg = load_census(Path(__file__).resolve().parents[1], lake)
-    county = {"census_county_pop": next((FIXTURES / "census_county_pop").glob("*.ndjson")).stem}
-    for ds_id, snap in {**SNAPSHOTS, **county}.items():
-        ds = reg.get(ds_id)
-        text = (FIXTURES / ds_id / f"{snap}.ndjson").read_text()
-        records = [json.loads(line) for line in text.splitlines() if line.strip()]
-        f = tmp_path / f"{ds_id}.ndjson"
-        write_ndjson(f, records)
-        build_snapshot(lake, ds, [raw_fetch(ds.entry.source.api_url, records)], [f])
+    records = fixture_records("census_county_pop")
+    f = tmp_path / "county.ndjson"
+    write_ndjson(f, records)
+    county = reg.get("census_county_pop")
+    build_snapshot(lake, county, [raw_fetch(county.entry.source.api_url, records)], [f])
     return reg, Engine(registry=reg, lake=lake)
 
 
@@ -402,3 +399,20 @@ def test_the_asian_groups_definition_break_is_said_across_2002_and_2003(
         n for n in out["notes"] if "from 2003, the group no longer includes Pacific Islander persons" in n
     ]
     assert said and "fall on both sides of that change" in said[0] and "race-ethnicity.html" in said[0]
+
+
+def test_the_asian_rate_trend_is_split_at_2003_and_both_tables_totals_are_said_to_be_one(
+    with_census: tuple[Registry, Engine],
+) -> None:
+    """#824 on the publisher's own rate series, and #882 on the two tables' declared totals."""
+    reg, eng = with_census
+    label = next(s.label for s in reg.get(RACE).semantic.series if s.group_changes)
+    trend = analysis.get_trend(
+        reg, eng, condition=label, location="United States", source_id=RACE, fmt="json"
+    )
+    assert isinstance(trend, dict), trend
+    assert any("from 2003" in n and "split there" in n for n in trend["notes"]), trend["notes"]
+    assert not any("case definition changed in 2003" in n for n in trend["notes"])
+    both = analysis.get_rate(reg, eng, condition="tuberculosis", year=2024, fmt="json")
+    assert isinstance(both, dict)
+    assert any("are one figure printed in two tables" in n for n in both["notes"]), both["notes"]

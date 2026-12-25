@@ -1,0 +1,206 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: detroit_dhd_covid_hospital
+name: Detroit hospital bed occupancy
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Current inpatient occupancy and COVID-19 occupancy.
+  usage: Read the current figure. The date has no year. Read live; never stored.
+  limitations: No period on the row.
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/HospitalCapacityDashboard
+    description: Dashboard view read (fetched 2026-12-23)
+servers:
+- id: detroit_tableau
+  server: codtableau.detroitmi.gov
+  type: api
+  location: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard
+  description: Tableau Server guest view (HospitalCapacityDashboard), read in a browser; the data come from
+    the view's bootstrapSession answer (adapters/tableau.py).
+schema:
+- name: detroit_dhd_covid_hospital
+  physicalName: detroit_dhd_covid_hospital
+  physicalType: table
+  logicalType: object
+  description: One row per occupancy chart.
+  dataGranularityDescription: worksheet
+  customProperties:
+  - property: conformedDimensions
+    value:
+      place:
+        match: fixed
+        fixed:
+          key: US-26163/detroit
+          level: city
+    description: How a row is keyed to dim_place.
+  - property: totalRows
+    value: none
+    description: One row per chart.
+  - property: tableShape
+    value: rate_table
+  - property: idDimensions
+    value:
+      condition: null
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: null
+      provisionalFlag: null
+    description: Hospital occupancy related to COVID-19.
+  properties:
+  - name: view
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard tab the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: view
+  - name: worksheet
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The chart the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: worksheet
+  - name: beds_occupied
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Share of inpatient beds occupied, as published.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(Percent Inpatient Beds Occupied) (alias)
+    - property: unit
+      value: proportion (0 to 1) as published; the dashboard shows it as a percent
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this figure; a row from another chart leaves
+        it empty.
+  - name: beds_occupied_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Suppression marker on occupancy.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(Percent Inpatient Beds Occupied) flag
+    - property: mayBeEmpty
+      value: true
+      description: Written only on a suppressed mark.
+    - property: flagFor
+      value: beds_occupied
+  - name: beds_occupied_covid
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Share of inpatient beds occupied with COVID-19, as published.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: SUM(Percent Inpatient Beds with COVID) (alias)
+    - property: unit
+      value: share as published
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this figure; a row from another chart leaves
+        it empty.
+  - name: beds_occupied_covid_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Suppression marker on COVID occupancy.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: SUM(Percent Inpatient Beds with COVID) flag
+    - property: mayBeEmpty
+      value: true
+      description: Written only on a suppressed mark.
+    - property: flagFor
+      value: beds_occupied_covid
+  quality:
+  - id: grain_unique
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: One row per chart.
+    query: SELECT COUNT(*) FROM (SELECT worksheet FROM {object} GROUP BY worksheet HAVING COUNT(*) > 1)
+    mustBe: 0
+  - id: some_beds_occupied_present
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: an all-empty beds_occupied column would pass every value check, so at least one
+      row must carry a figure.'
+    query: SELECT COUNT(*) FROM {object} WHERE worksheet = 'Current Inpatient Beds Occupied' AND beds_occupied
+      IS NOT NULL
+    mustBeGreaterThan: 0
+  - id: empty_beds_occupied_only_where_flagged
+    dimension: consistency
+    severity: error
+    type: sql
+    description: A beds_occupied is empty only where the dashboard shows a suppression marker, or where this
+      chart does not carry that figure.
+    query: SELECT COUNT(*) FROM {object} WHERE worksheet = 'Current Inpatient Beds Occupied' AND beds_occupied
+      IS NULL AND beds_occupied_flag IS NULL
+    mustBe: 0
+  - id: empty_beds_occupied_covid_only_where_flagged
+    dimension: consistency
+    severity: error
+    type: sql
+    description: A beds_occupied_covid is empty only where the dashboard shows a suppression marker, or where
+      this chart does not carry that figure.
+    query: SELECT COUNT(*) FROM {object} WHERE worksheet = 'Current Inpatient Beds Occupied with COVID-19'
+      AND beds_occupied_covid IS NULL AND beds_occupied_covid_flag IS NULL
+    mustBe: 0
+  - id: no_figure_beside_its_mark
+    dimension: consistency
+    severity: error
+    type: sql
+    description: 'A marked figure is stored empty: no row holds both a figure and a mark for it.'
+    query: SELECT COUNT(*) FROM {object} WHERE (beds_occupied IS NOT NULL AND beds_occupied_flag IS NOT NULL)
+      OR (beds_occupied_covid IS NOT NULL AND beds_occupied_covid_flag IS NOT NULL)
+    mustBe: 0
+customProperties:
+- property: licence
+  value: no-terms-stated
+- property: redistribution
+  value: false
+- property: citation
+  value: City of Detroit Health Department. Detroit hospital bed occupancy. https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/HospitalCapacityDashboard
+- property: refresh
+  value: weekly
+- property: geographyBasis
+  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place named'
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None stated: the charts read here marked no value as suppressed on 2026-12-23. Flag columns
+      are still read so a marker that appears later is kept.'
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-23T01:29:38Z'
+    url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/HospitalCapacityDashboard
+    raw_sha256: a814e2f90ac3df088f53f18a57d165445ad051b56b596e8c640f7fa7f4b24133
+    read: Each occupancy chart has one figure. Hospital Updated Date showed a weekday and month and day with
+      no year.
+- property: openQuestions
+  value:
+  - The updated date has no year.
+  - Which hospitals?
+  - 'Licence: no terms of use are stated.'

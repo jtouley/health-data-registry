@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_tb_race_ethnicity
 name: "Fact - Tuberculosis cases and incidence rates by race and ethnicity, United States"
-version: 0.1.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -23,7 +23,8 @@ schema:
         description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none."
         value:
           place:
-            none: "National only: CDC publishes one figure per group for the United States (the 50 states and DC), with no place column."
+            column: place_key
+            keyedBy: key
           condition: {column: condition, keyedBy: label}
           time: {column: year, grain: year}
       - {property: source, value: cdc_tb_race_ethnicity}
@@ -76,6 +77,11 @@ schema:
         logicalType: string
         required: false
         description: "CDC's code where it printed no count, as written ('--': data are not available); empty beside a printed count."
+        enum:
+        - value: --
+          label: data are not available
+          description: 'data are not available (the table''s note: ''Double dashes (--) indicate that data are not available'');
+            the group was not reported separately that year (footnotes 3 and 4), never zero'
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: cases_flag}
@@ -111,6 +117,11 @@ schema:
         logicalType: string
         required: false
         description: "CDC's code where it printed no rate, as written ('--': data are not available); empty beside a printed rate."
+        enum:
+        - value: --
+          label: data are not available
+          description: 'data are not available (the table''s note: ''Double dashes (--) indicate that data are not available'');
+            the group was not reported separately that year (footnote 3), never zero'
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: rate_flag}
@@ -159,6 +170,19 @@ schema:
         required: true
         description: "The sha256 fingerprint of the page the row was read from: the exact bytes CDC sent."
         customProperties: [{property: role, value: attribute}, {property: sourceField, value: _raw_sha256}]
+      - name: place_key
+        semanticType: dimension
+        relationships:
+        - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and not queued, where the contract says the label is only part of a place or a network''s catchment, or marks a suppressed or unknown value, or the row has no label.'
+        customProperties:
+        - property: role
+          value: dimension
+        - property: placeKey
+          value: conformed
 customProperties:
   - {property: unreliableRule, value: {kind: none, description: "None stated: the table and the technical notes give no small-number rule or suppression (see contracts/cdc_tb_race_ethnicity.odcs.yaml)."}}
   - property: openQuestions

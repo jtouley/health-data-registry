@@ -140,10 +140,6 @@ def test_each_metric_reads_only_its_own_spreadsheets() -> None:
     ]
 
 
-def _sexes(rows: list[dict[str, Any]]) -> set[tuple[str, str, Any]]:
-    return {(str(r["condition"]), str(r["year"]), r["value"]) for r in rows}
-
-
 def test_gonorrhea_in_men_is_cdcs_own_rate_for_men(real: tuple[Registry, Engine]) -> None:
     reg, eng = real
     out = tools.get_series(reg, eng, condition="gonorrhea", sex="men", source_id=DS, fmt="json")
@@ -204,10 +200,13 @@ def test_gonorrhea_rates_in_men_route_to_this_source() -> None:
     rows = tools.suggest_datasets(load_registry(ROOT), "gonorrhea rates in men", fmt="json")
     assert isinstance(rows, dict)
     ranked = [dict(zip(rows["columns"], r, strict=True)) for r in rows["rows"]]
-    # Ranked first, and never told it can't answer by sex. ("unknown", not "yes": no source declares its places
-    # yet, #223.)
-    assert ranked[0]["source_id"] == DS and ranked[0]["can_answer"] != "no", ranked[0]
-    assert "by sex" not in ranked[0]["why"] and "(rate)" in ranked[0]["what_it_supports"], ranked[0]
+    # Ranked among the first, beside AtlasPlus's STI rates by sex (cdc_atlasplus_sti), and never told it can't
+    # answer by sex. ("unknown", not "yes": neither declares its places yet, #223.)
+    first = {r["source_id"] for r in ranked[:2]}
+    assert first == {DS, "cdc_atlasplus_sti"}, ranked[:2]
+    this = next(r for r in ranked if r["source_id"] == DS)
+    assert this["can_answer"] != "no" and "by sex" not in this["why"], this
+    assert "(rate)" in this["what_it_supports"], this
     # A national count with no sex split elsewhere is told it can't answer by sex.
     assert any(
         r["can_answer"] == "no" and "by sex" in r["why"]
@@ -387,8 +386,9 @@ def test_stage_counts_answer_a_question_that_asks_for_stages(real: tuple[Registr
     primary and secondary syphilis for women, named as that stage; 'syphilis by stage' gets the stage counts."""
     reg, eng = real
     plain = tools.get_series(reg, eng, condition="syphilis", sex="women", fmt="json")
-    assert isinstance(plain, dict) and plain.get("refused") == "no_breakdown", plain
-    hints = plain["nearest_served"]
+    assert isinstance(plain, dict) and "for everyone, not for the group asked" in plain["notes"][0], plain
+    assert {r["measure"] for r in _table(plain)} == {"cases"}
+    hints = [n for n in plain["notes"] if n.startswith("What is held")]
     assert any(
         "Primary and secondary syphilis, rate" in n and "ask for 'syphilis rate'" in n for n in hints
     ), hints

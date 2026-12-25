@@ -23,8 +23,8 @@ from collections.abc import Iterable
 from pydantic import Field, model_validator
 
 from health_data_registry.adapters.extensions import Extension, ExtensionLayoutRefused, StagingStep, register
-from health_data_registry.quoting import quote_ident as _q
 from health_data_registry.source_config import Strict
+from health_data_registry.sql_quoting import quote_ident as _q
 
 _NAME = r"^[^\"\x00-\x1f]{1,64}$"  # a field name generated SQL can quote
 # The step's own working columns, dropped before it hands its rows on.

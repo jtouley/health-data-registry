@@ -6,6 +6,10 @@ crawl.FETCH_TIMEOUT_S each, plus back-off, per page). Inside `call_deadline(seco
 much of the budget is left; fetchers cap each attempt by it and stop retrying when it runs out, raising
 `DeadlineExceeded`, whose message is plain words for a clinician. Outside a deadline (the CLI, stdio, the
 maintainers' refresh) nothing changes.
+
+A blocking library call made under a deadline (`bounded`) runs on a helper thread that is left to finish on its own
+when the deadline passes. At most MAX_STRAGGLERS such helpers may be outstanding at once; past that, a new bounded
+call starts no thread and refuses at once with the hosted server's BUSY answer (`HelpersBusy`).
 """
 
 from __future__ import annotations
@@ -15,10 +19,19 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from typing import Final
 
 _DEADLINE: ContextVar[float | None] = ContextVar("hdr_call_deadline", default=None)
 _STRAGGLERS: set[threading.Thread] = set()  # bounded() helpers still running after their caller gave up
 _STRAGGLERS_LOCK = threading.Lock()
+# The most bounded() helpers that may still be running after their callers gave up. Past it a new bounded() call
+# refuses with BUSY instead of starting one more thread, so a flood of slow downloads can't pile threads up.
+MAX_STRAGGLERS: Final = 4
+
+BUSY: Final = (
+    "The hosted server is busy answering other questions and couldn't start this one in time, so no numbers "
+    "are shown. Try again in a minute."
+)
 
 
 class DeadlineExceeded(TimeoutError):
@@ -34,6 +47,19 @@ class DeadlineExceeded(TimeoutError):
             "right now. Try again in a few minutes, or narrow the question: one condition, fewer places or "
             "fewer years."
         )
+
+
+class HelpersBusy(DeadlineExceeded):
+    """Too many bounded() helpers are still running past their deadlines, so no new one was started.
+
+    A DeadlineExceeded, so every caller that lets a spent budget end the whole call lets this end it too; the
+    hosted guard answers it with BUSY (`code` "busy")."""
+
+    code = "busy"
+    next_step = "Try again in a minute."
+
+    def __init__(self) -> None:
+        TimeoutError.__init__(self, BUSY)
 
 
 @contextmanager
@@ -81,13 +107,16 @@ def bounded[T](fn: Callable[[], T]) -> T:
     Outside a deadline it simply runs. Inside one it runs on a helper thread, and when the budget runs out first
     the caller gets DeadlineExceeded at once; the helper finishes or fails on its own, holding nothing of the
     caller's (no engine lock, no connection). Until it does it is a straggler (`stragglers()`): it may still write
-    the hub cache, so the hosted server takes no new question while one is alive.
+    the hub cache, so the hosted server takes no new question while one is alive. With MAX_STRAGGLERS of them
+    still running, the call starts no helper and raises HelpersBusy (BUSY) at once.
     """
     left = remaining()
     if left is None:
         return fn()
     if left <= 0:
         raise DeadlineExceeded()
+    if stragglers() >= MAX_STRAGGLERS:
+        raise HelpersBusy()
     box: dict[str, object] = {}
 
     def run() -> None:
@@ -95,14 +124,17 @@ def bounded[T](fn: Callable[[], T]) -> T:
             box["value"] = fn()
         except BaseException as e:  # noqa: BLE001 - handed back to the caller below
             box["error"] = e
+        finally:
+            with _STRAGGLERS_LOCK:  # finished: no longer counted against MAX_STRAGGLERS
+                _STRAGGLERS.discard(threading.current_thread())
 
     helper = threading.Thread(target=run, daemon=True, name="deadline-bounded")
     helper.start()
     helper.join(left)
-    if helper.is_alive():
-        with _STRAGGLERS_LOCK:
+    with _STRAGGLERS_LOCK:
+        if helper.is_alive():  # checked under the lock, so a helper that has just finished is never counted
             _STRAGGLERS.add(helper)
-        raise DeadlineExceeded()
+            raise DeadlineExceeded()
     if "error" in box:
         raise box["error"]  # type: ignore[misc]
     return box["value"]  # type: ignore[return-value]

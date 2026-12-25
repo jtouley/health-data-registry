@@ -71,8 +71,8 @@ from health_data_registry.build_manifest import (
 )
 from health_data_registry.product import Port, load_ports
 from health_data_registry.quality import blocked_message, expected_ids
-from health_data_registry.quoting import quote_ident
 from health_data_registry.registry import Dataset, Registry, load_yaml, standing_notes
+from health_data_registry.sql_quoting import quote_ident
 from health_data_registry.store import SNAPSHOT_FILES, Manifest, judge_snapshot, latest_snapshot, sha256_file
 
 HF_PREFIX = "hf://datasets/"
@@ -289,6 +289,23 @@ def add_to_claude(
     ]
 
 
+def _hosted_copy(ds: Dataset) -> str:
+    """What a hosted table is a copy of: the publisher's table, or (catalog copy_of) another body's copy of it."""
+    c = ds.entry.copy_of
+    return (
+        f"Hosted copy of the publisher's table as {c.holder} holds it"
+        if c
+        else "Hosted copy of the publisher's table"
+    )
+
+
+def _copy_statement(ds: Dataset) -> list[str]:
+    """For a source read from another body's copy (ADR 0002's exception): the card says so, as every answer does,
+    since someone who downloads the files gets no server note."""
+    c = ds.entry.copy_of
+    return [f"**Read from a copy:** {c.statement(ds.entry.agency)}", ""] if c else []
+
+
 def hosted_card(
     ds: Dataset,
     manifest: Manifest,
@@ -317,9 +334,10 @@ def hosted_card(
     body = [
         f"# {e.title}",
         "",
-        f"{e.publisher}. Hosted copy of the publisher's table, release `{release}` (run {run_date}), fetched "
+        f"{e.publisher}. {_hosted_copy(ds)}, release `{release}` (run {run_date}), fetched "
         f"{manifest.retrieved_at[:10]} from [{e.source.landing_url}]({e.source.landing_url}).",
         "",
+        *_copy_statement(ds),
         "## What one row is",
         "",
         e.grain,
@@ -395,6 +413,7 @@ def listed_card(ds: Dataset, *, release: str, run_date: str, skipped: bool = Fal
         f"{e.publisher}. This dataset is listed in release `{release}` (run {run_date}) but its data are not "
         f"hosted here: {not_hosted_reason(ds, skipped=skipped)}.",
         "",
+        *_copy_statement(ds),
         "## Where the data live",
         "",
         f"- Publisher's page: {e.source.landing_url}",
@@ -1193,9 +1212,6 @@ LEAK_WINDOW = 64
 # for tens of thousands of abstracts; every word-start window of a staged file is looked up, so an excerpt is caught
 # once it runs LEAK_WINDOW characters past its first ANCHOR_WORDS - 1 words.
 ANCHOR_WORDS = 4
-# The column every private abstract store keeps its text in (doi_harvest, private_listing). Only it is searched:
-# the stores' other columns (titles, licence links, journal names, DOIs, dates) are metadata public cards may print.
-PRIVATE_TEXT_COLUMN = "abstract_text"
 PARQUET_BATCH = 10_000  # staged Parquet rows read at a time, so a large public file is never held whole
 
 
@@ -1246,15 +1262,18 @@ def _strings(value: Any) -> Iterator[str]:
 
 
 def private_text(registry: Registry, lake: Path) -> PrivateText:
-    """The private text held on this machine: each private-tier store's PRIVATE_TEXT_COLUMN, in its local area and
-    its hub cache, read as files. Nothing is downloaded. The raw publisher responses beside a store are not read:
-    they also hold public metadata, and a store's text is what its rows keep."""
+    """The private text held on this machine: each private-tier store's text column (its catalog entry's
+    research_columns.text, #1066), in its local area and its hub cache, read as files. Nothing is downloaded. Only
+    that column is searched: a store's other columns (titles, licence links, journal names, DOIs, dates) are
+    metadata public cards may print. The raw publisher responses beside a store are not read: they also hold
+    public metadata, and a store's text is what its rows keep."""
     from health_data_registry import private
 
     held = PrivateText()
     for ds in registry:
-        if ds.entry.tier != "private" or PRIVATE_TEXT_COLUMN not in ds.contract.column_names:
+        if ds.entry.tier != "private" or ds.entry.research_columns is None:
             continue
+        text_column = ds.entry.research_columns.text
         try:
             rows = private.held_rows(lake, ds)
         except (OSError, ValueError) as e:
@@ -1265,7 +1284,7 @@ def private_text(registry: Registry, lake: Path) -> PrivateText:
             )
             continue
         for row in rows:
-            for text in _strings(row.get(PRIVATE_TEXT_COLUMN)):
+            for text in _strings(row.get(text_column)):
                 norm = _normalise(text)
                 if len(norm) < MIN_LEAK_CHARS:
                     continue

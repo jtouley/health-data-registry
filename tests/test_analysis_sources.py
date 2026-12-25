@@ -11,7 +11,6 @@
 
 from __future__ import annotations
 
-import textwrap
 from pathlib import Path
 from typing import Any
 
@@ -20,8 +19,6 @@ import pytest
 from health_data_registry import analysis, tools
 from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import AgeBand, Registry, load_registry
-from health_data_registry.store import build_snapshot, write_ndjson
-from tests.conftest import raw_fetch
 from tests.test_analysis import (
     CASES_CONTRACT,
     CASES_RULES,
@@ -30,8 +27,8 @@ from tests.test_analysis import (
     POP_SEMANTIC,
     annual,
     build,
+    built_toys,
     case_records,
-    catalog,
     pop_records,
     prop,
     rows_by,
@@ -47,9 +44,6 @@ NATIONWIDE = """\
 def _registry(
     tmp: Path, extra: dict[str, tuple[str, str, list[dict[str, Any]]]], *, with_weekly: bool = True
 ) -> tuple[Registry, Engine]:
-    root = tmp / "reg"
-    for d in ("catalog", "contracts", "semantic"):
-        (root / d).mkdir(parents=True, exist_ok=True)
     files = {"toy_pop": (POP_CONTRACT, POP_SEMANTIC, pop_records()), **extra}
     if with_weekly:
         files["toy_weekly"] = (
@@ -57,20 +51,7 @@ def _registry(
             CASES_SEMANTIC,
             case_records(),
         )
-    for ds, (contract, semantic, _) in files.items():
-        (root / "catalog" / f"{ds}.yaml").write_text(catalog(ds))
-        (root / "contracts" / f"{ds}.odcs.yaml").write_text(textwrap.dedent(contract))
-        (root / "semantic" / f"{ds}.yaml").write_text(textwrap.dedent(semantic))
-    reg = load_registry(root)
-    lake = tmp / "lake"
-    lake.mkdir()
-    for ds, (_, _, records) in files.items():
-        f = tmp / f"{ds}.ndjson"
-        write_ndjson(f, records)
-        build_snapshot(
-            lake, reg.get(ds), [raw_fetch(f"https://data.cdc.gov/resource/{ds}.json", records)], [f]
-        )
-    return reg, Engine(registry=reg, lake=lake)
+    return built_toys(tmp, files)
 
 
 def _other(
@@ -132,6 +113,41 @@ def test_one_unreadable_source_never_sinks_a_trend(one_unreadable: tuple[Registr
     at = out["columns"].index("source_id")
     assert "refused" not in out and {r[at] for r in out["rows"]} == {"toy_weekly"}
     assert any("was left out of this answer" in n and OTHER in n for n in out["notes"])
+
+
+@pytest.fixture
+def no_population(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Registry, Engine]:
+    reg, eng = _registry(tmp_path, {})
+    real = Engine.manifest
+
+    def manifest(self: Engine, dataset_id: str) -> Any:
+        if dataset_id == "toy_pop":
+            raise QueryRefused("publisher_unreachable", "The population file could not be reached.")
+        return real(self, dataset_id)
+
+    monkeypatch.setattr(Engine, "manifest", manifest)
+    return reg, eng
+
+
+def test_an_unreadable_population_still_leaves_the_counts(no_population: tuple[Registry, Engine]) -> None:
+    reg, eng = no_population
+    out = analysis.get_rate(
+        reg, eng, condition="legionellosis", year=2023, locations=["Michigan"], fmt="json"
+    )
+    mi = rows_by(out, "location")["Michigan"]
+    assert mi["cases"] == annual("MICHIGAN", 2023) and "population couldn't be read just now" in mi["flags"]
+    assert any("was left out of this answer" in n and "toy_pop" in n for n in out["notes"])
+
+
+def test_a_place_no_source_has_is_not_blamed_on_the_population(
+    no_population: tuple[Registry, Engine],
+) -> None:
+    """A tuberculosis trend for India was refused as an unreadable Census file; WHO simply has no row for India."""
+    reg, eng = no_population
+    out = analysis.get_trend(reg, eng, condition="legionellosis", location="India", fmt="json")
+    assert out["refused"] == "too_few_points" and "population file" not in str(out)
+    known = analysis.get_trend(reg, eng, condition="legionellosis", location="Ohio", fmt="json")
+    assert known["refused"] == "publisher_unreachable"  # here the counts do need it
 
 
 def test_when_no_source_can_be_read_the_refusal_says_why(

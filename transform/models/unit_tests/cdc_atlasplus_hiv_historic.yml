@@ -30,6 +30,8 @@ unit_tests:
 - name: fct_cdc_atlasplus_hiv_historic_keeps_every_row_and_names_the_figure
   model: fct_cdc_atlasplus_hiv_historic
   given:
+  - input: ref('int_cdc_atlasplus_hiv_historic_place_keys')
+    rows: []
   - input: ref('int_cdc_atlasplus_hiv_historic')
     rows:
     - {indicator: HIV diagnoses, year: 2022, geography: US, age_group: Ages 13 years and older, race_ethnicity: All races/ethnicities, sex: All gender identities, transmission_category: All transmission categories, cases: 1000, cases_flag: null, rate: 10.1, rate_flag: null, rate_lci: null, rate_uci: null, population: 9900000, _snapshot_id: s1, _raw_sha256: h1}

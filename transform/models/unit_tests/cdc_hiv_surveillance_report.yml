@@ -37,6 +37,8 @@ unit_tests:
 - name: fct_cdc_hiv_surveillance_report_keeps_every_row_and_qualifies_it
   model: fct_cdc_hiv_surveillance_report
   given:
+  - input: ref('int_cdc_hiv_surveillance_report_place_keys')
+    rows: []
   - input: ref('int_cdc_hiv_surveillance_report')
     rows:
     - {area: Toy State, diagnoses_13_plus: 100, diagnoses_13_plus_rate: 5.0, diagnoses_children: 0, diagnoses_children_rate: 0.0, diagnoses_total: 100, diagnoses_total_rate: 4.0, prevalence_13_plus: 2000, prevalence_13_plus_rate: 90.0, prevalence_children: 12, prevalence_children_rate: 0.8, prevalence_total: 2012, prevalence_total_rate: 80.0, sheet_row: 5, diagnosis_year: 2024, prevalence_year_end: 2024, is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}

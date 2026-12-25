@@ -24,8 +24,8 @@ from typing import Any
 import duckdb
 
 from health_data_registry import golive
-from health_data_registry.quoting import quote_ident as _q
 from health_data_registry.registry import Dataset, Registry
+from health_data_registry.sql_quoting import quote_ident as _q
 from health_data_registry.store import latest_snapshot
 
 SAMPLE_ROWS = 12

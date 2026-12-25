@@ -1,5 +1,6 @@
 id: cdc_nssp_lab_positivity
 title: NSSP Commercial Laboratory Data for COVID, FLU and RSV
+summary: "NSSP weekly commercial laboratory NAAT tests, positives and percent positive for COVID-19, influenza and RSV, by state."
 agency: CDC
 publisher: "Centers for Disease Control and Prevention, National Syndromic Surveillance Program (NSSP), with test results from five commercial laboratory companies"
 level: federal

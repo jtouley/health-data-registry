@@ -40,6 +40,8 @@ unit_tests:
 - name: fct_cdc_arbonet_pow_keeps_every_row_as_published
   model: fct_cdc_arbonet_pow
   given:
+  - input: ref('int_cdc_arbonet_pow_place_keys')
+    rows: []
   - input: ref('int_cdc_arbonet_pow')
     rows:
     - {type: Neuroinvasive disease cases, year: "2025", state: NY, reported_cases: 2, legend_categories: "1 to 3", is_total_row: false, _snapshot_id: s1, _raw_sha256: h1}

@@ -58,6 +58,8 @@ unit_tests:
 - name: fct_cdc_nors_outbreaks_keeps_every_row_and_says_when_a_count_was_not_reported
   model: fct_cdc_nors_outbreaks
   given:
+  - input: ref('int_cdc_nors_outbreaks_place_keys')
+    rows: []
   - input: ref('int_cdc_nors_outbreaks')
     rows:
     - year: 2023

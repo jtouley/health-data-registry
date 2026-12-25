@@ -14,7 +14,7 @@ page the same way:
   pages are cut from that order by size alone, so the same data always gives the same pages.
 - The pin names the version of every source an answer read (snapshot id, and the hub release tag when it came from
   the hub), the number of rows in the whole answer and a hash of their keys, and is signed (HMAC-SHA256 with
-  HDR_SIGNING_KEY, or a random per-process key), so a pin the server didn't write is refused and can't send it to
+  HDR_SIGNING_KEY, else SPACE_SIGNING_SECRET, else a random per-process key), so a pin the server didn't write is refused and can't send it to
   another hub commit. A later page with the pin reads that same version, from the pinned hub release or lake
   snapshot if this server no longer serves it by default; if it is gone, or the rows no longer match the first
   page's, the page is refused in plain words, never mixed.
@@ -84,6 +84,11 @@ def _filled(res: Result, *, made: bool) -> Result:
     return replace(res, notes=list(res.notes), extra=extra)
 
 
+def _sent(res: Result, measured: Result, page: int) -> Result:
+    """The Result a page is sent from: page 1 has its Deferred lines made, a later page leaves them out."""
+    return _filled(res, made=True) if page == 1 else measured
+
+
 DEFAULT_PAGE_CHARS = 120_000
 MIN_PAGE_CHARS = 2_000
 HF_WEB = "https://huggingface.co/datasets/"
@@ -132,13 +137,24 @@ def wire_size(out: Out) -> int:
 # --------------------------------------------------------------------------------------------- the pin
 
 
+# HDR_SIGNING_KEY, set by hand, wins; SPACE_SIGNING_SECRET is Hugging Face's own, unique to each Space and the same
+# across its restarts, rebuilds and replicas (huggingface.co/docs/hub/spaces-overview).
+SIGNING_KEY_ENVS = ("HDR_SIGNING_KEY", "SPACE_SIGNING_SECRET")
+
+
+def configured_key(env: Mapping[str, str]) -> str:
+    """The signing secret the environment sets, or "" when none is (a blank value counts as unset)."""
+    return next((v for name in SIGNING_KEY_ENVS if (v := env.get(name, "")).strip()), "")
+
+
 def server_key(purpose: str) -> bytes:
     """The key that signs what this server hands out for `purpose` (pins, session ids).
 
-    Derived from HDR_SIGNING_KEY (a secret, so signatures survive a restart and hold across replicas), else from a
-    random per-process key. Each purpose gets its own key, so a value signed for one is never valid for another.
+    Derived from the first of SIGNING_KEY_ENVS that is set (a secret, so signatures survive a restart and hold across
+    replicas), else from a random per-process key. Each purpose gets its own key, so a value signed for one is never
+    valid for another, and the platform's secret is never used as it is.
     """
-    env = os.environ.get("HDR_SIGNING_KEY", "")
+    env = configured_key(os.environ)
     root = env.encode() if env else _PROCESS_KEY
     return hmac.new(root, purpose.encode(), hashlib.sha256).digest()
 
@@ -461,7 +477,7 @@ def respond(
     # Even a plan of one page is rendered and measured: `whole` is already over the limit.
     lo, hi = bounds[n - 1]
     # Only a page of one row can be over the budget (plan re-cuts the rest).
-    return render(lo, hi, n, bounds, _filled(res, made=True) if n == 1 else measured)
+    return render(lo, hi, n, bounds, _sent(res, measured, n))
 
 
 def paged(tool: str) -> Callable[[Callable[..., Result | Out]], Callable[..., Out]]:

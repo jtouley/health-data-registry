@@ -27,11 +27,6 @@ def registry(tmp_path: Path) -> Registry:
     return load_registry(write_registry(tmp_path / "reg", catalog=catalog))
 
 
-@pytest.fixture(scope="module")
-def real() -> Registry:
-    return load_registry()
-
-
 def _json(out: Any) -> dict[str, Any]:
     assert isinstance(out, dict), out
     return out
@@ -59,14 +54,16 @@ def test_aligned_shows_the_observed_rows_when_gbd_has_no_cause(registry: Registr
 # ------------------------------------------------------------------------------------- suggest_datasets
 
 
-def test_vaccination_coverage_reaches_the_coverage_sources(real: Registry) -> None:
-    got = _rows(_json(tools.suggest_datasets(real, "vaccination coverage in Michigan", fmt="json")))
+def test_vaccination_coverage_reaches_the_coverage_sources(catalogue: Registry) -> None:
+    got = _rows(_json(tools.suggest_datasets(catalogue, "vaccination coverage in Michigan", fmt="json")))
     assert got["cdc_covid_adult_coverage"][0] != "no", got["cdc_covid_adult_coverage"]
     assert "answers only a question that asks about" not in got["cdc_covid_adult_coverage"][1]
 
 
-def test_a_deaths_question_hands_off_first_and_says_which_sources_hold_no_deaths(real: Registry) -> None:
-    out = _json(tools.suggest_datasets(real, "How many people died of RSV in the US in 2023?", fmt="json"))
+def test_a_deaths_question_hands_off_first_and_says_which_sources_hold_no_deaths(catalogue: Registry) -> None:
+    out = _json(
+        tools.suggest_datasets(catalogue, "How many people died of RSV in the US in 2023?", fmt="json")
+    )
     got = _rows(out)
     assert got["nchs_resp_deaths_pct"][0] != "no", got["nchs_resp_deaths_pct"]  # "died" asks for deaths
     assert "not deaths" in got["cdc_respnet"][1]  # RSV hospitalisation rates, never deaths
@@ -76,8 +73,8 @@ def test_a_deaths_question_hands_off_first_and_says_which_sources_hold_no_deaths
     assert out["outside_registry"] and "get_" in out["outside_registry"][0]
 
 
-def test_a_burden_question_with_no_gbd_cause_says_so_and_makes_up_no_call(real: Registry) -> None:
-    out = _json(tools.suggest_datasets(real, "DALYs from Lyme disease in Connecticut", fmt="json"))
+def test_a_burden_question_with_no_gbd_cause_says_so_and_makes_up_no_call(catalogue: Registry) -> None:
+    out = _json(tools.suggest_datasets(catalogue, "DALYs from Lyme disease in Connecticut", fmt="json"))
     assert out["notes"][0].startswith("DALYs come from the Global Burden of Disease study")
     assert "there is no IHME call to run" in out["notes"][0]
     [why] = out["outside_registry"]
@@ -94,11 +91,11 @@ def test_a_city_names_the_nearest_place_a_source_reports() -> None:
 # ------------------------------------------------------------------------------------- declines
 
 
-def test_a_source_id_decline_names_the_sources_that_do_report_it(real: Registry, tmp_path: Path) -> None:
+def test_a_source_id_decline_names_the_sources_that_do_report_it(catalogue: Registry, tmp_path: Path) -> None:
     out = _json(
         tools.get_series(
-            real,
-            Engine(registry=real, lake=tmp_path),
+            catalogue,
+            Engine(registry=catalogue, lake=tmp_path),
             condition="Lyme disease",
             source_id="cdc_respnet",
             fmt="json",
@@ -112,6 +109,36 @@ def test_a_source_id_decline_names_the_sources_that_do_report_it(real: Registry,
     )
 
 
-def test_a_bare_gate_word_hint_names_the_series_own_condition(real: Registry) -> None:
-    hints = tools.gated_hints(real, "vaccination")
-    assert hints and not any("'vaccination vaccination'" in h for h in hints)
+def test_a_figure_other_sources_hold_is_never_called_a_gap(catalogue: Registry) -> None:
+    ask: dict[str, Any] = {
+        "condition": "COVID-19", "source_id": "detroit_dhd_covid_archive_daily", "locations": ["Detroit"],
+        "measure": "deaths", "year_start": 2021, "year_end": 2021, "sex": None, "age_group": None,
+        "race_ethnicity": None,
+    }  # fmt: skip
+    held = tools._gap_or_held(catalogue, ask, "these are not deaths")
+    assert len(held) == 1 and "nchs_covid_deaths_age_state" in held[0] and tools.GAP_NOTE not in held
+    # The figure itself, read from another source, needs neither note.
+    assert tools._gap_or_held(catalogue, ask, "these come from another source, X") == []
+    # Nothing here has it: a possible gap, with where to check, and no claim about publishing.
+    assert tools._gap_or_held(catalogue, {**ask, "condition": "RSV", "measure": "deaths"}, "x") == [
+        tools.GAP_NOTE
+    ]
+    assert "find_unloaded_data" in tools.GAP_NOTE and "PubMed" in tools.GAP_NOTE
+
+
+def test_the_nearest_asks_try_the_place_and_state_before_loosening_the_question(catalogue: Registry) -> None:
+    ask: dict[str, Any] = {
+        "condition": "COVID-19", "source_id": "detroit_dhd_covid_archive_daily", "locations": ["Detroit"],
+        "measure": "deaths", "year_start": 2021, "year_end": 2022, "sex": None, "age_group": None,
+        "race_ethnicity": None,
+    }  # fmt: skip
+    asked = list(tools._nearest_asks(catalogue, ask))
+    assert asked[0][1]["locations"] == ["Michigan"] and asked[0][1]["source_id"] == ask["source_id"]
+    assert asked[-2][1]["measure"] is None and asked[-1][1]["year_start"] is None
+    assert len({a["source_id"] for _, a in asked}) <= 1 + tools._OTHER_SOURCES_TRIED
+
+
+def test_a_bare_gate_word_hint_names_the_series_own_condition(catalogue: Registry) -> None:
+    # "vaccination" alone is answered (test_covers_ages); "coverage" alone could be of anything, so it gets hints.
+    hints = tools.gated_hints(catalogue, "coverage")
+    assert hints and not any("'coverage coverage'" in h for h in hints)

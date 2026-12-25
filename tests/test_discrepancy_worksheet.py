@@ -13,9 +13,9 @@ import pytest
 from health_data_registry import revisions
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry
+from tests.compare_publications_helpers import DIVISION, _annual, _cauris_2023, _serve, _table
+from tests.release_blockers_helpers import CLIN, LEGIO
 from tests.smoke.fixtures import nndss
-from tests.test_compare_publications import DIVISION, _annual, _cauris_2023, _serve, _table
-from tests.test_release_blockers import CLIN, LEGIO
 
 
 def _sheet(served: tuple[Registry, Engine], **kw: Any) -> list[str]:
@@ -228,13 +228,18 @@ def test_the_case_status_line_names_every_status_or_none(tmp_path: Path) -> None
     assert "What each printing counts: as the publisher's label says" in text
 
 
-def test_the_worksheet_is_on_page_one_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """code-review 5: a long answer carries the worksheet once, with a note on later pages."""
+def _eight_states(tmp_path: Path) -> tuple[Registry, Engine]:
+    """Eight states' two tables: enough rows for a long answer to be paged."""
     states = ["OHIO", "MICHIGAN", "INDIANA", "ILLINOIS", "WISCONSIN", "IOWA", "MINNESOTA", "MISSOURI"]
-    reg, eng = _serve(tmp_path, [
+    return _serve(tmp_path, [
         *_table(2023, 52, {st: (str(10 + i), None) for i, st in enumerate(states)}),
         *_table(2024, 52, {st: (None, str(12 + i)) for i, st in enumerate(states)}),
     ])  # fmt: skip
+
+
+def test_the_worksheet_is_on_page_one_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """code-review 5: a long answer carries the worksheet once, with a note on later pages."""
+    reg, eng = _eight_states(tmp_path)
     monkeypatch.setenv("HDR_PAGE_CHARS", "6000")
     first = revisions.compare_publications(reg, eng, condition=LEGIO, year=2023, worksheet=True, fmt="json")
     assert isinstance(first, dict) and "review_worksheet" in first and first["page"]["pages"] > 1, first.get(
@@ -342,7 +347,7 @@ def test_the_replay_step_is_a_study_manifest_step_for_a_fresh_client(tmp_path: P
     from health_data_registry.query import Engine as _Engine
     from health_data_registry.registry import load_registry
     from health_data_registry.server import build_server
-    from tests.test_study_manifest import _doc
+    from tests.study_manifest_helpers import _doc
 
     out = _json(_offsetting(tmp_path), drop_largest=[2])
     replay = out["review_replay"]
@@ -496,11 +501,7 @@ def test_the_prior_work_index_is_read_once_across_a_multi_page_answer(
         calls.append(condition)
         return {"rows": [["a"]], "columns": ["doi"]}
 
-    states = ["OHIO", "MICHIGAN", "INDIANA", "ILLINOIS", "WISCONSIN", "IOWA", "MINNESOTA", "MISSOURI"]
-    reg, eng = _serve(tmp_path, [
-        *_table(2023, 52, {st: (str(10 + i), None) for i, st in enumerate(states)}),
-        *_table(2024, 52, {st: (None, str(12 + i)) for i, st in enumerate(states)}),
-    ])  # fmt: skip
+    reg, eng = _eight_states(tmp_path)
     monkeypatch.setattr(tools, "find_prior_work", counted)
     monkeypatch.setenv("HDR_PAGE_CHARS", "6000")
     first = revisions.compare_publications(reg, eng, condition=LEGIO, year=2023, worksheet=True, fmt="json")

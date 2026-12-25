@@ -19,5 +19,6 @@ select
   "rate_uci" as "figure_upper_95",
   "population" as "denominator",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
-from {{ ref('int_cdc_atlasplus_hiv_historic') }}
+  "_raw_sha256" as "raw_sha256",
+  "_place_key" as "place_key"
+from (select src.*, pk."place_key" as "_place_key" from {{ ref('int_cdc_atlasplus_hiv_historic') }} as src left join {{ ref('int_cdc_atlasplus_hiv_historic_place_keys') }} as pk on pk."geography" = src."geography") as base

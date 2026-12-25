@@ -45,7 +45,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from health_data_registry.quoting import quote_ident
+from health_data_registry.sql_quoting import quote_ident
 
 ENGINE = "dbt-expectations"
 DIMENSIONS = frozenset(
