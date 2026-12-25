@@ -351,7 +351,7 @@ def test_watchdog_firesByItselfAndIsADaemon() -> None:
 
 
 def _gzip_members(*parts: bytes) -> bytes:
-    return b"".join(gzip.compress(part) for part in parts)
+    return b"".join(gzip.compress(part, mtime=0) for part in parts)
 
 
 def _raw_deflate(data: bytes) -> bytes:
@@ -376,11 +376,12 @@ TEXT = bytes(range(50))
         ("", TEXT),
         ("  ", TEXT),
         ("identity", TEXT),
-        (" GZIP ", gzip.compress(TEXT)),
-        ("x-gzip", gzip.compress(TEXT)),
+        (" GZIP ", gzip.compress(TEXT, mtime=0)),
+        ("x-gzip", gzip.compress(TEXT, mtime=0)),
         ("deflate", zlib.compress(TEXT)),
         ("deflate", _raw_deflate(TEXT)),
     ],
+    ids=["none", "empty", "blank", "identity", "gzip", "x-gzip", "zlib-deflate", "raw-deflate"],
 )
 def test_boundedBody_knownEncodings_readWholeOneByteAtATime(encoding: str | None, wire: bytes) -> None:
     assert _collect(encoding, 1000, *(wire[i : i + 1] for i in range(len(wire)))) == TEXT
@@ -393,7 +394,11 @@ def test_boundedBody_knownEncodings_readWholeOneByteAtATime(encoding: str | None
         # Inflated size adds up across members.
         ("gzip", (_gzip_members(b"a" * 600, b"a" * 600),), 1000),
         # The compressed bytes alone are over the cap, though what they hold is not.
-        ("gzip", (gzip.compress(TEXT)[:40], gzip.compress(TEXT)[40:]), len(gzip.compress(TEXT)) - 1),
+        (
+            "gzip",
+            (gzip.compress(TEXT, mtime=0)[:40], gzip.compress(TEXT, mtime=0)[40:]),
+            len(gzip.compress(TEXT, mtime=0)) - 1,
+        ),
     ],
     ids=["identity-in-chunks", "inflated-in-members", "wire-in-chunks"],
 )
@@ -407,13 +412,13 @@ def test_boundedBody_overTheCapInTotal_tooLarge(
 
 def test_boundedBody_exactlyAtTheCap_kept() -> None:
     assert _collect(None, 10, b"a" * 6, b"a" * 4) == b"a" * 10
-    assert _collect("gzip", len(gzip.compress(TEXT)), gzip.compress(TEXT)) == TEXT
+    assert _collect("gzip", len(gzip.compress(TEXT, mtime=0)), gzip.compress(TEXT, mtime=0)) == TEXT
     # A first member that fills the cap, then an empty one.
     assert _collect("gzip", 1000, _gzip_members(b"a" * 1000, b"")) == b"a" * 1000
 
 
 def test_boundedBody_bomb_isStoppedWithoutBeingInflated() -> None:
-    bomb = gzip.compress(bytes(20_000_000))
+    bomb = gzip.compress(bytes(20_000_000), mtime=0)
     body = fetch_mod._BoundedBody("gzip", 100_000)
     tracemalloc.start()
     try:
