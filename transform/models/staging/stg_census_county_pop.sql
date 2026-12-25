@@ -9,8 +9,8 @@ select
   CASE WHEN trim("COUNTY") <> '' THEN "COUNTY" END AS "county_fips",
   CASE WHEN trim("STNAME") <> '' THEN "STNAME" END AS "state_name",
   CASE WHEN trim("CTYNAME") <> '' THEN "CTYNAME" END AS "county_name",
-  CASE WHEN TRY_CAST(NULLIF(trim("YEAR"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("YEAR"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("YEAR"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
-  CASE WHEN TRY_CAST(NULLIF(trim("POPESTIMATE"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("POPESTIMATE"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("POPESTIMATE"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "population",
+  TRY_CAST(TRY_CAST(CASE WHEN regexp_full_match(trim("YEAR"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN trim("YEAR") WHEN regexp_full_match(trim("YEAR"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN rtrim(replace(regexp_extract(trim("YEAR"), '[0-9.]+'), '.', ''), '0') = '' OR length(rtrim(replace(regexp_extract(trim("YEAR"), '[0-9.]+'), '.', ''), '0')) <= length(regexp_extract(trim("YEAR"), '^\s*[-+]?([0-9]*)', 1)) + TRY_CAST(regexp_extract(trim("YEAR"), '[eE]([-+]?[0-9]+)', 1) AS INTEGER) THEN trim("YEAR") END END AS HUGEINT) AS BIGINT) AS "year",
+  TRY_CAST(TRY_CAST(CASE WHEN regexp_full_match(trim("POPESTIMATE"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN trim("POPESTIMATE") WHEN regexp_full_match(trim("POPESTIMATE"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN rtrim(replace(regexp_extract(trim("POPESTIMATE"), '[0-9.]+'), '.', ''), '0') = '' OR length(rtrim(replace(regexp_extract(trim("POPESTIMATE"), '[0-9.]+'), '.', ''), '0')) <= length(regexp_extract(trim("POPESTIMATE"), '^\s*[-+]?([0-9]*)', 1)) + TRY_CAST(regexp_extract(trim("POPESTIMATE"), '[eE]([-+]?[0-9]+)', 1) AS INTEGER) THEN trim("POPESTIMATE") END END AS HUGEINT) AS BIGINT) AS "population",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'census_county_pop') }}

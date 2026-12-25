@@ -7,13 +7,13 @@ select
   CASE WHEN trim("geography") <> '' THEN "geography" END AS "geography",
   CASE WHEN trim("fips") <> '' THEN "fips" END AS "fips",
   CASE WHEN trim("year_season") <> '' THEN "year_season" END AS "year_season",
-  CASE WHEN TRY_CAST(NULLIF(trim("month"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("month"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("month"), '') AS DECIMAL(38, 6)) AS INTEGER) END AS "through_month",
+  TRY_CAST(TRY_CAST(CASE WHEN regexp_full_match(trim("month"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN trim("month") WHEN regexp_full_match(trim("month"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN rtrim(replace(regexp_extract(trim("month"), '[0-9.]+'), '.', ''), '0') = '' OR length(rtrim(replace(regexp_extract(trim("month"), '[0-9.]+'), '.', ''), '0')) <= length(regexp_extract(trim("month"), '^\s*[-+]?([0-9]*)', 1)) + TRY_CAST(regexp_extract(trim("month"), '[eE]([-+]?[0-9]+)', 1) AS INTEGER) THEN trim("month") END END AS HUGEINT) AS INTEGER) AS "through_month",
   CASE WHEN trim("dimension_type") <> '' THEN "dimension_type" END AS "dimension_type",
   CASE WHEN trim("dimension") <> '' THEN "dimension" END AS "dimension",
-  TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("coverage_estimate", '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN "coverage_estimate" END), '') AS DOUBLE) AS "coverage_estimate",
-  CASE WHEN nullif(trim("coverage_estimate"), '') IS NOT NULL AND (TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match("coverage_estimate", '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN "coverage_estimate" END), '') AS DOUBLE)) IS NULL THEN trim("coverage_estimate") END AS "estimate_flag",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("coverage_estimate"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("coverage_estimate") END AS DOUBLE), 'inf'), '-inf') AS "coverage_estimate",
+  CASE WHEN nullif(trim("coverage_estimate"), '') IS NOT NULL AND (nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("coverage_estimate"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("coverage_estimate") END AS DOUBLE), 'inf'), '-inf')) IS NULL THEN trim("coverage_estimate") END AS "estimate_flag",
   "_95_ci" AS "ci_95",
-  CASE WHEN TRY_CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("population_sample_size"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "sample_size",
+  TRY_CAST(TRY_CAST(CASE WHEN regexp_full_match(trim("population_sample_size"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN trim("population_sample_size") WHEN regexp_full_match(trim("population_sample_size"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN rtrim(replace(regexp_extract(trim("population_sample_size"), '[0-9.]+'), '.', ''), '0') = '' OR length(rtrim(replace(regexp_extract(trim("population_sample_size"), '[0-9.]+'), '.', ''), '0')) <= length(regexp_extract(trim("population_sample_size"), '^\s*[-+]?([0-9]*)', 1)) + TRY_CAST(regexp_extract(trim("population_sample_size"), '[eE]([-+]?[0-9]+)', 1) AS INTEGER) THEN trim("population_sample_size") END END AS HUGEINT) AS BIGINT) AS "sample_size",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'cdc_fluvaxview_coverage') }}

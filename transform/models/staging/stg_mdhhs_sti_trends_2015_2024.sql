@@ -7,8 +7,8 @@
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 {{ config(enabled=var('live_only_models', false)) }}
 select
-  CASE WHEN TRY_CAST(NULLIF(trim("row_number"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("row_number"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("row_number"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "row_number",
-  CASE WHEN TRY_CAST(NULLIF(trim("column_header"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("column_header"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("column_header"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
+  TRY_CAST(TRY_CAST(CASE WHEN regexp_full_match(trim("row_number"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN trim("row_number") WHEN regexp_full_match(trim("row_number"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN rtrim(replace(regexp_extract(trim("row_number"), '[0-9.]+'), '.', ''), '0') = '' OR length(rtrim(replace(regexp_extract(trim("row_number"), '[0-9.]+'), '.', ''), '0')) <= length(regexp_extract(trim("row_number"), '^\s*[-+]?([0-9]*)', 1)) + TRY_CAST(regexp_extract(trim("row_number"), '[eE]([-+]?[0-9]+)', 1) AS INTEGER) THEN trim("row_number") END END AS HUGEINT) AS BIGINT) AS "row_number",
+  TRY_CAST(TRY_CAST(CASE WHEN regexp_full_match(trim("column_header"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN trim("column_header") WHEN regexp_full_match(trim("column_header"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN rtrim(replace(regexp_extract(trim("column_header"), '[0-9.]+'), '.', ''), '0') = '' OR length(rtrim(replace(regexp_extract(trim("column_header"), '[0-9.]+'), '.', ''), '0')) <= length(regexp_extract(trim("column_header"), '^\s*[-+]?([0-9]*)', 1)) + TRY_CAST(regexp_extract(trim("column_header"), '[eE]([-+]?[0-9]+)', 1) AS INTEGER) THEN trim("column_header") END END AS HUGEINT) AS BIGINT) AS "year",
   CASE WHEN trim("place") <> '' THEN "place" END AS "place",
   CASE WHEN trim("place_kind") <> '' THEN "place_kind" END AS "place_kind",
   CASE WHEN trim("condition") <> '' THEN "condition" END AS "condition",
@@ -18,8 +18,8 @@ select
   CASE WHEN trim("age_group") <> '' THEN "age_group" END AS "age_group",
   CASE WHEN trim("exposure") <> '' THEN "exposure" END AS "exposure",
   CASE WHEN trim("statistic") <> '' THEN "statistic" END AS "statistic",
-  TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match(CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END, '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END END), '') AS DOUBLE) AS "value",
-  CASE WHEN nullif(trim("cell_text"), '') IS NOT NULL AND (TRY_CAST(NULLIF(trim(CASE WHEN regexp_full_match(CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END, '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END END), '') AS DOUBLE)) IS NULL THEN trim("cell_text") END AS "value_flag",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim(CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim(CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END) END AS DOUBLE), 'inf'), '-inf') AS "value",
+  CASE WHEN nullif(trim("cell_text"), '') IS NOT NULL AND (nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim(CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim(CASE WHEN regexp_full_match("cell_text", '\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*') THEN replace("cell_text", ',', '') ELSE "cell_text" END) END AS DOUBLE), 'inf'), '-inf')) IS NULL THEN trim("cell_text") END AS "value_flag",
   "mdhhs_change" AS "mdhhs_change",
   "figure_note" AS "figure_note",
   CASE WHEN trim("table_title") <> '' THEN "table_title" END AS "table_title",
@@ -29,7 +29,7 @@ select
   CASE WHEN trim("measure") <> '' THEN "measure" END AS "measure",
   "row_note" AS "row_note",
   "page_notes" AS "page_notes",
-  CASE WHEN TRY_CAST(NULLIF(trim("page_number"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("page_number"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("page_number"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "page_number",
+  TRY_CAST(TRY_CAST(CASE WHEN regexp_full_match(trim("page_number"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN trim("page_number") WHEN regexp_full_match(trim("page_number"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN rtrim(replace(regexp_extract(trim("page_number"), '[0-9.]+'), '.', ''), '0') = '' OR length(rtrim(replace(regexp_extract(trim("page_number"), '[0-9.]+'), '.', ''), '0')) <= length(regexp_extract(trim("page_number"), '^\s*[-+]?([0-9]*)', 1)) + TRY_CAST(regexp_extract(trim("page_number"), '[eE]([-+]?[0-9]+)', 1) AS INTEGER) THEN trim("page_number") END END AS HUGEINT) AS BIGINT) AS "page_number",
   CASE WHEN trim("edition") <> '' THEN "edition" END AS "edition",
   CASE WHEN trim("data_as_of") <> '' THEN "data_as_of" END AS "data_as_of",
   CASE WHEN trim("change_years") <> '' THEN "change_years" END AS "change_years",

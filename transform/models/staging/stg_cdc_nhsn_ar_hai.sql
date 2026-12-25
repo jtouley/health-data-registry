@@ -3,7 +3,7 @@
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 select
   CASE WHEN trim("source") <> '' THEN "source" END AS "source",
-  CASE WHEN TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
+  TRY_CAST(TRY_CAST(CASE WHEN regexp_full_match(trim("year"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN trim("year") WHEN regexp_full_match(trim("year"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN rtrim(replace(regexp_extract(trim("year"), '[0-9.]+'), '.', ''), '0') = '' OR length(rtrim(replace(regexp_extract(trim("year"), '[0-9.]+'), '.', ''), '0')) <= length(regexp_extract(trim("year"), '^\s*[-+]?([0-9]*)', 1)) + TRY_CAST(regexp_extract(trim("year"), '[eE]([-+]?[0-9]+)', 1) AS INTEGER) THEN trim("year") END END AS HUGEINT) AS BIGINT) AS "year",
   CASE WHEN trim("geography") <> '' THEN "geography" END AS "geography",
   CASE WHEN trim("event_type") <> '' THEN "event_type" END AS "event_type",
   CASE WHEN trim("phenotype") <> '' THEN "phenotype" END AS "phenotype",
@@ -14,13 +14,13 @@ select
   CASE WHEN trim("facility") <> '' THEN "facility" END AS "facility",
   CASE WHEN trim("procedure") <> '' THEN "procedure" END AS "procedure",
   CASE WHEN trim("location") <> '' THEN "location" END AS "location",
-  CASE WHEN TRY_CAST(NULLIF(trim("isolates_tested"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("isolates_tested"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("isolates_tested"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "isolates_tested",
-  CASE WHEN TRY_CAST(NULLIF(trim("resistant_isolates"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("resistant_isolates"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("resistant_isolates"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "resistant_isolates",
-  TRY_CAST(NULLIF(trim("percent_resistant"), '') AS DOUBLE) AS "percent_resistant",
+  TRY_CAST(TRY_CAST(CASE WHEN regexp_full_match(trim("isolates_tested"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN trim("isolates_tested") WHEN regexp_full_match(trim("isolates_tested"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN rtrim(replace(regexp_extract(trim("isolates_tested"), '[0-9.]+'), '.', ''), '0') = '' OR length(rtrim(replace(regexp_extract(trim("isolates_tested"), '[0-9.]+'), '.', ''), '0')) <= length(regexp_extract(trim("isolates_tested"), '^\s*[-+]?([0-9]*)', 1)) + TRY_CAST(regexp_extract(trim("isolates_tested"), '[eE]([-+]?[0-9]+)', 1) AS INTEGER) THEN trim("isolates_tested") END END AS HUGEINT) AS BIGINT) AS "isolates_tested",
+  TRY_CAST(TRY_CAST(CASE WHEN regexp_full_match(trim("resistant_isolates"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN trim("resistant_isolates") WHEN regexp_full_match(trim("resistant_isolates"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN rtrim(replace(regexp_extract(trim("resistant_isolates"), '[0-9.]+'), '.', ''), '0') = '' OR length(rtrim(replace(regexp_extract(trim("resistant_isolates"), '[0-9.]+'), '.', ''), '0')) <= length(regexp_extract(trim("resistant_isolates"), '^\s*[-+]?([0-9]*)', 1)) + TRY_CAST(regexp_extract(trim("resistant_isolates"), '[eE]([-+]?[0-9]+)', 1) AS INTEGER) THEN trim("resistant_isolates") END END AS HUGEINT) AS BIGINT) AS "resistant_isolates",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("percent_resistant"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("percent_resistant") END AS DOUBLE), 'inf'), '-inf') AS "percent_resistant",
   CASE lower(trim("suppressed")) WHEN 'true' THEN true WHEN 'false' THEN false ELSE NULL END AS "suppressed",
   "display_tested" AS "display_tested",
-  TRY_CAST(NULLIF(trim("lower_confidence_interval"), '') AS DOUBLE) AS "lower_confidence_interval",
-  TRY_CAST(NULLIF(trim("upper_confidence_interval"), '') AS DOUBLE) AS "upper_confidence_interval",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("lower_confidence_interval"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("lower_confidence_interval") END AS DOUBLE), 'inf'), '-inf') AS "lower_confidence_interval",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("upper_confidence_interval"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("upper_confidence_interval") END AS DOUBLE), 'inf'), '-inf') AS "upper_confidence_interval",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'cdc_nhsn_ar_hai') }}

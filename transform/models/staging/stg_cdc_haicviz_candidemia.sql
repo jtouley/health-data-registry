@@ -2,11 +2,11 @@
 -- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 select
-  CASE WHEN TRY_CAST(NULLIF(trim("yearname"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("yearname"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("yearname"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "yearname",
+  TRY_CAST(TRY_CAST(CASE WHEN regexp_full_match(trim("yearname"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN trim("yearname") WHEN regexp_full_match(trim("yearname"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN rtrim(replace(regexp_extract(trim("yearname"), '[0-9.]+'), '.', ''), '0') = '' OR length(rtrim(replace(regexp_extract(trim("yearname"), '[0-9.]+'), '.', ''), '0')) <= length(regexp_extract(trim("yearname"), '^\s*[-+]?([0-9]*)', 1)) + TRY_CAST(regexp_extract(trim("yearname"), '[eE]([-+]?[0-9]+)', 1) AS INTEGER) THEN trim("yearname") END END AS HUGEINT) AS BIGINT) AS "yearname",
   CASE WHEN trim("topic") <> '' THEN "topic" END AS "topic",
   CASE WHEN trim("viewby") <> '' THEN "viewby" END AS "viewby",
   CASE WHEN trim("series") <> '' THEN "series" END AS "series",
-  TRY_CAST(NULLIF(trim("value"), '') AS DOUBLE) AS "value",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("value"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("value") END AS DOUBLE), 'inf'), '-inf') AS "value",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'cdc_haicviz_candidemia') }}

@@ -8,7 +8,7 @@ select
   CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
   TRY_CAST(TRY_CAST(NULLIF(trim("Confirmed & Probably Disease Date"), '') AS TIMESTAMP) AS DATE) AS "disease_date",
   "Case Status (alias)" AS "case_status",
-  CASE WHEN TRY_CAST(NULLIF(trim("AGG(Confirmed & Probable Case Count)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("AGG(Confirmed & Probable Case Count)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("AGG(Confirmed & Probable Case Count)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "cases",
+  TRY_CAST(TRY_CAST(CASE WHEN regexp_full_match(trim("AGG(Confirmed & Probable Case Count)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN trim("AGG(Confirmed & Probable Case Count)") WHEN regexp_full_match(trim("AGG(Confirmed & Probable Case Count)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN rtrim(replace(regexp_extract(trim("AGG(Confirmed & Probable Case Count)"), '[0-9.]+'), '.', ''), '0') = '' OR length(rtrim(replace(regexp_extract(trim("AGG(Confirmed & Probable Case Count)"), '[0-9.]+'), '.', ''), '0')) <= length(regexp_extract(trim("AGG(Confirmed & Probable Case Count)"), '^\s*[-+]?([0-9]*)', 1)) + TRY_CAST(regexp_extract(trim("AGG(Confirmed & Probable Case Count)"), '[eE]([-+]?[0-9]+)', 1) AS INTEGER) THEN trim("AGG(Confirmed & Probable Case Count)") END END AS HUGEINT) AS BIGINT) AS "cases",
   "AGG(Confirmed & Probable Case Count) flag" AS "cases_flag",
   TRY_CAST(TRY_CAST(NULLIF(trim("hdr_read_date"), '') AS TIMESTAMP) AS DATE) AS "read_date",
   TRY_CAST(TRY_CAST(NULLIF(trim("hdr_revised_after"), '') AS TIMESTAMP) AS DATE) AS "revised_after",

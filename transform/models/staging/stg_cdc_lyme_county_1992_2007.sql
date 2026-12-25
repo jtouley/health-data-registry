@@ -2,13 +2,13 @@
 -- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 select
-  CASE WHEN TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
+  TRY_CAST(TRY_CAST(CASE WHEN regexp_full_match(trim("year"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN trim("year") WHEN regexp_full_match(trim("year"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN rtrim(replace(regexp_extract(trim("year"), '[0-9.]+'), '.', ''), '0') = '' OR length(rtrim(replace(regexp_extract(trim("year"), '[0-9.]+'), '.', ''), '0')) <= length(regexp_extract(trim("year"), '^\s*[-+]?([0-9]*)', 1)) + TRY_CAST(regexp_extract(trim("year"), '[eE]([-+]?[0-9]+)', 1) AS INTEGER) THEN trim("year") END END AS HUGEINT) AS BIGINT) AS "year",
   CASE WHEN trim("state") <> '' THEN "state" END AS "state",
   CASE WHEN trim("fips") <> '' THEN "fips" END AS "fips",
   CASE WHEN trim("case_status") <> '' THEN "case_status" END AS "case_status",
   CASE WHEN trim("sex") <> '' THEN "sex" END AS "sex",
   CASE WHEN trim("age_cat_yrs") <> '' THEN "age_cat_yrs" END AS "age_cat_yrs",
-  CASE WHEN TRY_CAST(NULLIF(trim("frequency"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("frequency"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("frequency"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "frequency",
+  TRY_CAST(TRY_CAST(CASE WHEN regexp_full_match(trim("frequency"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN trim("frequency") WHEN regexp_full_match(trim("frequency"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN rtrim(replace(regexp_extract(trim("frequency"), '[0-9.]+'), '.', ''), '0') = '' OR length(rtrim(replace(regexp_extract(trim("frequency"), '[0-9.]+'), '.', ''), '0')) <= length(regexp_extract(trim("frequency"), '^\s*[-+]?([0-9]*)', 1)) + TRY_CAST(regexp_extract(trim("frequency"), '[eE]([-+]?[0-9]+)', 1) AS INTEGER) THEN trim("frequency") END END AS HUGEINT) AS BIGINT) AS "frequency",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'cdc_lyme_county_1992_2007') }}

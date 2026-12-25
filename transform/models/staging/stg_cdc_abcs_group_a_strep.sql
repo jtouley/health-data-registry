@@ -2,13 +2,13 @@
 -- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.
 -- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
 select
-  CASE WHEN TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
+  TRY_CAST(TRY_CAST(CASE WHEN regexp_full_match(trim("year"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN trim("year") WHEN regexp_full_match(trim("year"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN rtrim(replace(regexp_extract(trim("year"), '[0-9.]+'), '.', ''), '0') = '' OR length(rtrim(replace(regexp_extract(trim("year"), '[0-9.]+'), '.', ''), '0')) <= length(regexp_extract(trim("year"), '^\s*[-+]?([0-9]*)', 1)) + TRY_CAST(regexp_extract(trim("year"), '[eE]([-+]?[0-9]+)', 1) AS INTEGER) THEN trim("year") END END AS HUGEINT) AS BIGINT) AS "year",
   CASE WHEN trim("bacteria") <> '' THEN "bacteria" END AS "bacteria",
   CASE WHEN trim("topic") <> '' THEN "topic" END AS "topic",
   CASE WHEN trim("viewby") <> '' THEN "viewby" END AS "viewby",
   "viewby2" AS "viewby2",
   CASE WHEN trim("units") <> '' THEN "units" END AS "units",
-  TRY_CAST(NULLIF(trim("value"), '') AS DOUBLE) AS "value",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("value"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("value") END AS DOUBLE), 'inf'), '-inf') AS "value",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'cdc_abcs_group_a_strep') }}

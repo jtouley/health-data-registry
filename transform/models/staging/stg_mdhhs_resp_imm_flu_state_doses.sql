@@ -8,9 +8,9 @@ select
   CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
   TRY_CAST(try_strptime(NULLIF(trim("ATTR(Week End Date) (alias)"), ''), '%m/%d/%Y') AS DATE) AS "week_ending",
   "ATTR(Season) (alias)" AS "season",
-  CASE WHEN TRY_CAST(NULLIF(trim("SUM(Doses) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(Doses) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(Doses) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "doses",
+  TRY_CAST(TRY_CAST(CASE WHEN regexp_full_match(trim("SUM(Doses) (alias)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN trim("SUM(Doses) (alias)") WHEN regexp_full_match(trim("SUM(Doses) (alias)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN rtrim(replace(regexp_extract(trim("SUM(Doses) (alias)"), '[0-9.]+'), '.', ''), '0') = '' OR length(rtrim(replace(regexp_extract(trim("SUM(Doses) (alias)"), '[0-9.]+'), '.', ''), '0')) <= length(regexp_extract(trim("SUM(Doses) (alias)"), '^\s*[-+]?([0-9]*)', 1)) + TRY_CAST(regexp_extract(trim("SUM(Doses) (alias)"), '[eE]([-+]?[0-9]+)', 1) AS INTEGER) THEN trim("SUM(Doses) (alias)") END END AS HUGEINT) AS BIGINT) AS "doses",
   "SUM(Doses) flag" AS "doses_flag",
-  CASE WHEN TRY_CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "cumulative_doses",
+  TRY_CAST(TRY_CAST(CASE WHEN regexp_full_match(trim("SUM(Cumulative) (alias)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN trim("SUM(Cumulative) (alias)") WHEN regexp_full_match(trim("SUM(Cumulative) (alias)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN rtrim(replace(regexp_extract(trim("SUM(Cumulative) (alias)"), '[0-9.]+'), '.', ''), '0') = '' OR length(rtrim(replace(regexp_extract(trim("SUM(Cumulative) (alias)"), '[0-9.]+'), '.', ''), '0')) <= length(regexp_extract(trim("SUM(Cumulative) (alias)"), '^\s*[-+]?([0-9]*)', 1)) + TRY_CAST(regexp_extract(trim("SUM(Cumulative) (alias)"), '[eE]([-+]?[0-9]+)', 1) AS INTEGER) THEN trim("SUM(Cumulative) (alias)") END END AS HUGEINT) AS BIGINT) AS "cumulative_doses",
   "SUM(Cumulative) flag" AS "cumulative_doses_flag",
   "_snapshot_id",
   "_raw_sha256"

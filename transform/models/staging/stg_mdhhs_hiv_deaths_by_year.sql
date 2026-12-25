@@ -6,10 +6,10 @@
 select
   CASE WHEN trim("view") <> '' THEN "view" END AS "view",
   CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
-  CASE WHEN TRY_CAST(NULLIF(trim("YEAR(Death Year) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("YEAR(Death Year) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("YEAR(Death Year) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
+  TRY_CAST(TRY_CAST(CASE WHEN regexp_full_match(trim("YEAR(Death Year) (alias)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN trim("YEAR(Death Year) (alias)") WHEN regexp_full_match(trim("YEAR(Death Year) (alias)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN rtrim(replace(regexp_extract(trim("YEAR(Death Year) (alias)"), '[0-9.]+'), '.', ''), '0') = '' OR length(rtrim(replace(regexp_extract(trim("YEAR(Death Year) (alias)"), '[0-9.]+'), '.', ''), '0')) <= length(regexp_extract(trim("YEAR(Death Year) (alias)"), '^\s*[-+]?([0-9]*)', 1)) + TRY_CAST(regexp_extract(trim("YEAR(Death Year) (alias)"), '[eE]([-+]?[0-9]+)', 1) AS INTEGER) THEN trim("YEAR(Death Year) (alias)") END END AS HUGEINT) AS BIGINT) AS "year",
   CASE WHEN trim("Measure Names (alias)") <> '' THEN "Measure Names (alias)" END AS "category",
-  CASE WHEN TRY_CAST(NULLIF(trim("SUM(Number of deaths) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(Number of deaths) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(Number of deaths) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "total_deaths",
-  TRY_CAST(NULLIF(trim("Measure Values"), '') AS DOUBLE) AS "line_value",
+  TRY_CAST(TRY_CAST(CASE WHEN regexp_full_match(trim("SUM(Number of deaths) (alias)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN trim("SUM(Number of deaths) (alias)") WHEN regexp_full_match(trim("SUM(Number of deaths) (alias)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN rtrim(replace(regexp_extract(trim("SUM(Number of deaths) (alias)"), '[0-9.]+'), '.', ''), '0') = '' OR length(rtrim(replace(regexp_extract(trim("SUM(Number of deaths) (alias)"), '[0-9.]+'), '.', ''), '0')) <= length(regexp_extract(trim("SUM(Number of deaths) (alias)"), '^\s*[-+]?([0-9]*)', 1)) + TRY_CAST(regexp_extract(trim("SUM(Number of deaths) (alias)"), '[eE]([-+]?[0-9]+)', 1) AS INTEGER) THEN trim("SUM(Number of deaths) (alias)") END END AS HUGEINT) AS BIGINT) AS "total_deaths",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("Measure Values"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("Measure Values") END AS DOUBLE), 'inf'), '-inf') AS "line_value",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'mdhhs_hiv_deaths_by_year') }}

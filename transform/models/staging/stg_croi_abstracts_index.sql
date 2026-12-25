@@ -5,7 +5,7 @@
 {{ config(enabled=var('private_tier', false), schema='private') }}
 select
   "Abstract Number" AS "abstract_number",
-  CASE WHEN TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("year"), '') AS DECIMAL(38, 6)) AS INTEGER) END AS "year",
+  TRY_CAST(TRY_CAST(CASE WHEN regexp_full_match(trim("year"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN trim("year") WHEN regexp_full_match(trim("year"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN rtrim(replace(regexp_extract(trim("year"), '[0-9.]+'), '.', ''), '0') = '' OR length(rtrim(replace(regexp_extract(trim("year"), '[0-9.]+'), '.', ''), '0')) <= length(regexp_extract(trim("year"), '^\s*[-+]?([0-9]*)', 1)) + TRY_CAST(regexp_extract(trim("year"), '[eE]([-+]?[0-9]+)', 1) AS INTEGER) THEN trim("year") END END AS HUGEINT) AS INTEGER) AS "year",
   CASE WHEN trim("conference") <> '' THEN "conference" END AS "conference",
   "title" AS "title",
   "Authors" AS "authors",

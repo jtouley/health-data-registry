@@ -9,9 +9,9 @@ select
   "Vaccine Type (alias)" AS "vaccine",
   TRY_CAST(try_strptime(NULLIF(trim("ATTR(Week End Date) (alias)"), ''), '%m/%d/%Y') AS DATE) AS "week_ending",
   "Measure Names (alias)" AS "measure_name",
-  TRY_CAST(NULLIF(trim("SUM(Cumulative Cvg) (alias)"), '') AS DOUBLE) AS "coverage",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("SUM(Cumulative Cvg) (alias)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("SUM(Cumulative Cvg) (alias)") END AS DOUBLE), 'inf'), '-inf') AS "coverage",
   "SUM(Cumulative Cvg) flag" AS "coverage_flag",
-  CASE WHEN TRY_CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "doses",
+  TRY_CAST(TRY_CAST(CASE WHEN regexp_full_match(trim("SUM(Cumulative) (alias)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN trim("SUM(Cumulative) (alias)") WHEN regexp_full_match(trim("SUM(Cumulative) (alias)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN rtrim(replace(regexp_extract(trim("SUM(Cumulative) (alias)"), '[0-9.]+'), '.', ''), '0') = '' OR length(rtrim(replace(regexp_extract(trim("SUM(Cumulative) (alias)"), '[0-9.]+'), '.', ''), '0')) <= length(regexp_extract(trim("SUM(Cumulative) (alias)"), '^\s*[-+]?([0-9]*)', 1)) + TRY_CAST(regexp_extract(trim("SUM(Cumulative) (alias)"), '[eE]([-+]?[0-9]+)', 1) AS INTEGER) THEN trim("SUM(Cumulative) (alias)") END END AS HUGEINT) AS BIGINT) AS "doses",
   "SUM(Cumulative) flag" AS "doses_flag",
   "_snapshot_id",
   "_raw_sha256"

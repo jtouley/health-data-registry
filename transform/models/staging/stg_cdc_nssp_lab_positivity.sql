@@ -7,9 +7,9 @@ select
   TRY_CAST(TRY_CAST(NULLIF(trim("mmwr_week_end"), '') AS TIMESTAMP) AS DATE) AS "mmwr_week_end",
   CASE WHEN trim("geography_type") <> '' THEN "geography_type" END AS "geography_type",
   CASE WHEN trim("geography_value") <> '' THEN "geography_value" END AS "geography_value",
-  CASE WHEN TRY_CAST(NULLIF(trim("test_count"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("test_count"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("test_count"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "test_count",
-  CASE WHEN TRY_CAST(NULLIF(trim("positive_count"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("positive_count"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("positive_count"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "positive_count",
-  TRY_CAST(NULLIF(trim("percent_pos"), '') AS DOUBLE) AS "percent_pos",
+  TRY_CAST(TRY_CAST(CASE WHEN regexp_full_match(trim("test_count"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN trim("test_count") WHEN regexp_full_match(trim("test_count"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN rtrim(replace(regexp_extract(trim("test_count"), '[0-9.]+'), '.', ''), '0') = '' OR length(rtrim(replace(regexp_extract(trim("test_count"), '[0-9.]+'), '.', ''), '0')) <= length(regexp_extract(trim("test_count"), '^\s*[-+]?([0-9]*)', 1)) + TRY_CAST(regexp_extract(trim("test_count"), '[eE]([-+]?[0-9]+)', 1) AS INTEGER) THEN trim("test_count") END END AS HUGEINT) AS BIGINT) AS "test_count",
+  TRY_CAST(TRY_CAST(CASE WHEN regexp_full_match(trim("positive_count"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN trim("positive_count") WHEN regexp_full_match(trim("positive_count"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN rtrim(replace(regexp_extract(trim("positive_count"), '[0-9.]+'), '.', ''), '0') = '' OR length(rtrim(replace(regexp_extract(trim("positive_count"), '[0-9.]+'), '.', ''), '0')) <= length(regexp_extract(trim("positive_count"), '^\s*[-+]?([0-9]*)', 1)) + TRY_CAST(regexp_extract(trim("positive_count"), '[eE]([-+]?[0-9]+)', 1) AS INTEGER) THEN trim("positive_count") END END AS HUGEINT) AS BIGINT) AS "positive_count",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("percent_pos"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("percent_pos") END AS DOUBLE), 'inf'), '-inf') AS "percent_pos",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'cdc_nssp_lab_positivity') }}

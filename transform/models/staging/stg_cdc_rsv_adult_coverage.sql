@@ -12,9 +12,9 @@ select
   CASE WHEN trim("indicator_category_label") <> '' THEN "indicator_category_label" END AS "indicator_category_label",
   CASE WHEN trim("month_week") <> '' THEN "month_week" END AS "month_week",
   TRY_CAST(TRY_CAST(NULLIF(trim("week_ending"), '') AS TIMESTAMP) AS DATE) AS "week_ending",
-  TRY_CAST(NULLIF(trim("estimate"), '') AS DOUBLE) AS "estimate",
-  TRY_CAST(NULLIF(trim("ci_half_width_95pct"), '') AS DOUBLE) AS "ci_half_width_95pct",
-  CASE WHEN TRY_CAST(NULLIF(trim("unweighted_sample_size"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("unweighted_sample_size"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("unweighted_sample_size"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "unweighted_sample_size",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("estimate"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("estimate") END AS DOUBLE), 'inf'), '-inf') AS "estimate",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("ci_half_width_95pct"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("ci_half_width_95pct") END AS DOUBLE), 'inf'), '-inf') AS "ci_half_width_95pct",
+  TRY_CAST(TRY_CAST(CASE WHEN regexp_full_match(trim("unweighted_sample_size"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN trim("unweighted_sample_size") WHEN regexp_full_match(trim("unweighted_sample_size"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN rtrim(replace(regexp_extract(trim("unweighted_sample_size"), '[0-9.]+'), '.', ''), '0') = '' OR length(rtrim(replace(regexp_extract(trim("unweighted_sample_size"), '[0-9.]+'), '.', ''), '0')) <= length(regexp_extract(trim("unweighted_sample_size"), '^\s*[-+]?([0-9]*)', 1)) + TRY_CAST(regexp_extract(trim("unweighted_sample_size"), '[eE]([-+]?[0-9]+)', 1) AS INTEGER) THEN trim("unweighted_sample_size") END END AS HUGEINT) AS BIGINT) AS "unweighted_sample_size",
   "suppression_flag" AS "suppression_flag",
   "_snapshot_id",
   "_raw_sha256"
