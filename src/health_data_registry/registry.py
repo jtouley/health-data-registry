@@ -558,6 +558,18 @@ class Source(_Strict):
         return [unquote(urlsplit(u).path) for u in (cfg.atlasplus.codebook_url, cfg.atlasplus.notes_url)]
 
     @model_validator(mode="after")
+    def _kept_links_on_own_hosts(self) -> Source:
+        from health_data_registry.adapters.extensions.page_attributes import linked_hosts
+
+        for use in self.extensions:
+            if use.name == "page_attributes" and (other := sorted(linked_hosts(use.args) - self.hosts)):
+                raise ValueError(
+                    f"page_attributes keeps links only on the source's own hosts ({', '.join(sorted(self.hosts))}): "
+                    f"href_prefix names {', '.join(other)}; correct it, or catalogue that host for this source"
+                )
+        return self
+
+    @model_validator(mode="after")
     def _type_settings(self) -> Source:
         if (self.portal is None) == (self.type is None):
             raise ValueError(
@@ -2135,6 +2147,33 @@ def _id_dimensions(
 
 
 @dataclass(frozen=True)
+class Constraint:
+    """One thing a contract's `context` says not to do with the data, with the addresses it cites."""
+
+    id: str
+    text: str
+    sources: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class VerifiedStatement:
+    """A question people ask of the source and, where one was checked, its answer (a query)."""
+
+    question: str
+    answer: str | None = None
+
+
+@dataclass(frozen=True)
+class Context:
+    """A contract's ODCS `context` blocks, the contract's and then its table's (ADR 0007): guidance for a reader,
+    which never refuses, drops or changes a figure."""
+
+    instructions: tuple[str, ...] = ()
+    constraints: tuple[Constraint, ...] = ()
+    verified: tuple[VerifiedStatement, ...] = ()
+
+
+@dataclass(frozen=True)
 class Contract:
     """The subset of an ODCS v3 contract the server relies on. `raw` keeps the whole document."""
 
@@ -2201,6 +2240,8 @@ class Contract:
     # idDimensions.periodStatuses: a status the publisher states in its notes for named periods, tied to the
     # file those notes were read from (issue #594).
     period_statuses: PeriodStatuses | None = None
+    # The `context` blocks, None when the contract has none.
+    context: Context | None = None
 
     @property
     def unreliable_rule(self) -> str:
@@ -2472,6 +2513,68 @@ def _excerpt(value: Any, ptype: str, where: str) -> Excerpt | None:
     return Excerpt(max_chars=chars, max_share=float(share))
 
 
+def definitions(node: Any, *, kinds: tuple[str, ...] = ()) -> list[str]:
+    """Every address a contract names under authoritativeDefinitions, at any level; of the given types, if any."""
+    out: list[str] = []
+    if isinstance(node, Mapping):
+        for key, value in node.items():
+            if key == "authoritativeDefinitions" and isinstance(value, list):
+                out += [
+                    str(d["url"])
+                    for d in value
+                    if isinstance(d, Mapping) and d.get("url") and (not kinds or d.get("type") in kinds)
+                ]
+            else:
+                out += definitions(value, kinds=kinds)
+    elif isinstance(node, list):
+        for value in node:
+            out += definitions(value, kinds=kinds)
+    return out
+
+
+def _constraint(c: Any, where: str) -> Constraint:
+    if not isinstance(c, Mapping) or not str(c.get("constraint") or "").strip():
+        raise RegistryError(f"{where}: each context constraint says what not to do (constraint)")
+    return Constraint(str(c.get("id") or ""), str(c["constraint"]).strip(), tuple(definitions(c)))
+
+
+def _verified(v: Any, where: str) -> VerifiedStatement:
+    if not isinstance(v, Mapping) or not str(v.get("question") or "").strip():
+        raise RegistryError(f"{where}: each context verifiedStatements entry has a question")
+    answer = str(v.get("answer") or "").strip()
+    return VerifiedStatement(str(v["question"]).strip(), answer or None)
+
+
+def _context_block(block: Any, where: str) -> Mapping[str, Any]:
+    """One `context` as a mapping: a plain string is instructions only (ODCS v3.2.0), none is empty."""
+    if block is None:
+        return {}
+    if isinstance(block, str):
+        return {"instructions": block}
+    if not isinstance(block, Mapping):
+        raise RegistryError(f"{where}: context is a text or a mapping")
+    return block
+
+
+def _context(blocks: Iterable[Any], where: str) -> Context | None:
+    """The `context` blocks as one, in the order given: the contract's, then its table's. As ODCS merges them, a
+    question both levels ask keeps the later (the table's) answer. A constraint is named by its id, so no two share
+    one."""
+    read = [_context_block(b, where) for b in blocks]
+    constraints = tuple(_constraint(c, where) for b in read for c in b.get("constraints") or [])
+    ids = [c.id for c in constraints if c.id]
+    if repeated := sorted({i for i in ids if ids.count(i) > 1}):
+        raise RegistryError(f"{where}: two context constraints have the id {repeated[0]!r}")
+    asked = (_verified(v, where) for b in read for v in b.get("verifiedStatements") or [])
+    said = (str(b.get("instructions") or "").strip() for b in read)
+    context = Context(
+        instructions=tuple(text for text in said if text),
+        constraints=constraints,
+        verified=tuple({v.question: v for v in asked}.values()),
+    )
+    return context if context != Context() else None
+
+
 def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
     if doc.get("kind") != "DataContract":
         raise RegistryError(f"{expected_id}: contract kind must be DataContract")
@@ -2714,6 +2817,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
         provisional_column=provisional_column,
         dataset_status=dataset_status,
         period_statuses=period_statuses,
+        context=_context((doc.get("context"), obj.get("context")), expected_id),
     )
 
 
@@ -3276,9 +3380,34 @@ class PublisherAdvice(_Strict):
 
     def covers(self, s: Series) -> bool:
         """Whether this advice is about the series: one it names, one of a condition it names, or any."""
-        if not self.series and not self.conditions:
-            return True
-        return s.label in self.series or s.condition in self.conditions
+        return _covers(self.series, self.conditions, s)
+
+
+def _covers(series: Sequence[str], conditions: Sequence[str], s: Series) -> bool:
+    """Whether a declaration naming these series (by label) and conditions is about series s; neither named means
+    every series of the source."""
+    if not series and not conditions:
+        return True
+    return s.label in series or s.condition in conditions
+
+
+class ConstraintNote(_Strict):
+    """A contract constraint (`context.constraints`) that travels with the answers that give figures of these
+    series (publisher_advice.py). One no model declares is in describe_dataset only."""
+
+    constraint: str  # its id in the source's contract
+    # What it covers, as PublisherAdvice: these series (by label) and conditions; neither named means every series.
+    series: list[str] = Field(default_factory=list)
+    conditions: list[str] = Field(default_factory=list)
+    beside_source: str | None = None  # said only when the same answer also shows figures from this source
+    said_in_caveats: bool = (
+        False  # the catalog's general caveats say it, so an answer with those leaves it out
+    )
+    # Condition synonyms (condition_synonyms) whose own note says it, so an answer with that note leaves it out.
+    said_with_synonyms: list[str] = Field(default_factory=list)
+
+    def covers(self, s: Series) -> bool:
+        return _covers(self.series, self.conditions, s)
 
 
 class AgeBand(_Strict):
@@ -3553,12 +3682,14 @@ class GenericSeries(_Strict):
             )
         return v
 
-    def bind(self, label: str, dimension: str | None) -> Series:
-        """The series for one publisher label: the template with `dimension` filtered to exactly that label."""
+    def bind(self, label: str, dimension: str | None, shown: str | None = None) -> Series:
+        """The series for one publisher label: the template with `dimension` filtered to exactly that label, named
+        `shown` in answers when given (the semantic model's series_labels), else by label_template."""
         fields = self.model_dump(exclude={"label_template", "labels", "except_labels"})
         if dimension is not None:
             fields["filters"] = {**self.filters, dimension: label}
-        shown = self.label_template.replace("{label}", label) if self.label_template else label
+        if shown is None:
+            shown = self.label_template.replace("{label}", label) if self.label_template else label
         return Series(condition=label, label=shown, **fields)
 
 
@@ -3728,6 +3859,11 @@ class SemanticModel(_Strict):
     measured_two_ways: list[list[str]] = Field(default_factory=list)
     # Templates for any catalogued condition label (catalog conditions.labels), pinned on conditions.dimension.
     generic_series: list[GenericSeries] = Field(default_factory=list)
+    # How answers name some publisher labels in clinical words (publisher label -> name), e.g. "Candida auris,
+    # clinical" -> "C. auris (clinical cases)". Each label becomes named series by binding every generic template
+    # to it (with_labelled_series), so a named series is never a second definition that can drift from the
+    # template (#31). Only the name differs; what the series reads is the template's.
+    series_labels: dict[str, str] = Field(default_factory=dict)
     # Other names physicians use for the publisher's condition labels, each with its source (ConditionSynonym).
     condition_synonyms: list[ConditionSynonym] = Field(default_factory=list)
     # The subgroups the publisher splits its figures by: what get_series' sex, age_group and race_ethnicity read.
@@ -3741,6 +3877,8 @@ class SemanticModel(_Strict):
     vaccination_coverage: list[str] = Field(default_factory=list)
     # What the publisher advises against, or urges care with, when its figures are compared or read as a trend.
     publisher_advice: list[PublisherAdvice] = Field(default_factory=list)
+    # The contract's constraints that are said beside this source's figures.
+    constraint_notes: list[ConstraintNote] = Field(default_factory=list)
 
     def primary_entity(self) -> Entity | None:
         return next((e for e in self.entities if e.type == "primary"), None)
@@ -4533,6 +4671,7 @@ def load_dataset(root: Path, entry_path: Path) -> Dataset:
         semantic = SemanticModel.model_validate(_yaml(semantic_path))
     except ValidationError as e:
         raise RegistryError(f"{semantic_path.name}: {e}") from e
+    semantic = with_labelled_series(entry, semantic)
     _cross_check(entry, contract, semantic)
     _check_covers_ages(entry.id, semantic, load_question_words(root))
     sha = hashlib.sha256(contract_path.read_bytes()).hexdigest()
@@ -4639,6 +4778,45 @@ def _check_suppressed(dataset: str, contract: Contract, m: Measure) -> None:
 
 # The column types a newest_release dimension may have: ones max() orders by time.
 RELEASE_TYPES = frozenset({"DATE", "TIMESTAMP", "TIMESTAMPTZ", "INTEGER", "BIGINT"})
+
+
+def with_labelled_series(entry: CatalogEntry, semantic: SemanticModel) -> SemanticModel:
+    """The semantic model with a named series for each series_labels entry: every generic template bound to the
+    label, named as the entry says. Year templates come first, then weekly ones, each over the labels in order.
+
+    Refused: a label the catalog doesn't list, labels with no generic templates or no condition dimension to pin
+    them on, and a label that also has a hand-written named series (two definitions of one series)."""
+    if not semantic.series_labels:
+        return semantic
+    dim = entry.conditions.dimension
+    if not semantic.generic_series or dim is None:
+        raise RegistryError(
+            f"{entry.id}: series_labels names labels to bind to the generic templates, so the model needs "
+            "generic_series and the catalog needs conditions.dimension"
+        )
+    named = {s.condition for s in semantic.series}
+    for label in semantic.series_labels:
+        if label not in entry.conditions.labels:
+            raise RegistryError(
+                f"{entry.id}: series_labels names {label!r}, which the catalog's conditions don't list"
+            )
+        if label in named:
+            raise RegistryError(
+                f"{entry.id}: {label!r} has both a series_labels entry and a named series; keep the series_labels "
+                "entry, so the series is defined once, by its template"
+            )
+    blocks = (
+        [g for g in semantic.generic_series if g.week_dimension is None],
+        [g for g in semantic.generic_series if g.week_dimension is not None],
+    )
+    bound = [
+        g.bind(label, dim, shown)
+        for block in blocks
+        for label, shown in semantic.series_labels.items()
+        for g in block
+        if g.serves(label)
+    ]
+    return semantic.model_copy(update={"series": [*semantic.series, *bound]})
 
 
 def _check_place_is(entry: CatalogEntry, contract: Contract, semantic: SemanticModel) -> None:
@@ -4864,6 +5042,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
     _check_additive_needs_totals_excluded(entry.id, contract, semantic)
     _check_period_status_readable(entry.id, contract, semantic)
     _check_publisher_advice(entry.id, entry, semantic)
+    _check_constraint_notes(entry.id, entry, contract, semantic)
     _check_vaccination_coverage(entry.id, semantic)
     _check_load_metadata(entry, contract)
     _check_coverage_years(entry, contract)
@@ -5013,6 +5192,44 @@ def _check_publisher_advice(dataset: str, entry: CatalogEntry, semantic: Semanti
             raise RegistryError(
                 f"{dataset}: publisher_advice names {early[0]}, before this source's first year"
             )
+
+
+def _check_constraint_notes(
+    dataset: str, entry: CatalogEntry, contract: Contract, semantic: SemanticModel
+) -> None:
+    """Every constraint, series, condition and synonym constraint_notes names exists. beside_source is checked once every
+    source is loaded (_check_beside_sources)."""
+    ids = {c.id for c in contract.context.constraints if c.id} if contract.context else set()
+    labels = {s.label for s in semantic.series}
+    conditions = {s.condition for s in semantic.series} | set(entry.conditions.labels)
+    synonyms = {spelling_key(x.synonym) for x in semantic.condition_synonyms}
+    for n in semantic.constraint_notes:
+        if n.constraint not in ids:
+            raise RegistryError(
+                f"{dataset}: constraint_notes names {n.constraint!r}, which is not a constraint id in the "
+                "contract's context"
+            )
+        unknown = [x for x in n.series if x not in labels] + [x for x in n.conditions if x not in conditions]
+        if unknown:
+            raise RegistryError(
+                f"{dataset}: constraint_notes names {unknown[0]!r}, which is not a series or condition of this "
+                "source"
+            )
+        if undeclared := [x for x in n.said_with_synonyms if spelling_key(x) not in synonyms]:
+            raise RegistryError(
+                f"{dataset}: constraint_notes names {undeclared[0]!r}, which is not one of this source's "
+                "condition_synonyms"
+            )
+
+
+def _check_beside_sources(datasets: Mapping[str, Dataset]) -> None:
+    """Each constraint_notes beside_source is another catalogued source, so no note waits for one that can't come."""
+    for ds in datasets.values():
+        for n in ds.semantic.constraint_notes:
+            if n.beside_source is not None and (n.beside_source == ds.id or n.beside_source not in datasets):
+                raise RegistryError(
+                    f"{ds.id}: constraint_notes beside_source {n.beside_source!r} is not another catalogued source"
+                )
 
 
 def _check_period_status_readable(dataset: str, contract: Contract, semantic: SemanticModel) -> None:
@@ -5236,6 +5453,7 @@ def load_registry(root: Path | None = None) -> Registry:
     _check_hosts_agree(datasets.values())
     _check_entities(datasets.values())
     _check_finalizes(datasets)
+    _check_beside_sources(datasets)
     _check_label_groups(root, datasets.values())
     log, problems = _owner_decisions(root)
     state = golive.load_state(root)

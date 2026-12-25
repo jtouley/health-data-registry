@@ -62,6 +62,22 @@ models:
             at most the SIR and the SIR at most the upper limit, for every HAI_n Measure ID. True on every such
             row on 2026-12-11; CMS states no rule, so a warning.
   - odcs_check:
+      name: cms_hai_state_enum_measure_id
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("measure_id" IS NULL OR trim(CAST("measure_id" AS
+          VARCHAR)) = '') AND "measure_id" NOT IN ('HAI_1_CILOWER', 'HAI_1_CIUPPER', 'HAI_1_SIR', 'HAI_2_CILOWER',
+          'HAI_2_CIUPPER', 'HAI_2_SIR', 'HAI_3_CILOWER', 'HAI_3_CIUPPER', 'HAI_3_SIR', 'HAI_4_CILOWER', 'HAI_4_CIUPPER',
+          'HAI_4_SIR', 'HAI_5_CILOWER', 'HAI_5_CIUPPER', 'HAI_5_SIR', 'HAI_6_CILOWER', 'HAI_6_CIUPPER', 'HAI_6_SIR')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_measure_id
+          contract: contracts/cms_hai_state.odcs.yaml
+          checks: 'A value of measure_id is not one the contract lists for it: a new value to review, never read
+            as one of the listed ones.'
+  - odcs_check:
       name: cms_hai_state_fill_rate_score
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("score" IS NULL OR trim(CAST("score"
@@ -217,7 +233,9 @@ models:
       the exact bytes the publisher sent.'
   - name: is_total_row
     data_type: boolean
-    description: 'Always false: the contract declares that this table has no total rows.'
+    description: 'Always false: the contract declares no total rows for this table, so no row is set apart as a
+      total. Whether a row covers others, such as an all-groups row beside its groups, is read from its labels,
+      not from this column.'
     meta:
       derived_from_contract: true
   - name: footnote_meaning

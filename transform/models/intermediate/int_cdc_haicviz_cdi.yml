@@ -28,6 +28,20 @@ models:
           contract: contracts/cdc_haicviz_cdi.odcs.yaml
           checks: This copy of the source has no rows, so there is nothing to answer from.
   - odcs_check:
+      name: cdc_haicviz_cdi_enum_viewby
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("viewby" IS NULL OR trim(CAST("viewby" AS VARCHAR))
+          = '') AND "viewby" NOT IN ('Total', 'Age', 'Sex', 'Race', 'Ribotype')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_viewby
+          contract: contracts/cdc_haicviz_cdi.odcs.yaml
+          checks: 'A value of viewby is not one the contract lists for it: a new value to review, never read as
+            one of the listed ones.'
+  - odcs_check:
       name: cdc_haicviz_cdi_fill_rate_value
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("value" IS NULL OR trim(CAST("value"
@@ -132,7 +146,7 @@ models:
       the exact bytes the publisher sent.'
   - name: is_total_row
     data_type: boolean
-    description: True on the publisher's total and summary rows (the contract's totalRows). They are kept as rows;
-      adding one to the rows it totals counts those cases twice.
+    description: True on the publisher's own total and summary rows. They are kept as rows; adding one to the rows
+      it totals would count those cases twice.
     meta:
       derived_from_contract: true

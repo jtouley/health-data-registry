@@ -2,8 +2,8 @@
 version: 2
 models:
 - name: stg_census_state_pop_age
-  description: One row per state, sex, Hispanic origin, race group, single year of age and year (after the structural
-    wide-to-long pivot described under servers).
+  description: One row per state, sex, Hispanic origin, race group, single year of age and year (each published
+    row is first made into one row per year, a purely structural step that changes no value).
   config:
     materialized: table
     contract:
@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/census_state_pop_age.odcs.yaml
     contract_id: census_state_pop_age
-    contract_version: 0.2.1
+    contract_version: 0.2.2
     contract_status: draft
     primary_key: []
   data_tests:
