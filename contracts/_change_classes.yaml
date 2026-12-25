@@ -42,11 +42,13 @@ classes:
       qualifier read only when a question is answered, never by the dbt build, a data check or a hub release, that
       changes no number (gbdScope: how a GBD crosswalk's cause relates to a condition, which sets a row's note and
       whether it carries a GBD call; the maintainer's decision of 20 Dec 2026, #950). Also guidance for readers and AI
-      tools (context); what a listed code means (an enum value's label and description: the server words it from its
-      own contract, and a release holds only the codes, #1152); and who set a review threshold and why (declaration,
-      which no code reads, #329). Adding or removing a code is a schema change. The stored rows and every number read
-      from them are unchanged, so a reader of the new version reads a release built with the old one with no
-      decision, when the old text is kept in contracts/_history (ADR 0026).
+      tools (context), who set a review threshold and why (declaration, never the threshold's values, #329), and what a
+      listed code means (an enum value's label and description, #1152). The last is an accepted exception to "never by
+      the dbt build": the build copies those words into its _meaning columns, so tables already built keep the old
+      words until the next build. A hub release holds the codes and none of those columns, and the server words a code
+      from its own contract, so no answer shows the old words. The snapshot's rows and every number read from them
+      are unchanged, so a reader of the new version reads a release built with the old one with no decision, when the
+      old text is kept in contracts/_history (ADR 0026).
   - name: rules
     bumps: [minor, major]
     compatible: false
@@ -98,9 +100,17 @@ rules:
       - "customProperties[gbdCauseProposals].**"
       - "customProperties[gbdScope].**"
       - "customProperties[unreliableRule].value.description"
-      - "customProperties[declaration].**"
+      # The words of a declaration only: its `values` are thresholds a model uses, so they stay in the default class.
+      - "customProperties[declaration].property"
+      - "customProperties[declaration].value[*].declared"
+      - "customProperties[declaration].value[*].by"
+      - "customProperties[declaration].value[*].status"
+      - "customProperties[declaration].value[*].declares"
+      - "customProperties[declaration].value[*].reason"
       - "context.**"
       - "schema[*].context.**"
+      # Only the words. Adding, changing or removing a code is a schema change, and so is any edit to flagCodes, where
+      # the publisher's list may not be complete.
       - "schema[*].properties[*].enum[*].label"
       - "schema[*].properties[*].enum[*].description"
   - class: rules
@@ -116,8 +126,9 @@ rules:
       - "schema[*].properties[*].customProperties[renamedLabels].**"
       - "schema[*].properties[*].customProperties[notIncidence].**"
       - "customProperties[unreliableRule].**"
-      # Not metadata like gbdScope (#982): the dbt build reads it. `make contracts` writes its words into a column of
-      # four marts (cdc_sti_state_rates and the three CDC TB tables).
+      # The dbt build reads geographyBasis: `make contracts` writes its words into a column of four marts
+      # (cdc_sti_state_rates and the three CDC TB tables), so #982 keeps it here. No hub release holds that column, as
+      # with an enum value's label above, so moving it to metadata is open to the maintainer.
       - "customProperties[geographyBasis].**"
       - "customProperties[rateDenominator].**"
       - "customProperties[refresh].**"
