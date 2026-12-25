@@ -65,10 +65,12 @@ build sets the private_tier var (`make transform`, on CI's synthetic fixtures, a
 built into its own `private` schema. The release gate expects none of them (private_model_names), and since a build
 that sets the var runs with --vars, the gate never releases it.
 
+A source with no hand-written mart gets a plain one, contract and all (mart_contract.py).
+
 `make contracts` writes the files; `check` (and tests/test_transform_gen.py in CI) fails when the committed
 files differ from what the contracts generate. It deletes only files it generated (they start with the generated
-header) in staging/, and refuses, naming them, rather than delete or overwrite anything else: hand-written
-intermediate, flag and mart models and their schemas are never touched.
+header) in staging/ and tests/, and plain marts no longer made, and refuses, naming them, rather than delete or
+overwrite anything else: hand-written intermediate, flag and mart models and their schemas are never touched.
 """
 
 from __future__ import annotations
@@ -2029,16 +2031,20 @@ def _add_place_keys(registry: Registry, models: list[tuple[Path, Contract]], fil
 
 
 def filled_contracts(
-    registry: Registry, read: Sequence[tuple[Path, Contract]] | None = None
+    registry: Registry,
+    read: Sequence[tuple[Path, Contract]] | None = None,
+    texts: Mapping[Path, str] | None = None,
 ) -> tuple[list[tuple[Path, Contract]], dict[Path, str]]:
     """Every model contract as it should read, and the text of those that repeat another: a mart's flag codes (its
-    source's) and place_key column, and a view's columns (its mart's)."""
+    source's) and place_key column, and a view's columns (its mart's). ``texts`` holds the contracts generated
+    whole (mart_contract.py), which are read from it, not from disk."""
     root = registry.root
     models: list[tuple[Path, Contract]] = list(model_contracts(root) if read is None else read)
-    files: dict[Path, str] = {}
+    files: dict[Path, str] = dict(texts or {})
     for n, (path, contract) in enumerate(models):
         if enums := _mart_enums(contract, registry):
-            files[path] = mart_enum_text(str(path), (root / path).read_text(encoding="utf-8"), enums)
+            text = files.get(path) or (root / path).read_text(encoding="utf-8")
+            files[path] = mart_enum_text(str(path), text, enums)
             models[n] = (path, parse_contract(load_yaml(files[path]), expected_id=contract.id))
     _add_place_keys(registry, models, files)
     by_id = {c.id: c for _p, c in models}
@@ -4694,7 +4700,9 @@ def generate(registry: Registry) -> dict[Path, str]:
         out.update(period_models(ds))
         out.update(pair_models(ds))
     out[UNMAPPED_LABELS] = unmapped_labels_sql(registry)
-    read = model_contracts(registry.root)
+    from health_data_registry.mart_contract import with_default_marts  # it imports this module
+
+    read, defaults = with_default_marts(registry, model_contracts(registry.root))
     out.update(_place_key_files(registry, read))
     by_stem = {c.id: c for _p, c in read}
     for path, dim_sql in (
@@ -4708,7 +4716,7 @@ def generate(registry: Registry) -> dict[Path, str]:
         out[CONTROL_PLANE_SOURCES] = control_plane_sources(registry.root)
     live_ids = {ds.id for ds in live_only(registry)}
     private_ids = {ds.id for ds in private_tier(registry)}
-    models, filled = filled_contracts(registry, read)
+    models, filled = filled_contracts(registry, read, defaults)
     out.update(filled)
     by_id = {c.id: c for _p, c in models}
     live_names = live_model_names(registry, read)
@@ -4847,6 +4855,8 @@ def is_generated(path: Path) -> bool:
 
 def strays(root: Path, files: Mapping[Path, str]) -> list[Path]:
     """Files the generator doesn't write now: anything in staging/, and generated files elsewhere."""
+    from health_data_registry.mart_contract import stale_contracts
+
     found = [
         p.relative_to(root)
         for p in sorted((root / TESTS_DIR).glob("*.sql"))
@@ -4858,7 +4868,7 @@ def strays(root: Path, files: Mapping[Path, str]) -> list[Path]:
             rel = p.relative_to(root)
             if p.is_file() and rel not in files and (rel.parent == STAGING_DIR or is_generated(p)):
                 found.append(rel)
-    return found
+    return found + stale_contracts(root, files)
 
 
 def _differs(path: Path, text: str) -> bool:
@@ -4872,8 +4882,8 @@ def stale(root: Path, files: Mapping[Path, str]) -> list[str]:
 
 
 def write(root: Path, files: Mapping[Path, str]) -> list[str]:
-    """Write every generated file. Deletes only stale generated files in staging/ and tests/; refuses on anything
-    else."""
+    """Write every generated file. Deletes only stale generated files in staging/ and tests/ and stale plain marts
+    (mart_contract.py); refuses on anything else."""
     old = root / SOURCES_FILE
     if old.is_file():
         check_raw_versions(old.read_text(encoding="utf-8"), files[SOURCES_FILE])
@@ -4883,8 +4893,13 @@ def write(root: Path, files: Mapping[Path, str]) -> list[str]:
         for p in files
         if p.parts[0] != CONTRACTS_DIR and (root / p).is_file() and not is_generated(root / p)
     ]
+    from health_data_registry.mart_contract import removable
+
     found = strays(root, files)
-    deletable = [p for p in found if p.parent in (STAGING_DIR, TESTS_DIR) and is_generated(root / p)]
+    plain = removable(root, found)
+    deletable = [
+        p for p in found if p in plain or (p.parent in (STAGING_DIR, TESTS_DIR) and is_generated(root / p))
+    ]
     refused = sorted({*kept, *(p for p in found if p not in deletable)})
     if refused:
         raise NotGenerated(

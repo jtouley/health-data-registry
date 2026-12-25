@@ -1,7 +1,9 @@
-"""Live sources: restricted-licence data (e.g. WHO GHO, under WHO's dataset terms) served per request, never stored.
+"""Live sources: restricted-licence data (e.g. WHO GHO, under WHO's dataset terms) served per request.
 
-Share-alike terms would attach to anything derived from these sources, so nothing derived from them is ever
-written to disk: no lake snapshot, no Parquet, no DuckDB file, no cache of the normalised table. The server
+No raw response, raw record or staging row of these sources is ever written to disk, and the server writes nothing:
+no lake snapshot, no Parquet, no DuckDB file, no cache of the normalised table. Their intermediate and mart tables,
+which are the registry's own, are saved privately by the scheduled job (kept_live.py; ADR 0009's note of 25 Dec
+2026) and never published. The server
 fetches the publisher's response over HTTPS when a question needs it, keeps the parsed records in memory for at
 most LIVE_TTL_S seconds (a short-lived in-memory cache, so one question's several reads hit the publisher
 once), and runs the source's own dbt models over them in an in-memory DuckDB: staging, then intermediate, then
@@ -263,6 +265,9 @@ class LiveTable:
     fetched: float  # time.monotonic() when fetched
     dashboard: bool = False  # read with the browser: kept for DASHBOARD_TTL_S rather than LIVE_TTL_S
     scope: Scope | None = None  # the pages this read holds (page_scope); None: every page
+    saved: Any = (
+        None  # a saved copy (kept_live.SavedCopy) answering in place of a read; then records is empty
+    )
 
     def fresh(self, now: float | None = None) -> bool:
         ttl = DASHBOARD_TTL_S if self.dashboard else LIVE_TTL_S
@@ -517,12 +522,18 @@ def mart_rules(mart: dict[str, Any], inter: str) -> tuple[Rule, ...]:
     return tuple(_check_rule(str(mart["name"]), inter, dict(c)) for c in mart["checks"])
 
 
+# Called with the intermediate and mart model names once both are built and checked; the mart's table is named after
+# the dataset on the connection, the intermediate view after its model.
+OnModels = Callable[[str, str], None]
+
+
 def load_live(
     con: duckdb.DuckDBPyConnection,
     ds: Dataset,
     records: list[dict[str, Any]],
     *,
     provenance: LiveProvenance | None = None,
+    on_models: OnModels | None = None,
 ) -> Staged:
     """Load records into an in-memory table named after the dataset, the table every tool reads.
 
@@ -547,7 +558,7 @@ def load_live(
     if ds.entry.models_in_memory:
         if provenance is None:
             raise ValueError(f"{ds.id}: a live read's rows carry its provenance, and none was given")
-        return run_models(con, ds, records, provenance)
+        return run_models(con, ds, records, provenance, on_models)
     fields = raw_fields(ds.entry, sorted({c.source_field for c in ds.contract.columns}))
     raw = f"_live_raw_{ds.id}"
     con.execute("SET max_temp_directory_size = '0B'")  # never spill WHO-derived rows to disk
@@ -633,7 +644,11 @@ def live_provenance(manifest: Manifest) -> LiveProvenance:
 
 
 def run_models(
-    con: duckdb.DuckDBPyConnection, ds: Dataset, records: list[dict[str, Any]], provenance: LiveProvenance
+    con: duckdb.DuckDBPyConnection,
+    ds: Dataset,
+    records: list[dict[str, Any]],
+    provenance: LiveProvenance,
+    on_models: OnModels | None = None,
 ) -> Staged:
     """Run a live-only source's compiled models over the records, in memory: raw, then staging (with the lake's
     staging checks), then intermediate (where the contract's quality rules run, as dbt runs them), then the mart,
@@ -680,6 +695,8 @@ def run_models(
             (*quality.rule_errors, *own.rule_errors),
             (*quality.expected_checks, *own.expected_checks),
         )
+        if on_models is not None:  # while intermediate is still there (kept_live saves it with the mart)
+            on_models(inter["name"], mart["name"])
     except Exception:
         con.execute(f"DROP TABLE IF EXISTS {_q(ds.id)}")
         raise

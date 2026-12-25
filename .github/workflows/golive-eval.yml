@@ -263,6 +263,14 @@ jobs:
           fi
           uv sync --locked --no-dev --group eval
           install -d -m 700 "$WORK" "$OUT"
+      # Before anything is spent: `seal` refuses any other key too, but only after the writer has been paid for.
+      - name: The age key is the one the config names (seal_recipient)
+        if: env.SEAL == 'age'
+        env:
+          EVAL_AGE_RECIPIENT: ${{ vars.EVAL_AGE_RECIPIENT }}
+        run: |
+          uv run --no-sync python -m eval.golive_run check-recipient "$EVAL_AGE_RECIPIENT" \
+            || { echo "::error::The eval environment's variable EVAL_AGE_RECIPIENT could not be matched to seal_recipient in control_plane/golive.yaml (the line above says why). Make them the same key. Nothing was run."; exit 1; }
       - name: A fresh lake copy of the dataset
         run: uv run --no-sync health-data-registry fetch "$DATASET"
       - name: Its context pack

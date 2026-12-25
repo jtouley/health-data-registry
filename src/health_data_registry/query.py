@@ -1667,7 +1667,7 @@ def _unreached_words(ds: Dataset, fallback: str | None) -> str:
     if fallback is None:
         return (
             f"{publisher} could not be reached for {title}, which is read live from the publisher because its terms "
-            "don't allow us to keep a copy."
+            "don't allow us to republish a copy."
         )
     if ds.entry.history is not None:
         return f"{publisher}'s dashboard could not be reached for {title}, so there are no figures to show."
@@ -1690,8 +1690,8 @@ class Engine:
     A redistributable source comes from the local lake when it holds a snapshot (maintainers, CI), else from the
     published hub release (downloaded on first use, checked against its sha256, bounded cache). A restricted
     source (e.g. WHO GHO) is served live: fetched from the publisher per request, held in memory for at most
-    live.LIVE_TTL_S (live.DASHBOARD_TTL_S for a dashboard read with the browser, stated in its provenance), and
-    never written to disk (see live.py).
+    live.LIVE_TTL_S (live.DASHBOARD_TTL_S for a dashboard read with the browser, stated in its provenance), and the
+    server stores nothing from a live read; where a saved mart exists, it answers instead (kept_live.py).
     """
 
     registry: Registry
@@ -1855,7 +1855,10 @@ class Engine:
 
         table = self._live.get(ds.id)
         if table is None:
-            return  # restricted sources are never read from disk, even a maintainer's lake
+            return  # a live source comes from disk only as a saved copy (kept_live)
+        if table.saved is not None:
+            self._saved_table(con, ds, table, sources)
+            return
         if self._load_built(con, ds.id, table.records, sources):
             return
         try:
@@ -1895,6 +1898,45 @@ class Engine:
         if not self._keep_built(con, ds.id, table.records, manifest, sources):
             del self._live[ds.id]
             self._live_failed.add(ds.id)
+
+    def _saved_table(
+        self, con: duckdb.DuckDBPyConnection, ds: Dataset, table: Any, sources: list[Any]
+    ) -> None:
+        """Put a saved copy's mart on the connection (kept_live), with the checks recorded when it was saved."""
+        from health_data_registry import kept_live
+        from health_data_registry.quality import expected_ids, unchecked_message
+
+        if self._load_built(con, ds.id, table.records, sources):
+            return
+        if why := unchecked_message(  # held back exactly as a stored copy with a check that did not run
+            ds.id, table.manifest.quality, expected=expected_ids(ds.contract), publisher=ds.entry.publisher
+        ):
+            del self._live[ds.id]
+            self._unchecked[ds.id] = why
+            return
+        try:
+            kept_live.load(con, ds, table.saved)
+        except Exception:  # noqa: BLE001 - an unreadable copy is as if there were none
+            con.execute(f"DROP TABLE IF EXISTS {_q(ds.id)}")
+            del self._live[ds.id]
+            self._live_failed.add(ds.id)
+            return
+        if not self._keep_built(con, ds.id, table.records, table.manifest, sources):
+            del self._live[ds.id]
+            self._live_failed.add(ds.id)
+
+    def _saved_copy(self, ds: Dataset) -> Any:
+        """The registry's saved copy of a live source (kept_live), as a read to hold; None when there is none."""
+        from health_data_registry import kept_live
+
+        if ds.entry.tier != "live":
+            return None
+        try:
+            copy = kept_live.newest(self.lake, ds)
+            return None if copy is None else kept_live.as_read(self.registry, ds, copy)
+        except Exception:  # noqa: BLE001 - only a fallback: the publisher's own refusal stands
+            _ops_log.error("the saved copy of %s couldn't be read", ds.id)
+            return None
 
     def _load_built(
         self, con: duckdb.DuckDBPyConnection, dataset_id: str, rows: list[dict[str, Any]], sources: list[Any]
@@ -2087,6 +2129,9 @@ class Engine:
             except HubError as e:
                 raise QueryRefused(e.code, str(e)) from e
             return True
+        if (saved := self._saved_copy(ds)) is not None:  # answered as any stored source is, with no wait
+            self._live[ds.id] = saved
+            return True
         if not self.fetch_at_run_time:
             return False
         self._live[ds.id] = self._fetch_live(ds, fallback)
@@ -2098,7 +2143,9 @@ class Engine:
         if not self.fetch_at_run_time or ds.entry.licence.redistribution or ds.entry.tier == "private":
             return False
         held = self._live.get(ds.id)
-        return held is None or not held.fresh() or not self._live_covers(ds, held)
+        if held is not None and held.fresh() and self._live_covers(ds, held):
+            return False
+        return self._saved_copy(ds) is None
 
     def _needs_store_read(self, ds: Dataset) -> bool:
         """A private store's source this question would read afresh (its store, else its pages live): nothing in
@@ -2702,7 +2749,7 @@ class Engine:
                 else "not loaded yet: no open data hub is configured (HDR_HUB)"
             )
         return (
-            f"{ds.entry.publisher}, read live when asked (never stored)"
+            f"{ds.entry.publisher}, read live when asked (never published)"
             if self.fetch_at_run_time
             else "not available: reading this publisher live is turned off"
         )

@@ -20,7 +20,6 @@ from pathlib import Path
 from typing import Any
 
 import duckdb
-import jinja2
 import pytest
 import yaml
 
@@ -40,6 +39,7 @@ from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry, load_yaml
 from health_data_registry.release_gate import expected_from
 from health_data_registry.store import Manifest
+from tests.model_sql_helpers import render
 
 REPO = Path(__file__).resolve().parents[1]
 FIXTURES = REPO / "tests" / "fixtures" / "transform" / "raw_records"
@@ -130,17 +130,10 @@ def _live_columns(contract: Any, props: Any) -> list[str]:
 
 
 def _render(text: str, dataset_id: str) -> str:
-    """The dbt model as Jinja renders it, with source() and ref() naming the in-memory relations, config() and the
-    var on, as dbt's compile does (make transform checks dbt's own compiled SQL the same way)."""
-    env = jinja2.Environment(
-        undefined=jinja2.StrictUndefined,
-        autoescape=jinja2.select_autoescape(enabled_extensions=(), default_for_string=False),  # SQL, not HTML
-    )
-    return env.from_string(text).render(
-        source=lambda _schema, name: f'"_live_raw_{name}"',
-        ref=lambda name: f'"{name}"',
-        config=lambda **_kw: "",
-        var=lambda name, default=None: True if name == tg.LIVE_VAR else default,
+    """The dbt model as Jinja renders it, with source() and ref() naming the in-memory relations and the var on, as
+    dbt's compile does (make transform checks dbt's own compiled SQL the same way)."""
+    return render(
+        text, ref=lambda name: f'"{name}"', source=f'"_live_raw_{dataset_id}"', variables={tg.LIVE_VAR: True}
     )
 
 
