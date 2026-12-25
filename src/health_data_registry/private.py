@@ -29,6 +29,7 @@ undeclared field (a poster PDF, a page's HTML) can never slip into a store.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import logging
@@ -870,16 +871,21 @@ def require_private_repo(repo_id: str, api: Any) -> str | None:
 
 
 def _hf_download(repo_id: str, token: str, local_dir: Path) -> str | None:
-    return download_private(
-        repo_id, token, local_dir, ["*.jsonl", f"*{MANIFEST_SUFFIX}", PREBUILT_TABLE, PREBUILT_RECORD]
-    )
+    revision = download_private(repo_id, token, local_dir, ["*.jsonl", f"*{MANIFEST_SUFFIX}"])
+    # The harvest job's built table only saves time: a download of it that fails never loses the rows just read.
+    with contextlib.suppress(Exception):
+        download_private(repo_id, token, local_dir, [PREBUILT_TABLE, PREBUILT_RECORD], revision=revision)
+    return revision
 
 
-def download_private(repo_id: str, token: str, local_dir: Path, patterns: list[str]) -> str | None:
+def download_private(
+    repo_id: str, token: str, local_dir: Path, patterns: list[str], *, revision: str | None = None
+) -> str | None:
     """The files matching `patterns` of a dataset that must be private, at the commit returned."""
     from huggingface_hub import HfApi, snapshot_download
 
-    revision = require_private_repo(repo_id, HfApi(token=token))
+    checked = require_private_repo(repo_id, HfApi(token=token))  # before every read
+    revision = revision or checked
     snapshot_download(
         repo_id,
         repo_type="dataset",

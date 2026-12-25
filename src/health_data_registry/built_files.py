@@ -3,7 +3,9 @@
 The hosted server runs each query in a child process (isolation.py). A table held in the server's memory is copied
 to the child for every query, which for a private store of tens of thousands of case reports took seconds each
 time. Written once as Parquet after it is built and checked, the child opens the file and reads only the columns the
-query names. The file holds nothing the store's own files (lake/private/) don't, is readable by the server's user
+query names. The harvest job builds the same file and keeps it in the store's private dataset (save_for_server);
+the server starts from that one only when it was built from the same rows, contract, catalog entry and code
+(prebuilt). The file holds nothing the store's own files (lake/private/) don't, is readable by the server's user
 only, and is written again by every new build: nothing is ever read from a file an earlier process left.
 """
 
@@ -107,18 +109,16 @@ def write(con: Any, lake: Path, source_id: str) -> Path:
     return _only(path)
 
 
-# The modules whose code decides what a built table holds, beside the contract and the rows.
-_RECIPE_FILES: Final = ("staging.py", "quality.py", "live.py", "query.py", "built_files.py")
-
-
 def recipe(ds: Dataset) -> str:
-    """A digest of the code that turns a store's rows into its table: these modules, the source's staging extensions
-    and DuckDB's version. A file built by other code is not used."""
+    """A digest of everything beside the rows and the contract that decides what a built table holds: this package's
+    code and config files, the source's catalog entry and DuckDB's version. A file built by anything else is not
+    used."""
     root = Path(__file__).parent
-    names = [*_RECIPE_FILES, *(f"adapters/extensions/{x.name}.py" for x in ds.entry.source.extensions)]
     digest = hashlib.sha256(duckdb.__version__.encode())
-    for name in names:
-        digest.update((root / name).read_bytes())
+    digest.update(json.dumps(ds.entry.model_dump(mode="json"), sort_keys=True).encode())
+    for path in sorted(p for p in root.rglob("*") if p.suffix in (".py", ".yaml", ".yml", ".json")):
+        digest.update(path.relative_to(root).as_posix().encode())
+        digest.update(path.read_bytes())
     return digest.hexdigest()
 
 
@@ -161,26 +161,35 @@ def prebuilt(lake: Path, ds: Dataset, snapshot_id: str) -> Prebuilt | None:
         return Prebuilt(_only(path), said["quality"], said["silver"], [str(n) for n in said["notes"]])
     except FileNotFoundError:
         return None
-    except LOAD_FAILURES as e:
+    except (*LOAD_FAILURES, TypeError) as e:  # a record of another shape is a damaged one
         log.warning("the built file of %s couldn't be used (%s)", ds.id, e.__class__.__name__)
         return None
 
 
-def save_for_server(registry: Registry, lake: Path, stores: Sequence[Dataset]) -> list[str]:
+def save_for_server(registry: Registry, lake: Path, stores: Sequence[Dataset]) -> tuple[list[str], list[str]]:
     """The harvest job's part: build each store find_prior_work searches, run its checks, and keep the table and a
-    record of what it was built from beside the store's partitions, in its private area. Returns the run's lines; a
-    store that can't be built is said and left to the server."""
+    record of what it was built from beside the store's partitions, in its private area. Returns the lines of the
+    tables built and of those that weren't; a store that can't be built is left to the server."""
     searched = set(search_stores(registry))
-    said = []
+    built: list[str] = []
+    missed: list[str] = []
     for ds in (d for d in stores if d.id in searched):
         try:
-            said.append(_save_one(lake, ds))
+            rows = _save_one(lake, ds)
         except LOAD_FAILURES as e:
-            said.append(f"{ds.id}: its table wasn't built for the server ({e.__class__.__name__})")
-    return said
+            missed.append(f"{ds.id}: its table wasn't built for the server ({e.__class__.__name__})")
+            continue
+        if rows is None:
+            missed.append(
+                f"{ds.id}: no table was built for the server (nothing stored, or a check did not run)"
+            )
+        else:
+            built.append(f"{ds.id}: table of {rows} rows built for the server")
+    return built, missed
 
 
-def _save_one(lake: Path, ds: Dataset) -> str:
+def _save_one(lake: Path, ds: Dataset) -> int | None:
+    """The rows in the table built, or None when none was: nothing stored, or a check or the file failed."""
     from health_data_registry.live import load_live
     from health_data_registry.quality import expected_ids, unchecked_message
     from health_data_registry.query import store_records
@@ -188,16 +197,20 @@ def _save_one(lake: Path, ds: Dataset) -> str:
     folder = private.area(lake, ds.id)
     table, record = folder / private.PREBUILT_TABLE, folder / private.PREBUILT_RECORD
     record.unlink(missing_ok=True)  # an earlier record must never stand beside a newer table
+    table.unlink(missing_ok=True)  # nor an earlier table outlive the rows it was built from
     got = private.read_rows(lake, ds)
     if got is None:
-        return f"{ds.id}: nothing stored, so no table was built"
+        return None
     con = duckdb.connect(":memory:")
     try:
         staged = load_live(con, ds, store_records(ds, got.rows))
         quality = staged.quality.as_dict()
         if unchecked_message(ds.id, quality, expected=expected_ids(ds.contract)):
-            return f"{ds.id}: a data check did not run, so no table was built"
+            return None
         _copy_to(con, ds.id, table)
+        if columns(con.read_parquet(str(table))) != columns(con.table(ds.id)):
+            table.unlink()
+            return None
     finally:
         con.close()
     said = {
@@ -211,7 +224,7 @@ def _save_one(lake: Path, ds: Dataset) -> str:
     }
     record.write_text(json.dumps(said, sort_keys=True) + "\n", encoding="utf-8")
     record.chmod(0o600)
-    return f"{ds.id}: table of {len(got.rows)} rows built for the server"
+    return len(got.rows)
 
 
 def view(con: Any, source_id: str, path: Path) -> None:

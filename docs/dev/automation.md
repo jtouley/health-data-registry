@@ -273,7 +273,8 @@ Each run:
    with the reason in the log.
 4. Writes what the slice did to the job summary.
 5. Keeps the state while it crawls and at the end, even after a failure: the crawl's state to the ops dataset, and
-   each store's `*.jsonl` and `*.manifest.json` to its own dataset
+   each store's `*.jsonl` and `*.manifest.json` to its own dataset. It then builds each searched store's table and
+   keeps it there too (`_built.parquet`, `_built.json`; [built_files.py](../../src/health_data_registry/built_files.py))
    ([#52](https://github.com/jtouley/health-data-registry/issues/52): the hosted server reads a year only with its
    manifest).
 

@@ -131,13 +131,16 @@ class Storage:
                 allow_patterns=STORE_FILES,
             )
 
-    def _upload(self, repo: str, folder: Path, allow: list[str], ignore: list[str]) -> None:
+    def _upload(
+        self, repo: str, folder: Path, allow: list[str], ignore: list[str], delete: list[str] | None = None
+    ) -> None:
         self.api.upload_folder(
             repo_id=repo,
             repo_type="dataset",
             folder_path=folder,
             allow_patterns=allow,
             ignore_patterns=ignore,
+            delete_patterns=delete,  # a built table no longer beside the rows is removed there too
             commit_message="ingest",
         )
 
@@ -146,7 +149,8 @@ class Storage:
         for source_id in self.stores:
             folder = private.area(self.lake, source_id)
             if folder.is_dir():
-                self._upload(self._store_repo(source_id), folder, STORE_FILES, ["raw/*", "*.tmp"])
+                built = [private.PREBUILT_TABLE, private.PREBUILT_RECORD]
+                self._upload(self._store_repo(source_id), folder, STORE_FILES, ["raw/*", "*.tmp"], built)
         self._upload(self._repo(self.state), self.lake, self._raw(), ["*.tmp"])
         self._upload(self._repo(self.state), self.lake, STATE_FILES, ["*.tmp"])
 
@@ -402,9 +406,8 @@ def ingest(job: Job, *, api: Any = None, sleep: Callable[[float], None] = time.s
     try:
         run = _attempts(job, READERS[kind], crawl, sleep)
         if kind in ("harvest", "listing"):  # after the run's own checks, for the server to start from
-            for line in built_files.save_for_server(job.registry, job.lake, stores):
-                print(line)
-    finally:
+            _build_for_server(job, stores)
+    finally:  # whatever the build does, the rows are kept
         if held is not None:
             held.save()
     if run.done:
@@ -424,6 +427,14 @@ def ingest(job: Job, *, api: Any = None, sleep: Callable[[float], None] = time.s
     print(said, file=sys.stderr)
     _summary([said])
     return 1
+
+
+def _build_for_server(job: Job, stores: Sequence[Dataset]) -> None:
+    built, missed = built_files.save_for_server(job.registry, job.lake, stores)
+    for line in [*built, *missed]:
+        print(line)
+    if missed:
+        _summary(missed)
 
 
 def _attempts(job: Job, read: Reader, crawl: checkpoint.Crawl, sleep: Callable[[float], None]) -> Run:

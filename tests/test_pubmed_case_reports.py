@@ -799,7 +799,7 @@ def test_the_server_serves_the_harvest_jobs_table_and_builds_its_own_when_that_i
     records = {"1": (2024, article("1"))}
     _harvest(catalogue, tmp_path, records)
     wanted = _bartonella(catalogue, _engine(catalogue, tmp_path))
-    assert built_files.save_for_server(catalogue, tmp_path, [catalogue.get(SOURCE)]) == [
+    assert built_files.save_for_server(catalogue, tmp_path, [catalogue.get(SOURCE)])[0] == [
         f"{SOURCE}: table of 1 rows built for the server"
     ]
     assert _served(catalogue, tmp_path, monkeypatch) == (wanted, [])
@@ -809,6 +809,15 @@ def test_the_server_serves_the_harvest_jobs_table_and_builds_its_own_when_that_i
     table.write_bytes(good + b"x")  # not the table its record names
     assert _served(catalogue, tmp_path, monkeypatch) == (wanted, [SOURCE])
     table.write_bytes(good)
+
+    record = private.area(tmp_path, SOURCE) / private.PREBUILT_RECORD
+    held = record.read_text()
+    said = json.loads(held)
+    checks_not_run = {**said["quality"], "results": []}
+    for damaged in ({**said, "contract_sha256": "another text"}, {**said, "quality": checks_not_run}, []):
+        record.write_text(json.dumps(damaged))
+        assert _served(catalogue, tmp_path, monkeypatch) == (wanted, [SOURCE])
+    record.write_text(held)
 
     monkeypatch.setattr(built_files, "recipe", lambda _: "other code")
     assert _served(catalogue, tmp_path, monkeypatch) == (wanted, [SOURCE])
@@ -825,3 +834,21 @@ def test_a_built_table_never_passes_the_publish_check(catalogue: Registry, tmp_p
     (staged / private.PREBUILT_TABLE).write_bytes(b"anything")
     (problem,) = publish.private_leaks(catalogue, tmp_path / "lake", staged)
     assert "never published" in problem
+
+
+def test_a_built_table_that_cannot_be_downloaded_never_loses_the_rows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[tuple[list[str], str | None]] = []
+
+    def download(
+        repo: str, token: str, folder: Path, patterns: list[str], *, revision: str | None = None
+    ) -> str:
+        asked.append((patterns, revision))
+        if private.PREBUILT_TABLE in patterns:
+            raise OSError("the hub is slow")
+        return "commit-1"
+
+    monkeypatch.setattr(private, "download_private", download)
+    assert private._hf_download("owner/store", "token", tmp_path) == "commit-1"
+    assert asked[1] == ([private.PREBUILT_TABLE, private.PREBUILT_RECORD], "commit-1")
