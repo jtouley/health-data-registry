@@ -216,15 +216,15 @@ def test_a_failed_release_or_deploy_opens_or_updates_one_issue(
     report = jobs["report-failure"]
     assert set(_needs(report)) == watched
     assert report["if"] == "${{ failure() && " + ref + " }}"
-    assert report["permissions"] == {"issues": "write"}
+    assert report["permissions"] == {"contents": "read", "issues": "write"}
     writers = {j for j, job in jobs.items() if "issues" in job.get("permissions", {})}
     assert writers == {"report-failure"}
-    (step,) = report["steps"]
+    checkout, step = report["steps"]
+    assert checkout["with"]["sparse-checkout"] == "scripts/alert_issue.sh"
     assert step["env"]["TITLE"] == title and "github.token" in step["env"]["GH_TOKEN"]
     run = step["run"]
     assert "${{" not in run
-    assert "gh issue comment" in run and 'gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE"' in run
-    assert "map(select(.title == " in run  # the exact title, not a search hit
+    assert "scripts/alert_issue.sh " in run  # tests/test_alert_issue.py: what it opens or comments on
 
 
 def test_npm_publishes_by_trusted_publishing_alone() -> None:
@@ -269,3 +269,30 @@ def test_sbom_runs_in_its_own_job_isolated_from_build(release: dict[Any, Any]) -
     assert "cyclonedx" in "\n".join(_runs(sbom))
     assert "sbom" in _needs(jobs["release"])
     assert "sbom" in _needs(jobs["report-failure"])
+
+
+def test_no_third_party_package_runs_with_write_access_to_the_repository() -> None:
+    """npx fetches and runs mcpb, so its job holds contents: read; the job that attaches the file runs none of it."""
+    jobs = _load("npm-publish.yml")["jobs"]
+    packers = {name for name, job in jobs.items() if any("npx " in run for run in _runs(job))}
+    assert packers == {"pack"}
+    assert jobs["pack"]["permissions"] == {"contents": "read"}
+    assert _needs(jobs["mcpb"]) == ["pack"] and jobs["mcpb"]["permissions"] == {"contents": "write"}
+    assert not any("uses" in s and "checkout" in s["uses"] for s in jobs["mcpb"]["steps"])
+
+
+def test_the_tag_is_checked_against_every_version_that_is_published() -> None:
+    run = "\n".join(_runs(_load("npm-publish.yml")["jobs"]["test"]))
+    loop = re.search(r"^for v in (.*); do$", run, re.MULTILINE)
+    assert loop, run
+    for name in ("npm_v", "py_v", "srv_v", "mcpb_v", "pkg_v", "plugin_v"):
+        assert f"${name}" in loop[1], name
+    assert (
+        '.packages.map((p) => p.version || "missing")' in run and "plugin/.claude-plugin/plugin.json" in run
+    )
+
+
+def test_npm_publish_grants_each_job_only_what_it_names() -> None:
+    npm = _load("npm-publish.yml")
+    assert npm["permissions"] == {}
+    assert all("permissions" in job for job in npm["jobs"].values())
