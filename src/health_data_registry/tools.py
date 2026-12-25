@@ -8160,9 +8160,11 @@ def _reports_missing(
     asked: Sequence[tuple[str, str]],
     span: tuple[int, int] | None,
 ) -> list[str]:
-    """What an answer says first when published case reports aren't loaded, or only some years are: that it can't
-    say whether any exist, and the PubMed search that can. Never read as "none found"."""
+    """What an answer says first when published case reports aren't loaded, or only some years are, and the PubMed
+    search that covers the rest. With matches: how many, and that more may exist there. With none: that the answer
+    can't say whether any exist. Never read as "none found"."""
     query = _pubmed_query(asked, span) or "Case Reports[pt] AND Infections[mh]"
+    search = f"Search PubMed for '{query}'."
     for ds in sources:
         if _record_type(ds) != "published_paper":
             continue
@@ -8170,17 +8172,26 @@ def _reports_missing(
         if not seen["read"]:
             said = "aren't loaded here yet, so none were searched"
         elif gap := sorted(seen["asked"] - seen["held"]):
+            if found := len(seen["hit"]):
+                return [_more_may_exist(ds, found, gap, "not loaded yet", search)]
             said = f"are only partly loaded here ({_year_runs(gap)} not yet), so not all were searched"
         elif seen["narrower"]:
+            if found := len(seen["hit"]):
+                why = "still being indexed for the wider collection"
+                return [_more_may_exist(ds, found, seen["narrower"], why, search)]
             said = (
                 f"are only partly loaded here ({_narrower_words(seen['narrower'])}), so not all were searched"
             )
         else:
             continue
-        return [
-            f"Published case reports {said}. This answer can't say whether any exist. Search PubMed for '{query}'."
-        ]
+        return [f"Published case reports {said}. This answer can't say whether any exist. {search}"]
     return []
+
+
+def _more_may_exist(ds: Dataset, found: int, years: Iterable[int], why: str, search: str) -> str:
+    missing = sorted(years)
+    verb = "is" if len(missing) == 1 else "are"
+    return f"{found} matching {_noun(ds, found)} found. More may exist: {_year_runs(missing)} {verb} {why}. {search}"
 
 
 def _nothing_read(

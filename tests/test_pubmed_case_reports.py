@@ -362,7 +362,8 @@ def test_before_the_first_fill_the_answer_says_reports_are_not_loaded(
 def test_a_partly_filled_store_says_so(catalogue: Registry, tmp_path: Path) -> None:
     _harvest(catalogue, tmp_path, {"1": (2024, article("1"))})
     out = tools.find_prior_work(catalogue, _engine(catalogue, tmp_path), conference="PubMed", fmt="json")
-    assert out["notes"][0].startswith("Published case reports are only partly loaded")  # type: ignore[index]
+    first = out["notes"][0]  # type: ignore[index]
+    assert first.startswith("1 matching case report found. More may exist: 1940-2023")
 
 
 def test_a_long_run_of_hyphens_is_read_at_once_and_a_huge_condition_is_not_loosened() -> None:
@@ -718,12 +719,16 @@ def test_a_year_read_before_the_selection_changed_is_read_in_part(
     assert later.private_partitions(SOURCE) == {"year=2024": False}
 
 
+def _read_under_an_earlier_term(lake: Path) -> None:
+    record = private.area(lake, SOURCE) / f"year=2024{private.MANIFEST_SUFFIX}"
+    record.write_text(json.dumps({**json.loads(record.read_text()), "search": "an-earlier-term"}))
+
+
 def test_a_search_of_a_year_read_before_the_widening_says_so_and_counts_no_zero(
     catalogue: Registry, tmp_path: Path
 ) -> None:
     _harvest(catalogue, tmp_path, {"1": (2024, article("1"))})
-    record = private.area(tmp_path, SOURCE) / f"year=2024{private.MANIFEST_SUFFIX}"
-    record.write_text(json.dumps({**json.loads(record.read_text()), "search": "an-earlier-term"}))
+    _read_under_an_earlier_term(tmp_path)
     engine = _engine(catalogue, tmp_path)
     out = tools.find_prior_work(catalogue, engine, condition="toxoplasmosis", conference="PubMed", fmt="json")
     assert "read before this collection was widened" in json.dumps(out)
@@ -843,3 +848,27 @@ def test_a_general_word_is_named_only_where_it_was_expanded() -> None:
         "'fungal infection' (or a kind of it)"
         in tools._loose_note("fungal infection LVAD", words, False, [False], counting=False)[0]
     )
+
+
+@pytest.mark.parametrize(
+    ("asked", "years", "first"),
+    [
+        (
+            "Bartonella",
+            "2024",
+            "1 matching case report found. More may exist: 2024 is still being indexed for the wider collection.",
+        ),
+        ("Bartonella", None, "1 matching case report found. More may exist: 1940-2023"),
+        ("toxoplasmosis", None, "This answer can't say whether any exist."),
+    ],
+)
+def test_the_first_line_counts_the_matches_and_only_a_search_with_none_cannot_say(
+    catalogue: Registry, tmp_path: Path, asked: str, years: str | None, first: str
+) -> None:
+    _harvest(catalogue, tmp_path, {"1": (2024, article("1"))})
+    _read_under_an_earlier_term(tmp_path)
+    out = tools.find_prior_work(
+        catalogue, _engine(catalogue, tmp_path), condition=asked, years=years, conference="PubMed", fmt="json"
+    )
+    assert isinstance(out, dict) and first in out["notes"][0]
+    assert ("can't say" in out["notes"][0]) is not bool(out["rows"])
