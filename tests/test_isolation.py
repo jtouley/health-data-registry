@@ -332,8 +332,7 @@ def test_memory_over_the_limit_is_refused_not_an_out_of_memory_of_the_server(lak
 
 
 def test_a_large_reply_is_read_whole(lake: Path) -> None:
-    """No reply cap (the maintainer's decision of 12 Dec 2026): a reply far over the old 64 MiB default's 1 MiB
-    test setting comes back whole."""
+    """An answer is never cut: a large reply under HDR_QUERY_REPLY_MB comes back whole."""
     iso = Isolation()
     cols, rows = iso.run(Job(sources(lake), sql="SELECT repeat('x', 2000000) AS big"))
     assert cols == ["big"] and len(rows[0][0]) == 2_000_000
@@ -346,10 +345,10 @@ def test_a_large_reply_is_read_whole(lake: Path) -> None:
             return self.ready
 
         def recv_bytes(self, maxlength: int) -> bytes:
-            assert maxlength == iso.memory_mb * isolation.MIB  # read at most the child's own memory limit
+            assert maxlength == iso.reply_mb * isolation.MIB  # read at most the reply limit
             raise OSError(self.error)
 
-    cap = iso.memory_mb * isolation.MIB
+    cap = iso.reply_mb * isolation.MIB
     # Killed part-way through a reply, or died mid-reply: no reply; _why says which it was.
     killed = isolation.threading.Event()
     assert iso._read(Pipe("got end of file during message"), 1.0, killed, cap) is None
@@ -722,7 +721,7 @@ def test_env_mb_rejects_non_ascii_digits_cleanly(monkeypatch: pytest.MonkeyPatch
         isolation._env_mb("HDR_TEST_MB", 512, 64)
 
 
-def test_parent_reply_read_cap_matches_child_memory_limit() -> None:
+def test_parent_reply_read_cap_matches_the_reply_limit() -> None:
     assert not hasattr(isolation, "MAX_REPLY_BYTES")
     seen: list[int] = []
 
@@ -732,8 +731,26 @@ def test_parent_reply_read_cap_matches_child_memory_limit() -> None:
             seen.append(max_bytes)
             return Isolation._read(reader, wait, killed, max_bytes)
 
-    Capturing(memory_mb=4096).run(Job((), sql="SELECT 1"))
-    assert seen == [4096 * isolation.MIB]
+    Capturing(reply_mb=256).run(Job((), sql="SELECT 1"))
+    assert seen == [256 * isolation.MIB]
+
+
+def test_a_reply_over_the_limit_is_refused_in_plain_words_never_cut(lake: Path) -> None:
+    iso = Isolation(reply_mb=1)
+    with pytest.raises(IsolationRefused) as e:
+        iso.run(Job(sources(lake), sql="SELECT repeat('x', 2000000) AS big"))
+    assert (e.value.code, e.value.message) == ("reply_too_large", isolation.REPLY_TOO_LARGE)
+    cols, rows = iso.run(Job(sources(lake), sql="SELECT repeat('x', 500000) AS big"))
+    assert cols == ["big"] and len(rows[0][0]) == 500_000  # under it, whole
+
+
+def test_the_reply_limit_comes_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert Isolation().reply_mb == isolation.DEFAULT_REPLY_MB
+    monkeypatch.setenv("HDR_QUERY_REPLY_MB", "64")
+    assert Isolation().reply_mb == 64
+    monkeypatch.setenv("HDR_QUERY_REPLY_MB", "0")
+    with pytest.raises(ValueError, match="HDR_QUERY_REPLY_MB"):
+        Isolation()
 
 
 def test_running_as_root_warning_passes_through_privacy_filter(monkeypatch: pytest.MonkeyPatch) -> None:
