@@ -316,11 +316,15 @@ blocked." when it finds one; the DEV report only counts them.
 
 [`.github/workflows/sealed-test.yml`](../.github/workflows/sealed-test.yml) runs TEST at release milestones only,
 never on a pull request. It is started by hand from main, and its jobs read their secrets from the GitHub
-environment `eval`, which allows main only ([automation.md](../docs/dev/automation.md)). The maintainer decided on 9 Dec 2026 that the sealed sets are never run by hand; moving this workflow to runs after merge and at night is [#491](https://github.com/jtouley/health-data-registry/issues/491).
+environment `eval`, which allows main only ([automation.md](../docs/dev/automation.md)).
 
-Every input but `base_commit` (which `label-check` needs) can be left blank: the run fills in the default below. A
-typed value overrides it and is checked the same way. A run with every input blank still decrypts TEST and is
-logged as one use of it, so starting one is never a free click.
+A run decrypts TEST and, in `evaluate` mode, spends money, so the input `confirm` must be typed: exactly
+`decrypt TEST`, in either mode. It has no default, and the `inputs` job refuses anything else before any other check,
+any secret and the intent entry.
+
+Every other input but `base_commit` (which `label-check` needs) can be left blank: the run fills in the default below.
+A typed value overrides it and is checked the same way. A confirmed run with those left blank decrypts TEST and is
+logged as one use of it.
 
 | Input | What it is | Blank means |
 |---|---|---|
