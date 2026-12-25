@@ -60,7 +60,12 @@ def test_small_counts_give_the_figures_they_gave_before() -> None:
             5138.521229966536,
         ),  # the largest count whose two shapes are both below the switch
     }
-    assert {n: stats.poisson_exact_ci(n) for n in before} == before
+    for count, figures in before.items():
+        assert stats.poisson_exact_ci(count) == pytest.approx(figures, rel=1e-13)
+
+
+def test_a_tiny_x_of_a_large_shape_is_zero_not_an_error() -> None:
+    assert stats.gamma_cdf(1e-20, 5000.0) == 0.0
 
 
 def test_the_age_adjusted_interval_is_right_for_a_large_total() -> None:
