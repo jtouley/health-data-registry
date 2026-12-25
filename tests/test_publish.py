@@ -612,7 +612,14 @@ def test_the_same_snapshot_or_a_note_already_there_is_not_noted_again(
     # The same short copy published again (its next pull failed) keeps the note it had, and no other.
     said = f"This copy has {snap.row_count:,} rows; the one before it had 1,000. Rows may be missing."
     last["sources"]["toy_cases"]["snapshot"]["notes"] = ["Another note.", said]
-    assert publish.row_drop_since(ds, snap, last) == said
+    assert publish.row_drop_since(ds, snap, last) == (said, None)
+    # So does the same pull read again (a new id over the same files).
+    last["sources"]["toy_cases"]["snapshot"] |= {
+        "snapshot_id": "before-the-rebuild",
+        "raw_sha256": snap.raw_sha256,
+        "row_count": snap.row_count,
+    }
+    assert publish.row_drop_since(ds, snap, last) == (said, None)
     # A lake that held a copy before this one noted the drop itself: said once.
     make_lake(tmp_path / "lake", row_drop_registry, tmp_path)
     path = latest_snapshot(lake, "toy_cases")
@@ -623,6 +630,26 @@ def test_the_same_snapshot_or_a_note_already_there_is_not_noted_again(
     assert (
         _exported_notes(tmp_path, row_drop_registry, lake, _last_release(row_drop_registry, 1000))
         == (doc["notes"])
+    )
+
+
+def test_a_table_that_stays_short_is_noted_in_every_release_until_its_rows_are_back(
+    tmp_path: Path, row_drop_registry: Registry
+) -> None:
+    short = len(RECORDS)
+    lake = make_lake(tmp_path / "lake", row_drop_registry, tmp_path)
+    _exported_notes(tmp_path, row_drop_registry, lake, _last_release(row_drop_registry, 1000))
+    first = json.loads((tmp_path / "st" / "manifest.json").read_text())["sources"]
+    first["toy_cases"]["snapshot"] |= {"snapshot_id": "last-week", "raw_sha256": ["another pull"]}
+    notes = _exported_notes(tmp_path, row_drop_registry, lake, first)
+    assert notes == [f"This copy has {short} rows; an earlier one had 1,000. Rows may be missing."]
+    second = json.loads((tmp_path / "st" / "manifest.json").read_text())["sources"]
+    assert second["toy_cases"][publish.ROWS_BEFORE] == 1000
+    # Back to at least half of what it had: nothing more to say, and nothing carried on.
+    first["toy_cases"][publish.ROWS_BEFORE] = short + 1
+    assert _exported_notes(tmp_path, row_drop_registry, lake, first) == []
+    assert publish.ROWS_BEFORE not in json.loads(
+        (tmp_path / "st" / "toy_cases" / "manifest.json").read_text()
     )
 
 

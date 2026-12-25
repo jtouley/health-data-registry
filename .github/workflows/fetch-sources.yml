@@ -95,9 +95,7 @@ jobs:
           mkdir -p lake
           uv run --no-sync python -m health_data_registry.handoff push --lake lake \
             --to "$run/$KIND/$SOURCE" --drop "$run/$other/$SOURCE"
-          if [ "${STREAK_READ:-}" = true ]; then
-            # The load is already handed on, so a streak that can't be saved never fails its job.
-            uv run --no-sync python -m health_data_registry.handoff keep-streak --lake lake --source "$SOURCE" \
-              --fetched "$FETCHED" \
-              || echo "::warning::$SOURCE's failure streak couldn't be saved; the next run reads the one before."
-          fi
+          # The load is already handed on, so a streak that can't be saved never fails its job.
+          uv run --no-sync python -m health_data_registry.handoff keep-streak --lake lake --source "$SOURCE" \
+            --read "${STREAK_READ:-false}" --fetched "$FETCHED" \
+            || echo "::warning::$SOURCE's failure streak couldn't be saved; the next run reads the one before."

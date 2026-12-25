@@ -1087,12 +1087,12 @@ def parse_landed(ds: Dataset, lake: Path) -> Manifest:
 
 
 # How the note on a load that didn't match the publisher's row count begins, so a rebuild of that load keeps it.
-COUNT_NOTE = "The publisher said its table had"
+COUNT_NOTE = "The publisher counted"
 
 
 def _publisher_state(ds: Dataset, get: Getter) -> tuple[int, int] | None:
     """The publisher's (rows last changed, row count) for a source whose type can ask, or None. A failed read is
-    logged and the load goes on unchecked (ADR 0029). Its answers are not data the rows are read from, so they are
+    logged and never stops the load (ADR 0029). Its answers are not data the rows are read from, so they are
     neither saved with the load nor listed in its raw_sha256; the fetch log records the requests."""
     from health_data_registry.adapters import adapter_type, scoped
 
@@ -1102,42 +1102,55 @@ def _publisher_state(ds: Dataset, get: Getter) -> tuple[int, int] | None:
     try:
         return read(ds.entry, scoped(ds.entry, get))
     except Exception as e:
-        logger.warning("%s: the row count and last change couldn't be read, so this load isn't checked "
-                       "against them: %s", ds.id, e)  # fmt: skip
+        logger.warning("%s: the publisher's row count and last change couldn't be read: %s", ds.id, e)
         return None
 
 
-def _moved(before: tuple[int, int], after: tuple[int, int], rows: int) -> bool:
-    """Whether the table changed while it was paged, or the rows read differ from the publisher's count."""
-    return before != after or rows != after[1]
+def _differs(state: tuple[int, int], started: int, rows: int) -> bool:
+    """Whether the table changed after the read ``started``, or the rows read differ from the publisher's count."""
+    return state[0] >= started or rows != state[1]
 
 
-def _count_note(before: tuple[int, int], after: tuple[int, int], rows: int) -> str:
-    changed = " The table changed while it was being read." if before != after else ""
+def _count_note(state: tuple[int, int], started: int, rows: int) -> str:
+    changed = " The table changed while it was being read." if state[0] >= started else ""
     return (
-        f"{COUNT_NOTE} {after[1]:,} rows, and {rows:,} were read.{changed} Some rows may be missing or "
-        "counted twice."
+        f"{COUNT_NOTE} {state[1]:,} rows for this source, and {rows:,} were read.{changed} Some rows may be missing "
+        "or counted twice."
     )
 
 
 def _read_checked(ds: Dataset, get: Getter, landing: Landing, take: Callable[[], _Read]) -> tuple[_Read, str]:
     """``take``'s read, taken once more when it doesn't match the publisher's row count and last change, and the
-    note for a load that still doesn't ("" when it does, or when the two couldn't be read)."""
-    before = _publisher_state(ds, get)
+    note for a load that still doesn't ("" when it does, or when the two couldn't be read). The publisher is asked
+    only once the pages are in, so a refusal, which blocks its host for the run, can't stop the load. When it can't
+    be asked again after the second read, the count it gave before is compared. A second read that fails never
+    costs the first one: that is kept, with its note."""
+    started = int(time.time())
     read = take()
-    after = None if before is None else _publisher_state(ds, get)
-    if before is None or after is None or not _moved(before, after, read.rows):
+    state = _publisher_state(ds, get)
+    landing.doc["count_checked"] = state is not None  # so a check that has stopped working can be seen
+    if state is None or not _differs(state, started, read.rows):
         return read, ""
     logger.warning("%s: the publisher's table and the rows read don't match; reading it once more", ds.id)
+    first, note = landing.doc["fetches"], _count_note(state, started, read.rows)
     landing.start_over()  # the second read is listed on its own, so a parse reads only its pages
-    before, read = after, take()
-    after = _publisher_state(ds, get)
-    if after is None or not _moved(before, after, read.rows):
+    started = int(time.time())
+    try:
+        read = take()
+    except Exception as e:
+        logger.warning("%s: the second read failed, so the first is kept: %s", ds.id, e)
+        landing.go_back(first, f"{type(e).__name__}: {str(e)[:300]}")
+        return read, _noted(ds, landing, note)
+    state = _publisher_state(ds, get) or state
+    if not _differs(state, started, read.rows):
         return read, ""
-    note = _count_note(before, after, read.rows)
+    return read, _noted(ds, landing, _count_note(state, started, read.rows))
+
+
+def _noted(ds: Dataset, landing: Landing, note: str) -> str:
     logger.warning("%s: %s", ds.id, note)
     landing.doc["count_note"] = note  # so reading the saved responses again says it too
-    return read, note
+    return note
 
 
 class CantRebuild(ValueError):
@@ -1231,7 +1244,7 @@ def _refresh(
     land: bool = True,
     count_note: str = "",
 ) -> Manifest:
-    from health_data_registry.adapters import pages
+    from health_data_registry.adapters import adapter_type, pages
     from health_data_registry.landing import Landing
 
     # A rebuild (rebuilt_from) or a parse (land=False) reads bytes already saved, so it lands nothing.
@@ -1248,7 +1261,7 @@ def _refresh(
 
         try:
             # Only a full load that asks the publisher is compared with its count: never a sample or saved bytes.
-            if landing is None or max_rows is not None:
+            if landing is None or max_rows is not None or adapter_type(ds.entry).load_state is None:
                 read = take()
             else:
                 read, count_note = _read_checked(ds, get, landing, take)

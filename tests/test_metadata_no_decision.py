@@ -231,6 +231,26 @@ def test_a_release_text_that_cant_be_fetched_is_refused_as_without_it(tmp_path: 
     assert refused is not None and refused.code == "contract_mismatch"
 
 
+def test_a_hub_that_cant_be_reached_is_not_a_contract_mismatch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, old, before = _reworded_with_no_kept_text(tmp_path)
+    hub = Hub(url=str(_shipped(tmp_path / "release", old, before)), cache=tmp_path / "cache")
+    ds, fetch = load_registry(root).get(DS), hub.fetch
+
+    def down(path: str) -> Path:
+        if path.endswith(CONTRACT_FILE):
+            raise HubError("hub_unreachable", "The open data hub could not be reached.")
+        return fetch(path)
+
+    monkeypatch.setattr(hub, "fetch", down)
+    with pytest.raises(HubError) as refused:
+        hub.why_unreadable(ds)
+    assert refused.value.code == "hub_unreachable"
+    monkeypatch.setattr(hub, "fetch", fetch)
+    assert hub.why_unreadable(ds) is None  # nothing was settled: the next question reads it
+
+
 def test_the_release_text_is_fetched_only_when_nothing_else_allows_the_read(
     tmp_path: Path, fetched: list[str]
 ) -> None:

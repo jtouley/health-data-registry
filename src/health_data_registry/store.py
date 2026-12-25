@@ -362,7 +362,7 @@ def verify_raw(lake: Path, sha256s: Sequence[str]) -> None:
         raise RawObjectCorrupt("; ".join(problems))
 
 
-def _set_aside_bad(target: Path) -> bool:
+def set_aside_bad(target: Path) -> bool:
     """Move a raw file whose bytes don't match its name to raw/.flagged/, where it is kept; False when ``target``
     is anything else (a link, a missing or unreadable file, or intact), which stays where it is."""
     try:
@@ -395,7 +395,7 @@ def write_raw(lake: Path, fetches: Sequence[RawFetch]) -> None:
         if f.content and hashlib.sha256(f.content).hexdigest() != f.sha256:
             raise ValueError(f"sha256 mismatch for {f.url}")
         in_hand = bool(f.content) or f.sha256 == _EMPTY_SHA256  # checked against the sha256 above
-        if (target.exists() or target.is_symlink()) and not (in_hand and _set_aside_bad(target)):
+        if (target.exists() or target.is_symlink()) and not (in_hand and set_aside_bad(target)):
             verify_raw(lake, [f.sha256])  # reused (or streamed earlier): the stored bytes must still match
             continue
         if not f.content and f.sha256 != _EMPTY_SHA256:
@@ -615,15 +615,17 @@ def _changes(lake: Path, ds: Dataset, report: StagingReport, present: set[str] |
     return notes
 
 
-def row_drop_note(ds: Dataset, rows: int, before: int) -> str | None:
+def row_drop_note(ds: Dataset, rows: int, before: int, *, earlier: bool = False) -> str | None:
     """What an answer says when a copy has far fewer rows (the configured fraction, ingestion.yaml) than the copy
-    before it, else None. Shared with export-public, which compares with the last published release (publish.py)."""
+    before it (``earlier``: a copy further back), else None. Shared with export-public, which compares with the last
+    published release (publish.py)."""
     from health_data_registry.landing import ingestion
 
     config = None if ds.root is None else ingestion(ds.root)
     if config is None or rows >= before * (1 - config.row_drop_warn_fraction):
         return None
-    return f"This copy has {rows:,} rows; the one before it had {before:,}. Rows may be missing."
+    other = "an earlier one" if earlier else "the one before it"
+    return f"This copy has {rows:,} rows; {other} had {before:,}. Rows may be missing."
 
 
 def load_metadata(

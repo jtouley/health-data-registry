@@ -150,7 +150,7 @@ def test_the_failure_streak_is_taken_before_the_fetch_and_never_stored_over_what
     )  # unreadable: fetch anyway
     kept = step("fetch", "Hand this source's lake")
     assert kept["env"]["FETCHED"] == "${{ steps.fetch.outcome }}"
-    assert kept["run"].index('if [ "${STREAK_READ:-}" = true ]') < kept["run"].index("keep-streak")
+    assert '--read "${STREAK_READ:-false}" --fetched "$FETCHED"' in kept["run"]
 
 
 def test_the_private_text_report_stops_nothing_and_keeps_its_copies_out_of_the_lake() -> None:

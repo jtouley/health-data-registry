@@ -674,12 +674,18 @@ def last_release(api: Any, repo_id: str, published: Mapping[str, Any]) -> dict[s
     return None
 
 
-def row_drop_since(ds: Dataset, snap: Manifest, last: Mapping[str, Any]) -> str | None:
+ROWS_BEFORE = (
+    "rows_before_drop"  # in a source's release manifest: the row count its row-drop note compares with
+)
+
+
+def row_drop_since(ds: Dataset, snap: Manifest, last: Mapping[str, Any]) -> tuple[str, int | None] | None:
     """The note for a snapshot with far fewer rows than `last` (the last release's manifest.json) hosted for
-    this source, else None. Compared only when that release was built with a contract that reads the source as the
+    this source and the row count it was compared with, else None. When that release was itself noted as short, the
+    comparison is with the count before the drop (ROWS_BEFORE), so the note stays until the rows come back. Compared only when that release was built with a contract that reads the source as the
     installed one does (hub.contract_compatible): after any other change the source may read another table, so the
     two counts don't say rows are missing. The same snapshot published again is
-    never compared: it keeps the note it had."""
+    never compared, nor is one read again from the same files with as many rows: it keeps the note it had."""
     from health_data_registry.hub import contract_compatible  # hub imports this module
 
     sources = last.get("sources")
@@ -689,26 +695,40 @@ def row_drop_since(ds: Dataset, snap: Manifest, last: Mapping[str, Any]) -> str 
     before, contract = old.get("snapshot"), old.get("contract")
     if not isinstance(before, Mapping) or not isinstance(contract, Mapping):
         return None
-    rows = before.get("row_count")
-    if before.get("snapshot_id") == snap.snapshot_id:
+    noted = old.get(ROWS_BEFORE)
+    noted = noted if isinstance(noted, int) else None
+    if _same_copy(snap, before):
         said = f"This copy has {snap.row_count:,} rows;"
-        return next((str(n) for n in before.get("notes") or [] if str(n).startswith(said)), None)
+        note = next((str(n) for n in before.get("notes") or [] if str(n).startswith(said)), None)
+        return None if note is None else (note, noted)
+    rows = before.get("row_count") if noted is None else noted
     if not isinstance(rows, int):
         return None
     sha = contract.get("sha256")
     if not contract_compatible(ds, str(contract.get("version", "")), str(sha) if sha else None):
         _log.info("%s: its contract changed since the last release, so row counts were not compared", ds.id)
         return None
-    return row_drop_note(ds, snap.row_count, rows)
+    note = row_drop_note(ds, snap.row_count, rows, earlier=noted is not None)
+    return None if note is None else (note, rows)
+
+
+def _same_copy(snap: Manifest, before: Mapping[str, Any]) -> bool:
+    """Whether the last release's snapshot is this one, or was read from the same files with as many rows."""
+    if before.get("snapshot_id") == snap.snapshot_id:
+        return True
+    return before.get("raw_sha256") == snap.raw_sha256 and before.get("row_count") == snap.row_count
 
 
 def _note_row_drop(
     sm: dict[str, Any], ds: Dataset, snap: Manifest | None, last: Mapping[str, Any] | None
 ) -> None:
     """Add row_drop_since's note to the release's copy of the snapshot (asdict), never the lake's manifest, and
-    never beside a note that already counts this copy's rows."""
-    if last is None or snap is None or not (note := row_drop_since(ds, snap, last)):
+    never beside a note that already counts this copy's rows; and the count it compares with, for the next release."""
+    if last is None or snap is None or not (found := row_drop_since(ds, snap, last)):
         return
+    note, before = found
+    if before is not None:
+        sm[ROWS_BEFORE] = before
     notes = sm["snapshot"]["notes"]
     if not any(n.startswith(note.partition(";")[0]) for n in notes):
         notes.append(note)

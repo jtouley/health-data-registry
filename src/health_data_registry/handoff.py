@@ -19,7 +19,7 @@ still finds it. ``good/`` is written only by the publish job, after the release 
     python -m health_data_registry.handoff keep-good --lake lake --sources '["a"]'
     python -m health_data_registry.handoff sweep --run-id 1 --done true
     python -m health_data_registry.handoff take-streak --lake lake --source a
-    python -m health_data_registry.handoff keep-streak --lake lake --source a --fetched success
+    python -m health_data_registry.handoff keep-streak --lake lake --source a --read true --fetched success
 
 It reads HF_TOKEN.
 """
@@ -187,14 +187,18 @@ def take_streak(bucket: Bucket, lake: Path, source: str) -> bool:
     return True
 
 
-def keep_streak(bucket: Bucket, lake: Path, source: str, *, fetched: bool) -> None:
-    """After the fetch: a success ends the streak; otherwise the one in the lake, if any, is kept."""
+def keep_streak(bucket: Bucket, lake: Path, source: str, *, read: bool, fetched: bool) -> None:
+    """After the fetch, make the bucket's streak match the lake's: the load has already decided there whether the
+    streak ended (a load stored but flagged ends it, though its step fails). When take_streak couldn't ``read`` the
+    bucket's, the lake's lacks the earlier failures, so nothing is stored over it; only a source that was ``fetched``
+    ends it."""
     held = f"{STREAKS}/{source}.json"
     path = FailureStreaks(lake).path(source)
-    if fetched:
+    if path.is_file():
+        if read:
+            bucket.upload([(path, held)])
+    elif read or fetched:
         bucket.delete([held] if held in bucket.files(STREAKS) else [])
-    elif path.is_file():
-        bucket.upload([(path, held)])
 
 
 def sweep(bucket: Bucket, run_id: str, *, done: bool) -> int:
@@ -220,7 +224,9 @@ def _streak(bucket: Bucket, args: argparse.Namespace) -> None:
         found = take_streak(bucket, args.lake, args.source)
         print("earlier failures on record" if found else "no earlier failure on record")
     else:
-        keep_streak(bucket, args.lake, args.source, fetched=args.fetched == "success")
+        keep_streak(
+            bucket, args.lake, args.source, read=args.read == "true", fetched=args.fetched == "success"
+        )
 
 
 def main(argv: Sequence[str] | None = None, *, api: Any = None) -> int:
@@ -248,7 +254,11 @@ def main(argv: Sequence[str] | None = None, *, api: Any = None) -> int:
         streak = sub.add_parser(name)
         streak.add_argument("--lake", type=Path, required=True)
         streak.add_argument("--source", required=True)
-    streak.add_argument("--fetched", required=True)  # the fetch step's outcome
+    streak.add_argument(
+        "--read", required=True, choices=("true", "false")
+    )  # whether take-streak could read it
+    # The fetch step's outcome, as GitHub names it.
+    streak.add_argument("--fetched", required=True, choices=("success", "failure", "cancelled", "skipped"))
     args = ap.parse_args(argv)
     try:
         bucket = Bucket(api or client())

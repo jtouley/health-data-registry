@@ -75,7 +75,13 @@ ends green with a notice and does nothing. Each starts working on its next run a
    failure makes the source dormant: it is then not asked, and the release holds its last good pull until someone
    deletes that file. Each job starts from an empty lake, fetches fresh from the publisher, checks that the publisher still
    serves every field the contract reads, and hands its lake to the later jobs through a private Hugging Face
-   bucket (below). A blocked or failed load is handed on too, under `blocked/`: the raw archive keeps it for a
+   bucket (below). A full load of a Socrata source is also compared with the publisher's own row count (under the
+   source's filter) and last-change time, asked once its pages are in (`crawl._read_checked`). If the count differs
+   or the table changed after the read began, the
+   source is read once more; if the second read doesn't match either, or fails, the load is kept with a note that
+   gives both counts ("The publisher counted ... rows for this source"). When the publisher's count can't be read,
+   nothing is compared and the job log says so. To look into a note, compare the source's `landing/` lists, one per
+   read, with the publisher's count link. A blocked or failed load is handed on too, under `blocked/`: the raw archive keeps it for a
    maintainer to inspect, and it is never built, published or kept as a last good pull. Nothing is restored from
    the Actions cache, and `setup-uv` caching is off. On main it waits for **verify**; a run of another branch
    fetches and checks only, with no token, and hands nothing on.
@@ -110,7 +116,12 @@ ends green with a notice and does nothing. Each starts working on its next run a
    snapshot has rows and each data file has exactly the rows its snapshot's manifest records), then runs `export-public --to hf://datasets/<repo>`, which tags the hub
    commit `release-<date>`. `export-public` stops before uploading if a check fails, never moves a tag, and
    publishes a correction for the same date as `release-<date>.2`. A release always holds
-   every public source, new or kept. Without a token, the job fails, so the week is never reported as
+   every public source, new or kept. `export-public` also compares each source's row count with the last release's
+   (`publish.row_drop_since`): a copy with far fewer rows (`row_drop_warn_fraction` in
+   `control_plane/ingestion.yaml`) gets a note in every answer and stops nothing. The count before the drop is kept in
+   the source's release manifest (`rows_before_drop`), so the note stays until the rows come back. Nothing is
+   compared when the last release can't be read (the log says so) or when the source's contract has changed since
+   in how it reads the source. Without a token, the job fails, so the week is never reported as
    published, and nothing is recorded as served.
 
    Before publishing, the **release gate** judges dbt's run record from the **transform** job, which pins the build

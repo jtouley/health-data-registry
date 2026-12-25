@@ -18,14 +18,18 @@ from health_data_registry.store import RawFetch
 from tests.conftest import RECORDS, raw_fetch
 
 N = len(RECORDS)
+LONG_AGO, SINCE = 100, 4_000_000_000  # when the table last changed: before any read here, or after it began
 
 
 class Publisher:
     """Answers the page, metadata and count links. `states` are (rowsUpdatedAt, count), one per time the two are
-    asked, the last repeating; None fails that ask. `reads` are the rows of each paging pass, the last repeating."""
+    asked, the last repeating; None fails that ask. `reads` are the rows of each paging pass, the last
+    repeating; None fails that pass."""
 
     def __init__(
-        self, states: Sequence[tuple[int, int] | None], reads: Sequence[list[dict[str, Any]]] = (RECORDS,)
+        self,
+        states: Sequence[tuple[int, int] | None],
+        reads: Sequence[list[dict[str, Any]] | None] = (RECORDS,),
     ) -> None:
         self.states, self.reads, self.urls = list(states), list(reads), list[str]()
         self.state: tuple[int, int] | None = None
@@ -40,7 +44,10 @@ class Publisher:
         if "count" in url:
             assert self.state is not None
             return raw_fetch(url, [{"n": str(self.state[1])}])
-        return raw_fetch(url, self.reads.pop(0) if len(self.reads) > 1 else self.reads[0])
+        rows = self.reads.pop(0) if len(self.reads) > 1 else self.reads[0]
+        if rows is None:
+            raise RuntimeError("the publisher answered with status 500")
+        return raw_fetch(url, rows)
 
     @property
     def passes(self) -> int:
@@ -54,20 +61,21 @@ def _notes(notes: list[str]) -> list[str]:
 def test_an_unchanged_table_is_read_once_and_its_checks_are_not_part_of_the_load(
     tmp_path: Path, registry: Registry
 ) -> None:
-    pub = Publisher([(100, N)])
+    pub = Publisher([(LONG_AGO, N)])
     made = refresh_dataset(registry.get("toy_cases"), tmp_path, pub)
     assert pub.passes == 1 and not _notes(made.notes)
-    assert len(pub.urls) == 5  # metadata and count, one page, metadata and count
-    assert made.source_urls == [pub.urls[2]] and len(made.raw_sha256) == 1
+    # The page first: a refused check, which blocks the host for the run, comes too late to stop the load.
+    assert len(pub.urls) == 3 and "offset=0" in pub.urls[0]
+    assert made.source_urls == [pub.urls[0]] and len(made.raw_sha256) == 1
     (landed,) = (tmp_path / "landing" / "toy_cases").glob("*.json")
-    assert [f["url"] for f in json.loads(landed.read_text(encoding="utf-8"))["fetches"]] == [pub.urls[2]]
+    assert [f["url"] for f in json.loads(landed.read_text(encoding="utf-8"))["fetches"]] == [pub.urls[0]]
 
 
 def test_a_table_that_changed_once_is_read_again_and_only_the_second_read_is_kept(
     tmp_path: Path, registry: Registry
 ) -> None:
     short, full = RECORDS[:-1], RECORDS
-    pub = Publisher([(100, N), (200, N), (200, N)], reads=[short, full])
+    pub = Publisher([(SINCE, N), (LONG_AGO, N)], reads=[short, full])
     made = refresh_dataset(registry.get("toy_cases"), tmp_path, pub)
     assert pub.passes == 2 and not _notes(made.notes)
     assert made.row_count == N and made.raw_sha256 == [raw_fetch("", full).sha256]
@@ -77,8 +85,8 @@ def test_a_table_that_changed_once_is_read_again_and_only_the_second_read_is_kep
 @pytest.mark.parametrize(
     ("states", "said", "changed"),
     [
-        ([(100, N), (200, N), (300, N)], N, True),  # changed during both reads
-        ([(100, N + 2)], N + 2, False),  # stable, and more rows than were read
+        ([(SINCE, N)], N, True),  # changed during both reads
+        ([(LONG_AGO, N + 2)], N + 2, False),  # stable, and more rows than were read
     ],
 )
 def test_a_load_that_never_matches_is_kept_and_says_both_counts(
@@ -89,7 +97,7 @@ def test_a_load_that_never_matches_is_kept_and_says_both_counts(
     made = refresh_dataset(ds, tmp_path / "kept", pub)
     assert pub.passes == 2 and made.row_count == N
     (note,) = _notes(made.notes)
-    assert f"had {said:,} rows, and {N:,} were read." in note
+    assert f"counted {said:,} rows for this source, and {N:,} were read." in note
     assert ("changed while" in note) is changed
     # Read again from the saved bytes, with no network, it still says so.
     assert _notes(rebuild_dataset(ds, tmp_path / "kept", tmp_path / "out").notes) == [note]
@@ -97,18 +105,46 @@ def test_a_load_that_never_matches_is_kept_and_says_both_counts(
     assert parse_landed(ds, tmp_path / "kept").row_count == N and len(pub.urls) == asked
 
 
-@pytest.mark.parametrize("states", [[None], [(100, N + 2), None]])
-def test_a_check_that_could_not_be_read_claims_nothing(
-    tmp_path: Path, registry: Registry, states: list[tuple[int, int] | None], caplog: pytest.LogCaptureFixture
+def test_a_second_read_that_fails_keeps_the_first_with_its_note(tmp_path: Path, registry: Registry) -> None:
+    ds = registry.get("toy_cases")
+    made = refresh_dataset(ds, tmp_path, Publisher([(LONG_AGO, N + 2)], reads=[RECORDS, None]))
+    (note,) = _notes(made.notes)
+    assert made.row_count == N and f"counted {N + 2:,} rows" in note
+    lists = [json.loads(p.read_text()) for p in sorted((tmp_path / "landing" / "toy_cases").glob("*.json"))]
+    assert [(d["got"], d["fetched_all"], bool(d["problem"])) for d in lists] == [
+        (1, True, False),
+        (0, False, True),
+        (1, True, False),
+    ]
+    again = parse_landed(ds, tmp_path)
+    assert again.raw_sha256 == made.raw_sha256 and _notes(again.notes) == [note]
+
+
+def _checked(lake: Path) -> bool:
+    newest = max((lake / "landing" / "toy_cases").glob("*.json"))
+    return bool(json.loads(newest.read_text(encoding="utf-8"))["count_checked"])
+
+
+def test_a_mismatch_is_said_though_the_second_count_could_not_be_read(
+    tmp_path: Path, registry: Registry
 ) -> None:
-    pub = Publisher(states)
+    pub = Publisher([(LONG_AGO, N + 2), None])
+    made = refresh_dataset(registry.get("toy_cases"), tmp_path, pub)
+    (note,) = _notes(made.notes)
+    assert pub.passes == 2 and f"counted {N + 2:,} rows" in note and _checked(tmp_path)
+
+
+def test_a_count_that_could_not_be_read_claims_nothing_and_is_recorded(
+    tmp_path: Path, registry: Registry, caplog: pytest.LogCaptureFixture
+) -> None:
+    pub = Publisher([None])
     made = refresh_dataset(registry.get("toy_cases"), tmp_path, pub)
     assert pub.passes == 1 and made.row_count == N and not _notes(made.notes)
-    assert "isn't checked" in caplog.text
+    assert "couldn't be read" in caplog.text and not _checked(tmp_path)
 
 
 def test_a_sample_is_not_compared_with_the_count(tmp_path: Path, registry: Registry) -> None:
-    pub = Publisher([(100, N)])
+    pub = Publisher([(LONG_AGO, N)])
     refresh_dataset(registry.get("toy_cases"), tmp_path, pub, max_rows=1)
     assert len(pub.urls) == 1
 

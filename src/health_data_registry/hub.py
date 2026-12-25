@@ -222,7 +222,8 @@ def _release_text_allows(hub: Hub, ds: Dataset, version: str, sha: object, files
     (ADR 0026), by the code that reads contracts/_history (contract_history.readable_from). Asked only where
     nothing else allows the read, and the copy is fetched only for an earlier version; it is read only when its
     sha256 is the one the release's manifest records for the source's contract. A release without the copy, a
-    copy that can't be fetched and any other doubt are False, which is the refusal given without it."""
+    copy that can't be read and any other doubt are False, which is the refusal given without it. A hub that can't
+    be reached is raised as that (hub_unreachable): the next question asks again."""
     path = f"{ds.id}/{CONTRACT_FILE}"
     meta = files.get(path)
     if not isinstance(sha, str) or ds.root is None or not _release_is_older(ds, version):
@@ -236,8 +237,8 @@ def _release_text_allows(hub: Hub, ds: Dataset, version: str, sha: object, files
             data = local.read_bytes()
             config = load_config(ds.root)
         except (HubError, ChangeConfigError, OSError) as e:
-            if isinstance(e, deadline.DeadlineExceeded):
-                raise  # out of time is not an answer about the text (it is an OSError)
+            if isinstance(e, deadline.DeadlineExceeded) or getattr(e, "code", "") == "hub_unreachable":
+                raise  # no time or no connection is not an answer about the text
             logger.warning("%s: the release's contract text was not read (%s)", ds.id, type(e).__name__)
             return False
         if hashlib.sha256(data).hexdigest() != sha:

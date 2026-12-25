@@ -104,6 +104,14 @@ class Landing:
         self.path = self._new_path(self.doc["dataset"])
         self.doc.update(got=0, fetched_all=False, fetches=[])
 
+    def go_back(self, fetches: list[dict[str, Any]], problem: str) -> None:
+        """The read after start_over failed with ``problem``: what it got stays listed, and the complete read before
+        it (its ``fetches``) becomes the newest list, the one a parse reads."""
+        self.save(problem=problem)
+        self.path = self._new_path(self.doc["dataset"])
+        self.doc.update(got=len(fetches), fetches=fetches)
+        self.save(fetched_all=True)
+
     def keep(self, f: RawFetch) -> RawFetch:
         write_raw(self.lake, [f])
         self.doc["fetches"].append(
