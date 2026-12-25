@@ -568,6 +568,20 @@ def test_folders_of_sources_no_longer_carried_leave_with_the_release(
     assert gone == [("now_private/", True)] and len(ops) > 1
 
 
+def test_a_source_with_no_pull_this_week_keeps_its_folder(
+    tmp_path: Path, hub_registry: Registry, hub_lake: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(publish, "unpublishable", lambda reg, ds, lake: f"{ds.id}: no snapshot")
+    monkeypatch.setattr(publish.golive, "at_release", lambda ds, root: publish.golive.GoLive(False))
+    api = FakeApi(tmp=tmp_path)
+    api.folders = {"toy_cases": {"source": "toy_cases", "release_id": "2026-11-17-aaaa", "hosted": True}}
+    rel = _export(tmp_path, hub_registry, hub_lake, api)
+    assert list(rel.not_published) == ["toy_cases"]  # its fetch failed, and it is listed
+    ops = api.calls[1][1]["operations"]
+    assert not [op for op in ops if type(op).__name__ == "CommitOperationDelete"]
+    assert "toy_cases/README.md" in {op.path_in_repo for op in ops}
+
+
 def test_a_hub_that_cant_list_its_folders_still_gets_the_release(
     tmp_path: Path, hub_registry: Registry, hub_lake: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
