@@ -237,7 +237,7 @@ CROI is catalogued as config on the crawler factory (ADR 0016): `croi_abstracts_
 are `html_table` listings with identical source blocks, so one crawl fills both private stores
 (`private_listing.py`). CROI's robots.txt asks for 120 s between requests, and the catalog's `min_interval_s: 120`
 is a floor (config can only slow the pace), so a conference year (about 1,400 requests) takes about 47 hours. The
-crawl runs in slices: each run is one job that sends at most `max_requests` requests (default
+crawl runs in slices: each run is one job that sends at most `max_requests` requests, retries counted (default
 `listing_max_requests`, 140, about 4.7 h), under a 360-minute job timeout. Four slices a day finish a year in about two days.
 
 Each run:
@@ -255,8 +255,15 @@ Each run:
    saved pages, so a parsing fix reaches it. Each abstract page's bytes are saved as CROI sent them and
    checkpointed before anything is read from them. When the request budget is spent it stops between two requests, prints "this
    slice is done; run the same command again to carry on" and exits 0; the next run resumes from the
-   checkpoints. A year is stored, with a manifest that says it is complete, only when every abstract page CROI's
-   listing counts for it has been saved; part of a year is never stored. A page that didn't parse in full never
+   checkpoints. A year is stored as complete (its manifest says so) only when every abstract page CROI's listing
+   counts for it has been saved. Until then, a slice that ends on its request budget, its time limit, a publisher
+   error or a block stores the abstracts saved so far, with no further request, marked not complete and with the
+   listing's total (`listing_total`); each later slice replaces that copy with a fuller one. It never replaces a
+   complete year or a fuller copy, dbt never reads it, and answers say how much of the year it is. Nothing is
+   stored this way when the layout changed or a page reads as one row per person. The one way a year is complete
+   with pages lacking (#161): a listed page
+   CROI answers with 404 or 410 doesn't hold the rest back. The manifest names it (`missing_pages`), answers from
+   that year say how many are missing, and each later run checks the listing's total and asks for just those pages. A page that didn't parse in full never
    holds a year back: it is stored with its unread fields empty, and the job summary counts and names such pages,
    and item numbers two pages share, the day they are saved (the contracts' `every_page_parsed` and
    `one_page_per_abstract` quality rules count them too). A reply that isn't an abstract page (a challenge or error
