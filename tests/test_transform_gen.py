@@ -948,7 +948,9 @@ def test_printed_under_reads_the_nearest_heading_row_before_each_row(tmp_path: P
     col = reg.get("toy_cases").contract.column("reporting_area")
     assert col.printed_under == ("condition", "year", ("condition",))
     sql = tg.intermediate_sql(reg.get("toy_cases"))
-    assert ('last_value(nullif(regexp_replace(upper(trim(CAST("condition" AS VARCHAR)') in sql and (
+    assert (
+        'last_value(nullif(regexp_replace(upper(trim(regexp_replace(CAST("condition" AS VARCHAR)'
+    ) in sql and (
         'ignore nulls) over (partition by "condition" order by "year" rows between unbounded preceding and '
         'current row) AS "reporting_area_printed_under"'
     ) in sql
@@ -1497,8 +1499,21 @@ def test_a_hand_written_model_gets_its_derived_by_tests_and_conformed_meta() -> 
     }
 
 
+def test_visible_text_drops_only_what_nobody_can_see_from_a_required_text_column() -> None:
+    ds = load_registry(REPO).get("cdc_nndss_annual_tables")
+    sql = tg._derived_sql({"visibleText": "condition"}, ds)
+    assert sql.isascii() and tg._columns_read({"visibleText": "condition"}) == ["condition"]
+    printed = "COVID-\u200b19, Total\u00a7 \u200c\u200d\u2060\ufeff"
+    got = duckdb.connect().execute(f"SELECT {sql} FROM (SELECT ? AS condition)", [printed]).fetchone()
+    assert got == ("COVID-19, Total\u00a7 ",)  # case, footnote marks and ordinary spaces kept
+    for column in ("cases_flag", "table_year", "nope"):  # not required, not text, not declared
+        with pytest.raises(ValueError, match="names a text column .* declares required"):
+            tg._derived_sql({"visibleText": column}, ds)
+
+
 def test_a_hand_written_derived_by_reads_no_source() -> None:
     for spec in (
+        {"visibleText": "condition"},
         {"value": {"catalog": "title"}},
         {"concat": ["place", {"text": "-"}]},
         {

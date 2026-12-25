@@ -726,7 +726,9 @@ live-only sources included, whose models run in memory on each live read:
   never reach declares `otherwiseWarns: true`; every case and the `otherwise` must then be literal text, no case
   giving the `otherwise`'s text, and the mart gets a warning test, `<model>_<column>_never_otherwise`, that no row
   takes it (the row is kept). A `concat` reads only columns the source contract declares required,
-  since one empty part would empty the whole value. `{newestOver: {column: release_date, within: [region, ...]}}`
+  since one empty part would empty the whole value. `{visibleText: <column>}` is the column's text without characters
+  nobody can see (zero-width spaces and joiners), otherwise unchanged, for a key beside the label as printed; the
+  column is a text column the source contract declares required. `{newestOver: {column: release_date, within: [region, ...]}}`
   is true on a row whose `column` is the largest among the rows sharing its `within` columns, false on the others
   (for a table that republishes every period in each release, it says whether a row is from its period's newest
   release). It marks rows and removes none, and reads only columns the source contract declares required;

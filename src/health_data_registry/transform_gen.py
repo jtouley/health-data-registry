@@ -101,6 +101,7 @@ from health_data_registry.registry import (
     load_yaml,
     parse_contract,
     spelling_key,
+    visible_text_sql,
 )
 from health_data_registry.staging import (
     problem_select,
@@ -826,6 +827,10 @@ def model_layer(contract: Contract) -> str:
 # (or its own name), or, when it declares `derivedBy`, an expression built from that declaration:
 #   {value: <value>}                                      one value on every row
 #   {concat: [<part>, ...]}                               the parts joined as text: a column name, or {text: ...}
+#   {visibleText: <column>}                               the column's text without characters nobody can see
+#                                                         (registry.ZERO_WIDTH), otherwise unchanged: a key for a
+#                                                         label printed with them. A required text column of the
+#                                                         source contract
 #   {cases: [{when: <condition>, then: <value>}, ...], otherwise: <value>[, otherwiseWarns: true]}
 #   {newestOver: {column: c, within: [c1, ...]}}          true on a row whose c is the newest (largest) of the rows
 #                                                         sharing its within columns, false on the others: a window
@@ -1088,7 +1093,23 @@ def _newest_over_sql(spec: Any, ds: Dataset) -> str:
     return f"{_q(column)} = max({_q(column)}) over (partition by {over})"
 
 
+VISIBLE_TEXT = "visibleText"
+
+
+def _visible_text_column_sql(column: Any, ds: Dataset) -> str:
+    """A visibleText: only a required text column of the source contract, so the result is never empty or cast."""
+    declared = ds.contract.column(column) if column in ds.contract.column_names else None
+    if declared is None or not declared.required or declared.logical_type != "string":
+        raise ValueError(
+            f"a derivedBy {VISIBLE_TEXT} names a text column the source contract {ds.contract.id} declares "
+            f"required: {column!r} is not one"
+        )
+    return visible_text_sql(_q(column))
+
+
 def _derived_sql(spec: Mapping[str, Any], ds: Dataset, known: frozenset[str] = frozenset()) -> str:
+    if set(spec) == {VISIBLE_TEXT}:
+        return _visible_text_column_sql(spec[VISIBLE_TEXT], ds)
     if set(spec) == {NEWEST_OVER}:
         return _newest_over_sql(spec[NEWEST_OVER], ds)
     if set(spec) == {"value"}:
@@ -1113,8 +1134,8 @@ def _derived_sql(spec: Mapping[str, Any], ds: Dataset, known: frozenset[str] = f
         branches = "".join(f" when {when} then {then}" for when, then in whens)
         return f"case{branches} else {otherwise} end"
     raise ValueError(
-        "a derivedBy declares value, concat, newestOver, or cases and otherwise (optionally otherwiseWarns): "
-        f"{dict(spec)!r}"
+        "a derivedBy declares value, concat, visibleText, newestOver, or cases and otherwise (optionally "
+        f"otherwiseWarns): {dict(spec)!r}"
     )
 
 
@@ -1124,10 +1145,10 @@ def _uses_newest_over(value: Any) -> bool:
 
 
 def _reads_a_source(value: Any) -> bool:
-    """Whether a derivedBy reads anything from a source: a sourceContract or catalog fact, a concat or a
-    newestOver."""
+    """Whether a derivedBy reads anything from a source: a sourceContract or catalog fact, a concat, a
+    visibleText or a newestOver."""
     if isinstance(value, Mapping):
-        return bool({"sourceContract", "catalog", "concat", NEWEST_OVER} & set(value)) or any(
+        return bool({"sourceContract", "catalog", "concat", VISIBLE_TEXT, NEWEST_OVER} & set(value)) or any(
             _reads_a_source(v) for v in value.values()
         )
     if isinstance(value, list):
@@ -1138,7 +1159,8 @@ def _reads_a_source(value: Any) -> bool:
 def hand_written_derived_sql(spec: Mapping[str, Any]) -> str:
     """The SQL expression a hand-written model's derivedBy declares, which its SQL must write exactly: compiled as a
     generated mart's is. A hand-written model has no one source, so its derivedBy gives only literal values and
-    tests its own columns; one that reads a source's fact or concatenates columns is refused."""
+    tests its own columns; one that reads a source's fact or a source's column (concat, visibleText) is
+    refused."""
     if _reads_a_source(spec):
         raise ValueError(
             f"a hand-written model's derivedBy gives literal values only, reading no source fact: {dict(spec)!r}"
@@ -2004,7 +2026,8 @@ def _lit(value: str) -> str:
 
 
 def _key_sql(col: str) -> str:
-    """SQL for registry.label_key (the same edge whitespace, case and dots as the read path)."""
+    """SQL for registry.label_key (the same edge whitespace, case, dots and zero-width characters as the read
+    path)."""
     return label_key_sql(_q(col))
 
 
@@ -2579,6 +2602,8 @@ def _columns_read(spec: Any) -> list[str]:
     if isinstance(spec, Mapping):
         if "column" in spec:
             found.append(str(spec["column"]))
+        if VISIBLE_TEXT in spec:
+            found.append(str(spec[VISIBLE_TEXT]))
         found += [str(p) for p in spec.get("concat") or [] if isinstance(p, str)]
         for value in spec.values():
             found += _columns_read(value)
@@ -3011,7 +3036,8 @@ def observed_places_sql(registry: Registry) -> str:
     )
     return (
         f"-- {HEADER.format(src='contracts/ (schema customProperties.conformedDimensions)')}\n"
-        "-- A place label matches dim_place by name (label_key: case, edge spaces and dots ignored) at the levels the\n"
+        "-- A place label matches dim_place by name (label_key: case, edge spaces, dots and zero-width\n"
+        "-- characters ignored) at the levels the\n"
         "-- source reports, or by its contract's conformedDimensions label; FIPS sources build the key (county 000 is\n"
         "-- the Census file's state row). dim_place's label aliases (readIn: labels) are matched too. A label that names\n"
         "-- no place in dim_place, or names more than one, is left out of this observed list; flag_unmapped_places queues it for review.\n"
