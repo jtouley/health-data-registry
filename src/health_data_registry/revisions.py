@@ -661,9 +661,14 @@ def _method(
     elif later_table_last < min(week, weeks_next):
         text += f" The registry's copy of the {year + 1} tables runs through week {later_table_last}."
     if week > weeks_next:
+        text += f" The {year + 1} tables have no week {week}, so no area can be paired at it"
+        # The week to ask for instead is one the later tables hold: their year may still be running.
+        reached = weeks_next if later_table_last is None else min(weeks_next, later_table_last)
         text += (
-            f" The {year + 1} tables have no week {week}, so no area can be paired at it; ask for week={weeks_next} "
-            f"for a same-week pair, which covers weeks 1-{weeks_next} of {year}'s {weeks_ref}, not the whole year."
+            "."
+            if later_table_last is None
+            else f"; ask for week={reached} for a same-week pair, which covers weeks 1-{reached} of {year}'s "
+            f"{weeks_ref}, not the whole year."
         )
     return text
 
