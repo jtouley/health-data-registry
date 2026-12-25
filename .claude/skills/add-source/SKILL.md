@@ -100,8 +100,9 @@ Extensions (`adapters/extensions/`) reshape a layout by name, such as wide colum
 column, or a county name that repeats across states, can gain a column beside what was sent with `label_columns`
 (a staging extension; raw is untouched).
 
-**Check how area codes read.** A two-letter code is taken as a state: `NE` for Northeast is served as Nebraska. Ask
-for each area the source holds and check the label that comes back. **None fits?** Stop. A
+**Check how area codes read.** A two-letter code is taken as a state (`NE` for Northeast is served as Nebraska) and a
+bare number as a FIPS code (HHS Region `10` is served as Delaware). Ask for each area the source holds and check the
+label that comes back. **None fits?** Stop. A
 new type needs an ADR and a new extension needs code: neither is a config-only PR.
 
 ## 3. Catalog entry: `catalog/<id>.yaml`
@@ -180,7 +181,9 @@ synonyms only where the publisher's own text ties the two names, with `source`, 
 ([docs](../../../docs/dev/README.md#adding-a-dataset) step 3). Give a weekly or monthly series its own time grain,
 not yearly, declare `generic_series` where any catalogued condition should be askable through one metric (a routing
 test needs a plain question to reach the series), and say what a figure is and is not (`measureMeaning` on the contract's measure column) where the label
-alone would claim more than the publisher states.
+alone would claim more than the publisher states. No measure kind fits a count of something other than people, such
+as tests done: don't declare it as cases. Leave it in the mart for `query_sql`, as `cdc_nssp_lab_positivity` does, and
+say so in the PR.
 
 ## 7. dbt models
 
@@ -210,8 +213,10 @@ total row if the source has them.
 - Add the id to `STORED` in `tests/raw_layer_helpers.py` (redistributable sources only).
 - `transform/models/unit_tests/<id>.yml`: one test for each thing the mart derives.
 - `tests/test_source_<id>.py` (copy `test_source_cdc_nvsn_positivity.py`): a plain question finds it, and the
-  answer keeps its flags. Shared setup is in `tests/fixture_lake_helpers.py`.
-- `tests/integration/test_live_<id>.py` (marker `network`; `_live.py` has the checks).
+  answer keeps its flags. Shared setup is in `tests/fixture_lake_helpers.py` (`live_engine` is only for a source read
+  live; use `built` or `passing` otherwise).
+- `tests/integration/test_live_<id>.py` (marker `network`). Use the helpers in `_live.py`; copying another file's
+  `live` fixture name fails `make sprawl`.
 - `changelog.d/<short-name>.md` ([format](../../../changelog.d/README.md)).
 
 No question sets come with the PR. After merge, the go-live eval (when enabled) writes and runs them for
