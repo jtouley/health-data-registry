@@ -90,6 +90,7 @@ from health_data_registry.period_status import PERIOD_STATUS, period_status_sql
 from health_data_registry.product import product_files
 from health_data_registry.quality import condition_sql, measure_sql, rules_for
 from health_data_registry.registry import (
+    Column,
     ConformedDimensions,
     Contract,
     Dataset,
