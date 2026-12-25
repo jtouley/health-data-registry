@@ -504,12 +504,29 @@ def control_plane_sources(root: Path) -> str:
     return _dump(HEADER.format(src=f"{CONTROL_PLANE_CONTRACTS.as_posix()}/"), doc)
 
 
+def _with_row_sha256(ds: Dataset, raw: str) -> str:
+    """``raw``, with each row's _raw_sha256 naming its own responses where a staging step says which field does
+    (the whole load's list is then too long to carry on every row)."""
+    for ext, args in _staging_steps(ds):
+        own = ext.run(args, raw, list(ext.input_fields(args))).raw_sha256_field
+        if own:
+            raw = f'(SELECT * REPLACE ("{own}" AS "_raw_sha256") FROM {raw})'  # noqa: S608 - a registered name
+    return raw
+
+
+def _rows_sentence(rows_per_row: int | None, where: str | None) -> str:
+    if rows_per_row is None:
+        return " (each raw row makes the rows the load's own column list says).\n"
+    return f" (one {'such ' if where else ''}raw row makes {rows_per_row} row{'' if rows_per_row == 1 else 's'}).\n"
+
+
 def staging_sql(ds: Dataset) -> str:
     provenance = ",\n  ".join(f'"{p}"' for p in PROVENANCE)
     # The source's staging extensions (if any) wrap the raw relation: the same SQL the lake and the live read run.
     raw = f"{{{{ source('{PRIVATE_SOURCE if is_private(ds) else 'raw'}', '{ds.id}') }}}}"
-    sql, _fields, rows_per_row = staged_source(ds.entry, raw, None)
     steps = _staging_steps(ds)
+    raw = _with_row_sha256(ds, raw)
+    sql, _fields, rows_per_row = staged_source(ds.entry, raw, None)
     checked = (
         " The live read checks\n-- the pages' layout and this row count before it answers (staging.stage_entry).\n"
         if is_live_only(ds)
@@ -525,7 +542,7 @@ def staging_sql(ds: Dataset) -> str:
     reshape = (
         "-- Staging steps: "
         + ", ".join(ext.name for ext, _a in steps)
-        + f" (one {'such ' if where else ''}raw row makes {rows_per_row} row{'' if rows_per_row == 1 else 's'}).\n"
+        + _rows_sentence(rows_per_row, where)
         + picked
         + checked
         if steps

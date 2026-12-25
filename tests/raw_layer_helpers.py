@@ -54,6 +54,7 @@ STORED = (
     "cdc_nis_teen_coverage",
     "cdc_nndss_annual_tables",
     "cdc_nndss_weekly",
+    "cdc_nndss_weekly_2014_2021",
     "cdc_nors_outbreaks",
     "cdc_nrevss_positivity",
     "cdc_nssp_ed_demographics",

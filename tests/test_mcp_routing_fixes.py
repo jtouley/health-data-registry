@@ -591,6 +591,7 @@ def test_an_analysis_decline_keeps_to_the_source_asked_for(catalogue: Registry, 
     assert out["served_elsewhere"] == [
         "Legionellosis (cdc_nndss_annual_tables)",
         "Legionellosis (cdc_nndss_weekly)",
+        "Legionellosis (cdc_nndss_weekly_2014_2021)",
     ]
 
 
@@ -606,6 +607,7 @@ def test_the_close_column_hint_names_only_the_querys_tables() -> None:
 def test_a_plain_varicella_question_gets_the_disease_not_kindergarten_coverage(catalogue: Registry) -> None:
     assert {ds.id for ds, _ in tools.series_for(catalogue, "varicella")} == {
         "cdc_nndss_weekly",
+        "cdc_nndss_weekly_2014_2021",
         "cdc_nndss_annual_tables",
     }
     # A vaccination question gets every catalogued varicella coverage series (kindergarten, young children), and

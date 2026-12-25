@@ -489,6 +489,14 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cdc_nndss_weekly_2014_2021
+    description: NNDSS weekly provisional counts of notifiable infectious diseases as each week's table printed them, 2014 to 2021.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_nndss_weekly_2014_2021
+    customProperties:
+    - property: hosted
+      value: true
   - name: cdc_nors_outbreaks
     description: CDC National Outbreak Reporting System (NORS) foodborne, waterborne and enteric disease outbreaks, one row per outbreak, with etiology, setting, mode of transmission and illnesses, hospitalisations and deaths, by state of exposure.
     type: tables

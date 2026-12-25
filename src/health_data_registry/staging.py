@@ -512,21 +512,32 @@ def raw_rows_where(entry: CatalogEntry) -> str | None:
 
 def staged_source(
     entry: CatalogEntry, relation: str, present: set[str] | None
-) -> tuple[str, set[str] | None, int]:
+) -> tuple[str, set[str] | None, int | None]:
     """The relation after the source's staging extensions, the fields it then has (None when not known), and how
-    many staged rows one raw row makes.
+    many staged rows one raw row makes (None: a step counts them from the load, expected_rows).
 
     With ``present`` None (the generated dbt model, a ``--max-rows`` sample) each step is given only the fields
     it declares it reads, so its layout check can't see a missing or extra column: the full load already refused
     such a file before LATEST moved, and dbt reads only what LATEST names. ``made_fields`` gives the fields the
     steps make in either case, for the row guard.
     """
-    sql, fields, rows_per_row = relation, present, 1
-    for ext, args in _steps(entry):
+    sql, fields = relation, present
+    rows_per_row: int | None = 1
+    steps = _steps(entry)
+    for ext, args in steps:
         step = ext.run(args, sql, sorted(fields) if fields is not None else list(ext.input_fields(args)))
-        sql, rows_per_row = step.sql, rows_per_row * step.rows_per_row
+        if step.rows_per_row is None and len(steps) > 1:
+            raise ValueError(f"{entry.id}: {ext.name} counts its own rows, so it is the only staging step")
+        sql = step.sql
+        rows_per_row = None if step.rows_per_row is None else (rows_per_row or 1) * step.rows_per_row
         fields = set(step.fields) if fields is not None else None
     return sql, fields, rows_per_row
+
+
+def expected_rows_sql(entry: CatalogEntry, relation: str) -> str:
+    """The query a self-counting staging step (rows_per_row None) gives for the number of rows it must make."""
+    ext, args = _steps(entry)[0]
+    return str(ext.run(args, relation, list(ext.input_fields(args))).expected_rows)
 
 
 def made_fields(entry: CatalogEntry) -> set[str]:
@@ -574,10 +585,11 @@ def _stage_refusing_codebook(
     try:
         return stage(con, contract, source, table=table, temp=temp, present=present, query=query)
     except duckdb.InvalidInputException as e:
-        if "codebook_decode:" not in str(e):
+        said = next((p for p in ("codebook_decode: ", "weekly_table_rows: ") if p in str(e)), None)
+        if said is None:
             raise
         con.execute(f"DROP TABLE IF EXISTS {_q(table)}")
-        raise ContractLayoutRefused(f"{contract.id}: {str(e).split('codebook_decode: ', 1)[1]}") from e
+        raise ContractLayoutRefused(f"{contract.id}: {str(e).split(said, 1)[1]}") from e
 
 
 def _refuse_wrong_cardinality(
@@ -587,15 +599,22 @@ def _refuse_wrong_cardinality(
     *,
     row_count: int,
     raw_rows: int,
-    rows_per_row: int,
+    rows_per_row: int | None,
     data_only: bool,
+    expected: str | None = None,
 ) -> None:
-    """Refuse a load whose staged row count is not raw rows times the steps' declared rows_per_row."""
-    if row_count != raw_rows * rows_per_row:
+    """Refuse a load whose staged row count is not raw rows times the steps' declared rows_per_row, or, where a step
+    counts its own (``expected``, its query), the number that query gives."""
+    if rows_per_row is None:
+        found = con.execute(str(expected)).fetchone()
+        wanted = int(found[0] or 0) if found else 0
+    else:
+        wanted = raw_rows * rows_per_row
+    if row_count != wanted:
         con.execute(f"DROP TABLE IF EXISTS {_q(table)}")
         raise ContractLayoutRefused(
             f"{contract.id}: staging made {row_count} rows from {raw_rows}{' data' if data_only else ''}, not the "
-            f"{raw_rows * rows_per_row} "
+            f"{wanted} "
             "its declared steps make; nothing was kept"
         )
 
@@ -633,6 +652,7 @@ def stage_entry(
             raise
         person_level = str(e)
     split = _raw_split(entry)
+    expected = expected_rows_sql(entry, source) if rows_per_row is None else None
     if split:
         source = _refuse_unpicked_raw_rows(con, contract, source, split)
     row = con.execute(f"SELECT count(*) FROM {source}").fetchone()  # noqa: S608 - a relation built by the caller
@@ -646,5 +666,6 @@ def stage_entry(
         raw_rows=raw_rows,
         rows_per_row=rows_per_row,
         data_only=split is not None,
+        expected=expected,
     )
     return replace(report, person_level=person_level)

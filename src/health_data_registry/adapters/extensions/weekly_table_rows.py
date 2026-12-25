@@ -1,0 +1,248 @@
+"""weekly_table_rows (hook staging): many wide tables, one row per original row and column group.
+
+For a publisher that serves one kind of table as many datasets, each with its own columns (CDC's per-table weekly
+NNDSS datasets): the raw layer holds each dataset's column list (``record_kind`` column) and each of its rows whole,
+as JSON text (``record_kind`` row). Staging reads what each column means from the publisher's own column name,
+``<condition>, <measure>[, flag]``, and makes one row per publisher row and condition, with each figure beside its
+own flag. Every value is copied as sent; nothing is computed, filled or dropped.
+
+The groups are told apart by position: the k-th column of one kind (measure, flag or not) in a dataset belongs to
+its k-th condition, so each condition has each measure once, in any order within its group. A load is refused when a
+column is neither a key, a declared ignored column nor a readable measure, or when a dataset's measures don't come
+out to one each per condition. A cumulative column names its year (``cumulative``'s one group): the later of a
+dataset's two years is the current year's running total, the other the previous year's.
+
+The condition is the publisher's own name of the current-figure column, without the footnote marks given in
+``footnote_marks`` and with runs of spaces read as one; spellings stay as published.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable
+
+from pydantic import Field, field_validator
+
+from health_data_registry.adapters.extensions import Extension, ExtensionLayoutRefused, StagingStep, register
+from health_data_registry.source_config import Strict, safe_pattern
+
+# The fields of the two record kinds (adapters.socrata.TABLE_FIELDS).
+INPUTS = (
+    "record_kind", "nndss_table", "field", "column_name", "position", "data_type", "publisher_row", "row_sha256",
+)  # fmt: skip
+
+
+class Measure(Strict):
+    """One measure a column name can end in: the output column, and the pattern its name matches."""
+
+    into: str = Field(pattern=r"^[a-z][a-z0-9_]{0,40}$")
+    pattern: str
+
+    @field_validator("pattern")
+    @classmethod
+    def _pattern(cls, v: str) -> str:
+        return safe_pattern(v)
+
+
+class Args(Strict):
+    # The measure a group's condition name is read from, and that every group has.
+    current: Measure
+    # Measures some groups have (a table with a median and one without).
+    measures: list[Measure] = Field(min_length=1, max_length=16)
+    optional: list[str] = Field(default_factory=list)
+    # A running total whose name carries its year (one group in the pattern): into, and into + "_previous_year".
+    cumulative: Measure
+    # The publisher columns holding each row's key: our name -> the field names it goes by.
+    keys: dict[str, list[str]] = Field(min_length=1)
+    # Columns that are no figure (map points, sort keys), matched whole against the field name.
+    ignore_fields: str
+    flag_suffix: str = Field(min_length=1, max_length=16)
+    footnote_marks: str = Field(min_length=1, max_length=64)
+
+    @field_validator("ignore_fields")
+    @classmethod
+    def _ignore(cls, v: str) -> str:
+        return safe_pattern(v)
+
+    @field_validator("keys")
+    @classmethod
+    def _keys(cls, v: dict[str, list[str]]) -> dict[str, list[str]]:
+        for name, fields in v.items():
+            if not name.isidentifier() or not fields or any(not f.isidentifier() for f in fields):
+                raise ValueError("keys name plain columns, each read from plain publisher field names")
+        return v
+
+    def values(self) -> list[str]:
+        """The figure columns the step makes, in order, without their flags."""
+        return [
+            self.current.into,
+            *(m.into for m in self.measures),
+            self.cumulative.into,
+            f"{self.cumulative.into}_previous_year",
+        ]
+
+
+def _lit(text: str) -> str:
+    return "'" + text.replace("'", "''") + "'"
+
+
+def _q(ident: str) -> str:
+    return '"' + ident.replace('"', '""') + '"'
+
+
+def _columns_sql(args: Args, relation: str) -> str:
+    """One row per figure column of each dataset: its measure, whether it is a flag, its condition as named, and the
+    number of its group. A column that is neither a key, ignored nor readable is kept with no measure."""
+    keys = ", ".join(_lit(f) for fields in args.keys.values() for f in fields)
+    measures = [args.current, *args.measures, args.cumulative]
+    # A measure's own groups (the cumulative year) are made non-capturing here, so the three groups below are these.
+    ends = "|".join(f"(?:{re.sub(r'(?<!\\)\((?!\?)', '(?:', m.pattern)})" for m in measures)
+    marks = f"[{args.footnote_marks}]*"
+    flag = f"(,\\s*{args.flag_suffix})?"
+    # <condition><comma, or footnote marks and a space><measure><marks><, flag>
+    shape = f"(?i)^\\s*(.*?)(?:\\s*,\\s*|{marks}\\s+)({ends})\\s*{marks}\\s*{flag}\\s*$"
+    read = f"regexp_extract(name, {_lit(shape)}, ['condition', 'measure', 'flag'])"
+    cases = " ".join(
+        f"WHEN regexp_full_match(m.measure, {_lit(m.pattern)}, 'i') THEN {_lit(m.into)}" for m in measures
+    )
+    year = f"regexp_extract(m.measure, {_lit(args.cumulative.pattern)}, 1, 'i')"
+    return f"""
+  SELECT nndss_table, field, column_name, pos, m.condition AS condition,
+    CASE {cases} END AS measure,
+    m.flag <> '' AS is_flag,
+    TRY_CAST(CASE WHEN regexp_full_match(m.measure, {_lit(args.cumulative.pattern)}, 'i') THEN {year} END AS INTEGER) AS year
+  FROM (
+    SELECT nndss_table, field, column_name, CAST(position AS INTEGER) AS pos,
+      {read} AS m
+    FROM (
+      SELECT *, regexp_replace(column_name, '\\s+', ' ', 'g') AS name FROM {relation}
+      WHERE record_kind = 'column' AND field NOT IN ({keys})
+        AND data_type NOT IN ('point', 'location')  -- Socrata's map columns: never a figure
+        AND NOT regexp_full_match(field, {_lit(args.ignore_fields)})
+    )
+  )"""  # noqa: S608 - quoted literals and validated patterns
+
+
+def _groups_sql(args: Args, relation: str) -> str:
+    """The columns, each cumulative one named current or previous year, and numbered within its dataset."""
+    cum = _lit(args.cumulative.into)
+    prev = _lit(f"{args.cumulative.into}_previous_year")
+    return f"""
+  SELECT nndss_table, field, column_name, condition, is_flag, year, into_name,
+    row_number() OVER (PARTITION BY nndss_table, into_name, is_flag ORDER BY pos) AS grp
+  FROM (
+    SELECT *, CASE
+        WHEN measure = {cum} AND year < max(year) OVER (PARTITION BY nndss_table) THEN {prev}
+        ELSE measure END AS into_name
+    FROM ({_columns_sql(args, relation)})
+  )"""  # noqa: S608 - quoted literals
+
+
+def _checked_sql(args: Args, relation: str) -> str:
+    """The columns, or an error naming the first dataset whose columns can't be read as whole groups."""
+    needed = [n for n in args.values() if n not in args.optional]
+    listed = ", ".join(_lit(n) for n in needed)
+    all_names = ", ".join(_lit(n) for n in args.values())
+    refused = "weekly_table_rows: dataset "
+    return f"""
+  SELECT g.*, CASE
+      WHEN g.into_name IS NULL THEN error({_lit(refused)} || g.nndss_table || ' has a column whose name is not a figure or a flag: ' || g.column_name)
+      WHEN b.bad IS NOT NULL THEN error({_lit(refused)} || g.nndss_table || ' does not have each measure and its flag once per condition')
+    END AS _refused
+  FROM ({_groups_sql(args, relation)}) g
+  LEFT JOIN (
+    SELECT nndss_table, 1 AS bad
+    FROM (
+      SELECT nndss_table, into_name, is_flag, count(*) AS n
+      FROM ({_groups_sql(args, relation)}) WHERE into_name IS NOT NULL GROUP BY ALL
+    )
+    GROUP BY nndss_table
+    HAVING count(DISTINCT n) <> 1 OR count(*) FILTER (WHERE into_name IN ({listed})) <> {2 * len(needed)}
+      OR count(*) FILTER (WHERE into_name NOT IN ({all_names})) > 0
+  ) b USING (nndss_table)"""  # noqa: S608 - quoted literals
+
+
+def _blocks_sql(args: Args, relation: str) -> str:
+    """One row per dataset and condition group: its condition and the publisher field of each figure and flag."""
+    cells = []
+    for name in args.values():
+        for is_flag, suffix in ((False, ""), (True, "_flag")):
+            want = f"into_name = {_lit(name)} AND " + ("is_flag" if is_flag else "NOT is_flag")
+            cells.append(f"max(field) FILTER (WHERE {want}) AS {_q('f_' + name + suffix)}")
+    now = f"into_name = {_lit(args.current.into)} AND NOT is_flag"
+    label = (
+        f"regexp_replace(regexp_replace(regexp_replace(max(condition) FILTER (WHERE {now}), "
+        f"{_lit('[' + args.footnote_marks + ']+')}, '', 'g'), '\\s+', ' ', 'g'), '\\s+,', ',', 'g')"
+    )
+    year = f"max(year) FILTER (WHERE into_name = {_lit(args.cumulative.into)} AND NOT is_flag)"
+    return f"""
+  SELECT nndss_table, grp, rtrim(trim({label}), ' ,') AS condition,
+    max(column_name) FILTER (WHERE {now}) AS column_name,
+    CAST({year} AS VARCHAR) AS cumulative_year,
+    {", ".join(cells)}
+  FROM ({_checked_sql(args, relation)})
+  WHERE _refused IS NULL
+  GROUP BY nndss_table, grp"""  # noqa: S608 - quoted identifiers and literals
+
+
+def _data_sql(args: Args, relation: str) -> str:
+    """The publisher rows, their cells by field name. Every other column of the relation (a row's dataset and the
+    provenance a load adds) is handed on; the record fields that only describe a column are not."""
+    dropped = ", ".join(_q(f) for f in INPUTS if f != "nndss_table")
+    return f"""SELECT * EXCLUDE ({dropped}), from_json(publisher_row, '"MAP(VARCHAR, VARCHAR)"') AS cells
+    FROM {relation} WHERE record_kind = 'row'"""  # noqa: S608 - a relation the caller built
+
+
+def outputs(args: Args) -> list[str]:
+    figures = [f for name in args.values() for f in (name, f"{name}_flag")]
+    return [*args.keys, "condition", *figures, "cumulative_year", "column_name", "nndss_table"]
+
+
+def staging(args: Args, relation: str, fields: Iterable[str]) -> StagingStep:
+    missing = [f for f in INPUTS if f not in set(fields)]
+    if missing:
+        raise ExtensionLayoutRefused(f"the load no longer has the field {', '.join(missing)}")
+    keys = [
+        "coalesce(" + ", ".join(f"d.cells[{_lit(f)}]" for f in names) + f") AS {_q(name)}"
+        for name, names in args.keys.items()
+    ]
+    figures = [
+        f"d.cells[b.{_q('f_' + name + suffix)}] AS {_q(name + suffix)}"
+        for name in args.values()
+        for suffix in ("", "_flag")
+    ]
+    select = ", ".join(
+        [*keys, "b.condition", *figures, "b.cumulative_year", "b.column_name", "d.* EXCLUDE (cells)"]
+    )
+    blocks = _blocks_sql(args, relation)
+    sql = f"(SELECT {select} FROM ({_data_sql(args, relation)}) d JOIN ({blocks}) b USING (nndss_table))"  # noqa: S608
+    # A dataset with rows but no readable column group would make no row, so each such row still counts one and the
+    # load is refused.
+    expected = (
+        f"SELECT sum(coalesce(b.n, 1)) FROM ({_data_sql(args, relation)}) d LEFT JOIN "  # noqa: S608
+        f"(SELECT nndss_table, count(*) AS n FROM ({blocks}) GROUP BY ALL) b USING (nndss_table)"
+    )
+    return StagingStep(
+        sql=sql,
+        fields=tuple(outputs(args)),
+        rows_per_row=None,
+        expected_rows=expected,
+        raw_sha256_field="row_sha256",
+    )
+
+
+def input_fields(args: Args) -> list[str]:
+    return list(INPUTS)
+
+
+EXTENSION = register(
+    Extension(
+        name="weekly_table_rows",
+        hook="staging",
+        args_model=Args,
+        run=staging,
+        summary="Many wide tables, each with its own columns, become one row per original row and condition, the "
+        "columns read from their published names; every value is copied as published.",
+        input_fields=input_fields,
+    )
+)

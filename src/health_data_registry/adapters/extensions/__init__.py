@@ -71,7 +71,13 @@ class StagingStep:
 
     sql: str
     fields: tuple[str, ...]
-    rows_per_row: int
+    rows_per_row: int | None
+    # With rows_per_row None (rows made from what the load itself lists): a query over the raw relation giving the
+    # number of rows the step must make, which the core checks as it does rows_per_row.
+    expected_rows: str | None = None
+    # A raw field naming the sha256 of the responses each row was read from; the dbt staging model reads it as the
+    # row's _raw_sha256 in place of the whole load's list (the snapshot's manifest still names every response).
+    raw_sha256_field: str | None = None
     # Fields the step adds to the grain (wide_to_long's key_field): the contract's primary key must include each,
     # or the staged model's one-row-per-key test would fail on good data (registry checks it at load).
     key_fields: tuple[str, ...] = ()
@@ -163,6 +169,7 @@ def _load() -> None:
         pubmed_record,
         sidebar_fields,
         text_parts,
+        weekly_table_rows,
         wide_to_long,
     )
 
@@ -179,5 +186,6 @@ def _load() -> None:
         pubmed_record,
         sidebar_fields,
         text_parts,
+        weekly_table_rows,
         wide_to_long,
     )  # imported only so each registers itself

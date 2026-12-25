@@ -1,0 +1,863 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_cdc_nndss_weekly_2014_2021
+name: Fact - NNDSS weekly notifiable disease cases, 2014 to 2021
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: 'Every row of CDC''s NNDSS weekly tables for 2014 to 2021 (cdc_nndss_weekly_2014_2021) as one fact per
+    reporting area, MMWR year, MMWR week and condition: each figure as published, with its flag and what it means.'
+  usage: Read one condition, area and week, or the latest week of a year for its year-to-date count. Never add weekly
+    counts across weeks into a year, never add a total row to its parts, and never count a flagged figure as 0.
+    Built by transform/models/marts/fct_cdc_nndss_weekly_2014_2021.sql from int_cdc_nndss_weekly_2014_2021.
+  limitations: 'The same limits as the source contract: provisional counts by jurisdiction of residence; condition
+    names and area spellings change between years.'
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: contracts/cdc_nndss_weekly_2014_2021.odcs.yaml
+    description: The source dataset's contract
+schema:
+- name: fct_cdc_nndss_weekly_2014_2021
+  physicalName: fct_cdc_nndss_weekly_2014_2021
+  physicalType: table
+  logicalType: object
+  description: 'One row per reporting area, MMWR year, MMWR week and condition as one table named it: every row
+    of int_cdc_nndss_weekly_2014_2021, none removed, none added. No row key is declared (a few CDC datasets repeat
+    a week). Summary areas are marked by is_total_row.'
+  customProperties:
+  - property: layer
+    value: marts
+  - property: conformedDimensions
+    description: 'How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why
+      there is none. dim_place joins on place_key; dim_condition (#223) joins once it lands.'
+    value:
+      place:
+        column: place_key
+        keyedBy: key
+        level: place_level
+      condition:
+        column: condition
+        keyedBy: label
+      time:
+        column: mmwr_week
+        grain: week
+  - property: calendar
+    value:
+      model: mmwr_calendar
+      joinOn:
+        mmwr_year: mmwr_year
+        mmwr_week: mmwr_week
+    description: The MMWR calendar gives each row's week dates, matched on the published MMWR year and week.
+  - property: source
+    value: cdc_nndss_weekly_2014_2021
+  - property: totalRows
+    value: is_total_row
+  - property: tableShape
+    value: surveillance_series
+  properties:
+  - name: reporting_area
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'The reporting area as CDC''s table wrote it: the US total (UNITED STATES to 2018, US RESIDENTS
+      from 2019), TOTAL, a census division, a state, New York City, a territory, US territories or non-US residents.
+      Spellings differ between the 2014-2018 and the 2019-2021 tables, so match places on place_key.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: reporting_area
+  - name: place_label_key
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The reporting area in upper case without dots. A whole-place match must also read partial_place_note.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: reporting_area_key
+  - name: partial_place_note
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'Where the area covers only part of the place of the same name, what it covers: New York is New
+      York State without New York City, which NNDSS reports as its own area, so it is not the whole state. Empty
+      for every other area.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+      description: 'Only New York carries a note, so a load without New York rows has none: the data, not a broken
+        field.'
+    - property: sourceField
+      value: reporting_area_partial_note
+  - name: place_level
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'What kind of place the row is, by its name, never by row order: all reported cases (TOTAL), nation
+      (UNITED STATES or US RESIDENTS), territories combined (US TERRITORIES), non-US residents, census division,
+      part of a state (New York without New York City), city (New York City), territory, or state. Compare places
+      of one level only.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: reporting_area_key
+            blank: true
+          then: 'not keyed: CDC printed no area in this row'
+        - when:
+            column: reporting_area_key
+            equals: TOTAL
+          then: 'all reported cases: US residents, territories and non-US residents'
+        - when:
+            column: reporting_area_key
+            equals: UNITED STATES
+          then: nation
+        - when:
+            column: reporting_area_key
+            equals: US RESIDENTS
+          then: nation
+        - when:
+            column: reporting_area_key
+            equals: US TERRITORIES
+          then: territories combined
+        - when:
+            column: reporting_area_key
+            equals: NON-US RESIDENTS
+          then: non-US residents
+        - when:
+            column: is_total_row
+            equals: true
+          then: census division
+        - when:
+            column: reporting_area_partial_note
+            filled: true
+          then: part of a state
+        - when:
+            column: reporting_area_key
+            equals: NEW YORK CITY
+          then: city
+        - when:
+            column: reporting_area_key
+            oneOf:
+            - AMER SAMOA
+            - AMERICAN SAMOA
+            - CNMI
+            - NORTHERN MARIANA ISLANDS
+            - GUAM
+            - PUERTO RICO
+            - VIRGIN ISL
+            - US VIRGIN ISLANDS
+          then: territory
+        otherwise: state
+  - name: is_total_row
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: true
+    description: 'True on a printed summary row: the US total, TOTAL, US TERRITORIES and the census divisions (the
+      source contract''s totalRows). Non-US residents is its own group, not a sum. A total row is never added to
+      the rows it sums.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: mmwr_year
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: The MMWR (epidemiological) year of the weekly table.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: mmwr_year
+  - name: mmwr_week
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: The MMWR week of the weekly table, 1 to 52, or 53 in 53-week years.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: mmwr_week
+  - name: period_grain
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'What one row''s period is: ''week'', the MMWR week, as the semantic model''s time grain declares
+      it.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: mmwr_week
+            filled: true
+          then: week
+        otherwise: week
+  - name: period_start
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: The Sunday that starts the row's MMWR week (the MMWR calendar, reference model mmwr_calendar);
+      empty only where the week is outside the calendar's years.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: calendar.week_start
+  - name: period_end
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: The Saturday that ends the row's MMWR week (the MMWR calendar); empty only where the week is outside
+      the calendar's years.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: calendar.week_end
+  - name: condition
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The notifiable condition as that year's table named it in its column names, footnote marks removed.
+      Spellings differ between years and are kept apart; confirmed and probable series sit side by side and are
+      never added.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: condition
+  - name: counts_what
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'What the row''s counts count: ''deaths'' for Influenza-associated pediatric mortality (deaths
+      of children under 18, not cases), else ''cases''. It changes no number.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      description: The labels are the keys of the source contract's countsDeaths, word for word.
+      value:
+        cases:
+        - when:
+            column: condition
+            oneOf:
+            - Influenza-associated pediatric mortality
+          then: deaths
+        otherwise: cases
+  - name: week_cases
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'Cases of the condition reported in the area in this MMWR week, as published. Empty where CDC wrote
+      a flag or nothing; never a zero. Never add weeks into a year: use ytd_cases. Under influenza-associated pediatric
+      mortality, this counts deaths of children under 18, not cases.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: cases
+    - property: sourceField
+      value: week_cases
+  - name: week_cases_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'CDC''s flag on week_cases, exactly as written: ''-'' no reported cases, U unavailable, N not reportable
+      in the jurisdiction, NN not nationally notifiable, NP nationally notifiable but not published, NC not calculated.'
+    enum:
+    - value: '-'
+      label: no reported cases
+    - value: U
+      label: unavailable
+    - value: N
+      label: not reportable in this jurisdiction
+    - value: NN
+      label: not nationally notifiable
+    - value: NP
+      label: nationally notifiable but not published
+    - value: NC
+      label: not calculated
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+      description: Empty beside every published figure, so it may be empty in a whole load.
+    - property: sourceField
+      value: week_cases_flag
+  - name: week_cases_flag_meaning
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: What CDC's flag on week_cases means, in the words of the table notes; empty where there is no flag
+      or the code is not in the notes.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+      description: Empty wherever the flag is, so it may be empty in a whole load.
+    - property: sourceField
+      value: week_cases_flag_meaning
+  - name: week_cases_not_reported
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: true
+    description: 'True where the figure has no number and its flag is ''-'', the code the source contract declares
+      as not reported: never a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: week_cases
+            filled: true
+          then: false
+        - when:
+            column: week_cases_flag_not_reported
+            equals: true
+          then: true
+        otherwise: false
+  - name: week_cases_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether week_cases was published, in words: published, not reported, or not published with the
+      flag''s meaning. It removes nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: week_cases
+            filled: true
+          then: published
+        - when:
+            column: week_cases_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty, with no flag'
+        - when:
+            column: week_cases_flag_not_reported
+            equals: true
+          then:
+            concat:
+            - text: not reported (the publisher's '
+            - week_cases_flag
+            - text: '''), never a zero'
+        - when:
+            column: week_cases_flag_meaning
+            filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - week_cases_flag_meaning
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - week_cases_flag
+          - text: ''', a code its contract does not list'
+  - name: median_week_cases_prior_52_weeks
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Median weekly count over the previous 52 weeks, as published in the 2014 to 2018 tables; empty
+      from 2019. Never add it up.
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: cases
+    - property: sourceField
+      value: median_52_week
+    - property: mayBeEmpty
+      value: true
+      description: The 2019 to 2021 tables print no median.
+  - name: median_week_cases_prior_52_weeks_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'CDC''s flag on median_week_cases_prior_52_weeks, exactly as written: ''-'' no reported cases,
+      U unavailable, N not reportable in the jurisdiction, NN not nationally notifiable, NP nationally notifiable
+      but not published, NC not calculated.'
+    enum:
+    - value: '-'
+      label: no reported cases
+    - value: U
+      label: unavailable
+    - value: N
+      label: not reportable in this jurisdiction
+    - value: NN
+      label: not nationally notifiable
+    - value: NP
+      label: nationally notifiable but not published
+    - value: NC
+      label: not calculated
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+      description: Empty beside every published figure, so it may be empty in a whole load.
+    - property: sourceField
+      value: median_52_week_flag
+  - name: median_week_cases_prior_52_weeks_flag_meaning
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: What CDC's flag on median_week_cases_prior_52_weeks means, in the words of the table notes; empty
+      where there is no flag or the code is not in the notes.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+      description: Empty wherever the flag is, so it may be empty in a whole load.
+    - property: sourceField
+      value: median_52_week_flag_meaning
+  - name: median_week_cases_prior_52_weeks_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether median_week_cases_prior_52_weeks was published, in words: published, not reported, or
+      not published with the flag''s meaning. It removes nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: median_52_week
+            filled: true
+          then: published
+        - when:
+            column: median_52_week_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty, with no flag'
+        - when:
+            column: median_52_week_flag_meaning
+            filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - median_52_week_flag_meaning
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - median_52_week_flag
+          - text: ''', a code its contract does not list'
+  - name: max_week_cases_prior_52_weeks
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'The highest weekly count over the previous 52 weeks, as published. A maximum: never add it up.
+      Under influenza-associated pediatric mortality, this counts deaths of children under 18, not cases.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: cases
+    - property: sourceField
+      value: max_52_week
+  - name: max_week_cases_prior_52_weeks_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'CDC''s flag on max_week_cases_prior_52_weeks, exactly as written: ''-'' no reported cases, U unavailable,
+      N not reportable in the jurisdiction, NN not nationally notifiable, NP nationally notifiable but not published,
+      NC not calculated.'
+    enum:
+    - value: '-'
+      label: no reported cases
+    - value: U
+      label: unavailable
+    - value: N
+      label: not reportable in this jurisdiction
+    - value: NN
+      label: not nationally notifiable
+    - value: NP
+      label: nationally notifiable but not published
+    - value: NC
+      label: not calculated
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+      description: Empty beside every published figure, so it may be empty in a whole load.
+    - property: sourceField
+      value: max_52_week_flag
+  - name: max_week_cases_prior_52_weeks_flag_meaning
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: What CDC's flag on max_week_cases_prior_52_weeks means, in the words of the table notes; empty
+      where there is no flag or the code is not in the notes.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+      description: Empty wherever the flag is, so it may be empty in a whole load.
+    - property: sourceField
+      value: max_52_week_flag_meaning
+  - name: max_week_cases_prior_52_weeks_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether max_week_cases_prior_52_weeks was published, in words: published, not reported, or not
+      published with the flag''s meaning. It removes nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: max_52_week
+            filled: true
+          then: published
+        - when:
+            column: max_52_week_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty, with no flag'
+        - when:
+            column: max_52_week_flag_meaning
+            filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - max_52_week_flag_meaning
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - max_52_week_flag
+          - text: ''', a code its contract does not list'
+  - name: ytd_cases
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'Cases reported so far this MMWR year, up to and including this week, as published. Cumulative:
+      take the latest week, never add weeks. Under influenza-associated pediatric mortality, this counts deaths
+      of children under 18, not cases.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: cases
+    - property: sourceField
+      value: ytd_cases
+  - name: ytd_cases_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'CDC''s flag on ytd_cases, exactly as written: ''-'' no reported cases, U unavailable, N not reportable
+      in the jurisdiction, NN not nationally notifiable, NP nationally notifiable but not published, NC not calculated.'
+    enum:
+    - value: '-'
+      label: no reported cases
+    - value: U
+      label: unavailable
+    - value: N
+      label: not reportable in this jurisdiction
+    - value: NN
+      label: not nationally notifiable
+    - value: NP
+      label: nationally notifiable but not published
+    - value: NC
+      label: not calculated
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+      description: Empty beside every published figure, so it may be empty in a whole load.
+    - property: sourceField
+      value: ytd_cases_flag
+  - name: ytd_cases_flag_meaning
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: What CDC's flag on ytd_cases means, in the words of the table notes; empty where there is no flag
+      or the code is not in the notes.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+      description: Empty wherever the flag is, so it may be empty in a whole load.
+    - property: sourceField
+      value: ytd_cases_flag_meaning
+  - name: ytd_cases_not_reported
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: true
+    description: 'True where the figure has no number and its flag is ''-'', the code the source contract declares
+      as not reported: never a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: ytd_cases
+            filled: true
+          then: false
+        - when:
+            column: ytd_cases_flag_not_reported
+            equals: true
+          then: true
+        otherwise: false
+  - name: ytd_cases_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether ytd_cases was published, in words: published, not reported, or not published with the
+      flag''s meaning. It removes nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: ytd_cases
+            filled: true
+          then: published
+        - when:
+            column: ytd_cases_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty, with no flag'
+        - when:
+            column: ytd_cases_flag_not_reported
+            equals: true
+          then:
+            concat:
+            - text: not reported (the publisher's '
+            - ytd_cases_flag
+            - text: '''), never a zero'
+        - when:
+            column: ytd_cases_flag_meaning
+            filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - ytd_cases_flag_meaning
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - ytd_cases_flag
+          - text: ''', a code its contract does not list'
+  - name: prior_year_ytd_cases
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Cases in the previous MMWR year up to the same week, as printed in this week's table. Nothing says
+      it counts the same as that year's own year-to-date, so it is shown beside ytd_cases, never in its place. Under
+      influenza-associated pediatric mortality, this counts deaths of children under 18, not cases.
+    customProperties:
+    - property: role
+      value: measure
+    - property: unit
+      value: cases
+    - property: sourceField
+      value: prior_year_ytd_cases
+  - name: prior_year_ytd_cases_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'CDC''s flag on prior_year_ytd_cases, exactly as written: ''-'' no reported cases, U unavailable,
+      N not reportable in the jurisdiction, NN not nationally notifiable, NP nationally notifiable but not published,
+      NC not calculated.'
+    enum:
+    - value: '-'
+      label: no reported cases
+    - value: U
+      label: unavailable
+    - value: N
+      label: not reportable in this jurisdiction
+    - value: NN
+      label: not nationally notifiable
+    - value: NP
+      label: nationally notifiable but not published
+    - value: NC
+      label: not calculated
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+      description: Empty beside every published figure, so it may be empty in a whole load.
+    - property: sourceField
+      value: prior_year_ytd_cases_flag
+  - name: prior_year_ytd_cases_flag_meaning
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: What CDC's flag on prior_year_ytd_cases means, in the words of the table notes; empty where there
+      is no flag or the code is not in the notes.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+      description: Empty wherever the flag is, so it may be empty in a whole load.
+    - property: sourceField
+      value: prior_year_ytd_cases_flag_meaning
+  - name: prior_year_ytd_cases_not_reported
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: true
+    description: 'True where the figure has no number and its flag is ''-'', the code the source contract declares
+      as not reported: never a zero.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: prior_year_ytd_cases
+            filled: true
+          then: false
+        - when:
+            column: prior_year_ytd_cases_flag_not_reported
+            equals: true
+          then: true
+        otherwise: false
+  - name: prior_year_ytd_cases_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Whether prior_year_ytd_cases was published, in words: published, not reported, or not published
+      with the flag''s meaning. It removes nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: prior_year_ytd_cases
+            filled: true
+          then: published
+        - when:
+            column: prior_year_ytd_cases_flag
+            blank: true
+          then: 'not published: the publisher''s cell is empty, with no flag'
+        - when:
+            column: prior_year_ytd_cases_flag_not_reported
+            equals: true
+          then:
+            concat:
+            - text: not reported (the publisher's '
+            - prior_year_ytd_cases_flag
+            - text: '''), never a zero'
+        - when:
+            column: prior_year_ytd_cases_flag_meaning
+            filled: true
+          then:
+            concat:
+            - text: 'not published: '
+            - prior_year_ytd_cases_flag_meaning
+        otherwise:
+          concat:
+          - text: 'not published: the publisher wrote '''
+          - prior_year_ytd_cases_flag
+          - text: ''', a code its contract does not list'
+  - name: cumulative_year
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: The year the table's current-year cumulative column is named for.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: cumulative_year
+  - name: nndss_table
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The data.cdc.gov dataset the row came from.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: nndss_table
+  - name: column_name
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: CDC's column name of the week's count, from which the condition was read.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: column_name
+  - name: snapshot_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The lake load (snapshot id) every value in the row came from; its manifest gives the source address,
+      retrieval time and dataset version (hard rule 8).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _snapshot_id
+  - name: raw_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+      the exact bytes the publisher sent (hard rule 8).'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _raw_sha256
+  - name: place_key
+    semanticType: dimension
+    relationships:
+    - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source
+      contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names
+      no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and
+      not queued, where the contract says the label is only part of a place or a network''s catchment, or marks
+      a suppressed or unknown value, or the row has no label.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: placeKey
+      value: conformed
+customProperties:
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None of its own: CDC marks no count unreliable (see contracts/cdc_nndss_weekly_2014_2021.odcs.yaml).'
+- property: openQuestions
+  value:
+  - 'Every open question of contracts/cdc_nndss_weekly_2014_2021.odcs.yaml applies here: this fact only renames,
+    qualifies and marks the published rows.'
