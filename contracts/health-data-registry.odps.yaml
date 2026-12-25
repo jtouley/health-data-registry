@@ -1063,6 +1063,16 @@ outputPorts:
       value: false
     - property: tier
       value: live
+  - name: who_gho_gonorrhoea_resistance
+    description: 'WHO GASP: share of gonococcal isolates resistant or less susceptible, by antibiotic. Listed, not hosted (WHO''s dataset terms).'
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_gonorrhoea_resistance
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
   - name: who_gho_hbsag_under5
     description: WHO modelled hepatitis B surface antigen prevalence in children under 5. Listed, not hosted (WHO's dataset terms).
     type: tables

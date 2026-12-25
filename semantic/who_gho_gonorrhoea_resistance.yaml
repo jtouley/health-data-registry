@@ -1,0 +1,134 @@
+dataset: who_gho_gonorrhoea_resistance
+version: 0.1.0
+dimensions:
+- name: place
+  column: spatial_dim
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries beside them
+  description: Country (ISO3).
+- name: place_type
+  column: spatial_dim_type
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries
+  description: COUNTRY or WHO's aggregate kind.
+- name: year
+  column: time_dim
+  type: time
+  grain: year
+  non_additive: false
+  description: Calendar year.
+- name: antibiotic
+  column: dim1
+  type: categorical
+  non_additive: true
+  non_additive_reason: each value is read on its own
+  description: 'The antibiotic, as WHO codes it: ANTIBIOTIC_CIP ciprofloxacin, ANTIBIOTIC_AZM azithromycin, ANTIBIOTIC_CRO
+    ceftriaxone, ANTIBIOTIC_CFM cefixime, ANTIBIOTIC_ESC extended-spectrum cephalosporins (ceftriaxone and cefixime
+    combined).'
+measures:
+- name: gonorrhoea_dsr
+  column: numeric_value
+  kind: percent
+  unit: percent of isolates tested
+  description: The percentage of tested Neisseria gonorrhoeae isolates with decreased susceptibility or resistance
+    to one antibiotic (WHO GASP).
+metrics:
+- name: gonorrhoea_dsr_ciprofloxacin
+  description: Gonorrhoea isolates with resistance or decreased susceptibility (WHO GASP, %), ciprofloxacin.
+  measure: gonorrhoea_dsr
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - dim1 = 'ANTIBIOTIC_CIP'
+  uncertainty: none
+  uncertainty_reason: WHO publishes this indicator without a range.
+- name: gonorrhoea_dsr_azithromycin
+  description: Gonorrhoea isolates with resistance or decreased susceptibility (WHO GASP, %), azithromycin.
+  measure: gonorrhoea_dsr
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - dim1 = 'ANTIBIOTIC_AZM'
+  uncertainty: none
+  uncertainty_reason: WHO publishes this indicator without a range.
+- name: gonorrhoea_dsr_ceftriaxone
+  description: Gonorrhoea isolates with resistance or decreased susceptibility (WHO GASP, %), ceftriaxone.
+  measure: gonorrhoea_dsr
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - dim1 = 'ANTIBIOTIC_CRO'
+  uncertainty: none
+  uncertainty_reason: WHO publishes this indicator without a range.
+- name: gonorrhoea_dsr_cefixime
+  description: Gonorrhoea isolates with resistance or decreased susceptibility (WHO GASP, %), cefixime.
+  measure: gonorrhoea_dsr
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - dim1 = 'ANTIBIOTIC_CFM'
+  uncertainty: none
+  uncertainty_reason: WHO publishes this indicator without a range.
+- name: gonorrhoea_dsr_esc
+  description: Gonorrhoea isolates with resistance or decreased susceptibility (WHO GASP, %), extended-spectrum
+    cephalosporins.
+  measure: gonorrhoea_dsr
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - dim1 = 'ANTIBIOTIC_ESC'
+  uncertainty: none
+  uncertainty_reason: WHO publishes this indicator without a range.
+series:
+- condition: GASP_ISOLATESDSR_PROPORTION
+  label: Gonorrhoea isolates with resistance or decreased susceptibility (WHO GASP, %), ciprofloxacin
+  metric: gonorrhoea_dsr_ciprofloxacin
+  measure: percent
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - resistance
+  - resistant
+  - susceptibility
+- condition: GASP_ISOLATESDSR_PROPORTION
+  label: Gonorrhoea isolates with resistance or decreased susceptibility (WHO GASP, %), azithromycin
+  metric: gonorrhoea_dsr_azithromycin
+  measure: percent
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - resistance
+  - resistant
+  - susceptibility
+- condition: GASP_ISOLATESDSR_PROPORTION
+  label: Gonorrhoea isolates with resistance or decreased susceptibility (WHO GASP, %), ceftriaxone
+  metric: gonorrhoea_dsr_ceftriaxone
+  measure: percent
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - resistance
+  - resistant
+  - susceptibility
+- condition: GASP_ISOLATESDSR_PROPORTION
+  label: Gonorrhoea isolates with resistance or decreased susceptibility (WHO GASP, %), cefixime
+  metric: gonorrhoea_dsr_cefixime
+  measure: percent
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - resistance
+  - resistant
+  - susceptibility
+- condition: GASP_ISOLATESDSR_PROPORTION
+  label: Gonorrhoea isolates with resistance or decreased susceptibility (WHO GASP, %), extended-spectrum cephalosporins
+  metric: gonorrhoea_dsr_esc
+  measure: percent
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - resistance
+  - resistant
+  - susceptibility
