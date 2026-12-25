@@ -112,7 +112,9 @@ abstract to its result and checks it (#906).
 `OPENALEX_API_KEY`. Its deployment branches must be set to `main` (Settings → Environments → `crawl`): that rule
 is what keeps the keys off other branches, because a run on another branch uses that branch's copy of the
 workflow, which can drop the workflow's own main-only check. To check the keys, open the Actions tab, choose
-"Check crawl API keys", then "Run workflow" with the branch set to `main`. It makes one request each to the
+"Check crawl API keys", then "Run workflow" with the branch set to `main`. A second job checks that the Hugging
+Face token the crawl jobs get can reach their datasets ([automation.md](automation.md#secrets-and-variables)).
+The first makes one request each to the
 Census API, data.cdc.gov and OpenAlex, and reports each key as rejected (the publisher's bad-key answer) or
 not checked (no answer, a rate limit or an outage: try again later, and don't replace the key). Otherwise the
 Census key and the Socrata token are reported as not rejected: both APIs also answer without a key, so a 200

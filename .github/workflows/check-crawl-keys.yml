@@ -1,4 +1,5 @@
-# Manual check that the `crawl` environment's API keys work. Run it from the Actions tab on main.
+# Manual check that the `crawl` environment's API keys work, and that the Hugging Face token its jobs get can reach
+# their datasets. Run it from the Actions tab on main.
 #
 #   main-only  refuses, and fails the run, unless it was started on main. It holds no secrets. This is an early
 #              refusal only: a run on another branch uses that branch's copy of this file. What keeps the keys
@@ -13,12 +14,20 @@
 #              step adds one line on throttle headers. The job fails unless every key is present and not
 #              rejected, and the OpenAlex key accepted.
 #
+#   hugging-face  in `crawl` too: scripts/check_crawl_token.py asks Hugging Face, for every private and ops dataset
+#              the crawl, sitemap and dashboard jobs use, whether the token they get (HF_CRAWL_TOKEN, else
+#              HF_TOKEN) may write it (read it, for crawl-report.yml). Each ask is a GET that changes nothing. It
+#              prints counts by workflow, never a token or a dataset name, and fails unless all pass. It can't
+#              tell whether the token came from the environment or the repository. The refresh's private bucket is
+#              not checked.
+#
 # For Census and Socrata a 200 shows only that a key was not rejected: both also answer some requests with no
 # key, so it does not show that the key was applied or is needed.
 #
-# What it never does: print a key, a request URL, response headers or a response body; put a key on a command
+# What the check job never does: print a key, a request URL, response headers or a response body; put a key on a command
 # line (curl reads it from stdin, so it is not in the process list); check out the repository; use an action;
-# write artifacts, caches or files. Each secret is set on its own step only. Docs: docs/dev/README.md.
+# write artifacts, caches or files. The hugging-face job checks out the repository and installs the locked
+# dependencies. In both, each secret is set on its own step only. Docs: docs/dev/README.md.
 name: Check crawl API keys
 
 on:
@@ -216,3 +225,31 @@ jobs:
               exit 1
               ;;
           esac
+
+  hugging-face:
+    name: Check the Hugging Face token
+    needs: main-only
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: crawl
+    permissions:
+      contents: read
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          enable-cache: false
+      - name: Install dependencies (locked)
+        run: uv sync --locked --no-dev
+      - name: Check the token's access
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+        run: uv run --no-sync python scripts/check_crawl_token.py
