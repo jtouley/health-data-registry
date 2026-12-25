@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_research_abstracts.odcs.yaml
     contract_id: fct_research_abstracts
-    contract_version: 0.2.1
+    contract_version: 0.2.2
     primary_key: &id001
     - source_id
     - doi
@@ -38,9 +38,14 @@ models:
       arguments:
         parts:
         - ref('int_apic_abstracts')
+        - ref('int_bashh_abstracts')
+        - ref('int_hivglasgow_abstracts')
         - ref('int_icid_abstracts')
         - ref('int_idweek_abstracts')
+        - ref('int_ipasc_abstracts')
         - ref('int_shea_abstracts')
+        - ref('int_stihiv_abstracts')
+        - ref('int_stjude_abstracts')
   columns:
   - name: source_id
     data_type: varchar

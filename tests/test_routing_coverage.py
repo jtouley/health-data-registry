@@ -49,7 +49,10 @@ LOCAL = (
     "mdhhs_resp_admissions",
     "mdhhs_resp_ed_overall",
 )  # fmt: skip
-ABSTRACTS = ("idweek_abstracts", "shea_abstracts", "apic_abstracts", "icid_abstracts")
+ABSTRACTS = (
+    "idweek_abstracts", "shea_abstracts", "apic_abstracts", "icid_abstracts", "stjude_abstracts", "ipasc_abstracts",
+    "stihiv_abstracts", "bashh_abstracts", "hivglasgow_abstracts",
+)  # fmt: skip
 PAPERS = "pubmed_case_reports"  # a narrow selection of reports, so never a plain "yes"
 
 # The provenance a live read's rows carry (live.live_provenance): a snapshot id and the raw sha256s.
@@ -886,3 +889,20 @@ def test_condition_names_by_source_on_the_catalog(catalogue: Registry) -> None:
     }
     vaccination = tools.condition_names_by_source(catalogue, tools.read_question(catalogue, "vaccination"))
     assert not any(vaccination.values())
+
+
+def test_an_empty_gbd_aligned_table_says_the_place_is_not_covered(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    # #795: it showed an empty table with only a "not read" note, which reads as "no cases".
+    declared = _declaring(catalogue, "detroit_dhd_epi_annual", CONFORMED["value"]["place"])
+    from dataclasses import replace
+
+    ds = declared.get("detroit_dhd_epi_annual")
+    only = replace(declared, datasets={ds.id: ds})
+    eng, get = live_engine(only, tmp_path)
+    out = _json(tools.get_aligned_with_gbd(only, eng, condition="Tuberculosis", locations=["California"],
+                                           fmt="json"))  # fmt: skip
+    assert get.calls == [] and out["rows"] == []
+    assert out["refused"] == ["place_not_covered"]
+    assert out["notes"][0].startswith("The sources that report 'Tuberculosis' don't cover California")
