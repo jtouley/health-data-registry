@@ -93,7 +93,7 @@ def test_a_release_built_for_newer_contracts_gives_way_to_the_one_before(
         assert h.revision() == "release-2026-12-08" and h.commit() == rel.tags[h.revision()]
     assert rel.read == ["15", "08"]  # nothing older is opened
     assert (
-        f"release-2026-12-08 chosen over the newest, release-2026-12-15: this version can't read {A}"
+        f"release-2026-12-08 chosen over the newest, release-2026-12-15: this version can't read these sources in the newest: {A}"
         in caplog.text
     )
 
