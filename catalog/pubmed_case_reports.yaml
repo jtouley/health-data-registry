@@ -60,7 +60,7 @@ source:
       OR (("Heart Valve Prosthesis"[mh] OR "Pacemaker, Artificial"[mh] OR "Defibrillators, Implantable"[mh]
       OR "Blood Vessel Prosthesis"[mh]) AND "Prosthesis-Related Infections"[mh]))
       AND "Case Reports"[pt]
-codebook_url: https://www.nlm.nih.gov/bsd/mms/medlineelements.html
+codebook_url: https://dtd.nlm.nih.gov/ncbi/pubmed/doc/out/250101/index.html
 caveats:
   - "Courtesy of the U.S. National Library of Medicine. NLM does not endorse this registry. This is a stored copy and may not hold the most current records: check PubMed for the latest."
   - "Holds only case reports about infections of the heart, heart valves and large vessels, as PubMed's subject headings file them. A report not yet given headings, or filed under other headings, is missing; no match here does not mean none was published."

@@ -33,8 +33,9 @@ class Args(Strict):
 
 
 def _plain(value: str) -> str:
-    """Text with its inline markup removed, XML's five escapes read and runs of space collapsed; NULL for none."""
-    text = f"regexp_replace({value}, '<[^>]*>', '', 'g')"
+    """Text with its inline markup removed, XML's five escapes read and runs of space collapsed; NULL for none. A
+    superscript is written after ``^``, so 10<sup>5</sup> reads 10^5 and never 105."""
+    text = f"regexp_replace(regexp_replace({value}, '<sup( [^>]*)?>', '^', 'g'), '<[^>]*>', '', 'g')"
     for escaped, char in (("&lt;", "<"), ("&gt;", ">"), ("&quot;", '"'), ("&apos;", "''"), ("&amp;", "&")):
         text = f"replace({text}, '{escaped}', '{char}')"
     return f"nullif(trim(regexp_replace({text}, '\\s+', ' ', 'g')), '')"
@@ -81,7 +82,7 @@ def _columns() -> dict[str, str]:
         "title": _plain('"article_title"'),
         "abstract_text": _joined(abstract, part, "\n"),
         "copyright_notice": _plain('"copyright_information"'),
-        "authors": _joined(authors, author),
+        "authors": _joined(authors, _plain(author)),
         "journal": '"journal_title"',
         "pages": '"medline_pgn"',
         "published": date,

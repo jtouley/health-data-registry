@@ -14547,19 +14547,23 @@ sources:
       data_type: varchar
       description: 'Publisher field abstract_parts, as text; read into abstract_parts (PubMed''s AbstractText element:
         the abstract''s parts as a JSON array, each with its label where it has one and its text with inline markup.
-        Kept exactly as PubMed sends it; not for display.)'
+        Names and text as PubMed sends them, inline markup included; an element''s other attributes are left out.
+        Not for display.)'
     - name: article_ids
       data_type: varchar
       description: 'Publisher field article_ids, as text; read into article_ids (PubMed''s ArticleIdList element:
-        the article''s own identifiers as a JSON array. Kept exactly as PubMed sends it; not for display.)'
+        the article''s own identifiers as a JSON array. Names and text as PubMed sends them, inline markup included;
+        an element''s other attributes are left out. Not for display.)'
     - name: article_title
       data_type: varchar
       description: 'Publisher field article_title, as text; read into article_title (PubMed''s ArticleTitle element:
-        the title with its inline markup. Kept exactly as PubMed sends it; not for display.)'
+        the title with its inline markup. Names and text as PubMed sends them, inline markup included; an element''s
+        other attributes are left out. Not for display.)'
     - name: author_list
       data_type: varchar
       description: 'Publisher field author_list, as text; read into author_list (PubMed''s AuthorList element: the
-        authors as a JSON array of their name elements, in order. Kept exactly as PubMed sends it; not for display.)'
+        authors as a JSON array of their name elements, in order. Names and text as PubMed sends them, inline markup
+        included; an element''s other attributes are left out. Not for display.)'
     - name: collection
       data_type: varchar
       description: Publisher field collection, as text; read into collection (The collection the row belongs to,
@@ -14567,8 +14571,9 @@ sources:
     - name: comments_corrections_list
       data_type: varchar
       description: 'Publisher field comments_corrections_list, as text; read into comments_corrections_list (PubMed''s
-        CommentsCorrectionsList element: linked comments, errata and retraction notices as a JSON array. Kept exactly
-        as PubMed sends it; not for display.)'
+        CommentsCorrectionsList element: linked comments, errata and retraction notices as a JSON array. Names and
+        text as PubMed sends them, inline markup included; an element''s other attributes are left out. Not for
+        display.)'
     - name: condition_tags
       data_type: varchar
       description: Publisher field condition_tags, as text; read into condition_tags (Conditions named in the title
@@ -14576,7 +14581,8 @@ sources:
     - name: copyright_information
       data_type: varchar
       description: 'Publisher field copyright_information, as text; read into copyright_information (PubMed''s CopyrightInformation
-        element: the copyright line printed with the abstract. Kept exactly as PubMed sends it; not for display.)'
+        element: the copyright line printed with the abstract. Names and text as PubMed sends them, inline markup
+        included; an element''s other attributes are left out. Not for display.)'
     - name: data_source_tags
       data_type: varchar
       description: Publisher field data_source_tags, as text; read into data_source_tags (Kinds of data named in
@@ -14588,7 +14594,8 @@ sources:
     - name: elocation_ids
       data_type: varchar
       description: 'Publisher field elocation_ids, as text; read into elocation_ids (PubMed''s ELocationID element:
-        the electronic location identifiers as a JSON array. Kept exactly as PubMed sends it; not for display.)'
+        the electronic location identifiers as a JSON array. Names and text as PubMed sends them, inline markup
+        included; an element''s other attributes are left out. Not for display.)'
     - name: geography_tags
       data_type: varchar
       description: Publisher field geography_tags, as text; read into geography_tags (Countries and regions named
@@ -14599,24 +14606,28 @@ sources:
     - name: journal_title
       data_type: varchar
       description: 'Publisher field journal_title, as text; read into journal_title (PubMed''s Journal/Title element:
-        the journal''s title. Kept exactly as PubMed sends it; not for display.)'
+        the journal''s title. Names and text as PubMed sends them, inline markup included; an element''s other attributes
+        are left out. Not for display.)'
     - name: keyword_list
       data_type: varchar
       description: 'Publisher field keyword_list, as text; read into keyword_list (PubMed''s KeywordList element:
-        the keywords as a JSON array. Kept exactly as PubMed sends it; not for display.)'
+        the keywords as a JSON array. Names and text as PubMed sends them, inline markup included; an element''s
+        other attributes are left out. Not for display.)'
     - name: language_list
       data_type: varchar
       description: 'Publisher field language_list, as text; read into language_list (PubMed''s Language element:
-        the language codes as a JSON array. Kept exactly as PubMed sends it; not for display.)'
+        the language codes as a JSON array. Names and text as PubMed sends them, inline markup included; an element''s
+        other attributes are left out. Not for display.)'
     - name: medline_pgn
       data_type: varchar
       description: 'Publisher field medline_pgn, as text; read into medline_pgn (PubMed''s MedlinePgn element: the
-        page range. Kept exactly as PubMed sends it; not for display.)'
+        page range. Names and text as PubMed sends them, inline markup included; an element''s other attributes
+        are left out. Not for display.)'
     - name: mesh_heading_list
       data_type: varchar
       description: 'Publisher field mesh_heading_list, as text; read into mesh_heading_list (PubMed''s MeshHeadingList
-        element: the subject headings and their qualifiers as a JSON array. Kept exactly as PubMed sends it; not
-        for display.)'
+        element: the subject headings and their qualifiers as a JSON array. Names and text as PubMed sends them,
+        inline markup included; an element''s other attributes are left out. Not for display.)'
     - name: pmid
       data_type: varchar
       description: Publisher field pmid, as text; read into pmid (PubMed's identifier of the record (PMID). One
@@ -14624,11 +14635,13 @@ sources:
     - name: pub_date
       data_type: varchar
       description: 'Publisher field pub_date, as text; read into pub_date (PubMed''s PubDate element: the journal
-        issue''s publication date as a JSON object of its parts. Kept exactly as PubMed sends it; not for display.)'
+        issue''s publication date as a JSON object of its parts. Names and text as PubMed sends them, inline markup
+        included; an element''s other attributes are left out. Not for display.)'
     - name: publication_type_list
       data_type: varchar
       description: 'Publisher field publication_type_list, as text; read into publication_type_list (PubMed''s PublicationTypeList
-        element: the publication types as a JSON array. Kept exactly as PubMed sends it; not for display.)'
+        element: the publication types as a JSON array. Names and text as PubMed sends them, inline markup included;
+        an element''s other attributes are left out. Not for display.)'
     - name: raw_sha256
       data_type: varchar
       description: Publisher field raw_sha256, as text; read into raw_sha256 (SHA-256 of that response as received;

@@ -67,8 +67,8 @@ models:
           severity: warn
   - name: article_title
     data_type: varchar
-    description: 'PubMed''s ArticleTitle element: the title with its inline markup. Kept exactly as PubMed sends
-      it; not for display.'
+    description: 'PubMed''s ArticleTitle element: the title with its inline markup. Names and text as PubMed sends
+      them, inline markup included; an element''s other attributes are left out. Not for display.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -83,8 +83,8 @@ models:
           severity: warn
   - name: copyright_information
     data_type: varchar
-    description: 'PubMed''s CopyrightInformation element: the copyright line printed with the abstract. Kept exactly
-      as PubMed sends it; not for display.'
+    description: 'PubMed''s CopyrightInformation element: the copyright line printed with the abstract. Names and
+      text as PubMed sends them, inline markup included; an element''s other attributes are left out. Not for display.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -99,8 +99,9 @@ models:
           severity: warn
   - name: author_list
     data_type: varchar
-    description: 'PubMed''s AuthorList element: the authors as a JSON array of their name elements, in order. Kept
-      exactly as PubMed sends it; not for display.'
+    description: 'PubMed''s AuthorList element: the authors as a JSON array of their name elements, in order. Names
+      and text as PubMed sends them, inline markup included; an element''s other attributes are left out. Not for
+      display.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -115,8 +116,8 @@ models:
           severity: warn
   - name: journal_title
     data_type: varchar
-    description: 'PubMed''s Journal/Title element: the journal''s title. Kept exactly as PubMed sends it; not for
-      display.'
+    description: 'PubMed''s Journal/Title element: the journal''s title. Names and text as PubMed sends them, inline
+      markup included; an element''s other attributes are left out. Not for display.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -161,7 +162,8 @@ models:
           severity: warn
   - name: medline_pgn
     data_type: varchar
-    description: 'PubMed''s MedlinePgn element: the page range. Kept exactly as PubMed sends it; not for display.'
+    description: 'PubMed''s MedlinePgn element: the page range. Names and text as PubMed sends them, inline markup
+      included; an element''s other attributes are left out. Not for display.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -177,7 +179,8 @@ models:
   - name: pub_date
     data_type: varchar
     description: 'PubMed''s PubDate element: the journal issue''s publication date as a JSON object of its parts.
-      Kept exactly as PubMed sends it; not for display.'
+      Names and text as PubMed sends them, inline markup included; an element''s other attributes are left out.
+      Not for display.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -192,8 +195,8 @@ models:
           severity: warn
   - name: article_ids
     data_type: varchar
-    description: 'PubMed''s ArticleIdList element: the article''s own identifiers as a JSON array. Kept exactly
-      as PubMed sends it; not for display.'
+    description: 'PubMed''s ArticleIdList element: the article''s own identifiers as a JSON array. Names and text
+      as PubMed sends them, inline markup included; an element''s other attributes are left out. Not for display.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -208,8 +211,8 @@ models:
           severity: warn
   - name: elocation_ids
     data_type: varchar
-    description: 'PubMed''s ELocationID element: the electronic location identifiers as a JSON array. Kept exactly
-      as PubMed sends it; not for display.'
+    description: 'PubMed''s ELocationID element: the electronic location identifiers as a JSON array. Names and
+      text as PubMed sends them, inline markup included; an element''s other attributes are left out. Not for display.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -224,8 +227,8 @@ models:
           severity: warn
   - name: language_list
     data_type: varchar
-    description: 'PubMed''s Language element: the language codes as a JSON array. Kept exactly as PubMed sends it;
-      not for display.'
+    description: 'PubMed''s Language element: the language codes as a JSON array. Names and text as PubMed sends
+      them, inline markup included; an element''s other attributes are left out. Not for display.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -240,8 +243,8 @@ models:
           severity: warn
   - name: publication_type_list
     data_type: varchar
-    description: 'PubMed''s PublicationTypeList element: the publication types as a JSON array. Kept exactly as
-      PubMed sends it; not for display.'
+    description: 'PubMed''s PublicationTypeList element: the publication types as a JSON array. Names and text as
+      PubMed sends them, inline markup included; an element''s other attributes are left out. Not for display.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -257,7 +260,8 @@ models:
   - name: mesh_heading_list
     data_type: varchar
     description: 'PubMed''s MeshHeadingList element: the subject headings and their qualifiers as a JSON array.
-      Kept exactly as PubMed sends it; not for display.'
+      Names and text as PubMed sends them, inline markup included; an element''s other attributes are left out.
+      Not for display.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -272,8 +276,8 @@ models:
           severity: warn
   - name: keyword_list
     data_type: varchar
-    description: 'PubMed''s KeywordList element: the keywords as a JSON array. Kept exactly as PubMed sends it;
-      not for display.'
+    description: 'PubMed''s KeywordList element: the keywords as a JSON array. Names and text as PubMed sends them,
+      inline markup included; an element''s other attributes are left out. Not for display.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -289,7 +293,8 @@ models:
   - name: comments_corrections_list
     data_type: varchar
     description: 'PubMed''s CommentsCorrectionsList element: linked comments, errata and retraction notices as a
-      JSON array. Kept exactly as PubMed sends it; not for display.'
+      JSON array. Names and text as PubMed sends them, inline markup included; an element''s other attributes are
+      left out. Not for display.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -441,14 +446,12 @@ models:
       codes: []
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: fct_pubmed_case_reports_year_filled
-        config:
-          severity: warn
+    - not_null:
+        name: fct_pubmed_case_reports_year_not_null
   - name: title
     data_type: varchar
-    description: The article's title, inline markup removed. A title PubMed translated from another language is
-      shown in square brackets.
+    description: The article's title, inline markup removed; a superscript is written after ^ (10^5). A title PubMed
+      translated from another language is shown in square brackets.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -479,8 +482,8 @@ models:
           severity: warn
   - name: authors
     data_type: varchar
-    description: Authors in PubMed's order, each as forename then last name, or the group's name, joined with ';
-      '.
+    description: 'Authors in PubMed''s order, each as forename then last name, or the group''s name, joined with
+      ''; ''. Some records name no author: cite them by title and journal.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -580,10 +583,8 @@ models:
       codes: []
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: fct_pubmed_case_reports_page_url_filled
-        config:
-          severity: warn
+    - not_null:
+        name: fct_pubmed_case_reports_page_url_not_null
   - name: language
     data_type: varchar
     description: Language codes of the article (e.g. eng, fre), joined with '; '. The title and abstract may be
@@ -611,10 +612,8 @@ models:
       codes: []
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: fct_pubmed_case_reports_publication_types_filled
-        config:
-          severity: warn
+    - not_null:
+        name: fct_pubmed_case_reports_publication_types_not_null
   - name: mesh_headings
     data_type: varchar
     description: Medical Subject Headings (MeSH) NLM indexed the record under, each with its qualifiers after '
@@ -648,8 +647,9 @@ models:
           severity: warn
   - name: corrections
     data_type: varchar
-    description: 'Comments, errata and retraction notices PubMed links to the record, each as type: citation, joined
-      with ''; '' (e.g. ErratumIn: ...). Reference lists are left out.'
+    description: 'Comments, errata, expressions of concern and retraction notices PubMed links to the record, each
+      as type: citation, joined with ''; '' (e.g. ErratumIn: ..., ExpressionOfConcernIn: ...). Reference lists are
+      left out.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -664,7 +664,8 @@ models:
           severity: warn
   - name: retracted
     data_type: boolean
-    description: True where PubMed marks the article a retracted publication or links a retraction notice to it.
+    description: 'True where PubMed marks the article a retracted publication, or links a retraction notice (RetractionIn
+      or RetractedandRepublishedIn) to it. An expression of concern is not a retraction: see corrections.'
     meta:
       logical_type: boolean
       physical_type: BOOLEAN
@@ -673,10 +674,8 @@ models:
       codes: []
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: fct_pubmed_case_reports_retracted_filled
-        config:
-          severity: warn
+    - not_null:
+        name: fct_pubmed_case_reports_retracted_not_null
   - name: store_version
     data_type: varchar
     description: The version of the private store partition the row was read from.

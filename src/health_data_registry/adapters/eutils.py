@@ -119,8 +119,8 @@ def _inner(element: Any) -> str | None:
 
 
 def _fields(element: Any, names: Sequence[str]) -> dict[str, str]:
-    """The named children an element has, each as sent."""
-    return {n: v for n in names if (v := _text(element.find(n))) is not None}
+    """The named children an element has, each as sent, inline markup included."""
+    return {n: v for n in names if (v := _inner(element.find(n))) is not None}
 
 
 def _listed(values: Sequence[Any]) -> str | None:

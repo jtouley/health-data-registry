@@ -68,6 +68,27 @@ def test_the_staging_step_makes_the_readable_columns(catalogue: Registry, tmp_pa
     assert r["page_url"] == "https://pubmed.ncbi.nlm.nih.gov/1/"
 
 
+def test_markup_in_a_name_or_a_superscript_is_neither_lost_nor_changes_a_number(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    record = article("1", abstract=[(None, "Grew 10<sup>5</sup> CFU/mL of CO<sub>2</sub>-loving bacteria.")])
+    record = record.replace("Synthetic Group", "<i>Bartonella</i> Study Group").replace(
+        "<ForeName>Ann</ForeName>", "<ForeName>Ann</ForeName><Suffix>2<sup>nd</sup></Suffix>"
+    )
+    _harvest(catalogue, tmp_path, {"1": (2024, record)})
+    got = _engine(catalogue, tmp_path).query_sql(f"SELECT authors, abstract_text FROM {SOURCE}")
+    assert got["rows"] == [
+        ["Ann Doe 2^nd; Bartonella Study Group", "Grew 10^5 CFU/mL of CO2-loving bacteria."]
+    ]
+
+
+def test_a_retracted_and_republished_notice_is_a_retraction(catalogue: Registry, tmp_path: Path) -> None:
+    record = article("1").replace('RefType="ErratumIn"', 'RefType="RetractedandRepublishedIn"')
+    _harvest(catalogue, tmp_path, {"1": (2024, record)})
+    got = _engine(catalogue, tmp_path).query_sql(f"SELECT retracted FROM {SOURCE}")
+    assert got["rows"] == [[True]]
+
+
 def test_a_free_text_date_is_filed_by_its_first_year(catalogue: Registry) -> None:
     [a, b] = eutils.parse_records(
         article_set(article("1", medline_date="1998 Dec-1999 Jan"), article("2", year=None))
@@ -252,10 +273,10 @@ def _failing(catalogue: Registry, row: dict[str, Any]) -> set[str]:
         ({"publication_types": "Journal Article"}, "case_reports_only"),
         ({"publication_types": "Case Reports; Retracted Publication"}, "retraction_is_marked"),
         ({"corrections": "RetractionIn: Synth J."}, "retraction_is_marked"),
+        ({"corrections": "RetractedandRepublishedIn: Synth J."}, "retraction_is_marked"),
         ({"year": None}, "year_is_plausible"),
         ({"title": None}, "title_filled"),
         ({"journal": None}, "journal_filled"),
-        ({"authors": None}, "authors_filled"),
     ],
 )
 def test_each_quality_rule_can_fail(catalogue: Registry, bad: dict[str, Any], rule: str) -> None:

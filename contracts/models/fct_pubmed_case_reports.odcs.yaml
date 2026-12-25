@@ -69,8 +69,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: 'PubMed''s ArticleTitle element: the title with its inline markup. Kept exactly as PubMed sends it;
-      not for display.'
+    description: 'PubMed''s ArticleTitle element: the title with its inline markup. Names and text as PubMed sends them,
+      inline markup included; an element''s other attributes are left out. Not for display.'
     customProperties:
     - property: role
       value: attribute
@@ -78,8 +78,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: 'PubMed''s CopyrightInformation element: the copyright line printed with the abstract. Kept exactly
-      as PubMed sends it; not for display.'
+    description: 'PubMed''s CopyrightInformation element: the copyright line printed with the abstract. Names and text
+      as PubMed sends them, inline markup included; an element''s other attributes are left out. Not for display.'
     customProperties:
     - property: role
       value: attribute
@@ -87,8 +87,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: 'PubMed''s AuthorList element: the authors as a JSON array of their name elements, in order. Kept exactly
-      as PubMed sends it; not for display.'
+    description: 'PubMed''s AuthorList element: the authors as a JSON array of their name elements, in order. Names and
+      text as PubMed sends them, inline markup included; an element''s other attributes are left out. Not for display.'
     customProperties:
     - property: role
       value: attribute
@@ -96,7 +96,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: 'PubMed''s Journal/Title element: the journal''s title. Kept exactly as PubMed sends it; not for display.'
+    description: 'PubMed''s Journal/Title element: the journal''s title. Names and text as PubMed sends them, inline
+      markup included; an element''s other attributes are left out. Not for display.'
     customProperties:
     - property: role
       value: attribute
@@ -120,7 +121,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: 'PubMed''s MedlinePgn element: the page range. Kept exactly as PubMed sends it; not for display.'
+    description: 'PubMed''s MedlinePgn element: the page range. Names and text as PubMed sends them, inline markup included;
+      an element''s other attributes are left out. Not for display.'
     customProperties:
     - property: role
       value: attribute
@@ -128,8 +130,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: 'PubMed''s PubDate element: the journal issue''s publication date as a JSON object of its parts. Kept
-      exactly as PubMed sends it; not for display.'
+    description: 'PubMed''s PubDate element: the journal issue''s publication date as a JSON object of its parts. Names
+      and text as PubMed sends them, inline markup included; an element''s other attributes are left out. Not for display.'
     customProperties:
     - property: role
       value: attribute
@@ -137,8 +139,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: 'PubMed''s ArticleIdList element: the article''s own identifiers as a JSON array. Kept exactly as PubMed
-      sends it; not for display.'
+    description: 'PubMed''s ArticleIdList element: the article''s own identifiers as a JSON array. Names and text as
+      PubMed sends them, inline markup included; an element''s other attributes are left out. Not for display.'
     customProperties:
     - property: role
       value: attribute
@@ -146,8 +148,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: 'PubMed''s ELocationID element: the electronic location identifiers as a JSON array. Kept exactly as
-      PubMed sends it; not for display.'
+    description: 'PubMed''s ELocationID element: the electronic location identifiers as a JSON array. Names and text
+      as PubMed sends them, inline markup included; an element''s other attributes are left out. Not for display.'
     customProperties:
     - property: role
       value: attribute
@@ -155,8 +157,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: 'PubMed''s Language element: the language codes as a JSON array. Kept exactly as PubMed sends it; not
-      for display.'
+    description: 'PubMed''s Language element: the language codes as a JSON array. Names and text as PubMed sends them,
+      inline markup included; an element''s other attributes are left out. Not for display.'
     customProperties:
     - property: role
       value: attribute
@@ -164,8 +166,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: 'PubMed''s PublicationTypeList element: the publication types as a JSON array. Kept exactly as PubMed
-      sends it; not for display.'
+    description: 'PubMed''s PublicationTypeList element: the publication types as a JSON array. Names and text as PubMed
+      sends them, inline markup included; an element''s other attributes are left out. Not for display.'
     customProperties:
     - property: role
       value: attribute
@@ -173,8 +175,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: 'PubMed''s MeshHeadingList element: the subject headings and their qualifiers as a JSON array. Kept
-      exactly as PubMed sends it; not for display.'
+    description: 'PubMed''s MeshHeadingList element: the subject headings and their qualifiers as a JSON array. Names
+      and text as PubMed sends them, inline markup included; an element''s other attributes are left out. Not for display.'
     customProperties:
     - property: role
       value: attribute
@@ -182,8 +184,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: 'PubMed''s KeywordList element: the keywords as a JSON array. Kept exactly as PubMed sends it; not for
-      display.'
+    description: 'PubMed''s KeywordList element: the keywords as a JSON array. Names and text as PubMed sends them, inline
+      markup included; an element''s other attributes are left out. Not for display.'
     customProperties:
     - property: role
       value: attribute
@@ -192,7 +194,8 @@ schema:
     logicalType: string
     required: false
     description: 'PubMed''s CommentsCorrectionsList element: linked comments, errata and retraction notices as a JSON
-      array. Kept exactly as PubMed sends it; not for display.'
+      array. Names and text as PubMed sends them, inline markup included; an element''s other attributes are left out.
+      Not for display.'
     customProperties:
     - property: role
       value: attribute
@@ -273,7 +276,7 @@ schema:
   - name: year
     physicalType: INTEGER
     logicalType: integer
-    required: false
+    required: true
     description: Year of the journal issue's publication date (published). Not the year the patient was seen, and not
       the date the article first appeared online. Where the date names no year, search_year.
     customProperties:
@@ -283,8 +286,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: The article's title, inline markup removed. A title PubMed translated from another language is shown
-      in square brackets.
+    description: The article's title, inline markup removed; a superscript is written after ^ (10^5). A title PubMed
+      translated from another language is shown in square brackets.
     customProperties:
     - property: role
       value: attribute
@@ -301,7 +304,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: Authors in PubMed's order, each as forename then last name, or the group's name, joined with '; '.
+    description: 'Authors in PubMed''s order, each as forename then last name, or the group''s name, joined with '';
+      ''. Some records name no author: cite them by title and journal.'
     customProperties:
     - property: role
       value: attribute
@@ -349,7 +353,7 @@ schema:
   - name: page_url
     physicalType: VARCHAR
     logicalType: string
-    required: false
+    required: true
     description: The record's page on PubMed.
     customProperties:
     - property: role
@@ -366,7 +370,7 @@ schema:
   - name: publication_types
     physicalType: VARCHAR
     logicalType: string
-    required: false
+    required: true
     description: PubMed's publication types, joined with '; ' (e.g. Case Reports; Journal Article).
     customProperties:
     - property: role
@@ -392,16 +396,18 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: 'Comments, errata and retraction notices PubMed links to the record, each as type: citation, joined
-      with ''; '' (e.g. ErratumIn: ...). Reference lists are left out.'
+    description: 'Comments, errata, expressions of concern and retraction notices PubMed links to the record, each as
+      type: citation, joined with ''; '' (e.g. ErratumIn: ..., ExpressionOfConcernIn: ...). Reference lists are left
+      out.'
     customProperties:
     - property: role
       value: attribute
   - name: retracted
     physicalType: BOOLEAN
     logicalType: boolean
-    required: false
-    description: True where PubMed marks the article a retracted publication or links a retraction notice to it.
+    required: true
+    description: 'True where PubMed marks the article a retracted publication, or links a retraction notice (RetractionIn
+      or RetractedandRepublishedIn) to it. An expression of concern is not a retraction: see corrections.'
     customProperties:
     - property: role
       value: dimension
