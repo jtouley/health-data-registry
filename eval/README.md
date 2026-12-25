@@ -15,8 +15,8 @@ differences are listed below, so a later run can be compared with it.
 | `drive.py` | Asks each question through the MCP server with the Claude API and writes the transcript and answers |
 | `drive_prompt.md` | The driver's fixed system prompt (versioned; its sha256 is recorded in every run) |
 | `sealed_run.py` | The checks the sealed TEST workflow runs around decrypting, scoring and the use count |
-| `label_check.py` | Lists the items whose labels depend on catalog entries changed between two commits |
-| `sealed_test.toml` | The sealed TEST workflow's default ciphertext: the current TEST set, used when a run leaves it blank |
+| `sealed_gate.py` | Whether the sealed TEST workflow runs after a refresh: the fingerprint and the use log |
+| `sealed_test.toml` | Where the sealed TEST set is registered: its ciphertext and the two sha256s |
 | `dev/dev.jsonl` | The DEV questions: 29 expected records, no answers |
 | `golive_run.py` | Go-live runs: seals a newly written question set, opens it for the evaluator, and writes the readiness record |
 | `mcp_harness.py` | The go-live answerer's MCP client: runs tool calls through the real stdio server and logs each one in full |
@@ -314,22 +314,41 @@ blocked." when it finds one; the DEV report only counts them.
 
 ## Running TEST in CI
 
-[`.github/workflows/sealed-test.yml`](../.github/workflows/sealed-test.yml) runs TEST at release milestones only,
-never on a pull request. It is started by hand from main, and its jobs read their secrets from the GitHub
-environment `eval`, which allows main only ([automation.md](../docs/dev/automation.md)). The maintainer decided on 9 Dec 2026 that the sealed sets are never run by hand; moving this workflow to runs after merge and at night is [#491](https://github.com/jtouley/health-data-registry/issues/491).
+[`.github/workflows/sealed-test.yml`](../.github/workflows/sealed-test.yml) runs TEST as a regression test
+([#491](https://github.com/jtouley/health-data-registry/issues/491), the maintainer's decision of 9 Dec 2026): once
+for a baseline, then only when something that can move an answer has changed. **It spends money by itself**: each
+run asks all of TEST through the Claude API. Nobody starts it. There is no manual dispatch, push trigger or timer,
+and a re-run of a sealed run starts nothing.
 
-Every input but `base_commit` (which `label-check` needs) can be left blank: the run fills in the default below. A
-typed value overrides it and is checked the same way. A run with every input blank still decrypts TEST and is
-logged as one use of it, so starting one is never a free click.
+It starts when a [weekly refresh](../docs/dev/automation.md) on main finishes, and runs only if that refresh
+published a release (read from its publish step, so a refresh with one failed source that still published counts).
+`sealed_gate.py` then compares a fingerprint with the last scored run's. The fingerprint is sha256 hashes of:
 
-| Input | What it is | Blank means |
-|---|---|---|
-| `mode` | `evaluate` runs and scores TEST; `label-check` lists the items a catalog change touches, with no server run | `evaluate` |
-| `ciphertext` | A path in the private ops dataset `<owner>/health-data-registry-ops-eval`, or `release:<tag>/<asset>` for an asset of one of this repository's releases | The current TEST ciphertext, named in [`sealed_test.toml`](sealed_test.toml) at the workflow's commit (today `test/test.jsonl.age.txt`); change it there in a reviewed pull request |
-| `commit` | The full sha of the commit on main to evaluate (for `label-check`, the newer catalog) | The commit the run started on: main's head |
-| `base_commit` | `label-check` only: the full sha of the older catalog on main, such as the commit the labels were audited against | Required for `label-check`; unused by `evaluate` |
-| `wave` | A short name for the run, logged with it | The date and main's short sha, such as `2026-12-02-766642a` |
-| `reaudited_labels` | For a re-audited set, the sha256 of its ciphertext, which must already be listed in `REAUDITED_TEST` in `scorer.py` | TEST v1 (frozen sha256 above) |
+- the server: everything in `src/health_data_registry/` (tools, analysis, stats, query, the SQL guard, tool
+  descriptions, helper prompts and what they import) and `uv.lock`
+- `catalog/`, `contracts/`, `semantic/` and the dbt project in `transform/`
+- the control-plane files an answer reads: the go-live config, readiness runs, owner decisions and research tags
+- the published data: each source's raw publisher bytes, from the newest release's `build.json`. A refresh that
+  pulls the same bytes again changes nothing
+- the answering model (`ci.answerer_model`), the driver (`drive.py`, `drive_prompt.md`) and the registered labels
+
+An equal fingerprint skips the run: nothing is decrypted or spent. The job summary lists each part's hash, so two
+summaries show which part changed. Restricted sources read live can change with no new fingerprint.
+
+**Not set up.** TEST is registered in [`sealed_test.toml`](sealed_test.toml): `ciphertext` (a path in the private
+ops dataset `<owner>/health-data-registry-ops-eval`, or `release:<tag>/<asset>`), `ciphertext_sha256` and
+`labels_sha256` (TEST v1's sha256 above, or a re-audited set's listed in `REAUDITED_TEST` in `scorer.py`). Until all
+three are there, the run ends green saying "not set up yet", with no secret read and nothing spent. Changing them
+takes a reviewed pull request. A re-audited set changes the fingerprint, so the next published refresh runs it.
+
+**Invalid and failed runs.** A run the driver ends as invalid (exit 3) fails, publishes no score and is logged as
+`outcome=invalid`: that fingerprint is not tried again. One refresh gets at most one run. A run that stops before
+the decrypt step (a publisher outage, a bad API key) spends no use, and the next published refresh decides again.
+So does a run that fails after decrypting for another reason: it counts as a use and sets no baseline, so fix
+the cause before the next refresh, or it spends again.
+
+One sealed run happens at a time, and GitHub keeps one waiting run: if two refreshes finish while TEST is running,
+the older waiting one is dropped, and if the newer one published nothing, the release waits for the next refresh.
 
 `EVAL_TEST_KEY` may hold the one `AGE-SECRET-KEY-1...` line or the whole file `age-keygen` writes: its `#` comment
 lines are skipped, and the run refuses anything else (no key line, two of them, or any other text) without
@@ -341,18 +360,15 @@ branch copy of the workflow can drop every check in the file. So anyone who can 
 unless the environment allows main only; set it. It has no required reviewer (the maintainer's decision of 9 Dec
 2026, [automation.md](../docs/dev/automation.md)).
 
-**evaluate** checks that the commit is on main and the driver is present, builds the server there with locked
-dependencies, fetches the ciphertext and checks its hash, then builds a fresh lake of the public sources. It
-checks that the driver can ask one DEV question through the server, and only then decrypts the labels, so a
-publisher outage, a bad API key or a server that doesn't start costs a re-run, not a use. The driver gets the
-questions alone, and the run is scored. Only the aggregate tables of `report.py --split test` reach the job
-summary, with the server commit, the harness commit (`github.sha`, which decides the scorer), the wave, the two
-sha256s, the age version and the lake's snapshot ids. The plaintext stays in memory or in the runner's temporary directory (mode
-0600), and the last step deletes it. No artifact, cache or log line holds a question, a label, an answer or a
-per-question row. Error messages from parsers are withheld, because they can quote a record.
+**evaluate** builds the server at main's commit with locked dependencies, fetches the ciphertext and checks its
+registered hash, then builds a fresh lake of the public sources. It checks that the driver can ask one DEV question
+through the server, and only then decrypts the labels. The driver gets the questions alone, and the run is scored.
+Only the aggregate tables of `report.py --split test` reach the job summary, with the commit, the fingerprint, the
+two sha256s, the age version and the lake's snapshot ids. The plaintext stays in memory or in the runner's
+temporary directory (mode 0600), and the last step deletes it. No artifact, cache or log line holds a question, a
+label, an answer or a per-question row. Error messages from parsers are withheld, because they can quote a record.
 
-**The driver** is `eval/drive.py` ([Driving a run](#driving-a-run)). If a commit lacks it, `evaluate` stops
-before it fetches or decrypts anything, so no use of TEST is spent. The workflow calls it twice, with
+**The driver** is `eval/drive.py` ([Driving a run](#driving-a-run)). The workflow calls it twice, with
 `HDR_LAKE`, `ANTHROPIC_API_KEY` and `EVAL_MODEL` set. `EVAL_MODEL` is the config's `ci.answerer_model` in
 `control_plane/golive.yaml`, read by the workflow, never a repository variable (#720), and the job summary names
 it:
@@ -370,30 +386,19 @@ The second call must write `<dir>/transcript.jsonl` and `<dir>/answers.jsonl` in
 [Running a report](#running-a-report) and exit 0. Its output goes to a file that is never printed, since it can
 quote the questions.
 
-**label-check** checks that both commits are on main, with `base_commit` before `commit`, then decrypts the
-labels and lists the ids of the items that depend on a catalog entry changed between
-`base_commit` and `commit` (`label_check.py`: L1 an expected dataset's entry changed, L2 it was removed, L3 the
-item's condition is named in an added or changed entry it doesn't expect). Each id comes with a fixed reason
-that never names a dataset, a condition or a class. Nothing from either commit is run. The list of ids and their
-reasons goes to the job summary, which is public on this repository; that is why both commits must be on main,
-so only a reviewed diff can be compared. After a re-audit, list the new ciphertext's sha256 and its plaintext
-sha256 in `REAUDITED_TEST` in `scorer.py` in a reviewed pull request, then run with `reaudited_labels`;
-`load_expected` accepts no other hash in place of the frozen one.
-
 **The use log.** Every run that reached the decrypt step, even one whose decrypt then failed, adds one comment to
-the issue "Sealed TEST use log": date, mode, wave, server and harness commits, actor, the ciphertext and label
-sha256s, and the link to the run attempt. So the count can run high, never low. The use-log job's summary gives
-the number of evaluation runs of those labels, counting the run of TEST v1 before the log existed (`PRIOR_USES`),
-and, apart, the number of label-check decryptions.
+the issue "Sealed TEST use log": date, commit, the ciphertext and label sha256s, the outcome, the fingerprint and
+the link to the run attempt. So the count can run high, never low. The use-log job's summary gives the number of
+evaluation runs of those labels, counting the run of TEST v1 before the log existed (`PRIOR_USES`). The log is also
+where the last scored fingerprint is kept; only comments the workflow wrote are read.
 
-Before either decrypting job starts, a job of its own (`intent`, no secret) adds a `sealed-test-intent` comment
-naming the label set and the run attempt. An intent whose attempt logged nothing (its runner was lost) is counted
-as a use too (#145), and a label-check one as a label-check decryption. A job that stopped before the decrypt step
-logs `sealed-test-unused` instead, so it is not counted. A decrypting job refuses an attempt with no intent of its
-own: use "Re-run all jobs", or start a new run. The issue is pinned by number in `eval/sealed_run.py`
-(`USE_LOG_ISSUE`, changed only in a reviewed pull request); `eval/use_log_issue.sh` fails the run if the pinned
-issue is gone or renamed, so the count is never started again. Until it is pinned, the workflow finds the issue it
-created by title, or creates it, and asks in a warning for the number to be pinned.
+Before the decrypting job starts, a job of its own (`intent`, no secret) adds a `sealed-test-intent` comment
+naming the label set, the refresh run and the run attempt. An intent whose attempt logged nothing (its runner was
+lost) is counted as a use too (#145). A job that stopped before the decrypt step logs `sealed-test-unused` instead,
+so it is not counted. The issue is pinned by number in `eval/sealed_run.py` (`USE_LOG_ISSUE`, changed only in a
+reviewed pull request); `eval/use_log_issue.sh` fails the run if the pinned issue is gone or renamed, so the count
+is never started again. Until it is pinned, the workflow finds the issue it created by title, or creates it, and
+asks in a warning for the number to be pinned.
 
 ## Go-live runs
 
