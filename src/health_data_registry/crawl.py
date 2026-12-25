@@ -92,11 +92,13 @@ def _refuse_challenge(got: FetchResult, host: str) -> None:
     from health_data_registry.browser_fetch import is_blocked
     from health_data_registry.fetch import FetchRefused
 
+    if got.status != 200:
+        return  # any other status is judged by itself (_get)
     head = got.content[:CHALLENGE_BYTES]
     if got.path is not None:
         with got.path.open("rb") as fh:
             head = fh.read(CHALLENGE_BYTES)
-    if got.status == 200 and head.lstrip().startswith(b"<") and is_blocked(got.status, head):
+    if head.lstrip().startswith(b"<") and is_blocked(got.status, head):
         raise FetchRefused(
             "blocked",
             f"{host} showed this program a challenge page, so nothing more is fetched from it in this run. This is "
