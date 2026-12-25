@@ -56,6 +56,7 @@ register(
         "socrata", CONFIG_MODELS["socrata"], _socrata, _lazy("socrata", "publisher_fields"),
         own_paths=lambda entry: [f"/api/views/{entry.source.dataset}.json"],
         scoped_pages=True,  # the states and years a question names, where the catalog declares ask_by
+        load_state=_lazy("socrata", "load_state"),
     )
 )  # fmt: skip
 register(AdapterType("odata", CONFIG_MODELS["odata"], _odata, _lazy("odata", "publisher_fields")))
@@ -98,6 +99,7 @@ register(
         _lazy("dashboard_export", "publisher_fields"),
         accept="application/json", adds_fields=(*DOCUMENT_FIELDS, "record_kind"),
         takes_request=True,  # ADR 0023: AtlasPlus's data service answers only a declared POST
+        resends_timed_out_request=False,  # each send starts another long query on CDC's server
         own_paths=lambda entry: entry.source.own_read_paths,  # the codebook and notes, exact paths only
     )
 )  # fmt: skip

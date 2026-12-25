@@ -14,7 +14,6 @@ models:
     contract: contracts/cdc_nssp_ed_trajectories.odcs.yaml
     contract_id: cdc_nssp_ed_trajectories
     contract_version: 0.2.1
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: cdc_nssp_ed_trajectories_has_rows

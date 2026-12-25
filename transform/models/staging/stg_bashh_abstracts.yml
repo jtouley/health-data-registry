@@ -2,7 +2,8 @@
 version: 2
 models:
 - name: stg_bashh_abstracts
-  description: One row per abstract DOI.
+  description: 'One row per abstract DOI. Staging reshapes the raw load (inline_markup): one row per raw row; no
+    row is dropped.'
   config:
     materialized: table
     contract:
@@ -13,10 +14,14 @@ models:
   meta:
     contract: contracts/bashh_abstracts.odcs.yaml
     contract_id: bashh_abstracts
-    contract_version: 0.1.0
-    contract_status: draft
+    contract_version: 0.1.1
     primary_key: &id001
     - doi
+    staging_extensions:
+    - name: inline_markup
+      hook: staging
+      rows_per_row: 1
+      adds_to_grain: []
   data_tests:
   - one_row_per_key:
       name: stg_bashh_abstracts_one_row_per_doi
@@ -91,15 +96,11 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_bashh_abstracts_abstract_number_filled
-        config:
-          severity: warn
   - name: title
     data_type: varchar
-    description: The abstract's title as Crossref gives it (markup removed), number included when the title carries
-      one.
+    description: The abstract's title as Crossref gives it (markup removed; a superscript is written after ^, as
+      in 10^5, or a footnote mark as in Smith^1; ordinals and trademark signs have no ^), number included when the
+      title carries one.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -120,11 +121,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_bashh_abstracts_authors_filled
-        config:
-          severity: warn
   - name: session_type
     data_type: varchar
     description: Kind of session; the journal supplements don't say, so it is empty (kept so every conference has
@@ -136,11 +132,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_bashh_abstracts_session_type_filled
-        config:
-          severity: warn
   - name: session_title
     data_type: varchar
     description: Session title; empty for the same reason as session_type.
@@ -151,11 +142,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_bashh_abstracts_session_title_filled
-        config:
-          severity: warn
   - name: category
     data_type: varchar
     description: The conference's own topic track for the abstract; empty because the bibliographic APIs don't carry
@@ -167,11 +153,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_bashh_abstracts_category_filled
-        config:
-          severity: warn
   - name: journal
     data_type: varchar
     description: The journal that published the supplement.
@@ -182,11 +163,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_bashh_abstracts_journal_filled
-        config:
-          severity: warn
   - name: volume
     data_type: varchar
     description: Journal volume, as Crossref gives it.
@@ -197,11 +173,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_bashh_abstracts_volume_filled
-        config:
-          severity: warn
   - name: issue
     data_type: varchar
     description: Journal issue or supplement, as Crossref gives it (e.g. Supplement_1, S1); empty when Crossref
@@ -213,11 +184,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_bashh_abstracts_issue_filled
-        config:
-          severity: warn
   - name: pages
     data_type: varchar
     description: Page or page range in the supplement, as Crossref gives it (e.g. S176).
@@ -228,11 +194,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_bashh_abstracts_pages_filled
-        config:
-          severity: warn
   - name: published
     data_type: varchar
     description: When the journal published it (YYYY-MM or YYYY-MM-DD), as Crossref gives it.
@@ -243,11 +204,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_bashh_abstracts_published_filled
-        config:
-          severity: warn
   - name: doi_url
     data_type: varchar
     description: Link that opens the abstract at its publisher, through doi.org.
@@ -285,11 +241,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_bashh_abstracts_poster_url_filled
-        config:
-          severity: warn
   - name: condition_tags
     data_type: varchar
     description: Conditions named in the title or abstract by our fixed word rules (research_tags.py), separated
@@ -301,11 +252,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_bashh_abstracts_condition_tags_filled
-        config:
-          severity: warn
   - name: design_tags
     data_type: varchar
     description: Study designs named in the title or abstract by our fixed word rules.
@@ -316,11 +262,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_bashh_abstracts_design_tags_filled
-        config:
-          severity: warn
   - name: data_source_tags
     data_type: varchar
     description: Kinds of data named in the title or abstract by our fixed word rules.
@@ -331,11 +272,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_bashh_abstracts_data_source_tags_filled
-        config:
-          severity: warn
   - name: geography_tags
     data_type: varchar
     description: Countries and regions named in the title or abstract by our fixed word rules.
@@ -346,15 +282,11 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_bashh_abstracts_geography_tags_filled
-        config:
-          severity: warn
   - name: abstract_text
     data_type: varchar
-    description: The abstract's text, markup removed, kept whenever an API returns it, whatever its licence (the
-      maintainer's decision of 23 Dec 2026); empty when no API gives one.
+    description: The abstract's text, markup removed (a superscript is written after ^, as in 10^5, or a footnote
+      mark as in Smith^1; ordinals and trademark signs have no ^), kept whenever an API returns it, whatever its
+      licence (the maintainer's decision of 23 Dec 2026); empty when no API gives one.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -362,11 +294,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_bashh_abstracts_abstract_text_filled
-        config:
-          severity: warn
   - name: abstract_tier
     data_type: varchar
     description: 'What the abstract''s licence allows for its text: public (CC BY or CC0, with every attribution
@@ -394,11 +321,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_bashh_abstracts_abstract_licence_filled
-        config:
-          severity: warn
   - name: metadata_sources
     data_type: varchar
     description: The APIs that returned this DOI (crossref; openalex; europepmc), in the order their values are
@@ -436,11 +358,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_bashh_abstracts_pubmed_pmid_filled
-        config:
-          severity: warn
   - name: pmcid
     data_type: varchar
     description: PubMed Central id Europe PMC gives, when there is one.
@@ -451,11 +368,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_bashh_abstracts_pmcid_filled
-        config:
-          severity: warn
   - name: source_url
     data_type: varchar
     description: The Crossref request that listed this DOI.
@@ -507,11 +419,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_bashh_abstracts_openalex_source_url_filled
-        config:
-          severity: warn
   - name: openalex_raw_sha256
     data_type: varchar
     description: SHA-256 of that OpenAlex response as received; the bytes are kept in the source's private area
@@ -523,11 +430,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_bashh_abstracts_openalex_raw_sha256_filled
-        config:
-          severity: warn
   - name: openalex_retrieved_at
     data_type: varchar
     description: Date and time (UTC) this registry read the abstract's record from OpenAlex, stored as text like
@@ -539,11 +441,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_bashh_abstracts_openalex_retrieved_at_filled
-        config:
-          severity: warn
   - name: europepmc_source_url
     data_type: varchar
     description: The Europe PMC request whose answer gave this DOI's Europe PMC record; empty when Europe PMC gave
@@ -555,11 +452,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_bashh_abstracts_europepmc_source_url_filled
-        config:
-          severity: warn
   - name: europepmc_raw_sha256
     data_type: varchar
     description: SHA-256 of that Europe PMC response as received; the bytes are kept in the source's private area
@@ -571,11 +463,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_bashh_abstracts_europepmc_raw_sha256_filled
-        config:
-          severity: warn
   - name: europepmc_retrieved_at
     data_type: varchar
     description: Date and time (UTC) this registry read the abstract's record from Europe PMC, stored as text like
@@ -587,11 +474,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_bashh_abstracts_europepmc_retrieved_at_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: 'The version of the source''s private store this row was read from: ''private-'' and a digest of

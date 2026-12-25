@@ -20,7 +20,7 @@ grain: One row is the current share of inpatient beds occupied, or the current s
 refresh: irregular
 licence:
   id: no-terms-stated
-  name: no reuse terms stated by the publisher, so it is read live and never copied
+  name: no reuse terms stated by the publisher
   redistribution: false
   terms_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/HospitalCapacityDashboard
 citation: City of Detroit Health Department. Hospital inpatient bed occupancy, and occupancy with COVID-19
@@ -48,8 +48,7 @@ caveats:
 - The updated date is shown without a year. That year is not guessed, and the date is not a column of
   this table.
 - Which hospitals are counted is not stated.
-- The Detroit Health Department states no terms for reuse, so this source is read live from the city and
-  never stored or published.
+- The Detroit Health Department states no terms for reuse.
 gbd:
   location_column: null
   causes:

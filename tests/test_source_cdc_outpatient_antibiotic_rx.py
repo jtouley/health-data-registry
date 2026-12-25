@@ -152,11 +152,11 @@ def test_beside_a_resistant_infection_question_it_is_named_beside_the_disease_so
     assert "cdc_nhsn_ar_hai" in rows[DS]["why"] and "a covariate" in rows[DS]["why"]
 
 
-def test_describe_dataset_says_it_is_a_covariate_read_live_and_never_a_denominator() -> None:
+def test_describe_dataset_says_it_is_a_covariate_and_never_a_denominator() -> None:
     text = tools.describe_dataset(load_registry(), DS)
     assert isinstance(text, str)
     assert "this is a covariate. It describes places" in text and "hard rule" not in text
-    assert "never as the denominator of a rate" in text and "read live" in text
+    assert "never as the denominator of a rate" in text
     assert "prescribing clinician" in text  # the caveat on whose state it is
 
 

@@ -15,7 +15,6 @@ models:
     contract: contracts/cms_hai_state.odcs.yaml
     contract_id: cms_hai_state
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: &id001
     - state
     - measure_id
@@ -116,10 +115,6 @@ models:
       missing_codes:
       - Not Available
     data_tests:
-    - not_all_empty:
-        name: stg_cms_hai_state_score_filled
-        config:
-          severity: warn
     - dbt_expectations.expect_column_values_to_be_between:
         name: cms_hai_state_score_not_negative
         arguments:

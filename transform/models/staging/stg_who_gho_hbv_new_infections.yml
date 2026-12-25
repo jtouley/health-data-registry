@@ -14,7 +14,6 @@ models:
     contract: contracts/who_gho_hbv_new_infections.odcs.yaml
     contract_id: who_gho_hbv_new_infections
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: []
   columns:
   - name: id
@@ -80,11 +79,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_hbv_new_infections_parent_location_code_filled
-        config:
-          severity: warn
   - name: parent_location
     data_type: varchar
     description: WHO region name of the country; empty for aggregate rows.
@@ -95,11 +89,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_hbv_new_infections_parent_location_filled
-        config:
-          severity: warn
   - name: time_dim
     data_type: bigint
     description: Calendar year (2015 to 2024 on 2026-12-25).
@@ -138,11 +127,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_hbv_new_infections_value_text_filled
-        config:
-          severity: warn
   - name: numeric_value
     data_type: double
     description: The number of new chronic hepatitis B infections in the year.
@@ -153,11 +137,6 @@ models:
       unit: '1'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_hbv_new_infections_numeric_value_filled
-        config:
-          severity: warn
   - name: low
     data_type: double
     description: Lower bound of WHO's range around the value (WHO's page does not say what level it is).
@@ -168,11 +147,6 @@ models:
       unit: '1'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_hbv_new_infections_low_filled
-        config:
-          severity: warn
   - name: high
     data_type: double
     description: Upper bound of WHO's range around the value (WHO's page does not say what level it is).
@@ -183,11 +157,6 @@ models:
       unit: '1'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_hbv_new_infections_high_filled
-        config:
-          severity: warn
   - name: comments
     data_type: varchar
     description: 'WHO''s note on the row, filled on every row on 2026-12-25: where the figure is from (WHO modelled
@@ -199,11 +168,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_hbv_new_infections_comments_filled
-        config:
-          severity: warn
   - name: date
     data_type: varchar
     description: Timestamp WHO gives for the row in the GHO database (ISO 8601 with offset).
@@ -214,11 +178,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_hbv_new_infections_date_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

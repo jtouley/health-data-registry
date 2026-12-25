@@ -85,7 +85,7 @@ def _other(
 
 UNREACHABLE = (
     "Toy publisher could not be reached for Toy toy_other, which is read live from the publisher because its "
-    "terms don't allow us to keep a copy. Try again in a few minutes."
+    "terms don't allow us to republish a copy. Try again in a few minutes."
 )
 
 

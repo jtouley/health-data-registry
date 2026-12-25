@@ -204,3 +204,11 @@ def test_the_model_completeness_hook_runs_that_test_only(hooks: dict[str, dict[s
     # Through commit_checks.py, which refuses while an untracked file sits where the test reads.
     assert h["entry"] == "uv run --frozen python scripts/commit_checks.py model-completeness"
     assert h["stages"] == ["pre-commit"] and h["pass_filenames"] is False
+
+
+def test_the_impacted_tests_hook_reads_git_itself_on_every_commit(hooks: dict[str, dict[str, Any]]) -> None:
+    # A files: pattern would miss a deleted file, which pre-commit never passes to a hook.
+    h = hooks["impacted-tests"]
+    assert h["entry"] == "uv run --frozen python scripts/commit_checks.py impacted-tests"
+    assert h["stages"] == ["pre-commit"] and h["always_run"] is True and h["pass_filenames"] is False
+    assert "files" not in h

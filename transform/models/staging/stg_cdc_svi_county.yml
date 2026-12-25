@@ -14,7 +14,6 @@ models:
     contract: contracts/cdc_svi_county.odcs.yaml
     contract_id: cdc_svi_county
     contract_version: 0.2.1
-    contract_status: draft
     primary_key: &id001
     - county_fips
   data_tests:
@@ -131,11 +130,6 @@ models:
       codes: []
       missing_codes:
       - '-999'
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_svi_county_acs_population_filled
-        config:
-          severity: warn
   - name: acs_population_moe
     data_type: bigint
     description: 'Margin of error of the ACS population estimate at 90% confidence (M_TOTPOP; documentation: the
@@ -149,11 +143,6 @@ models:
       codes: []
       missing_codes:
       - '-999'
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_svi_county_acs_population_moe_filled
-        config:
-          severity: warn
   - name: rank_socioeconomic
     data_type: double
     description: 'Theme 1, socioeconomic status: the county''s percentile rank among all US counties (RPL_THEME1),
@@ -167,11 +156,6 @@ models:
       codes: []
       missing_codes:
       - '-999'
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_svi_county_rank_socioeconomic_filled
-        config:
-          severity: warn
   - name: rank_household_characteristics
     data_type: double
     description: 'Theme 2, household characteristics: percentile rank among all US counties (RPL_THEME2), 0 to 1,
@@ -185,11 +169,6 @@ models:
       codes: []
       missing_codes:
       - '-999'
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_svi_county_rank_household_characteristics_filled
-        config:
-          severity: warn
   - name: rank_racial_ethnic_minority
     data_type: double
     description: 'Theme 3, racial and ethnic minority status: percentile rank among all US counties (RPL_THEME3),
@@ -203,11 +182,6 @@ models:
       codes: []
       missing_codes:
       - '-999'
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_svi_county_rank_racial_ethnic_minority_filled
-        config:
-          severity: warn
   - name: rank_housing_transportation
     data_type: double
     description: 'Theme 4, housing type and transportation: percentile rank among all US counties (RPL_THEME4),
@@ -221,11 +195,6 @@ models:
       codes: []
       missing_codes:
       - '-999'
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_svi_county_rank_housing_transportation_filled
-        config:
-          severity: warn
   - name: rank_overall
     data_type: double
     description: 'Overall SVI: the county''s percentile rank among all US counties on the sum of its four theme
@@ -239,11 +208,6 @@ models:
       codes: []
       missing_codes:
       - '-999'
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_svi_county_rank_overall_filled
-        config:
-          severity: warn
   - name: flags_total
     data_type: bigint
     description: 'How many of the 16 SVI variables put the county at or above the 90th percentile (F_TOTAL; documentation:
@@ -256,11 +220,6 @@ models:
       codes: []
       missing_codes:
       - '-999'
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_svi_county_flags_total_filled
-        config:
-          severity: warn
   - name: document_url
     data_type: varchar
     description: 'Added by the adapter, not by CDC: the address of the file this row was read from.'

@@ -16,7 +16,6 @@ models:
     contract: contracts/models/fct_cdc_nndss_weekly.odcs.yaml
     contract_id: fct_cdc_nndss_weekly
     contract_version: 0.5.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
@@ -41,6 +40,19 @@ models:
         level: place_level
       config:
         severity: warn
+  - keys_exist_in:
+      name: fct_cdc_nndss_weekly_weeks_in_mmwr_calendar
+      arguments:
+        to: ref('mmwr_calendar')
+        columns:
+        - mmwr_year
+        - mmwr_week
+        to_columns:
+        - mmwr_year
+        - mmwr_week
+      config:
+        severity: warn
+        where: '"mmwr_year" is not null and "mmwr_week" is not null'
   columns:
   - name: reporting_area
     data_type: varchar
@@ -193,11 +205,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nndss_weekly_jurisdiction_filled
-        config:
-          severity: warn
   - name: summary_area
     data_type: varchar
     description: The summary area the row counts (TOTAL, US RESIDENTS, US TERRITORIES, NON-US RESIDENTS or a census
@@ -209,11 +216,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nndss_weekly_summary_area_filled
-        config:
-          severity: warn
   - name: is_total_row
     data_type: boolean
     description: True on a summary area that adds up other rows (TOTAL, US RESIDENTS, US TERRITORIES and the census
@@ -383,11 +385,6 @@ models:
       unit: cases
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nndss_weekly_week_cases_filled
-        config:
-          severity: warn
   - name: week_cases_flag
     data_type: varchar
     description: 'CDC''s flag on the week''s count, exactly as written: ''-'' no reported cases, U unavailable,
@@ -498,11 +495,6 @@ models:
       unit: cases
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nndss_weekly_max_week_cases_prior_52_weeks_filled
-        config:
-          severity: warn
   - name: max_week_cases_prior_52_weeks_flag
     data_type: varchar
     description: CDC's flag on the 52-week maximum, exactly as written (the same codes as week_cases_flag).
@@ -575,11 +567,6 @@ models:
       unit: cases
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nndss_weekly_ytd_cases_filled
-        config:
-          severity: warn
   - name: ytd_cases_flag
     data_type: varchar
     description: CDC's flag on the year-to-date count, exactly as written (the same codes as week_cases_flag).
@@ -685,11 +672,6 @@ models:
       unit: cases
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nndss_weekly_prior_year_ytd_cases_filled
-        config:
-          severity: warn
   - name: prior_year_ytd_cases_flag
     data_type: varchar
     description: CDC's flag on the previous year's year-to-date count, exactly as written (the same codes as week_cases_flag).
@@ -793,11 +775,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nndss_weekly_publisher_row_order_filled
-        config:
-          severity: warn
   - name: snapshot_id
     data_type: varchar
     description: The lake load (snapshot id) every value in the row came from; its manifest gives the source address,

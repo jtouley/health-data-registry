@@ -9,7 +9,10 @@ from pathlib import Path
 import pytest
 
 from health_data_registry import tools
+from health_data_registry.query import Engine
 from health_data_registry.registry import RegistryError, _check_vaccination_coverage, load_registry
+from health_data_registry.store import build_snapshot, write_ndjson
+from tests.conftest import raw_fetch
 
 ROOT = Path(__file__).resolve().parents[1]
 TEEN = "cdc_nis_teen_coverage"
@@ -191,3 +194,24 @@ def test_suggest_datasets_says_when_a_source_covers_other_ages() -> None:
     child = by_id[CHILD]
     assert child["can_answer"] != "no"
     assert "doesn't cover this condition" not in child["why"]
+
+
+def test_get_series_says_when_a_figure_covers_other_ages_than_asked(tmp_path: Path) -> None:
+    reg = load_registry(Path(__file__).resolve().parents[1])
+    record = {
+        "vaccine": "Pneumococcal", "dose": "", "geography_type": "States/Local Areas", "geography": "Michigan",
+        "fips": "26", "year_season": "2022", "dimension_type": ">=65 Years", "dimension": "Overall",
+        "coverage_estimate": "68.0",
+    }  # fmt: skip
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    f = tmp_path / "p.ndjson"
+    write_ndjson(f, [record])
+    ds = reg.get("cdc_adult_vax_coverage")
+    build_snapshot(lake, ds, [raw_fetch("https://data.cdc.gov/resource/x.json", [record])], [f])
+    out = tools.get_series(
+        reg, Engine(registry=reg, lake=lake), condition="childhood pneumococcal vaccination", source_id=ds.id,
+        fmt="json",
+    )  # fmt: skip
+    assert isinstance(out, dict), out
+    assert any("The question asked about childhood" in n for n in out["notes"]), out["notes"]
