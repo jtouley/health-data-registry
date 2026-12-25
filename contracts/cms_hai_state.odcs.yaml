@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cms_hai_state
 name: "Healthcare Associated Infections - State (CMS Care Compare): standardized infection ratios by state"
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
@@ -37,6 +37,14 @@ schema:
           constraint: "Do not read 'Not Available' as 0. The footnote says why there is no value."
         - id: ratios-not-pooled
           constraint: "Do not average or add SIRs across states, measures or periods without saying that the result is not a SIR."
+        - id: read-with-limits
+          constraint: "Do not call a state's SIR above or below 1.0 without giving its lower and upper confidence limits."
+        - id: baseline-not-stated
+          constraint: "Do not compare SIRs from different releases without saying CMS's file does not state the baseline."
+      verifiedStatements:
+        - question: "How does my state's C. difficile SIR compare with 1.0, with its confidence limits?"
+        - question: "Which healthcare-associated infections have an SIR above 1.0 in my state?"
+        - question: "What is my state's central line-associated bloodstream infection SIR compared with a neighbouring state's?"
     customProperties:
       - property: totalRows
         value: none

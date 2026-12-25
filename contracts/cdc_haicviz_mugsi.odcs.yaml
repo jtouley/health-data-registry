@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_haicviz_mugsi
 name: HAICViz - MuGSI
-version: 0.4.0
+version: 0.4.1
 status: draft
 domain: infectious_disease
 description:
@@ -14,6 +14,19 @@ description:
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/v4tm-h8pe.json", description: "Socrata metadata (dataset description; columns have no descriptions), read 2026-11-25"}
     - {type: businessDefinition, url: "https://www.cdc.gov/healthcare-associated-infections/php/haic-eip/mugsi.html", description: "CDC's MuGSI page: the organisms, active population- and laboratory-based case finding in EIP sites, incidence as cases per 100,000 persons, read 2026-11-25"}
     - {type: businessDefinition, url: "https://www.cdc.gov/ncezid/dpei/eip/eip-sites.html", description: "EIP site network, linked from the dataset description (not fetched)"}
+context:
+  instructions: "Carbapenem-resistant Enterobacterales (CRE) and Acinetobacter baumannii (CRAB) in the sites of CDC's Multi-site Gram-negative Surveillance Initiative, combined. Data through 2022."
+  constraints:
+    - id: sites-are-not-the-nation
+      constraint: "Do not present a figure as the United States' or a state's. It is for the EIP sites combined."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://data.cdc.gov/api/views/v4tm-h8pe.json"}
+    - id: cre-crab-not-added
+      constraint: "Do not add CRE and CRAB. They are different organisms."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://www.cdc.gov/healthcare-associated-infections/php/haic-eip/mugsi.html"}
+    - id: cre-jump-2016
+      constraint: "Do not report the CRE case rate's rise from 2015 to 2016 as a rise in CRE without saying it isn't known whether sites, case definition or method changed."
 servers:
   - id: data_cdc_gov
     server: data.cdc.gov
@@ -26,6 +39,23 @@ schema:
     logicalType: object
     description: "Long table: one published rate for the Emerging Infections Program sites combined (not a state, not the United States) per year x organism x topic x view x stratum."
     dataGranularityDescription: "yearname x organism x topic x viewby x series (the primary key, unique on the full table, 341 rows, 2026-11-25)"
+    context:
+      instructions: "Read one organism, one topic and one view. topic says whether the rate is of cases or of deaths."
+      constraints:
+        - id: death-rate-is-not-fatality
+          constraint: "Do not read a death rate as the share of patients who died. It is deaths per population."
+        - id: never-added
+          constraint: "Do not add rates, or add across age groups, sexes, culture sources or species."
+        - id: no-all-cases-for-age-and-sex
+          constraint: "Do not add age or sex groups to make an overall rate. Take it from the 'All cases' view."
+        - id: unit-from-cdc-page
+          constraint: "Do not say this table states its unit. Per 100,000 persons comes from CDC's MuGSI page."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/healthcare-associated-infections/php/haic-eip/mugsi.html"}
+      verifiedStatements:
+        - question: "How has the CRE case rate in EIP sites changed over the years?"
+        - question: "Which age group has the highest CRAB case rate?"
+        - question: "Which species make up most of the CRE case rate?"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/v4tm-h8pe.json"}
     customProperties:

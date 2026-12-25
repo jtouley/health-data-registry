@@ -14,6 +14,8 @@ description:
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/atcp-73re.json", description: "Socrata metadata (dataset description, column descriptions, licence, update frequency, suggested citation, the 14 August 2026 method footnote), read 2026-12-02"}
     - {type: businessDefinition, url: "https://www.cdc.gov/wastewater/about/wval.html", description: "CDC's WVAL methods page (how WVAL is calculated, the per-virus category cut-offs, how state and national levels are aggregated, the August 2026 update), read 2026-12-02"}
     - {type: businessDefinition, url: "https://www.cdc.gov/wastewater/about/index.html", description: "About NWSS, linked from the source column description (the data sources); not fetched"}
+context:
+  instructions: "CDC's weekly wastewater viral activity level for SARS-CoV-2, influenza A and RSV at single sampling sites. It is not a case count."
 servers:
   - id: data_cdc_gov
     server: data.cdc.gov
@@ -27,6 +29,41 @@ schema:
     logicalType: object
     description: "Long table: one row per sampling site, virus and CDC/MMWR week (Socrata rowLabel: 'Wastewater viral activitity level per pathogen per CDC/MMWR week of collection from a sampling site')."
     dataGranularityDescription: "sampling site x virus x CDC/MMWR week (its Saturday)"
+    context:
+      instructions: "Read one virus at one site, week by week. Give CDC's published category beside the level."
+      constraints:
+        - id: level-is-not-cases
+          constraint: "Do not read the activity level as a count of people ill or infected, or as a rate."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/atcp-73re.json"}
+        - id: sites-do-not-make-a-state
+          constraint: "Do not make a state or national level from these sites without saying that it is not CDC's. CDC uses medians, and they are not in this table."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/wastewater/about/wval.html"}
+        - id: sites-have-own-baselines
+          constraint: "Do not compare or average levels across sites without saying that each site is measured against its own baseline."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/wastewater/about/wval.html"}
+        - id: viruses-have-own-cutoffs
+          constraint: "Do not compare the levels of two viruses without saying that each has its own baseline and category cut-offs."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/wastewater/about/wval.html"}
+        - id: history-is-rewritten
+          constraint: "Do not set a figure from one load beside one from another without saying that CDC rewrites earlier weeks."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/wastewater/about/wval.html"}
+        - id: new-site-uses-lab-baseline
+          constraint: "Do not read a new site's early levels as a comparison with its own past without saying that they use its laboratory's baseline."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/wastewater/about/wval.html"}
+        - id: site-populations-overlap
+          constraint: "Do not add population_served across sites without saying that sites can serve overlapping areas."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/atcp-73re.json"}
+      verifiedStatements:
+        - question: "What is the latest SARS-CoV-2 wastewater activity level at sampling sites in Michigan?"
+        - question: "Which sampling sites in Ohio had High or Very High RSV levels in the latest week?"
+        - question: "How has the influenza A level at one sampling site changed over this season?"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/atcp-73re.json"}
     customProperties:
