@@ -19,6 +19,7 @@ left join (
             where postal is not null and place_level in ('nation', 'state')
             and regexp_replace(upper(trim(regexp_replace(CAST(postal AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('US')
             union select 'US', 'USA'
+            union select 'DIST OF COL', 'US-11'
             union select 'NATION', 'USA'
             union select 'NATIONAL', 'USA'
             union select 'NEW YORK STATE', 'US-36'

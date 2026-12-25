@@ -11,33 +11,34 @@ SELECT unusable.* FROM (
     CASE WHEN (CASE WHEN regexp_full_match(trim("cumulative_ytd"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("cumulative_ytd") AS BIGINT) WHEN regexp_full_match(trim("cumulative_ytd"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("cumulative_ytd") AS DOUBLE) = trunc(TRY_CAST(trim("cumulative_ytd") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("cumulative_ytd") AS DOUBLE) AS BIGINT) END END) IS NULL AND trim("cumulative_ytd") NOT IN ('') THEN struct_pack(column_name := 'ytd_cases', reason := 'the publisher sent something here that isn''t a whole number', value_as_sent := CAST("cumulative_ytd" AS VARCHAR)) END,
     CASE WHEN (CASE WHEN regexp_full_match(trim("cumulative_ytd_previous_year"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("cumulative_ytd_previous_year") AS BIGINT) WHEN regexp_full_match(trim("cumulative_ytd_previous_year"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("cumulative_ytd_previous_year") AS DOUBLE) = trunc(TRY_CAST(trim("cumulative_ytd_previous_year") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("cumulative_ytd_previous_year") AS DOUBLE) AS BIGINT) END END) IS NULL AND trim("cumulative_ytd_previous_year") NOT IN ('') THEN struct_pack(column_name := 'prior_year_ytd_cases', reason := 'the publisher sent something here that isn''t a whole number', value_as_sent := CAST("cumulative_ytd_previous_year" AS VARCHAR)) END,
     CASE WHEN (CASE WHEN regexp_full_match(trim("cumulative_year"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("cumulative_year") AS BIGINT) WHEN regexp_full_match(trim("cumulative_year"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("cumulative_year") AS DOUBLE) = trunc(TRY_CAST(trim("cumulative_year") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("cumulative_year") AS DOUBLE) AS BIGINT) END END) IS NULL AND trim("cumulative_year") NOT IN ('') THEN struct_pack(column_name := 'cumulative_year', reason := 'the publisher sent something here that isn''t a whole number', value_as_sent := CAST("cumulative_year" AS VARCHAR)) END,
-    CASE WHEN (CASE WHEN trim("nndss_table") <> '' THEN "nndss_table" END) IS NULL THEN struct_pack(column_name := 'nndss_table', reason := 'a value is always expected here, and the publisher sent none that can be read', value_as_sent := CAST("nndss_table" AS VARCHAR)) END
+    CASE WHEN (CASE WHEN trim("table_id") <> '' THEN "table_id" END) IS NULL THEN struct_pack(column_name := 'table_id', reason := 'a value is always expected here, and the publisher sent none that can be read', value_as_sent := CAST("table_id" AS VARCHAR)) END
   ]) AS unusable FROM (SELECT coalesce(d.cells['reporting_area']) AS "reporting_area", coalesce(d.cells['mmwr_year'], d.cells['mmwryear']) AS "mmwr_year", coalesce(d.cells['mmwr_week'], d.cells['mmwrweek']) AS "mmwr_week", b.condition, d.cells[b."f_current_week"] AS "current_week", d.cells[b."f_current_week_flag"] AS "current_week_flag", d.cells[b."f_previous_52_week_median"] AS "previous_52_week_median", d.cells[b."f_previous_52_week_median_flag"] AS "previous_52_week_median_flag", d.cells[b."f_previous_52_week_max"] AS "previous_52_week_max", d.cells[b."f_previous_52_week_max_flag"] AS "previous_52_week_max_flag", d.cells[b."f_cumulative_ytd"] AS "cumulative_ytd", d.cells[b."f_cumulative_ytd_flag"] AS "cumulative_ytd_flag", d.cells[b."f_cumulative_ytd_previous_year"] AS "cumulative_ytd_previous_year", d.cells[b."f_cumulative_ytd_previous_year_flag"] AS "cumulative_ytd_previous_year_flag", b.cumulative_year, b.column_name, d.* EXCLUDE (cells) FROM (SELECT * EXCLUDE ("record_kind", "field", "column_name", "position", "data_type", "publisher_row", "row_sha256"), from_json(publisher_row, '"MAP(VARCHAR, VARCHAR)"') AS cells
     FROM {{ source('raw', 'cdc_nndss_weekly_2014_2021') }} WHERE record_kind = 'row') d JOIN (
-  SELECT nndss_table, grp, rtrim(trim(regexp_replace(regexp_replace(regexp_replace(max(condition) FILTER (WHERE into_name = 'current_week' AND NOT is_flag), '[§¶†‡*^#¹²³⁴⁵⁶⁷⁸⁹⁰]+', '', 'g'), '\s+', ' ', 'g'), '\s+,', ',', 'g')), ' ,') AS condition,
+  SELECT table_id, grp, rtrim(trim(regexp_replace(regexp_replace(regexp_replace(max(condition) FILTER (WHERE into_name = 'current_week' AND NOT is_flag), '[§¶†‡\*\^#¹²³⁴⁵⁶⁷⁸⁹⁰]+', '', 'g'), '\s+', ' ', 'g'), '\s+,', ',', 'g')), ' ,') AS condition,
     max(column_name) FILTER (WHERE into_name = 'current_week' AND NOT is_flag) AS column_name,
     CAST(max(year) FILTER (WHERE into_name = 'cumulative_ytd' AND NOT is_flag) AS VARCHAR) AS cumulative_year,
     max(field) FILTER (WHERE into_name = 'current_week' AND NOT is_flag) AS "f_current_week", max(field) FILTER (WHERE into_name = 'current_week' AND is_flag) AS "f_current_week_flag", max(field) FILTER (WHERE into_name = 'previous_52_week_median' AND NOT is_flag) AS "f_previous_52_week_median", max(field) FILTER (WHERE into_name = 'previous_52_week_median' AND is_flag) AS "f_previous_52_week_median_flag", max(field) FILTER (WHERE into_name = 'previous_52_week_max' AND NOT is_flag) AS "f_previous_52_week_max", max(field) FILTER (WHERE into_name = 'previous_52_week_max' AND is_flag) AS "f_previous_52_week_max_flag", max(field) FILTER (WHERE into_name = 'cumulative_ytd' AND NOT is_flag) AS "f_cumulative_ytd", max(field) FILTER (WHERE into_name = 'cumulative_ytd' AND is_flag) AS "f_cumulative_ytd_flag", max(field) FILTER (WHERE into_name = 'cumulative_ytd_previous_year' AND NOT is_flag) AS "f_cumulative_ytd_previous_year", max(field) FILTER (WHERE into_name = 'cumulative_ytd_previous_year' AND is_flag) AS "f_cumulative_ytd_previous_year_flag"
   FROM (
   SELECT g.*, CASE
-      WHEN g.into_name IS NULL THEN error('weekly_table_rows: dataset ' || g.nndss_table || ' has a column whose name is not a figure or a flag: ' || g.column_name)
-      WHEN b.bad IS NOT NULL THEN error('weekly_table_rows: dataset ' || g.nndss_table || ' does not have each measure and its flag once per condition')
+      WHEN g.into_name IS NULL THEN error('weekly_table_rows: dataset ' || g.table_id || ' has a column whose name is not a figure or a flag: ' || g.column_name)
+      WHEN b.bad IS NOT NULL THEN error('weekly_table_rows: dataset ' || g.table_id || ' does not have each measure and its flag once per condition')
+      WHEN x.own IS NOT NULL AND regexp_replace(lower(g.condition), '[^a-z0-9<]', '', 'g') <> o.own THEN error('weekly_table_rows: dataset ' || g.table_id || ' has a column listed under another condition: ' || g.column_name)
     END AS _refused
   FROM (
-  SELECT nndss_table, field, column_name, condition, is_flag, year, into_name,
-    row_number() OVER (PARTITION BY nndss_table, into_name, is_flag ORDER BY pos) AS grp
+  SELECT table_id, field, column_name, condition, is_flag, year, into_name,
+    row_number() OVER (PARTITION BY table_id, into_name, is_flag ORDER BY pos) AS grp
   FROM (
     SELECT *, CASE
-        WHEN measure = 'cumulative_ytd' AND year < max(year) OVER (PARTITION BY nndss_table) THEN 'cumulative_ytd_previous_year'
+        WHEN measure = 'cumulative_ytd' AND year < max(year) OVER (PARTITION BY table_id) THEN 'cumulative_ytd_previous_year'
         ELSE measure END AS into_name
     FROM (
-  SELECT nndss_table, field, column_name, pos, m.condition AS condition,
+  SELECT table_id, field, column_name, pos, m.condition AS condition,
     CASE WHEN regexp_full_match(m.measure, 'Current\s+week', 'i') THEN 'current_week' WHEN regexp_full_match(m.measure, '(?:Previous\s+)?52\s+weeks?\s+Med', 'i') THEN 'previous_52_week_median' WHEN regexp_full_match(m.measure, '(?:Previous\s+)?52\s+weeks?(?:\s+Max)?', 'i') THEN 'previous_52_week_max' WHEN regexp_full_match(m.measure, 'Cum\s+([0-9]{4})', 'i') THEN 'cumulative_ytd' END AS measure,
     m.flag <> '' AS is_flag,
     TRY_CAST(CASE WHEN regexp_full_match(m.measure, 'Cum\s+([0-9]{4})', 'i') THEN regexp_extract(m.measure, 'Cum\s+([0-9]{4})', 1, 'i') END AS INTEGER) AS year
   FROM (
-    SELECT nndss_table, field, column_name, CAST(position AS INTEGER) AS pos,
-      regexp_extract(name, '(?i)^\s*(.*?)(?:\s*,\s*|[§¶†‡*^#¹²³⁴⁵⁶⁷⁸⁹⁰]*\s+)((?:Current\s+week)|(?:(?:Previous\s+)?52\s+weeks?\s+Med)|(?:(?:Previous\s+)?52\s+weeks?(?:\s+Max)?)|(?:Cum\s+(?:[0-9]{4})))\s*[§¶†‡*^#¹²³⁴⁵⁶⁷⁸⁹⁰]*\s*(,\s*flag)?\s*$', ['condition', 'measure', 'flag']) AS m
+    SELECT table_id, field, column_name, CAST(position AS INTEGER) AS pos,
+      regexp_extract(name, '(?i)^\s*(.*?)(?:\s*,\s*|[§¶†‡\*\^#¹²³⁴⁵⁶⁷⁸⁹⁰]*\s+)((?:Current\s+week)|(?:(?:Previous\s+)?52\s+weeks?\s+Med)|(?:(?:Previous\s+)?52\s+weeks?(?:\s+Max)?)|(?:Cum\s+(?:[0-9]{4})))\s*[§¶†‡\*\^#¹²³⁴⁵⁶⁷⁸⁹⁰]*\s*(,\s*flag)?\s*$', ['condition', 'measure', 'flag']) AS m
     FROM (
       SELECT *, regexp_replace(column_name, '\s+', ' ', 'g') AS name FROM {{ source('raw', 'cdc_nndss_weekly_2014_2021') }}
       WHERE record_kind = 'column' AND field NOT IN ('reporting_area', 'mmwr_year', 'mmwryear', 'mmwr_week', 'mmwrweek')
@@ -47,24 +48,24 @@ SELECT unusable.* FROM (
   ))
   )) g
   LEFT JOIN (
-    SELECT nndss_table, 1 AS bad
+    SELECT table_id, 1 AS bad
     FROM (
-      SELECT nndss_table, into_name, is_flag, count(*) AS n
+      SELECT table_id, into_name, is_flag, count(*) AS n
       FROM (
-  SELECT nndss_table, field, column_name, condition, is_flag, year, into_name,
-    row_number() OVER (PARTITION BY nndss_table, into_name, is_flag ORDER BY pos) AS grp
+  SELECT table_id, field, column_name, condition, is_flag, year, into_name,
+    row_number() OVER (PARTITION BY table_id, into_name, is_flag ORDER BY pos) AS grp
   FROM (
     SELECT *, CASE
-        WHEN measure = 'cumulative_ytd' AND year < max(year) OVER (PARTITION BY nndss_table) THEN 'cumulative_ytd_previous_year'
+        WHEN measure = 'cumulative_ytd' AND year < max(year) OVER (PARTITION BY table_id) THEN 'cumulative_ytd_previous_year'
         ELSE measure END AS into_name
     FROM (
-  SELECT nndss_table, field, column_name, pos, m.condition AS condition,
+  SELECT table_id, field, column_name, pos, m.condition AS condition,
     CASE WHEN regexp_full_match(m.measure, 'Current\s+week', 'i') THEN 'current_week' WHEN regexp_full_match(m.measure, '(?:Previous\s+)?52\s+weeks?\s+Med', 'i') THEN 'previous_52_week_median' WHEN regexp_full_match(m.measure, '(?:Previous\s+)?52\s+weeks?(?:\s+Max)?', 'i') THEN 'previous_52_week_max' WHEN regexp_full_match(m.measure, 'Cum\s+([0-9]{4})', 'i') THEN 'cumulative_ytd' END AS measure,
     m.flag <> '' AS is_flag,
     TRY_CAST(CASE WHEN regexp_full_match(m.measure, 'Cum\s+([0-9]{4})', 'i') THEN regexp_extract(m.measure, 'Cum\s+([0-9]{4})', 1, 'i') END AS INTEGER) AS year
   FROM (
-    SELECT nndss_table, field, column_name, CAST(position AS INTEGER) AS pos,
-      regexp_extract(name, '(?i)^\s*(.*?)(?:\s*,\s*|[§¶†‡*^#¹²³⁴⁵⁶⁷⁸⁹⁰]*\s+)((?:Current\s+week)|(?:(?:Previous\s+)?52\s+weeks?\s+Med)|(?:(?:Previous\s+)?52\s+weeks?(?:\s+Max)?)|(?:Cum\s+(?:[0-9]{4})))\s*[§¶†‡*^#¹²³⁴⁵⁶⁷⁸⁹⁰]*\s*(,\s*flag)?\s*$', ['condition', 'measure', 'flag']) AS m
+    SELECT table_id, field, column_name, CAST(position AS INTEGER) AS pos,
+      regexp_extract(name, '(?i)^\s*(.*?)(?:\s*,\s*|[§¶†‡\*\^#¹²³⁴⁵⁶⁷⁸⁹⁰]*\s+)((?:Current\s+week)|(?:(?:Previous\s+)?52\s+weeks?\s+Med)|(?:(?:Previous\s+)?52\s+weeks?(?:\s+Max)?)|(?:Cum\s+(?:[0-9]{4})))\s*[§¶†‡\*\^#¹²³⁴⁵⁶⁷⁸⁹⁰]*\s*(,\s*flag)?\s*$', ['condition', 'measure', 'flag']) AS m
     FROM (
       SELECT *, regexp_replace(column_name, '\s+', ' ', 'g') AS name FROM {{ source('raw', 'cdc_nndss_weekly_2014_2021') }}
       WHERE record_kind = 'column' AND field NOT IN ('reporting_area', 'mmwr_year', 'mmwryear', 'mmwr_week', 'mmwrweek')
@@ -74,10 +75,57 @@ SELECT unusable.* FROM (
   ))
   )) WHERE into_name IS NOT NULL GROUP BY ALL
     )
-    GROUP BY nndss_table
+    GROUP BY table_id
     HAVING count(DISTINCT n) <> 1 OR count(*) FILTER (WHERE into_name IN ('current_week', 'previous_52_week_max', 'cumulative_ytd', 'cumulative_ytd_previous_year')) <> 8
       OR count(*) FILTER (WHERE into_name NOT IN ('current_week', 'previous_52_week_median', 'previous_52_week_max', 'cumulative_ytd', 'cumulative_ytd_previous_year')) > 0
-  ) b USING (nndss_table))
+  ) b USING (table_id)
+  LEFT JOIN (SELECT table_id, grp, regexp_replace(lower(condition), '[^a-z0-9<]', '', 'g') AS own FROM (
+  SELECT table_id, field, column_name, condition, is_flag, year, into_name,
+    row_number() OVER (PARTITION BY table_id, into_name, is_flag ORDER BY pos) AS grp
+  FROM (
+    SELECT *, CASE
+        WHEN measure = 'cumulative_ytd' AND year < max(year) OVER (PARTITION BY table_id) THEN 'cumulative_ytd_previous_year'
+        ELSE measure END AS into_name
+    FROM (
+  SELECT table_id, field, column_name, pos, m.condition AS condition,
+    CASE WHEN regexp_full_match(m.measure, 'Current\s+week', 'i') THEN 'current_week' WHEN regexp_full_match(m.measure, '(?:Previous\s+)?52\s+weeks?\s+Med', 'i') THEN 'previous_52_week_median' WHEN regexp_full_match(m.measure, '(?:Previous\s+)?52\s+weeks?(?:\s+Max)?', 'i') THEN 'previous_52_week_max' WHEN regexp_full_match(m.measure, 'Cum\s+([0-9]{4})', 'i') THEN 'cumulative_ytd' END AS measure,
+    m.flag <> '' AS is_flag,
+    TRY_CAST(CASE WHEN regexp_full_match(m.measure, 'Cum\s+([0-9]{4})', 'i') THEN regexp_extract(m.measure, 'Cum\s+([0-9]{4})', 1, 'i') END AS INTEGER) AS year
+  FROM (
+    SELECT table_id, field, column_name, CAST(position AS INTEGER) AS pos,
+      regexp_extract(name, '(?i)^\s*(.*?)(?:\s*,\s*|[§¶†‡\*\^#¹²³⁴⁵⁶⁷⁸⁹⁰]*\s+)((?:Current\s+week)|(?:(?:Previous\s+)?52\s+weeks?\s+Med)|(?:(?:Previous\s+)?52\s+weeks?(?:\s+Max)?)|(?:Cum\s+(?:[0-9]{4})))\s*[§¶†‡\*\^#¹²³⁴⁵⁶⁷⁸⁹⁰]*\s*(,\s*flag)?\s*$', ['condition', 'measure', 'flag']) AS m
+    FROM (
+      SELECT *, regexp_replace(column_name, '\s+', ' ', 'g') AS name FROM {{ source('raw', 'cdc_nndss_weekly_2014_2021') }}
+      WHERE record_kind = 'column' AND field NOT IN ('reporting_area', 'mmwr_year', 'mmwryear', 'mmwr_week', 'mmwrweek')
+        AND data_type NOT IN ('point', 'location')  -- Socrata's map columns: never a figure
+        AND NOT regexp_full_match(field, 'reporting_area_sort|location_[0-9](?:_state|_city)?|geocod.*|tableone.*')
+    )
+  ))
+  )) WHERE into_name = 'current_week' AND NOT is_flag) o ON o.table_id = g.table_id AND o.grp = g.grp
+  LEFT JOIN (SELECT DISTINCT table_id, own FROM (SELECT table_id, grp, regexp_replace(lower(condition), '[^a-z0-9<]', '', 'g') AS own FROM (
+  SELECT table_id, field, column_name, condition, is_flag, year, into_name,
+    row_number() OVER (PARTITION BY table_id, into_name, is_flag ORDER BY pos) AS grp
+  FROM (
+    SELECT *, CASE
+        WHEN measure = 'cumulative_ytd' AND year < max(year) OVER (PARTITION BY table_id) THEN 'cumulative_ytd_previous_year'
+        ELSE measure END AS into_name
+    FROM (
+  SELECT table_id, field, column_name, pos, m.condition AS condition,
+    CASE WHEN regexp_full_match(m.measure, 'Current\s+week', 'i') THEN 'current_week' WHEN regexp_full_match(m.measure, '(?:Previous\s+)?52\s+weeks?\s+Med', 'i') THEN 'previous_52_week_median' WHEN regexp_full_match(m.measure, '(?:Previous\s+)?52\s+weeks?(?:\s+Max)?', 'i') THEN 'previous_52_week_max' WHEN regexp_full_match(m.measure, 'Cum\s+([0-9]{4})', 'i') THEN 'cumulative_ytd' END AS measure,
+    m.flag <> '' AS is_flag,
+    TRY_CAST(CASE WHEN regexp_full_match(m.measure, 'Cum\s+([0-9]{4})', 'i') THEN regexp_extract(m.measure, 'Cum\s+([0-9]{4})', 1, 'i') END AS INTEGER) AS year
+  FROM (
+    SELECT table_id, field, column_name, CAST(position AS INTEGER) AS pos,
+      regexp_extract(name, '(?i)^\s*(.*?)(?:\s*,\s*|[§¶†‡\*\^#¹²³⁴⁵⁶⁷⁸⁹⁰]*\s+)((?:Current\s+week)|(?:(?:Previous\s+)?52\s+weeks?\s+Med)|(?:(?:Previous\s+)?52\s+weeks?(?:\s+Max)?)|(?:Cum\s+(?:[0-9]{4})))\s*[§¶†‡\*\^#¹²³⁴⁵⁶⁷⁸⁹⁰]*\s*(,\s*flag)?\s*$', ['condition', 'measure', 'flag']) AS m
+    FROM (
+      SELECT *, regexp_replace(column_name, '\s+', ' ', 'g') AS name FROM {{ source('raw', 'cdc_nndss_weekly_2014_2021') }}
+      WHERE record_kind = 'column' AND field NOT IN ('reporting_area', 'mmwr_year', 'mmwryear', 'mmwr_week', 'mmwrweek')
+        AND data_type NOT IN ('point', 'location')  -- Socrata's map columns: never a figure
+        AND NOT regexp_full_match(field, 'reporting_area_sort|location_[0-9](?:_state|_city)?|geocod.*|tableone.*')
+    )
+  ))
+  )) WHERE into_name = 'current_week' AND NOT is_flag)) x
+    ON x.table_id = g.table_id AND x.own = regexp_replace(lower(g.condition), '[^a-z0-9<]', '', 'g'))
   WHERE _refused IS NULL
-  GROUP BY nndss_table, grp) b USING (nndss_table))
+  GROUP BY table_id, grp) b USING (table_id))
 ) WHERE unusable IS NOT NULL

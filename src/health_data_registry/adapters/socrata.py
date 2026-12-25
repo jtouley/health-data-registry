@@ -14,7 +14,8 @@ from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from health_data_registry.access import redact_url
-from health_data_registry.adapters import Fetcher, LayoutError, Page, not_objects
+from health_data_registry.adapters import Fetcher, GuardTable, LayoutError, Page, not_objects
+from health_data_registry.adapters.row_guard import is_identifier
 from health_data_registry.fetch import MAX_URL_LENGTH
 from health_data_registry.registry import CatalogEntry
 from health_data_registry.source_config import SocrataConfig, SocrataTable
@@ -170,7 +171,7 @@ def _flat(record: dict[str, Any]) -> dict[str, Any]:
 # also names the sha256 of the two responses it was read from (its dataset's column list and its page): with hundreds
 # of responses a load, the whole list on every row is too long for dbt to carry.
 TABLE_FIELDS = (
-    "record_kind", "nndss_table", "field", "column_name", "position", "data_type", "publisher_row",
+    "record_kind", "table_id", "field", "column_name", "position", "data_type", "publisher_row",
     "row_sha256",
 )  # fmt: skip
 
@@ -208,14 +209,21 @@ def table_pages(
     max_pages: int = MAX_PAGES,
 ) -> Iterator[Page]:
     """Every listed dataset in turn: its column list, then its rows, each row kept whole as the publisher sent it
-    (no $select), with the dataset's id beside it."""
+    (no $select), with the dataset's id beside it. A row is kept as JSON text, where the person-level guard can't
+    see its columns, so each page also hands the guard the publisher's own table (hard rule 4), under the
+    publisher's column names. A listed dataset that answers no rows on an uncapped load is refused by name."""
     host = entry.source.host
     left = max_rows
     for table in tables:
         if left is not None and left <= 0:
             return
         raw, columns = _column_records(table.id, fetcher, host)
-        yield Page(fetch=raw, records=columns)
+        names = {c["field"]: c["column_name"] for c in columns}
+        # By the publisher's column names, which write an age group as one ("Age <5 years"); a field name writes
+        # it without the sign, so field names are read only for the ones that identify a person.
+        guarded = [*names.values(), *(f for f in names if is_identifier(f))]
+        yield Page(fetch=raw, records=columns, tables=(GuardTable(table.id, guarded),))
+        sent = 0
         where = None if table.mmwr_year is None else f"mmwr_year='{table.mmwr_year}'"
         source = entry.source.model_copy(update={"api_url": f"https://{host}/resource/{table.id}.json"})
         for page in pages(
@@ -223,17 +231,25 @@ def table_pages(
             select="all", max_pages=max_pages, where=where,
         ):  # fmt: skip
             left = None if left is None else left - len(page.records)
+            sent += len(page.records)
+            as_sent = [{names.get(k, k): v for k, v in r.items()} for r in page.records]
             yield replace(
                 page,
+                tables=(GuardTable(table.id, list(dict.fromkeys(k for r in as_sent for k in r)), as_sent),),
                 records=[
                     {
                         "record_kind": "row",
-                        "nndss_table": table.id,
+                        "table_id": table.id,
                         "publisher_row": json.dumps(r, ensure_ascii=False),
                         "row_sha256": f"{raw.sha256} {page.fetch.sha256}",
                     }
                     for r in page.records
                 ],
+            )
+        if max_rows is None and not sent:
+            raise LayoutError(
+                f"{entry.id}: dataset {table.id} is listed but sent no rows, so the load would be missing its "
+                "conditions for that year"
             )
 
 
@@ -252,11 +268,16 @@ def metadata_url(entry: CatalogEntry) -> str:
     return f"https://{entry.source.host}{metadata_path(entry)}"
 
 
+def _listed_tables(entry: CatalogEntry) -> tuple[SocrataTable, ...]:
+    """The datasets of a source that is many datasets; none for any other."""
+    config = entry.source.config()
+    return config.tables if isinstance(config, SocrataConfig) else ()
+
+
 def publisher_fields(entry: CatalogEntry, fetcher: Fetcher) -> set[str]:
     """The field names the publisher serves today, for the contract drift check."""
-    config = entry.source.config()
-    if isinstance(config, SocrataConfig) and config.tables:
-        return table_fields(entry, fetcher, config.tables)
+    if tables := _listed_tables(entry):
+        return table_fields(entry, fetcher, tables)
     raw = fetcher(metadata_url(entry))
     meta = load_json(raw.content, entry.id, raw.url)
     if not isinstance(meta, dict):

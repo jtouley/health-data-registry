@@ -11,7 +11,7 @@ years: {start: 2014, end: 2021}
 geography: [nation, region, state, city]
 shape: surveillance_series
 grain: "One row is one reporting area by MMWR year, MMWR week and condition as that week's table named it, with the week's count, the previous 52-week maximum (and median, 2014-2018) and the year-to-date counts for that year and the year before."
-refresh: annual
+refresh: irregular
 licence:
   id: public-domain-us-federal
   redistribution: true
@@ -25,7 +25,8 @@ source:
   host: data.cdc.gov
   dataset: nndss-weekly-tables-2014-2021
   landing_url: https://data.cdc.gov/browse?q=NNDSS+TABLE
-  api_url: https://data.cdc.gov/resource
+  # One listed dataset: the others are in scope by their own exact paths (socrata.tables), and nothing else is.
+  api_url: https://data.cdc.gov/resource/qz8t-eu2e.json
   socrata:
     # CDC publishes each weekly table as one dataset per year and group of conditions, each with its own columns.
     # Listed from the catalog search (api.us.socrata.com, domains=data.cdc.gov, q=NNDSS TABLE), read 2026-12-25.
@@ -215,6 +216,7 @@ source:
       - {id: x8ni-jytx}  # 2021: TABLE 1NN. Viral hemorrhagic fevers, Junin virus to Viral hemorrhagic
       - {id: chmz-4uae}  # 2021: TABLE 1O. Hansen's disease to Hantavirus pulmonary syndrome
       - {id: snev-n7vb}  # 2021: TABLE 1OO. Viral hemorrhagic fevers, Machupo virus to Viral hemorrhagi
+      - {id: rsk8-spa7}  # 2021: TABLE 1PP. Yellow fever to Zika virus disease, non-congenital
       - {id: w79a-dgrh}  # 2021: TABLE 1P. Hemolytic uremic syndrome post-diarrheal to Hepatitis B, acu
       - {id: mwkk-wzmy}  # 2021: TABLE 1Q. Hepatitis B, perinatal infection to Hepatitis C, acute, Prob
       - {id: 2qxe-cmv4}  # 2021: TABLE 1R. Hepatitis C, perinatal infection to Influenza-associated ped
@@ -256,16 +258,39 @@ caveats:
   - "Counts are provisional, as each week's table printed them; CDC revises them in later weeks (dataset notes). Figures for 2022 on are in cdc_nndss_weekly, a separate source: nothing here says the two count the same way, so do not join them into one series."
   - "Flags, from the dataset notes: '-' no reported cases, U unavailable, N not reportable in the jurisdiction, NN not nationally notifiable, NP nationally notifiable but not published, NC not calculated (defined in the 2020 and 2021 notes; 2019 tables print it without defining it). A count with a '-' has no number and is never counted as 0."
   - "Condition names are the ones each year's table printed (footnote marks removed), so one condition appears under several spellings across years (for example 'Syphilis, primary and secondary' to 2018 and 'Syphilis, Primary and secondary' from 2020). They are kept apart and never joined or added."
-  - "2014 to 2018: the UNITED STATES row is the 50 states, DC and New York City, without the territories (dataset notes). 2019 to 2021: US RESIDENTS excludes territories and TOTAL adds US residents, territories and non-US residents."
+  - "2014 to 2018: the UNITED STATES row is the 50 states, DC and New York City, without the territories (dataset notes to 2017; for 2018 the sums show it). 2019 to 2021: US RESIDENTS excludes territories and TOTAL adds US residents, territories and non-US residents."
   - "Case status is not a column, but some condition names carry it: 15 names end in 'Confirmed' and 15 end in 'Probable' (spellings of one condition counted apart), each its own series, and 1 names end in 'Total' ('Q fever, Total', beside 'Q fever, Acute' and 'Q fever, Chronic', so it totals subtypes; that it holds them is read from the name, not checked against the counts). The other names don't say which case statuses they include: read their counts as reported cases."
   - "New York (state) excludes New York City, which is reported as its own area."
-  - "The previous 52-week maximum, median and year-to-date counts cover only the weeks when the condition was reportable in that area (publisher footnote)."
+  - "From 2019 the table notes say the previous 52-week maximum and the year-to-date counts cover only the weeks when the condition was reportable in that area."
+  - "These are weekly running totals, so they are provisional. CDC's final counts for a year are in its annual notifiable-disease tables (for 2015, the summary in MMWR 64(53)), not here, and can differ."
+  - "Some of CDC's tables print an area's week more than once. Copies that agree are counted once; where they differ no figure is chosen or added, and the answer gives each."
+  - "CDC's notice on its 2021 tables: data 'may be incomplete for week 7' for Alaska, Arizona, California, Connecticut, Delaware, Florida, Hawaii, Louisiana, Maryland, Michigan, Missouri, North Dakota, New Hampshire, New York City, Oregon, Pennsylvania and Rhode Island."
+  - "CDC's notice on its 2020 tables: California's week 29 of 2019 and of 2020 was incomplete when first published and was replaced with U (unavailable)."
   - "Year-to-date counts are cumulative: read the latest week of a year, never add weeks."
   - "Some of CDC's own tables hold errors, kept as published: the 2015 hepatitis table puts type C's current-week numbers in the flag column, and the 2015 giardiasis table puts its 52-week maximum in the median's flag column, so those cells are empty here and the numbers are not read as figures."
   - "The National Notifiable Diseases tables count a case in the reporting jurisdiction that sends it to CDC."
 condition_caveats:
-  "Candida auris, clinical":
-  - "To 2022 CDC published confirmed and probable clinical cases together; from 2023 confirmed only (CDC WONDER's NNDSS notes)."
+  Candida auris, clinical:
+  - To 2022 CDC published confirmed and probable clinical cases together; from 2023 confirmed only (CDC WONDER's NNDSS notes).
+  - 'CDC''s table footnote: there is a delay in reporting case notifications for this condition to CDC.'
+  Measles, Imported:
+  - 'CDC''s notice on its 2019 table: counts for imported and indigenous measles in weeks 1-51 of 2019 are incorrect (totals are correct) and week 52 holds the right split. But week 52 gives US residents 1,205 imported and 82 indigenous, while the 2020 table gives 2019 as 83 imported and 1,192 indigenous, so the two may be reversed. Say so with any 2019 figure; neither is swapped here.'
+  Measles, Indigenous:
+  - 'CDC''s notice on its 2019 table: counts for imported and indigenous measles in weeks 1-51 of 2019 are incorrect (totals are correct) and week 52 holds the right split. But week 52 gives US residents 1,205 imported and 82 indigenous, while the 2020 table gives 2019 as 83 imported and 1,192 indigenous, so the two may be reversed. Say so with any 2019 figure; neither is swapped here.'
+  Tuberculosis:
+  - 'CDC''s notice on its 2020 table: tuberculosis data for weeks 4-31 are incorrect for New York City, the Middle Atlantic total, US residents and the total, and for weeks 32-33 for US residents and the total (New York City''s year to date goes from 4 at week 31 to 261 at week 32). Do not read its ''-'' in those weeks as no cases.'
+  Gonorrhea:
+  - CDC's 2014 table prints week 53 twice with different year-to-date figures for the United States (331,411 and 327,035), Arkansas (8,915 and 4,539) and West South Central (53,809 and 49,433). Neither is chosen.
+  Invasive Pneumococcal Disease, all ages, Probable:
+  - CDC's 2018 table prints some weeks of invasive pneumococcal disease (all ages) more than once; in week 22 one copy for the United States equals the under-5 table's figures (7 that week, against 107 in the other copies). No figure is chosen where copies differ.
+  Invasive Pneumococcal Disease, all ages, Confirmed:
+  - CDC's 2018 table prints some weeks of invasive pneumococcal disease (all ages) more than once; in week 22 one copy for the United States equals the under-5 table's figures (7 that week, against 107 in the other copies). No figure is chosen where copies differ.
+  Rabies, animal:
+  - 'Animal rabies in the annual summary is counted from another system and a later date: for 2015 MMWR''s summary gives 5,491 rabid animals in the United States (National Rabies Surveillance System, reported as of 31 December 2016; Michigan 38), while these weekly tables reach 3,447 at week 52 of 2015 (Michigan 30) and print 3,906 (Michigan 36) for 2015 in the 2016 table.'
+  Rabies, Animal:
+  - 'Animal rabies in the annual summary is counted from another system and a later date: for 2015 MMWR''s summary gives 5,491 rabid animals in the United States (National Rabies Surveillance System, reported as of 31 December 2016; Michigan 38), while these weekly tables reach 3,447 at week 52 of 2015 (Michigan 30) and print 3,906 (Michigan 36) for 2015 in the 2016 table.'
+  Carbapenemase-producing Carbapenem-resistant enterobacteriaceae:
+  - 'CDC''s table footnote: there is a delay in reporting case notifications for this condition to CDC.'
 gbd:
   location_column: reporting_area
   causes:

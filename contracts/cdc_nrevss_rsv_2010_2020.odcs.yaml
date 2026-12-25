@@ -292,5 +292,5 @@ customProperties:
       - "Week 26 of 2015 (week ending 4 July 2015) is filed under surveillance year 1516 (20 rows), though the column description says a surveillance year runs July to June; it is kept as sent."
       - "HHS Region 8 antigen rows stop short (417 of 521 weeks) and Region 2 antigen has 518: whether a missing week means no report or none sent is not stated."
       - "Is this table still being revised? Socrata says rows were last updated in October 2022 and lists an annual update frequency, yet it holds nothing after June 2020."
-      - "Freshness is not checked: the table ends in June 2020 and no schedule for it is stated that a check could use."
+      - "Freshness: CDC lists an annual update, but the table has held nothing after June 2020, so no freshness check is set."
       - "Proposed GBD key (catalog gbd.causes): RSV to Lower respiratory infections with pathogen Respiratory syncytial virus, by cause only; a count of detections is not a GBD measure. A maintainer reviews it."

@@ -11,8 +11,13 @@ description:
   usage: Read one condition, area and week, or the latest week of a year for its year-to-date count. Never add weekly
     counts across weeks into a year, never add a total row to its parts, and never count a flagged figure as 0.
     Built by transform/models/marts/fct_cdc_nndss_weekly_2014_2021.sql from int_cdc_nndss_weekly_2014_2021.
-  limitations: 'The same limits as the source contract: provisional counts by jurisdiction of residence; condition
-    names and area spellings change between years.'
+  limitations: 'The same limits as the source contract: provisional weekly counts and running totals that later weeks
+    revise; CDC''s final counts for a year are in its annual tables, not here, and can differ. Counts by the jurisdiction
+    that reports the case; no rates, ages, sexes or counties. Condition names and area spellings change between years.
+    CDC''s notices say some figures are incorrect or incomplete: 2019 measles imported and indigenous (weeks 1-51),
+    2020 tuberculosis (weeks 4-33, some areas), week 7 of 2021 (17 areas, Michigan among them) and California''s week
+    29 of 2019 and 2020. Some weeks are printed more than once, a few with different figures. Table I (infrequently
+    reported diseases) and the quarterly tuberculosis tables are not included.'
   authoritativeDefinitions:
   - type: businessDefinition
     url: contracts/cdc_nndss_weekly_2014_2021.odcs.yaml
@@ -793,7 +798,7 @@ schema:
       value: attribute
     - property: sourceField
       value: cumulative_year
-  - name: nndss_table
+  - name: table_id
     physicalType: VARCHAR
     logicalType: string
     required: true
@@ -802,7 +807,7 @@ schema:
     - property: role
       value: attribute
     - property: sourceField
-      value: nndss_table
+      value: table_id
   - name: column_name
     physicalType: VARCHAR
     logicalType: string

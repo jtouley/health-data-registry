@@ -38,7 +38,7 @@ select
   case when "prior_year_ytd_cases" is not null then false when "prior_year_ytd_cases_flag_not_reported" = true then true else false end as "prior_year_ytd_cases_not_reported",
   case when "prior_year_ytd_cases" is not null then 'published' when nullif(trim(cast("prior_year_ytd_cases_flag" as varchar)), '') is null then 'not published: the publisher''s cell is empty, with no flag' when "prior_year_ytd_cases_flag_not_reported" = true then 'not reported (the publisher''s ''' || "prior_year_ytd_cases_flag" || '''), never a zero' when "prior_year_ytd_cases_flag_meaning" is not null then 'not published: ' || "prior_year_ytd_cases_flag_meaning" else 'not published: the publisher wrote ''' || "prior_year_ytd_cases_flag" || ''', a code its contract does not list' end as "prior_year_ytd_cases_status",
   "cumulative_year" as "cumulative_year",
-  "nndss_table" as "nndss_table",
+  "table_id" as "table_id",
   "column_name" as "column_name",
   "_snapshot_id" as "snapshot_id",
   "_raw_sha256" as "raw_sha256",

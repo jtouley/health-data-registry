@@ -6681,11 +6681,11 @@ sources:
       - column_name
       - data_type
       - field
-      - nndss_table
       - position
       - publisher_row
       - record_kind
       - row_sha256
+      - table_id
       live_only: false
     columns:
     - name: column_name
@@ -6698,22 +6698,26 @@ sources:
     - name: field
       data_type: varchar
       description: Publisher field field, as text; read by staging (weekly_table_rows) and kept as it is
-    - name: nndss_table
-      data_type: varchar
-      description: Publisher field nndss_table, as text; read into nndss_table (The data.cdc.gov dataset id the
-        row came from.)
     - name: position
       data_type: varchar
-      description: Publisher field position, as text; read by staging (weekly_table_rows) and kept as it is
+      description: 'Added by the load, not sent by the publisher, as text: The column''s position in the dataset''s
+        column list, from 0'
     - name: publisher_row
       data_type: varchar
-      description: Publisher field publisher_row, as text; read by staging (weekly_table_rows) and kept as it is
+      description: 'Added by the load, not sent by the publisher, as text: The publisher''s row whole, as JSON text,
+        every value as sent'
     - name: record_kind
       data_type: varchar
-      description: Publisher field record_kind, as text; read by staging (weekly_table_rows) and kept as it is
+      description: 'Added by the load, not sent by the publisher, as text: ''column'' for one entry of a dataset''s
+        column list, ''row'' for one of its rows'
     - name: row_sha256
       data_type: varchar
-      description: Publisher field row_sha256, as text; read by staging (weekly_table_rows) and kept as it is
+      description: 'Added by the load, not sent by the publisher, as text: The sha256 of the two responses the row
+        was read from, separated by a space: the dataset''s column list, then the page of rows'
+    - name: table_id
+      data_type: varchar
+      description: 'Added by the load, not sent by the publisher, as text: The publisher''s id of the dataset the
+        record was read from; read into table_id (The data.cdc.gov dataset id the row came from.)'
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the

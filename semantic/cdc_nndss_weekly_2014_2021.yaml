@@ -12,6 +12,9 @@ dimensions:
     non_additive: true
     non_additive_reason: "the names overlap and differ between years: some are confirmed and probable series side by side, and some are not cases in people, such as animal rabies"
     description: "Notifiable condition as that year's table named it, e.g. Legionellosis or Pertussis."
+# CDC prints some weeks of some tables two or three times (rows_per_mmwr_week, one_row_per_area_week_condition):
+# each area, week and condition is read once, and where the copies differ none is chosen.
+repeated_rows: true
 measures:
   - {name: cases_this_week, column: week_cases, kind: count, unit: "cases", description: "Cases reported in the MMWR week."}
   - {name: max_weekly_cases_prior_52_weeks, column: max_52_week, kind: maximum, unit: "cases", description: "Highest weekly count in the previous 52 weeks; a maximum, never added up."}
@@ -56,12 +59,19 @@ metrics:
     exclude_total_rows: false
     filters: ["upper(reporting_area) IN ('UNITED STATES', 'US RESIDENTS')"]
     publication_stage: provisional
+  # Two metrics, one per name of the printed US total row, so each reads one row a week.
   - name: us_resident_weekly_cases
-    description: "Cases in a given week from the printed US total row."
+    description: "Cases in a given week from the printed US total row of the 2019 to 2021 tables (US RESIDENTS); one row per week."
     measure: cases_this_week
-    aggregation: none
+    aggregation: sum
     exclude_total_rows: false
-    filters: ["upper(reporting_area) IN ('UNITED STATES', 'US RESIDENTS')"]
+    filters: ["upper(reporting_area) = 'US RESIDENTS'"]
+  - name: united_states_weekly_cases
+    description: "Cases in a given week from the printed US total row of the 2014 to 2018 tables (UNITED STATES); one row per week."
+    measure: cases_this_week
+    aggregation: sum
+    exclude_total_rows: false
+    filters: ["upper(reporting_area) = 'UNITED STATES'"]
   - name: max_weekly_cases_prior_52_weeks
     description: "Highest weekly count in the previous 52 weeks for one place and condition, as published."
     measure: max_weekly_cases_prior_52_weeks
@@ -80,6 +90,18 @@ generic_series:
     time_dimension: mmwr_year
     case_status: "as the table's condition name says (no separate case-status column)"
   - metric: weekly_cases
+    measure: cases
+    location_dimension: reporting_area
+    time_dimension: mmwr_year
+    week_dimension: mmwr_week
+    case_status: "as the table's condition name says (no separate case-status column)"
+  - metric: us_resident_weekly_cases
+    measure: cases
+    location_dimension: reporting_area
+    time_dimension: mmwr_year
+    week_dimension: mmwr_week
+    case_status: "as the table's condition name says (no separate case-status column)"
+  - metric: united_states_weekly_cases
     measure: cases
     location_dimension: reporting_area
     time_dimension: mmwr_year

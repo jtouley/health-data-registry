@@ -33,8 +33,8 @@ models:
       one row per key, whatever spellings share it.'
   - name: reporting_area
     data_type: varchar
-    description: 'The reporting_area as the publisher wrote it (empty: the contract derives no display label), from
-      the chosen row: the reference mmwr_year''s table where it has a row for the key, else the next mmwr_year''s.'
+    description: 'The reporting_area as the publisher wrote it (reporting_area_label), from the chosen row: the
+      reference mmwr_year''s table where it has a row for the key, else the next mmwr_year''s.'
   - name: reporting_area_as_printed
     data_type: varchar
     description: The reporting_area exactly as printed in the chosen row (reporting_area).

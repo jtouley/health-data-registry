@@ -54,8 +54,9 @@ models:
           dimension: uniqueness
           rule: one_row_per_area_week_condition
           contract: contracts/cdc_nndss_weekly_2014_2021.odcs.yaml
-          checks: 'One row per area, week and condition. A warning: some of CDC''s 2014 to 2018 datasets repeat
-            an area''s week, a few with different figures; every row is kept.'
+          checks: 'One row per area, week and condition. A warning: some of CDC''s 2014 to 2018 and 2021 datasets
+            repeat an area''s week, a few with different figures; every row is kept, and an answer reads copies
+            that agree once and gives every figure where they differ.'
   - odcs_check:
       name: cdc_nndss_weekly_2014_2021_cumulative_year_is_the_table_year
       arguments:
@@ -106,8 +107,8 @@ models:
           rule: us_total_matches_areas
           contract: contracts/cdc_nndss_weekly_2014_2021.odcs.yaml
           checks: To 2018 UNITED STATES is the sum of the states, DC and New York City; territories are left out
-            (table notes). It holds in nearly every condition-week; a warning names the rest, which are CDC's own
-            figures.
+            (the 2014 to 2017 table notes; the 2018 notes don't say it, so for 2018 this rule is the basis). It
+            holds in nearly every condition-week; a warning names the rest, which are CDC's own figures.
   - odcs_check:
       name: cdc_nndss_weekly_2014_2021_week_cases_empty_only_where_flagged
       arguments:
@@ -303,7 +304,7 @@ models:
           rule: fill_rate_max_52_week
           contract: contracts/cdc_nndss_weekly_2014_2021.odcs.yaml
           checks: No row has a value for highest weekly count in the previous 52 weeks for this condition and area
-            (publisher column 'Previous 52 weeks Max'), counting only weeks when the condition was reportable there.
+            (publisher column 'Previous 52 weeks Max').
   - odcs_check:
       name: cdc_nndss_weekly_2014_2021_fill_rate_ytd_cases
       arguments:
@@ -510,9 +511,9 @@ models:
   - name: max_52_week
     data_type: bigint
     description: 'Highest weekly count in the previous 52 weeks for this condition and area (publisher column ''Previous
-      52 weeks Max''), counting only weeks when the condition was reportable there. A maximum: never add it up.
-      Empty where the flag column gives a code; never read as 0. Under influenza-associated pediatric mortality
-      this counts deaths of children under 18, not cases.'
+      52 weeks Max''). From 2019 the table notes say it counts only weeks when the condition was reportable there.
+      A maximum: never add it up. Empty where the flag column gives a code; never read as 0. Under influenza-associated
+      pediatric mortality this counts deaths of children under 18, not cases.'
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -616,13 +617,13 @@ models:
       unit: null
       codes: []
       missing_codes: []
-  - name: nndss_table
+  - name: table_id
     data_type: varchar
     description: The data.cdc.gov dataset id the row came from.
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: nndss_table
+      source_field: table_id
       unit: null
       codes: []
       missing_codes: []
@@ -654,7 +655,13 @@ models:
   - name: reporting_area_key
     data_type: varchar
     description: 'The same label written the same way in every year, so one place or group matches across years:
-      upper case, with dots and edge spaces removed.'
+      upper case, with dots and edge spaces removed, and a label the publisher renamed read as the label it continues.'
+    meta:
+      derived_from_contract: true
+  - name: reporting_area_label
+    data_type: varchar
+    description: The label as that row printed it, except a label the publisher renamed, which reads as the earlier
+      label it continues, so a renamed place or group has one name in every year.
     meta:
       derived_from_contract: true
   - name: reporting_area_partial_note

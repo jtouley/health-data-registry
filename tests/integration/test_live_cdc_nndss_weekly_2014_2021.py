@@ -27,7 +27,7 @@ def test_every_listed_dataset_s_columns_still_read(tmp_path: Path) -> None:
         records += [
             {
                 "record_kind": "column",
-                "nndss_table": table["id"],
+                "table_id": table["id"],
                 "field": column["fieldName"],
                 "column_name": column["name"],
                 "position": str(i),
@@ -39,12 +39,12 @@ def test_every_listed_dataset_s_columns_still_read(tmp_path: Path) -> None:
         ]
         # One made-up empty row per dataset, so the step makes one row per condition it reads in that dataset.
         records.append(
-            {"record_kind": "row", "nndss_table": table["id"], "publisher_row": "{}", "row_sha256": ""}
+            {"record_kind": "row", "table_id": table["id"], "publisher_row": "{}", "row_sha256": ""}
         )
     path = tmp_path / "columns.ndjson"
     write_ndjson(path, records)
     with duckdb.connect() as con:
         con.read_json(str(path), format="newline_delimited").create_view("raw")
         step = weekly_table_rows.staging(args, "raw", weekly_table_rows.INPUTS)
-        found = con.execute(f"SELECT nndss_table FROM {step.sql}").fetchall()  # noqa: S608 - the step's SQL
+        found = con.execute(f"SELECT table_id FROM {step.sql}").fetchall()  # noqa: S608 - the step's SQL
     assert {t for (t,) in found} == {t["id"] for t in cat["source"]["socrata"]["tables"]}

@@ -246,7 +246,8 @@ class SocrataConfig(Strict):
     max_pages: int = cap(10_000, ceiling=10_000)
     ask_by: SocrataAskBy | None = None
     # A source published as many datasets of different columns (CDC's per-table NNDSS datasets): each is read
-    # whole, and its records are its own column list and its rows as sent (adapters.socrata.table_pages).
+    # whole, and its records are its own column list and its rows as sent (adapters.socrata.table_pages). max_pages
+    # is then a cap on each dataset's pages, not on the load's.
     tables: tuple[SocrataTable, ...] = Field(default=(), max_length=1_000)
 
     @field_validator("tables")
@@ -255,6 +256,15 @@ class SocrataConfig(Strict):
         if len({t.id for t in v}) != len(v):
             raise ValueError("tables lists each dataset once")
         return v
+
+    @model_validator(mode="after")
+    def _whole_datasets(self) -> SocrataConfig:
+        # Each listed dataset is read whole, so a setting that narrows a read would be ignored in silence.
+        if self.tables and self.ask_by is not None:
+            raise ValueError("tables reads each dataset whole, so it takes no ask_by")
+        if self.tables and "select" in self.model_fields_set and self.select == "contract":
+            raise ValueError("tables reads every column of each dataset, so it takes no select: contract")
+        return self
 
     @model_serializer(mode="wrap")
     def _default_select_left_out(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
@@ -267,8 +277,7 @@ class SocrataConfig(Strict):
             data.pop("max_pages", None)
         if self.ask_by is None:
             data.pop("ask_by", None)
-        if not self.tables:
-            data.pop("tables", None)
+        data = {k: v for k, v in data.items() if k != "tables" or self.tables}
         return data
 
 

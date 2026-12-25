@@ -210,9 +210,9 @@ models:
   - name: max_52_week
     data_type: bigint
     description: 'Highest weekly count in the previous 52 weeks for this condition and area (publisher column ''Previous
-      52 weeks Max''), counting only weeks when the condition was reportable there. A maximum: never add it up.
-      Empty where the flag column gives a code; never read as 0. Under influenza-associated pediatric mortality
-      this counts deaths of children under 18, not cases.'
+      52 weeks Max''). From 2019 the table notes say it counts only weeks when the condition was reportable there.
+      A maximum: never add it up. Empty where the flag column gives a code; never read as 0. Under influenza-associated
+      pediatric mortality this counts deaths of children under 18, not cases.'
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -378,19 +378,19 @@ models:
         name: stg_cdc_nndss_weekly_2014_2021_cumulative_year_filled
         config:
           severity: warn
-  - name: nndss_table
+  - name: table_id
     data_type: varchar
     description: The data.cdc.gov dataset id the row came from.
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: nndss_table
+      source_field: table_id
       unit: null
       codes: []
       missing_codes: []
     data_tests:
     - not_null:
-        name: stg_cdc_nndss_weekly_2014_2021_nndss_table_not_null
+        name: stg_cdc_nndss_weekly_2014_2021_table_id_not_null
   - name: column_name
     data_type: varchar
     description: The publisher's own column name of the week's count, with its footnote marks, from which the condition

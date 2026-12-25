@@ -27,7 +27,7 @@ models:
   - name: reporting_area_key
     data_type: varchar
     description: 'The same label written the same way in every year, so one place or group matches across years:
-      upper case, with dots and edge spaces removed.'
+      upper case, with dots and edge spaces removed, and a label the publisher renamed read as the label it continues.'
   - name: reporting_area_partial_note
     data_type: varchar
     description: Why this label covers only part of the place it is named after, as this registry's contract for

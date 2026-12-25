@@ -24,7 +24,7 @@ models:
       int_cdc_nndss_weekly_2014_2021): the group this row is read for.'
   - name: reporting_area
     data_type: varchar
-    description: The reporting_area as the publisher wrote it at the group's last mmwr_week in the mmwr_year (reporting_area).
+    description: The reporting_area as the publisher wrote it at the group's last mmwr_week in the mmwr_year (reporting_area_label).
   - name: reporting_area_partial_note
     data_type: varchar
     description: Where the reporting_area covers only part of the place of the same name, what it covers (the contract's

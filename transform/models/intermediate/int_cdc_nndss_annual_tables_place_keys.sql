@@ -20,6 +20,7 @@ left join (
             and regexp_replace(upper(trim(regexp_replace(CAST(postal AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('NEW YORK CITY', 'US RESIDENTS, EXCLUDING US TERRITORIES')
             union select 'US RESIDENTS, EXCLUDING US TERRITORIES', 'USA'
             union select 'NEW YORK CITY', 'US-36/nyc'
+            union select 'DIST OF COL', 'US-11'
             union select 'NATION', 'USA'
             union select 'NATIONAL', 'USA'
             union select 'NEW YORK STATE', 'US-36'

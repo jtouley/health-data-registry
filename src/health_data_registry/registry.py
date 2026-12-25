@@ -3868,6 +3868,9 @@ class SemanticModel(_Strict):
     series_labels: dict[str, str] = Field(default_factory=dict)
     # Other names physicians use for the publisher's condition labels, each with its source (ConditionSynonym).
     condition_synonyms: list[ConditionSynonym] = Field(default_factory=list)
+    # The publisher prints some rows of these dimensions more than once: a metric then reads each combination once,
+    # and where its copies hold different figures none is chosen or added, and the flag gives them all.
+    repeated_rows: bool = False
     # The subgroups the publisher splits its figures by: what get_series' sex, age_group and race_ethnicity read.
     breakdowns: list[Breakdown] = Field(default_factory=list)
     # The keys this model shares with other models (Entity): at most one primary entity, its own.

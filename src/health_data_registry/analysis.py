@@ -2406,6 +2406,17 @@ HISTORY_YEARS = 5
 WINDOW = 4
 
 
+def _reaching(matches: list[tuple[Dataset, Series]], year: int) -> list[tuple[Dataset, Series]]:
+    """The series of sources whose catalogued years reach the year asked: one that doesn't can't answer, so it never
+    makes a question ambiguous. Where none reaches it, every one is kept, and the answer says what each holds."""
+    reaching = [
+        (ds, s)
+        for ds, s in matches
+        if ds.entry.years.start <= year and (ds.entry.years.end is None or year <= ds.entry.years.end)
+    ]
+    return reaching or matches
+
+
 def _check_signal_counts(
     registry: Registry,
     engine: Engine,
@@ -2417,7 +2428,7 @@ def _check_signal_counts(
     source_id: str | None = None,
     fmt: Fmt = "csv",
 ) -> Result | Out:
-    matches = count_series(registry, condition, kind="weekly", source_id=source_id)
+    matches = _reaching(count_series(registry, condition, kind="weekly", source_id=source_id), year)
     if not matches:
         return message(
             f"No loaded source has weekly counts of '{condition}', which this check needs. Use get_series for yearly "

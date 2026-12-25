@@ -8,8 +8,9 @@ own flag. Every value is copied as sent; nothing is computed, filled or dropped.
 
 The groups are told apart by position: the k-th column of one kind (measure, flag or not) in a dataset belongs to
 its k-th condition, so each condition has each measure once, in any order within its group. A load is refused when a
-column is neither a key, a declared ignored column nor a readable measure, or when a dataset's measures don't come
-out to one each per condition. A cumulative column names its year (``cumulative``'s one group): the later of a
+column is neither a key, a declared ignored column nor a readable measure, when a dataset's measures don't come
+out to one each per condition, or when a column names the condition of a different group of its dataset (columns
+listed out of order would otherwise put one disease's figures under another). A cumulative column names its year (``cumulative``'s one group): the later of a
 dataset's two years is the current year's running total, the other the previous year's.
 
 The condition is the publisher's own name of the current-figure column, without the footnote marks given in
@@ -18,7 +19,6 @@ The condition is the publisher's own name of the current-figure column, without 
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterable
 
 from pydantic import Field, field_validator
@@ -28,7 +28,7 @@ from health_data_registry.source_config import Strict, safe_pattern
 
 # The fields of the two record kinds (adapters.socrata.TABLE_FIELDS).
 INPUTS = (
-    "record_kind", "nndss_table", "field", "column_name", "position", "data_type", "publisher_row", "row_sha256",
+    "record_kind", "table_id", "field", "column_name", "position", "data_type", "publisher_row", "row_sha256",
 )  # fmt: skip
 
 
@@ -82,6 +82,17 @@ class Args(Strict):
         ]
 
 
+def _escaped(text: str) -> str:
+    """``text`` as a regular expression (RE2) that matches it, inside a character class or out of one."""
+    return "".join("\\" + c if c in "\\^$.|?*+()[]{}-" else c for c in text)
+
+
+def _uncaptured(pattern: str) -> str:
+    """``pattern`` with each plain group made non-capturing; an escaped bracket and a ``(?`` group stay."""
+    kept = pattern.replace("\\\\", "\x00").replace("\\(", "\x01").replace("(?", "\x02")
+    return kept.replace("(", "(?:").replace("\x02", "(?").replace("\x01", "\\(").replace("\x00", "\\\\")
+
+
 def _lit(text: str) -> str:
     return "'" + text.replace("'", "''") + "'"
 
@@ -96,9 +107,9 @@ def _columns_sql(args: Args, relation: str) -> str:
     keys = ", ".join(_lit(f) for fields in args.keys.values() for f in fields)
     measures = [args.current, *args.measures, args.cumulative]
     # A measure's own groups (the cumulative year) are made non-capturing here, so the three groups below are these.
-    ends = "|".join(f"(?:{re.sub(r'(?<!\\)\((?!\?)', '(?:', m.pattern)})" for m in measures)
-    marks = f"[{args.footnote_marks}]*"
-    flag = f"(,\\s*{args.flag_suffix})?"
+    ends = "|".join(f"(?:{_uncaptured(m.pattern)})" for m in measures)
+    marks = f"[{_escaped(args.footnote_marks)}]*"
+    flag = f"(,\\s*{_escaped(args.flag_suffix)})?"
     # <condition><comma, or footnote marks and a space><measure><marks><, flag>
     shape = f"(?i)^\\s*(.*?)(?:\\s*,\\s*|{marks}\\s+)({ends})\\s*{marks}\\s*{flag}\\s*$"
     read = f"regexp_extract(name, {_lit(shape)}, ['condition', 'measure', 'flag'])"
@@ -107,12 +118,12 @@ def _columns_sql(args: Args, relation: str) -> str:
     )
     year = f"regexp_extract(m.measure, {_lit(args.cumulative.pattern)}, 1, 'i')"
     return f"""
-  SELECT nndss_table, field, column_name, pos, m.condition AS condition,
+  SELECT table_id, field, column_name, pos, m.condition AS condition,
     CASE {cases} END AS measure,
     m.flag <> '' AS is_flag,
     TRY_CAST(CASE WHEN regexp_full_match(m.measure, {_lit(args.cumulative.pattern)}, 'i') THEN {year} END AS INTEGER) AS year
   FROM (
-    SELECT nndss_table, field, column_name, CAST(position AS INTEGER) AS pos,
+    SELECT table_id, field, column_name, CAST(position AS INTEGER) AS pos,
       {read} AS m
     FROM (
       SELECT *, regexp_replace(column_name, '\\s+', ' ', 'g') AS name FROM {relation}
@@ -128,11 +139,11 @@ def _groups_sql(args: Args, relation: str) -> str:
     cum = _lit(args.cumulative.into)
     prev = _lit(f"{args.cumulative.into}_previous_year")
     return f"""
-  SELECT nndss_table, field, column_name, condition, is_flag, year, into_name,
-    row_number() OVER (PARTITION BY nndss_table, into_name, is_flag ORDER BY pos) AS grp
+  SELECT table_id, field, column_name, condition, is_flag, year, into_name,
+    row_number() OVER (PARTITION BY table_id, into_name, is_flag ORDER BY pos) AS grp
   FROM (
     SELECT *, CASE
-        WHEN measure = {cum} AND year < max(year) OVER (PARTITION BY nndss_table) THEN {prev}
+        WHEN measure = {cum} AND year < max(year) OVER (PARTITION BY table_id) THEN {prev}
         ELSE measure END AS into_name
     FROM ({_columns_sql(args, relation)})
   )"""  # noqa: S608 - quoted literals
@@ -144,22 +155,32 @@ def _checked_sql(args: Args, relation: str) -> str:
     listed = ", ".join(_lit(n) for n in needed)
     all_names = ", ".join(_lit(n) for n in args.values())
     refused = "weekly_table_rows: dataset "
+    # A condition's name as compared: case, spaces, commas and footnote marks aside.
+    same = "regexp_replace(lower({}), '[^a-z0-9<]', '', 'g')"
+    owns = (
+        f"SELECT table_id, grp, {same.format('condition')} AS own FROM ({_groups_sql(args, relation)}) "  # noqa: S608
+        f"WHERE into_name = {_lit(args.current.into)} AND NOT is_flag"
+    )
     return f"""
   SELECT g.*, CASE
-      WHEN g.into_name IS NULL THEN error({_lit(refused)} || g.nndss_table || ' has a column whose name is not a figure or a flag: ' || g.column_name)
-      WHEN b.bad IS NOT NULL THEN error({_lit(refused)} || g.nndss_table || ' does not have each measure and its flag once per condition')
+      WHEN g.into_name IS NULL THEN error({_lit(refused)} || g.table_id || ' has a column whose name is not a figure or a flag: ' || g.column_name)
+      WHEN b.bad IS NOT NULL THEN error({_lit(refused)} || g.table_id || ' does not have each measure and its flag once per condition')
+      WHEN x.own IS NOT NULL AND {same.format("g.condition")} <> o.own THEN error({_lit(refused)} || g.table_id || ' has a column listed under another condition: ' || g.column_name)
     END AS _refused
   FROM ({_groups_sql(args, relation)}) g
   LEFT JOIN (
-    SELECT nndss_table, 1 AS bad
+    SELECT table_id, 1 AS bad
     FROM (
-      SELECT nndss_table, into_name, is_flag, count(*) AS n
+      SELECT table_id, into_name, is_flag, count(*) AS n
       FROM ({_groups_sql(args, relation)}) WHERE into_name IS NOT NULL GROUP BY ALL
     )
-    GROUP BY nndss_table
+    GROUP BY table_id
     HAVING count(DISTINCT n) <> 1 OR count(*) FILTER (WHERE into_name IN ({listed})) <> {2 * len(needed)}
       OR count(*) FILTER (WHERE into_name NOT IN ({all_names})) > 0
-  ) b USING (nndss_table)"""  # noqa: S608 - quoted literals
+  ) b USING (table_id)
+  LEFT JOIN ({owns}) o ON o.table_id = g.table_id AND o.grp = g.grp
+  LEFT JOIN (SELECT DISTINCT table_id, own FROM ({owns})) x
+    ON x.table_id = g.table_id AND x.own = {same.format("g.condition")}"""  # noqa: S608 - quoted literals
 
 
 def _blocks_sql(args: Args, relation: str) -> str:
@@ -172,30 +193,30 @@ def _blocks_sql(args: Args, relation: str) -> str:
     now = f"into_name = {_lit(args.current.into)} AND NOT is_flag"
     label = (
         f"regexp_replace(regexp_replace(regexp_replace(max(condition) FILTER (WHERE {now}), "
-        f"{_lit('[' + args.footnote_marks + ']+')}, '', 'g'), '\\s+', ' ', 'g'), '\\s+,', ',', 'g')"
+        f"{_lit('[' + _escaped(args.footnote_marks) + ']+')}, '', 'g'), '\\s+', ' ', 'g'), '\\s+,', ',', 'g')"
     )
     year = f"max(year) FILTER (WHERE into_name = {_lit(args.cumulative.into)} AND NOT is_flag)"
     return f"""
-  SELECT nndss_table, grp, rtrim(trim({label}), ' ,') AS condition,
+  SELECT table_id, grp, rtrim(trim({label}), ' ,') AS condition,
     max(column_name) FILTER (WHERE {now}) AS column_name,
     CAST({year} AS VARCHAR) AS cumulative_year,
     {", ".join(cells)}
   FROM ({_checked_sql(args, relation)})
   WHERE _refused IS NULL
-  GROUP BY nndss_table, grp"""  # noqa: S608 - quoted identifiers and literals
+  GROUP BY table_id, grp"""  # noqa: S608 - quoted identifiers and literals
 
 
 def _data_sql(args: Args, relation: str) -> str:
     """The publisher rows, their cells by field name. Every other column of the relation (a row's dataset and the
     provenance a load adds) is handed on; the record fields that only describe a column are not."""
-    dropped = ", ".join(_q(f) for f in INPUTS if f != "nndss_table")
+    dropped = ", ".join(_q(f) for f in INPUTS if f != "table_id")
     return f"""SELECT * EXCLUDE ({dropped}), from_json(publisher_row, '"MAP(VARCHAR, VARCHAR)"') AS cells
     FROM {relation} WHERE record_kind = 'row'"""  # noqa: S608 - a relation the caller built
 
 
 def outputs(args: Args) -> list[str]:
     figures = [f for name in args.values() for f in (name, f"{name}_flag")]
-    return [*args.keys, "condition", *figures, "cumulative_year", "column_name", "nndss_table"]
+    return [*args.keys, "condition", *figures, "cumulative_year", "column_name", "table_id"]
 
 
 def staging(args: Args, relation: str, fields: Iterable[str]) -> StagingStep:
@@ -215,12 +236,12 @@ def staging(args: Args, relation: str, fields: Iterable[str]) -> StagingStep:
         [*keys, "b.condition", *figures, "b.cumulative_year", "b.column_name", "d.* EXCLUDE (cells)"]
     )
     blocks = _blocks_sql(args, relation)
-    sql = f"(SELECT {select} FROM ({_data_sql(args, relation)}) d JOIN ({blocks}) b USING (nndss_table))"  # noqa: S608
+    sql = f"(SELECT {select} FROM ({_data_sql(args, relation)}) d JOIN ({blocks}) b USING (table_id))"  # noqa: S608
     # A dataset with rows but no readable column group would make no row, so each such row still counts one and the
     # load is refused.
     expected = (
         f"SELECT sum(coalesce(b.n, 1)) FROM ({_data_sql(args, relation)}) d LEFT JOIN "  # noqa: S608
-        f"(SELECT nndss_table, count(*) AS n FROM ({blocks}) GROUP BY ALL) b USING (nndss_table)"
+        f"(SELECT table_id, count(*) AS n FROM ({blocks}) GROUP BY ALL) b USING (table_id)"
     )
     return StagingStep(
         sql=sql,
@@ -244,5 +265,13 @@ EXTENSION = register(
         summary="Many wide tables, each with its own columns, become one row per original row and condition, the "
         "columns read from their published names; every value is copied as published.",
         input_fields=input_fields,
+        added_fields={
+            "record_kind": "'column' for one entry of a dataset's column list, 'row' for one of its rows",
+            "table_id": "The publisher's id of the dataset the record was read from",
+            "position": "The column's position in the dataset's column list, from 0",
+            "publisher_row": "The publisher's row whole, as JSON text, every value as sent",
+            "row_sha256": "The sha256 of the two responses the row was read from, separated by a space: the "
+            "dataset's column list, then the page of rows",
+        },
     )
 )

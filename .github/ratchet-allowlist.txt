@@ -33,9 +33,9 @@ tests/mutate_changed_helpers.py :: reads_real_sources = pytest.mark.skipif(
 # model validates, a relation the caller built, or a field name a registered extension declares: never publisher data.
 src/health_data_registry/adapters/extensions/weekly_table_rows.py :: )"""  # noqa: S608 - quoted literals and validated patterns
 src/health_data_registry/adapters/extensions/weekly_table_rows.py :: )"""  # noqa: S608 - quoted literals
-src/health_data_registry/adapters/extensions/weekly_table_rows.py :: ) b USING (nndss_table)"""  # noqa: S608 - quoted literals
-src/health_data_registry/adapters/extensions/weekly_table_rows.py :: GROUP BY nndss_table, grp"""  # noqa: S608 - quoted identifiers and literals
+src/health_data_registry/adapters/extensions/weekly_table_rows.py :: ) b USING (table_id)"""  # noqa: S608 - quoted literals
+src/health_data_registry/adapters/extensions/weekly_table_rows.py :: GROUP BY table_id, grp"""  # noqa: S608 - quoted identifiers and literals
 src/health_data_registry/adapters/extensions/weekly_table_rows.py :: FROM {relation} WHERE record_kind = 'row'"""  # noqa: S608 - a relation the caller built
-src/health_data_registry/adapters/extensions/weekly_table_rows.py :: sql = f"(SELECT {select} FROM ({_data_sql(args, relation)}) d JOIN ({blocks}) b USING (nndss_table))"  # noqa: S608
+src/health_data_registry/adapters/extensions/weekly_table_rows.py :: sql = f"(SELECT {select} FROM ({_data_sql(args, relation)}) d JOIN ({blocks}) b USING (table_id))"  # noqa: S608
 src/health_data_registry/adapters/extensions/weekly_table_rows.py :: f"SELECT sum(coalesce(b.n, 1)) FROM ({_data_sql(args, relation)}) d LEFT JOIN "  # noqa: S608
 src/health_data_registry/transform_gen.py :: raw = f'(SELECT * REPLACE ("{own}" AS "_raw_sha256") FROM {raw})'  # noqa: S608 - a registered name

@@ -10,9 +10,13 @@ description:
     them for 2014 to 2021, one data.cdc.gov dataset per table and year.
   usage: Read the latest MMWR week of a year for year-to-date counts by area and condition. Use cdc_nndss_weekly
     for 2022 on. Weekly counts added across weeks undercount the year.
-  limitations: Provisional counts that later weeks revise; counts by jurisdiction of residence; no rates, ages,
-    sexes or counties. Condition names and area spellings change between years. Table I (infrequently reported diseases)
-    and the quarterly tuberculosis tables are not included.
+  limitations: 'Provisional weekly counts and running totals that later weeks revise; CDC''s final counts for a year
+    are in its annual tables, not here, and can differ. Counts by the jurisdiction that reports the case; no rates,
+    ages, sexes or counties. Condition names and area spellings change between years. CDC''s notices say some figures
+    are incorrect or incomplete: 2019 measles imported and indigenous (weeks 1-51), 2020 tuberculosis (weeks 4-33,
+    some areas), week 7 of 2021 (17 areas, Michigan among them) and California''s week 29 of 2019 and 2020. Some weeks
+    are printed more than once, a few with different figures. Table I (infrequently reported diseases) and the quarterly
+    tuberculosis tables are not included.'
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://data.cdc.gov/browse?q=NNDSS+TABLE
@@ -32,13 +36,20 @@ description:
   - type: businessDefinition
     url: https://ndc.services.cdc.gov/
     description: National surveillance case definitions
+  - type: businessDefinition
+    url: https://data.cdc.gov/api/views/9ix3-ryt6.json
+    description: Socrata metadata of the 2014 table that prints week 53 twice
+  - type: businessDefinition
+    url: https://data.cdc.gov/api/views/jf8m-mtc3.json
+    description: Socrata metadata of the 2019 measles table, with CDC's notice on imported and indigenous counts
 context:
   instructions: Weekly, provisional counts of notifiable diseases by reporting area from CDC's weekly tables for
     2014 to 2021. Use it for how many cases of a condition a place had reported so far in one of those years, and
     say which week the count runs through. For 2022 on use cdc_nndss_weekly.
   constraints:
   - id: counts-are-provisional
-    constraint: Do not present a count as final. CDC revises counts in later weeks.
+    constraint: Do not present a count as final. CDC revises counts in later weeks. Say that weekly running totals
+      are provisional and that CDC's annual tables hold the final counts.
     authoritativeDefinitions:
     - type: businessDefinition
       url: https://data.cdc.gov/api/views/cz39-ahbn.json
@@ -47,6 +58,24 @@ context:
       may not count the same way.
   - id: no-rates-or-breakdowns
     constraint: Do not give a rate, or an age, sex or county breakdown, as these tables' own. They have none.
+  - id: mortality-labels-are-deaths
+    constraint: 'Do not read ''Influenza-associated pediatric mortality'' as cases: it counts deaths of children.'
+  - id: animal-rabies-counts-animals
+    constraint: 'Do not read ''Rabies, animal'' or ''Rabies, Animal'' as cases in people: they count rabid animals.'
+  - id: labels-overlap
+    constraint: Do not add Confirmed, Probable and Total labels of one condition together without saying they may
+      hold the same cases.
+  - id: repeated-weeks
+    constraint: Do not choose between, or add, the two figures of a week printed twice. Give both.
+    authoritativeDefinitions:
+    - type: businessDefinition
+      url: https://data.cdc.gov/api/views/9ix3-ryt6.json
+  - id: measles-2019-split
+    constraint: Do not give a 2019 count of imported or indigenous measles without CDC's notice that the split is
+      incorrect for weeks 1-51 and that the week 52 table disagrees with the 2020 table.
+    authoritativeDefinitions:
+    - type: businessDefinition
+      url: https://data.cdc.gov/api/views/jf8m-mtc3.json
 servers:
 - id: data_cdc_gov
   server: data.cdc.gov
@@ -165,8 +194,9 @@ schema:
     mustBe: 0
     query: SELECT COUNT(*) FROM (SELECT mmwr_year, mmwr_week, reporting_area, condition FROM {object} WHERE reporting_area
       IS NOT NULL GROUP BY mmwr_year, mmwr_week, reporting_area, condition HAVING COUNT(*) > 1) AS d
-    description: 'One row per area, week and condition. A warning: some of CDC''s 2014 to 2018 datasets repeat an
-      area''s week, a few with different figures; every row is kept.'
+    description: 'One row per area, week and condition. A warning: some of CDC''s 2014 to 2018 and 2021 datasets
+      repeat an area''s week, a few with different figures; every row is kept, and an answer reads copies that agree
+      once and gives every figure where they differ.'
   - id: cumulative_year_is_the_table_year
     type: sql
     dimension: consistency
@@ -201,7 +231,7 @@ schema:
       'VIRGIN ISL.') THEN week_cases END) AS added FROM {object} WHERE mmwr_year <= 2018 GROUP BY mmwr_year, mmwr_week,
       condition) AS g WHERE printed <> COALESCE(added, 0)
     description: To 2018 UNITED STATES is the sum of the states, DC and New York City; territories are left out
-      (table notes). It holds in nearly every condition-week; a warning names the rest, which are CDC's own figures.
+      (the 2014 to 2017 table notes; the 2018 notes don't say it, so for 2018 this rule is the basis). It holds in nearly every condition-week; a warning names the rest, which are CDC's own figures.
   properties:
   - name: reporting_area
     physicalType: VARCHAR
@@ -217,6 +247,24 @@ schema:
       value: dimension
     - property: sourceField
       value: reporting_area
+    - property: renamedLabels
+      value:
+        DISTRICT OF COLUMBIA: DIST. OF COL.
+        AMERICAN SAMOA: AMER. SAMOA
+        NORTHERN MARIANA ISLANDS: C.N.M.I.
+        U.S. VIRGIN ISLANDS: VIRGIN ISL.
+        US RESIDENTS: UNITED STATES
+        EAST NORTH CENTRAL: E.N. CENTRAL
+        EAST SOUTH CENTRAL: E.S. CENTRAL
+        WEST NORTH CENTRAL: W.N. CENTRAL
+        WEST SOUTH CENTRAL: W.S. CENTRAL
+        SOUTH ATLANTIC: S. ATLANTIC
+        MIDDLE ATLANTIC: MID. ATLANTIC
+        MIDDDLE ATLANTIC: MID. ATLANTIC
+      description: 'Exact structural facts of the tables: the 2019 to 2021 tables spell out areas the 2014 to 2018
+        tables abbreviate, and each pair is one row per table in its own years. US RESIDENTS continues UNITED STATES:
+        both are the printed sum of the states, DC and New York City without the territories (the rules us_total_matches_areas
+        and total_matches_areas).'
     - property: partialPlaces
       value:
         New York: New York State excluding New York City, which NNDSS reports as its own area; not the whole state
@@ -271,6 +319,186 @@ schema:
       value: dimension
     - property: sourceField
       value: condition
+    - property: labelCrosswalk
+      value:
+      - earlier: Salmonellosis
+        later:
+        - Salmonellosis (excluding Salmonella Typhi infection and Salmonella Paratyphi infection)
+        - Salmonellosis (excluding Salmonella Paratyphi infection and Salmonella Typhoid infection)
+        - Salmonellosis (excluding Paratyphoid fever andTyphoid fever)
+        relation: related_not_same
+        evidence: https://data.cdc.gov/api/views/mvaf-qxac.json
+        quote: Salmonellosis (excluding Salmonella Typhi infection and Salmonella Paratyphi infection)**, Current
+          week
+        note: From 2018 CDC's salmonellosis columns say they leave out typhoid and paratyphoid infection; nothing
+          from CDC says these names are one series, so they are shown apart.
+      - earlier: Listeriosis
+        later:
+        - Listeriosis, Confirmed
+        - Listeriosis, Probable
+        relation: related_not_same
+        evidence: https://data.cdc.gov/api/views/dwmy-m9r6.json
+        quote: Listeriosis§, Confirmed, Current week
+        note: From 2020 CDC prints confirmed and probable listeriosis apart; nothing from CDC says these names are
+          one series, so they are shown apart.
+      - earlier: Vibriosis
+        later:
+        - Vibriosis (any species of the family Vibrionaceae, other than toxigenic Vibrio cholerae O1 or O139), Probable
+        - Vibriosis (Any species of the family Vibrionaceae, other than toxigenic Vibrio cholerae O1 or O139), Probable
+        - Vibriosis (any species of the family Vibrionaceae, other than toxigenic Vibrio cholerae O1 or O139), Confirmed
+        - Vibriosis (Any species of the family Vibrionaceae, other than toxigenic Vibrio cholerae O1 or O139), Confirmed
+        relation: related_not_same
+        evidence: https://data.cdc.gov/api/views/u92k-ms37.json
+        quote: Vibriosis (any species of the family Vibrionaceae, other than toxigenic Vibrio cholerae O1 or O139),
+          Probable, Current week
+        note: From 2018 CDC prints confirmed and probable vibriosis apart and says which species are counted; nothing
+          from CDC says these names are one series, so they are shown apart.
+      - earlier: Hepatitis (viral, acute), type A
+        later:
+        - Hepatitis A, acute
+        relation: related_not_same
+        evidence: https://data.cdc.gov/api/views/w79a-dgrh.json
+        quote: Hepatitis A, acute, Current week
+        note: From 2020 CDC names the column Hepatitis A, acute; nothing from CDC says these names are one series,
+          so they are shown apart.
+      - earlier: Hepatitis (viral, acute, by type) A
+        later:
+        - Hepatitis A, acute
+        relation: related_not_same
+        evidence: https://data.cdc.gov/api/views/w79a-dgrh.json
+        quote: Hepatitis A, acute, Current week
+        note: From 2020 CDC names the column Hepatitis A, acute; nothing from CDC says these names are one series,
+          so they are shown apart.
+      - earlier: Hepatitis (viral, acute, by type), A
+        later:
+        - Hepatitis A, acute
+        relation: related_not_same
+        evidence: https://data.cdc.gov/api/views/w79a-dgrh.json
+        quote: Hepatitis A, acute, Current week
+        note: From 2020 CDC names the column Hepatitis A, acute; nothing from CDC says these names are one series,
+          so they are shown apart.
+      - earlier: Hepatitis (viral, acute), type B
+        later:
+        - Hepatitis B, acute
+        relation: related_not_same
+        evidence: https://data.cdc.gov/api/views/uu9i-eu7y.json
+        quote: Hepatitis B, acute, Current week
+        note: From 2020 CDC names the column Hepatitis B, acute; nothing from CDC says these names are one series,
+          so they are shown apart.
+      - earlier: Hepatitis (viral, acute, by type) B
+        later:
+        - Hepatitis B, acute
+        relation: related_not_same
+        evidence: https://data.cdc.gov/api/views/uu9i-eu7y.json
+        quote: Hepatitis B, acute, Current week
+        note: From 2020 CDC names the column Hepatitis B, acute; nothing from CDC says these names are one series,
+          so they are shown apart.
+      - earlier: Hepatitis (viral, acute, by type), B
+        later:
+        - Hepatitis B, acute
+        relation: related_not_same
+        evidence: https://data.cdc.gov/api/views/uu9i-eu7y.json
+        quote: Hepatitis B, acute, Current week
+        note: From 2020 CDC names the column Hepatitis B, acute; nothing from CDC says these names are one series,
+          so they are shown apart.
+      - earlier: Hepatitis (viral, acute), type C
+        later:
+        - Hepatitis C, acute, Confirmed
+        - Hepatitis C, acute, Probable
+        relation: related_not_same
+        evidence: https://data.cdc.gov/api/views/mwkk-wzmy.json
+        quote: Hepatitis C, acute§, Confirmed, Current week
+        note: CDC's hepatitis C column names change between years; nothing from CDC says these names are one series,
+          so they are shown apart.
+      - earlier: Hepatitis (viral, acute, by type), C, Confirmed
+        later:
+        - Hepatitis C, acute, Confirmed
+        relation: related_not_same
+        evidence: https://data.cdc.gov/api/views/mwkk-wzmy.json
+        quote: Hepatitis C, acute§, Confirmed, Current week
+        note: CDC's hepatitis C column names change between years; nothing from CDC says these names are one series,
+          so they are shown apart.
+      - earlier: Hepatitis (viral, acute, by type), C, Probable
+        later:
+        - Hepatitis C, acute, Probable
+        relation: related_not_same
+        evidence: https://data.cdc.gov/api/views/mwkk-wzmy.json
+        quote: Hepatitis C, acute§, Probable, Current week
+        note: CDC's hepatitis C column names change between years; nothing from CDC says these names are one series,
+          so they are shown apart.
+      - earlier: Hepatitis C (viral, acute), Confirmed
+        later:
+        - Hepatitis C, acute, Confirmed
+        relation: related_not_same
+        evidence: https://data.cdc.gov/api/views/mwkk-wzmy.json
+        quote: Hepatitis C, acute§, Confirmed, Current week
+        note: CDC's hepatitis C column names change between years; nothing from CDC says these names are one series,
+          so they are shown apart.
+      - earlier: Hepatitis C (viral, acute), Probable
+        later:
+        - Hepatitis C, acute, Probable
+        relation: related_not_same
+        evidence: https://data.cdc.gov/api/views/mwkk-wzmy.json
+        quote: Hepatitis C, acute§, Probable, Current week
+        note: CDC's hepatitis C column names change between years; nothing from CDC says these names are one series,
+          so they are shown apart.
+      - earlier: Shiga toxin-producing E. coli (STEC)
+        later:
+        - Shiga toxin-producing Escherichia coli
+        - Shiga toxin-producing Escherichia coli(STEC)
+        relation: related_not_same
+        evidence: https://data.cdc.gov/api/views/6rpz-c2y5.json
+        quote: Shiga toxin-producing Escherichia coli, Current week
+        note: CDC's STEC column name changes between years; nothing from CDC says these names are one series, so they
+          are shown apart.
+      - earlier: Dengue
+        later:
+        - Dengue Virus Infection, Dengue
+        - Dengue Virus Infections, Dengue
+        - Dengue virus infections, Dengue
+        relation: related_not_same
+        evidence: https://data.cdc.gov/api/views/yakh-mjxn.json
+        quote: Dengue Virus Infection, Dengue§, Current week
+        note: From 2017 CDC prints dengue under dengue virus infections; nothing from CDC says these names are one
+          series, so they are shown apart.
+      - earlier: Dengue Fever
+        later:
+        - Dengue
+        relation: related_not_same
+        evidence: https://data.cdc.gov/api/views/kikd-77zw.json
+        quote: Dengue§, Current week
+        note: From 2015 CDC names the column Dengue; nothing from CDC says these names are one series, so they are
+          shown apart.
+      - earlier: Haemophilus influenzae, invasive, All ages, all serotypes
+        later:
+        - Haemophilus influenza, invasive disease, All ages, all serotypes
+        - Haemophilus influenza, invasive disease, (all ages, all serotypes), All ages, all serotypes
+        relation: related_not_same
+        evidence: https://data.cdc.gov/api/views/dp9i-idru.json
+        quote: Haemophilus influenza, invasive disease, All ages, all serotypes, Current week
+        note: From 2019 CDC's column writes Haemophilus influenza; nothing from CDC says these names are one series,
+          so they are shown apart.
+      - earlier: Haemophilus influenzae invasive, All ages, all serotypes
+        later:
+        - Haemophilus influenza, invasive disease, All ages, all serotypes
+        - Haemophilus influenza, invasive disease, (all ages, all serotypes), All ages, all serotypes
+        relation: related_not_same
+        evidence: https://data.cdc.gov/api/views/dp9i-idru.json
+        quote: Haemophilus influenza, invasive disease, All ages, all serotypes, Current week
+        note: From 2019 CDC's column writes Haemophilus influenza; nothing from CDC says these names are one series,
+          so they are shown apart.
+      - earlier: Haemophilus influenzae, invasive disease (all ages, all serotypes)
+        later:
+        - Haemophilus influenza, invasive disease, All ages, all serotypes
+        - Haemophilus influenza, invasive disease, (all ages, all serotypes), All ages, all serotypes
+        relation: related_not_same
+        evidence: https://data.cdc.gov/api/views/dp9i-idru.json
+        quote: Haemophilus influenza, invasive disease, All ages, all serotypes, Current week
+        note: From 2019 CDC's column writes Haemophilus influenza; nothing from CDC says these names are one series,
+          so they are shown apart.
+      description: 'How condition names these tables use in different years relate, each with CDC''s own column name:
+        related_not_same, so get_series shows the later or earlier years beside the name asked for, and nothing joins
+        or adds them.'
     - property: countsDeaths
       value:
         Influenza-associated pediatric mortality: deaths of children with influenza reported to CDC, not cases of
@@ -445,7 +673,8 @@ schema:
     logicalType: integer
     required: false
     description: 'Highest weekly count in the previous 52 weeks for this condition and area (publisher column ''Previous
-      52 weeks Max''), counting only weeks when the condition was reportable there. A maximum: never add it up.
+      52 weeks Max''). From 2019 the table notes say it counts only weeks when the condition was reportable there.
+      A maximum: never add it up.
       Empty where the flag column gives a code; never read as 0. Under influenza-associated pediatric mortality
       this counts deaths of children under 18, not cases.'
     customProperties:
@@ -676,7 +905,7 @@ schema:
       value: attribute
     - property: sourceField
       value: cumulative_year
-  - name: nndss_table
+  - name: table_id
     physicalType: VARCHAR
     logicalType: string
     required: true
@@ -685,7 +914,7 @@ schema:
     - property: role
       value: attribute
     - property: sourceField
-      value: nndss_table
+      value: table_id
   - name: column_name
     physicalType: VARCHAR
     logicalType: string
@@ -697,11 +926,6 @@ schema:
       value: attribute
     - property: sourceField
       value: column_name
-slaProperties:
-- property: frequency
-  value: 1
-  unit: y
-  driver: analytics
 customProperties:
 - property: licence
   value: public-domain-us-federal
@@ -711,7 +935,7 @@ customProperties:
   value: Centers for Disease Control and Prevention. National Notifiable Diseases Surveillance System (NNDSS). NNDSS
     weekly tables, 2014-2021. https://data.cdc.gov
 - property: refresh
-  value: annual
+  value: irregular
 - property: rawLoad
   value:
     mode: snapshot
@@ -737,6 +961,18 @@ customProperties:
     case classification statuses were published.'''
 - property: openQuestions
   value:
+  - CDC's 2019 table jf8m-mtc3 carries the notice 'The total numbers of measles cases in Table 1v for weeks 1-51 in
+    the 2019 data are correct but counts for imported and indigenous categories are incorrect' and points to week
+    52. Its week 52 gives US residents 1,205 imported and 82 indigenous (year to date; 52-week maxima 86 and 8), while
+    the 2020 table 7xhe-mv2e gives 2019 as 83 imported and 1,192 indigenous. Are the two columns reversed in week
+    52? Both are kept as published.
+  - '9ix3-ryt6 prints 2014 week 53 twice: US gonorrhea year to date is 331,411 in one copy and 327,035 in the other
+    (Arkansas 8,915 and 4,539; W.S. Central 53,809 and 49,433). Which did CDC publish? Neither is chosen.'
+  - n24i-76tn (2018, invasive pneumococcal disease, all ages) prints week 22 three times; the third US row (7 this
+    week, 447 so far) equals the age under 5 table's (mk6z-83q2), and the others say 107 and 9,753. Is the third row
+    the wrong table's? All are kept, and no figure is chosen.
+  - Should these tables be refreshed at all? CDC states no schedule for them and they end at 2021; the refresh is
+    declared irregular.
   - 'Where the 2019 datasets exist twice (weeks 1-21 and weeks 1-52), the 52-week one is loaded. They agree except
     Q fever''s week counts (for example US RESIDENTS, 2019 week 1, Q fever, Acute: 7 in the 21-week copy, 8 in the
     52-week one). Which did CDC publish?'

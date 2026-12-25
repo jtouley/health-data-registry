@@ -462,7 +462,7 @@ def test_the_places_asked_for_are_filtered_before_pairing(tmp_path: Path) -> Non
         *_table(2024, 52, {"OHIO": (None, "11"), "MICHIGAN": (None, "21")}),
         nndss("Michigan", LEGIO, 2024, 52, m4="99"),
     ])  # fmt: skip
-    ((ds, s, r),) = revisions._matches(reg, LEGIO, None)
+    ((ds, s, r),) = revisions._matches(reg, LEGIO, "cdc_nndss_weekly")  # the 2014 to 2021 tables name it too
     got = revisions._fetch(reg, eng, ds, r, LEGIO, 2023, {"Michigan": "Michigan"})
     (mich,) = [x for x in got.rows if x["mmwr_week"] == 52]
     assert (mich["original_rows"], mich["later_rows"], mich["cases_prior_year_to_date"]) == (0, 1, 99)
