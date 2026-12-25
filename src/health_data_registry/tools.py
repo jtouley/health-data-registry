@@ -8160,27 +8160,53 @@ def _reports_missing(
     asked: Sequence[tuple[str, str]],
     span: tuple[int, int] | None,
 ) -> list[str]:
-    """What an answer says first when published case reports aren't loaded, or only some years are: that it can't
-    say whether any exist, and the PubMed search that can. Never read as "none found"."""
+    """What an answer says first when published case reports aren't loaded, or only some years are, and the PubMed
+    search that covers the rest. With matches: how many, and that more may exist in the years it names. With none:
+    that the answer can't say whether any exist. Never read as "none found"."""
     query = _pubmed_query(asked, span) or "Case Reports[pt] AND Infections[mh]"
+    search = f"Search PubMed for '{query}'."
     for ds in sources:
         if _record_type(ds) != "published_paper":
             continue
         seen = scope[_conference_name(ds)]
+        gap = seen["asked"] - seen["held"]
         if not seen["read"]:
             said = "aren't loaded here yet, so none were searched"
-        elif gap := sorted(seen["asked"] - seen["held"]):
-            said = f"are only partly loaded here ({_year_runs(gap)} not yet), so not all were searched"
-        elif seen["narrower"]:
+        elif not gap and not seen["narrower"]:
+            continue
+        elif found := len(seen["hit"]):
+            return [
+                f"{found} matching {_noun(ds, found)} found. More may exist: {_short_years(seen, gap)}. {search}"
+            ]
+        elif gap:
+            said = (
+                f"are only partly loaded here ({_year_runs(sorted(gap))} not yet), so not all were searched"
+            )
+        else:
             said = (
                 f"are only partly loaded here ({_narrower_words(seen['narrower'])}), so not all were searched"
             )
-        else:
-            continue
-        return [
-            f"Published case reports {said}. This answer can't say whether any exist. Search PubMed for '{query}'."
-        ]
+        return [f"Published case reports {said}. This answer can't say whether any exist. {search}"]
     return []
+
+
+def _short_years(seen: Mapping[str, Any], gap: set[int]) -> str:
+    """Every year of a case-report search that wasn't searched in full, each with why."""
+    narrower = seen["narrower"]
+    reasons = (
+        (gap, "is not loaded yet", "are not loaded yet"),
+        (
+            narrower,
+            "was read before this collection was widened",
+            "were read before this collection was widened",
+        ),
+        (seen["part"] - narrower - gap, "is only partly loaded", "are only partly loaded"),
+    )
+    return "; ".join(
+        f"{_year_runs(sorted(years))} {one if len(years) == 1 else many}"
+        for years, one, many in reasons
+        if years
+    )
 
 
 def _nothing_read(
