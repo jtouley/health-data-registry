@@ -36,7 +36,7 @@ Run from the repo root. Python 3.13, managed with [uv](https://docs.astral.sh/uv
 | `uv run health-data-registry refresh <id> [--max-rows N]` | One dataset; `--max-rows` marks the snapshot partial |
 | `uv run health-data-registry validate` | Cross-check every catalog entry, contract and semantic model, and check each contract against the official ODCS schema |
 | `uv run health-data-registry decide <compatibility\|review\|export> ...` | The maintainer only, never an agent: record an owner decision in the append-only control-plane log (audited) and write the export in `control_plane/` |
-| `uv run health-data-registry gate <release>` | Serve a hub release only if its dbt build ran every check (a failed data check qualifies, it does not hold); logs to `lake/ops/` |
+| `uv run health-data-registry gate --run-date D`, then `gate --confirm <tag>` | Serve a hub release only if its dbt build ran every check (a failed data check qualifies, it does not hold): run it before the upload and confirm after; `--commit` defaults to `$GITHUB_SHA`; logs to `lake/ops/` |
 
 ## How changes land
 
