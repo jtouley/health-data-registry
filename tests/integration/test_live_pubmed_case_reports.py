@@ -28,5 +28,7 @@ def test_pubmed_answers_as_the_catalog_reads_it() -> None:
     total, ids = eutils.parse_search(get(eutils.search_url(base, cfg.database, term, 5)).content)
     assert total > 0 and ids
     records = eutils.parse_records(get(eutils.fetch_url(base, cfg.database, ids)).content)
-    assert {r.pmid for r in records} == set(ids)
-    assert all(r.title and r.year and "Case Reports" in (r.publication_types or "") for r in records)
+    assert {r["pmid"] for r in records} == set(ids)
+    for r in records:
+        assert r["article_title"] and eutils.publication_year(r)
+        assert "Case Reports" in (r["publication_type_list"] or "")
