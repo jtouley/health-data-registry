@@ -153,6 +153,14 @@ def test_a_source_the_newest_release_dropped_is_not_read_from_an_earlier_one(
     assert why is not None and why.code == "not_on_hub"
 
 
+def test_a_damaged_earlier_release_is_passed_over(
+    shipped: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rel = Releases(shipped, d01={A: None}, d08={A: None}, d15={A: NEWER})
+    rel.manifests[rel.tags["release-2026-12-08"]] = {"sources": [], "files": {}}
+    assert hub(shipped, tmp_path, rel, monkeypatch, A).revision() == "release-2026-12-01"
+
+
 def test_a_pinned_release_is_read_as_pinned(
     shipped: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -625,7 +625,13 @@ class Hub:
             for tag in older:
                 if any(_no_earlier_fits(wanted[k], e) for k, e in why.items() if k in wanted):
                     break
-                at, why = tag, self._unread(repo, tag, str(tags[tag]))
+                try:
+                    at, why = tag, self._unread(repo, tag, str(tags[tag]))
+                except HubError as e:
+                    if e.code == "hub_unreachable":
+                        raise
+                    ops.warning("hub release %s skipped: it could not be checked (%s)", tag, e.code)
+                    continue
                 if not wanted.keys() & why.keys():
                     self._dropped = frozenset(k for k, e in unread.items() if e.code == "not_on_hub")
                     ops.warning(
