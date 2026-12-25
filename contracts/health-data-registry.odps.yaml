@@ -902,7 +902,7 @@ outputPorts:
   - name: mdhhs_resp_imm_covid_state_coverage
     description: Michigan COVID-19 immunization coverage by week, statewide (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.2
+    version: 0.1.3
     contractId: mdhhs_resp_imm_covid_state_coverage
     customProperties:
     - property: hosted
@@ -912,7 +912,7 @@ outputPorts:
   - name: mdhhs_resp_imm_covid_state_doses
     description: Michigan COVID-19 immunization doses by week, statewide (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: mdhhs_resp_imm_covid_state_doses
     customProperties:
     - property: hosted
@@ -922,7 +922,7 @@ outputPorts:
   - name: mdhhs_resp_imm_flu_state_coverage
     description: Michigan Influenza immunization coverage by week, statewide (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.2
+    version: 0.1.3
     contractId: mdhhs_resp_imm_flu_state_coverage
     customProperties:
     - property: hosted
@@ -932,7 +932,7 @@ outputPorts:
   - name: mdhhs_resp_imm_flu_state_doses
     description: Michigan Influenza immunization doses by week, statewide (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: mdhhs_resp_imm_flu_state_doses
     customProperties:
     - property: hosted

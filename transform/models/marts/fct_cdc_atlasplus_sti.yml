@@ -14,13 +14,14 @@ models:
   meta:
     contract: contracts/models/fct_cdc_atlasplus_sti.odcs.yaml
     contract_id: fct_cdc_atlasplus_sti
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
         column: place
         keyedBy: name
+        level: place_level
       condition:
         column: condition
         keyedBy: label
@@ -43,6 +44,13 @@ models:
         - race_ethnicity
         - sex
         - age_group
+      config:
+        severity: warn
+  - one_level_per_place:
+      name: fct_cdc_atlasplus_sti_one_level_per_place
+      arguments:
+        place: place
+        level: place_level
       config:
         severity: warn
   columns:
@@ -103,6 +111,111 @@ models:
     data_tests:
     - not_null:
         name: fct_cdc_atlasplus_sti_place_not_null
+  - name: place_level
+    data_type: varchar
+    description: 'What kind of place the row is, so a comparison never mixes kinds: nation (United States, which
+      includes cases among non-U.S. residents and excludes the territories), state (a state or DC), territory, or
+      ''not stated'' for a place name CDC''s codebook didn''t list when this was written. Compare places of one
+      level only.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: geography
+            equals: United States
+          then: nation
+        - when:
+            column: geography
+            oneOf:
+            - American Samoa
+            - Guam
+            - Northern Mariana Islands
+            - Puerto Rico
+            - U.S. Virgin Islands
+          then: territory
+        - when:
+            column: geography
+            oneOf:
+            - Alabama
+            - Alaska
+            - Arizona
+            - Arkansas
+            - California
+            - Colorado
+            - Connecticut
+            - Delaware
+            - District of Columbia
+            - Florida
+            - Georgia
+            - Hawaii
+            - Idaho
+            - Illinois
+            - Indiana
+            - Iowa
+            - Kansas
+            - Kentucky
+            - Louisiana
+            - Maine
+            - Maryland
+            - Massachusetts
+            - Michigan
+            - Minnesota
+            - Mississippi
+            - Missouri
+            - Montana
+            - Nebraska
+            - Nevada
+            - New Hampshire
+            - New Jersey
+            - New Mexico
+            - New York
+            - North Carolina
+            - North Dakota
+            - Ohio
+            - Oklahoma
+            - Oregon
+            - Pennsylvania
+            - Rhode Island
+            - South Carolina
+            - South Dakota
+            - Tennessee
+            - Texas
+            - Utah
+            - Vermont
+            - Virginia
+            - Washington
+            - West Virginia
+            - Wisconsin
+            - Wyoming
+          then: state
+        otherwise: not stated
+        otherwiseWarns: true
+    data_tests:
+    - not_null:
+        name: fct_cdc_atlasplus_sti_place_level_not_null
+    - accepted_values:
+        name: fct_cdc_atlasplus_sti_place_level_declared
+        arguments:
+          values:
+          - '''nation'''
+          - '''territory'''
+          - '''state'''
+          - '''not stated'''
+          quote: false
+    - dbt_expectations.expect_column_values_to_not_be_in_set:
+        name: fct_cdc_atlasplus_sti_place_level_never_otherwise
+        arguments:
+          value_set:
+          - '''not stated'''
+          quote_values: false
+        config:
+          severity: warn
   - name: race_ethnicity
     data_type: varchar
     description: CDC's race/ethnicity group, as its codebook labels it ('All races/ethnicities', Hispanic/Latino

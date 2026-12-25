@@ -16,7 +16,7 @@ models:
   meta:
     contract: contracts/models/vpd_nndss_weekly.odcs.yaml
     contract_id: vpd_nndss_weekly
-    contract_version: 0.4.0
+    contract_version: 0.4.1
     contract_status: draft
     primary_key: []
     conformed_dimensions:
