@@ -12,8 +12,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import httpx2
 import huggingface_hub
 import pytest
+from huggingface_hub.errors import HfHubHTTPError, RemoteEntryNotFoundError, RevisionNotFoundError
 
 from health_data_registry.hub import Hub, HubError
 from health_data_registry.registry import Dataset, Registry, load_registry
@@ -50,15 +52,19 @@ class Releases:
         }
         self.read: list[str] = []
         self.broken: set[str] = set()
+        self.error: Exception = OSError("unreachable")
+        self.offline = False
 
     def list_repo_refs(self, repo: str, **_: Any) -> Any:
+        if self.offline:
+            raise OSError("unreachable")
         return SimpleNamespace(tags=[SimpleNamespace(name=t, target_commit=c) for t, c in self.tags.items()])
 
     def download(self, repo: str, path: str, *, revision: str, local_dir: str, **_: Any) -> str:
         tag = next(t for t, c in self.tags.items() if c == revision)
         self.read.append(tag[-2:])
         if tag[-2:] in self.broken:
-            raise OSError("unreachable")
+            raise self.error
         got = Path(local_dir) / path
         got.parent.mkdir(parents=True, exist_ok=True)
         got.write_text(json.dumps(self.manifests[revision]), encoding="utf-8")
@@ -107,8 +113,8 @@ def test_the_newest_is_kept_when_it_reads_everything(
         ({"d08": {A: OLDER, B: None}, "d15": {A: OLDER, B: None}}, ["15"]),
         # No release reads both.
         ({"d08": {A: OLDER, B: None}, "d15": {A: None, B: NEWER}}, ["15", "08"]),
-        # The release before predates a source the newest holds: choosing it would drop the source.
-        ({"d01": {A: None, B: None}, "d08": {A: None}, "d15": {A: NEWER, B: None}}, ["15", "08"]),
+        # No earlier release holds both sources: choosing one would drop a source.
+        ({"d08": {A: None}, "d15": {A: NEWER, B: None}}, ["15", "08"]),
     ],
 )
 def test_with_no_release_that_fits_the_newest_is_read_and_refuses_per_source(
@@ -143,22 +149,60 @@ def test_an_unreachable_release_settles_nothing_and_the_next_question_chooses_ag
     assert h.revision() == "release-2026-12-08"
 
 
+def newest_drops_b(
+    shipped: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[Releases, Hub]:
+    """A hub whose newest release is ahead of the server for A and no longer holds B."""
+    rel = Releases(shipped, d08={A: None, B: None}, d15={A: NEWER})
+    return rel, hub(shipped, tmp_path, rel, monkeypatch)
+
+
 def test_a_source_the_newest_release_dropped_is_not_read_from_an_earlier_one(
     shipped: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    rel = Releases(shipped, d08={A: None, B: None}, d15={A: NEWER})
-    h = hub(shipped, tmp_path, rel, monkeypatch)
+    _, h = newest_drops_b(shipped, tmp_path, monkeypatch)
     assert h.revision() == "release-2026-12-08" and h.why_unreadable(shipped.get(A)) is None
     why = h.why_unreadable(shipped.get(B))
     assert why is not None and why.code == "not_on_hub"
 
 
+@pytest.mark.parametrize("damaged", [{"sources": []}, None, [1]])
 def test_a_damaged_earlier_release_is_passed_over(
-    shipped: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    shipped: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, damaged: Any
 ) -> None:
     rel = Releases(shipped, d01={A: None}, d08={A: None}, d15={A: NEWER})
-    rel.manifests[rel.tags["release-2026-12-08"]] = {"sources": [], "files": {}}
+    rel.manifests[rel.tags["release-2026-12-08"]] = damaged
     assert hub(shipped, tmp_path, rel, monkeypatch, A).revision() == "release-2026-12-01"
+
+
+@pytest.mark.parametrize("gone", [RemoteEntryNotFoundError, RevisionNotFoundError])
+def test_an_earlier_release_without_its_manifest_is_passed_over(
+    shipped: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, gone: type[HfHubHTTPError]
+) -> None:
+    rel = Releases(shipped, d01={A: None}, d08={A: None}, d15={A: NEWER})
+    rel.broken, rel.error = (
+        {"08"},
+        gone("gone", response=httpx2.Response(404, request=httpx2.Request("GET", "https://example.org"))),
+    )
+    assert hub(shipped, tmp_path, rel, monkeypatch, A).revision() == "release-2026-12-01"
+
+
+def test_a_source_a_middle_release_left_out_does_not_end_the_search(
+    shipped: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rel = Releases(shipped, d01={A: None, B: None}, d08={A: None}, d15={A: NEWER, B: None})
+    assert hub(shipped, tmp_path, rel, monkeypatch).revision() == "release-2026-12-01"
+
+
+def test_an_offline_restart_still_refuses_a_dropped_source(
+    shipped: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rel, first = newest_drops_b(shipped, tmp_path, monkeypatch)
+    assert first.why_unreadable(shipped.get(A)) is None
+    rel.offline = True
+    again = hub(shipped, tmp_path, rel, monkeypatch)
+    why = again.why_unreadable(shipped.get(B))
+    assert again.revision() == "release-2026-12-08" and why is not None and "no longer" in str(why)
 
 
 def test_a_pinned_release_is_read_as_pinned(

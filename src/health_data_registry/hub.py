@@ -281,6 +281,14 @@ READ_FILES = ("data.duckdb",)
 _HASHED: dict[tuple[str, int, int, int, int, int], str] = {}
 
 
+DROPPED_PHRASE = "isn't served by this server (the newest open data release no longer holds it)"
+
+
+def dropped_message(ds: Dataset) -> str:
+    """The clinician's refusal for a source the newest release no longer holds, when an earlier one is read."""
+    return f"{ds.entry.title} is no longer in the newest open data release, so no numbers were read for it."
+
+
 def fingerprint(path: Path) -> str:
     """sha256_file(path), hashed once per process while the file's stat stamp stays the same."""
     st = os.stat(path)
@@ -423,17 +431,17 @@ OPS_LOGGER = "health_data_registry.ops"
 
 
 def _no_earlier_fits(ds: Dataset, why: HubError) -> bool:
-    """Whether a release refusing `ds` this way means every release before it refuses it too."""
-    return why.code == "not_on_hub" or (
-        why.release_version is not None and _release_is_older(ds, why.release_version)
-    )
+    """Whether a release refusing `ds` this way means every release before it refuses it too: it was built for an
+    earlier contract, and older releases only have older ones. A source it merely lacks may be in an older one."""
+    return why.release_version is not None and _release_is_older(ds, why.release_version)
 
 
 @dataclass
 class Hub:
     """One open data hub, read at an immutable release.
 
-    An unpinned hub URL is resolved to its newest release-<run date> tag, never to a moving branch; a pin to
+    An unpinned hub URL is resolved to its newest release-<run date> tag (with `serves`, the newest one that
+    can be read for them), never to a moving branch; a pin to
     anything but a release tag or a full commit id is refused, because answers from it could not be reproduced.
     A Hub tag can be moved, so a release tag is resolved once to the commit it names (list_repo_refs) and every
     file is downloaded at that commit, into a cache folder named by the commit. The tag and the commit are recorded
@@ -444,8 +452,8 @@ class Hub:
     cache: Path
     max_bytes: int = field(default_factory=cache_max_bytes)
     api: Any = field(default=None, repr=False)  # a huggingface_hub.HfApi; None builds one without a token
-    # The sources this server serves. With any, an unpinned hub URL resolves to the newest release that reads them
-    # all (_readable_release), not simply the newest.
+    # The sources this server reads from the hub. With any, an unpinned hub URL resolves to the newest release that
+    # reads them all (_readable_release). With none (stdio, the CLI, pinned pages), simply to the newest.
     serves: tuple[Dataset, ...] = field(default=(), repr=False)
     _resolving: threading.Lock = field(default_factory=threading.Lock, repr=False)
     # Sources the newest release no longer holds, when an earlier one was chosen: still not read.
@@ -559,6 +567,27 @@ class Hub:
         except OSError:
             pass
 
+    def _dropped_path(self, repo: str, tag: str) -> Path:
+        return self._tag_cache_path(repo).with_name(f".dropped-{tag}.json")
+
+    def _save_dropped(self, repo: str, tag: str) -> None:
+        """Keep, beside the cached tag, the sources not to read from it, so an offline restart still refuses them."""
+        path = self._dropped_path(repo, tag)
+        try:
+            if self._dropped:
+                path.write_text(json.dumps(sorted(self._dropped)), encoding="utf-8")
+            else:
+                path.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+    def _read_dropped(self, repo: str, tag: str) -> frozenset[str]:
+        try:
+            raw = json.loads(self._dropped_path(repo, tag).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return frozenset()
+        return frozenset(str(x) for x in raw) if isinstance(raw, list) else frozenset()
+
     def _cached_tag_fallback(self, repo: str, rev: str | None) -> tuple[str, str] | None:
         cached = self._read_cached_tags(repo)
         base = self.cache / "hub" / repo.replace("/", "--")
@@ -569,13 +598,19 @@ class Hub:
         newest = newest_release(available)
         return (newest, cached[newest]) if newest is not None else None
 
+    def _offline_tag(self, repo: str, rev: str | None, why: HubError) -> tuple[str, str]:
+        """The cached release to read when the hub's tags can't be listed, with what it must not serve; else `why`."""
+        if why.code != "hub_unreachable" or (found := self._cached_tag_fallback(repo, rev)) is None:
+            raise why
+        if rev is None:
+            self._dropped = self._read_dropped(repo, found[0])
+        return found
+
     def _resolve_remote_tag(self, repo: str, rev: str | None) -> tuple[str, str]:
         try:
             tags = self._release_tags(repo, f"find release {rev}" if rev else "find its newest release")
         except HubError as e:
-            if e.code == "hub_unreachable" and (fallback := self._cached_tag_fallback(repo, rev)) is not None:
-                return fallback
-            raise
+            return self._offline_tag(repo, rev, e)
         newest = rev if rev is not None else newest_release(list(tags))
         if rev is None and newest is not None and self.serves:
             newest = self._readable_release(repo, tags, newest)
@@ -595,21 +630,47 @@ class Hub:
                 "one.",
             )
         self._save_cached_tag(repo, newest, commit)
+        if rev is None and self.serves:
+            self._save_dropped(repo, newest)
         return newest, commit
 
     def _unread(self, repo: str, tag: str, commit: str) -> dict[str, HubError]:
         """Why the release at `tag` refuses each source this server serves that it can't read (why_unreadable)."""
+        if not _COMMIT.fullmatch(commit):
+            raise HubError("release_not_found", f"The open data hub ({self.url}) has no release {tag}.")
         at = Hub(url=f"{HF_PREFIX}{repo}", cache=self.cache, max_bytes=self.max_bytes, api=self.api,
                  _rev=tag, _commit=commit)  # fmt: skip
         return {ds.id: why for ds in self.serves if (why := at.why_unreadable(ds)) is not None}
 
+    def _earlier_fit(
+        self, repo: str, tags: Mapping[str, Any], older: list[str], wanted: Mapping[str, Dataset],
+        unread: Mapping[str, HubError],
+    ) -> str | None:  # fmt: skip
+        """The first of `older` (newest first) that reads every source in `wanted`, or None."""
+        why = unread
+        for tag in older:
+            if any(_no_earlier_fits(wanted[k], e) for k, e in why.items() if k in wanted):
+                return None
+            try:
+                why = self._unread(repo, tag, str(tags[tag]))
+            except HubError as e:
+                if e.code == "hub_unreachable":
+                    raise
+                logging.getLogger(OPS_LOGGER).warning(
+                    "hub release %s skipped: it could not be checked (%s)", tag, e.code
+                )
+                continue
+            if not wanted.keys() & why.keys():
+                return tag
+        return None
+
     def _readable_release(self, repo: str, tags: Mapping[str, Any], newest: str) -> str:
         """The newest release in which this server can read every source the newest one holds, else the newest (whose
-        refusals are then per source). A source the newest no longer holds stays unread from an earlier one. A release built from newer contracts than this server's would otherwise refuse every
-        changed source until the server is updated. Says which it chose and why, in source ids and tags only.
+        refusals are then per source). A release built from newer contracts than this server's would otherwise refuse
+        every changed source until the server is updated. A source the newest no longer holds stays unread from an
+        earlier one. Says which it chose and why, in source ids and tags only.
 
-        The search stops at the first release that can't be followed by a fitting one: one that predates a source,
-        or was built for an earlier contract text than this server reads (older releases only have older ones).
+        The search stops at a release built for an earlier contract than this server reads.
         """
         older = sorted((t for t in tags if RELEASE_TAG.fullmatch(t)), key=_release_order, reverse=True)
         older = older[older.index(newest) + 1 :]
@@ -621,38 +682,29 @@ class Hub:
             if not mismatched:
                 ops.info("hub release %s chosen: the newest, and it reads every source it holds", newest)
                 return newest
-            at, why = newest, unread
-            for tag in older:
-                if any(_no_earlier_fits(wanted[k], e) for k, e in why.items() if k in wanted):
-                    break
-                try:
-                    at, why = tag, self._unread(repo, tag, str(tags[tag]))
-                except HubError as e:
-                    if e.code == "hub_unreachable":
-                        raise
-                    ops.warning("hub release %s skipped: it could not be checked (%s)", tag, e.code)
-                    continue
-                if not wanted.keys() & why.keys():
-                    self._dropped = frozenset(k for k, e in unread.items() if e.code == "not_on_hub")
-                    ops.warning(
-                        "hub release %s chosen over the newest, %s: this version can't read %s in the newest; "
-                        "update the server to read it",
-                        at, newest, ", ".join(sorted(mismatched)),
-                    )  # fmt: skip
-                    return at
+            if (at := self._earlier_fit(repo, tags, older, wanted, unread)) is not None:
+                self._dropped = frozenset(k for k, e in unread.items() if e.code == "not_on_hub")
+                ops.warning(
+                    "hub release %s chosen over the newest, %s: this version can't read these sources in the "
+                    "newest: %s. Update the server to read the newest release",
+                    at, newest, ", ".join(sorted(mismatched)),
+                )  # fmt: skip
+                return at
         except HubError as e:
             if e.code == "hub_unreachable":
                 raise  # nothing is settled, so the next question chooses again
             ops.warning(
-                "hub release %s chosen without checking that this version can read it: the newest. The check "
-                "failed (%s), and a restart checks again",
+                "hub release %s chosen: the newest. Checking whether this version can read it failed (%s); "
+                "restart to check again",
                 newest, e.code,
             )  # fmt: skip
             return newest
+        behind = sorted(k for k in mismatched if _no_earlier_fits(wanted[k], unread[k]))
+        ahead = sorted(mismatched - set(behind))
         ops.warning(
-            "hub release %s chosen: the newest. This version can't read these sources in it, and no earlier "
-            "release fits: %s. They are refused until the server is updated",
-            newest, ", ".join(sorted(mismatched)),
+            "hub release %s chosen: the newest, as no earlier release fits. Refused until a release built with this "
+            "version's contracts is published: %s. Refused until the server is updated: %s",
+            newest, ", ".join(behind) or "none", ", ".join(ahead) or "none",
         )  # fmt: skip
         return newest
 
@@ -746,9 +798,15 @@ class Hub:
             except deadline.DeadlineExceeded:
                 raise
             except Exception as e:  # noqa: BLE001 - every download failure becomes one plain refusal
+                from huggingface_hub.errors import RemoteEntryNotFoundError, RevisionNotFoundError
+
                 cached = Path(local_dir) / path_in_repo
                 if cached.is_file():
                     got = cached
+                elif isinstance(e, RemoteEntryNotFoundError | RevisionNotFoundError):
+                    raise HubError(
+                        "hub_missing_file", f"The hub release at {self.url} has no file {path_in_repo}."
+                    ) from e
                 else:
                     raise HubError(
                         "hub_unreachable",
@@ -774,7 +832,10 @@ class Hub:
         if self._release is None:
             path = self.fetch("manifest.json")
             try:
-                self._release = dict(json.loads(path.read_text(encoding="utf-8")))
+                got = json.loads(path.read_text(encoding="utf-8"))
+                if not isinstance(got, dict):
+                    raise ValueError("manifest.json is not an object")
+                self._release = got
             except ValueError as e:
                 raise HubError(
                     "hub_bad_manifest", f"The hub release at {self.url} has a damaged manifest.json."
@@ -793,7 +854,9 @@ class Hub:
         sm = sources.get(ds.id) if isinstance(sources, dict) else None
         if not isinstance(sources, dict) or not isinstance(files, dict) or not isinstance(sm, dict | None):
             raise HubError("hub_bad_manifest", f"The hub release at {self.url} has a damaged manifest.json.")
-        if ds.id in self._dropped or not sm or not sm.get("hosted") or not sm.get("snapshot"):
+        if ds.id in self._dropped:
+            return HubError("not_on_hub", dropped_message(ds), phrase=DROPPED_PHRASE)
+        if not sm or not sm.get("hosted") or not sm.get("snapshot"):
             return HubError("not_on_hub", not_on_hub_message(ds), phrase=NOT_ON_HUB_PHRASE)
         contract = sm.get("contract") or {}
         if not isinstance(contract, dict) or not isinstance(sm.get("snapshot"), dict):

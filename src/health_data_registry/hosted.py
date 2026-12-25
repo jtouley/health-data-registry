@@ -1038,8 +1038,11 @@ class Hosted:
         try:
             hub = self.engine.hub
             if hub is not None:
-                self.warm["release"] = hub.revision()
-                hub.release()
+                with call_deadline(
+                    self.cfg.tool_timeout_s
+                ):  # a stalled hub never holds the release lock for good
+                    self.warm["release"] = hub.revision()
+                    hub.release()
             self.engine.connect()
         except Exception as e:  # noqa: BLE001 - a failed warm-up is retried by the first question
             log.info("warm start incomplete: %s", getattr(e, "code", e.__class__.__name__))
@@ -1132,7 +1135,9 @@ def build_hosted(
     reg = registry or _served(load_registry())
     if engine is None:
         cfg.cache.mkdir(parents=True, exist_ok=True)
-        hub = Hub(url=cfg.hub_url, cache=cfg.cache, serves=tuple(reg))
+        # Only the sources read from the hub take part in choosing its release (Engine._obtain).
+        served = tuple(d for d in reg if d.entry.licence.redistribution and d.entry.tier != "private")
+        hub = Hub(url=cfg.hub_url, cache=cfg.cache, serves=served)
         # Never a local lake: an empty directory that nothing writes to, so only the hub and live tiers answer.
         # Every query runs in a killable child process (isolation.py).
         engine = Engine(registry=reg, lake=cfg.cache / "no-local-lake", hub=hub, cache=cfg.cache,

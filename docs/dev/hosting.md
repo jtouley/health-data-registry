@@ -18,7 +18,7 @@ Claude (Anthropic's servers) --HTTPS 443--> <owner>-<space>.hf.space (Hugging Fa
   lives on the server, so a restart or a Space waking from sleep never breaks a client. The 2026-07-28 protocol
   is sessionless in the SDK anyway.
 - **Data:** only an immutable release of the open data hub: `HDR_HUB`, default `hf://datasets/jtouley/health-data-registry`,
-  resolved once to a `release-<date>` tag (see Which release; or pinned with `@release-<date>`, or with a full commit id),
+  resolved once to a `release-<date>` tag (**Which release**, below, says which; or pinned with `@release-<date>`, or with a full commit id),
   checked against the release manifest's sha256 and contract versions
   ([hub.py](../../src/health_data_registry/hub.py)). A Hugging Face tag can be moved, so the tag is resolved
   once to the commit it names, every file is downloaded at that commit into a cache folder named by the commit,
@@ -27,13 +27,18 @@ Claude (Anthropic's servers) --HTTPS 443--> <owner>-<space>.hf.space (Hugging Fa
   its pinned part) before provenance names its build. Never a
   local lake. Restricted sources are read live by their rules, or from their private store with
   `HDR_PRIVATE_HF_TOKEN`, a Space secret read only from the environment.
-- **Which release.** The newest tag, unless it was built from contracts this server can't read (a data merge
+- **Which release.** The newest tag, unless it was built from contracts newer than the server's (a data merge
   published before the new version is deployed). Then the server takes the newest earlier release in which it can
   read every source the newest one holds, and logs both tags and the source ids. Every source's data can then be
   older than the newest release until the new version is deployed. A source the newest release no longer holds
-  isn't read from the earlier one. If no earlier release fits, it reads the newest and refuses only the changed
-  sources. It chooses once, at its first successful look at the hub; while the hub can't be reached, the next
-  question tries again ([hub.py](../../src/health_data_registry/hub.py), `_readable_release`).
+  isn't read from the earlier one.
+  - If no earlier release fits, it reads the newest and refuses only the sources whose contracts differ. That
+    includes a server newer than the data: publish a new release.
+  - A damaged earlier release is skipped. If the newest one's manifest is damaged, it is chosen unchecked, with a
+    warning in the log.
+  - It chooses once. If the hub's tags can't be listed, it reads the newest release already chosen in its cache,
+    if there is one, and keeps it until restart; otherwise the next question tries again
+    ([hub.py](../../src/health_data_registry/hub.py), `_readable_release`).
 - **Every source is served** ([ADR 0027](../adr/0027-every-source-served-off-switch-per-source.md)). To switch
   some off, set `HDR_SOURCES_OFF` to their ids, separated by commas (for example
   `HDR_SOURCES_OFF=mdhhs_measles_county`), and restart. The start-up log names what is off. An
@@ -360,7 +365,8 @@ Deploys come from `.github/workflows/deploy-space.yml` on a release tag ([automa
 
 Ongoing: publish a new hub release with `export-public`; restart the Space (or pin `HDR_HUB`) to move to it, since a
 running server keeps the release it resolved at start. If the new release was built from contracts the server
-can't read, a restart stays on an earlier one (see Which release): deploy the new version first. Read the hourly counters in the Space's logs (Logs, then
+can't read, a restart reads an earlier one if one fits (**Which release**, above), and otherwise refuses those sources:
+deploy the new version first. Read the hourly counters in the Space's logs (Logs, then
 Container; search for `tool calls in the hour from`) for refusals, failures and timeouts; save the log
 and run `health-data-registry caps-report` on it to see which sources gave 5,000 rows or more or very large
 answers. A free Space
