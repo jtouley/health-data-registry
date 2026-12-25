@@ -1574,6 +1574,25 @@ class RawLoad:
     # loadMetadata: (field, type) of what the load adds to the raw records and a staging step reads there, which
     # therefore is no column of its own (hard rule 15).
     metadata: tuple[tuple[str, str], ...] = ()
+    # loadMetadata publisherColumns: (name, tags) of publisher columns kept inside a loaded field (a row kept whole),
+    # which are no contract columns but which the row guard reads; their `pii` and `not_pii` tags are read as a
+    # column's are. Exact names only.
+    publisher_tags: tuple[tuple[str, tuple[str, ...]], ...] = ()
+
+
+def _publisher_tags(value: Any, where: str) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    columns = [c for item in value or [] for c in item.get("publisherColumns") or []]
+    return tuple(_publisher_column(c, where) for c in columns)
+
+
+def _publisher_column(column: Any, where: str) -> tuple[str, tuple[str, ...]]:
+    name = str(column.get("name") or "").strip() if isinstance(column, Mapping) else ""
+    tags = _tags(column.get("tags"), f"{where}: {name}") if name else ()
+    if not set(tags) & set(PII_TAGS):
+        raise RegistryError(
+            f"{where}: publisherColumns lists each column's exact name, tagged pii or not_pii"
+        )
+    return name, tags
 
 
 def _load_metadata(value: Any, where: str) -> tuple[tuple[str, str], ...]:
@@ -1596,7 +1615,12 @@ def _raw_load(value: Any, where: str, columns: frozenset[str], required: frozens
     if value["mode"] == "snapshot":
         if value.get("key") or value.get("updatedField"):
             raise RegistryError(f"{where}: a snapshot load takes no key or updatedField")
-        return RawLoad(declared=True, metadata=_load_metadata(value.get("loadMetadata"), where))
+        listed = value.get("loadMetadata")
+        return RawLoad(
+            declared=True,
+            metadata=_load_metadata(listed, where),
+            publisher_tags=_publisher_tags(listed, where),
+        )
     key = tuple(str(k) for k in value.get("key") or ())
     updated = str(value.get("updatedField") or "").strip()
     if not key or not updated:

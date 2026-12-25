@@ -12,7 +12,7 @@ import pytest
 
 from health_data_registry import analysis, tools
 from health_data_registry.access import in_scope
-from health_data_registry.adapters import LayoutError, adapter_type, guard_page, socrata
+from health_data_registry.adapters import LayoutError, PiiTags, adapter_type, guard_page, socrata
 from health_data_registry.adapters.row_guard import RowLevelRefused
 from health_data_registry.registry import (
     RegistryError,
@@ -306,9 +306,13 @@ def test_a_column_listed_under_another_condition_stops_the_load(tmp_path: Path) 
         built(tmp_path, DS, records)
 
 
-def answers(columns: list[str], body: list[dict[str, str]]) -> Any:
+def answers(columns: list[str], body: list[dict[str, str]], fields: list[str] | None = None) -> Any:
+    """A listed dataset's column list (titles, with their field names: the titles in lower case unless given) and
+    its rows."""
+
     def fetch(url: str) -> RawFetch:
-        meta = {"columns": [{"fieldName": c.lower(), "name": c, "dataTypeName": "text"} for c in columns]}
+        named = zip(fields or [c.lower() for c in columns], columns, strict=True)
+        meta = {"columns": [{"fieldName": f, "name": c, "dataTypeName": "text"} for f, c in named]}
         return raw_fetch(url, meta if "/api/views/" in url else body)
 
     return fetch
@@ -319,22 +323,47 @@ def read_tables(fetch: Any) -> list[Any]:
     return list(socrata.table_pages(entry, fetch, [SocrataTable(id="aaaa-0001")]))
 
 
+def assert_flagged_and_refused_live(fetch: Any) -> None:
+    pages = read_tables(fetch)
+    assert all(guard_page(DS, p, tags=tags()).person_level for p in pages)
+    with pytest.raises(RowLevelRefused):
+        guard_page(DS, pages[1], live=True, tags=tags())
+
+
 def test_a_listed_table_of_one_row_per_person_is_flagged_by_the_row_guard() -> None:
     columns = ["case_id", "age", "sex", "onset_date", "city"]
     person = {"case_id": "1", "age": "34", "sex": "F", "onset_date": "2020-01-01", "city": "X"}
-    pages = read_tables(answers(columns, [person]))
-    assert all(guard_page(DS, p).person_level for p in pages)
-    with pytest.raises(RowLevelRefused):
-        guard_page(DS, pages[1], live=True)
+    assert_flagged_and_refused_live(answers(columns, [person]))
 
 
-def test_a_disease_table_split_by_age_group_is_not_read_as_one_row_per_person() -> None:
-    columns = [
-        "Invasive Pneumococcal disease, Age LT 5, Current week",
-        "Invasive Pneumococcal disease, All ages, Current week",
-    ]
+AGE_GROUPS = [  # one column title and one field name of CDC's, each listed in the contract and tagged not_pii
+    "Invasive Pneumococcal disease, Age LT 5, Current week",
+    "haemophilus_influenza_invasive_disease_all_ages_all_serotypes_all_ages_all_serotypes_current_week",
+]
+
+
+def tags() -> PiiTags:
+    return PiiTags.of(registry().get(DS).contract)
+
+
+def flagged(columns: list[str]) -> list[bool]:
     pages = read_tables(answers(columns, [{c.lower(): "1" for c in columns}]))
-    assert [guard_page(DS, p).person_level for p in pages] == ["", ""]
+    return [bool(guard_page(DS, p, tags=tags()).person_level) for p in pages]
+
+
+def test_a_column_tagged_not_pii_in_the_contract_passes() -> None:
+    assert set(AGE_GROUPS) <= tags().not_pii
+    assert flagged(AGE_GROUPS) == [False, False]
+
+
+def test_an_untagged_person_level_column_beside_the_tagged_ones_is_still_caught() -> None:
+    assert flagged([*AGE_GROUPS, "age", "sex", "onset_date"]) == [True, True]
+
+
+def test_an_age_column_the_contract_does_not_name_is_still_checked() -> None:
+    new = "A new disease, Age LT 5, Current week"  # exact names only: a column CDC adds is not covered
+    assert new not in tags().not_pii
+    assert flagged([new, "sex"]) == [True, True]
 
 
 def test_a_listed_table_that_sends_no_rows_stops_the_load() -> None:
@@ -373,34 +402,9 @@ def test_a_socrata_source_whose_api_url_is_not_one_listed_dataset_is_refused(api
 
 
 def test_a_case_list_under_vague_column_titles_is_still_flagged_by_its_field_names() -> None:
-    titles = {"age": "A", "sex": "S", "onset_date": "When it began", "zip": "Area"}
-
-    def fetch(url: str) -> RawFetch:
-        meta = {"columns": [{"fieldName": f, "name": t, "dataTypeName": "text"} for f, t in titles.items()]}
-        row = {"age": "34", "sex": "F", "onset_date": "2020-01-01", "zip": "48201"}
-        return raw_fetch(url, meta if "/api/views/" in url else [row])
-
-    pages = read_tables(fetch)
-    assert all(guard_page(DS, p).person_level for p in pages)
-    with pytest.raises(RowLevelRefused):
-        guard_page(DS, pages[1], live=True)
-
-
-def test_an_age_group_title_covers_only_its_own_age_field_name() -> None:
-    named = {
-        "disease_age_lt_5_current_week": "Disease, Age LT 5, Current week",
-        "disease_all_ages_current_week": "Disease, All ages, Current week",
-    }
-    for extra, flagged in (({}, False), ({"age": "A", "sex": "S"}, True)):
-        columns = named | extra
-
-        def fetch(url: str, columns: dict[str, str] = columns) -> RawFetch:
-            meta = {
-                "columns": [{"fieldName": f, "name": t, "dataTypeName": "text"} for f, t in columns.items()]
-            }
-            return raw_fetch(url, meta if "/api/views/" in url else [dict.fromkeys(columns, "7")])
-
-        assert [bool(guard_page(DS, p).person_level) for p in read_tables(fetch)] == [flagged, flagged]
+    titles = ["A", "S", "When it began", "Area"]
+    row = {"age": "34", "sex": "F", "onset_date": "2020-01-01", "zip": "48201"}
+    assert_flagged_and_refused_live(answers(titles, [row], fields=list(row)))
 
 
 def test_a_swap_between_differently_worded_columns_stops_the_load(tmp_path: Path) -> None:

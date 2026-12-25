@@ -480,10 +480,3 @@ def test_counts_that_are_all_suppressed_are_still_counts(mark: str) -> None:
     check_grain("t", ["Sex", "Race", "Cases"], [{"Sex": "F", "Race": "White", "Cases": mark}] * 2)
     with pytest.raises(RowLevelRefused):  # a mark in another column says nothing about a count
         check_grain("t", ["Sex", "Race", "Town note"], [{"Sex": "F", "Race": "White", "Town note": mark}] * 2)
-
-
-def test_age_lt_and_a_number_is_an_age_group_and_nothing_else_near_it_is() -> None:
-    """CDC writes "Age LT 5" for under five. Only "age" followed by LT and a number is read so."""
-    assert person_kind("Invasive Pneumococcal disease, Age LT 5, Current week") is None
-    for field in ("Age", "Age 47", "Age LTC 5", "Age LT", "Result LT 5, age"):
-        assert person_kind(field) == "age", field

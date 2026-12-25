@@ -948,7 +948,232 @@ customProperties:
       description: Added by the load. The column's position in its dataset's column list, from 0.
     - field: publisher_row
       physicalType: VARCHAR
-      description: Added by the load. The publisher's row whole, as JSON text, every value as sent.
+      description: 'Added by the load. The publisher''s row whole, as JSON text, every value as sent. The publisher columns listed under publisherColumns are tagged not_pii: each is a weekly count for one age group (all ages, or children under 5), named by the age group, and none is a person''s age. Listed by exact name, so a column CDC adds later is still checked.'
+      publisherColumns:
+      - {name: "Invasive Pneumococcal Disease, Age LT 5†, Confirmed, Cum 2017", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease, Age LT 5†, Confirmed, Cum 2017, flag", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease, Age LT 5†, Confirmed, Cum 2018", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease, Age LT 5†, Confirmed, Cum 2018, flag", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease, Age LT 5†, Confirmed, Current week", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease, Age LT 5†, Confirmed, Current week, flag", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease, Age LT 5†, Confirmed, Previous 52 weeks Max", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease, Age LT 5†, Confirmed, Previous 52 weeks Max, flag", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease, Age LT 5†, Confirmed, Previous 52 weeks Med", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease, Age LT 5†, Confirmed, Previous 52 weeks Med, flag", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease, Age LT 5†, Probable, Cum 2017", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease, Age LT 5†, Probable, Cum 2017, flag", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease, Age LT 5†, Probable, Cum 2018", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease, Age LT 5†, Probable, Cum 2018, flag", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease, Age LT 5†, Probable, Current week", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease, Age LT 5†, Probable, Current week, flag", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease, Age LT 5†, Probable, Previous 52 weeks Max", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease, Age LT 5†, Probable, Previous 52 weeks Max, flag", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease, Age LT 5†, Probable, Previous 52 weeks Med", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease, Age LT 5†, Probable, Previous 52 weeks Med, flag", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease§, Age LT 5, Confirmed, Cum 2016", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease§, Age LT 5, Confirmed, Cum 2016, flag", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease§, Age LT 5, Confirmed, Cum 2017", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease§, Age LT 5, Confirmed, Cum 2017, flag", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease§, Age LT 5, Confirmed, Current week", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease§, Age LT 5, Confirmed, Current week, flag", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease§, Age LT 5, Confirmed, Previous 52 weeks Max", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease§, Age LT 5, Confirmed, Previous 52 weeks Max, flag", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease§, Age LT 5, Confirmed, Previous 52 weeks Med", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease§, Age LT 5, Confirmed, Previous 52 weeks Med, flag", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease§, Age LT 5, Probable, Cum 2016", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease§, Age LT 5, Probable, Cum 2016, flag", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease§, Age LT 5, Probable, Cum 2017", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease§, Age LT 5, Probable, Cum 2017, flag", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease§, Age LT 5, Probable, Current week", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease§, Age LT 5, Probable, Current week, flag", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease§, Age LT 5, Probable, Previous 52 weeks Max", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease§, Age LT 5, Probable, Previous 52 weeks Max, flag", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease§, Age LT 5, Probable, Previous 52 weeks Med", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal Disease§, Age LT 5, Probable, Previous 52 weeks Med, flag", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal disease, Age LT 5, Cum 2013", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal disease, Age LT 5, Cum 2013, flag", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal disease, Age LT 5, Cum 2014", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal disease, Age LT 5, Cum 2014, flag", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal disease, Age LT 5, Current week", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal disease, Age LT 5, Current week, flag", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal disease, Age LT 5, Previous 52 weeks Max", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal disease, Age LT 5, Previous 52 weeks Max, flag", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal disease, Age LT 5, Previous 52 weeks Med", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal disease, Age LT 5, Previous 52 weeks Med, flag", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal disease§, Age LT 5, Cum 2014", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal disease§, Age LT 5, Cum 2014, flag", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal disease§, Age LT 5, Cum 2015", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal disease§, Age LT 5, Cum 2015, flag", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal disease§, Age LT 5, Cum 2016", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal disease§, Age LT 5, Cum 2016, flag", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal disease§, Age LT 5, Current week", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal disease§, Age LT 5, Current week, flag", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal disease§, Age LT 5, Previous 52 weeks Max", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal disease§, Age LT 5, Previous 52 weeks Max, flag", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal disease§, Age LT 5, Previous 52 weeks Med", tags: [not_pii]}
+      - {name: "Invasive Pneumococcal disease§, Age LT 5, Previous 52 weeks Med, flag", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_age_5_years_non_b_serotype_cum_2018", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_age_5_years_non_b_serotype_cum_2018_flag", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_age_5_years_non_b_serotype_cum_2019", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_age_5_years_non_b_serotype_cum_2019_flag", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_age_5_years_non_b_serotype_current_week", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_age_5_years_non_b_serotype_current_week_flag", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_age_5_years_non_b_serotype_previous_52_weeks_max", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_age_5_years_non_b_serotype_previous_52_weeks_max_flag", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_age_5_years_nontypeable_cum_2018", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_age_5_years_nontypeable_cum_2018_flag", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_age_5_years_nontypeable_cum_2019", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_age_5_years_nontypeable_cum_2019_flag", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_age_5_years_nontypeable_current_week", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_age_5_years_nontypeable_current_week_flag", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_age_5_years_nontypeable_previous_52_weeks_max", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_age_5_years_nontypeable_previous_52_weeks_max_flag", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_age_5_years_serotype_b_cum_2018", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_age_5_years_serotype_b_cum_2018_flag", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_age_5_years_serotype_b_cum_2019", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_age_5_years_serotype_b_cum_2019_flag", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_age_5_years_serotype_b_current_week", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_age_5_years_serotype_b_current_week_flag", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_age_5_years_serotype_b_previous_52_weeks_max", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_age_5_years_serotype_b_previous_52_weeks_max_flag", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_age_5_years_unknown_serotype_cum_2018", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_age_5_years_unknown_serotype_cum_2018_flag", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_age_5_years_unknown_serotype_cum_2019", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_age_5_years_unknown_serotype_cum_2019_flag", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_age_5_years_unknown_serotype_current_week", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_age_5_years_unknown_serotype_current_week_flag", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_age_5_years_unknown_serotype_previous_52_weeks_max", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_age_5_years_unknown_serotype_previous_52_weeks_max_flag", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_all_ages_all_serotypes_all_ages_all_serotypes_cum_2018", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_all_ages_all_serotypes_all_ages_all_serotypes_cum_2018_flag", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_all_ages_all_serotypes_all_ages_all_serotypes_cum_2019", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_all_ages_all_serotypes_all_ages_all_serotypes_cum_2019_flag", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_all_ages_all_serotypes_all_ages_all_serotypes_current_week", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_all_ages_all_serotypes_all_ages_all_serotypes_current_week_flag", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_all_ages_all_serotypes_all_ages_all_serotypes_previous_52_weeks_max", tags: [not_pii]}
+      - {name: "haemophilus_influenza_invasive_disease_all_ages_all_serotypes_all_ages_all_serotypes_previous_52_weeks_max_flag", tags: [not_pii]}
+      - {name: "haemophilus_influenzae_invasive_all_ages_all_serotypes_cum_2013", tags: [not_pii]}
+      - {name: "haemophilus_influenzae_invasive_all_ages_all_serotypes_cum_2013_flag", tags: [not_pii]}
+      - {name: "haemophilus_influenzae_invasive_all_ages_all_serotypes_cum_2014", tags: [not_pii]}
+      - {name: "haemophilus_influenzae_invasive_all_ages_all_serotypes_cum_2014_flag", tags: [not_pii]}
+      - {name: "haemophilus_influenzae_invasive_all_ages_all_serotypes_cum_2015", tags: [not_pii]}
+      - {name: "haemophilus_influenzae_invasive_all_ages_all_serotypes_cum_2015_flag", tags: [not_pii]}
+      - {name: "haemophilus_influenzae_invasive_all_ages_all_serotypes_cum_2016", tags: [not_pii]}
+      - {name: "haemophilus_influenzae_invasive_all_ages_all_serotypes_cum_2016_flag", tags: [not_pii]}
+      - {name: "haemophilus_influenzae_invasive_all_ages_all_serotypes_cum_2017", tags: [not_pii]}
+      - {name: "haemophilus_influenzae_invasive_all_ages_all_serotypes_cum_2017_flag", tags: [not_pii]}
+      - {name: "haemophilus_influenzae_invasive_all_ages_all_serotypes_current_week", tags: [not_pii]}
+      - {name: "haemophilus_influenzae_invasive_all_ages_all_serotypes_current_week_flag", tags: [not_pii]}
+      - {name: "haemophilus_influenzae_invasive_all_ages_all_serotypes_previous_52_weeks_max", tags: [not_pii]}
+      - {name: "haemophilus_influenzae_invasive_all_ages_all_serotypes_previous_52_weeks_max_flag", tags: [not_pii]}
+      - {name: "haemophilus_influenzae_invasive_all_ages_all_serotypes_previous_52_weeks_med", tags: [not_pii]}
+      - {name: "haemophilus_influenzae_invasive_all_ages_all_serotypes_previous_52_weeks_med_flag", tags: [not_pii]}
+      - {name: "haemophilus_influenzae_invasive_disease_all_ages_all_serotypes_all_serotypes_cum_2018", tags: [not_pii]}
+      - {name: "haemophilus_influenzae_invasive_disease_all_ages_all_serotypes_cum_2017", tags: [not_pii]}
+      - {name: "haemophilus_influenzae_invasive_disease_all_ages_all_serotypes_cum_2017_flag", tags: [not_pii]}
+      - {name: "haemophilus_influenzae_invasive_disease_all_ages_all_serotypes_cum_2018_flag", tags: [not_pii]}
+      - {name: "haemophilus_influenzae_invasive_disease_all_ages_all_serotypes_current_week", tags: [not_pii]}
+      - {name: "haemophilus_influenzae_invasive_disease_all_ages_all_serotypes_current_week_flag", tags: [not_pii]}
+      - {name: "haemophilus_influenzae_invasive_disease_all_ages_all_serotypes_previous_52_weeks_max", tags: [not_pii]}
+      - {name: "haemophilus_influenzae_invasive_disease_all_ages_all_serotypes_previous_52_weeks_max_flag", tags: [not_pii]}
+      - {name: "haemophilus_influenzae_invasive_disease_all_ages_all_serotypes_previous_52_weeks_med", tags: [not_pii]}
+      - {name: "haemophilus_influenzae_invasive_disease_all_ages_all_serotypes_previous_52_weeks_med_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_5_confirmed_cum_2018", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_5_confirmed_cum_2018_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_5_confirmed_cum_2019", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_5_confirmed_cum_2019_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_5_confirmed_current_week", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_5_confirmed_current_week_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_5_confirmed_previous_52_weeks_max", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_5_confirmed_previous_52_weeks_max_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_5_probable_cum_2018", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_5_probable_cum_2018_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_5_probable_cum_2019", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_5_probable_cum_2019_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_5_probable_current_week", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_5_probable_current_week_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_5_probable_previous_52_weeks_max", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_5_probable_previous_52_weeks_max_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_confirmed_cum_2016", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_confirmed_cum_2016_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_confirmed_cum_2017", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_confirmed_cum_2017_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_confirmed_cum_2018", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_confirmed_cum_2018_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_confirmed_current_week", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_confirmed_current_week_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_confirmed_previous_52_weeks_max", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_confirmed_previous_52_weeks_max_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_confirmed_previous_52_weeks_med", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_confirmed_previous_52_weeks_med_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_cum_2013", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_cum_2013_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_cum_2014", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_cum_2014_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_cum_2015", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_cum_2015_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_cum_2016", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_cum_2016_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_current_week", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_current_week_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_previous_52_weeks_max", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_previous_52_weeks_max_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_previous_52_weeks_med", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_previous_52_weeks_med_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_probable_cum_2016", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_probable_cum_2016_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_probable_cum_2017", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_probable_cum_2017_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_probable_cum_2018", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_probable_cum_2018_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_probable_current_week", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_probable_current_week_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_probable_previous_52_weeks_max", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_probable_previous_52_weeks_max_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_probable_previous_52_weeks_med", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_age_lt_5_probable_previous_52_weeks_med_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_confirmed_cum_2016", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_confirmed_cum_2016_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_confirmed_cum_2017", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_confirmed_cum_2017_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_confirmed_cum_2018", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_confirmed_cum_2018_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_confirmed_cum_2019", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_confirmed_cum_2019_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_confirmed_current_week", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_confirmed_current_week_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_confirmed_previous_52_weeks_max", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_confirmed_previous_52_weeks_max_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_confirmed_previous_52_weeks_med", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_confirmed_previous_52_weeks_med_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_cum_2013", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_cum_2013_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_cum_2014", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_cum_2014_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_cum_2015", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_cum_2015_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_cum_2016", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_cum_2016_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_current_week", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_current_week_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_previous_52_weeks_max", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_previous_52_weeks_max_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_previous_52_weeks_med", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_previous_52_weeks_med_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_probable_cum_2016", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_probable_cum_2016_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_probable_cum_2017", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_probable_cum_2017_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_probable_cum_2018", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_probable_cum_2018_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_probable_cum_2019", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_probable_cum_2019_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_probable_current_week", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_probable_current_week_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_probable_previous_52_weeks_max", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_probable_previous_52_weeks_max_flag", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_probable_previous_52_weeks_med", tags: [not_pii]}
+      - {name: "invasive_pneumococcal_disease_all_ages_probable_previous_52_weeks_med_flag", tags: [not_pii]}
     - field: row_sha256
       physicalType: VARCHAR
       description: Added by the load. The sha256 of the two responses the row was read from, separated by a space

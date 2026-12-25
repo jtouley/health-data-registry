@@ -194,7 +194,13 @@ class PiiTags:
 
         def tagged(c: Contract, tag: str) -> set[str]:
             found = [col for col in c.columns if tag in col.tags]
-            return {col.source_field for col in found} | ({col.name for col in found} if staged else set())
+            load = getattr(c, "raw_load", None)  # a staged step's stand-in contract has columns only
+            kept = {name for name, tags in load.publisher_tags if tag in tags} if load else set()
+            return (
+                {col.source_field for col in found}
+                | ({col.name for col in found} if staged else set())
+                | kept
+            )
 
         pii = frozenset().union(*(tagged(c, "pii") for c in (contract, *others)))
         return cls(frozenset(tagged(contract, "not_pii")) - pii, pii)

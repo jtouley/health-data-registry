@@ -15,7 +15,6 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from health_data_registry.access import redact_url
 from health_data_registry.adapters import Fetcher, GuardTable, LayoutError, Page, not_objects
-from health_data_registry.adapters.row_guard import is_age_group, is_identifier, person_kind
 from health_data_registry.fetch import MAX_URL_LENGTH
 from health_data_registry.registry import CatalogEntry
 from health_data_registry.source_config import SocrataConfig, SocrataTable
@@ -199,28 +198,16 @@ def _column_records(table: str, fetcher: Fetcher, host: str) -> tuple[RawFetch, 
     return raw, records
 
 
-def _title_groups_the_ages(field: str, title: str) -> bool:
-    """Whether a field name reads as a person's age only because it can't write what its title does: the title is
-    an age group ("Age <5 years", "All ages"; "age_lt_5" and "all_ages" as field names) and nothing else of a
-    person's."""
-    return (
-        person_kind(field) == "age"
-        and not is_identifier(field)
-        and is_age_group(title)
-        and person_kind(title) is None
-    )
-
-
 def _guard_tables(
     table: str, names: Mapping[str, str], rows: Sequence[Mapping[str, Any]]
 ) -> tuple[GuardTable, ...]:
     """A listed dataset for the person-level guard, twice: under its column titles, and under its field names as any
-    Socrata source is read, leaving out a field name only where its title says it is an age group."""
+    Socrata source is read. A column that is a count of an age group, not a person's age, is tagged `not_pii` by
+    name in the source's contract (rawLoad publisherColumns)."""
     fields = list(dict.fromkeys([*names, *(k for r in rows for k in r)]))
     titled = [{names.get(k, k): v for k, v in r.items()} for r in rows]
     titles = list(dict.fromkeys(names.get(f, f) for f in fields))
-    named = [f for f in fields if not _title_groups_the_ages(f, names.get(f, f))]
-    return (GuardTable(table, titles, titled), GuardTable(table, named, rows))
+    return (GuardTable(table, titles, titled), GuardTable(table, fields, rows))
 
 
 def table_pages(
