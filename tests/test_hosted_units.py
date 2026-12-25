@@ -1062,6 +1062,9 @@ class _WarmEng:
     def connect(self) -> None:
         pass
 
+    def search_stores(self) -> list[str]:
+        return []
+
 
 def _warm_state(tmp_path: Path, reg: Any) -> hosted.Hosted:
     return hosted.Hosted(cfg(tmp_path), cast(Any, reg), _WarmEng(), cast(Any, None), Metrics())
@@ -1197,3 +1200,16 @@ def test_a_question_asked_while_a_search_store_is_being_built_waits_and_is_answe
     threading.Timer(0.2, finish.set).start()
     assert guard("q", lambda: done[0], "csv") == "built"  # answered, after the build, never refused as busy
     warm.join(10)
+
+
+def test_a_store_build_that_ignores_its_deadline_poisons_the_engine_and_frees_the_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(hosted, "GRACE_S", 0.05)
+    guard = CallGuard(cfg(tmp_path, tool_timeout_s=0.1), Metrics())
+    release = threading.Event()
+    guard.in_background(lambda: release.wait(10))
+    try:
+        assert guard.poisoned() and not guard._lock.locked()
+    finally:
+        release.set()

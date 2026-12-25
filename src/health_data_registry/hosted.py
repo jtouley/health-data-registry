@@ -777,16 +777,33 @@ class CallGuard:
         self._lock.release()
 
     def in_background(self, work: Callable[[], object]) -> None:
-        """Run the server's own engine work under the engine lock and one call's deadline; not at all when the
-        lock isn't free within that time or the engine is poisoned."""
+        """Run the server's own engine work under the engine lock and one call's deadline, with a tool call's
+        watch on it: work that ignores the deadline is interrupted and poisons the engine until it ends. Not run at
+        all when the lock isn't free within that time or the engine is poisoned. Raises what the work raised."""
         owner = object()
         if self.poisoned() or not self._acquire(owner, self.cfg.tool_timeout_s):
             return
+        failed: list[Exception] = []
+
+        def run() -> None:
+            try:
+                with call_deadline(self.cfg.tool_timeout_s):
+                    work()
+            except Exception as e:  # noqa: BLE001 - handed back to the caller
+                failed.append(e)
+
         try:
-            with call_deadline(self.cfg.tool_timeout_s):
-                work()
+            worker = threading.Thread(target=copy_context().run, args=(run,), daemon=True, name="store-load")
+            worker.start()
+            worker.join(self.cfg.tool_timeout_s + GRACE_S)
+            if worker.is_alive():
+                self._interrupt()
+                with self._state:
+                    self._stuck.append(worker)
         finally:
             self._release(owner)
+        if failed:
+            raise failed[0]
 
     def _acquire_free(self, owner: object) -> bool:
         """One of cfg.engine_free_calls slots for an engine-free call, without waiting; False when all are taken."""

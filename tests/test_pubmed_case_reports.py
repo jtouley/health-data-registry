@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 import duckdb
 import pytest
 
-from health_data_registry import eutils_harvest, ingest, private, tools
+from health_data_registry import built_files, eutils_harvest, ingest, private, tools
 from health_data_registry.adapters import eutils
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.isolation import Isolation
@@ -690,10 +690,43 @@ def test_a_hosted_search_reads_the_store_from_its_file_and_answers_the_same(
     assert file.stat().st_mode & 0o777 == 0o600
     assert [s.kind for s in hosted_engine._sources if s.dataset_id == SOURCE] == ["parquet"]
     file.unlink()  # gone from under the server: the store is read again, never answered from nothing
-    hosted_engine._reconnect()
     again = tools.find_prior_work(
         catalogue, hosted_engine, conference="PubMed", fmt="json", condition="Q fever"
     )
     assert again == tools.find_prior_work(
         catalogue, plain, conference="PubMed", fmt="json", condition="Q fever"
     )
+
+
+def test_a_store_whose_file_cannot_hold_its_types_stays_in_memory(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _harvest(catalogue, tmp_path, {"1": (2024, article("1"))})
+    reads = built_files.columns
+    seen: list[str] = []
+
+    def other_on_read_back(con: Any, relation: str) -> list[tuple[str, str]]:
+        seen.append(relation)
+        return reads(con, relation) if len(seen) == 1 else []
+
+    monkeypatch.setattr(built_files, "columns", other_on_read_back)
+    engine = _engine(catalogue, tmp_path)
+    engine.isolation = Isolation()
+    engine.load_store(SOURCE)
+    assert [s.kind for s in engine._sources if s.dataset_id == SOURCE] == ["table"]
+    assert not list(private.built_folder(tmp_path, SOURCE).iterdir())
+
+
+def test_the_search_stores_include_each_index_and_purge_removes_the_built_copy(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    assert {"croi_abstracts_index", "croi_abstracts_text", SOURCE} <= set(
+        _engine(catalogue, tmp_path).search_stores()
+    )
+    _harvest(catalogue, tmp_path, {"1": (2024, article("1"))})
+    engine = _engine(catalogue, tmp_path)
+    engine.isolation = Isolation()
+    engine.load_store(SOURCE)
+    assert list(private.built_folder(tmp_path, SOURCE).iterdir())
+    private.purge(tmp_path, SOURCE, owner=None)
+    assert not private.built_folder(tmp_path, SOURCE).exists()

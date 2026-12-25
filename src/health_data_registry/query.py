@@ -1727,7 +1727,7 @@ def _unreached_words(ds: Dataset, fallback: str | None) -> str:
 class _Built:
     """A private or restricted source's table as built and checked from `rows`, kept while those rows are held."""
 
-    rows: list[dict[str, Any]]
+    rows: list[dict[str, Any]] | None  # None: the table is in `file`, and the rows are let go
     table: Any  # isolation.Table, or None when the table is in `file`
     manifest: Manifest
     file: Path | None = None  # a private store's table as Parquet (built_files.py)
@@ -1832,6 +1832,9 @@ class Engine:
     # isolation.Isolation: run every query in a killable child process (the hosted server). None runs queries on
     # this engine's own connection (stdio, the CLI): see isolation.py for why.
     isolation: Any = None
+    # Whether this engine may keep a private store's table as a file. An engine pinned to an older copy doesn't,
+    # so it never replaces the file the serving engine reads.
+    keeps_files: bool = True
     # The hosted server (hosted.build_hosted): it reads only the hub release, the private stores and live publishers.
     hosted: bool = False
     _sources: list[Any] = field(default_factory=list)  # isolation.Source per table, as connect() set them up
@@ -1955,7 +1958,7 @@ class Engine:
         from health_data_registry import built_files
         from health_data_registry.isolation import Source
 
-        if self.isolation is None or ds.entry.models_in_memory:
+        if self.isolation is None or ds.entry.models_in_memory or not self.keeps_files:
             return False
         try:
             path = built_files.replace_table(con, self.lake, ds.id)
@@ -1964,9 +1967,8 @@ class Engine:
             return False
         if path is None:
             return False
-        released: list[dict[str, Any]] = []  # the file is what is held now
-        self._private[ds.id] = (released, manifest)
-        self._built[ds.id] = _Built(released, None, manifest, path)
+        self._private[ds.id] = (None, manifest)  # the file is what is held now, never an empty list of rows
+        self._built[ds.id] = _Built(None, None, manifest, path)
         self.manifests[ds.id] = manifest
         parquet.append(str(path))
         sources.append(Source("parquet", ds.id, path=str(path)))
@@ -1976,26 +1978,42 @@ class Engine:
         self,
         con: duckdb.DuckDBPyConnection,
         dataset_id: str,
-        rows: list[dict[str, Any]],
+        rows: list[dict[str, Any]] | None,
         sources: list[Any],
         parquet: list[str],
     ) -> bool:
-        """_load_built for a private store, whose table may be kept as a file instead. A file that has gone is
-        forgotten with its source, which the next question reads afresh."""
+        """_load_built for a private store, whose table may be kept as a file instead (`rows` is then None). A file
+        that has gone or can't be read is forgotten with its source, which the next question reads afresh: a table
+        is never built from no rows."""
         from health_data_registry import built_files
         from health_data_registry.isolation import Source
 
-        built = self._built.get(dataset_id)
-        if built is None or built.file is None or built.rows is not rows:
+        if rows is not None:
             return self._load_built(con, dataset_id, rows, sources)
-        if not built.file.is_file():
-            del self._built[dataset_id], self._private[dataset_id]
-            return True
-        built_files.view(con, dataset_id, built.file)
-        self.manifests[dataset_id] = built.manifest
-        parquet.append(str(built.file))
-        sources.append(Source("parquet", dataset_id, path=str(built.file)))
+        built = self._built.get(dataset_id)
+        if built is not None and built.file is not None and built.file.is_file():
+            try:
+                built_files.view(con, dataset_id, built.file)
+            except duckdb.Error:
+                _ops_log.warning("the file kept for %s couldn't be read, so it is built again", dataset_id)
+            else:
+                self.manifests[dataset_id] = built.manifest
+                parquet.append(str(built.file))
+                sources.append(Source("parquet", dataset_id, path=str(built.file)))
+                return True
+        self._forget_file(dataset_id)
         return True
+
+    def _forget_file(self, dataset_id: str) -> None:
+        self._built.pop(dataset_id, None)
+        self._private.pop(dataset_id, None)
+
+    def _drop_gone_file(self, dataset_id: str) -> None:
+        """Forget a source whose kept file has gone, so this question reads its store again."""
+        built = self._built.get(dataset_id)
+        if built is not None and built.file is not None and not built.file.is_file():
+            self._forget_file(dataset_id)
+            self._reconnect()
 
     def _mark_models_stale(self, ds: Dataset) -> None:
         """Keep why a held read couldn't be run, for the refusal when the source is read (_failed_live_read)."""
@@ -2598,11 +2616,16 @@ class Engine:
         return [*reading, *notes, *gone]
 
     def search_stores(self) -> list[str]:
-        """The private stores of rows find_prior_work searches."""
+        """The private stores of rows find_prior_work reads: the sources it searches (the research area) and the
+        text stores kept apart from them."""
+        from health_data_registry import research_tags
+
+        area = research_tags.tables()["PRIOR_WORK_AREA"]
         return [
             d.id
             for d in self.registry
-            if d.entry.private_store == "rows" and d.entry.research_columns is not None
+            if d.entry.private_store == "rows"
+            and (area in d.entry.research_areas or d.entry.research_columns is not None)
         ]
 
     def load_store(self, dataset_id: str) -> None:
@@ -2815,6 +2838,7 @@ class Engine:
 
     def manifest(self, dataset_id: str) -> Manifest:
         self.connect()
+        self._drop_gone_file(dataset_id)
         ds = self.registry.datasets.get(dataset_id)
         live = self._live.get(dataset_id)
         if ds is not None and live is not None and not live.fresh():
@@ -2922,7 +2946,7 @@ class Engine:
             hub = self._hub_at(pins)
             if hub is None and any(r for _, r in pins.values()):
                 return None
-            alt = Engine(registry=self.registry, lake=self.lake, hub=hub, cache=self.cache, fetch_at_run_time=False,
+            alt = Engine(registry=self.registry, lake=self.lake, keeps_files=False, hub=hub, cache=self.cache, fetch_at_run_time=False,
                          getter=self.getter, isolation=self.isolation, hosted=self.hosted,
                          lake_pins={i: s for i, (s, r) in pins.items() if r is None})  # fmt: skip
             if not alt._serves(pins):

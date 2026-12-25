@@ -19,13 +19,7 @@ from typing import Any
 
 from health_data_registry import private
 
-# Under lake/private/; not a source id (those are snake_case), so it is no source's store.
-FOLDER = ".built"
-# Files kept per source: the one in use, and those an engine pinned to an earlier copy may still be reading.
-KEPT = 3
-
-
-log = logging.getLogger("health_data_registry.hosted.built_files")
+log = logging.getLogger("health_data_registry.ops")  # its lines pass the hosted privacy filter
 
 
 def load_search_stores(engine: Any, run: Callable[[Callable[[], object]], None]) -> None:
@@ -35,7 +29,7 @@ def load_search_stores(engine: Any, run: Callable[[Callable[[], object]], None])
     try:
         stores = engine.search_stores()
     except Exception as e:  # noqa: BLE001 - a start never fails on this
-        log.info("search stores not loaded at start-up: %s", e.__class__.__name__)
+        log.warning("search stores not loaded at start-up: %s", e.__class__.__name__)
         return
     for dataset_id in stores:
         try:
@@ -51,19 +45,23 @@ def _q(ident: str) -> str:
 
 
 def write(con: Any, lake: Path, source_id: str) -> Path:
-    """The table `source_id` on `con`, written as a new Parquet file in its private folder."""
-    root = private.private_root(lake)
-    folder = root / FOLDER / source_id
-    for part in (root, root / FOLDER, folder):
+    """The table `source_id` on `con`, written as a new Parquet file in its private folder, which then holds that
+    file only: a server that was reading an older one sees it gone and builds its table again."""
+    folder = private.built_folder(lake, source_id)
+    for part in (folder.parent.parent, folder.parent, folder):
         part.mkdir(parents=True, exist_ok=True)
         part.chmod(0o700)
     fd, name = tempfile.mkstemp(dir=folder, suffix=".parquet")  # mode 0600
     os.close(fd)
-    literal = name.replace("'", "''")
-    con.execute(f"COPY {_q(source_id)} TO '{literal}' (FORMAT parquet, COMPRESSION zstd)")
     path = Path(name)
-    path.chmod(0o600)  # DuckDB may have replaced the file with its own
-    for old in sorted(folder.glob("*.parquet"), key=lambda p: p.stat().st_mtime_ns, reverse=True)[KEPT:]:
+    literal = name.replace("'", "''")
+    try:
+        con.execute(f"COPY {_q(source_id)} TO '{literal}' (FORMAT parquet, COMPRESSION zstd)")
+        path.chmod(0o600)  # DuckDB may have replaced the file with its own
+    except BaseException:
+        path.unlink(missing_ok=True)  # never a partial copy of private rows left behind
+        raise
+    for old in folder.iterdir():
         if old != path:
             old.unlink(missing_ok=True)
     return path
@@ -86,10 +84,13 @@ def replace_table(con: Any, lake: Path, source_id: str) -> Path | None:
     declared = columns(con, _q(source_id))
     path = write(con, lake, source_id)
     literal = str(path).replace("'", "''")
-    found = columns(con, f"SELECT * FROM read_parquet('{literal}')")  # noqa: S608 - our own file
-    if found != declared:
-        path.unlink(missing_ok=True)
-        return None
-    con.execute(f"DROP TABLE {_q(source_id)}")
-    view(con, source_id, path)
-    return path
+    swapped = False
+    try:
+        if columns(con, f"SELECT * FROM read_parquet('{literal}')") == declared:  # noqa: S608 - our own file
+            con.execute(f"DROP TABLE {_q(source_id)}")
+            view(con, source_id, path)
+            swapped = True
+    finally:
+        if not swapped:
+            path.unlink(missing_ok=True)
+    return path if swapped else None
