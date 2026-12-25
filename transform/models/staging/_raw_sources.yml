@@ -17049,13 +17049,13 @@ sources:
       description: The sha256 fingerprint of the private partition file this row was read from, checked against
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: pubmed_case_reports
-    description: 'Raw records of PubMed case reports: infections of the heart, heart valves and large vessels as
+    description: 'Raw records of PubMed case reports: infections of the heart, large vessels and their devices as
       its harvester stored them, every value as text: the file exactly as the publisher laid it out; staging reshapes
       it (pubmed_record). Private tier: never in the lake or a release. Read from the source''s own private store
       on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
       var).'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/pubmed_case_reports.odcs.yaml
       load: snapshot
       load_key: []
