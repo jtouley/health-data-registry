@@ -1,0 +1,59 @@
+dataset: who_gho_malaria_deaths
+version: 0.1.0
+dimensions:
+- name: place
+  column: spatial_dim
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries beside them
+  description: Country (ISO3) or WHO aggregate.
+- name: place_type
+  column: spatial_dim_type
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries
+  description: COUNTRY or WHO's aggregate kind.
+- name: year
+  column: time_dim
+  type: time
+  grain: year
+  non_additive: false
+  description: Calendar year.
+measures:
+- name: malaria_deaths
+  column: numeric_value
+  kind: count
+  unit: deaths per year
+  description: The estimated number of deaths due to malaria in the year.
+- name: malaria_deaths_low
+  column: low
+  kind: lower_bound
+  unit: deaths per year
+  description: Lower bound of WHO's range.
+- name: malaria_deaths_high
+  column: high
+  kind: upper_bound
+  unit: deaths per year
+  description: Upper bound of WHO's range.
+metrics:
+- name: malaria_deaths
+  description: Malaria deaths (WHO estimate).
+  measure: malaria_deaths
+  aggregation: none
+  exclude_total_rows: false
+  filters: []
+  uncertainty:
+    lower: malaria_deaths_low
+    upper: malaria_deaths_high
+    level_stated: false
+series:
+- condition: MALARIA_EST_DEATHS
+  label: Malaria deaths (WHO estimate)
+  metric: malaria_deaths
+  measure: deaths
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - deaths
+  - mortality
+  - died
