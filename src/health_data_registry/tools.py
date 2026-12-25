@@ -7365,18 +7365,28 @@ MAX_LOOSE_WORDS = 12
 _WORD = re.compile(r"\w+(?:-+\w+)*")
 
 
+def _general(term: str) -> tuple[tuple[str, ...], str] | None:
+    """(the condition tags, the kinds in words) a general word covers; None for any other term."""
+    asked = " ".join(term.casefold().split())
+    return next(((tags, kinds) for names, tags, kinds in _VOCAB.general_words if asked in names), None)
+
+
 def _words_of(term: str) -> list[str]:
     """The words of a search term that each have to be found when the term itself isn't: filler and connecting words
     ("due to") are left out. Fewer than two words leaves nothing to loosen, and too many are not loosened."""
     text = term.casefold()
     names = sorted(
-        {n.casefold() for group, _, _ in _VOCAB.search_names for n in group}, key=len, reverse=True
+        {n.casefold() for group, _, _ in _VOCAB.search_names for n in group}
+        | {n for group, _, _ in _VOCAB.general_words for n in group},
+        key=len,
+        reverse=True,
     )
-    units = rf"(?<!\w)(?:{'|'.join(map(re.escape, names))}|[a-z]\. ?\w+)(?!\w)"
+    # Not after a hyphen either: "non-viral infection" is not "viral infection".
+    units = rf"(?<![\w-])(?:{'|'.join(map(re.escape, names))}|[a-z]\. ?\w+)(?!\w)"
     found = re.findall(rf"{units}|{_WORD.pattern}", text)
     kept = list(dict.fromkeys(w for w in found if w not in _VOCAB.search_filler))
     # One name alone still has something to loosen when its words may be found apart (words_between).
-    fewest = 1 if kept and kept[0] in _VOCAB.spread_names else 2
+    fewest = 1 if kept and (kept[0] in _VOCAB.spread_names or _general(kept[0])) else 2
     return kept if fewest <= len(kept) <= MAX_LOOSE_WORDS else []
 
 
@@ -7435,6 +7445,8 @@ def _term_sql(
     parts: list[str] = []
     params: list[Any] = []
     named = rules_for(term)
+    if general := _general(term):
+        named = [rule for tag in general[0] for rule in rules_for(tag) if rule[1] == tag]
     for column, tag, patterns, sensitive in named:
         if column is not None and not store:
             parts.append(f"list_contains(string_split(coalesce({_q(column)}, ''), '; '), ?)")
@@ -7444,6 +7456,10 @@ def _term_sql(
             parts.append(f"regexp_matches({words}, ?)")
             params.append(("" if sensitive else "(?i)") + "|".join(f"(?:{p})" for p in read))
     text = term.strip()
+    if general:  # the kinds only add: the general word's own words, apart, still count
+        apart = text.split()
+        parts.append(" AND ".join([f"regexp_matches({words}, ?)"] * len(apart)).join("()"))
+        params += [_word_pattern(word.casefold()) for word in apart]
     lead = r"\b" if text[:1].isalnum() else ""
     tail = r"\b" if text[-1:].isalnum() else ""
     parts.append(f"regexp_matches({words}, ?)")
@@ -7507,8 +7523,10 @@ def _store_text(
         matched.append(list(dict.fromkeys(under)))
     by_word: dict[str, list[str]] = {}
     for word in words:
-        sql = _sql("SELECT", key, "FROM", table, "WHERE regexp_matches(coalesce(", text, ", ''), ?)")
-        _, hits = engine.select(store.id, sql, [_word_pattern(word)])
+        pred, ps = f"regexp_matches(coalesce({text}, ''), ?)", [_word_pattern(word)]
+        if _general(word):  # any of its kinds counts, as in the index's own text
+            pred, ps, _ = _term_sql(word, text, store=True)
+        _, hits = engine.select(store.id, _sql("SELECT", key, "FROM", table, "WHERE", pred), ps)
         by_word[word] = [str(r[0]) for r in hits]
     return {str(k): str(v) for k, v in got if v}, matched, by_word
 
@@ -7652,7 +7670,11 @@ def _all_words_sql(
     params: list[Any] = []
     for word in words:
         one = f"regexp_matches({_searched(held_text, extra)}, ?)"
-        params.append(_word_pattern(word))
+        if _general(word):
+            one, general_params, _ = _term_sql(word, held_text, extra=extra)
+            params += general_params
+        else:
+            params.append(_word_pattern(word))
         if store is not None:
             one = f"({one} OR list_contains(?, {store}))"
             params.append(word_keys[word])
@@ -7708,6 +7730,7 @@ def _match_notes(
         for term, is_ruled in ruled.items()
     ]
     for kind, term in asked:
+        notes += _general_notes(term, ruled.get(term, False)) if kind == "condition" else []
         others, relation = _renamed(term) if kind == "condition" else ([], "")
         if others:
             names = _listed([f"'{n}'" for n in others])
@@ -7723,13 +7746,26 @@ def _match_notes(
     return notes
 
 
+def _general_notes(term: str, ruled: bool) -> list[str]:
+    """Say which general words in a condition were also matched by their kinds: the condition itself, or a word of
+    it that the words-apart match reads."""
+    if _general(term):
+        found = [term.strip()]
+    else:
+        found = [] if ruled else [w for one in _all_names(term) for w in _words_of(one)]
+    return [
+        f"'{word}' also matched records that name only a kind of it ({general[1]})."
+        for word in dict.fromkeys(found)
+        if (general := _general(word))
+    ]
+
+
 def _loose_note(
     term: str, words: Sequence[str], renamed: bool, exact: Sequence[bool], *, counting: bool
 ) -> list[str]:
     """How many rows hold a condition as written and how many only its words apart, under any of its names."""
-    said = (
-        "all the words of one of these names" if renamed else f"all of {_listed([f"'{w}'" for w in words])}"
-    )
+    named = [f"'{w}' (or a kind of it)" if _general(w) else f"'{w}'" for w in words]
+    said = "all the words of one of these names" if renamed else f"all of {_listed(named)}"
     held = f"'{term}' or one of those names" if renamed else f"'{term}'"
     whole, loose = sum(exact), len(exact) - sum(exact)
     if counting:
