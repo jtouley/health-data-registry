@@ -49,15 +49,13 @@ LOCAL = (
     "mdhhs_resp_admissions",
     "mdhhs_resp_ed_overall",
 )  # fmt: skip
-ABSTRACTS = (
+WHOLE_MEETINGS = (
     "idweek_abstracts", "shea_abstracts", "apic_abstracts", "icid_abstracts", "stjude_abstracts", "ipasc_abstracts",
     "stihiv_abstracts", "bashh_abstracts", "hivglasgow_abstracts",
-    "aha_abstracts",
-    "acc_abstracts",
-    "asn_abstracts",
-    "ats_abstracts",
-    "chest_abstracts",
 )  # fmt: skip
+# Served by infection tag, a selection of each meeting, so never a plain "yes".
+SELECTIONS = ("aha_abstracts", "acc_abstracts", "asn_abstracts", "ats_abstracts", "chest_abstracts")
+ABSTRACTS = (*WHOLE_MEETINGS, *SELECTIONS)
 PAPERS = "pubmed_case_reports"  # a narrow selection of reports, so never a plain "yes"
 
 # The provenance a live read's rows carry (live.live_provenance): a snapshot id and the raw sha256s.
@@ -262,7 +260,8 @@ def test_a_literature_question_goes_to_the_abstracts_and_the_hand_off(
 ) -> None:
     out = _json(tools.suggest_datasets(catalogue, question, fmt="json"))
     got = {r[0]: (r[1], r[2]) for r in out["rows"]}
-    assert {ds_id for ds_id, v in got.items() if v[0] == "yes"} == set(ABSTRACTS)
+    assert {ds_id for ds_id, v in got.items() if v[0] == "yes"} == set(WHOLE_MEETINGS)
+    assert {got[ds_id][0] for ds_id in SELECTIONS} == {"unknown"}
     for ds_id in _data_sources(catalogue):
         assert got[ds_id] == ("no", "holds numbers (counts, rates or populations), not papers or abstracts")
     assert out["hand_off_to"] == ["pubmed", "openalex"]
