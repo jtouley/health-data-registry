@@ -5580,8 +5580,8 @@ def held_below(engine: Engine, ds: Dataset, asked: str) -> list[str]:
         else " County and city names repeat across states, and the state of these rows wasn't checked."
     )
     return [
-        f"{ds.id}: {ds.entry.title} does hold rows labelled {said}, which this answer doesn't read. "
-        f"What to do next: {steps}{unchecked}"
+        f"{ds.id}: {ds.entry.title} does hold rows labelled {said}, which this answer doesn't read. What to do "
+        f"next: {steps}{unchecked}"
     ]
 
 
