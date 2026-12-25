@@ -710,22 +710,21 @@ move in this order:
 2. If its Hugging Face part fails, the maintainer replaces the token in `crawl` with one that has read and write
    access to the private and ops datasets. The jobs read `HF_CRAWL_TOKEN` first, so if the repository has one,
    `crawl` needs its own `HF_CRAWL_TOKEN`: an `HF_TOKEN` there would not replace it. A dataset no run has created
-   yet also reads as "not found or no access"; create it private on Hugging Face instead of changing the token:
-   - in `crawl-doi.yml`'s count, the DOI crawl's state datasets (`ops-ingest-<conference>-abstracts`), which its
-     first run creates if its token may create datasets;
-   - in `crawl-report.yml`'s count, the store of the blocked measles dashboard (`private-mdhhs-measles-county`),
-     which the read check still asks for.
+   yet also reads as "not found or no access"; create it private on Hugging Face instead of changing the token.
+   In `crawl-doi.yml`'s count that is the DOI crawl's state datasets (`ops-ingest-<conference>-abstracts`), which
+   its first run creates if its token may create datasets. A blocked source's store is not checked.
 3. The next dashboard scan on `main` writes with the token from `crawl`.
 4. The other crawl, sitemap and dashboard jobs move.
 5. `refresh.yml`'s `fetch`, `last-good`, `raw`, `notes`, `transform` and `clear` jobs move last. The check tests
-   the refresh's datasets (the raw archive and the release gate), but **not** its private hand-off bucket
-   (`ops-refresh-handoff`), which these jobs also need.
+   their one dataset (the raw archive), but **not** the private hand-off bucket (`ops-refresh-handoff`), which
+   these jobs also need.
 6. A full refresh passes on `main`.
 7. Only then, the maintainer deletes the repository-level `HF_TOKEN` (and `HF_CRAWL_TOKEN`, if there is one), after
    checking that nothing else reads it. `refresh.yml`'s publish job runs in `hub-publish`, and only its upload step
    reads `HF_PUBLISH_TOKEN`: its other steps read `HF_CRAWL_TOKEN`, else `HF_TOKEN`. So `hub-publish` needs one of
    those, able to read and write `ops-refresh-handoff` and `ops-release-gate`, and `HF_PUBLISH_TOKEN` or `HF_TOKEN`
-   for the public dataset. `deploy-space.yml` uses `space`, which holds its own token.
+   for the public dataset. The check does **not** test `hub-publish`'s token. `deploy-space.yml` uses `space`,
+   which holds its own token.
 
 ### Secrets and variables
 

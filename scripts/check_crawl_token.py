@@ -4,7 +4,8 @@
 
 One `auth_check` per private or ops dataset: a GET that changes nothing. Nothing is written, uploaded or created.
 The dataset names come from naming.py, from the job lists the workflows run and from refresh.yml's own
-`naming ops <job>` calls, so none is written here. The refresh's private hand-off bucket is not checked. The run is
+`naming ops <job>` calls, so none is written here. A blocked source is left out. Not checked: the refresh's private
+hand-off bucket, and `hub-publish`'s own token with the datasets only that job uses. The run is
 public, so it prints counts by workflow only: no token, no dataset name, nothing Hugging Face answered. Exit 1
 unless every dataset passes.
 """
@@ -18,6 +19,8 @@ import warnings
 from collections import Counter
 from pathlib import Path
 from typing import Any, Final
+
+import yaml
 
 from health_data_registry import ingest, naming, private_settings, sitemaps
 from health_data_registry.landing import ingestion
@@ -57,10 +60,26 @@ def datasets(registry: Registry) -> dict[str, set[str]]:
     used["dashboard-scan.yml"] = {index, copies}
     used["document-watch.yml"] = {index}
     used["sitemaps.yml"] = {index, copies}
-    text = (WORKFLOWS / REFRESH).read_text(encoding="utf-8")
-    used[REFRESH] = {naming.ops_dataset(job, owner) for job in NAMED_OPS.findall(text)}
-    used[READS_ONLY] = {naming.private_dataset(d.id, owner) for d in registry if d.entry.private_store}
+    used[REFRESH] = {naming.ops_dataset(job, owner) for job in refresh_ops()}
+    # A blocked source's store may never have been created, and no job fails without it.
+    used[READS_ONLY] = {
+        naming.private_dataset(d.id, owner)
+        for d in registry
+        if d.entry.private_store and not (d.entry.history and d.entry.history.blocked)
+    }
     return used
+
+
+def refresh_ops() -> set[str]:
+    """The ops datasets that refresh.yml's jobs outside `hub-publish` name: that environment has its own token."""
+    workflow = yaml.safe_load((WORKFLOWS / REFRESH).read_text(encoding="utf-8"))
+    return {
+        name
+        for job in workflow["jobs"].values()
+        if job.get("environment") != "hub-publish"
+        for step in job.get("steps", [])
+        for name in NAMED_OPS.findall(step.get("run", ""))
+    }
 
 
 def access(api: Any, repo: str, *, write: bool) -> str | None:

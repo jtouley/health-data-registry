@@ -15,11 +15,12 @@
 #              rejected, and the OpenAlex key accepted.
 #
 #   hugging-face  in `crawl` too: scripts/check_crawl_token.py asks Hugging Face, for every private and ops dataset
-#              the crawl, sitemap, dashboard and refresh workflows use, whether the token the crawl jobs get
+#              the crawl, sitemap, dashboard and refresh jobs of `crawl` use, whether the token those jobs get
 #              (HF_CRAWL_TOKEN, else HF_TOKEN) may write it (read it, for crawl-report.yml). Each ask is a GET that
 #              changes nothing. It prints counts by workflow, never a token or a dataset name, and fails unless all
 #              pass, or if the saved token holds a space or a line break. It can't tell whether the token came from
-#              the environment or the repository. The refresh's private hand-off bucket is not checked.
+#              the environment or the repository. A blocked source is left out. Not checked: the refresh's private hand-off
+#              bucket, and `hub-publish`'s own token.
 #
 # For Census and Socrata a 200 shows only that a key was not rejected: both also answer some requests with no
 # key, so it does not show that the key was applied or is needed.
