@@ -145,7 +145,7 @@ people: here the publisher's documentation answers first, and what only a person
   a page. The API or file you loaded from doesn't count: it only shows you read it correctly. Nor does a sibling
   table of the same system: report that comparison in the PR, but as a check of consistency. With no such figure,
   record the question alone. Each
-  `answer` also needs made-up rows and expected results in `STORED_QUERIES` in `tests/test_contract_context.py`.
+  `answer` also needs made-up rows and expected results in `tests/stored_queries/<id>.py` (copy `cdc_nndss_weekly.py`).
 
 `uv run health-data-registry validate` replaces the skills' validator script.
 
