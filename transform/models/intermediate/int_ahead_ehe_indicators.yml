@@ -16,7 +16,6 @@ models:
     contract: contracts/ahead_ehe_indicators.odcs.yaml
     contract_id: ahead_ehe_indicators
     contract_version: 0.3.3
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: ahead_ehe_indicators_has_rows
