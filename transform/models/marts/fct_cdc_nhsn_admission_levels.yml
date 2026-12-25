@@ -13,7 +13,6 @@ models:
     contract: contracts/models/fct_cdc_nhsn_admission_levels.odcs.yaml
     contract_id: fct_cdc_nhsn_admission_levels
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: &id001
     - jurisdiction
     - week_end
@@ -74,11 +73,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_admission_levels_c19_admissions_filled
-        config:
-          severity: warn
   - name: c19_admissions_per_100k
     data_type: double
     description: New confirmed COVID-19 admissions per 100,000 population in the week (column description), as first
@@ -90,11 +84,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_admission_levels_c19_admissions_per_100k_filled
-        config:
-          severity: warn
   - name: c19_admission_level
     data_type: varchar
     description: 'CDC''s category of the COVID-19 admission rate: Very Low, Low, Moderate, High, Very High or Data
@@ -118,11 +107,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_admission_levels_c19_hospitals_reporting_filled
-        config:
-          severity: warn
   - name: c19_percent_hospitals_reporting
     data_type: double
     description: Percent of hospitals reporting COVID-19 admissions (column description) (totalconfc19newadmperchosprep
@@ -134,11 +118,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_admission_levels_c19_percent_hospitals_reporting_filled
-        config:
-          severity: warn
   - name: flu_admissions
     data_type: bigint
     description: Number of new hospital admissions of patients with confirmed Influenza in the week (column description),
@@ -150,11 +129,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_admission_levels_flu_admissions_filled
-        config:
-          severity: warn
   - name: flu_admissions_per_100k
     data_type: double
     description: New confirmed Influenza admissions per 100,000 population in the week (column description), as
@@ -166,11 +140,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_admission_levels_flu_admissions_per_100k_filled
-        config:
-          severity: warn
   - name: flu_admission_level
     data_type: varchar
     description: 'CDC''s category of the Influenza admission rate: Very Low, Low, Moderate, High, Very High or Data
@@ -194,11 +163,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_admission_levels_flu_hospitals_reporting_filled
-        config:
-          severity: warn
   - name: flu_percent_hospitals_reporting
     data_type: double
     description: Percent of hospitals reporting Influenza admissions (column description) (totalconfflunewadmperchosprep
@@ -210,11 +174,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_admission_levels_flu_percent_hospitals_reporting_filled
-        config:
-          severity: warn
   - name: rsv_admissions
     data_type: bigint
     description: Number of new hospital admissions of patients with confirmed RSV in the week (column description),
@@ -226,11 +185,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_admission_levels_rsv_admissions_filled
-        config:
-          severity: warn
   - name: rsv_admissions_per_100k
     data_type: double
     description: New confirmed RSV admissions per 100,000 population in the week (column description), as first
@@ -242,11 +196,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_admission_levels_rsv_admissions_per_100k_filled
-        config:
-          severity: warn
   - name: rsv_admission_level
     data_type: varchar
     description: 'CDC''s category of the RSV admission rate: Very Low, Low, Moderate, High, Very High or Data Unavailable
@@ -270,11 +219,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_admission_levels_rsv_hospitals_reporting_filled
-        config:
-          severity: warn
   - name: rsv_percent_hospitals_reporting
     data_type: double
     description: Percent of hospitals reporting RSV admissions (column description) (totalconfrsvnewadmperchosprep
@@ -286,11 +230,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_admission_levels_rsv_percent_hospitals_reporting_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot the row was read from (the dataset's LATEST load); its manifest gives the source

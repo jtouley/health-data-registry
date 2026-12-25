@@ -14,8 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_research_abstracts.odcs.yaml
     contract_id: fct_research_abstracts
-    contract_version: 0.2.3
-    contract_status: draft
+    contract_version: 0.3.0
     primary_key: &id001
     - source_id
     - doi
@@ -34,6 +33,19 @@ models:
       name: fct_research_abstracts_one_row_per_source_id_doi
       arguments:
         columns: *id001
+  - rows_match_sum:
+      name: fct_research_abstracts_rows_match_stacked_sources
+      arguments:
+        parts:
+        - ref('int_apic_abstracts')
+        - ref('int_bashh_abstracts')
+        - ref('int_hivglasgow_abstracts')
+        - ref('int_icid_abstracts')
+        - ref('int_idweek_abstracts')
+        - ref('int_ipasc_abstracts')
+        - ref('int_shea_abstracts')
+        - ref('int_stihiv_abstracts')
+        - ref('int_stjude_abstracts')
   columns:
   - name: source_id
     data_type: varchar
@@ -467,6 +479,17 @@ models:
     data_tests:
     - not_null:
         name: fct_research_abstracts_retrieved_at_not_null
+  - name: last_listed_at
+    data_type: varchar
+    description: 'Filled on an abstract kept after a later listing of its journal supplement left it out: when the
+      listing its record was read from was fetched (UTC, text like retrieved_at). Empty otherwise.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: last_listed_at
+      unit: null
+      codes: []
+      missing_codes: []
   - name: store_version
     data_type: varchar
     description: 'The version of the source''s private store the row was read from: ''private-'' and a digest of
