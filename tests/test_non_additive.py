@@ -11,7 +11,6 @@ condition labels up would count the same cases twice and mix animal rabies into 
 from __future__ import annotations
 
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import duckdb
@@ -40,6 +39,7 @@ from health_data_registry.registry import (
 from health_data_registry.sql_guard import SqlRefused, guard_sql
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import SEMANTIC, raw_fetch, write_registry
+from tests.fake_engine_helpers import undated_manifest
 from tests.quality_helpers import failed_checks
 from tests.real_contracts_helpers import nndss
 
@@ -300,8 +300,7 @@ class _Fake:
     def query_metric(self, *_a: Any, **_k: Any) -> dict[str, Any]:
         return self.out
 
-    def manifest(self, _dataset_id: str) -> SimpleNamespace:
-        return SimpleNamespace(retrieved_at="")  # no fetch date: no year is marked as still running
+    manifest = undated_manifest
 
 
 def test_a_missing_interval_is_said_per_row() -> None:
