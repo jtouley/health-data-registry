@@ -15,8 +15,9 @@ be deleted on its own. The owner comes from ``HDR_PRIVATE_HF_OWNER`` and the rea
 from ``HDR_PRIVATE_HF_TOKEN`` (a Space secret): it is never shown to users and nobody signs in. This module
 never creates or uploads to a Hugging Face dataset; the maintainer does that.
 
-``python -m health_data_registry.private --lake DIR --wait-s N`` copies each text store into the hub cache
-(``HF_TOKEN``), so the weekly publish job's leak check (publish.private_leaks) has the text to search for.
+``python -m health_data_registry.private --lake DIR --release DIR --wait-s N`` copies each text store into DIR's hub
+cache (``HF_TOKEN``) and prints how many strings of a staged release match one, by file and source: the weekly
+publish job's report (publish.private_text_matches), which stops nothing. DIR is a throwaway folder, never the lake.
 
 Read order: the local private area, then the source's private hub dataset, then nothing, in which case each
 tool falls back to the source's live links with a plain note. ``purge`` deletes one source's private copies.
@@ -1120,12 +1121,15 @@ def main(
     registry: Registry | None = None,
     downloader: Downloader = _hf_download,
 ) -> int:
-    """Copy every text store into the lake's hub cache, saying which the leak check won't cover. Always 0: a store
-    that can't be read never stops a release. Nothing on the hub is changed or deleted."""
+    """Copy every text store, saying which can't be read, then count the staged release's possible matches, never
+    printing text. Always 0: neither a match nor an unreadable store stops a release. Nothing on the hub changes."""
     from huggingface_hub.utils import logging as hub_logging
+
+    from health_data_registry.publish import private_text_matches  # publish reads this module's stores
 
     parser = argparse.ArgumentParser(prog="python -m health_data_registry.private", description=main.__doc__)
     parser.add_argument("--lake", type=Path, required=True)
+    parser.add_argument("--release", type=Path, required=True, help="the staged release to search")
     parser.add_argument("--wait-s", type=float, required=True, help="the longest to wait for one store")
     args = parser.parse_args(argv)
     hub_logging.set_verbosity(
@@ -1134,7 +1138,8 @@ def main(
     token = os.environ.get("HF_TOKEN", "").strip()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        for ds in registry if registry is not None else load_registry():
+        registry = registry if registry is not None else load_registry()
+        for ds in registry:
             if text_column(ds) is None:
                 continue
             try:
@@ -1143,11 +1148,15 @@ def main(
                 why = str(e)
             if why:
                 print(
-                    f"::warning::The private text check does not cover {ds.id}: {why}. The release is checked "
+                    f"::warning::The private text report does not cover {ds.id}: {why}. The release is checked "
                     "only for links into the private area there."
                 )
             else:
-                print(f"{ds.id}: its text is held for the release's private text check.")
+                print(f"{ds.id}: its text is held for the release's private text report.")
+    matches = private_text_matches(registry, args.lake, args.release)
+    for (name, source), count in sorted(matches.items()):
+        print(f"::warning::{name}: {count} value(s) may hold text from {source}. Nothing was stopped.")
+    print(f"{len(matches)} possible match(es) between a release file and a private text store.")
     return 0
 
 

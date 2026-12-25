@@ -271,10 +271,11 @@ when a staged file links into the private area, or holds abstract text from a pr
 text whole, or an excerpt of 64 characters or more, with case, punctuation and spacing ignored. Cards and manifests
 are read as text, and Parquet files by their cells. Only the stores' `abstract_text` column is searched. Its other
 columns, such as titles, licence links and journal names, are metadata that public cards may print. Texts under 24
-characters aren't searched. The text check runs only where the private stores or their hub cache are held. Before
-it stages the release, the refresh's publish job copies each text store into the lake's hub cache (`python -m
-health_data_registry.private`, with the job's `HF_CRAWL_TOKEN`, else `HF_TOKEN`). A store it can't read in time is
-named in a warning, is not covered that week and never stops the release. No step of the job uploads that folder.
+characters aren't searched. The text check runs only where the private stores or their hub cache are held: the
+scheduled release on CI holds neither, so it checks links only. After staging, that job reports possible matches
+(`python -m health_data_registry.private`): counts by file and source in its log, never the text, leaving out
+phrases the catalog or contracts already hold. It reports only and stops nothing, because a false match on an
+agency's or a system's name would cost a week's data.
 
 When every year asked for is stored, the run says so; widen the catalog's listing years or disable the workflow.
 

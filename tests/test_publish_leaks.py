@@ -167,9 +167,8 @@ def _stores(registry: Registry) -> list[str]:
 
 
 def _run(registry: Registry, lake: Path, downloader: private.Downloader, wait: str = "30") -> None:
-    assert (
-        private.main(["--lake", str(lake), "--wait-s", wait], registry=registry, downloader=downloader) == 0
-    )
+    args = ["--lake", str(lake), "--release", str(lake.parent / "out"), "--wait-s", wait]
+    assert private.main(args, registry=registry, downloader=downloader) == 0
 
 
 def _write(repo: str, token: str, local_dir: Path) -> str:
@@ -177,20 +176,42 @@ def _write(repo: str, token: str, local_dir: Path) -> str:
     return "commit"
 
 
-def test_every_text_store_is_held_and_the_leak_check_then_searches_it(
+def test_the_report_counts_matches_by_file_and_source_and_never_prints_the_text(
     tmp_path: Path, registry: Registry, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("HF_TOKEN", "read-token")
     stores = _stores(registry)
     assert "idweek_abstracts" in stores and "croi_abstracts_index" not in stores  # text stores only
-    lake, out = tmp_path / "lake", tmp_path / "out"
-    _run(registry, lake, _write)
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out" / "README.md").write_text(TEXT, encoding="utf-8")
+    (tmp_path / "out" / "clean.md").write_text("Reported cases by state and week.", encoding="utf-8")
+    _run(registry, tmp_path / "held", _write)
     said = capsys.readouterr().out
-    assert "::warning::" not in said and all(f"{s}: its text is held" in said for s in stores)
+    assert all(f"{s}: its text is held" in said for s in stores)
+    assert "::warning::README.md: 1 value(s) may hold text from" in said and "clean.md" not in said
     assert "health-data-registry-private" not in said and "synthetic" not in said
+
+
+def test_the_report_leaves_out_what_the_catalog_already_says_and_the_strict_check_does_not(
+    tmp_path: Path, registry: Registry, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("HF_TOKEN", "read-token")
+    said_publicly = registry.get("idweek_abstracts").entry.caveats[0]
+    assert len(said_publicly) > publish.LEAK_WINDOW
+
+    def write(repo: str, token: str, local_dir: Path) -> str:
+        row = json.dumps({"abstract_text": said_publicly})
+        (local_dir / "year=2025.jsonl").write_text(row + "\n", encoding="utf-8")
+        return "commit"
+
+    out = tmp_path / "out"
     out.mkdir()
-    (out / "README.md").write_text(TEXT, encoding="utf-8")
-    assert any("holds abstract text from" in p for p in publish.private_leaks(registry, lake, out))
+    (out / "README.md").write_text(said_publicly, encoding="utf-8")
+    _run(registry, tmp_path / "held", write)
+    assert "0 possible match(es)" in capsys.readouterr().out
+    assert publish.private_leaks(
+        registry, tmp_path / "held", out
+    )  # the check that stops a release: unchanged
 
 
 def test_a_store_that_cant_be_read_is_named_without_its_dataset_or_the_error(
@@ -233,7 +254,12 @@ def test_a_public_dataset_is_never_read_and_no_token_covers_nothing(
     monkeypatch.setattr(huggingface_hub, "HfApi", Public)
     monkeypatch.setattr(huggingface_hub, "snapshot_download", lambda *a, **k: downloads.append(a))
     monkeypatch.setenv("HF_TOKEN", "read-token")
-    assert private.main(["--lake", str(tmp_path), "--wait-s", "30"], registry=registry) == 0
+    assert (
+        private.main(
+            ["--lake", str(tmp_path), "--release", str(tmp_path / "out"), "--wait-s", "30"], registry=registry
+        )
+        == 0
+    )
     said = capsys.readouterr().out
     assert said.count("it is not a private dataset") == len(_stores(registry)) and downloads == []
     assert "health-data-registry-private" not in said

@@ -55,6 +55,7 @@ import logging
 import os
 import re
 import shutil
+from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
@@ -1431,7 +1432,8 @@ def private_leaks(registry: Registry, lake: Path, out: Path) -> list[str]:
     neither a whole text nor an excerpt of one, with case, punctuation and whitespace ignored. An excerpt is caught
     once it runs LEAK_WINDOW characters past its first ANCHOR_WORDS - 1 words; texts under MIN_LEAK_CHARS aren't
     searched, and a shorter excerpt of a longer text isn't caught. With no private text held, only links
-    are checked, and the log says so; the weekly publish job holds each text store first (private.main)."""
+    are checked, and the log says so: the weekly publish job holds none here, and counts possible matches apart,
+    stopping nothing (private_text_matches)."""
     from health_data_registry import private
 
     held = private_text(registry, lake)
@@ -1458,6 +1460,29 @@ def private_leaks(registry: Registry, lake: Path, out: Path) -> list[str]:
                 "stopped. Find the step that wrote it into the staged file, then run export-public again"
             )
     return problems
+
+
+def private_text_matches(registry: Registry, held_lake: Path, out: Path) -> dict[tuple[str, str], int]:
+    """How many of each release file's strings hold text of a private store copied under ``held_lake``, by (file,
+    source): counts for a report, never the text, and it stops nothing. A phrase the registry's own catalog or
+    contracts hold isn't counted: they are public already, and agencies' and systems' names are in both."""
+    held = private_text(registry, held_lake)
+    root = registry.root
+    own = [
+        f" {_normalise(p.read_text(encoding='utf-8'))} "
+        for folder in ("catalog", "contracts")
+        for p in sorted((root / folder).rglob("*.yaml"))
+    ]
+    for text in own:
+        for w in _windows(text.strip()):
+            held.windows.pop(hash(w), None)
+    held.short = {v: s for v, s in held.short.items() if not any(f" {v} " in text for text in own)}
+    found: Counter[tuple[str, str]] = Counter()
+    for p in sorted(out.rglob("*")) if held else ():
+        if p.is_file():
+            hits = (held.found_in(text) for text in _staged_texts(p))
+            found.update((str(p.relative_to(out)), source) for source in hits if source is not None)
+    return dict(found)
 
 
 def write_checklist(registry: Registry, out: Path) -> Path:

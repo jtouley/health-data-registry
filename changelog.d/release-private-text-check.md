@@ -1,4 +1,4 @@
 ### Security
 
-- The weekly release is now searched for private abstract text before it is published, not only for links to
-  where that text is kept.
+- The weekly release now reports whether any of its files may hold private abstract text, as counts in the job's
+  log. It stops nothing; the checks that already stop a release are unchanged.
