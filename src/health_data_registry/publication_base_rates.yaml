@@ -183,6 +183,11 @@ conferences:
     aliases: [acc, acc scientific session]
     acceptance_rate: unknown
     abstract_to_paper: unknown
+  - name: AHA Scientific Sessions
+    full_name: American Heart Association Scientific Sessions
+    aliases: [aha, aha scientific sessions, aha sessions]
+    acceptance_rate: unknown
+    abstract_to_paper: unknown
   - name: ASM Microbe
     full_name: ASM Microbe
     aliases: [asm, asm microbe]

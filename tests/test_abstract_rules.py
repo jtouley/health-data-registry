@@ -12,7 +12,7 @@ from health_data_registry import doi_harvest, tools
 from health_data_registry.registry import load_registry
 
 REGISTRY = load_registry()
-MEETINGS = ("stjude", "ipasc", "stihiv", "bashh", "hivglasgow", "chest", "ats", "asn", "acc")
+MEETINGS = ("stjude", "ipasc", "stihiv", "bashh", "hivglasgow", "chest", "ats", "asn", "acc", "aha")
 GOOD = "A synthetic abstract body. " * 12
 
 
@@ -53,6 +53,11 @@ def test_each_meeting_rule_can_fail(source: str, rule: str, column: str, bad: An
     query = _rules(source)[rule]
     assert _count(query, _good(source)) == 0
     assert _count(query, {**_good(source), column: bad}) == 1
+
+
+def test_a_numbered_aha_abstract_about_conferences_is_not_front_matter() -> None:
+    row = {**_good("aha"), "title": "Abstract 4358099: Cardiology Conferences Have a Higher Research Yield"}
+    assert _count(_rules("aha")["title_is_not_front_matter"], row) == 0
 
 
 @pytest.mark.parametrize("source", MEETINGS)
@@ -99,6 +104,7 @@ def test_icid_rules_can_fail(rule: str) -> None:
         ("ATS", "ats"),
         ("Kidney Week", "asn"),
         ("ACC", "acc"),
+        ("AHA", "aha"),
     ],
 )  # fmt: skip
 def test_a_meeting_is_found_by_the_name_people_use(asked: str, source: str) -> None:

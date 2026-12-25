@@ -23,7 +23,7 @@ workflows:
     job: "Harvest {source}"
     trim: _abstracts
     sources:
-      [acc_abstracts, apic_abstracts, asn_abstracts, ats_abstracts, bashh_abstracts, chest_abstracts,
+      [acc_abstracts, aha_abstracts, apic_abstracts, asn_abstracts, ats_abstracts, bashh_abstracts, chest_abstracts,
        hivglasgow_abstracts, icid_abstracts, idweek_abstracts, ipasc_abstracts, shea_abstracts, stihiv_abstracts,
        stjude_abstracts]
   fill-private.yml:

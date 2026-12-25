@@ -32,6 +32,7 @@ ABSTRACTS = {  # keyed by DOI
     "ats_abstracts",
     "asn_abstracts",
     "acc_abstracts",
+    "aha_abstracts",
 }  # fmt: skip
 CROI = {"croi_abstracts_index", "croi_abstracts_text"}  # keyed by the page's address (#300)
 PAPERS = {"pubmed_case_reports"}  # keyed by PMID (ADR 0031)
