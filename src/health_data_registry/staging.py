@@ -53,7 +53,6 @@ import duckdb
 
 from health_data_registry.quality import QualityReport, rules_for, run_rules
 from health_data_registry.registry import CatalogEntry, Column, Contract
-from health_data_registry.sql_quoting import quote_ident as _q
 
 SILVER_METADATA_KEY = "health_data_registry.silver"
 SILVER_LAYOUT_VERSION = "1"
@@ -119,6 +118,10 @@ class StagingReport:
             **({"problems": [list(p) for p in self.problems]} if self.problems else {}),
             **({"absent": list(self.absent)} if self.absent else {}),
         }
+
+
+def _q(ident: str) -> str:
+    return '"' + ident.replace('"', '""') + '"'
 
 
 def _lit(value: str) -> str:

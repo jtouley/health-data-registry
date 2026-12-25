@@ -25,12 +25,15 @@ import duckdb
 
 from health_data_registry import golive
 from health_data_registry.registry import Dataset, Registry
-from health_data_registry.sql_quoting import quote_ident as _q
 from health_data_registry.store import latest_snapshot
 
 SAMPLE_ROWS = 12
 TOP_VALUES = 40  # a column with at most this many distinct values is listed value by value, with counts
 NUMERIC = ("TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT", "FLOAT", "DOUBLE", "DECIMAL", "REAL")
+
+
+def _q(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
 
 
 def profile(db: Path) -> dict[str, Any]:

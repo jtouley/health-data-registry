@@ -45,7 +45,6 @@ import duckdb
 
 from health_data_registry.dq_checks import RULE_ID, is_check
 from health_data_registry.sql_guard import SqlRefused, guard_sql, require_single_select
-from health_data_registry.sql_quoting import quote_ident as _q
 
 DIMENSIONS = frozenset(
     {"accuracy", "completeness", "conformity", "consistency", "coverage", "timeliness", "uniqueness"}
@@ -309,6 +308,10 @@ def fill_rate_rules(columns: Sequence[Any]) -> tuple[Rule, ...]:
         for c in columns
         if not c.required and c.flag_for is None and not c.may_be_empty
     )
+
+
+def _q(ident: str) -> str:
+    return '"' + ident.replace('"', '""') + '"'
 
 
 def _lit(value: Any) -> str:

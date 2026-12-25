@@ -144,3 +144,14 @@ def test_the_cdc_sources_still_serve_national_sti_questions(reg: Registry) -> No
     assert all(
         s.location_dimension == "place" for s in reg.get(DS).semantic.series
     )  # never a national figure
+
+
+@pytest.mark.parametrize("asked", ["Wayne County", "Wayne County, MI", "wayne county, michigan"])
+def test_a_county_asked_in_other_words_reads_its_page(reg: Registry, asked: str) -> None:
+    # #656: only Michigan's pages were read, and the answer then said the source reports by state.
+    from health_data_registry.live import page_scope
+    from health_data_registry.query import place_match_key
+
+    assert page_scope(reg.get(DS), [asked], place_match_key) == page_scope(
+        reg.get(DS), ["Wayne County, Michigan"], place_match_key
+    )

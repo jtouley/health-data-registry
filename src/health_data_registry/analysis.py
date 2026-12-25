@@ -30,8 +30,6 @@ from health_data_registry.publisher_advice import (
     advice_notes,
     beside_series,
     compared_uses,
-    group_change_notes,
-    group_change_years,
     same_figure,
     same_figure_notes,
     shown_uses,
@@ -1550,20 +1548,13 @@ def _named_apart(a: RateRow, b: RateRow) -> tuple[RateRow, RateRow]:
     return replace(a, place=a.place + _told(a.breakdown)), replace(b, place=b.place + _told(b.breakdown))
 
 
-def _figure_notes(
-    matches: Sequence[tuple[Dataset, Series]], a: RateRow, b: RateRow, once: Sequence[tuple[str, str]]
-) -> list[str]:
-    """What a comparison says of its series: one figure printed twice (#882), and, across years, a change in who
-    the group counts (#824)."""
-    notes = [
+def _figure_notes(a: RateRow, once: Sequence[tuple[str, str]]) -> list[str]:
+    """What a comparison says of its series: one figure printed twice (#882)."""
+    return [
         f"'{a.label}' ({a.case_ds.id}) and '{label}' ({ds_id}) are one figure printed in two tables, so the "
         f"comparison is made once, from {a.case_ds.id}."
         for ds_id, label in once
     ]
-    for ds, s in matches:
-        if a.year != b.year and (ds.id, s.label) == (a.case_ds.id, a.label):
-            notes += group_change_notes(ds, s, (a.year, b.year), split=False)
-    return notes
 
 
 def _compare_rates_counts(
@@ -1727,7 +1718,7 @@ def _compare_rates_counts(
             if x.pop_ages != y.pop_ages
         ),
     ]
-    out_notes += _figure_notes(matches, a, b, once)
+    out_notes += _figure_notes(a, once)
     if a.year != b.year:
         try:
             defs = case_definition_years(a.case_ds, _series_condition(a.case_ds, a.label))
@@ -1915,18 +1906,6 @@ def _trend_series(ds: Dataset, got: Sequence[Obs]) -> list[tuple[str, str, list[
     return [(observation, _told(key), rows) for (observation, key), rows in series.items()]
 
 
-def _trend_segments(
-    years: Sequence[int], changes: Sequence[tuple[int, str]], s: Series
-) -> list[tuple[int | None, list[int]]]:
-    """_segments, split also where the group a series counts changed (#824). The year each segment is given is the
-    case definition's in force, never a group change's."""
-    defined = [y for y, _ in changes]
-    return [
-        (max((y for y in defined if y <= min(part)), default=None), part)
-        for _, part in _segments(years, sorted([*changes, *group_change_years(s)]))
-    ]
-
-
 def _get_trend_counts(
     registry: Registry,
     engine: Engine,
@@ -1998,9 +1977,8 @@ def _get_trend_counts(
                 continue
             used.append(ds)
             conditions.setdefault(ds.id, set()).add(s.condition)
-            notes += group_change_notes(ds, s, [o.year for o in got], split=True)
             for observation, told, sub in _trend_series(ds, got):
-                for eff, years in _trend_segments([o.year for o in sub], changes, s):
+                for eff, years in _segments([o.year for o in sub], changes):
                     seg = [o for o in sub if o.year in years]
                     left_out = [f"{o.year} not the year's total ({o.not_total})" for o in seg if o.not_total]
                     left_out += [

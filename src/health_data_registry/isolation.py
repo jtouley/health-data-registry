@@ -85,8 +85,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from health_data_registry.sql_quoting import quote_ident as _q
-
 if TYPE_CHECKING:
     from multiprocessing.connection import Connection
 
@@ -249,6 +247,10 @@ class Job:
     guarded: GuardedQuery | None = None
     timeout_s: float = DEFAULT_JOB_TIMEOUT_S
     memory_limit: str = "2GB"  # DuckDB's own limit inside the child (sql_guard.harden)
+
+
+def _q(ident: str) -> str:
+    return '"' + ident.replace('"', '""') + '"'
 
 
 def build_connection(sources: Sequence[Source], memory_limit: str = "2GB") -> Any:

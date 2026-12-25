@@ -27,8 +27,6 @@ from pydantic import Field, field_validator, model_validator
 
 from health_data_registry.adapters.extensions import Extension, ExtensionLayoutRefused, StagingStep, register
 from health_data_registry.source_config import FIELD_NAME, Strict, match_whole, safe_pattern
-from health_data_registry.sql_quoting import quote_ident as _q
-from health_data_registry.sql_quoting import quote_literal as _lit
 
 MAX_GROUPS = 50
 MAX_VALUES = 10
@@ -75,6 +73,14 @@ class Args(Strict):
     def group_columns(self) -> list[str]:
         """Every printed column a group reads, in catalog order."""
         return [c for cols in self.groups.values() for c in cols if c is not None]
+
+
+def _q(ident: str) -> str:
+    return '"' + ident.replace('"', '""') + '"'
+
+
+def _lit(text: str) -> str:
+    return "'" + text.replace("'", "''") + "'"
 
 
 def input_fields(args: Args) -> list[str]:

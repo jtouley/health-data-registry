@@ -44,6 +44,7 @@ Every export runs the pre-publish checks first and writes nothing to the Hub if 
 from __future__ import annotations
 
 import hashlib
+import html
 import json
 import logging
 import os
@@ -72,7 +73,6 @@ from health_data_registry.build_manifest import (
 from health_data_registry.product import Port, load_ports
 from health_data_registry.quality import blocked_message, expected_ids
 from health_data_registry.registry import Dataset, Registry, load_yaml, standing_notes
-from health_data_registry.sql_quoting import quote_ident
 from health_data_registry.store import SNAPSHOT_FILES, Manifest, judge_snapshot, latest_snapshot, sha256_file
 
 HF_PREFIX = "hf://datasets/"
@@ -1052,7 +1052,7 @@ def suppression_problems(snapshot_db: Path, table: str, exported: Path) -> list[
     con = duckdb.connect(":memory:")
     try:
         con.execute("ATTACH ? AS snap (READ_ONLY)", [str(snapshot_db)])
-        q = quote_ident(table)
+        q = '"' + table.replace('"', '""') + '"'
         con.execute(f"CREATE VIEW a AS SELECT * FROM snap.{q}")  # noqa: S608 - quoted catalog identifier
         con.execute(f"CREATE VIEW b AS SELECT * FROM read_parquet({_lit(str(exported))})")  # noqa: S608 - quoted path
         cols_a = [r[0] for r in con.execute("DESCRIBE a").fetchall()]
@@ -1061,7 +1061,7 @@ def suppression_problems(snapshot_db: Path, table: str, exported: Path) -> list[
             return [f"{table}: the published columns differ from the snapshot's ({cols_b} vs {cols_a})"]
         out = []
         for c in cols_a:
-            qc = quote_ident(c)
+            qc = '"' + c.replace('"', '""') + '"'
             na, nb = (
                 int((con.execute(f"SELECT count(*) - count({qc}) FROM {v}").fetchone() or (0,))[0])  # noqa: S608 - quoted column names
                 for v in ("a", "b")
@@ -1261,6 +1261,16 @@ def _strings(value: Any) -> Iterator[str]:
             yield from _strings(v)
 
 
+def _private_strings(row: Mapping[str, Any], column: str, stored: str | None) -> Iterator[str]:
+    """A stored row's private text: its text column, and where the store keeps the text's parts instead, each
+    string in them."""
+    yield from _strings(row.get(column))
+    if stored and (parts := row.get(stored)):
+        for text in _strings(json.loads(parts)):
+            # As a reader sees it, which is how it would appear in a public file: no markup, escapes read.
+            yield html.unescape(re.sub(r"<[^>]*>", "", text))
+
+
 def private_text(registry: Registry, lake: Path) -> PrivateText:
     """The private text held on this machine: each private-tier store's text column (its catalog entry's
     research_columns.text, #1066), in its local area and its hub cache, read as files. Nothing is downloaded. Only
@@ -1283,8 +1293,9 @@ def private_text(registry: Registry, lake: Path) -> PrivateText:
                 "again"
             )
             continue
+        stored = ds.entry.research_columns.text_stored
         for row in rows:
-            for text in _strings(row.get(text_column)):
+            for text in _private_strings(row, text_column, stored):
                 norm = _normalise(text)
                 if len(norm) < MIN_LEAK_CHARS:
                     continue

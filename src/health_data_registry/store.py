@@ -295,6 +295,10 @@ def sha256_file(path: Path) -> str:
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
+def _q(ident: str) -> str:
+    return '"' + ident.replace('"', '""') + '"'
+
+
 def _lit(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 

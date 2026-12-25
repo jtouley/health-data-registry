@@ -8,8 +8,6 @@ numbers are worked out here from the generated records, independently of the too
 from __future__ import annotations
 
 import dataclasses
-import sys
-import textwrap
 from pathlib import Path
 from typing import Any
 
@@ -18,297 +16,24 @@ import pytest
 from health_data_registry import analysis, stats, tools
 from health_data_registry.period_status import PART_YEAR
 from health_data_registry.query import Engine, QueryRefused
-from health_data_registry.registry import LOGICAL_TYPES, Registry, load_registry
-from health_data_registry.store import build_snapshot, write_ndjson
-from tests.conftest import raw_fetch
-
-YEARS = range(2015, 2025)  # 2024 is provisional: no 2025 table has restated it yet
-WEEKS = range(1, 53)
-AREAS = ["MICHIGAN", "OHIO", "NEW YORK", "WYOMING", "VERMONT", "MAINE", "US RESIDENTS"]
-POP = {
-    "Michigan": 10_000_000,
-    "Ohio": 11_800_000,
-    "New York": 19_500_000,
-    "Wyoming": 580_000,
-    "Vermont": 640_000,
-    "Maine": 1_390_000,
-}
-SUPPRESSED = ("OHIO", 2022, 30)
-
-
-def catalog(ds: str, *, geography: str = "[nation, state]") -> str:
-    return f"""\
-id: {ds}
-title: Toy {ds}
-agency: CDC
-publisher: Toy publisher
-level: federal
-country: US
-research_areas: [infectious_disease]
-years: {{start: 2015, end: 2024}}
-geography: {geography}
-shape: surveillance_series
-grain: toy rows
-refresh: weekly
-licence: {{id: public-domain-us-federal, redistribution: true, terms_url: "https://www.usa.gov/government-works"}}
-citation: "Toy {ds}."
-source:
-  portal: socrata
-  host: data.cdc.gov
-  dataset: toy0-{ds[:4]}
-  landing_url: https://data.cdc.gov/d/{ds}
-  api_url: https://data.cdc.gov/resource/{ds}.json
-codebook_url: https://data.cdc.gov/d/{ds}
-caveats: [Toy caveat.]
-contract: contracts/{ds}.odcs.yaml
-semantic_model: semantic/{ds}.yaml
-status: draft
-"""
-
-
-def prop(name: str, typ: str, role: str, desc: str = "toy column", required: bool = False) -> str:
-    return (
-        f"      - {{name: {name}, physicalType: {typ}, logicalType: {sorted(LOGICAL_TYPES[typ])[0]}, required: {str(required).lower()}, "
-        f"description: {desc}, customProperties: [{{property: role, value: {role}}}]}}\n"
-    )
-
+from health_data_registry.registry import Registry, load_registry
+from tests import analysis_helpers
+from tests.analysis_helpers import (
+    AGE_CASES,
+    AGE_POPS,
+    CASES_CONTRACT,
+    CASES_RULES,
+    CASES_SEMANTIC,
+    POP,
+    annual,
+    build,
+    case_records,
+    pop_records,
+    rows_by,
+    weekly_count,
+)
 
 NONE_RULE = '  - {property: unreliableRule, value: {kind: none, description: "None stated (toy)."}}\n'
-
-CASES_RULES = """\
-customProperties:
-  - property: unreliableRule
-    value: {kind: min_count, threshold: 20, description: "rates from fewer than 20 cases are unreliable (toy rule)"}
-  - property: caseDefinitions
-    value:
-      - {condition: legionellosis, effectiveYear: 2020, definition: "toy 2020 definition"}
-"""
-
-CASES_CONTRACT = (
-    """\
-apiVersion: v3.2.0
-kind: DataContract
-id: toy_weekly
-version: 0.1.0
-status: draft
-RULES_HERE
-schema:
-  - name: toy_weekly
-    customProperties:
-      - {property: totalRows, value: "upper(area) = 'US RESIDENTS'"}
-    properties:
-      - {name: area, physicalType: VARCHAR, logicalType: string, required: true, description: toy column,
-         customProperties: [{property: role, value: dimension},
-                            {property: partialPlaces, value: {"NEW YORK": "excludes New York City"}}]}
-"""
-    + prop("year", "INTEGER", "dimension", required=True)
-    + prop("week", "INTEGER", "dimension", required=True)
-    + prop("wk", "BIGINT", "measure")
-    + prop("ytd", "BIGINT", "measure")
-    + prop("prior_ytd", "BIGINT", "measure")
-)
-
-CASES_SEMANTIC = """\
-dataset: toy_weekly
-version: 0.1.0
-dimensions:
-  - {name: state, column: area, type: categorical, non_additive: false}
-  - {name: year, column: year, type: time, non_additive: false}
-  - {name: week, column: week, type: time, non_additive: true, non_additive_reason: late reports reach only the running total}
-measures:
-  - {name: wk, column: wk, kind: count}
-  - {name: ytd, column: ytd, kind: running_count}
-  - {name: prior_ytd, column: prior_ytd, kind: running_count}
-metrics:
-  - {name: annual, description: Annual cases, measure: ytd, aggregation: cumulative_latest, order_by: week,
-     restated_by: {measure: prior_ytd, resolution_policy: require_domain_review}}
-  - {name: us_annual, description: US annual, measure: ytd, aggregation: cumulative_latest, order_by: week,
-     restated_by: {measure: prior_ytd, resolution_policy: require_domain_review}, exclude_total_rows: false,
-     filters: ["upper(area) = 'US RESIDENTS'"]}
-  - {name: weekly, description: Weekly cases, measure: wk, aggregation: sum}
-series:
-  - {condition: legionellosis, label: Legionellosis, metric: annual, measure: cases, location_dimension: state,
-     time_dimension: year}
-  - {condition: legionellosis, label: Legionellosis, metric: us_annual, measure: cases, location_dimension: state,
-     time_dimension: year}
-  - {condition: legionellosis, label: Legionellosis, metric: weekly, measure: cases, location_dimension: state,
-     time_dimension: year, week_dimension: week}
-"""
-
-POP_CONTRACT = (
-    """\
-apiVersion: v3.2.0
-kind: DataContract
-id: toy_pop
-version: 0.1.0
-status: draft
-customProperties:
-  - {property: unreliableRule, value: {kind: none, description: "None stated (toy)."}}
-schema:
-  - name: toy_pop
-    customProperties: [{property: totalRows, value: none}]
-    properties:
-"""
-    + prop("state", "VARCHAR", "dimension", required=True)
-    + prop("year", "INTEGER", "dimension", required=True)
-    + prop("population", "BIGINT", "measure", required=True)
-)
-
-POP_SEMANTIC = """\
-dataset: toy_pop
-version: 0.1.0
-dimensions:
-  - {name: state, column: state, type: categorical, non_additive: false}
-  - {name: year, column: year, type: time, non_additive: false}
-measures:
-  - {name: population, column: population, kind: count}
-metrics:
-  - {name: pop, description: Population, measure: population, aggregation: sum}
-series:
-  - {condition: population, label: Population, metric: pop, measure: population, location_dimension: state,
-     time_dimension: year}
-  - {condition: population, label: Population, metric: pop, measure: population, time_dimension: year}
-"""
-
-AGE_CONTRACT = (
-    """\
-apiVersion: v3.2.0
-kind: DataContract
-id: toy_age
-version: 0.1.0
-status: draft
-customProperties:
-  - {property: unreliableRule, value: {kind: none, description: "None stated (toy)."}}
-schema:
-  - name: toy_age
-    customProperties: [{property: totalRows, value: none}]
-    properties:
-"""
-    + prop("state", "VARCHAR", "dimension", required=True)
-    + prop("year", "INTEGER", "dimension", required=True)
-    + prop("age_group", "VARCHAR", "dimension", required=True)
-    + prop("cases", "BIGINT", "measure")
-    + prop("population", "BIGINT", "measure")
-)
-
-AGE_SEMANTIC = """\
-dataset: toy_age
-version: 0.1.0
-dimensions:
-  - {name: state, column: state, type: categorical, non_additive: false}
-  - {name: year, column: year, type: time, non_additive: false}
-  - {name: age, column: age_group, type: categorical, non_additive: false}
-measures:
-  - {name: cases, column: cases, kind: count}
-  - {name: population, column: population, kind: count}
-metrics:
-  - {name: cases, description: Cases, measure: cases, aggregation: sum}
-  - {name: pop, description: Population, measure: population, aggregation: sum}
-series:
-  - {condition: salmonellosis, label: Salmonellosis, metric: cases, measure: cases, location_dimension: state,
-     time_dimension: year, age_dimension: age}
-  - {condition: population, label: Population by age, metric: pop, measure: population, location_dimension: state,
-     time_dimension: year, age_dimension: age}
-"""
-
-AGE_LABELS = ["Under 1 year", "1-4 years", "5-14 years", "15-24 years", "25-34 years", "35-44 years",
-              "45-54 years", "55-64 years", "65-74 years", "75-84 years", "85 years and over"]  # fmt: skip
-AGE_CASES = [2, 1, 3, 10, 14, 20, 25, 30, 40, 52, 30]
-AGE_POPS = [9_000, 38_000, 101_000, 99_000, 95_000, 120_000, 110_000, 70_000, 52_000, 33_000, 11_000]
-
-
-def weekly_count(area: str, year: int, week: int) -> int | None:
-    if (area, year, week) == SUPPRESSED:
-        return None
-    if area == "US RESIDENTS":
-        return 50
-    if area == "MAINE":
-        return 1 if year == 2023 and week <= 5 else 0  # exactly 5 cases in 2023: large-sample methods apply
-    if area == "VERMONT":
-        return 1 if year == 2023 and week in (10, 30) else 0  # 2 cases in 2023, none in other years
-    if area == "WYOMING":
-        return 1 if week % 4 == 0 else 0  # 13 a year: below the toy unreliable-rate rule of 20
-    base = {"MICHIGAN": 3, "OHIO": 5, "NEW YORK": 4}[area]
-    v = base + week % 3 + (year - 2015) // 3
-    if area == "MICHIGAN" and year == 2024 and 17 <= week <= 20:
-        v += 30  # an outbreak-sized jump
-    return v
-
-
-def annual(area: str, year: int) -> int:
-    return sum(weekly_count(area, year, w) or 0 for w in WEEKS)
-
-
-def case_records() -> list[dict[str, Any]]:
-    out = []
-    for area in AREAS:
-        for year in YEARS:
-            ytd = 0
-            for week in WEEKS:
-                ytd += weekly_count(area, year, week) or 0  # late reports still reach the running total
-                prior = None
-                if year > YEARS[0]:
-                    prior = sum(weekly_count(area, year - 1, w) or 0 for w in range(1, week + 1))
-                out.append({"area": area, "year": year, "week": week, "wk": weekly_count(area, year, week),
-                            "ytd": ytd, "prior_ytd": prior})  # fmt: skip
-    return out
-
-
-def pop_records() -> list[dict[str, Any]]:
-    # Populations for 2015-2023 only, so 2024 has no denominator.
-    return [
-        {"state": s, "year": y, "population": p + 10_000 * (y - 2015)}
-        for s, p in POP.items()
-        for y in range(2015, 2024)
-    ]
-
-
-def age_records() -> list[dict[str, Any]]:
-    rows = [
-        {"state": "Michigan", "year": 2023, "age_group": g, "cases": c, "population": n}
-        for g, c, n in zip(AGE_LABELS, AGE_CASES, AGE_POPS, strict=True)
-    ]
-    rows += [  # 2022: one group's count suppressed
-        {"state": "Michigan", "year": 2022, "age_group": g, "cases": None if i == 3 else c, "population": n}
-        for i, (g, c, n) in enumerate(zip(AGE_LABELS, AGE_CASES, AGE_POPS, strict=True))
-    ]
-    rows += [  # Ohio 2023: groups that are not the standard's
-        {"state": "Ohio", "year": 2023, "age_group": g, "cases": 5, "population": 1000}
-        for g in ["0-17 years", "18-64 years", "65 years and over"]
-    ]
-    return rows
-
-
-def built_toys(tmp: Path, files: dict[str, tuple[str, str, list[dict[str, Any]]]]) -> tuple[Registry, Engine]:
-    """A registry and lake of toy sources: {id: (contract, semantic model, records)}."""
-    root = tmp / "reg"
-    for d in ("catalog", "contracts", "semantic"):
-        (root / d).mkdir(parents=True, exist_ok=True)
-    for ds, (contract, semantic, _) in files.items():
-        (root / "catalog" / f"{ds}.yaml").write_text(catalog(ds))
-        (root / "contracts" / f"{ds}.odcs.yaml").write_text(textwrap.dedent(contract))
-        (root / "semantic" / f"{ds}.yaml").write_text(textwrap.dedent(semantic))
-    reg = load_registry(root)
-    lake = tmp / "lake"
-    lake.mkdir()
-    for ds, (_, _, records) in files.items():
-        f = tmp / f"{ds}.ndjson"
-        write_ndjson(f, records)
-        build_snapshot(
-            lake, reg.get(ds), [raw_fetch(f"https://data.cdc.gov/resource/{ds}.json", records)], [f]
-        )
-    return reg, Engine(registry=reg, lake=lake)
-
-
-def build(
-    tmp: Path, *, rules: str = CASES_RULES, with_pop: bool = True, with_age: bool = True
-) -> tuple[Registry, Engine]:
-    files = {"toy_weekly": (CASES_CONTRACT.replace("RULES_HERE\n", rules), CASES_SEMANTIC, case_records())}
-    if with_pop:
-        files["toy_pop"] = (POP_CONTRACT, POP_SEMANTIC, pop_records())
-    if with_age:
-        files["toy_age"] = (AGE_CONTRACT, AGE_SEMANTIC, age_records())
-    return built_toys(tmp, files)
 
 
 @pytest.fixture
@@ -320,14 +45,6 @@ def fits(out: dict[str, Any]) -> list[dict[str, Any]]:
     """A trend's fitted rows of the year's own figure (year_end_ytd); a year in progress is a row of its own."""
     rows = [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
     return [r for r in rows if r["observation_type"] == "year_end_ytd" and r["points_used"]]
-
-
-def rows_by(out: dict[str, Any], key: str) -> dict[Any, dict[str, Any]]:
-    """Rows by `key`, the year's own figure only: next year's restatement of a running total is a row of its own
-    (observation_type subsequent_year_restatement), tested in test_analysis_sources.py."""
-    cols = out["columns"]
-    rows = [dict(zip(cols, r, strict=True)) for r in out["rows"]]
-    return {r[key]: r for r in rows if r.get("observation_type") != "subsequent_year_restatement"}
 
 
 # ---------------------------------------------------------------------------------- get_rate
@@ -844,7 +561,7 @@ def test_a_running_total_that_stops_early_is_never_a_year_count(
             for r in original
         ]
 
-    monkeypatch.setattr(sys.modules[__name__], "case_records", stopped)
+    monkeypatch.setattr(analysis_helpers, "case_records", stopped)
     reg, eng = build(tmp_path)
     out = analysis.get_rate(
         reg, eng, condition="legionellosis", year=2022, locations=["Michigan"], fmt="json"
@@ -869,7 +586,7 @@ def test_compare_refuses_a_condition_that_matches_two_series(
         "  - {condition: legionellosis_travel, label: 'Legionellosis, travel-associated', metric: annual, "
         "measure: cases,\n     location_dimension: state, time_dimension: year}\n"
     )
-    monkeypatch.setattr(sys.modules[__name__], "CASES_SEMANTIC", CASES_SEMANTIC + extra)
+    monkeypatch.setattr(analysis_helpers, "CASES_SEMANTIC", CASES_SEMANTIC + extra)
     reg, eng = build(tmp_path)
     out = analysis.compare_rates(reg, eng, condition="legionellosis", location="Ohio", year=2023,
                                  other_location="Michigan", fmt="json")  # fmt: skip
@@ -886,7 +603,7 @@ def test_a_zero_population_leaves_that_year_out_of_a_rate_trend(
 ) -> None:
     original = pop_records()
     zero = [{**r, "population": 0} if (r["state"], r["year"]) == ("Michigan", 2016) else r for r in original]
-    monkeypatch.setattr(sys.modules[__name__], "pop_records", lambda: zero)
+    monkeypatch.setattr(analysis_helpers, "pop_records", lambda: zero)
     reg, eng = build(tmp_path)
     out = analysis.get_trend(reg, eng, condition="legionellosis", location="Michigan", fmt="json")
     assert "rows" in out, out  # not a StatsError refusal for the whole answer
@@ -929,7 +646,7 @@ def test_a_negative_count_is_never_turned_into_a_rate(
 ) -> None:
     original = case_records()
     bad = [{**r, "ytd": -5} if (r["area"], r["year"]) == ("OHIO", 2023) else r for r in original]
-    monkeypatch.setattr(sys.modules[__name__], "case_records", lambda: bad)
+    monkeypatch.setattr(analysis_helpers, "case_records", lambda: bad)
     reg, eng = build(tmp_path)
     oh = rows_by(analysis.get_rate(reg, eng, condition="legionellosis", year=2023, fmt="json"), "location")[
         "Ohio"
@@ -974,7 +691,7 @@ TOTAL_SERIES = (
 @pytest.fixture
 def two_labels(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Registry, Engine]:
     """A total label beside its part (both read the same toy counts, so a sum would show as double)."""
-    monkeypatch.setattr(sys.modules[__name__], "CASES_SEMANTIC", CASES_SEMANTIC + TOTAL_SERIES)
+    monkeypatch.setattr(analysis_helpers, "CASES_SEMANTIC", CASES_SEMANTIC + TOTAL_SERIES)
     return build(tmp_path)
 
 
@@ -1309,271 +1026,3 @@ def test_the_analysis_tools_carry_the_open_questions_note(tmp_path: Path) -> Non
     for tool, out in answers.items():
         assert isinstance(out, dict), out
         assert any(n.startswith(f"toy_weekly: {one}") for n in out["notes"]), (tool, out["notes"])
-
-
-# ------------------------------------------------------------------ the analysis backlog (#308, #543, #548, #824, #882,
-# #927): what the tools say and keep apart, on a toy yearly source beside the toy population above
-
-SOURCE = "https://data.cdc.gov/d/toy_yearly"
-
-
-def yearly_contract(custom: str = "") -> str:
-    return (
-        f"""\
-apiVersion: v3.2.0
-kind: DataContract
-id: toy_yearly
-version: 0.1.0
-status: draft
-customProperties:
-  - {{property: unreliableRule, value: {{kind: none, description: "None stated (toy)."}}}}
-{custom}schema:
-  - name: toy_yearly
-    customProperties: [{{property: totalRows, value: none}}]
-    properties:
-"""
-        + prop("state", "VARCHAR", "dimension", required=True)
-        + prop("year", "INTEGER", "dimension", required=True)
-        + prop("grp", "VARCHAR", "dimension", required=True)
-        + prop("cases", "BIGINT", "measure")
-        + prop("rate", "DOUBLE", "measure")
-    )
-
-
-def yearly_semantic(series: str = "") -> str:
-    return """\
-dataset: toy_yearly
-version: 0.1.0
-dimensions:
-  - {name: state, column: state, type: categorical, non_additive: false}
-  - {name: year, column: year, type: time, grain: year, non_additive: false}
-  - {name: grp, column: grp, type: categorical, non_additive: true, non_additive_reason: two views of one count}
-measures:
-  - {name: cases, column: cases, kind: count}
-  - {name: rate, column: rate, kind: rate, unit: per 100000}
-metrics:
-  - {name: cases, description: Cases, measure: cases, aggregation: sum, filters: ["grp = 'All'"]}
-  - {name: rate, description: Rate, measure: rate, aggregation: none, uncertainty: none,
-     uncertainty_reason: none published (toy)}
-  - {name: cases_each, description: Cases as published, measure: cases, aggregation: none, uncertainty: none,
-     uncertainty_reason: none published (toy)}
-series:
-""" + (
-        series
-        or """\
-  - {condition: shigellosis, label: Shigellosis, metric: cases, measure: cases, location_dimension: state,
-     time_dimension: year}
-"""
-    )
-
-
-def yearly_records(years: range = range(2015, 2024)) -> list[dict[str, Any]]:
-    rows: list[dict[str, Any]] = []
-    for y in years:
-        n = 100 + 10 * (y - 2015)
-        rows.append({"state": "Michigan", "year": y, "grp": "All", "cases": n, "rate": n / 100.0})
-        rows.append({"state": "Ohio", "year": y, "grp": "All", "cases": n + 20, "rate": (n + 20) / 118.0})
-    return rows
-
-
-def serve(
-    tmp: Path,
-    contract: str,
-    semantic: str,
-    records: list[dict[str, Any]],
-    *,
-    extra: dict[str, Any] | None = None,
-) -> tuple[Registry, Engine]:
-    """The toy yearly source (and any `extra` sources) beside the toy population."""
-    files = {
-        "toy_yearly": (contract, semantic, records),
-        "toy_pop": (POP_CONTRACT, POP_SEMANTIC, pop_records()),
-    }
-    return built_toys(tmp, files | (extra or {}))
-
-
-def table(out: Any) -> list[dict[str, Any]]:
-    assert isinstance(out, dict) and "rows" in out, out
-    return [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
-
-
-# ------------------------------------------------------------------ #308, #927: check_signal
-
-
-def test_a_partial_current_period_still_gets_the_complete_history_row(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """#308: Ohio 2024 week 20 has no number, and so has a historical week (2021 week 14): the row on the historical
-    totals with every week is shown too, both qualified by the current period's own gap."""
-
-    base = weekly_count
-
-    def gaps(area: str, year: int, week: int) -> int | None:
-        return (
-            None if (area, year, week) in {("OHIO", 2024, 20), ("OHIO", 2021, 14)} else base(area, year, week)
-        )
-
-    monkeypatch.setattr(sys.modules[__name__], "weekly_count", gaps)
-    reg, eng = build(tmp_path)
-    out = analysis.check_signal(
-        reg, eng, condition="legionellosis", location="Ohio", year=2024, week=20, fmt="json"
-    )
-    rows = table(out)
-    assert len(rows) == 2, rows
-    assert all("on a current total that adds the reported weeks only" in r["signal"] for r in rows)
-    assert rows[1]["periods_used"] == "the 14 historical 4-week totals with a number for every week"
-    assert any("neither row is free of gaps" in n for n in out["notes"])
-
-
-def test_a_baseline_across_a_dated_case_definition_says_so(tmp_path: Path) -> None:
-    """#927: the toy contract dates a new legionellosis definition in 2020, so a 2022 signal's baseline 2017-2019 was
-    counted under the earlier one; a 2024 signal's baseline (2019-2023) spans it too."""
-
-    reg, eng = build(tmp_path)
-    out = analysis.check_signal(reg, eng, condition="legionellosis", location="Michigan", year=2022, week=20,
-                                fmt="json")  # fmt: skip
-    said = [n for n in out["notes"] if "case definition changed in 2020" in n]
-    assert said and "2017, 2018, 2019 counts were made under the earlier definition" in said[0]
-    assert "caseDefinitions" in said[0] and "toy 2020 definition" in said[0]
-    late = analysis.check_signal(reg, eng, condition="legionellosis", location="Michigan", year=2024, week=20,
-                                 fmt="json")  # fmt: skip
-    assert any("case definition changed in 2020" in n for n in late["notes"])
-
-
-# ------------------------------------------------------------------ #824, #882: series declarations
-
-GROUPED = f"""\
-  - {{condition: shigellosis, label: Shigellosis rate in the group, metric: rate, measure: rate,
-     location_dimension: state, time_dimension: year, filters: {{grp: All}},
-     group_changes: [{{year: 2019, change: "the group no longer includes the islands", source: "{SOURCE}"}}]}}
-"""
-
-
-def test_a_dated_group_change_splits_a_trend_and_is_said_across_two_years(tmp_path: Path) -> None:
-    """#824: the group's definition changes in 2019 (the publisher's footnote): a trend over 2015-2023 is fitted in
-    two parts never joined, and a comparison of 2017 with 2021 says the two years fall on both sides."""
-    reg, eng = serve(tmp_path, yearly_contract(), yearly_semantic(GROUPED), yearly_records())
-    trend = analysis.get_trend(reg, eng, condition="shigellosis", location="Michigan", year_start=2015,
-                               year_end=2023, fmt="json")  # fmt: skip
-    periods = sorted(r["period"] for r in table(trend))
-    assert periods == ["2015 to 2018", "2019 to 2023"], periods
-    assert any("from 2019, the group no longer includes the islands" in n and "split there" in n
-               for n in trend["notes"])  # fmt: skip
-    out = analysis.compare_rates(reg, eng, condition="shigellosis", location="Michigan", year=2017, other_year=2021,
-                                 fmt="json")  # fmt: skip
-    assert table(out)
-    assert any("fall on both sides of that change" in n for n in out["notes"])
-    same = analysis.compare_rates(reg, eng, condition="shigellosis", location="Michigan", year=2020, other_year=2022,
-                                  fmt="json")  # fmt: skip
-    assert not any("islands" in n for n in same["notes"])
-
-
-TWIN_CONTRACT = yearly_contract().replace("toy_yearly", "toy_twin")
-TWIN_SEMANTIC = (
-    yearly_semantic("SERIES\n")
-    .replace("toy_yearly", "toy_twin")
-    .replace(
-        "SERIES\n",
-        """\
-  - {condition: shigellosis, label: Shigellosis (twin table), metric: cases, measure: cases, location_dimension: state,
-     time_dimension: year, same_figure_as: [{dataset: toy_yearly, series: Shigellosis, source: "both print the total"}]}
-""",
-    )
-)
-
-
-def test_two_tables_that_print_one_figure_are_said_once_and_compared_once(tmp_path: Path) -> None:
-    """#882: two sources print the same national total. get_rate and get_trend show each as published and say they
-    are one figure; compare_rates compares it once instead of refusing two series."""
-    recs = yearly_records()
-    reg, eng = serve(tmp_path, yearly_contract(), yearly_semantic(), recs,
-                     extra={"toy_twin": (TWIN_CONTRACT, TWIN_SEMANTIC, recs)})  # fmt: skip
-    rate = analysis.get_rate(reg, eng, condition="shigellosis", year=2020, locations=["Michigan"], fmt="json")
-    assert {r["case_source"] for r in table(rate)} == {"toy_yearly", "toy_twin"}
-    assert any("are one figure printed in two tables" in n for n in rate["notes"])
-    trend = analysis.get_trend(reg, eng, condition="shigellosis", location="Michigan", year_start=2015,
-                               year_end=2022, fmt="json")  # fmt: skip
-    fitted = table(trend)
-    assert len(fitted) == 2 and fitted[0]["annual_percent_change"] == fitted[1]["annual_percent_change"]
-    out = analysis.compare_rates(reg, eng, condition="shigellosis", location="Michigan", year=2020,
-                                 other_year=2018, fmt="json")  # fmt: skip
-    assert "rows" in out and not out.get("refused"), out
-    assert any("the comparison is made once" in n for n in out["notes"])
-
-
-# ------------------------------------------------------------------ #548: two figures that differ by a breakdown
-
-TWO_VIEWS = """\
-  - {condition: shigellosis, label: Shigellosis rate, metric: rate, measure: rate, location_dimension: state,
-     time_dimension: year}
-  - {condition: shigellosis, label: Shigellosis cases as published, metric: cases_each, measure: cases,
-     location_dimension: state, time_dimension: year}
-"""
-
-
-def two_view_records() -> list[dict[str, Any]]:
-    """Each place and year printed in two views (the HAICViz shape): the same label, different figures."""
-    rows = yearly_records()
-    rows += [
-        {**r, "grp": "Race view", "cases": int(r["cases"]) * 2, "rate": float(r["rate"]) * 2}
-        for r in list(rows)
-    ]
-    return rows
-
-
-def test_counts_that_differ_by_a_breakdown_are_each_worked_out_never_the_first(tmp_path: Path) -> None:
-    """Counts read as published (the publisher's own rates are published.py's, tested with its tools)."""
-    reg, eng = serve(tmp_path, yearly_contract(), yearly_semantic(TWO_VIEWS), two_view_records())
-    # Counts read as published: each view's count gets its own rate ratio and its own trend.
-    counts = table(analysis.compare_rates(reg, eng, condition="shigellosis cases as published", location="Michigan",
-                                          year=2020, other_location="Ohio", fmt="json"))  # fmt: skip
-    rr = [r for r in counts if r["what"].startswith("rate ratio")]
-    assert len(rr) == 2 and {("grp: All" in r["what"]) for r in rr} == {True, False}
-    fits = table(analysis.get_trend(reg, eng, condition="shigellosis cases as published", location="Michigan",
-                                    year_start=2015, year_end=2022, fmt="json"))  # fmt: skip
-    assert sorted(r["location"] for r in fits if r["points_used"]) == [
-        "Michigan (grp: All)",
-        "Michigan (grp: Race view)",
-    ]
-
-
-# ------------------------------------------------------------------ #543: a sum over suppressed values is a minimum
-
-
-def test_a_sum_over_values_the_publisher_suppresses_says_at_least(tmp_path: Path) -> None:
-    rule = '{kind: none, description: "None stated (toy)."}'
-    suppressed = '{kind: publisher_suppressed, threshold: 16, description: "Shown as <16 (toy)."}'
-    recs = [*yearly_records(), {"state": "Michigan", "year": 2020, "grp": "All", "cases": None, "rate": None}]
-    reg, eng = serve(tmp_path, yearly_contract().replace(rule, suppressed), yearly_semantic(), recs)
-    rows = table(
-        analysis.get_rate(reg, eng, condition="shigellosis", year=2020, locations=["Michigan"], fmt="json")
-    )
-    flags = rows[0]["flags"]
-    assert "at least 150: 1 value the publisher shows as suppressed (below 16) is not in it" in flags
-    assert "unreliableRule, publisher_suppressed" in flags
-    out = eng.query_metric("toy_yearly", "cases", group_by=["state", "year"])
-    assert "has at least the sum shown" in out["method"]
-
-
-def test_a_twin_whose_counts_differ_is_never_set_aside(tmp_path: Path) -> None:
-    """#882: the declaration holds only while the loaded figures agree; a copy that differs is still two series."""
-    recs = yearly_records()
-    other = [{**r, "cases": int(r["cases"]) + 1} for r in recs]
-    reg, eng = serve(tmp_path, yearly_contract(), yearly_semantic(), recs,
-                     extra={"toy_twin": (TWIN_CONTRACT, TWIN_SEMANTIC, other)})  # fmt: skip
-    out = analysis.compare_rates(reg, eng, condition="shigellosis", location="Michigan", year=2020,
-                                 other_year=2018, fmt="json")  # fmt: skip
-    assert isinstance(out, dict) and out["refused"] == "ambiguous_condition", out
-
-
-def test_a_baseline_across_a_change_in_what_a_label_counts_says_so() -> None:
-    """#927: the contract's caseStatusByCondition, on the real NNDSS declarations."""
-    ds = load_registry().get("cdc_nndss_weekly")
-    s = next(s for s in ds.semantic.series if s.condition == "Candida auris, clinical")
-    notes = analysis._baseline_definition_notes(ds, s, [], [2023, 2022, 2021], 2026)
-    said = [n for n in notes if "caseStatusByCondition" in n]
-    assert (
-        said and "2021: confirmed and probable cases" in said[0] and "2026: confirmed cases only" in said[0]
-    )
-    same = analysis._baseline_definition_notes(ds, s, [], [2025, 2024, 2023], 2026)
-    assert not any("caseStatusByCondition" in n for n in same)

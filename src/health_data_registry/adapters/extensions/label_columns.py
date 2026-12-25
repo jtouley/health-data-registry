@@ -30,7 +30,6 @@ from health_data_registry.adapters.extensions import (
     register,
 )
 from health_data_registry.source_config import Strict, compile_pattern, safe_pattern
-from health_data_registry.sql_quoting import quote_ident as _q
 
 _Name = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z0-9_ ]{0,62}$")]
 MAX_RULES = 200
@@ -100,6 +99,10 @@ def explain_input(args: Args, field: str) -> tuple[str, str] | None:
 
 def _whole(pattern: str) -> str:
     return f"^(?:{pattern})$"
+
+
+def _q(ident: str) -> str:
+    return '"' + ident.replace('"', '""') + '"'
 
 
 def _rule_sql(rule: Rule) -> tuple[str, str]:

@@ -36,7 +36,6 @@ from health_data_registry import geo, history
 from health_data_registry.quality import GUARD_TABLE, QualityReport, Rule, object_sql, run_rules
 from health_data_registry.registry import Dataset, load_yaml
 from health_data_registry.sql_guard import SqlRefused, guard_sql
-from health_data_registry.sql_quoting import quote_ident as _q
 from health_data_registry.staging import Staged, check_rules, raw_fields, stage_checked, stage_entry
 from health_data_registry.store import Manifest, RawFetch, method_record, refuse_method_keys
 
@@ -157,6 +156,13 @@ def asks_places[**P, R](*params: str) -> Callable[[Callable[P, R]], Callable[P, 
     return wrap
 
 
+def _with_state_named(asked: str) -> str:
+    """ "Wayne County, MI" as "Wayne County, Michigan", the way sources declare their county pages."""
+    head, comma, tail = asked.rpartition(",")
+    state = geo.place(tail) if comma else None
+    return f"{head}, {state.name}" if state is not None and state.level == "state" else asked
+
+
 def page_scope(ds: Dataset, places: Iterable[str] | None, key: Any) -> Scope | None:
     """The pages a live read needs for `places`: the declared place set's values whose place matches one asked
     (compared with `key`, the answer's own place matching), plus the set's `always` places. None reads every page:
@@ -178,11 +184,12 @@ def page_scope(ds: Dataset, places: Iterable[str] | None, key: Any) -> Scope | N
         return scope
     if pset is None or pset.places is None or not asked:
         return None
-    wanted = {key(p) for p in asked}
+    wanted = {key(p) for p in map(_with_state_named, asked)}
     rows = [
         row
         for row, place in zip(pset.values, pset.places, strict=True)
-        if key(place) in wanted or place in pset.always
+        # A county asked without its state ("Wayne County") is read from the source's page for it.
+        if key(place) in wanted or key(place.rpartition(",")[0]) in wanted or place in pset.always
     ]
     return {f: frozenset(r[i] for r in rows) for i, f in enumerate(pset.fields)}
 
@@ -565,6 +572,10 @@ def _insert(con: duckdb.DuckDBPyConnection, raw: str, columns: list[str], rows: 
 def live_provenance(manifest: Manifest) -> tuple[str, str]:
     """The provenance every row of a live read carries: its snapshot id and its raw sha256s, space-separated."""
     return manifest.snapshot_id, " ".join(manifest.raw_sha256)
+
+
+def _q(ident: str) -> str:
+    return '"' + ident.replace('"', '""') + '"'
 
 
 def run_models(

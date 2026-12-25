@@ -11,5 +11,3 @@
 - A sum over values the publisher suppresses (Detroit's '<16') now says it is a minimum: "at least N" (#543).
   When running totals are added across years or places, the next table's restated figures are added up beside
   the sum, with their own count of parts that have no number (#545).
-- compare_publications reads the conference abstract index only for page 1, the one page that names prior work
-  (#1028).

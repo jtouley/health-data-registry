@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import textwrap
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +20,8 @@ import pytest
 from health_data_registry import analysis, tools
 from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import AgeBand, Registry, load_registry
-from tests.test_analysis import (
+from health_data_registry.store import build_snapshot, write_ndjson
+from tests.analysis_helpers import (
     CASES_CONTRACT,
     CASES_RULES,
     CASES_SEMANTIC,
@@ -27,12 +29,13 @@ from tests.test_analysis import (
     POP_SEMANTIC,
     annual,
     build,
-    built_toys,
     case_records,
+    catalog,
     pop_records,
     prop,
     rows_by,
 )
+from tests.conftest import raw_fetch
 
 OTHER = "toy_other"  # a second case source for the same condition, which can't be read
 NATIONWIDE = """\
@@ -44,6 +47,9 @@ NATIONWIDE = """\
 def _registry(
     tmp: Path, extra: dict[str, tuple[str, str, list[dict[str, Any]]]], *, with_weekly: bool = True
 ) -> tuple[Registry, Engine]:
+    root = tmp / "reg"
+    for d in ("catalog", "contracts", "semantic"):
+        (root / d).mkdir(parents=True, exist_ok=True)
     files = {"toy_pop": (POP_CONTRACT, POP_SEMANTIC, pop_records()), **extra}
     if with_weekly:
         files["toy_weekly"] = (
@@ -51,7 +57,20 @@ def _registry(
             CASES_SEMANTIC,
             case_records(),
         )
-    return built_toys(tmp, files)
+    for ds, (contract, semantic, _) in files.items():
+        (root / "catalog" / f"{ds}.yaml").write_text(catalog(ds))
+        (root / "contracts" / f"{ds}.odcs.yaml").write_text(textwrap.dedent(contract))
+        (root / "semantic" / f"{ds}.yaml").write_text(textwrap.dedent(semantic))
+    reg = load_registry(root)
+    lake = tmp / "lake"
+    lake.mkdir()
+    for ds, (_, _, records) in files.items():
+        f = tmp / f"{ds}.ndjson"
+        write_ndjson(f, records)
+        build_snapshot(
+            lake, reg.get(ds), [raw_fetch(f"https://data.cdc.gov/resource/{ds}.json", records)], [f]
+        )
+    return reg, Engine(registry=reg, lake=lake)
 
 
 def _other(
@@ -259,7 +278,7 @@ def test_a_nation_only_source_covering_part_of_the_nation_is_never_its_rate(tmp_
     """code-review and using-dbt review on #400: CDC's EIP C. difficile count covers the EIP sites only, though its
     catalog's geography is [nation]. Its figure is never keyed to the United States or divided by its population;
     a whole-area series that declares no narrower coverage is."""
-    from tests.test_analysis import catalog as toy_catalog
+    from tests.analysis_helpers import catalog as toy_catalog
 
     sites = NATIONWIDE.replace(
         "the publisher's nationwide row", "the surveillance sites combined, not by state"
