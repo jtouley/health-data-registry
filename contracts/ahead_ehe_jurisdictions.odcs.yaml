@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: ahead_ehe_jurisdictions
 name: "AHEAD: Ending the HIV Epidemic indicators for the EHE counties and jurisdictions"
-version: 0.4.0
+version: 0.3.3
 status: draft
 domain: infectious_disease
 description:
