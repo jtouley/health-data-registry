@@ -680,14 +680,16 @@ A source that only needs configuration takes three files, written by hand: `cata
 3. Read the fixture rows it drafted, and correct them, with `row_count` in the fixture's `manifest.json`. It never
    overwrites a fixture. Read the answers too: a `CHANGED` line is a question that now reaches your source first.
    Where your source covers only part of what was asked (pregnant women, for a question about flu vaccination),
-   give its condition a narrower name.
+   give its condition a narrower name. A `CHECK` line is something to look at, and each `compare_rates` or
+   `get_trend` refusal is either right for the source or a fault in its series.
 4. Add a `changelog.d/` note, commit and open the PR.
 
-The answers step also asks each place label the source holds one by one, runs `compare_rates` and `get_trend` on each
-of its series, and first reads the public sources that hold the same conditions into the scratch lake.
-`ASK="one question; another"` adds questions whose ranking is compared, so no second checkout of main is needed. After
-an edit, `make source ID=<id> ONLY=answers` runs generate, validate and the answers alone (it reads the source again
-when its contract changed). The last run before the PR is the full one.
+For the answers, `make source` asks up to 200 of the source's place labels one by one and runs `compare_rates` and
+`get_trend` on its series. It first reads into the scratch lake any redistributable source with the same conditions
+that isn't there yet. `ASK="one question; another"` adds questions and shows which source each search tool names first,
+without and with the new one. After an edit, `make source ID=<id> ONLY=answers` runs generate, validate and the
+answers alone; it reads a source again only when its catalog entry or contract changed. The last run before the PR is
+the full one.
 
 The PR's CI is the one full run. `make source` gates nothing and CI doesn't run it. It doesn't list place labels on
 the real data that reach no `dim_place` key; only the dbt build does. A source whose terms forbid keeping a copy is

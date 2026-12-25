@@ -243,7 +243,7 @@ Don't run the full suite or the full dbt build locally: the PR's CI runs everyth
 
 ```bash
 make source ID=<id>    # ID="a b c" for several
-make source ID=<id> ONLY=answers   # after an edit in between; the last run before the PR is the full one
+make source ID=<id> ONLY=answers   # after an edit; the last run before the PR is the full one
 make docs              # only if you changed helper or tool text
 ```
 
@@ -310,17 +310,16 @@ commands):
   compared with; if it was only the API you loaded from, say that (a dashboard drawn by script gives you no figure to
   compare).
 - Don't report that something is missing (a population, a place) before loading the source that would hold it.
-- **Places:** `make source` asks each place label the source holds, and one of each level beside the other sources. A
-  `CHECK` line is a label to look at. Ask for a county, a city or the United States yourself only where it says it
-  matched none.
+- **Places:** `make source` asks up to 200 of the source's place labels one by one, and one of each level beside the
+  other sources. A `CHECK` line is a label to look at. Ask yourself for any place it says it did not match or did not
+  ask, and check the answer for the United States.
 - **Comparisons and trends:** read the `compare_rates` and `get_trend` lines of its output. A refusal is either right
   for this source, or a fault in its series to fix.
 - **Before and after:** `make source` asks the source's own questions both ways; a `CHANGED` line now reaches your
-  source first. For other questions people ask, take the three most common questions on the topic and run the line below, plus `get-series`
-  where an existing source answers, in a checkout of main and on your branch. Explain every difference in the PR: a
-  new source can outrank an existing one, or add rows nobody asked for (pregnancy figures under a plain "influenza
-  vaccination"). `ASK="one question; another"` on `make source` compares their ranking; the line below is for reading
-  a whole answer.
+  source first. For other questions, pass the three most common on the topic as `ASK="one question; another"` to see
+  which source ranks first. To read a whole answer, run the line below, plus `get-series` where an existing source
+  answers, in a checkout of main and on your branch. Explain every difference in the PR: a new source can outrank an
+  existing one, or add rows nobody asked for (pregnancy figures under a plain "influenza vaccination").
 
   ```bash
   uv run python -c "from pathlib import Path; from health_data_registry import tools; \

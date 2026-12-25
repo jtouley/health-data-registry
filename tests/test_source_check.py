@@ -235,7 +235,13 @@ def test_a_copy_made_with_the_contract_as_it_stands_is_not_read_again(
     said = {"contract_sha256": _registry().get(SOURCE).contract_sha256}
     monkeypatch.setattr(check, "latest_snapshot", lambda *_a: (tmp_path, None))
     (tmp_path / "manifest.json").write_text(json.dumps(said), encoding="utf-8")
+    assert run.stale(SOURCE)  # nothing says which catalog entry it was read with
+    run.catalog_mark(SOURCE).parent.mkdir()
+    run.catalog_mark(SOURCE).write_text(run.catalog_sha256(SOURCE), encoding="utf-8")
     assert not run.stale(SOURCE)
+    run.catalog_mark(SOURCE).write_text("0" * 64, encoding="utf-8")
+    assert run.stale(SOURCE)  # the catalog entry changed
+    run.catalog_mark(SOURCE).write_text(run.catalog_sha256(SOURCE), encoding="utf-8")
     (tmp_path / "manifest.json").write_text(json.dumps({"contract_sha256": "0" * 64}), encoding="utf-8")
     assert run.stale(SOURCE)
 
@@ -275,7 +281,7 @@ def test_every_place_label_is_asked_and_a_wrong_one_is_named(
 
 def test_a_series_is_compared_and_trended_where_it_has_figures() -> None:
     nndss = _registry().get(SOURCE)
-    rows = [[SOURCE, "Ohio", 2023, 1], [SOURCE, "Michigan", "2024-25", 2], [SOURCE, "Michigan", 2023, 3],
+    rows = [[SOURCE, "Ohio", 2024, 1], [SOURCE, "Michigan", "2024-25", 2], [SOURCE, "Michigan", 2023, 3],
             [SOURCE, "Utah", 2024, None]]  # fmt: skip
     assert check.analysis_asks(rows, nndss) == ("Michigan", "Ohio", [2023, 2024])
     assert check.analysis_asks([[SOURCE, "Utah", 2024, None]], nndss) is None
@@ -287,3 +293,27 @@ def test_a_comparison_is_shown_by_its_differences_and_a_refusal_by_its_reason() 
     assert check.outcome({"refused": "not_comparable", "message": "Not these."}) == [
         "refused (not_comparable): Not these."
     ]
+
+
+def test_a_county_answered_to_a_state_question_is_another_place() -> None:
+    nndss = _registry().get(SOURCE)
+    rows = [[SOURCE, "Michigan", 2024, 1], [SOURCE, "Alcona County, Michigan", 2024, 2]]
+    assert check.other_places(rows, "Michigan", nndss) == ["Alcona County, Michigan"]
+
+
+def test_the_second_place_is_another_one_with_the_same_latest_year() -> None:
+    nndss = _registry().get(SOURCE)
+    rows = [[SOURCE, "United States", y, 1] for y in (2023, 2024)]
+    rows += [[SOURCE, "US RESIDENTS", 2024, 1], [SOURCE, "Utah", 2023, 1], [SOURCE, "Ohio", 2024, 1]]
+    assert check.analysis_asks(rows, nndss) == ("United States", "Ohio", [2023, 2024])
+    one_year = [[SOURCE, "United States", 2024, 1], *([SOURCE, "Ohio", y, 1] for y in (2023, 2024))]
+    assert check.analysis_asks(one_year, nndss) == ("Ohio", "United States", [2023, 2024])
+
+
+def test_only_takes_answers_and_nothing_else(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("ONLY", "tests")
+    with pytest.raises(SystemExit):
+        check.main([SOURCE])
+    assert "ONLY=answers" in capsys.readouterr().err
