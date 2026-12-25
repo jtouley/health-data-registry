@@ -396,6 +396,12 @@ def _territories_named(text: str) -> tuple[list[tuple[str, str]], str]:
     return found, rest
 
 
+@functools.cache
+def _name_pattern(low: str) -> re.Pattern[str]:
+    """One place name as a whole word, compiled once: every question reads every name."""
+    return re.compile(rf"(?<![\w-]){re.escape(low)}(?![\w-])", re.IGNORECASE)
+
+
 def places_named(text: str) -> tuple[list[tuple[str, str]], str]:
     """The places a question names, as (name, conformed key), and the text left once they are taken out.
 
@@ -404,7 +410,7 @@ def places_named(text: str) -> tuple[list[tuple[str, str]], str]:
     # A territory first: "U.S. Virgin Islands" holds "U.S.", and must never be read as the United States.
     found, rest = _territories_named(text)
     for low, name, key in _load().named:
-        pat = re.compile(rf"(?<![\w-]){re.escape(low)}(?![\w-])", re.IGNORECASE)
+        pat = _name_pattern(low)
         if pat.search(rest):
             found.append((name, key))
             rest = pat.sub(" ", rest)

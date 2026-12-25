@@ -5,6 +5,9 @@ worked example. The methods and their sources:
 
 - Exact Poisson interval for a count (Garwood 1936), from chi-square quantiles:
   lower = chi2(alpha/2; 2k) / 2, upper = chi2(1 - alpha/2; 2k + 2) / 2.
+  The chi-square quantiles come from the regularised incomplete gamma: its series and continued fraction
+  (Numerical Recipes 6.2) below a shape of 5,000, and from there Temme's uniform asymptotic expansion (Temme
+  1979, SIAM J Math Anal 10:757; NIST DLMF 8.12), so a count of a billion takes no longer than a count of ten.
 - Rate ratio with the log method on Poisson counts, and rate difference with the normal approximation on
   Poisson variances (Rothman KJ, Epidemiology: An Introduction, 2nd ed., 2012; Rothman, Greenland and Lash,
   Modern Epidemiology, 3rd ed., 2008, ch. 14). These large-sample intervals are not used below SMALL_COUNT (5)
@@ -62,6 +65,9 @@ from datetime import date, timedelta
 _EPS = 1e-15
 _MAX_ITER = 1000
 _TINY = 1e-300
+# From this shape up the incomplete gamma uses Temme's uniform expansion: the series and the continued fraction
+# need about eight times the square root of the shape in terms, past _MAX_ITER from a shape near 10,000.
+_LARGE_SHAPE = 5000.0
 
 
 class StatsError(ValueError):
@@ -102,6 +108,29 @@ class Estimate:
 # ---------------------------------------------------------------------------------- distributions
 
 
+def _not_converged() -> StatsError:
+    return StatsError("this interval could not be worked out to full precision, so none is given")
+
+
+def _gamma_large(a: float, x: float) -> float:
+    """Regularised lower incomplete gamma P(a, x) for a large shape, in constant time: Temme's uniform asymptotic
+    expansion (Temme 1979, SIAM J Math Anal 10:757; NIST DLMF 8.12.3 to 8.12.4, with the Taylor series of its
+    coefficients c0 and c1 about eta = 0). Its error from a shape of 5,000 up is at the level of rounding for
+    the tail probabilities intervals use; beyond the cut-off below (a tail under about 1e-40) it gives 0 or 1, so
+    quantiles are not meaningful for a p that far out."""
+    u = (x - a) / a
+    if u <= -1.0:  # x so far below the shape that u rounds to -1
+        return 0.0
+    half = u - math.log1p(u)  # eta squared / 2, with the sign of eta that of u
+    eta = math.copysign(math.sqrt(2.0 * half), u)
+    if abs(eta) > 0.2:  # a x eta^2 / 2 is at least 100 here: a tail below about 1e-40
+        return 0.0 if u < 0 else 1.0
+    c0 = -1 / 3 + eta * (1 / 12 + eta * (-2 / 135 + eta * (1 / 864 + eta / 2835)))
+    c1 = -1 / 540 - eta / 288
+    rest = math.exp(-a * half) / math.sqrt(2.0 * math.pi * a) * (c0 + c1 / a)
+    return 0.5 * math.erfc(-eta * math.sqrt(a / 2.0)) - rest
+
+
 def _gamma_series(a: float, x: float) -> float:
     """Regularised lower incomplete gamma P(a, x) by its power series (good for x < a + 1)."""
     term = 1.0 / a
@@ -113,6 +142,8 @@ def _gamma_series(a: float, x: float) -> float:
         total += term
         if abs(term) < abs(total) * _EPS:
             break
+    else:
+        raise _not_converged()
     return total * math.exp(-x + a * math.log(x) - math.lgamma(a))
 
 
@@ -136,6 +167,8 @@ def _gamma_cf(a: float, x: float) -> float:
         h *= delta
         if abs(delta - 1.0) < _EPS:
             break
+    else:
+        raise _not_converged()
     return math.exp(-x + a * math.log(x) - math.lgamma(a)) * h
 
 
@@ -147,6 +180,8 @@ def gamma_cdf(x: float, shape: float) -> float:
         raise StatsError("x must be finite")
     if x <= 0:
         return 0.0
+    if shape >= _LARGE_SHAPE:
+        return _gamma_large(shape, x)
     if x < shape + 1.0:
         return _gamma_series(shape, x)
     return 1.0 - _gamma_cf(shape, x)

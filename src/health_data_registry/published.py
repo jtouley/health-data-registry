@@ -1185,13 +1185,15 @@ def _between_rows(
     why_none = f"no interval: {interval_note(ds, s, metric)}, and none is worked out here"
     diff_row: list[Any] = [f"difference ({name_a} - {name_b})", label, what, _sig(av - bv), None, None,
                            diff_unit, "", ds.id]  # fmt: skip
-    diff_row[4:6], said = _interval(stats.difference_of_estimates, (av, a_ci, bv, b_ci), has_ci, why_none)
+    bounds, said = _interval(stats.difference_of_estimates, (av, a_ci, bv, b_ci), has_ci, why_none)
+    diff_row[4:6] = _rounded(bounds)
     ratio_row: list[Any] = [f"ratio ({name_a} / {name_b})", label, what, None, None, None, "", "", ds.id]
-    ratio_row[3:6], ratio_row[7] = _ratio_cells((av, a_ci, bv, b_ci), has_ci, name_b, why_none)
+    ratio, bounds, ratio_row[7] = _ratio_cells((av, a_ci, bv, b_ci), has_ci, name_b, why_none)
+    ratio_row[3:6] = [ratio, *_rounded(bounds)]
     diff_row[7] = "; ".join(filter(None, (in_percent(diff_unit, *diff_row[3:6], points=True), said)))
     for row in (ratio_row, diff_row):  # a part period on either side is said on both rows
         row[7] = "; ".join(x for x in (row[7], *part) if x)
-    rows = [ratio_row, diff_row, _percent_row(ratio_row, names, av, bv)]
+    rows = [ratio_row, diff_row, _percent_row(ratio_row, names, (av, bv), bounds)]
     if has_ci:
         # Whether the two published intervals overlap, as read: never a test (Schenker and Gentleman 2001).
         overlap = a_ci[0] <= b_ci[1] and b_ci[0] <= a_ci[1]
@@ -1205,39 +1207,49 @@ def _ratio_cells(
     has_ci: bool,
     name_b: str,
     why_none: str,
-) -> tuple[list[float | None], str]:
-    """(ratio, lower and upper, what is said) for two published figures and their intervals."""
+) -> tuple[float | None, tuple[float, float] | None, str]:
+    """(ratio, its unrounded bounds, what is said) for two published figures and their intervals."""
     av, _, bv, _ = figures
     if bv <= 0 or av < 0:
-        return [None, None, None], f"not computed: {name_b} is {bv:g}, so a ratio has no meaning"
-    interval, said = _interval(stats.ratio_of_estimates, figures, has_ci and av > 0, why_none)
-    return [_sig(av / bv), *interval], said
+        return None, None, f"not computed: {name_b} is {bv:g}, so a ratio has no meaning"
+    bounds, said = _interval(stats.ratio_of_estimates, figures, has_ci and av > 0, why_none)
+    return _sig(av / bv), bounds, said
 
 
-def _percent_row(ratio_row: list[Any], names: tuple[str, str], av: float, bv: float) -> list[Any]:
+def _percent_row(
+    ratio_row: list[Any],
+    names: tuple[str, str],
+    values: tuple[float, float],
+    bounds: tuple[float, float] | None,
+) -> list[Any]:
     """The percent change, from the ratio row: no ratio, no percent change."""
     name_a, name_b = names
-    _, label, what, ratio, lower, upper, _, said, source = ratio_row
+    av, bv = values
+    _, label, what, ratio, _, _, _, said, source = ratio_row
     pct_row: list[Any] = [f"percent change ({name_b} to {name_a})", label, what, None, None, None, "%",
                           said, source]  # fmt: skip
     if ratio is not None:
         pct_row[3] = _sig(100.0 * (av / bv - 1.0))
-        if lower is not None:
-            pct_row[4:6] = [_sig(100.0 * (float(lower) - 1.0)), _sig(100.0 * (float(upper) - 1.0))]
+        if bounds is not None:  # from the unrounded bounds, never the ratio row's rounded text
+            pct_row[4:6] = [_sig(100.0 * (x - 1.0)) for x in bounds]
     return pct_row
 
 
 def _interval(
     method: Callable[..., Any], figures: tuple[Any, ...], has_ci: bool, why_none: str
-) -> tuple[list[float | None], str]:
-    """(lower and upper, what is said) for a difference or ratio of two published figures."""
+) -> tuple[tuple[float, float] | None, str]:
+    """(unrounded lower and upper, what is said) for a difference or ratio of two published figures."""
     if not has_ci:
-        return [None, None], why_none
+        return None, why_none
     try:
         got = method(*figures)
     except stats.StatsError as e:
-        return [None, None], f"no interval: {e}"
-    return [_sig(got.lower), _sig(got.upper)], ""
+        return None, f"no interval: {e}"
+    return (got.lower, got.upper), ""
+
+
+def _rounded(bounds: tuple[float, float] | None) -> list[float | None]:
+    return [None, None] if bounds is None else [_sig(x) for x in bounds]
 
 
 def _group_key(ds: Dataset, s: Series, *dims: str) -> tuple[str, str, str, str]:
@@ -2116,6 +2128,9 @@ def _signal_row(row: list[Any], mine: Sequence[Point], year: int, week: int) -> 
         row[11] = f"not checked: {REPEATED}"
         return row
     by_week = {stats.mmwr_week(p.when.day): p for p in mine if p.when.day}
+    if not by_week:
+        row[11] = "not checked: no week of this series is in the data"
+        return row
 
     def mean(y: int, first: int) -> float | str:
         got = [by_week.get((y, w)) for w in range(first, first + WINDOW)]
