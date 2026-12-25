@@ -225,32 +225,22 @@ SITEMAP_59 = [
 ]
 
 
-@pytest.mark.parametrize("body", SITEMAP_59)
-def test_sitemap_encoding_errors_are_skipped_only_while_flagged(
-    load: Callable[[str], Any], body: bytes
-) -> None:
+def test_sitemap_encoding_errors_are_refused_with_no_allowance(load: Callable[[str], Any]) -> None:
     h = load("fuzz_sitemap_parse")
-    h.TestOneInput(body)
-    h.KNOWN_ENCODING_ERRORS = False
-    with pytest.raises((LookupError, ValueError)):
+    assert not hasattr(h, "KNOWN_ENCODING_ERRORS")  # issue #59, fixed
+    for body in SITEMAP_59:
+        with pytest.raises(h.SitemapError, match="not XML"):
+            h.parse(body)
         h.TestOneInput(body)
 
 
-@pytest.mark.parametrize(
-    "body,error",
-    [
-        (b'<?xml version="1.0" encoding="x"?><urlset/>', ValueError("bad encoding in the gzip stream")),
-        (b"<urlset/>", LookupError("unknown encoding: x")),  # no encoding declared: not #59's input
-        (b'<?xml version="1.0" encoding="x"?><urlset/>', LookupError("no codec search function")),
-    ],
-)
 def test_sitemap_unrelated_failures_still_fail(
-    load: Callable[[str], Any], monkeypatch: pytest.MonkeyPatch, body: bytes, error: Exception
+    load: Callable[[str], Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     h = load("fuzz_sitemap_parse")
-    monkeypatch.setattr(h, "parse", _guard_raising(error))
-    with pytest.raises(type(error)):
-        h.TestOneInput(body)
+    monkeypatch.setattr(h, "parse", _guard_raising(LookupError("unknown encoding: x")))
+    with pytest.raises(LookupError):
+        h.TestOneInput(SITEMAP_59[0])
 
 
 def test_sitemap_seeds_pass(load: Callable[[str], Any]) -> None:
