@@ -2,7 +2,8 @@
 version: 2
 models:
 - name: flag_unmapped_labels
-  description: One row per stored source and published condition label missing from that source's catalog list.
+  description: One row per stored source and published label, in its condition column, missing from that source's
+    catalog list.
   config:
     materialized: table
     contract:
@@ -12,9 +13,16 @@ models:
   meta:
     contract: contracts/models/flag_unmapped_labels.odcs.yaml
     contract_id: flag_unmapped_labels
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
-    primary_key: []
+    primary_key: &id001
+    - dataset
+    - label
+  data_tests:
+  - one_row_per_key:
+      name: flag_unmapped_labels_one_row_per_dataset_label
+      arguments:
+        columns: *id001
   columns:
   - name: dataset
     data_type: varchar
@@ -44,7 +52,7 @@ models:
         name: flag_unmapped_labels_label_not_null
   - name: row_count
     data_type: bigint
-    description: How many published rows carry the label.
+    description: How many published rows carry the label, its total and summary rows included.
     meta:
       logical_type: integer
       physical_type: BIGINT

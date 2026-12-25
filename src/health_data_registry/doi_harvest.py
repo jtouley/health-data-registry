@@ -32,6 +32,7 @@ It runs from the command line, the Python API or a workflow script, never inside
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC
@@ -171,6 +172,19 @@ def _batches(items: Sequence[str], size: int) -> Iterable[list[str]]:
         yield list(items[i : i + size])
 
 
+def taggable(sup: Supplement | None, text: str | None) -> str | None:
+    """The text the word rules may read: none when the supplement declares it a placeholder (not an abstract)."""
+    if sup is None or sup.placeholder_pattern is None or text is None:
+        return text
+    return None if re.fullmatch(sup.placeholder_pattern, text) else text
+
+
+def _tier(sup: Supplement, a: doi.Abstract, held: str | None) -> doi.Tier:
+    """The licence's tier, but link_only for a link-only supplement and for a placeholder that isn't an abstract."""
+    placeholder = a.abstract is not None and held is None
+    return "link_only" if sup.text_policy == "link_only" or placeholder else a.tier
+
+
 def row(
     a: doi.Abstract,
     *,
@@ -188,7 +202,8 @@ def row(
     A CC BY or CC0 abstract is public only with full attribution (registry.require_attribution); one that lacks
     any attribution field is refused the public tier and its text stays private.
     """
-    tier: doi.Tier = "link_only" if sup.text_policy == "link_only" else a.tier
+    held = taggable(sup, a.abstract)  # None for a declared placeholder: kept as sent, but no abstract
+    tier = _tier(sup, a, held)
     link = f"https://doi.org/{a.doi}"
     out = {
         "doi": a.doi,
@@ -210,7 +225,7 @@ def row(
         "pages": a.pages,
         "published": a.published,
         "doi_url": link,
-        **research_tags.tag_record(a.title, a.abstract),
+        **research_tags.tag_record(a.title, held),
         cols.text: a.abstract,
         str(cols.text_tier): tier,
         str(cols.text_licence): a.licence,
@@ -241,6 +256,7 @@ def keep_stored(
     *,
     missed: set[str],
     cols: ResearchColumns,
+    sup: Supplement | None = None,
 ) -> dict[str, Any]:
     """A new row, with what an API that couldn't be read this run (``missed``) gave the stored row kept: its
     provenance, the PubMed ids and the text with its tier and licence (taken together, never mixed). A value the new
@@ -258,7 +274,7 @@ def keep_stored(
     if out.get(cols.text) is None and old.get(cols.text):
         for col in (cols.text, str(cols.text_tier), str(cols.text_licence)):
             out[col] = old.get(col)
-        out.update(research_tags.tag_record(str(out["title"]), str(out[cols.text])))
+        out.update(research_tags.tag_record(str(out["title"]), taggable(sup, str(out[cols.text]))))
     apis = [a for a in doi.API_ORDER if a in str(out.get("metadata_sources") or "").split("; ") or a in kept]
     out["metadata_sources"] = "; ".join(apis)
     out["metadata_terms"] = "; ".join(doi.METADATA_TERMS[a] for a in apis)
@@ -358,6 +374,7 @@ def harvest(
             stored.get((d,)),
             missed=missed,
             cols=cols,
+            sup=sup,
         )
         for d, a in merged.items()
     ]

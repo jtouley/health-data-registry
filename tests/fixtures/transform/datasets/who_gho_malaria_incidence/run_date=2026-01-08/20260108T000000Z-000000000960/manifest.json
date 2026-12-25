@@ -1,0 +1,18 @@
+{
+  "dataset": "who_gho_malaria_incidence",
+  "snapshot_id": "20260108T000000Z-000000000960",
+  "contract_version": "synthetic",
+  "semantic_version": "synthetic",
+  "catalog_status": "draft",
+  "retrieved_at": "2026-01-08T00:00:00+00:00",
+  "source_urls": [
+    "https://example.invalid/synthetic/who_gho_malaria_incidence.json"
+  ],
+  "raw_sha256": [
+    "56fd13a24bc6bfec557699a57e6a850d19829125b60452ddb9527fd0be0ffd14"
+  ],
+  "row_count": 5,
+  "licence": "synthetic",
+  "redistribution": false,
+  "partial": false
+}
