@@ -1,0 +1,116 @@
+id: hivglasgow_abstracts
+title: HIV Glasgow congress abstracts (Journal of the International AIDS Society supplements)
+agency: International Congress on Drug Therapy in HIV Infection (HIV Glasgow)
+publisher: HIV Glasgow Congress on Drug Therapy in HIV Infection abstracts as published by International AIDS Society
+  in Journal of the International AIDS Society supplements
+level: international
+country: null
+research_areas:
+- infectious_disease
+- research_landscape
+id_areas:
+- hiv
+- hepatitis
+- tb
+- stis
+years:
+  start: 2010
+  end: 2014
+geography:
+- world
+shape: registry
+grain: 'One row is one HIV Glasgow abstract (one DOI) in one conference year: title, authors as published,
+  journal, the DOI link, its licence, our own rule-based tags and, where an API returns it, its text.'
+refresh: irregular
+licence:
+  id: doi-abstracts-mixed
+  redistribution: false
+  terms_url: https://www.crossref.org/documentation/retrieve-metadata/rest-api/
+hosting: private
+private_store: rows
+# The column roles the harvester and the publish checks read (registry.ResearchColumns, #1066): the abstract text with
+# its tier and licence, the PubMed ids, the attribution a public abstract carries, each enriching API's provenance
+# and the columns every conference's rows share in the research index.
+research_columns:
+  text: abstract_text
+  text_tier: abstract_tier
+  text_licence: abstract_licence
+  ids: [pubmed_pmid, pmcid]
+  attribution: {authors: authors, title: title, journal: journal, doi_url: doi_url, licence: abstract_licence}
+  provenance:
+    openalex: {source_url: openalex_source_url, raw_sha256: openalex_raw_sha256, retrieved_at: openalex_retrieved_at}
+    europepmc: {source_url: europepmc_source_url, raw_sha256: europepmc_raw_sha256,
+                retrieved_at: europepmc_retrieved_at}
+  index: [abstract_number, year, title, authors, session_type, session_title, category, page_url, poster_url,
+          condition_tags, design_tags, data_source_tags, geography_tags, pubmed_pmid, retrieved_at]
+# Its dbt models run only in a private-tier build, never on a read: the tools read its rows themselves.
+models: private_tier
+citation: <authors>. <title>. Journal of the International AIDS Society <volume>(<issue>):<pages>. https://doi.org/<doi>
+  (abstract, HIV Glasgow <year>; metadata via Crossref, accessed <retrieved_at>).
+apa:
+  author: "International Congress on Drug Therapy in HIV Infection"
+  publisher: "International AIDS Society"
+source:
+  portal: doi
+  host: api.crossref.org
+  dataset: journals/1758-2652
+  landing_url: https://onlinelibrary.wiley.com/journal/17582652
+  api_url: https://api.crossref.org/journals/1758-2652/works
+  conference: hivglasgow
+  conference_name: HIV Glasgow Congress on Drug Therapy in HIV Infection
+  supplements:
+  - year: 2010
+    issn: 1758-2652
+    volume: '13'
+    issue: 'S4'
+    doi_prefix: 10.1186/1758-2652-13-s4-
+    exclude_dois:
+    - 10.1186/1758-2652-13-s4-p229
+    from_pub_date: '2010-11-01'
+    until_pub_date: '2010-11-30'
+    verified: true
+    evidence: 'Crossref, read 25 Dec 2026: JIAS volume 13, issue S4 (November 2010) holds 245 works under
+      10.1186/1758-2652-13-s4-*, one DOI per abstract (keynote, oral and poster codes), CC BY 3.0 with text;
+      one says Abstract withdrawn and is left out. That this is the 10th congress (Glasgow, November 2010)
+      is inferred and is an open question until the maintainer confirms it.'
+  - year: 2012
+    issn: 1758-2652
+    volume: '15'
+    issue: 'S4'
+    doi_prefix: 10.7448/ias.15.6.
+    from_pub_date: '2012-11-01'
+    until_pub_date: '2012-11-30'
+    verified: true
+    evidence: 'Crossref, read 25 Dec 2026: JIAS volume 15, issue S4 (November 2012) holds 355 works under
+      10.7448/ias.15.6.*, one DOI per abstract, CC BY 3.0 with text. That this is the 11th congress
+      (Glasgow, November 2012) is inferred and is an open question until the maintainer confirms it.'
+  - year: 2014
+    issn: 1758-2652
+    volume: '17'
+    issue: '4S3'
+    doi_prefix: 10.7448/ias.17.4.
+    exclude_dois:
+    - 10.7448/ias.17.4.19708
+    from_pub_date: '2014-11-01'
+    until_pub_date: '2014-11-30'
+    verified: true
+    evidence: 'Crossref, read 25 Dec 2026: JIAS volume 17, issue 4S3 (November 2014) holds 345 abstracts and an
+      author index under 10.7448/ias.17.4.*, one DOI each, CC BY 3.0 with text. A web search on 25 Dec 2026
+      showed a journal record naming the 12th International Congress on Drug Therapy in HIV Infection
+      (Glasgow, 2 to 6 November 2014) for this volume.'
+  enrich_hosts:
+  - api.openalex.org
+  - www.ebi.ac.uk
+codebook_url: https://www.crossref.org/documentation/retrieve-metadata/rest-api/
+caveats:
+- An abstract is not a peer-reviewed paper; many are never published in full.
+- 'Metadata comes from Crossref, OpenAlex and Europe PMC, not the conference: a year holds the abstracts the journal
+  supplement published under one DOI each.'
+- Abstract text is kept whenever an open bibliographic API returns it, whatever its licence; where none does, read the abstract at its DOI link.
+- Condition, design, data-source and geography tags come from fixed word rules over the title and text, not from
+  a model; a missing tag doesn't mean the topic is absent.
+- Kept in this source's private store only for now. CC BY and CC0 abstracts may be shared publicly, always with
+  their authors, title, journal, DOI link and licence; other licences never are.
+contract: contracts/hivglasgow_abstracts.odcs.yaml
+semantic_model: semantic/hivglasgow_abstracts.yaml
+status: draft
