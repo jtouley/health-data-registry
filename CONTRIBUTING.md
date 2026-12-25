@@ -105,19 +105,19 @@ A dataset is added in one pull request. Agents follow the
 3. **Semantic model** in `semantic/`: the metrics a question can ask for, with how each aggregates (rates and
    totals are never summed).
 
-No question sets come with the pull request. After it merges, the go-live eval, when it is enabled, writes and runs
-new ones for `hosting: public` datasets ([go-live eval](docs/dev/automation.md#go-live-eval-golive-evalyml)).
+No question sets come with the pull request, and none run by themselves. The maintainer may start the optional
+question tests for a `hosting: public` dataset ([go-live eval](docs/dev/automation.md#go-live-eval-golive-evalyml)).
 
 Each fact about a dataset is written in one of these three files, once. `make contracts` writes everything that
 repeats it: the staging and intermediate models, the condition lists and the dataset's port in the hub's data product.
 `make contracts` also writes a plain mart for the dataset. Write its model contract by hand only for a mart that
 renames or derives columns ([docs/dev/README.md](docs/dev/README.md#adding-a-dataset)).
 
-`make check-contracts` must pass against the live source. The contract stays `status: draft`. For a
-`hosting: public` dataset the passing question sets are its review (hard rule 17); any other dataset gets none, so
-the maintainer reviews its contract before it merges (hard rule 3). The maintainer may record a review with
+`make check-contracts` must pass against the live source. The contract stays `status: draft`. Going live needs neither
+the question tests nor `decide review` (hard rules 3 and 17). A dataset that isn't `hosting: public` gets no question
+tests, so the maintainer reviews its contract before it merges (hard rule 3). The maintainer may record a review with
 `health-data-registry decide review` ([docs/dev/README.md](docs/dev/README.md#contract-versions-and-owner-decisions)),
-never by editing `status:` in the catalog. Sources whose terms forbid redistribution are fetched at run
-time and never snapshotted.
+never by editing `status:` in the catalog. Sources whose terms forbid redistribution are fetched at run time and never
+snapshotted.
 
 If you want a dataset but can't do the work, open a **Dataset request** issue instead.

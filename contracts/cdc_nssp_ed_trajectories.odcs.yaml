@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nssp_ed_trajectories
 name: NSSP Emergency Department Visit Trajectories by State and Sub-State Regions (COVID-19, Influenza, RSV, Combined)
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:
@@ -14,6 +14,8 @@ description:
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/rdmq-nq56.json", description: "Socrata metadata (dataset description, column names and display names, licence, update frequency, suggested citation), read 2026-11-25"}
     - {type: businessDefinition, url: "https://www.cdc.gov/ncird/surveillance/respiratory-illnesses/index.html#companion-guide", description: "Companion Guide: NSSP Emergency Department Data on Respiratory Illness, linked from the dataset description (not fetched; see openQuestions)"}
     - {type: businessDefinition, url: "https://seer.cancer.gov/seerstat/variables/countyattribs/hsa.html", description: "Health Service Area definition, linked from the dataset description (not fetched)"}
+context:
+  instructions: "Weekly percent of emergency department visits for COVID-19, influenza, RSV and the three combined, for the United States, states and counties (as Health Service Areas), with CDC's trend and activity level for each virus."
 servers:
   - id: data_cdc_gov
     server: data.cdc.gov
@@ -26,6 +28,30 @@ schema:
     logicalType: object
     description: "Wide table: one row per week and place (the United States, a state, or a county carrying its Health Service Area's values), with one column per virus for each measure."
     dataGranularityDescription: "week ending date x place (United States, state, or county by FIPS code)"
+    context:
+      instructions: "Read one virus, place and week: the state or United States row for a whole state or the nation."
+      constraints:
+        - id: visits-not-infections
+          constraint: "Do not read a percent of emergency department visits as a count of infections or a rate in the population."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/rdmq-nq56.json"}
+        - id: county-is-its-hsa
+          constraint: "Do not present a county's figure as the county's own: it is its Health Service Area's, shared by every county in that area."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/rdmq-nq56.json"}
+        - id: not-added
+          constraint: "Do not add percents across viruses, places or weeks, or build a state from its county rows, without saying that the result is not CDC's figure."
+        - id: missing-not-zero
+          constraint: "Do not read Data Unavailable, Limited Data, Sparse or an empty value as 0."
+        - id: levels-are-cdcs
+          constraint: "Do not work out an activity level from a percent: the levels are CDC's and their cut-points are not in this table."
+        - id: smoothed-is-not-observed
+          constraint: "Do not compare a smoothed percent with an observed one without saying which is which."
+      verifiedStatements:
+        - question: "What percent of emergency department visits in Michigan were for influenza in the latest four weeks?"
+          answer: "SELECT strftime(week_end, '%Y-%m-%d') AS week_ending, percent_visits_influenza FROM cdc_nssp_ed_trajectories WHERE trend_source = 'State' AND geography = 'Michigan' ORDER BY week_end DESC LIMIT 4"
+        - question: "In which states does no county have a COVID-19 percent in the latest week?"
+          answer: "SELECT geography FROM cdc_nssp_ed_trajectories WHERE trend_source = 'HSA' AND week_end = (SELECT MAX(week_end) FROM cdc_nssp_ed_trajectories) GROUP BY geography HAVING COUNT(percent_visits_covid) = 0 ORDER BY geography"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/rdmq-nq56.json"}
     customProperties:

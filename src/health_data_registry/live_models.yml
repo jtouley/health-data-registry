@@ -7,7 +7,7 @@ datasets:
   # ahead_ehe_indicators
   ahead_ehe_indicators:
     contract: contracts/ahead_ehe_indicators.odcs.yaml
-    contract_version: 0.3.2
+    contract_version: 0.3.3
     # what the live read of ahead_ehe_indicators runs
     raw_fields:
     - count
@@ -299,7 +299,7 @@ datasets:
   # ahead_ehe_jurisdictions
   ahead_ehe_jurisdictions:
     contract: contracts/ahead_ehe_jurisdictions.odcs.yaml
-    contract_version: 0.3.2
+    contract_version: 0.3.3
     # what the live read of ahead_ehe_jurisdictions runs
     raw_fields:
     - count
@@ -4076,7 +4076,7 @@ datasets:
   # mdhhs_measles_county
   mdhhs_measles_county:
     contract: contracts/mdhhs_measles_county.odcs.yaml
-    contract_version: 0.6.0
+    contract_version: 0.6.1
     # what the live read of mdhhs_measles_county runs
     raw_fields:
     - County (alias)
@@ -7886,7 +7886,7 @@ datasets:
   # who_gho_hiv_incidence
   who_gho_hiv_incidence:
     contract: contracts/who_gho_hiv_incidence.odcs.yaml
-    contract_version: 0.4.0
+    contract_version: 0.4.1
     # what the live read of who_gho_hiv_incidence runs
     raw_fields:
     - Comments
@@ -9199,7 +9199,7 @@ datasets:
   # who_gho_tb_incidence
   who_gho_tb_incidence:
     contract: contracts/who_gho_tb_incidence.odcs.yaml
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     # what the live read of who_gho_tb_incidence runs
     raw_fields:
     - Comments
