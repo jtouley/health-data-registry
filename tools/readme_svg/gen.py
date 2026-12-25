@@ -12,12 +12,11 @@ Design system (viewBox units; every SVG is 660 wide and shown at 440 px on deskt
   spacing: multiples of 4.
   colour: one neutral ramp (ink, muted, line) plus one accent (teal), each with a dark-theme step.
           Contrast ratios (WCAG 2) are noted beside each token.
-  status: shape and words always carry it (filled tick, dashed ring, dash; group titles; "provisional"),
+  status: shape and words always carry it (solid bar, dashed outline; "provisional"),
           never colour alone.
 """
 
 import sys
-from collections.abc import Callable
 from pathlib import Path
 
 Theme = dict[str, str]
@@ -94,8 +93,12 @@ def hero(t: Theme) -> str:
     )
     rows = [
         (slip, "You ask Claude a question", ["In plain words, as you would", "ask a colleague"]),
-        (look, "It checks official public data", ["CDC and WHO today, state", "health departments next"]),
-        (report, "You get the number", ["With its source and the date", "it was checked"]),
+        (
+            look,
+            "It checks official public data",
+            ["Such as CDC, WHO, Michigan", "and Detroit health departments"],
+        ),
+        (report, "You get the number", ["With its source; the link", "and date when you ask"]),
     ]
     step = 148
     body = (
@@ -111,101 +114,28 @@ def hero(t: Theme) -> str:
     return svg(
         2 * step + 120,
         "How it works, in three steps",
-        "You ask Claude a question in plain words. It checks official public data: CDC and WHO today, state health "
-        "departments next. You get the number with its source and the date it was checked.",
+        "You ask Claude a question in plain words. It checks official public data, such as CDC, WHO, and Michigan "
+        "and Detroit health departments. You get the number with its source, and the link and date when you ask.",
         body,
     )
 
 
-# ---------------------------------------------------------------- 2. coverage
-def coverage(t: Theme) -> str:
-    ink, muted, line, acc = t["ink"], t["muted"], t["line"], t["accent"]
-    # Only what catalog/ has: NNDSS lists every notifiable condition by state; NHSN AR is by state; RESP-NET gives
-    # rates for its surveillance sites' catchment areas, not admissions; HAICViz CDI is pooled across EIP sites.
-    now = [
-        [
-            "Notifiable infections by US state,",
-            'from <tspan font-style="italic">C. auris</tspan> to syphilis',
-        ],
-        ["Antibiotic resistance in hospital", "infections, by state"],
-        ["COVID-19, flu and RSV hospitalization", "rates at CDC surveillance sites"],
-        [
-            '<tspan font-style="italic">C. difficile</tspan> infections, national,',
-            "from CDC surveillance sites",
-        ],
-        ["Tuberculosis and new HIV infections", "by country (WHO)"],
-    ]
-    nxt = [["Measles cases by Michigan county"], ["Detroit Health Department figures"]]
-    later: list[list[str]] = []  # nothing is listed as not covered for now
-
-    def mark_now(y: float) -> str:
-        return (
-            f'<circle cx="14" cy="{y}" r="13" fill="{acc}"/>'
-            f'<path d="M8 {y}l4 4 8-8.5" stroke="{t["on_accent"]}" stroke-width="3" fill="none" '
-            f'stroke-linecap="round" stroke-linejoin="round"/>\n'
-        )
-
-    def mark_next(y: float) -> str:
-        return f'<circle cx="14" cy="{y}" r="12" fill="none" stroke="{acc}" stroke-width="3" stroke-dasharray="5 4"/>\n'
-
-    def mark_later(y: float) -> str:
-        return f'<path d="M4 {y}h20" stroke="{muted}" stroke-width="3" stroke-linecap="round"/>\n'
-
-    def group(
-        title: str, note: str | None, items: list[list[str]], mark: Callable[[float], str], y: float
-    ) -> tuple[str, float]:
-        out = text(0, y, title, ink, TITLE, 600)
-        if note:
-            y += 40
-            out += text(0, y, note, muted)
-        y += 8
-        for lines in items:
-            y += 48
-            out += mark(y - 10)
-            for j, ln in enumerate(lines):
-                out += text(44, y + j * LEAD, ln, ink)
-            y += LEAD * (len(lines) - 1)
-        return out, y
-
-    body, y = "", 36.0
-    g, y = group("Covered now", "From CDC, except where marked", now, mark_now, y)
-    body += g
-    for title, items, mark in [("Coming next", nxt, mark_next), ("Not covered yet", later, mark_later)]:
-        if not items:
-            continue
-        y += 32
-        body += f'<path d="M0 {y}H{W}" stroke="{line}" stroke-width="1"/>\n'
-        y += 52
-        g, y = group(title, None, items, mark, y)
-        body += g
-    return svg(
-        int(y) + 16,
-        "What it covers",
-        "Covered now, from CDC: notifiable infections by US state, from C. auris to syphilis; antibiotic "
-        "resistance in hospital infections, by state; COVID-19, flu and RSV hospitalization rates at CDC "
-        "surveillance sites; C. difficile infections, national, from CDC surveillance sites. From WHO: "
-        "tuberculosis and new HIV infections by country. "
-        "Coming next: measles cases by Michigan county; Detroit Health Department figures.",
-        body,
-    )
-
-
-# ---------------------------------------------------------------- 3. chart
-# CDC NNDSS (data.cdc.gov/d/x9gk-5huc), Michigan, "Candida auris, clinical", checked 25 November 2026.
+# ---------------------------------------------------------------- 2. chart
+# CDC NNDSS (data.cdc.gov/d/x9gk-5huc), Michigan, "Candida auris, clinical", checked December 25, 2026.
 # year end: m3 (cumulative YTD) at the year's last MMWR week (2022-2024 week 52, 2025 week 53).
-# later: m4 (previous year's YTD) in the next year's table at its last week; 2025's is 2026 week 45, the newest
+# later: m4 (previous year's YTD) in the next year's table at its last week; 2025's is 2026 week 50, the newest
 # week published, so it is still rising. Every figure is provisional: CDC calls none of them final.
 C_AURIS_MI: tuple[tuple[str, int, int], ...] = (
     ("2022", 27, 33),
     ("2023", 103, 110),
     ("2024", 174, 184),
-    ("2025", 178, 217),
+    ("2025", 178, 244),
 )
 
 
 def chart(t: Theme) -> str:
     ink, muted, line, acc, soft = t["ink"], t["muted"], t["line"], t["accent"], t["accent_soft"]
-    base, h, vmax, bw = 380, 224, 240, 48
+    base, h, vmax, bw = 380, 224, 270, 48
     body = (
         f'<defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
         f'<rect width="8" height="8" fill="{soft}"/><rect width="3" height="8" fill="{acc}"/></pattern></defs>\n'
@@ -244,13 +174,13 @@ def chart(t: Theme) -> str:
         f'stroke-width="2.5" stroke-dasharray="6 4"/>\n'
     )
     body += text(300, ly, "CDC\u2019s later count", ink)
-    body += text(0, ly + 44, "2025\u2019s later count is to week 45 of 2026", muted)
+    body += text(0, ly + 44, "2025\u2019s later count is to week 50 of 2026", muted)
     return svg(
         ly + 64,
         "Example answer: clinical C. auris cases in Michigan",
-        "Bar chart of clinical Candida auris cases reported in Michigan, from CDC, checked 25 November 2026. "
+        "Bar chart of clinical Candida auris cases reported in Michigan, from CDC, checked December 25, 2026. "
         "All figures are provisional. Count at year end, then CDC's later count from the next year's table: "
-        "2022, 27 then 33; 2023, 103 then 110; 2024, 174 then 184; 2025, 178 then 217 by week 45 of 2026.",
+        "2022, 27 then 33; 2023, 103 then 110; 2024, 174 then 184; 2025, 178 then 244 by week 50 of 2026.",
         body,
     )
 
@@ -258,7 +188,7 @@ def chart(t: Theme) -> str:
 def render() -> dict[str, str]:
     """Every README image, by file name."""
     out = {}
-    for name, fn in [("how-it-works", hero), ("coverage", coverage), ("example-c-auris-michigan", chart)]:
+    for name, fn in [("how-it-works", hero), ("example-c-auris-michigan", chart)]:
         for theme, tok in THEMES.items():
             out[f"{name}-{theme}.svg"] = fn(tok)
     return out

@@ -1,5 +1,5 @@
 """Nothing a doctor or their assistant sees casts doubt on the tool (the maintainer's decision of 25 Dec 2026): no
-answer, tool description, server instruction, helper, plugin or kit text, README or docs/tools.md says a source is
+answer, tool description, server instruction, helper, plugin or kit text, README, docs/tools.md or page on the site says a source is
 unreviewed, untested or unconfirmed. Facts about the data (suppression, gaps, what the publisher doesn't say) stay.
 Review and test status live in maintainer views only (validate, readiness, the control plane)."""
 
@@ -56,6 +56,7 @@ def test_no_description_helper_or_doc_casts_doubt_on_the_tool(tmp_path: Path) ->
         bad += _found(t.name, f"{t.description} {json.dumps(t.input_schema)}")
     files = [ROOT / "README.md", ROOT / "docs/tools.md", ROOT / "docs/helpers.md", ROOT / "docs/setup.md"]
     files += [ROOT / "docs/data-conventions.md"]
+    files += [ROOT / "docs/site.yaml", *(ROOT / "site").glob("*.html")]
     for folder in ("plugin", "template"):
         files += [p for p in (ROOT / folder).rglob("*") if p.is_file() and p.suffix in {".md", ".json"}]
     for p in files:

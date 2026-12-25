@@ -13,7 +13,7 @@ sources:
       never in the lake. The server reads it from the publisher on each question and runs these models in memory;
       dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.3.3
+      raw_contract_version: 0.4.0
       contract: contracts/ahead_ehe_indicators.odcs.yaml
       load: snapshot
       load_key: []
@@ -102,14 +102,15 @@ sources:
         so some values carry float noise (e.g. 73.90000000000001 for 73.9).)'
     - name: percentage_lower_confidence_bound
       data_type: varchar
-      description: Publisher field percentage_lower_confidence_bound, as text; read into percentage_lower_95 (Lower
+      description: 'Publisher field percentage_lower_confidence_bound, as text; read into percentage_lower_95 (Lower
         bound of the published 95% interval. On knowledge of status rows it bounds the percentage. On incidence
-        rows, where no percentage is published, it bounds the incidence rate per 100,000.)
+        rows, where no percentage is published, AHEAD doesn''t say what it bounds: it is read as the incidence rate
+        per 100,000''s, which isn''t confirmed.)'
     - name: percentage_upper_confidence_bound
       data_type: varchar
       description: 'Publisher field percentage_upper_confidence_bound, as text; read into percentage_upper_95 (Upper
-        bound of the published 95% interval: of the percentage on knowledge of status rows, of the incidence rate
-        per 100,000 on incidence rows.)'
+        bound of the published 95% interval. On knowledge of status rows it bounds the percentage. On incidence
+        rows AHEAD doesn''t say what it bounds: it is read as the incidence rate per 100,000''s, which isn''t confirmed.)'
     - name: population
       data_type: varchar
       description: 'Publisher field population, as text; read into denominator (The number of people the rate or
@@ -214,7 +215,7 @@ sources:
       question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var
       live_only_models set.'
     meta:
-      raw_contract_version: 0.3.3
+      raw_contract_version: 0.3.4
       contract: contracts/ahead_ehe_jurisdictions.odcs.yaml
       load: snapshot
       load_key: []
@@ -312,16 +313,18 @@ sources:
         so some values carry float noise (e.g. 73.90000000000001 for 73.9).)'
     - name: percentage_lower_confidence_bound
       data_type: varchar
-      description: Publisher field percentage_lower_confidence_bound, as text; read into percentage_lower_95 (Lower
+      description: 'Publisher field percentage_lower_confidence_bound, as text; read into percentage_lower_95 (Lower
         bound of the published 95% interval. On knowledge of status rows it bounds the percentage. On incidence
-        rows, where no percentage is published, it bounds the incidence rate per 100,000.)
+        rows, where no percentage is published, AHEAD doesn''t say what it bounds: it is read as the incidence rate
+        per 100,000''s, which isn''t confirmed.)'
     - name: percentage_upper_confidence_bound
       data_type: varchar
       description: 'Publisher field percentage_upper_confidence_bound, as text; read into percentage_upper_95 (Upper
-        bound of the published 95% interval: of the percentage on knowledge of status rows, of the incidence rate
-        per 100,000 on incidence rows. On incidence rows it can pass 100, as a rate per 100,000 can (DeKalb County
-        2022: 114.1, and Fulton County 2021: 100.3, on 2026-12-11); that is not a share above 100%. No knowledge-of-status
-        bound passed 100 on 2026-12-11; bounds are not held to 0-100 and are kept as published.)'
+        bound of the published 95% interval. On knowledge of status rows it bounds the percentage. On incidence
+        rows AHEAD doesn''t say what it bounds: it is read as the incidence rate per 100,000''s, which isn''t confirmed.
+        On incidence rows it can pass 100, as a rate per 100,000 can and a share cannot (DeKalb County 2022: 114.1,
+        and Fulton County 2021: 100.3, on 2026-12-11); that is not a share above 100%. No knowledge-of-status bound
+        passed 100 on 2026-12-11; bounds are not held to 0-100 and are kept as published.)'
     - name: population
       data_type: varchar
       description: 'Publisher field population, as text; read into denominator (The number of people the rate or
@@ -2754,7 +2757,7 @@ sources:
       as text: the file exactly as the publisher laid it out; staging reshapes it (wide_to_long). Only the full
       load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.2
+      raw_contract_version: 0.2.3
       contract: contracts/cdc_hiv_diagnoses_characteristics.odcs.yaml
       load: snapshot
       load_key: []
@@ -2949,7 +2952,7 @@ sources:
       them on, every value as text: the file exactly as the publisher laid it out; staging reshapes it (wide_to_long).
       Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.2
+      raw_contract_version: 0.2.3
       contract: contracts/cdc_hiv_prevalence_characteristics.odcs.yaml
       load: snapshot
       load_key: []
@@ -3143,7 +3146,7 @@ sources:
       publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.2
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_hiv_surveillance_report.odcs.yaml
       load: snapshot
       load_key: []
@@ -3336,6 +3339,87 @@ sources:
       data_type: varchar
       description: The adapter's record of the number format of the sheet cell Prevalence of diagnosed HIV, year-end
         2024 | Total | Rateb was read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_iis_covid_doses
+    description: 'Raw records of COVID-19 Vaccination Coverage (1+ Doses) from State Immunization Registries (IIS),
+      by Season, Month, Age Group and Jurisdiction as the adapter hands them on, every value as text: the file exactly
+      as the publisher laid it out; staging reshapes it (label_columns). Only the full load the dataset''s LATEST
+      pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_iis_covid_doses.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - age_group_label
+      - child_or_adult
+      - current_season
+      - estimate
+      - jurisdiction
+      - legend
+      - month
+      - numerator
+      - population
+      live_only: false
+    columns:
+    - name: age_group_label
+      data_type: varchar
+      description: Publisher field age_group_label, as text; read into age_group_label (The age group, as CDC labels
+        it. '18+ years' holds the three adult groups and '6 months to 17 years' the five child groups.)
+    - name: child_or_adult
+      data_type: varchar
+      description: Publisher field child_or_adult, as text; read into child_or_adult (Child or Adult, by the age
+        range (CDC's column description).)
+    - name: current_season
+      data_type: varchar
+      description: Publisher field current_season, as text; read into current_season (The vaccination season, such
+        as 2024-25 (CDC's column 'current_season'). Despite the name, the table holds every season from 2023-24,
+        not only the current one. A season runs from July 1 (dataset description).)
+    - name: estimate
+      data_type: varchar
+      description: 'Publisher field estimate, as text; read into estimate (CDC''s ''Estimate'' (column description
+        ''Monthly percent coverage''), sent as a share from 0 to 1: numerator divided by population. 0.17 means
+        17%. Empty where CDC shows no data.)'
+    - name: jurisdiction
+      data_type: varchar
+      description: 'Publisher field jurisdiction, as text; read into jurisdiction (Where the people live: a state,
+        DC, a territory or freely associated state, or a city. New York City and Philadelphia report apart from
+        their states, so the New York and Pennsylvania rows leave them out; Chicago''s data are reported with Illinois
+        (dataset footnotes). CDC does not say where Houston''s are. Chicago, Houston, Kansas, Massachusetts, Nebraska,
+        Rhode Island, South Carolina and Virginia have rows but no figure in any month (read 2026-12-25). ''U.S.
+        Virgin Islands '' is sent with a trailing space.)'
+    - name: legend
+      data_type: varchar
+      description: Publisher field legend, as text; read into legend (Jurisdiction and age group joined for CDC's
+        chart legend (column description), with the season first.)
+    - name: month
+      data_type: varchar
+      description: 'Publisher field month, as text; read into month (The month through which the row counts, as
+        sent: JUL to JUN. Counts are cumulative from July 1 through this month (dataset description).)'
+    - name: numerator
+      data_type: varchar
+      description: Publisher field numerator, as text; read into numerator (Number of people who received 1 or more
+        COVID-19 doses, cumulative from July 1 through the month (CDC's column description 'Number of people receiving
+        1+ COVID-19 dose'). Counts people at least 6 months old by October 1 (stated for 2026). Includes valid and
+        invalid doses, people who have since died and people in the jurisdiction whose address is unknown; excludes
+        people a provider says have left the jurisdiction (dataset footnotes). Empty where CDC shows no data; never
+        zero for missing.)
+    - name: population
+      data_type: varchar
+      description: 'Publisher field population, as text; read into population (The denominator: the U.S. Census
+        Bureau population estimate for the age group and jurisdiction. CDC''s footnote says states and localities
+        use the estimate of the year before the season (2025 for 2026-27), and territories and freely associated
+        states the Census International Database; which year the earlier seasons here use isn''t established. Empty
+        where CDC shows no data.)'
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
@@ -8117,7 +8201,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.2
+      raw_contract_version: 0.4.0
       contract: contracts/cdc_sti_annual.odcs.yaml
       load: snapshot
       load_key: []

@@ -1,0 +1,97 @@
+dataset: cdc_iis_covid_doses
+version: 0.1.0
+vaccination_coverage: [iis_covid_dose_coverage]
+# One published share per season, month, jurisdiction and age group (aggregation none). Months are cumulative and
+# never added. The count (numerator) and population are in the table for query_sql: no measure kind fits people
+# vaccinated.
+dimensions:
+  - {name: place, column: jurisdiction, type: categorical, non_additive: true, non_additive_reason: "each share is of its own jurisdiction's population", description: "A state, DC, territory or locality that reports apart."}
+  - {name: group, column: age_group_label, type: categorical, non_additive: true, non_additive_reason: "age groups contain each other, and shares are never added", description: "CDC's age group."}
+  - {name: season, column: current_season, type: time, grain: season, non_additive: false, description: "Vaccination season, July to June, e.g. 2024-25."}
+  - {name: through_month, column: month, type: categorical, non_additive: true, non_additive_reason: "coverage is cumulative, so each month already holds the months before it", description: "The month counted through, JUL to JUN."}
+measures:
+  - {name: coverage, column: estimate, kind: estimate, unit: "proportion (0 to 1) as published; multiply by 100 for percent", description: "Share of the age group's Census population with 1+ COVID-19 dose recorded in the jurisdiction's registry, from July 1 through the month."}
+metrics:
+  - name: iis_covid_dose_coverage
+    description: "Share (0 to 1) of an age group with 1+ COVID-19 dose in the jurisdiction's immunization registry, cumulative from July 1 through a month of a season, read as published and never added up."
+    measure: coverage
+    aggregation: none
+    exclude_total_rows: false
+    filters: []
+    uncertainty: none
+    uncertainty_reason: "CDC calculates no standard errors for registry data (dataset footnotes)."
+# Coverage is cumulative, so a season has one figure for each month it has reached. Each series reads one month, or two
+# places or seasons could not be compared: April, the last month most places report (52, 53 and 25 places with an adult
+# figure in the first three seasons, against 34, 38 and 22 in May), and October, which every season has, the current one
+# included (read 2026-12-25). Every other month is in the table (query_sql). Which months to show is a draft choice
+# pending a maintainer's review (contract open question 'Headline months').
+# The measure is "estimate", not "percent": CDC sends a share from 0 to 1, and a percent column beside 0.15 would
+# understate it a hundredfold. Series cover three of CDC's ten age groups; the other seven (6-23 months, 2-4, 5-8,
+# 9-12, 13-17, 18-49 and 50-64 years) are in the table for query_sql.
+series:
+  - condition: "COVID-19 vaccination"
+    label: "COVID-19 vaccine, 1+ dose from July 1 through April, share (0 to 1) of adults 18 years and older in immunization registries (IIS)"
+    metric: iis_covid_dose_coverage
+    measure: estimate
+    filters: {group: "18+ years", through_month: "APR"}
+    location_dimension: place
+    time_dimension: season
+    asked_with: ["vaccination", "vaccinations", "vaccinated", "vaccine", "vaccines", "coverage", "immunization", "dose", "doses", "registry", "uptake"]
+    covers_ages: {groups: [adult], said: "adults 18 years and older"}
+  - condition: "COVID-19 vaccination"
+    label: "COVID-19 vaccine, 1+ dose from July 1 through April, share (0 to 1) of adults 65 years and older in immunization registries (IIS)"
+    metric: iis_covid_dose_coverage
+    measure: estimate
+    filters: {group: "65+ years", through_month: "APR"}
+    location_dimension: place
+    time_dimension: season
+    asked_with: ["vaccination", "vaccinations", "vaccinated", "vaccine", "vaccines", "coverage", "immunization", "dose", "doses", "registry", "uptake"]
+    covers_ages: {groups: [adult], said: "adults 65 years and older"}
+  - condition: "COVID-19 vaccination"
+    label: "COVID-19 vaccine, 1+ dose from July 1 through April, share (0 to 1) of children 6 months to 17 years in immunization registries (IIS)"
+    metric: iis_covid_dose_coverage
+    measure: estimate
+    filters: {group: "6 months to 17 years", through_month: "APR"}
+    location_dimension: place
+    time_dimension: season
+    asked_with: ["vaccination", "vaccinations", "vaccinated", "vaccine", "vaccines", "coverage", "immunization", "dose", "doses", "registry", "uptake"]
+    covers_ages: {groups: [childhood, teen], said: "children 6 months to 17 years"}
+  - condition: "COVID-19 vaccination"
+    label: "COVID-19 vaccine, 1+ dose from July 1 through October, share (0 to 1) of adults 18 years and older in immunization registries (IIS)"
+    metric: iis_covid_dose_coverage
+    measure: estimate
+    filters: {group: "18+ years", through_month: "OCT"}
+    location_dimension: place
+    time_dimension: season
+    asked_with: ["vaccination", "vaccinations", "vaccinated", "vaccine", "vaccines", "coverage", "immunization", "dose", "doses", "registry", "uptake"]
+    covers_ages: {groups: [adult], said: "adults 18 years and older"}
+  - condition: "COVID-19 vaccination"
+    label: "COVID-19 vaccine, 1+ dose from July 1 through October, share (0 to 1) of adults 65 years and older in immunization registries (IIS)"
+    metric: iis_covid_dose_coverage
+    measure: estimate
+    filters: {group: "65+ years", through_month: "OCT"}
+    location_dimension: place
+    time_dimension: season
+    asked_with: ["vaccination", "vaccinations", "vaccinated", "vaccine", "vaccines", "coverage", "immunization", "dose", "doses", "registry", "uptake"]
+    covers_ages: {groups: [adult], said: "adults 65 years and older"}
+  - condition: "COVID-19 vaccination"
+    label: "COVID-19 vaccine, 1+ dose from July 1 through October, share (0 to 1) of children 6 months to 17 years in immunization registries (IIS)"
+    metric: iis_covid_dose_coverage
+    measure: estimate
+    filters: {group: "6 months to 17 years", through_month: "OCT"}
+    location_dimension: place
+    time_dimension: season
+    asked_with: ["vaccination", "vaccinations", "vaccinated", "vaccine", "vaccines", "coverage", "immunization", "dose", "doses", "registry", "uptake"]
+    covers_ages: {groups: [childhood, teen], said: "children 6 months to 17 years"}
+breakdowns:
+  - by: age_group
+    dimension: group
+    own_groups: true
+    source: "the contract's age_group_label column"
+constraint_notes:
+  - constraint: no-significance-testing
+data_findings:
+  - rule: total_not_below_its_parts
+    says: "CDC's file has {n} figures for all adults or all children that are smaller than the figure for an age group inside them, so the two can't both be right: it gives New Jersey 27,821 people aged 18+ for October 2023-24, fewer than its 279,089 aged 65+, and the others (read 25 Dec 2026) are New Jersey from July to November 2023, Tennessee in July and August 2023, and North Dakota's children in April 2024."
+  - rule: cumulative_count_does_not_fall
+    says: "In {n} places and months of CDC's file, a count that builds up from July 1 is lower than the month before; CDC gives no reason."
