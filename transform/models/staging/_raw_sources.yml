@@ -14728,10 +14728,9 @@ sources:
   tables:
   - name: apic_abstracts
     description: 'Raw records of APIC Annual Conference abstracts (AJIC supplement) as its harvester stored them,
-      every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
-      of them (see the staging model). Private tier: never in the lake or a release. Read from the source''s own
-      private store on this machine, complete partitions only, and only by a build that turns the private tier on
-      (the private_tier var).'
+      every value as text: the file exactly as the publisher laid it out; staging reshapes it (inline_markup). Private
+      tier: never in the lake or a release. Read from the source''s own private store on this machine, complete
+      partitions only, and only by a build that turns the private tier on (the private_tier var).'
     meta:
       raw_contract_version: 0.3.2
       contract: contracts/apic_abstracts.odcs.yaml
@@ -14953,10 +14952,10 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: bashh_abstracts
     description: 'Raw records of BASHH annual conference abstracts (Sexually Transmitted Infections supplements)
-      as its harvester stored them, every value as text: the publisher''s own fields, or for a wide table the adapter''s
-      structural reshaping of them (see the staging model). Private tier: never in the lake or a release. Read from
-      the source''s own private store on this machine, complete partitions only, and only by a build that turns
-      the private tier on (the private_tier var).'
+      as its harvester stored them, every value as text: the file exactly as the publisher laid it out; staging
+      reshapes it (inline_markup). Private tier: never in the lake or a release. Read from the source''s own private
+      store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
+      var).'
     meta:
       raw_contract_version: 0.1.1
       contract: contracts/bashh_abstracts.odcs.yaml
@@ -15375,10 +15374,10 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: hivglasgow_abstracts
     description: 'Raw records of HIV Glasgow congress abstracts (Journal of the International AIDS Society supplements)
-      as its harvester stored them, every value as text: the publisher''s own fields, or for a wide table the adapter''s
-      structural reshaping of them (see the staging model). Private tier: never in the lake or a release. Read from
-      the source''s own private store on this machine, complete partitions only, and only by a build that turns
-      the private tier on (the private_tier var).'
+      as its harvester stored them, every value as text: the file exactly as the publisher laid it out; staging
+      reshapes it (inline_markup). Private tier: never in the lake or a release. Read from the source''s own private
+      store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
+      var).'
     meta:
       raw_contract_version: 0.1.1
       contract: contracts/hivglasgow_abstracts.odcs.yaml
@@ -15603,9 +15602,9 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: icid_abstracts
     description: 'Raw records of ICID abstracts (IJID supplement) as its harvester stored them, every value as text:
-      the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
-      model). Private tier: never in the lake or a release. Read from the source''s own private store on this machine,
-      complete partitions only, and only by a build that turns the private tier on (the private_tier var).'
+      the file exactly as the publisher laid it out; staging reshapes it (inline_markup). Private tier: never in
+      the lake or a release. Read from the source''s own private store on this machine, complete partitions only,
+      and only by a build that turns the private tier on (the private_tier var).'
     meta:
       raw_contract_version: 0.4.1
       contract: contracts/icid_abstracts.odcs.yaml
@@ -15827,10 +15826,9 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: idweek_abstracts
     description: 'Raw records of IDWeek abstracts (Open Forum Infectious Diseases supplement) as its harvester stored
-      them, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
-      of them (see the staging model). Private tier: never in the lake or a release. Read from the source''s own
-      private store on this machine, complete partitions only, and only by a build that turns the private tier on
-      (the private_tier var).'
+      them, every value as text: the file exactly as the publisher laid it out; staging reshapes it (inline_markup).
+      Private tier: never in the lake or a release. Read from the source''s own private store on this machine, complete
+      partitions only, and only by a build that turns the private tier on (the private_tier var).'
     meta:
       raw_contract_version: 0.3.2
       contract: contracts/idweek_abstracts.odcs.yaml
@@ -16052,10 +16050,10 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: ipasc_abstracts
     description: 'Raw records of International Pediatric Antimicrobial Stewardship Conference abstracts (JPIDS supplements)
-      as its harvester stored them, every value as text: the publisher''s own fields, or for a wide table the adapter''s
-      structural reshaping of them (see the staging model). Private tier: never in the lake or a release. Read from
-      the source''s own private store on this machine, complete partitions only, and only by a build that turns
-      the private tier on (the private_tier var).'
+      as its harvester stored them, every value as text: the file exactly as the publisher laid it out; staging
+      reshapes it (inline_markup). Private tier: never in the lake or a release. Read from the source''s own private
+      store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
+      var).'
     meta:
       raw_contract_version: 0.1.1
       contract: contracts/ipasc_abstracts.odcs.yaml
@@ -16453,10 +16451,9 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: shea_abstracts
     description: 'Raw records of SHEA Spring Conference abstracts (ASHE supplement) as its harvester stored them,
-      every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
-      of them (see the staging model). Private tier: never in the lake or a release. Read from the source''s own
-      private store on this machine, complete partitions only, and only by a build that turns the private tier on
-      (the private_tier var).'
+      every value as text: the file exactly as the publisher laid it out; staging reshapes it (inline_markup). Private
+      tier: never in the lake or a release. Read from the source''s own private store on this machine, complete
+      partitions only, and only by a build that turns the private tier on (the private_tier var).'
     meta:
       raw_contract_version: 0.3.2
       contract: contracts/shea_abstracts.odcs.yaml
@@ -16678,10 +16675,10 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: stihiv_abstracts
     description: 'Raw records of STI and HIV World Congress abstracts (Sexually Transmitted Infections supplements)
-      as its harvester stored them, every value as text: the publisher''s own fields, or for a wide table the adapter''s
-      structural reshaping of them (see the staging model). Private tier: never in the lake or a release. Read from
-      the source''s own private store on this machine, complete partitions only, and only by a build that turns
-      the private tier on (the private_tier var).'
+      as its harvester stored them, every value as text: the file exactly as the publisher laid it out; staging
+      reshapes it (inline_markup). Private tier: never in the lake or a release. Read from the source''s own private
+      store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
+      var).'
     meta:
       raw_contract_version: 0.1.1
       contract: contracts/stihiv_abstracts.odcs.yaml
@@ -16905,10 +16902,10 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: stjude_abstracts
     description: 'Raw records of St. Jude/PIDS Pediatric Infectious Diseases Conference abstracts (JPIDS supplements)
-      as its harvester stored them, every value as text: the publisher''s own fields, or for a wide table the adapter''s
-      structural reshaping of them (see the staging model). Private tier: never in the lake or a release. Read from
-      the source''s own private store on this machine, complete partitions only, and only by a build that turns
-      the private tier on (the private_tier var).'
+      as its harvester stored them, every value as text: the file exactly as the publisher laid it out; staging
+      reshapes it (inline_markup). Private tier: never in the lake or a release. Read from the source''s own private
+      store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
+      var).'
     meta:
       raw_contract_version: 0.1.1
       contract: contracts/stjude_abstracts.odcs.yaml

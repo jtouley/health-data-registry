@@ -6,7 +6,7 @@ select
   CASE WHEN trim("pathogen") <> '' THEN "pathogen" END AS "pathogen",
   CASE WHEN trim("age_group") <> '' THEN "age_group" END AS "age_group",
   "mmwr_week" AS "mmwr_week",
-  TRY_CAST(NULLIF(trim("pct_positive"), '') AS DOUBLE) AS "pct_positive",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("pct_positive"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("pct_positive") END AS DOUBLE), 'inf'), '-inf') AS "pct_positive",
   "footnote" AS "footnote",
   "_snapshot_id",
   "_raw_sha256"

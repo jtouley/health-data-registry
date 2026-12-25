@@ -93,7 +93,7 @@ TYPE_HOOKS: Final[dict[str, frozenset[str]]] = {
     "html_table": frozenset({"parse", "staging"}),
     "pdf_table": frozenset({"parse", "staging"}),  # parse: facts the document prints once, from its text
     "tableau": frozenset(),
-    "doi": frozenset(),
+    "doi": frozenset({"staging"}),
     "dashboard_export": frozenset({"staging"}),
     "eutils": frozenset({"staging"}),
 }

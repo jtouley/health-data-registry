@@ -10,14 +10,14 @@ select src."reporting_area", src."reporting_area_partial_note", src.row_count, c
 left join (
         select label_key, min(place_key) as place_key
         from (
-            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
+            select regexp_replace(upper(trim(regexp_replace(CAST(place_name AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('nation', 'state', 'city', 'country')
-            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('AMERICAN SAMOA', 'FEDERATED STATES OF MICRONESIA', 'GEORGIA', 'GUAM', 'NEW YORK CITY', 'NORTHERN MARIANA ISLANDS', 'PUERTO RICO', 'REPUBLIC OF PALAU', 'REPUBLIC OF THE MARSHALL ISLANDS', 'UNITED STATES1', 'US VIRGIN ISLANDS')
-            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
+            and regexp_replace(upper(trim(regexp_replace(CAST(place_name AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('AMERICAN SAMOA', 'FEDERATED STATES OF MICRONESIA', 'GEORGIA', 'GUAM', 'NEW YORK CITY', 'NORTHERN MARIANA ISLANDS', 'PUERTO RICO', 'REPUBLIC OF PALAU', 'REPUBLIC OF THE MARSHALL ISLANDS', 'UNITED STATES1', 'US VIRGIN ISLANDS')
+            union select regexp_replace(upper(trim(regexp_replace(CAST(postal AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('nation', 'state', 'city', 'country')
-            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('AMERICAN SAMOA', 'FEDERATED STATES OF MICRONESIA', 'GEORGIA', 'GUAM', 'NEW YORK CITY', 'NORTHERN MARIANA ISLANDS', 'PUERTO RICO', 'REPUBLIC OF PALAU', 'REPUBLIC OF THE MARSHALL ISLANDS', 'UNITED STATES1', 'US VIRGIN ISLANDS')
+            and regexp_replace(upper(trim(regexp_replace(CAST(postal AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('AMERICAN SAMOA', 'FEDERATED STATES OF MICRONESIA', 'GEORGIA', 'GUAM', 'NEW YORK CITY', 'NORTHERN MARIANA ISLANDS', 'PUERTO RICO', 'REPUBLIC OF PALAU', 'REPUBLIC OF THE MARSHALL ISLANDS', 'UNITED STATES1', 'US VIRGIN ISLANDS')
             union select 'UNITED STATES1', 'USA'
             union select 'NEW YORK CITY', 'US-36/nyc'
             union select 'AMERICAN SAMOA', 'US-60'
@@ -39,4 +39,4 @@ left join (
         ) as named
         group by label_key
         having count(distinct place_key) = 1
-    ) as k on regexp_replace(upper(trim(CAST(src."reporting_area" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
+    ) as k on regexp_replace(upper(trim(regexp_replace(CAST(src."reporting_area" AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key

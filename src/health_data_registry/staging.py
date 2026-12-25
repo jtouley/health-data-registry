@@ -15,8 +15,11 @@ The layers follow sources -> staging -> intermediate -> marts (the dbt project i
 What staging applies, and the contract property each comes from:
 
     column names          schema.properties[].name, read from customProperties.sourceField
-    types                 physicalType, which must agree with logicalType (registry.LOGICAL_TYPES); a count with a
-                          fraction is left empty and flagged, never made a different count
+    types                 physicalType, which must agree with logicalType (registry.LOGICAL_TYPES)
+    numbers               every numeric column accepts only a plain decimal number (PLAIN_NUMBER), after digit
+                          grouping and the percent sign: 'nan', 'inf', '1_000' or a number too large to hold is
+                          left empty and flagged; a count with a fraction likewise, never made a different
+                          count (one written with an exponent is read at DOUBLE precision)
     missing-value codes   customProperties.missingCodes become NULL (never on a flag column: hard rule 4)
     required columns      required: true; an empty value is flagged, on the lake and the live path alike
                           (the row is kept, and hard rule 1 forbids a guess)
@@ -26,10 +29,9 @@ What staging applies, and the contract property each comes from:
     code lists            a flag column's enum or customProperties.flagCodes; a code the contract doesn't list is
                           kept as published and reported, so every answer from the table says so
     inline codes          customProperties.inlineCodes on a flag column reading the same publisher field as its
-                          number (HepTracker writes 'S' or '—' where a count would be): the number accepts only a
-                          plain decimal number, and the flag keeps the trimmed text wherever the number came out
-                          empty, so a new code is kept and reported like any unlisted flag code instead of stopping
-                          the load (hard rules 1 and 4)
+                          number (HepTracker writes 'S' or '—' where a count would be): the flag keeps the trimmed
+                          text wherever the number came out empty, so a new code is kept and reported like any
+                          unlisted flag code instead of stopping the load (hard rules 1 and 4)
     digit grouping        customProperties.thousandsSeparator: "1,234" reads as 1234, and only a value written as
                           whole groups of three digits loses its separators
     percent sign          customProperties.percentSign on a DOUBLE column: "12.5%" reads as 12.5, and only a number
@@ -180,8 +182,11 @@ def inline_number(contract: Contract, flag: Column) -> Column | None:
 
 
 # A number as a publisher writes one, once digit grouping is gone: DuckDB's own casts also read 'nan', 'inf',
-# 'Infinity' and '1_000', which no publisher means as a number, so a field with inline codes accepts only this.
+# 'Infinity' and '1_000', which no publisher means as a number, so a numeric column accepts only this.
 PLAIN_NUMBER = r"\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*"
+# Of those, the ones without an exponent that are whole as written, and the ones with an exponent.
+_WHOLE = r"\s*[-+]?(\d+(\.0*)?|\.0+)\s*"
+_EXPONENT = r"\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*"
 
 
 def grouped_pattern(sep: str) -> str:
@@ -224,6 +229,23 @@ _EXPECTED = {
 }
 
 
+def _number_sql(src: str, physical_type: str) -> str:
+    """SQL for a numeric column's value: empty unless `src` is a plain number its type can hold."""
+    text = f"trim({src})"
+    if physical_type == "DOUBLE":
+        plain = f"CASE WHEN regexp_full_match({text}, {_lit(PLAIN_NUMBER)}) THEN {text} END"
+        # A plain number too large for a DOUBLE ('1e400') casts to infinity, which nobody sent.
+        return f"nullif(nullif(TRY_CAST({plain} AS DOUBLE), 'inf'), '-inf')"
+    # A whole number is read from its own digits, since a cast would round a fraction away. One written with an
+    # exponent is read as a DOUBLE: past 2^53 whoever wrote it that way had already rounded it.
+    double = f"TRY_CAST({text} AS DOUBLE)"
+    return (
+        f"CASE WHEN regexp_full_match({text}, {_lit(_WHOLE)}) THEN TRY_CAST({text} AS {physical_type}) "
+        f"WHEN regexp_full_match({text}, {_lit(_EXPONENT)}) THEN "
+        f"CASE WHEN {double} = trunc({double}) THEN TRY_CAST({double} AS {physical_type}) END END"
+    )
+
+
 def _typed(contract: Contract, c: Column) -> str:
     """SQL for one column's typed value, read from its publisher field."""
     src = _q(c.source_field)
@@ -232,10 +254,6 @@ def _typed(contract: Contract, c: Column) -> str:
         src = f"CASE WHEN trim({src}) IN ({codes}) THEN NULL ELSE {src} END"
     if c.physical_type in _NUMERIC:
         src = without_percent_sql(ungrouped_sql(src, c.thousands_separator), c.percent_sign)
-    # With inline codes, any text that isn't a plain number is a code: kept in the flag, empty here.
-    inline = inline_flag(contract, c) is not None
-    if inline:
-        src = f"CASE WHEN regexp_full_match({src}, {_lit(PLAIN_NUMBER)}) THEN {src} END"
     # TRY_CAST everywhere: a value that isn't the contract's type leaves the cell empty and is flagged
     # (problem_select), never stops the load.
     if c.physical_type == "BOOLEAN":
@@ -249,11 +267,8 @@ def _typed(contract: Contract, c: Column) -> str:
     if c.physical_type in ("DATE", "TIMESTAMP"):
         # Socrata floating timestamps look like 2024-01-06T00:00:00.000
         return f"TRY_CAST(TRY_CAST(NULLIF(trim({src}), '') AS TIMESTAMP) AS {c.physical_type})"
-    if c.physical_type in ("BIGINT", "INTEGER"):
-        # Counts arrive as text, "31" or "31.0" (NNDSS from 2025). A plain cast would round "1.5" to 2, so
-        # a fraction leaves the cell empty, flagged, instead of becoming a different count.
-        dec = f"TRY_CAST(NULLIF(trim({src}), '') AS DECIMAL(38, 6))"
-        return f"CASE WHEN {dec} = trunc({dec}) THEN TRY_CAST({dec} AS {c.physical_type}) END"
+    if c.physical_type in _NUMERIC:
+        return _number_sql(src, c.physical_type)
     return f"TRY_CAST(NULLIF(trim({src}), '') AS {c.physical_type})"
 
 

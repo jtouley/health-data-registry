@@ -12,8 +12,8 @@ select
   CASE WHEN trim("COUNTY") <> '' THEN "COUNTY" END AS "county_fips",
   CASE WHEN trim("STNAME") <> '' THEN "STNAME" END AS "state_name",
   CASE WHEN trim("CTYNAME") <> '' THEN "CTYNAME" END AS "county_name",
-  CASE WHEN TRY_CAST(NULLIF(trim("YEAR"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("YEAR"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("YEAR"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
-  CASE WHEN TRY_CAST(NULLIF(trim("POPESTIMATE"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("POPESTIMATE"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("POPESTIMATE"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "population",
+  CASE WHEN regexp_full_match(trim("YEAR"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("YEAR") AS BIGINT) WHEN regexp_full_match(trim("YEAR"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("YEAR") AS DOUBLE) = trunc(TRY_CAST(trim("YEAR") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("YEAR") AS DOUBLE) AS BIGINT) END END AS "year",
+  CASE WHEN regexp_full_match(trim("POPESTIMATE"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("POPESTIMATE") AS BIGINT) WHEN regexp_full_match(trim("POPESTIMATE"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("POPESTIMATE") AS DOUBLE) = trunc(TRY_CAST(trim("POPESTIMATE") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("POPESTIMATE") AS DOUBLE) AS BIGINT) END END AS "population",
   "_snapshot_id",
   "_raw_sha256"
 from (SELECT * FROM (SELECT * FROM {{ source('raw', 'census_county_pop') }}) UNPIVOT INCLUDE NULLS (("POPESTIMATE") FOR "YEAR" IN (("POPESTIMATE2020") AS '2020', ("POPESTIMATE2021") AS '2021', ("POPESTIMATE2022") AS '2022', ("POPESTIMATE2023") AS '2023', ("POPESTIMATE2024") AS '2024', ("POPESTIMATE2025") AS '2025')))
