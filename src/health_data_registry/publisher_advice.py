@@ -12,7 +12,7 @@ in the contract's own words; get_series asks it for those alone, with no uses.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -218,3 +218,65 @@ def compared_uses(places: Collection[str], years: Collection[int]) -> list[Advic
     """The uses a comparison of two figures is: between places, between years (a change over time), or neither
     (two groups of one place and year)."""
     return [*([PLACES] if len(set(places)) > 1 else []), *([YEARS, TREND] if len(set(years)) > 1 else [])]
+
+
+def group_change_years(s: Series) -> list[tuple[int, str]]:
+    """(first year, change) for each dated change in who the series' group counts (Series.group_changes)."""
+    return [(c.year, c.change) for c in s.group_changes]
+
+
+def group_change_notes(ds: Dataset, s: Series, years: Iterable[int], *, split: bool) -> list[str]:
+    """What a trend or a comparison across years says of a change in who the series' group counts, dated by the
+    publisher's footnote (#824): split there (a trend), or read across it."""
+    ys = sorted(set(years))
+    if not ys:
+        return []
+    then = (
+        "The trend is split there and the parts are never joined."
+        if split
+        else "The years used fall on both sides of that change, so part of any difference may be who the group "
+        "counts, not the disease."
+    )
+    return [
+        f"'{s.label}' ({ds.id}): from {c.year}, {c.change.rstrip('.')} ({ds.entry.agency}'s footnote, {c.source}). "
+        f"{then}"
+        for c in s.group_changes
+        if ys[0] < c.year <= ys[-1]
+    ]
+
+
+def same_figure(a: tuple[Dataset, Series], b: tuple[str, str]) -> bool:
+    """Whether series `a` declares that it prints the same figure as series b (dataset id, label)."""
+    return any((x.dataset, x.series) == b for x in a[1].same_figure_as)
+
+
+# One series' loaded figures, by what places them: (place, year, kind of figure) to the value.
+Figures = Mapping[tuple[object, ...], float | None]
+
+
+def same_figure_notes(
+    matches: Sequence[tuple[Dataset, Series]], figures: Mapping[tuple[str, str], Figures]
+) -> list[str]:
+    """For the series that gave an answer (`figures`: source id and label, to what was read), which of them print
+    one figure (#882). Said once for a pair, and only as far as the loaded copies bear it out: where they differ on
+    a place and year both hold, the note says so instead; where they hold none in common, nothing is said."""
+    out: dict[frozenset[tuple[str, str]], str] = {}
+    for ds, s in matches:
+        mine = (ds.id, s.label)
+        for same in s.same_figure_as:
+            other = (same.dataset, same.series)
+            pair = frozenset((mine, other))
+            if pair in out or mine not in figures or other not in figures:
+                continue
+            a, b = figures[mine], figures[other]
+            if not (shared := a.keys() & b.keys()):
+                continue
+            names = f"'{s.label}' ({ds.id}) and '{same.series}' ({same.dataset})"
+            out[pair] = (
+                f"{names} are one figure printed in two tables ({same.source}): they are shown each as published, "
+                "never as two counts to add or compare."
+                if all(a[k] == b[k] for k in shared)
+                else f"{names} are declared to print one figure in two tables ({same.source}), but the copies read "
+                "here differ, so one may have been revised or read at another time: never add them."
+            )
+    return list(out.values())

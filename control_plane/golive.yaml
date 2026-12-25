@@ -1,11 +1,13 @@
-# The go-live gate's thresholds (hard rule 17, the maintainer's rule of 2 Dec 2026). Control-plane config
-# (hard rule 16): golive.py reads it; no threshold is written in code. It changes only in a pull request that
+# The go-live checks' thresholds (hard rule 17, the maintainer's rule of 2 Dec 2026, amended by ADR 0024). Control-plane
+# config (hard rule 16): golive.py reads it; no threshold is written in code. It changes only in a pull request that
 # changes nothing else (contract_check.isolation), for the maintainer to approve.
 #
-# A dataset goes live (a published hub release, served by the hosted server) only when, for its exact contract
-# text: its contract, semantic model and every model layer below exist and pass validate, the conformance tests
-# and the no-hard-coding guard; and `required_passing_sets` runs pass, each from a different newly written, sealed
-# question set (eval/README.md, "Go-live runs"). The passing runs are the review: no review decision is required.
+# The checks qualify an answer; they block none. A dataset passes when, for its exact contract text: its contract,
+# semantic model and every model layer below exist and pass validate, the conformance tests and the no-hard-coding
+# guard; and `required_passing_sets` runs pass, each from a different newly written, sealed question set
+# (eval/README.md, "Go-live runs"). Until then it is published and served like any other, and its answers carry one
+# short note that it hasn't yet passed (golive.CHECKS_PENDING). The passing runs are the review: no review decision is
+# required.
 version: 1
 question_sets:
   # Runs that must pass, each from a different question set, for one contract text.

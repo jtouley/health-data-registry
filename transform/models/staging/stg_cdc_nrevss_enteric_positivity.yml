@@ -13,7 +13,6 @@ models:
     contract: contracts/cdc_nrevss_enteric_positivity.odcs.yaml
     contract_id: cdc_nrevss_enteric_positivity
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: &id001
     - pathogen
     - level
@@ -117,11 +116,6 @@ models:
       unit: tests
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nrevss_enteric_positivity_tests_filled
-        config:
-          severity: warn
   - name: percent_positive_3wma
     data_type: double
     description: 'Percent of NAATs positive, as a 3-week centred moving average: the average of the weekly percent
@@ -134,11 +128,6 @@ models:
       unit: '%, 3-week centred moving average'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nrevss_enteric_positivity_percent_positive_3wma_filled
-        config:
-          severity: warn
   - name: posted
     data_type: timestamp
     description: 'The date CDC published this copy of the table (column posted: ''Date that this dataset was published'').

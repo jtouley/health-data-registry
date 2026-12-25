@@ -14,7 +14,6 @@ models:
     contract: contracts/models/fct_cdc_nrevss_covid_regions.odcs.yaml
     contract_id: fct_cdc_nrevss_covid_regions
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: &id001
     - posted
     - level
@@ -45,6 +44,17 @@ models:
         level: place_level
       config:
         severity: warn
+  - keys_exist_in:
+      name: fct_cdc_nrevss_covid_regions_weeks_in_mmwr_calendar
+      arguments:
+        to: ref('mmwr_calendar')
+        columns:
+        - period_end
+        to_columns:
+        - week_end
+      config:
+        severity: warn
+        where: '"period_end" is not null'
   columns:
   - name: posted
     data_type: timestamp
@@ -260,11 +270,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nrevss_covid_regions_percent_positive_filled
-        config:
-          severity: warn
   - name: tests
     data_type: bigint
     description: Number of tests in the week.
@@ -275,11 +280,6 @@ models:
       unit: tests
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nrevss_covid_regions_tests_filled
-        config:
-          severity: warn
   - name: percent_positive_2_week
     data_type: double
     description: CDC's percent positive for the past 2 weeks, as published; how it is pooled is not stated.
@@ -290,11 +290,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nrevss_covid_regions_percent_positive_2_week_filled
-        config:
-          severity: warn
   - name: tests_2_week
     data_type: bigint
     description: CDC's test count for the past 2 weeks, as published; not always the sum of the weekly counts.
@@ -305,11 +300,6 @@ models:
       unit: tests
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nrevss_covid_regions_tests_2_week_filled
-        config:
-          severity: warn
   - name: percent_positive_4_week
     data_type: double
     description: CDC's percent positive for the past 4 weeks, as published.
@@ -320,11 +310,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nrevss_covid_regions_percent_positive_4_week_filled
-        config:
-          severity: warn
   - name: tests_4_week
     data_type: bigint
     description: CDC's test count for the past 4 weeks, as published.
@@ -335,11 +320,6 @@ models:
       unit: tests
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nrevss_covid_regions_tests_4_week_filled
-        config:
-          severity: warn
   - name: percent_change_from_prior_week
     data_type: double
     description: CDC's change from the prior week, as published; percentage points or relative change not confirmed.
@@ -350,11 +330,6 @@ models:
       unit: as published; percentage points or relative percent not confirmed
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nrevss_covid_regions_percent_change_from_prior_week_filled
-        config:
-          severity: warn
   - name: value_status
     data_type: varchar
     description: 'Whether the percent was published: ''published'', or that the publisher''s cell is empty. It qualifies

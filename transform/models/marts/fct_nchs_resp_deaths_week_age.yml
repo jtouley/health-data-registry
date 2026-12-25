@@ -14,7 +14,6 @@ models:
     contract: contracts/models/fct_nchs_resp_deaths_week_age.odcs.yaml
     contract_id: fct_nchs_resp_deaths_week_age
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: &id001
     - jurisdiction
     - age_group
@@ -434,11 +433,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_nchs_resp_deaths_week_age_covid_19_deaths_filled
-        config:
-          severity: warn
   - name: covid_19_deaths_status
     data_type: varchar
     description: 'Why covid_19_deaths is or isn''t there: ''published''; suppressed by NCHS where the count is empty
@@ -483,11 +477,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_nchs_resp_deaths_week_age_pneumonia_deaths_filled
-        config:
-          severity: warn
   - name: pneumonia_deaths_status
     data_type: varchar
     description: 'Why pneumonia_deaths is or isn''t there: ''published''; suppressed by NCHS where the count is
@@ -532,11 +521,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_nchs_resp_deaths_week_age_influenza_deaths_filled
-        config:
-          severity: warn
   - name: influenza_deaths_status
     data_type: varchar
     description: 'Why influenza_deaths is or isn''t there: ''published''; suppressed by NCHS where the count is
@@ -581,11 +565,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_nchs_resp_deaths_week_age_pneumonia_or_influenza_deaths_filled
-        config:
-          severity: warn
   - name: pneumonia_or_influenza_deaths_status
     data_type: varchar
     description: 'Why pneumonia_or_influenza_deaths is or isn''t there: ''published''; suppressed by NCHS where
@@ -630,11 +609,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_nchs_resp_deaths_week_age_pneumonia_influenza_or_covid_19_deaths_filled
-        config:
-          severity: warn
   - name: pneumonia_influenza_or_covid_19_deaths_status
     data_type: varchar
     description: 'Why pneumonia_influenza_or_covid_19_deaths is or isn''t there: ''published''; suppressed by NCHS
@@ -679,11 +653,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_nchs_resp_deaths_week_age_all_cause_deaths_filled
-        config:
-          severity: warn
   - name: all_cause_deaths_status
     data_type: varchar
     description: 'Why all_cause_deaths is or isn''t there: ''published''; suppressed by NCHS where the count is

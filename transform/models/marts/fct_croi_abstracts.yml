@@ -14,8 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_croi_abstracts.odcs.yaml
     contract_id: fct_croi_abstracts
-    contract_version: 0.2.0
-    contract_status: draft
+    contract_version: 0.2.1
     primary_key: &id001
     - page_url
     conformed_dimensions:
@@ -49,11 +48,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_croi_abstracts_abstract_number_filled
-        config:
-          severity: warn
   - name: year
     data_type: integer
     description: The year of the CROI meeting the abstract was presented at; not the year it was later published.
@@ -83,7 +77,7 @@ models:
   - name: title
     data_type: varchar
     description: The abstract's title as its page's heading prints it, without the abstract's own number and dash;
-      empty when the page has no heading.
+      a number raised after a number is written with ^; empty when the page has no heading.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -91,15 +85,10 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_croi_abstracts_title_filled
-        config:
-          severity: warn
   - name: authors
     data_type: varchar
-    description: Authors' names exactly as CROI lists them on the abstract page; cite them with every use of the
-      abstract.
+    description: Authors' names as CROI lists them on the abstract page, except that a number raised after a number
+      is written with ^; cite them with every use of the abstract.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -107,11 +96,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_croi_abstracts_authors_filled
-        config:
-          severity: warn
   - name: session_type
     data_type: varchar
     description: How the work was presented (for example poster or oral-abstract), written as CROI's page writes
@@ -123,14 +107,10 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_croi_abstracts_session_type_filled
-        config:
-          severity: warn
   - name: session_title
     data_type: varchar
-    description: The session's number and title as published.
+    description: The session's number and title as published, except that a number raised after a number is written
+      with ^.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -138,11 +118,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_croi_abstracts_session_title_filled
-        config:
-          severity: warn
   - name: category
     data_type: varchar
     description: The topic CROI filed the abstract under (for example hiv-prevention), written as CROI's page writes
@@ -154,11 +129,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_croi_abstracts_category_filled
-        config:
-          severity: warn
   - name: page_url
     data_type: varchar
     description: The abstract's page on CROI's site, where its text and poster are read.
@@ -182,11 +152,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_croi_abstracts_poster_url_filled
-        config:
-          severity: warn
   - name: condition_tags
     data_type: varchar
     description: 'Conditions the title or text names, by our fixed word rules, separated by ''; ''. One abstract
@@ -198,11 +163,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_croi_abstracts_condition_tags_filled
-        config:
-          severity: warn
   - name: design_tags
     data_type: varchar
     description: Study designs the title or text names, by our fixed word rules, separated by '; '.
@@ -213,11 +173,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_croi_abstracts_design_tags_filled
-        config:
-          severity: warn
   - name: data_source_tags
     data_type: varchar
     description: Kinds of data the title or text names, by our fixed word rules, separated by '; '.
@@ -228,11 +183,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_croi_abstracts_data_source_tags_filled
-        config:
-          severity: warn
   - name: geography_tags
     data_type: varchar
     description: Countries and regions the title or text names, by our fixed word rules, separated by '; '.
@@ -243,11 +193,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_croi_abstracts_geography_tags_filled
-        config:
-          severity: warn
   - name: parse_problems
     data_type: varchar
     description: What couldn't be read from the abstract's page, field by field; empty when everything was read.

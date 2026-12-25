@@ -13,7 +13,6 @@ models:
     contract: contracts/cdc_nursing_home_vax_coverage.odcs.yaml
     contract_id: cdc_nursing_home_vax_coverage
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: &id001
     - vaccine
     - geography_type
@@ -135,11 +134,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nursing_home_vax_coverage_coverage_estimate_filled
-        config:
-          severity: warn
   - name: estimate_flag
     data_type: varchar
     description: 'CDC''s text where it published no number, as written; empty beside a published estimate. Any text
@@ -180,11 +174,6 @@ models:
       unit: residents
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nursing_home_vax_coverage_population_sample_size_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

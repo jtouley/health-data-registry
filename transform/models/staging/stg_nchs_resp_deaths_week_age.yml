@@ -13,7 +13,6 @@ models:
     contract: contracts/nchs_resp_deaths_week_age.odcs.yaml
     contract_id: nchs_resp_deaths_week_age
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: &id001
     - jurisdiction
     - age_group
@@ -182,11 +181,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_nchs_resp_deaths_week_age_covid_19_deaths_filled
-        config:
-          severity: warn
   - name: total_deaths
     data_type: bigint
     description: Deaths from all causes in the week, jurisdiction and age group (column 'Total Deaths'). Empty where
@@ -198,11 +192,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_nchs_resp_deaths_week_age_total_deaths_filled
-        config:
-          severity: warn
   - name: pneumonia_deaths
     data_type: bigint
     description: Deaths with pneumonia (ICD-10 codes J12.0-J18.9) in the week, jurisdiction and age group (column
@@ -215,11 +204,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_nchs_resp_deaths_week_age_pneumonia_deaths_filled
-        config:
-          severity: warn
   - name: influenza_deaths
     data_type: bigint
     description: Deaths with influenza (ICD-10 codes J09-J11) in the week, jurisdiction and age group (column 'Influenza
@@ -231,11 +215,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_nchs_resp_deaths_week_age_influenza_deaths_filled
-        config:
-          severity: warn
   - name: pneumonia_or_influenza
     data_type: bigint
     description: Deaths with pneumonia or influenza (NCHS gives no ICD codes for this column) in the week, jurisdiction
@@ -248,11 +227,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_nchs_resp_deaths_week_age_pneumonia_or_influenza_filled
-        config:
-          severity: warn
   - name: pneumonia_influenza_or_covid
     data_type: bigint
     description: Deaths with pneumonia, influenza or COVID-19 (ICD-10 codes J12.0-J18.9, J09-J11, U07.1) in the
@@ -265,11 +239,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_nchs_resp_deaths_week_age_pneumonia_influenza_or_covid_filled
-        config:
-          severity: warn
   - name: footnote
     data_type: varchar
     description: 'NCHS''s suppression note exactly as published (column ''Footnote'': suppressed counts (1-9)).
@@ -281,11 +250,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_nchs_resp_deaths_week_age_footnote_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

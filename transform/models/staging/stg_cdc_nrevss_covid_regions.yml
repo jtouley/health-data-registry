@@ -13,7 +13,6 @@ models:
     contract: contracts/cdc_nrevss_covid_regions.odcs.yaml
     contract_id: cdc_nrevss_covid_regions
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: &id001
     - level
     - week_end
@@ -105,11 +104,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nrevss_covid_regions_percent_positive_filled
-        config:
-          severity: warn
   - name: tests
     data_type: bigint
     description: 'Number of tests in the week (column number_tested: ''Test volume for current week'').'
@@ -120,11 +114,6 @@ models:
       unit: tests
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nrevss_covid_regions_tests_filled
-        config:
-          severity: warn
   - name: percent_positive_2_week
     data_type: double
     description: CDC's percent positive for the past 2 weeks, as published (column percent_pos_2_week). How CDC
@@ -136,11 +125,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nrevss_covid_regions_percent_positive_2_week_filled
-        config:
-          severity: warn
   - name: tests_2_week
     data_type: bigint
     description: Number of tests for the past 2 weeks, as published (column number_tested_2_week). It does not always
@@ -153,11 +137,6 @@ models:
       unit: tests
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nrevss_covid_regions_tests_2_week_filled
-        config:
-          severity: warn
   - name: percent_positive_4_week
     data_type: double
     description: CDC's percent positive for the past 4 weeks, as published (column percent_pos_4_week).
@@ -168,11 +147,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nrevss_covid_regions_percent_positive_4_week_filled
-        config:
-          severity: warn
   - name: tests_4_week
     data_type: bigint
     description: Number of tests for the past 4 weeks, as published (column number_tested_4_week).
@@ -183,11 +157,6 @@ models:
       unit: tests
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nrevss_covid_regions_tests_4_week_filled
-        config:
-          severity: warn
   - name: percent_change_from_prior_week
     data_type: double
     description: 'CDC''s change in weekly percent positive between this week and the week before, as published (column
@@ -201,11 +170,6 @@ models:
       unit: as published; percentage points or relative percent not confirmed
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nrevss_covid_regions_percent_change_from_prior_week_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

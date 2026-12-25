@@ -13,7 +13,6 @@ models:
     contract: contracts/nchs_resp_deaths_week_age.odcs.yaml
     contract_id: nchs_resp_deaths_week_age
     contract_version: 0.1.0
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: nchs_resp_deaths_week_age_has_rows

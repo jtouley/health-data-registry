@@ -70,6 +70,34 @@ search_filler:
    describing, has, have, had, is, are, was, were, do, does, did, can, could, would, i, we, my, our, get, please,
    know, if, whether, patient, patients, man, woman, child, male, female, old, year, years, month, months]
 
+# Names find_prior_work searches a condition under together, and says so. `relation` is how they relate, said as is
+# in the answer: never "the same" unless the source says so (hard rule 1). Longer or more specific groups come first.
+search_names:
+  - names: [Cutibacterium acnes, Propionibacterium acnes, C. acnes, P. acnes]
+    relation: one species, renamed
+    source: NCBI Taxonomy 1747
+  - names: [Cutibacterium, Propionibacterium]
+    relation: not the same genus, as only some species moved to Cutibacterium
+    source: NCBI Taxonomy 1912216 and 1743
+  - names: [Clostridioides difficile, Clostridium difficile, C. difficile]
+    relation: one species, renamed
+    source: NCBI Taxonomy 1496
+  - names: [Klebsiella aerogenes, Enterobacter aerogenes, K. aerogenes, E. aerogenes]
+    relation: one species, renamed
+    source: NCBI Taxonomy 548
+  - names: [Mycobacteroides abscessus, Mycobacterium abscessus, M. abscessus]
+    relation: one species, renamed
+    source: NCBI Taxonomy 36809
+  - names: [Streptococcus gallolyticus, Streptococcus bovis, S. gallolyticus, S. bovis]
+    relation: not exact synonyms, as the old S. bovis was split into several species, so a report may be about a related one
+    source: "Schlegel et al., Int J Syst Evol Microbiol 2003;53:631"
+  - names: [Pneumocystis jirovecii, Pneumocystis carinii, P. jirovecii, P. carinii]
+    relation: not exact synonyms, as P. carinii is now a species found in rats, though older reports of human illness use it
+    source: NCBI Taxonomy 42068 and 4754
+  - names: [transcatheter aortic valve replacement, transcatheter aortic valve implantation, transcatheter aortic valve, TAVR, TAVI]
+    relation: the names of one procedure and its valve
+    source: TAVR and TAVI are the two names in use
+
 # The fellow's own literature connectors a literature question is handed to, by name; this server never calls them.
 literature_connectors:
   - {id: pubmed, name: PubMed}

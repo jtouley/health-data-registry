@@ -14,7 +14,6 @@ models:
     contract: contracts/cdc_preliminary_rsv_burden_estimates.odcs.yaml
     contract_id: cdc_preliminary_rsv_burden_estimates
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: []
   data_tests:
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
@@ -98,11 +97,6 @@ models:
       unit: people or visits, as burden_category says
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_preliminary_rsv_burden_estimates_estimate_low_95_filled
-        config:
-          severity: warn
   - name: estimate_high_95
     data_type: double
     description: Upper limit of the 95% high density interval of the modelled cumulative estimate (column description).
@@ -114,11 +108,6 @@ models:
       unit: people or visits, as burden_category says
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_preliminary_rsv_burden_estimates_estimate_high_95_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

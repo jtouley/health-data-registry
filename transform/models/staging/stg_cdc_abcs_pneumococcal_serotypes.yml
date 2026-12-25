@@ -13,7 +13,6 @@ models:
     contract: contracts/cdc_abcs_pneumococcal_serotypes.odcs.yaml
     contract_id: cdc_abcs_pneumococcal_serotypes
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: &id001
     - year
     - age_group
