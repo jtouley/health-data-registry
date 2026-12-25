@@ -234,7 +234,10 @@ def test_an_age_groups_own_rate_is_kept_and_the_note_reads_plainly(loaded: tuple
     out = tools.get_series(reg, eng, condition="tuberculosis by age", locations=[], age_group="65+",
                            source_id=AGE, fmt="json")  # fmt: skip
     # The age group's own rate series is kept; the other age groups' are left out, with a note in plain words.
-    assert sorted((r["year"], r["value"]) for r in _named(out)) == [(2023, 4.2), (2024, 5.0)]
+    rates = [r for r in _named(out) if r["measure"] == "rate"]
+    assert sorted((r["year"], r["value"]) for r in rates) == [(2023, 4.2), (2024, 5.0)]
+    counts = [r for r in _named(out) if r["measure"] == "cases"]
+    assert sorted((r["year"], r["value"]) for r in counts) == [(2023, 250), (2024, 298)]
     said = json.dumps(out)
     assert "also publishes series of its own for other groups by age group" in said
     assert "age group group" not in said

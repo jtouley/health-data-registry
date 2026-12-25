@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from health_data_registry import tools
+from health_data_registry.query import Engine
 from health_data_registry.registry import CombinedBreakdown
 from tests.breakdown_helpers import REG, _engine, _rows
 from tests.nhanes_grouping_helpers import DS, RECORDS
@@ -32,6 +33,15 @@ def test_a_pair_nchs_does_not_print_lists_the_ones_it_does(tmp_path: Path) -> No
     )  # fmt: skip
     assert "for everyone, not for the group asked" in out["notes"][0], out
     assert any("'Male: 20-29 years'" in n for n in out["notes"]), out["notes"]
+    assert any("for example sex 'Female' and age_group '20-29 years'" in n for n in out["notes"]), out[
+        "notes"
+    ]
+
+
+def test_describe_dataset_says_sex_and_age_work_together() -> None:
+    eng = Engine(registry=REG, lake=Path("unused"), hub=None, fetch_at_run_time=False)
+    said = str(tools.describe_dataset(REG, DS, eng))
+    assert "by sex and age group together" in said
 
 
 def test_one_kind_alone_still_reads_its_own_grouping(tmp_path: Path) -> None:

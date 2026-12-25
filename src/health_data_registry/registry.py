@@ -4162,8 +4162,9 @@ class SemanticModel(_Strict):
         question's match, or the labels a note lists) are never the other's. Two that each name the metrics they
         read (``metrics``), with none in common, are apart already: a series is bound by the one its metric names,
         and its labels are read from its own rows."""
-        for i, a in enumerate(self.breakdowns):
-            for b in self.breakdowns[i + 1 :]:
+        every = [*self.breakdowns, *self.combined_breakdowns]
+        for i, a in enumerate(every):
+            for b in every[i + 1 :]:
                 own_metrics = bool(a.metrics) and bool(b.metrics) and not set(a.metrics) & set(b.metrics)
                 if a.dimension == b.dimension and a.filters == b.filters and not own_metrics:
                     raise ValueError(

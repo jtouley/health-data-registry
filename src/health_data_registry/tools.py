@@ -65,6 +65,7 @@ from health_data_registry.registry import (
     Dataset,
     GenericSeries,
     Registry,
+    SemanticModel,
     Series,
     UnknownDataset,
     as_fact,
@@ -2038,6 +2039,17 @@ def _series_context(ds: Dataset, series: Series | GenericSeries) -> dict[str, An
     }
 
 
+def _breakdown_lines(model: SemanticModel) -> list[str]:
+    """describe_dataset's line for each grouping get_series can read, one kind alone or two together."""
+    lines = [
+        f"- by {b.by.replace('_', ' ')}: get_series with {b.by}= (from {b.source})" for b in model.breakdowns
+    ]
+    for c in model.combined_breakdowns:
+        said = " and ".join(breakdown_words(k) for k in c.kinds)
+        lines.append(f"- by {said} together: get_series with {c.by}= and {c.and_by}= (from {c.source})")
+    return lines
+
+
 def _series_metrics(ds: Dataset) -> dict[str, dict[str, Any]]:
     """Each metric a named or generic series can be answered through, resolved once: the series' own metric, its
     group_metric (compare_rates group_by) and each subgroup metric a breakdown maps it to (get_series sex=,
@@ -2258,8 +2270,7 @@ def describe_dataset(
                 )
             )
         )
-    for b in s.breakdowns:
-        lines.append(f"- by {b.by.replace('_', ' ')}: get_series with {b.by}= (from {b.source})")
+    lines += _breakdown_lines(s)
     if e.gbd.causes:
         # The declared crosswalk: what to ask the IHME GBD connector for, never a cause name made up.
         lines += ["", "GBD causes these conditions are modelled under (for the IHME GBD connector):"]
@@ -5494,7 +5505,8 @@ def with_groups(
     tool: str = "get_series",
 ) -> _Split:
     """with_breakdowns, except that a series whose publisher prints two of the kinds asked in one grouping (sex and
-    age group) is read from that grouping; any further kind asked is then read from those rows."""
+    age group) is read from that grouping. A third kind asked is never crossed with those rows: the series is left
+    out, with a note saying which to ask together."""
     single: list[tuple[Dataset, Series]] = []
     out: list[tuple[Dataset, Series]] = []
     notes: list[str] = []
@@ -5504,14 +5516,25 @@ def with_groups(
         if c is None:
             single.append((ds, s))
             continue
+        if set(asked) - set(c.kinds):
+            notes.append(_three_kinds(ds, s, c, asked, tool))
+            continue
         bound, said, held = _read_together(registry, engine, ds, s, c, asked)
-        rest = {k: v for k, v in asked.items() if k not in c.kinds}
-        got, more, others = with_breakdowns(registry, engine, bound, rest, tool)
-        out += got
-        notes += [n for n in [*said, *more] if n not in notes]
-        available |= held | others
+        out += bound
+        notes += [n for n in said if n not in notes]
+        available |= held
     got, more, others = with_breakdowns(registry, engine, single, asked, tool)
     return [*out, *got], [*notes, *more], available | others
+
+
+def _three_kinds(ds: Dataset, s: Series, c: CombinedBreakdown, asked: Mapping[str, str], tool: str) -> str:
+    """A kind asked beyond the two a combined grouping names: nothing reads the three together."""
+    pair = " and ".join(breakdown_words(k) for k in c.kinds)
+    third = " and ".join(breakdown_words(k) for k in asked if k not in c.kinds)
+    return (
+        f"{ds.id}: {tool} can't read {s.label} by {pair} and by {third} together, so it isn't shown. What to do "
+        f"next: Ask for {pair} together, or {third} alone."
+    )
 
 
 def _read_together(
@@ -5531,15 +5554,27 @@ def _read_together(
     hits = _combined_hits(registry, c, values, asked)
     if hits:
         return [(ds, c.bind(s, v)) for v in hits], [f"{ds.id}: {c.note}"] if c.note else [], {}
+    if not values:
+        note = (
+            f"{ds.id}: the loaded copy of {ds.entry.title} has no rows by {said} for {s.label}. What to do next: "
+            "Ask for one of them at a time."
+        )
+        return [], [note], {}
     note = (
         f"{ds.id}: {ds.entry.title} publishes figures by {said} under its own labels ({_listed_labels(values)}). "
-        f"None of them names the groups asked, so its rows for {s.label} aren't shown. What to do next: Ask for one "
-        "of these groups."
-        if values
-        else f"{ds.id}: the loaded copy of {ds.entry.title} has no rows by {said} for {s.label}. What to do next: "
-        "Ask for one of them at a time."
+        f"None of them names the groups asked, so its rows for {s.label} aren't shown. What to do next: "
+        f"{_pair_example(c, values)}"
     )
     return [], [note], _labels_held(ds, said, values)
+
+
+def _pair_example(c: CombinedBreakdown, values: Sequence[str]) -> str:
+    """How to ask for one of the pairs listed, with the first one split into the two arguments."""
+    first = next((parts for v in values if (parts := c.parts(v)) is not None), None)
+    step = f"Ask again with {c.by} and {c.and_by} set to one of the pairs listed"
+    if first is None:
+        return f"{step}."
+    return f"{step}, for example {c.by} '{first[0]}' and {c.and_by} '{first[1]}'."
 
 
 def with_breakdowns(
@@ -5672,77 +5707,162 @@ def groupings_named(registry: Registry, condition: str) -> tuple[list[str], str]
     neither does "age-adjusted"."""
     patterns = {k: p for k in BREAKDOWN_KIND.values() if (p := _grouping_pattern(registry, k))}
     word = rf"\b(?:{'|'.join(patterns.values())})\b(?![-\s]+(?:adjusted|standardi[sz]ed))"
-    chain = rf"{word}(?:\s*(?:and|,|&|/)\s*{word})*"
-    phrase = rf"\b(?:by|per|across|each|every)\s+(?:each\s+)?{chain}(?:\s+groups?\b)?|{chain}\s+groups\b"
+    chain = rf"{word}(?:\s*(?:,\s*(?:and\b|&)|and\b|,|&|/)\s*{word})*"
+    lead = r"\b(?:(?:in|for)\s+(?=each|every))?(?:by|per|across|each|every)\s+(?:each\s+)?"
+    tail = r"(?:[-\s]+(?:groups?|identity)\b)?(?:\s+at\s+diagnosis\b)?"
+    phrase = rf"{lead}{chain}{tail}|{chain}[-\s]+groups\b"
     said = " ".join(m.group() for m in re.finditer(phrase, condition, re.IGNORECASE))
     named = [k for k, p in patterns.items() if re.search(rf"\b(?:{p})\b", said, re.IGNORECASE)]
     core = " ".join(re.sub(phrase, " ", condition, flags=re.IGNORECASE).split())
     return named, core
 
 
-def _with_split_sources(
-    registry: Registry,
-    matches: list[tuple[Dataset, Series]],
-    core: str,
-    kinds: Sequence[str],
-    measure: str | None,
-    source_id: str | None,
-) -> list[tuple[Dataset, Series]]:
-    """The matched series plus those the words find without the grouping ("Lyme disease" for "Lyme disease by
-    sex"), from each source that splits one of them that way: all it reports of the condition, so none is lost."""
-    have = {(ds.id, s.label) for ds, s in matches}
-    core_matches = series_for(registry, core, measure, source_id)
-    split = {ds.id for ds, s in core_matches if any(_split_by(ds, s, k) for k in kinds)}
-    return matches + [(ds, s) for ds, s in core_matches if ds.id in split and (ds.id, s.label) not in have]
-
-
 def every_group(
     registry: Registry, engine: Engine, matches: Sequence[tuple[Dataset, Series]], kinds: Sequence[str]
-) -> tuple[list[tuple[Dataset, Series]], list[str]]:
+) -> tuple[list[tuple[Dataset, Series]], list[str], set[str]]:
     """Each matched series followed by every group the publisher prints for it, for the groupings a question names
-    with no one group asked: (series, the breakdowns' notes). Two groupings are read apart, and also from the
-    publisher's combined rows where it prints them; groups are never crossed or added here."""
+    with no one group asked: (series, notes, the labels of the groups added). Two groupings are read apart, and also
+    from the publisher's combined rows where it prints them; groups are never crossed or added here. A series with
+    no such split keeps its own figure, and a note says so."""
     out: list[tuple[Dataset, Series]] = []
     notes: list[str] = []
+    unsplit: dict[tuple[str, str], list[str]] = {}
+    groups: set[str] = set()
     seen = {_read_key(ds, s) for ds, s in matches}
     for ds, s in matches:
         out.append((ds, s))
-        found, said = _groups_of(engine, ds, s, kinds)
-        notes += said
-        _add_once(out, seen, ds, found)
-    return out, list(dict.fromkeys(notes))
+        for kind in kinds:
+            found, said, split = _groups_of(registry, engine, ds, s, kind, kinds)
+            notes += said
+            if not split:
+                unsplit.setdefault((ds.id, kind), []).append(s.label)
+            before = len(out)
+            _add_once(out, seen, ds, found)
+            groups.update(x.label for _, x in out[before:])
+        _add_once(out, seen, ds, _combined_groups(engine, ds, s, kinds, groups, notes))
+    notes += [_unsplit_note(source, kind, labels) for (source, kind), labels in unsplit.items()]
+    return out, list(dict.fromkeys(notes)), groups
 
 
 def _groups_of(
-    engine: Engine, ds: Dataset, s: Series, kinds: Sequence[str]
-) -> tuple[list[Series], list[str]]:
-    """Series s bound to each group the publisher prints of these kinds: (series, notes)."""
-    splits = [b for k in kinds if (b := _split_by(ds, s, k))]
-    splits += [c for c in [_combined_for(ds, s, kinds)] if c]
-    found: list[Series] = []
-    notes: list[str] = []
-    for b in splits:
-        try:
-            values = _group_values(engine, ds, s, b, s.metric)
-        except (QueryRefused, duckdb.Error, OSError) as e:
-            notes.append(_failure_note(ds, e))
-            continue
-        found += [b.bind(s, v) for v in values]
-        if b.note and values:
-            notes.append(f"{ds.id}: {b.note}")
-    return found, notes
+    registry: Registry,
+    engine: Engine,
+    ds: Dataset,
+    s: Series,
+    kind: str,
+    kinds: Sequence[str],
+) -> tuple[list[Series], list[str], bool]:
+    """Series s bound to each group the publisher prints of this kind: (series, notes, whether s is read by this
+    kind at all, as a split or as one group's own figure)."""
+    b = _split_by(ds, s, kind)
+    if b is None:
+        return [], [], _own_group(ds, s, kind) is not None
+    note = [f"{ds.id}: {b.note}"] if b.note else []
+    if b.printed_within is not None:
+        # printed only inside another grouping (MDHHS's sex rows are one race group's each): that grouping's own
+        # rows carry it, when the question names it too
+        return [], note, True
+    try:
+        values = _group_values(engine, ds, s, b, s.metric)
+    except (QueryRefused, duckdb.Error, OSError) as e:
+        return [], [_failure_note(ds, e)], True
+    everyone = NO_SUBGROUP | {norm_label(w) for w in registry.words.no_subgroup_words.get(kind, [])}
+    found = [b.bind(s, v) for v in values if norm_label(v) not in everyone]  # "All" is never one group
+    return found, note if found else [], bool(found)
+
+
+def _combined_groups(
+    engine: Engine, ds: Dataset, s: Series, kinds: Sequence[str], groups: set[str], notes: list[str]
+) -> list[Series]:
+    """The publisher's combined rows for two of these kinds, bound, their labels added to groups."""
+    c = _combined_for(ds, s, kinds)
+    if c is None:
+        return []
+    try:
+        values = _group_values(engine, ds, s, c, s.metric)
+    except (QueryRefused, duckdb.Error, OSError) as e:
+        notes.append(_failure_note(ds, e))
+        return []
+    found = [c.bind(s, v) for v in values]
+    groups.update(x.label for x in found)
+    return found
+
+
+def _unsplit_note(source: str, kind: str, labels: Sequence[str]) -> str:
+    """A source's series shown as published beside the groups, because they aren't split this way."""
+    said = breakdown_words(kind)
+    more = f" and {len(labels) - 6} more" if len(labels) > 6 else ""
+    return (
+        f"{source}: not split by {said} here, so shown as published: {'; '.join(labels[:6])}{more}. Each label says "
+        "whom it covers. What to do next: For other sources or other splits, use describe_dataset."
+    )
+
+
+def _group_notes(kinds: Sequence[str], groups: set[str], labels: Sequence[str]) -> list[str]:
+    """How the group rows relate to the rest, so nothing is counted twice."""
+    if not groups & set(labels):
+        return []
+    said = (
+        "Rows for a group (see the condition column) are part of the figure for everyone, where one is shown: don't "
+        "add them to it."
+    )
+    if len(kinds) > 1:
+        said += (
+            f" Rows by {' and by '.join(breakdown_words(k) for k in kinds)} count the same people again; only a row "
+            "whose label names both is for both together."
+        )
+    return [said]
 
 
 def _series_asked(
     registry: Registry, condition: str, asked: Mapping[str, str], measure: str | None, source_id: str | None
-) -> tuple[list[tuple[Dataset, Series]], list[str], str]:
-    """The series a condition's words match, the groupings they name with no one group asked, and the words
-    without them: (series, groupings, words)."""
-    matches = series_for(registry, condition, measure, source_id)
-    named, core = ([], condition) if asked else groupings_named(registry, condition)
-    if named:
-        matches = _with_split_sources(registry, matches, core, named, measure, source_id)
-    return matches, named, core
+) -> tuple[list[tuple[Dataset, Series]], list[str], list[str], str]:
+    """The series a condition's words match, read without the groupings they name: (series, the groupings to show
+    every group of, notes, the words the series were found by). A grouping is only expanded when no one group is
+    asked: figures are never crossed."""
+    named, core = groupings_named(registry, condition)
+    matches = series_for(registry, core, measure, source_id) if named and core else []
+    if matches:
+        matches = matches + _groups_named(registry, matches, condition, named, measure, source_id)
+        condition = core
+    else:
+        matches = series_for(registry, condition, measure, source_id)
+    if not asked:
+        return matches, named, [], condition
+    return matches, [], _not_also_split(named, asked), condition
+
+
+def _groups_named(
+    registry: Registry,
+    matches: Sequence[tuple[Dataset, Series]],
+    condition: str,
+    named: Sequence[str],
+    measure: str | None,
+    source_id: str | None,
+) -> list[tuple[Dataset, Series]]:
+    """One group's own series that only the grouping's words reach (CDC's TB rate for one race group, asked "by
+    race"). A count of a narrower group (men who have sex with men) is not a group of the split, so never added."""
+    have = {(ds.id, s.label) for ds, s in matches}
+    return [
+        (ds, s)
+        for ds, s in series_for(registry, condition, measure, source_id)
+        if (ds.id, s.label) not in have
+        and s.count_of_group is None
+        and any(_own_group(ds, s, kind) for kind in named)
+    ]
+
+
+def _not_also_split(named: Sequence[str], asked: Mapping[str, str]) -> list[str]:
+    """A grouping named beside one group of another kind: the rows are that group's, not split again."""
+    others = " and ".join(breakdown_words(k) for k in named if k not in asked)
+    if not others:
+        return []
+    group = " and ".join(_subgroup_phrase(k, v) for k, v in asked.items())
+    drop = " and ".join(asked)
+    return [
+        f"These rows are for {group} and aren't also split by {others}. What to do next: Ask again without {drop} to "
+        f"see every {others} group side by side."
+    ]
 
 
 def condition_groups(matches: Sequence[tuple[Dataset, Series]]) -> list[int]:
@@ -6006,17 +6126,18 @@ def get_series(
     if source_id and (no_series := source_without_series(registry, source_id, fmt)) is not None:
         return no_series
     asked = subgroups_asked(registry, sex, age_group, race_ethnicity)
-    # A question naming a grouping and no one group ("by race") gets every group side by side.
-    matches, named, core = _series_asked(registry, condition, asked, measure, source_id)
+    # A question naming a grouping and no one group ("by race") gets every group side by side. From here on
+    # condition is the words without the grouping, so synonyms, gates and notes read as for the plain question.
+    matches, named, unsplit, condition = _series_asked(registry, condition, asked, measure, source_id)
     if not matches:
         return unknown_condition(
             registry, condition, fmt, measure or "", source_id, places=locations, year=year_end
         )
     matches = with_linked(registry, matches, measure)
     hints = gated_hints(registry, condition, source_id, measure)
-    notes: list[str] = _conditions_named(core, matches, hints)
+    notes: list[str] = _conditions_named(condition, matches, hints) + unsplit
     notes += age_mismatch_notes(registry, condition, matches)
-    matches, grouped = every_group(registry, engine, matches, named)
+    matches, grouped, groups = every_group(registry, engine, matches, named)
     notes += grouped
     if asked:
         matches, split_notes, available = with_groups(registry, engine, matches, asked)
@@ -6155,7 +6276,10 @@ def get_series(
             "number, so a sum or comparison across them is not a count, rate or estimate of anything.",
         )
     labels = sorted({r[columns.index("condition")] for r in rows})
-    notes[0:0] = condition_label_notes(answered, labels)
+    notes[0:0] = [
+        *_group_notes(named, groups, labels),
+        *condition_label_notes(answered, [x for x in labels if x not in groups]),
+    ]
     notes[0:0] = [
         *synonym_notes(registry, condition, [ds for ds, _ in matches]),
         *spelling_notes(labels),

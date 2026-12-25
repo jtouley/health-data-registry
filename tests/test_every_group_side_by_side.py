@@ -25,6 +25,12 @@ from tests.nhanes_grouping_helpers import RECORDS as NHANES_RECORDS
         ("Lyme disease by sex and age group", ["sex", "age_group"], "Lyme disease"),
         ("HSV-2 by gender", ["sex"], "HSV-2"),
         ("tuberculosis across age groups", ["age_group"], "tuberculosis"),
+        ("tuberculosis by sex, race, and age", ["sex", "age_group", "race_ethnicity"], "tuberculosis"),
+        ("tuberculosis by sex, & race", ["sex", "race_ethnicity"], "tuberculosis"),
+        ("tuberculosis by age-group", ["age_group"], "tuberculosis"),
+        ("HIV diagnoses by gender identity", ["sex"], "HIV diagnoses"),
+        ("HIV diagnoses by age at diagnosis", ["age_group"], "HIV diagnoses"),
+        ("tuberculosis in each age group", ["age_group"], "tuberculosis"),
         ("tuberculosis in women", [], "tuberculosis in women"),
         ("HIV transmission: sex with men", [], "HIV transmission: sex with men"),
         ("COVID-19 deaths, ages 65 and older", [], "COVID-19 deaths, ages 65 and older"),
@@ -68,3 +74,52 @@ def test_nchs_sex_and_age_rows_come_with_each_grouping(tmp_path: Path) -> None:
         fmt="json",
     )
     assert sorted(r["value"] for r in _rows(out)) == [5.0, 7.0, 9.0, 14.0, 18.0, 19.0]
+
+
+def _asked(tmp_path: Path, ds: str, records: list[dict[str, Any]], condition: str, **asked: str) -> Any:
+    eng = _engine(tmp_path, {ds: records})
+    return tools.get_series(REG, eng, condition=condition, source_id=ds, fmt="json", **asked)
+
+
+def test_group_rows_are_said_to_be_part_of_the_total(tmp_path: Path) -> None:
+    out = _asked(tmp_path, NHANES, NHANES_RECORDS, "HSV-2 by sex and age")
+    notes = " ".join(out["notes"])
+    assert "don't add them" in notes and "count the same people again" in notes
+    assert "different condition labels" not in notes
+
+
+def test_a_grouped_question_keeps_the_notes_on_how_the_name_was_read(tmp_path: Path) -> None:
+    plain = _asked(tmp_path / "plain", NHANES, NHANES_RECORDS, "HSV-2")
+    grouped = _asked(tmp_path / "grouped", NHANES, NHANES_RECORDS, "HSV-2 by sex")
+    read_as = [n for n in plain["notes"] if "is read as" in n]
+    assert read_as and set(read_as) <= set(grouped["notes"])
+
+
+def test_a_group_asked_is_read_when_another_grouping_is_named(tmp_path: Path) -> None:
+    out = _asked(tmp_path, NHANES, NHANES_RECORDS, "HSV-2 by age", sex="Female")
+    assert [r["value"] for r in _rows(out)] == [18.0]
+    assert any("aren't also split by age group" in n for n in out["notes"]), out["notes"]
+
+
+def test_three_kinds_are_never_crossed(tmp_path: Path) -> None:
+    out = _asked(
+        tmp_path, NHANES, NHANES_RECORDS, "HSV-2", sex="Female", age_group="20-29", race_ethnicity="Hispanic"
+    )
+    notes = " ".join(out["notes"])
+    assert "by sex and age group and by race and ethnicity together" in notes, notes
+    assert "series of its own for other groups" not in notes
+    assert 9.0 not in [r["value"] for r in _rows(out)]
+
+
+def test_a_source_without_the_split_keeps_its_figure_and_says_so(tmp_path: Path) -> None:
+    out = _asked(tmp_path, imd.DS, imd.RECORDS, f"{imd.BUG} by race")
+    assert _rows(out)
+    assert any("not split by race and ethnicity here" in n for n in out["notes"]), out["notes"]
+
+
+def test_a_combined_grouping_is_kept_apart_from_a_single_one() -> None:
+    model = REG.get(NHANES).semantic
+    single = model.breakdowns[0]
+    same = model.combined_breakdowns[0].model_dump() | {"filters": single.filters, "metrics": single.metrics}
+    with pytest.raises(ValueError, match="with the same filters"):
+        type(model).model_validate(model.model_dump() | {"combined_breakdowns": [same]})
