@@ -1193,6 +1193,16 @@ outputPorts:
       value: false
     - property: tier
       value: live
+  - name: who_gho_rr_tb_incidence
+    description: WHO estimated number of people who developed rifampicin-resistant TB. Listed, not hosted (WHO's dataset terms).
+    type: tables
+    version: 0.1.0
+    contractId: who_gho_rr_tb_incidence
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
   - name: who_gho_tb_deaths
     description: WHO estimated tuberculosis deaths among HIV-negative people per 100,000. Listed, not hosted (WHO's dataset terms).
     type: tables
