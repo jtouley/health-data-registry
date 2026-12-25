@@ -191,3 +191,26 @@ def test_suggest_datasets_says_when_a_source_covers_other_ages() -> None:
     child = by_id[CHILD]
     assert child["can_answer"] != "no"
     assert "doesn't cover this condition" not in child["why"]
+
+
+@pytest.mark.parametrize(
+    ("asked", "included"),
+    [
+        ("vaccination", False),
+        ("adult vaccination", False),
+        ("Influenza vaccination", False),
+        ("influenza vaccination coverage", False),
+        ("influenza vaccination in pregnancy", True),
+        ("vaccination pregnancy", True),
+    ],
+)
+def test_figures_for_pregnancy_come_only_when_pregnancy_is_said(asked: str, included: bool) -> None:
+    found = {ds.id for ds, _s in tools.series_for(load_registry(ROOT), asked)}
+    assert ("cdc_vsd_pregnancy_flu_vax" in found) is included
+
+
+def test_naming_the_pregnancy_source_is_enough() -> None:
+    found = tools.series_for(
+        load_registry(ROOT), "Influenza vaccination", source_id="cdc_vsd_pregnancy_flu_vax"
+    )
+    assert [ds.id for ds, _s in found] == ["cdc_vsd_pregnancy_flu_vax"]

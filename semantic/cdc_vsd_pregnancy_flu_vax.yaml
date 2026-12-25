@@ -25,6 +25,7 @@ series:
     filters: {group: "Overall"}
     place_coverage: "CDC Vaccine Safety Datalink health care organizations, not the whole United States or a state"
     time_dimension: week_ending
+    asked_with: ["pregnant", "pregnancy", "prenatal", "maternal", "antenatal"]
 breakdowns:
   - by: race_ethnicity
     dimension: group
