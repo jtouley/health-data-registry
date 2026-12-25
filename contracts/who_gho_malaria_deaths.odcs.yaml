@@ -1,0 +1,338 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: who_gho_malaria_deaths
+name: Estimated number of malaria deaths
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: 'WHO Global Health Observatory indicator MALARIA_EST_DEATHS: the estimated number of deaths due to malaria
+    in the year, by place and year.'
+  usage: Read one value and its range for a place and year. Fetched from WHO at run time; never mirrored. A failed
+    data check comes with the answer as a plain-words caveat and the rows are shown as WHO published them.
+  limitations: 'These are WHO estimates of deaths, not registered deaths. Many rows carry no range (1,272 of 2,964
+    on 2026-12-25); where WHO gives one, quote it. Counts, not rates: don''t compare countries of different size
+    without a population. WHO''s table holds 107 countries (checked against WHO''s API on 2026-12-25); the United
+    States has no row. A missing country is not a zero. WHO''s Terms and Conditions for datasets apply: public health
+    purposes only, no commercial promotion, only minimal changes without WHO''s written authorization.'
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://ghoapi.azureedge.net/api/MALARIA_EST_DEATHS
+    description: GHO OData endpoint for the indicator (fetched 2026-12-25, one page)
+  - type: businessDefinition
+    url: https://ghoapi.azureedge.net/api/Indicator
+    description: GHO indicator list giving the code and name
+  - type: businessDefinition
+    url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/estimated-number-of-malaria-deaths
+    description: 'WHO''s indicator metadata: definition and method (IMRID 4650, read 2026-12-25)'
+context:
+  instructions: 'WHO indicator MALARIA_EST_DEATHS: the estimated number of deaths due to malaria in the year. One
+    row is one place in one year.'
+  constraints:
+  - id: who-terms
+    constraint: Do not use these data to promote a commercial enterprise, and do not publish a copy (WHO's Terms
+      and Conditions for datasets).
+servers:
+- id: who_gho
+  server: ghoapi.azureedge.net
+  type: api
+  location: https://ghoapi.azureedge.net/api/MALARIA_EST_DEATHS
+  description: OData v4 JSON; rows are under the 'value' array. The adapter keeps only the columns listed in the
+    schema.
+schema:
+- name: who_gho_malaria_deaths
+  physicalName: who_gho_malaria_deaths
+  physicalType: table
+  logicalType: object
+  description: One row per place and year.
+  dataGranularityDescription: place x year
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: https://ghoapi.azureedge.net/api/MALARIA_EST_DEATHS
+  context:
+    instructions: Read one published value for a place and year, with its range.
+    constraints:
+    - id: a-missing-place-is-not-zero
+      constraint: Do not read a country or year with no row, or no number, as 0.
+    - id: never-add-rates
+      constraint: Do not add or average these values across places, years or groups.
+  customProperties:
+  - property: totalRows
+    value: spatial_dim_type IN ('REGION', 'GLOBAL')
+    description: WHO's aggregate places. They are kept as published and never added to the countries.
+  - property: tableShape
+    value: estimate_table
+  - property: conformedDimensions
+    value:
+      place:
+        match: iso3
+        matchOnly: true
+        column: spatial_dim
+        places:
+          AFR:
+            key: WHO-AFR
+            level: who_region
+          AMR:
+            key: WHO-AMR
+            level: who_region
+          SEAR:
+            key: WHO-SEAR
+            level: who_region
+          EUR:
+            key: WHO-EUR
+            level: who_region
+          EMR:
+            key: WHO-EMR
+            level: who_region
+          WPR:
+            key: WHO-WPR
+            level: who_region
+      time:
+        year: time_dim
+    description: A country by ISO 3166-1 alpha-3. A WHO region code maps to WHO-<region>. GLOBAL and income groups
+      reach no place.
+  - property: idDimensions
+    value:
+      condition: indicator_code
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: time_dim
+      provisionalFlag: null
+    description: One indicator, so one condition and one definition (WHO's indicator metadata).
+  properties:
+  - name: id
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: WHO's row identifier in the GHO database; used only for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: Id
+  - name: indicator_code
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: GHO indicator code; always MALARIA_EST_DEATHS.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: IndicatorCode
+    quality:
+    - id: indicator_is_the_one_asked_for
+      dimension: conformity
+      severity: error
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - MALARIA_EST_DEATHS
+      mustBe: 0
+      description: The endpoint is the MALARIA_EST_DEATHS indicator (GHO indicator list); a row for another indicator
+        would be a different measure.
+  - name: spatial_dim_type
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Kind of place: COUNTRY, REGION, GLOBAL (the kinds this indicator had on 2026-12-25).'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: SpatialDimType
+    enum:
+    - value: COUNTRY
+    - value: REGION
+    - value: GLOBAL
+  - name: spatial_dim
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Place code: ISO 3166-1 alpha-3 for countries (for example KEN), WHO region code (for example AFR)
+      or GLOBAL.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: SpatialDim
+    examples:
+    - KEN
+    - AFR
+    - GLOBAL
+  - name: parent_location_code
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: WHO region code of the country; empty for aggregate rows.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: ParentLocationCode
+  - name: parent_location
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: WHO region name of the country; empty for aggregate rows.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: ParentLocation
+  - name: time_dim
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: Calendar year (2000 to 2025 on 2026-12-25).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: TimeDim
+  - name: value_text
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: WHO's display string for the value and its bounds. Kept for display only; numbers come from the
+      numeric columns.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: Value
+  - name: numeric_value
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: The estimated number of deaths due to malaria in the year.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: NumericValue
+    - property: unit
+      value: '1'
+    - property: measureMeaning
+      value:
+        is: The estimated number of deaths due to malaria in the year.
+        isNot: Not registered deaths, and not a death rate.
+      description: From WHO's indicator definition. Shown with every answer that reads it.
+    quality:
+    - id: value_not_negative
+      dimension: conformity
+      severity: error
+      type: sql
+      description: WHO's unit is deaths per year, so a value and its bounds are never negative.
+      query: SELECT COUNT(*) FROM {object} WHERE numeric_value < 0 OR low < 0 OR high < 0
+      mustBe: 0
+    - id: some_values_present
+      dimension: completeness
+      severity: error
+      type: sql
+      description: 'Fill rate at error level: an all-empty value column passes every check on it.'
+      query: SELECT COUNT(*) FROM {object} WHERE numeric_value IS NOT NULL
+      mustBeGreaterThan: 0
+    - id: bounds_hold_the_value
+      dimension: consistency
+      severity: warn
+      type: sql
+      description: WHO publishes Low and High as the range around the value, so Low is never above High and the
+        value lies between them.
+      query: SELECT COUNT(*) FROM {object} WHERE low > high OR low > numeric_value OR high < numeric_value
+      mustBe: 0
+  - name: low
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Lower bound of WHO's range around the value (WHO's page does not say what level it is).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: Low
+    - property: unit
+      value: '1'
+  - name: high
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Upper bound of WHO's range around the value (WHO's page does not say what level it is).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: High
+    - property: unit
+      value: '1'
+  - name: comments
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: WHO's free-text note on the row, when given (none on 2026-12-25).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: Comments
+    - property: mayBeEmpty
+      value: true
+  - name: date
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Timestamp WHO gives for the row in the GHO database (ISO 8601 with offset).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: Date
+  quality:
+  - id: one_row_per_place_and_year
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: 'Grain: one value per spatial_dim, time_dim (an exact structural fact of the full indicator on
+      2026-12-25).'
+    query: SELECT COUNT(*) FROM (SELECT spatial_dim, time_dim FROM {object} GROUP BY spatial_dim, time_dim HAVING
+      COUNT(*) > 1)
+    mustBe: 0
+customProperties:
+- property: licence
+  value: WHO-dataset-terms
+- property: redistribution
+  value: false
+- property: citation
+  value: 'World Health Organization. Global Health Observatory, indicator MALARIA_EST_DEATHS: Estimated number of
+    malaria deaths. https://ghoapi.azureedge.net/api/MALARIA_EST_DEATHS'
+- property: refresh
+  value: annual
+- property: rateDenominator
+  value: WHO's own denominator for the indicator (deaths per year); the value is WHO's, kept as published
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None: the indicator carries no reliability mark.'
+- property: openQuestions
+  value:
+  - 'Licence: the same WHO Terms and Conditions for datasets as who_gho_tb_incidence (public health purposes, no
+    commercial promotion, only minimal changes without WHO''s written authorization). Maintainer to confirm, as
+    for tuberculosis.'
+  - WHO has announced a successor to the GHO OData API; when ghoapi.azureedge.net is retired the adapter and api_url
+    must move. Current status not checked.
+  - What level is the Low-High range (95%)? Not stated in the GHO response or the indicator metadata read; until
+    confirmed, answers name it as WHO's range.
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-25'
+    url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/estimated-number-of-malaria-deaths
+    quotes:
+    - 'Definition: Estimated number of deaths due to malaria'
+    - The number of malaria estimated cases per Plasmodium species was used to estimate deaths after applying a
+      species-specific case fatality rates.
+  - retrieved_at: '2026-12-25'
+    url: https://ghoapi.azureedge.net/api/MALARIA_EST_DEATHS
+    raw_sha256: 8921dc809a2882463a3c89eef9d3c26b2746c6984db81f2c65ecce5ac302a0b4
+    supports: 'Exact structural facts: one page; one row per spatial_dim, time_dim.'
