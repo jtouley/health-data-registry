@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/sti_us_annual.odcs.yaml
     contract_id: sti_us_annual
-    contract_version: 0.3.0
+    contract_version: 0.3.1
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -107,8 +107,9 @@ models:
         name: sti_us_annual_year_not_null
   - name: year_status
     data_type: varchar
-    description: 'Whether CDC calls the year''s count final or provisional: ''provisional as of August 14, 2025''
-      for ''2024*'' (the file''s footnote), else ''as published''. It qualifies the row and removes nothing.'
+    description: 'Whether CDC calls the year''s count final or provisional: for ''2024*'', what its ''*'' means
+      in the file''s own footnote (''2024 data are provisional as of August 14, 2025.''), else ''as published''.
+      It qualifies the row and removes nothing.'
     meta:
       logical_type: string
       physical_type: VARCHAR

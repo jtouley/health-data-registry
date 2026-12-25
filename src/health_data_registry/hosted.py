@@ -7,7 +7,7 @@ The same tools as the stdio server (server.build_server), with these rules on to
   17) is answered all the same, with a short note saying so (ADR 0024), and so is a restricted source, read live or
   from its private store (ADR 0027). HDR_SOURCES_OFF switches sources off by id (Registry.switched).
 - Reads only an immutable release of the open data hub (HDR_HUB, default HOSTED_HUB; resolved once to its
-  newest release-<date> tag and kept for the life of the process) and restricted sources read live per their
+  newest release-<date> tag it can read and kept for the life of the process) and restricted sources read live per their
   rules (live.py, memory only). Never a local lake: the engine's lake is an empty directory nothing writes to.
 - Stateless Streamable HTTP (the SDK's stateless_http): no server-side session state, so a restart or a
   Space waking from sleep never breaks a client. No session id is handed out or kept.
@@ -62,7 +62,7 @@ from collections.abc import Callable, Iterable, Mapping
 from contextvars import copy_context
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Final, Literal
+from typing import Any, Final, Literal, cast
 from urllib.parse import urlsplit
 
 from mcp.server.transport_security import TransportSecuritySettings
@@ -72,7 +72,14 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from health_data_registry import __version__, private, tools
 from health_data_registry.analysis import SOURCE_UNAVAILABLE
-from health_data_registry.deadline import BUSY, DeadlineExceeded, HelpersBusy, call_deadline, stragglers
+from health_data_registry.deadline import (
+    BUSY,
+    DeadlineExceeded,
+    HelpersBusy,
+    arrived_at,
+    call_deadline,
+    stragglers,
+)
 from health_data_registry.fetch import EXTRA_CA_ENV, PROXY_ENV, FetchRefused, _proxy_from_env
 from health_data_registry.isolation import POISONED
 from health_data_registry.paging import MIN_PAGE_CHARS, configured_key, page_budget, wire_size
@@ -787,6 +794,9 @@ class CallGuard:
             box["status"], box["out"] = ("refused", "busy"), tools.message(BUSY, fmt, refused="busy")
             return
         try:
+            if budget - (time.monotonic() - start) <= 0:  # it got its turn only after its time was up
+                box["status"], box["out"] = ("refused", "busy"), tools.message(BUSY, fmt, refused="busy")
+                return
             if self.poisoned():  # became poisoned while this call waited for the engine
                 box["status"] = ("refused", "poisoned")
                 box["out"] = tools.message(POISONED, fmt, refused="busy")
@@ -824,8 +834,16 @@ class CallGuard:
             self._release(owner)  # never let the stuck worker hold the engine for the calls behind it
         return ("failed", "timeout"), tools.refusal(DeadlineExceeded(budget), fmt)
 
+    def _refuse_unstarted(self, tool: str, message: str, kind: str, start: float, fmt: Fmt) -> Out:
+        """Answer without starting a worker, and count the refusal."""
+        refused = tools.message(message, fmt, refused="busy")
+        self.metrics.record_shape(tool, [], wire_size(refused), self.cfg.max_result_chars)
+        self.metrics.record(tool, "refused", kind, time.monotonic() - start)
+        return refused
+
     def __call__(self, tool: str, fn: Callable[[], Out], fmt: Fmt) -> Out:
-        start = time.monotonic()
+        arrived = arrived_at()  # the budget runs from the request's arrival, not from this thread's turn
+        start = time.monotonic() if arrived is None else arrived
         engine_free = tool in ENGINE_FREE_TOOLS
         budget = self.cfg.tool_timeout_s
         # How the call counts: (outcome, kind). Every kind is a constant here or a decline code from the tools,
@@ -834,10 +852,9 @@ class CallGuard:
         owner = object()
 
         if self.poisoned():  # refused before any thread or lock: the earlier work may still be running
-            refused = tools.message(POISONED, fmt, refused="busy")
-            self.metrics.record_shape(tool, [], wire_size(refused), self.cfg.max_result_chars)
-            self.metrics.record(tool, "refused", "poisoned", time.monotonic() - start)
-            return refused
+            return self._refuse_unstarted(tool, POISONED, "poisoned", start, fmt)
+        if time.monotonic() - start >= budget:  # no worker thread was free until its time was up
+            return self._refuse_unstarted(tool, BUSY, "busy", start, fmt)
 
         worker = threading.Thread(
             target=copy_context().run,
@@ -846,7 +863,7 @@ class CallGuard:
             name=f"tool-{tool}",
         )
         worker.start()
-        worker.join(budget + GRACE_S)
+        worker.join(max(0.0, budget - (time.monotonic() - start)) + GRACE_S)
         if worker.is_alive():
             (outcome, kind), out = self._handle_stuck(worker, engine_free, owner, budget, fmt)
         elif "out" in box:
@@ -883,13 +900,18 @@ TOO_LARGE_REQUEST = (
 
 
 class HostedMiddleware:
-    """Refuses a request body over MAX_BODY_BYTES before it is read. Logs nothing about requests."""
+    """Refuses a request body over MAX_BODY_BYTES before it is read, and a GET of the MCP path: a stateless server
+    never sends anything on that listen stream (the spec allows 405), and an open one would hold up a stop
+    (uvicorn_config). Logs nothing about requests."""
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or scope["path"].rstrip("/") != MCP_PATH or scope["method"] != "POST":
+            if scope["type"] == "http" and scope["path"].rstrip("/") == MCP_PATH and scope["method"] == "GET":
+                await Response(status_code=405, headers={"allow": "POST"})(scope, receive, send)
+                return
             await self.app(scope, receive, send)
             return
         declared = _content_length(scope)
@@ -1038,8 +1060,11 @@ class Hosted:
         try:
             hub = self.engine.hub
             if hub is not None:
-                self.warm["release"] = hub.revision()
-                hub.release()
+                with call_deadline(
+                    self.cfg.tool_timeout_s
+                ):  # a stalled hub never holds the release lock for good
+                    self.warm["release"] = hub.revision()
+                    hub.release()
             self.engine.connect()
         except Exception as e:  # noqa: BLE001 - a failed warm-up is retried by the first question
             log.info("warm start incomplete: %s", getattr(e, "code", e.__class__.__name__))
@@ -1132,7 +1157,9 @@ def build_hosted(
     reg = registry or _served(load_registry())
     if engine is None:
         cfg.cache.mkdir(parents=True, exist_ok=True)
-        hub = Hub(url=cfg.hub_url, cache=cfg.cache)
+        # Only the sources read from the hub take part in choosing its release (Engine._obtain).
+        served = tuple(d for d in reg if d.entry.licence.redistribution and d.entry.tier != "private")
+        hub = Hub(url=cfg.hub_url, cache=cfg.cache, serves=served)
         # Never a local lake: an empty directory that nothing writes to, so only the hub and live tiers answer.
         # Every query runs in a killable child process (isolation.py).
         engine = Engine(registry=reg, lake=cfg.cache / "no-local-lake", hub=hub, cache=cfg.cache,
@@ -1205,18 +1232,25 @@ def connector_url(request: Request) -> str:
     return base + MCP_PATH
 
 
-def uvicorn_config(app: Any, host: str, port: int) -> Any:
+def uvicorn_config(app: Any, host: str, port: int, *, drain_s: float) -> Any:
     """uvicorn with no access log and no logging setup of its own (so the privacy filter sees everything).
 
     Nothing is left for uvicorn to guess: the interface is named (ASGI 3), and the app is handed over as a factory,
     so uvicorn never probes it by calling it with no arguments. A wrapper around the middleware (a profiler, a
     mutation-testing trampoline) can then never be mistaken for a factory or for an ASGI 2 app.
+
+    A stop (a redeploy or a restart) lets the calls in flight finish. sse_starlette would otherwise end every reply
+    stream the moment the server is told to stop, and the client gets 200 with an empty body. uvicorn then waits for
+    them, at most `drain_s`. A platform that kills the process sooner still cuts a call off.
     """
     import uvicorn
+    from sse_starlette.sse import AppStatus
 
+    # Process-wide, and paired with timeout_graceful_shutdown below. The library types neither side of it.
+    cast(Callable[[], None], AppStatus.disable_automatic_graceful_drain)()
     return uvicorn.Config(
         lambda: app, factory=True, interface="asgi3", host=host, port=port, access_log=False, log_config=None,
-        server_header=False, proxy_headers=False,
+        server_header=False, proxy_headers=False, timeout_graceful_shutdown=math.ceil(drain_s),
     )  # fmt: skip
 
 
@@ -1239,6 +1273,7 @@ def main(host: str = "127.0.0.1", port: int = 7860) -> None:
     threading.Thread(target=state.metrics.run, args=(stop,), daemon=True, name="counters").start()
     log.info("serving %s on port %d", MCP_PATH, port)
     try:
-        uvicorn.Server(uvicorn_config(app, host, port)).run()
+        drain_s = cfg.tool_timeout_s + GRACE_S  # the longest a call in flight can take
+        uvicorn.Server(uvicorn_config(app, host, port, drain_s=drain_s)).run()
     finally:
         state.metrics.flush()  # the hour so far, so a restart or redeploy doesn't lose it

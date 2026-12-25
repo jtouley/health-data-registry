@@ -275,6 +275,7 @@ def test_only_structural_facts_are_declared_places(catalogue: Registry) -> None:
         "croi_abstracts_text",
         "icid_abstracts",
         "idweek_abstracts",
+        "pubmed_case_reports",
         "shea_abstracts",
     }
     for v in declared.values():

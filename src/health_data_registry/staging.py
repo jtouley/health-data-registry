@@ -128,6 +128,21 @@ def _lit(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
+def _mark_meaning(mark: str, why: str) -> str:
+    return "'" + mark + "' = " + why + " (the publisher's footnote)"
+
+
+def period_mark_sql(column: Column, expr: str) -> str:
+    """SQL for what a marked period's mark means, from the contract's periodMarks: "'*' = <the publisher's
+    footnote>" when the period ends with a declared mark, else NULL. The period itself is never changed."""
+    whens = " ".join(
+        f"WHEN ends_with(CAST({expr} AS VARCHAR), {_lit(m)}) AND CAST({expr} AS VARCHAR) <> {_lit(m)} "
+        f"THEN {_lit(_mark_meaning(m, why))}"
+        for m, why in column.period_marks
+    )
+    return f"CASE {whens} END" if whens else "NULL"
+
+
 def silver_schema(contract: Contract) -> tuple[SilverColumn, ...]:
     """The typed table's columns, in contract order."""
     return tuple(

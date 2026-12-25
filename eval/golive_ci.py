@@ -39,20 +39,23 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 import threading
 from collections.abc import Callable, Mapping, Sequence
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import duckdb
 
 from health_data_registry import golive
-from health_data_registry.registry import Registry, load_registry
+from health_data_registry.registry import Dataset, Registry, load_registry
 from health_data_registry.store import latest_snapshot
 
 from . import golive_run as gr
+from .drive import DriveError, api_client_options
 
 # The places a fix item can name (evaluation.schema.json); anything else is redacted to "unknown".
 FIX_WHERE = frozenset(
@@ -281,12 +284,112 @@ def judge_set(
 # ---------------------------------------------------------------------------------------------- plan and summary
 
 
-def plan(registry: Registry, asked: Sequence[str]) -> tuple[list[str], dict[str, str]]:
+def _when(run: golive.Run) -> datetime:
+    return datetime.fromisoformat(run.run_at)
+
+
+def pending_runs(files: Sequence[Path]) -> list[golive.Run]:
+    """The runs of each `files` export (an open bot pull request's). A file that can't be read, or holds a run the
+    log would refuse, is left out with a warning, so one bad pull request never stops all planning."""
+    out: list[golive.Run] = []
+    for f in files:
+        try:
+            runs = golive.parse_runs(_text(f))
+            if bad := [p for r in runs for p in golive.check_run(r)]:
+                raise golive.GoLiveError(bad[0])
+        except (OSError, UnicodeDecodeError, golive.GoLiveError) as e:
+            print(
+                f"::warning::{f.name} is not a usable run export, so planning is without it: {e}",
+                file=sys.stderr,
+            )
+            continue
+        out.extend(runs)
+    return out
+
+
+def _tried(registry: Registry, runs: Sequence[golive.Run]) -> dict[str, list[golive.Run]]:
+    """Each dataset's runs at its current contract text, oldest first, one per set (a pending run repeats one in
+    the export when it was merged since)."""
+    tried: dict[str, list[golive.Run]] = {}
+    for r in sorted({r.set_sha256: r for r in runs}.values(), key=_when):
+        ds = registry.datasets.get(r.dataset_id)
+        if ds is not None and r.contract_sha256 == ds.contract_sha256:
+            tried.setdefault(r.dataset_id, []).append(r)
+    return tried
+
+
+def _not_runnable(
+    ds: Dataset, registry: Registry, cfg: golive.Config, attempts: Sequence[golive.Run], now: datetime
+) -> str | None:
+    """Why an unready dataset can't be run now, or None when it can."""
+    if not ds.entry.hosted:
+        return "not `hosting: public`: its lake copy can't be built in CI"
+    if bad := golive.missing_models(ds, registry.root, cfg):
+        return "; ".join(bad)
+    if len({r.set_sha256 for r in attempts if r.passes(cfg)}) >= cfg.question_sets.required_passing_sets:
+        return "its passing runs wait to be merged (an open bot pull request holds them)"
+    return _cooling_down(ci_config(cfg).cooldown, cfg, attempts, now)
+
+
+def _cooling_down(
+    cool: golive.Cooldown | None, cfg: golive.Config, attempts: Sequence[golive.Run], now: datetime
+) -> str | None:
+    """ci.cooldown (#459): why a dataset whose last runs at its contract text all failed waits, or None."""
+    if cool is None or len(attempts) < cool.failed_runs:
+        return None
+    last = attempts[-cool.failed_runs :]
+    until = _when(last[-1]) + timedelta(days=cool.days)
+    if any(r.passes(cfg) for r in last) or now >= until:
+        return None
+    return (
+        f"cooling down: its last {cool.failed_runs} runs at this contract text failed; planned again "
+        f"from {until:%Y-%m-%d}, or sooner when its contract changes (ci.cooldown)"
+    )
+
+
+def _order(
+    registry: Registry,
+    priority: Sequence[str],
+    eligible: Sequence[str],
+    tried: Mapping[str, Sequence[golive.Run]],
+    start: int = 0,
+) -> list[str]:
+    """ci.priority first, in its order; then the fewest attempts, the oldest last attempt, registry order (#719).
+    Ties start at registry position `start` and wrap: a dataset that fails before a run is recorded counts no
+    attempt, so without turns it would head every plan."""
+    first = [i for i in priority if i in eligible]
+    order = {ds_id: n for n, ds_id in enumerate(registry.datasets)}
+    rest = sorted(
+        (i for i in eligible if i not in first),
+        key=lambda i: (
+            len(tried.get(i, [])),
+            _when(tried[i][-1]).isoformat() if tried.get(i) else "",
+            (order[i] - start) % len(order),
+        ),
+    )
+    return first + rest
+
+
+def plan(
+    registry: Registry,
+    asked: Sequence[str],
+    pending: Sequence[golive.Run] = (),
+    now: datetime | None = None,
+    turn: int = 0,
+) -> tuple[list[str], dict[str, str]]:
     """The datasets to run now, and why each other one is not run: every unready one, and every one named in
     ci.priority or asked for that is not run. The config's ci.priority datasets come first, in its order, then every
-    other eligible one in registry order; the cap applies to that order."""
+    other eligible one, fewest attempts at its current contract text first, then the oldest last attempt, then
+    registry order (#719: a dataset that keeps failing never starves the rest); the cap applies to that order.
+
+    `pending` are runs not yet in main's export (an open bot pull request's, #830): with them, a dataset whose
+    passing runs wait to be merged is not run again. `turn` (the workflow's run number) moves where ties start by
+    a plan's cap each run. With ci.cooldown (#459), a dataset whose last runs at its
+    contract text all failed waits out the cool-down."""
     cfg = golive.load_config(registry.root)
     limits = ci_config(cfg)
+    now = now or datetime.now(UTC)
+    tried = _tried(registry, (*golive.load_export(registry.root).runs, *pending))
     priority = [i for i in limits.priority if not asked or i in asked]
     eligible: list[str] = []
     skipped: dict[str, str] = {}
@@ -301,15 +404,12 @@ def plan(registry: Registry, asked: Sequence[str]) -> tuple[list[str], dict[str,
             if ds.id in priority or ds.id in asked:
                 skip(ds.id, "it has already passed the go-live gate")
             continue
-        if not ds.entry.hosted:
-            skip(ds.id, "not `hosting: public`: its lake copy can't be built in CI")
-            continue
-        if bad := golive.missing_models(ds, registry.root, cfg):
-            skip(ds.id, "; ".join(bad))
-            continue
-        eligible.append(ds.id)
-    first = [i for i in priority if i in eligible]
-    ordered = first + [i for i in eligible if i not in first]
+        why = _not_runnable(ds, registry, cfg, tried.get(ds.id, []), now)
+        if why:
+            skip(ds.id, why)
+        else:
+            eligible.append(ds.id)
+    ordered = _order(registry, priority, eligible, tried, turn * limits.max_datasets_per_run)
     run = ordered[: limits.max_datasets_per_run]
     for ds_id in ordered[limits.max_datasets_per_run :]:
         skip(ds_id, f"over this run's cap of {limits.max_datasets_per_run} datasets (next run)")
@@ -451,20 +551,23 @@ def issues(fixes: Sequence[Mapping[str, Any]], limit: int) -> list[dict[str, Any
 def _anthropic_create() -> Create:
     import anthropic
 
-    return anthropic.Anthropic(max_retries=4).messages.create
+    return anthropic.Anthropic(**api_client_options(os.environ), max_retries=4).messages.create
 
 
-def plan_outputs(registry: Registry, asked: Sequence[str]) -> dict[str, Any]:
+def plan_outputs(
+    registry: Registry, asked: Sequence[str], pending: Sequence[golive.Run] = (), turn: int = 0
+) -> dict[str, Any]:
     """plan's JSON for the workflow: the datasets, why others wait, and the config's set indexes, parallelism and
     models, so the workflow holds no model id or cap of its own (hard rule 16)."""
-    run, skipped = plan(registry, asked)
+    run, skipped = plan(registry, asked, pending, turn=turn)
     cfg = golive.load_config(registry.root)
     limits = ci_config(cfg)
     return {
         "datasets": run,
         "skipped": skipped,
         "sets": list(range(cfg.question_sets.required_passing_sets)),
-        "max_parallel": limits.max_parallel,
+        # No more than the datasets planned: each job also slows its fetches by this much (HDR_PACE_SCALE).
+        "max_parallel": max(1, min(limits.max_parallel, len(run))),
         "writer_model": limits.writer_model,
         "answerer_model": limits.answerer_model,
         "judge_model": limits.judge_model,
@@ -481,6 +584,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
     pl = sub.add_parser("plan")
     pl.add_argument("--datasets", default="", help="comma-separated ids (blank: every unready dataset)")
+    pl.add_argument("--turn", type=int, default=0, help="the workflow's run number: ties take turns")
+    pl.add_argument(
+        "--pending",
+        type=Path,
+        action="append",
+        default=[],
+        help="a run export not yet on main (an open bot pull request's events.ndjson); may repeat",
+    )
     w = sub.add_parser("write", help="the config's writer model writes one set")
     w.add_argument("dataset")
     w.add_argument("--lake", type=Path, required=True)
@@ -515,7 +626,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         registry = load_registry()
         cfg = golive.load_config(registry.root)
         if a.cmd == "plan":
-            print(json.dumps(plan_outputs(registry, [x.strip() for x in a.datasets.split(",") if x.strip()])))
+            pending = pending_runs(a.pending)
+            asked = [x.strip() for x in a.datasets.split(",") if x.strip()]
+            print(json.dumps(plan_outputs(registry, asked, pending, a.turn)))
             return 0
         if a.cmd == "redact":
             redacted = redact(json.loads(_text(a.record)), json.loads(_text(a.fixes)), kept=a.kept)
@@ -548,8 +661,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         gr._write_private(a.out, json.dumps(doc, ensure_ascii=False).encode())
         print(f"judged set {a.set_index}: {len(doc.get('questions') or [])} questions")
         return 0
-    except (CiError, gr.RunError, golive.GoLiveError, OSError, ValueError, KeyError) as e:
-        safe = isinstance(e, CiError | gr.RunError | golive.GoLiveError)
+    except (CiError, DriveError, gr.RunError, golive.GoLiveError, OSError, ValueError, KeyError) as e:
+        safe = isinstance(e, CiError | DriveError | gr.RunError | golive.GoLiveError)
         print(f"golive_ci {a.cmd}: {type(e).__name__}" + (f": {e}" if safe else ""), file=sys.stderr)
         return 1
 
