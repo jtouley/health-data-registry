@@ -425,3 +425,9 @@ def test_a_second_trend_that_cannot_be_fitted_leaves_the_first_one_standing(tmp_
     assert [(r[2], r[3]) for r in trend["rows"]] == [("2018-2022", 5)]
     (why,) = [n for n in trend["notes"] if "is not shown, because" in n]
     assert "the same trend without 2020" in why and "every count is zero" in why
+
+
+def test_notes_two_rows_longer_refuse_the_read() -> None:
+    """The first row skipped is then a note, not the blank row before the notes. AHEAD's other sheet ends alike."""
+    with pytest.raises(ValueError, match="first of the 58 footer rows"):
+        _records(_workbook(ROWS, footer=60))

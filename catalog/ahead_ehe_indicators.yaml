@@ -49,8 +49,9 @@ source:
     # Row 1 is AHEAD's preliminary-data note (one merged cell); the column names are on row 2 (read 2026-12-11).
     header_row: 2
     # The data end with two blank rows and AHEAD's technical notes I to XIV: 58 rows on every totals sheet, not
-    # data (read 2026-12-11). The first row skipped must be blank (footer_first_row), so notes that shrink refuse
-    # the read; if they grow, a blank row is read as data and the contract's rules flag it.
+    # data (read 2026-12-11). The first row skipped must be blank (footer_first_row), so notes that shrink,
+    # or grow by two rows or more, refuse the read. Notes that grow by one row leave one blank row read as data,
+    # which the contract's rules flag.
     skip_footer_rows: 58
     footer_first_row: ""
   # A US federal host (HHS), read under the owner's government-host access policy (ADR 0013): honest user agent,
