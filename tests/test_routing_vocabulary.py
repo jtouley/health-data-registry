@@ -150,3 +150,12 @@ def test_each_spelling_finds_the_same_series_and_ranks_the_same(declared: Regist
 
 def test_a_long_question_of_word_forms_stays_cheap() -> None:
     assert len(coverage.other_spellings("hospitalization " * 40)) <= 4
+
+
+@pytest.mark.parametrize(
+    ("us", "uk"), [("gonorrhea", "gonorrhoea"), ("rsv hospital admissions", "rsv hospital admission")]
+)
+def test_both_forms_hear_of_the_same_series_that_need_a_word(us: str, uk: str) -> None:
+    registry = load_registry()
+    named = [{(ds.id, s.label) for ds, s in tools.gated_out(registry, said)} for said in (us, uk)]
+    assert named[0] == named[1]

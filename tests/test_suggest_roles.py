@@ -242,7 +242,8 @@ def test_the_source_for_the_population_ranks_first(reg: Registry, question: str,
 def test_a_bare_vaccine_name_is_declined_with_the_wording_to_ask(reg: Registry) -> None:
     assert tools.series_for(reg, "Tdap") == []
     said = str(tools.unknown_condition(reg, "Tdap", "csv"))
-    assert "For vaccination figures, ask for 'Tdap vaccination coverage'" in said
+    assert "'Tdap' alone doesn't say which figure you want." in said
+    assert "For the percent of people vaccinated, ask for 'Tdap vaccination coverage'." in said
     rows = _answer(reg, "Tdap in Michigan")[0]
     why = rows["cdc_nis_teen_coverage"]["why"]
     assert "Tdap vaccination, at least one dose, teens 13-17" in why
@@ -254,6 +255,11 @@ def test_the_suggested_wording_reads_only_vaccination_coverage(reg: Registry, va
     found = tools.series_for(reg, f"{vaccine} vaccination coverage")
     assert found
     assert all(s.metric in ds.semantic.vaccination_coverage for ds, s in found)
+
+
+def test_a_hepatitis_a_question_is_never_offered_hepatitis_b_coverage(reg: Registry) -> None:
+    said = " ".join(str(row["why"]) for row in _answer(reg, "hepatitis A in Michigan")[0].values())
+    assert "Hepatitis B vaccination coverage" not in said
 
 
 def test_up_to_date_is_read_as_one_phrase_and_names_no_condition(reg: Registry) -> None:

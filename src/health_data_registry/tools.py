@@ -813,13 +813,14 @@ def _coverage_ask(registry: Registry, ds: Dataset, hits: Iterable[str]) -> str:
         for s in ds.semantic.series
         if s.asked_with
         and s.metric in ds.semantic.vaccination_coverage
-        and coverage.words(s.condition) & said
+        # The letter is part of the disease: "hepatitis a" never names the hepatitis B series by the bare word.
+        and coverage.condition_hits(said, frozenset(coverage.words(s.condition)))
     ]
     if not named:
         return ""
     labels = "; ".join(dict.fromkeys(s.label for s in named))
     asks = dict.fromkeys(repr(_coverage_wording(registry, s.condition)) for s in named)
-    return f"it holds {labels}: ask for {' or '.join(asks)}"
+    return f"ask for {' or '.join(asks)}: it holds {labels}"
 
 
 def _names_series(ds: Dataset, s: Series, want: str) -> bool:
@@ -899,7 +900,19 @@ def gated_out(
 ) -> list[tuple[Dataset, Series]]:
     """Series the words name that answer only a question using one of their asked_with words (vaccination coverage
     named like a disease, a percent of deaths): left out of the answer, and named in it so the question can be
-    asked again with the word. Never read here."""
+    asked again with the word. Never read here. Read as asked, then in the other declared forms of its words,
+    as series_for reads them (#496)."""
+    found: dict[tuple[str, str], tuple[Dataset, Series]] = {}
+    for said_as in [condition, *coverage.other_spellings(norm_label(condition))]:
+        for ds, s in _gated_out_as(registry, said_as, source_id, measure):
+            found.setdefault((ds.id, s.label), (ds, s))
+    return list(found.values())
+
+
+def _gated_out_as(
+    registry: Registry, condition: str, source_id: str | None, measure: str | None
+) -> list[tuple[Dataset, Series]]:
+    """gated_out for the words in one spelling."""
     condition = _as_vaccination(registry, condition)
     want = norm_label(condition)
     said = set(want.split())
@@ -969,8 +982,11 @@ def gated_hints(
     return out
 
 
-def _coverage_asks(registry: Registry, condition: str) -> list[str]:
-    """The wording that reaches the vaccination coverage the words name without asking for it (#449)."""
+def _coverage_asks(registry: Registry, condition: str, own_step: bool = False) -> list[str]:
+    """The wording that reaches the vaccination coverage the words name without asking for it (#449): none where
+    the answer has its own next step."""
+    if own_step:
+        return []
     worded = _coverage_wording(registry, condition)
     if any(
         s.asked_with and s.metric in ds.semantic.vaccination_coverage
@@ -996,16 +1012,10 @@ def _hint_wording(
     return worded if _names(registry, ds, s, worded, worded, measure, source_id) else ask
 
 
-def _vaccination_step(
-    registry: Registry, condition: str, otherwise: str | None, source_id: str | None, spellings: Sequence[str]
-) -> str | None:
-    """The next step for a vaccine named without asking for its coverage, else `otherwise`; unless the answer has
-    its own (one source was asked, or a spelling is offered)."""
-    if not source_id and not spellings and (asks := _coverage_asks(registry, condition)):
-        return (
-            f"For vaccination figures, ask for {' or '.join(map(repr, asks))}. The series that answer are "
-            "listed below."
-        )
+def _vaccination_step(asks: Sequence[str], otherwise: str | None) -> str | None:
+    """The next step for a vaccine named without asking for its coverage (_coverage_asks), else `otherwise`."""
+    if asks:
+        return f"For the percent of people vaccinated, ask for {' or '.join(map(repr, asks))}."
     return otherwise
 
 
@@ -1613,12 +1623,13 @@ def unknown_condition(
         )
     else:
         step = None
-    step = _vaccination_step(registry, condition, step, source_id, did_you_mean)
+    # A vaccine named without asking for its coverage, unless the answer has its own next step (one source was
+    # asked, a spelling is offered, or one kind of figure is needed).
+    asks = _coverage_asks(registry, condition, bool(source_id or did_you_mean or what))
+    step = _vaccination_step(asks, step)
     step = _age_step(registry, condition, source_id, step)
     return message(
-        f"{who} '{condition}'"
-        + (f" as {what}" if what else "")
-        + (", but other sources here do, listed below." if elsewhere else "."),
+        _declined(who, condition, what, bool(elsewhere), bool(asks)),
         fmt,
         refused="unknown_condition",
         next_step=step,
@@ -1628,6 +1639,15 @@ def unknown_condition(
         outside_registry=_gbd_causes_named(registry, condition, places, year)
         or (gbd_burden_calls(registry, condition, places, year, "incidence") if gbd_fallback else []),
     )
+
+
+def _declined(who: str, condition: str, what: str, elsewhere: bool, asks: bool) -> str:
+    """The first line of an unknown condition's answer."""
+    if asks:
+        return f"'{condition}' alone doesn't say which figure you want."
+    as_what = f" as {what}" if what else ""
+    tail = ", but other sources here do, listed below." if elsewhere else "."
+    return f"{who} '{condition}'{as_what}{tail}"
 
 
 def _gbd_places(places: Sequence[str]) -> list[str]:

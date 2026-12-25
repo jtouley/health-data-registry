@@ -2005,19 +2005,43 @@ def _provisional_flag(flag: Any, where: str, cols: Sequence[Column]) -> str | No
 
 
 _MAINTAINER_POINTER = re.compile(r"\s*\((?:see openQuestions|open question(?: '[^']*')?)\)")
-# Every other way a contract's text points at its own openQuestions list, a field name a physician never sees
-# (#1064), in order: a pointer alone goes, and a mention that carries meaning is said in plain words.
+# A contract's own way of naming its list of open questions, as a source contract or a model contract words it.
+_THEIRS = r"(?:the\s+(?:source\s+)?contract's\s+|contract\s+)?"
+# Every other way a contract's text points at that list or at a field of its own, which a physician can never open
+# (#1064), in order: a pointer alone goes, and a mention that carries meaning is said in plain words. Each is
+# specific to a contract's wording, so a publisher's own "open question" is never touched.
 _FIELD_POINTERS = (
-    (re.compile(r"\s*\((?:see\s+)?(?:the\s+(?:source\s+)?contract's\s+|contract\s+)?openQuestions\)"), ""),
-    (re.compile(r"[;,]\s*see\s+openQuestions(?=\)|\.|\s*$)", re.MULTILINE), ""),
+    (re.compile(rf"\s*\((?:see\s+)?{_THEIRS}openQuestions\)"), ""),
+    (re.compile(rf"[;,]\s*see\s+{_THEIRS}openQuestions(?=\)|\.|\s*$)", re.MULTILINE), ""),
     (re.compile(r"\(see\s+openQuestions;\s*"), "("),
+    (re.compile(r":\s*see\s+openQuestions(?=\))"), ": not yet confirmed with the publisher"),
     (re.compile(r"\s*\bSee\s+openQuestions\."), ""),
+    (re.compile(r",\s*(?:and\s+)?[^,;.()]*\bidDimensions\b[^;.()]*(?=[.;])"), ""),
     (re.compile(r"\bopenQuestions\b"), "the points not yet confirmed with the publisher"),
+    (re.compile(r"\s*\(ADR \d{4}, open question \d+\)"), ""),
+    (re.compile(r"(?<=open question) \('(?:[^'()]|\([^()]*\))*'\)"), ""),
+    (
+        re.compile(
+            rf"\s*\((?:see\s+)?(?:an\s+)?(?:{_THEIRS}|the\s+)?open questions?"
+            r"(?: '[^']*'| \([a-z_]+\))?(?: in the contract| for CDC)?\)"
+        ),
+        "",
+    ),
+    (re.compile(r"[;,]\s*(?:an )?open question(?: '[^']*'| in the contract)?(?=\))"), ""),
+    (re.compile(r":\s*see the open questions\b"), ""),
+    (re.compile(r"[;,]\s*not yet in the contract(?=\))"), ""),
+    (re.compile(r"\bone of the contract's open questions\b"), "not yet confirmed"),
+    (
+        re.compile(
+            r"\b(is|are) (?:an )?open question(?: '[^']*'| in the contract| for CDC| for the maintainer)"
+        ),
+        r"\1 not yet confirmed",
+    ),
 )
 
 
 def _plain_basis(text: str | None) -> str | None:
-    """A contract's text as an answer says it: without its pointers to its own open questions."""
+    """A contract's text as an answer says it: without its pointers to its own open questions and fields."""
     if text is None:
         return None
     plain = _MAINTAINER_POINTER.sub("", text)
@@ -2027,10 +2051,11 @@ def _plain_basis(text: str | None) -> str | None:
 
 
 def plain_words(value: Any) -> Any:
-    """An answer, or any part of one, with _plain_basis applied to each text that names the openQuestions field.
-    Every other text, a publisher's included, is returned as it is."""
+    """An answer, or any part of one, with _plain_basis applied to each text that points into a contract. Every
+    other text, a publisher's included, is returned as it is."""
     if isinstance(value, str):
-        return _plain_basis(value) if "openQuestions" in value else value
+        pointed = any(p.search(value) for p, _ in _FIELD_POINTERS) or _MAINTAINER_POINTER.search(value)
+        return _plain_basis(value) if pointed else value
     if isinstance(value, Mapping):
         return {k: plain_words(v) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
@@ -5401,7 +5426,7 @@ GEOGRAPHY_LEVELS: Mapping[str, str] = {
 
 def geography_levels_said() -> str:
     """The levels as a tool's description lists them: each value the filter takes, with its plain words."""
-    return ", ".join(f"{level} ({said})" for level, said in GEOGRAPHY_LEVELS.items())
+    return "; ".join(f"{level} ({said})" for level, said in GEOGRAPHY_LEVELS.items())
 
 
 # The research area of a covariate that explains infectious-disease rates (hard rule 11, ADR 0019).
