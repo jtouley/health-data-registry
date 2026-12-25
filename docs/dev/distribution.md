@@ -15,14 +15,15 @@ PyPI is the only place the server's code is published. Every other channel is a 
 | Hosted URL (custom connector) | The server on the web | nothing: paste a URL in Settings → Connectors | not built yet |
 
 Versions move together: `pyproject.toml`, `npm/package.json`, `packaging/server.json` (top level and each
-package) and `packaging/mcpb/manifest.json`. `npm test` and the `test` job of `npm-publish.yml` fail when they
-drift. Bump all four in the same PR as the CHANGELOG section, which `make changelog VERSION=X.Y.Z` writes from the
+package) and `packaging/mcpb/manifest.json`. `make docs` writes the same version into
+`plugin/.claude-plugin/plugin.json` from `pyproject.toml`. `npm test` and the `test` job of `npm-publish.yml` fail
+when they drift. Bump all four, run `make docs`, and put it all in the same PR as the CHANGELOG section, which `make changelog VERSION=X.Y.Z` writes from the
 fragments in `changelog.d/` (and deletes them); `release.yml` reads that `## [X.Y.Z]` section for the release notes.
 
 ### Releasing
 
 A release is one version, `vX.Y.Z`, cut from a commit of main whose CI has passed. First land, in one PR, the
-version bump in all four files above and the `## [X.Y.Z]` CHANGELOG section. Then either:
+version bump in all four files above, what `make docs` rewrites from it, and the `## [X.Y.Z]` CHANGELOG section. Then either:
 
 1. **Run it from GitHub (no git credentials needed).** Actions → Release → Run workflow, with "Use workflow
    from" set to `main` and `version` set to `vX.Y.Z`. This run only checks and tags. It checks that main's head
