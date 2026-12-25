@@ -13,8 +13,11 @@ description:
   limitations: 'Each figure is either WHO''s modelled estimate (with a range) or the country''s own report (no range);
     WHO says the two are not equivalent. Don''t compare a reported figure with a modelled one without saying so.
     WHO counts new and relapse cases of viraemic hepatitis C. Counts, not rates. Many countries have no row. A missing
-    country is not a zero. WHO''s Terms and Conditions for datasets apply: public health purposes only, no commercial
-    promotion, only minimal changes without WHO''s written authorization.'
+    country is not a zero. Read the row''s comments: some country-reported figures come from ECDC, and some say
+    the data were collected in January 2024 or cover only part of a year. On 2026-12-25 WHO''s modelled estimates
+    for countries were for 2015 and 2024 only; other years are country-reported. WHO''s Terms and Conditions for
+    datasets apply: public health purposes only, no commercial promotion, only minimal changes without WHO''s written
+    authorization.'
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://ghoapi.azureedge.net/api/HEPATITIS_HCV_INFECTIONS_NEW_NUM
@@ -30,8 +33,8 @@ description:
     description: WHO's Terms and Conditions for datasets (read 2026-11-25)
 context:
   instructions: 'WHO indicator HEPATITIS_HCV_INFECTIONS_NEW_NUM: the number of new and relapse cases of viraemic
-    hepatitis C in the year. One row is one place in one year. The figures are WHO''s, read live and never stored;
-    give WHO''s terms with them.'
+    hepatitis C in the year. One row is one place, year and data nature. The figures are WHO''s, read live and never
+    stored; give WHO''s terms with them.'
   constraints:
   - id: who-terms
     constraint: Do not use these data to promote a commercial enterprise, and do not publish a copy.
@@ -67,6 +70,12 @@ schema:
       constraint: Do not add or average these values across places, years or groups.
     - id: reported-is-not-modelled
       constraint: Do not compare a country's reported figure with a modelled one without saying so.
+      authoritativeDefinitions:
+      - type: businessDefinition
+        url: https://www.who.int/data/gho/indicator-metadata-registry/imr-details/3521
+    - id: modelled-is-not-reported
+      constraint: Do not compare or join a modelled estimate with a country-reported figure without saying which
+        is which.
       authoritativeDefinitions:
       - type: businessDefinition
         url: https://www.who.int/data/gho/indicator-metadata-registry/imr-details/3521
@@ -345,14 +354,13 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: WHO's free-text note on the row, when given (none on 2026-12-25).
+    description: 'WHO''s note on the row, filled on every row on 2026-12-25: where the figure is from (WHO modelled
+      estimate, country-reported data or ECDC) and, on some rows, the months the data cover.'
     customProperties:
     - property: role
       value: attribute
     - property: sourceField
       value: Comments
-    - property: mayBeEmpty
-      value: true
   - name: date
     physicalType: VARCHAR
     logicalType: string
@@ -372,6 +380,14 @@ schema:
       on 2026-12-25).'
     query: SELECT COUNT(*) FROM (SELECT spatial_dim, time_dim, dim1 FROM {object} GROUP BY spatial_dim, time_dim,
       dim1 HAVING COUNT(*) > 1)
+    mustBe: 0
+  - id: comment_does_not_say_when_collected
+    dimension: consistency
+    severity: warn
+    type: sql
+    description: Some rows' comment says when the data were collected (part of a year, or a month), which changes
+      what the year's figure means; read comments.
+    query: SELECT COUNT(*) FROM {object} WHERE comments LIKE '%Data collected%'
     mustBe: 0
 customProperties:
 - property: licence

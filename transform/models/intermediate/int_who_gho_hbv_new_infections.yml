@@ -43,6 +43,19 @@ models:
           checks: 'Grain: one value per spatial_dim, time_dim, dim1 (an exact structural fact of the full indicator
             on 2026-12-25).'
   - odcs_check:
+      name: who_gho_hbv_new_infections_comment_does_not_say_when_collected
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE comments LIKE '%Data collected%'
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: consistency
+          rule: comment_does_not_say_when_collected
+          contract: contracts/who_gho_hbv_new_infections.odcs.yaml
+          checks: Some rows' comment says when the data were collected (part of a year, or a month), which changes
+            what the year's figure means; read comments.
+  - odcs_check:
       name: who_gho_hbv_new_infections_indicator_is_the_one_asked_for
       arguments:
         measure_sql: SELECT CASE WHEN count(*) FILTER (WHERE NOT ("indicator_code" IS NULL OR trim(CAST("indicator_code"
@@ -246,6 +259,21 @@ models:
           checks: No row has a value for upper bound of WHO's range around the value (WHO's page does not say what
             level it is).
   - odcs_check:
+      name: who_gho_hbv_new_infections_fill_rate_comments
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("comments" IS NULL OR trim(CAST("comments"
+          AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_comments
+          contract: contracts/who_gho_hbv_new_infections.odcs.yaml
+          checks: 'No row has a value for WHO''s note on the row, filled on every row on 2026-12-25: where the figure
+            is from (WHO modelled estimate, country-reported data or ECDC) and, on some rows, the months the data
+            cover.'
+  - odcs_check:
       name: who_gho_hbv_new_infections_fill_rate_date
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("date" IS NULL OR trim(CAST("date"
@@ -384,7 +412,8 @@ models:
       missing_codes: []
   - name: comments
     data_type: varchar
-    description: WHO's free-text note on the row, when given (none on 2026-12-25).
+    description: 'WHO''s note on the row, filled on every row on 2026-12-25: where the figure is from (WHO modelled
+      estimate, country-reported data or ECDC) and, on some rows, the months the data cover.'
     meta:
       logical_type: string
       physical_type: VARCHAR

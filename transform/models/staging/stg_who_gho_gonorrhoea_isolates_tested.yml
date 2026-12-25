@@ -115,8 +115,8 @@ models:
   - name: dim1
     data_type: varchar
     description: 'The antibiotic, as WHO codes it: ANTIBIOTIC_CIP ciprofloxacin, ANTIBIOTIC_AZM azithromycin, ANTIBIOTIC_CRO
-      ceftriaxone, ANTIBIOTIC_CFM cefixime, ANTIBIOTIC_ESC extended-spectrum cephalosporins (ceftriaxone and cefixime
-      combined).'
+      ceftriaxone, ANTIBIOTIC_CFM cefixime, ANTIBIOTIC_ESC extended-spectrum cephalosporins (WHO reports whichever
+      of ceftriaxone or cefixime shows the higher resistance, or the only one tested).'
     meta:
       logical_type: string
       physical_type: VARCHAR

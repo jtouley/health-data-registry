@@ -21,7 +21,7 @@ description:
     url: https://ghoapi.azureedge.net/api/Indicator
     description: GHO indicator list giving the code and name
   - type: businessDefinition
-    url: https://www.who.int/teams/global-programme-on-tuberculosis-and-lung-health/tb-reports/global-tuberculosis-report-2026
+    url: https://cdn.who.int/media/docs/default-source/hq-tuberculosis/technical-appendix-global-tuberculosis-report-2026.pdf
     description: 'WHO''s indicator metadata: definition and method (read 2026-12-25)'
   - type: businessDefinition
     url: https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions
@@ -67,9 +67,9 @@ schema:
       constraint: Do not present these as diagnosed or treated cases.
       authoritativeDefinitions:
       - type: businessDefinition
-        url: https://www.who.int/teams/global-programme-on-tuberculosis-and-lung-health/tb-reports/global-tuberculosis-report-2026
+        url: https://cdn.who.int/media/docs/default-source/hq-tuberculosis/technical-appendix-global-tuberculosis-report-2026.pdf
     verifiedStatements:
-    - question: How many people developed rifampicin-resistant tuberculosis in India last year, with the range?
+    - question: How many people developed rifampicin-resistant tuberculosis in Indonesia last year, with the range?
     - question: Has WHO's global estimate of rifampicin-resistant tuberculosis fallen since 2015?
   customProperties:
   - property: totalRows
@@ -379,9 +379,10 @@ customProperties:
 - property: evidence
   value:
   - retrieved_at: '2026-12-25'
-    url: https://www.who.int/teams/global-programme-on-tuberculosis-and-lung-health/tb-reports/global-tuberculosis-report-2026
+    url: https://cdn.who.int/media/docs/default-source/hq-tuberculosis/technical-appendix-global-tuberculosis-report-2026.pdf
     quotes:
-    - 'Indicator name: Tuberculosis: rifampicin-resistant TB incidence, number'
+    - The time series are for the proportions of TB cases (new and previously treated) that have rifampicin-resistant
+      (RR) TB and the absolute number of incident RR-TB cases
     - Uncertainty bounds and ranges are defined as the 2.5th and 97.5th percentiles of outcome distributions.
   - retrieved_at: '2026-12-25'
     url: https://ghoapi.azureedge.net/api/TB_e_inc_rr_num

@@ -45,7 +45,7 @@ schema:
   - property: totalRows
     value: is_total_row
   - property: tableShape
-    value: surveillance_series
+    value: estimate_table
   properties:
   - name: id
     physicalType: BIGINT
@@ -150,7 +150,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: WHO's free-text note on the row, when given (none on 2026-12-25).
+    description: 'WHO''s note on the row, filled on every row on 2026-12-25: where the figure is from (WHO modelled
+      estimate, country-reported data or ECDC) and, on some rows, the months the data cover.'
     customProperties:
     - property: role
       value: attribute

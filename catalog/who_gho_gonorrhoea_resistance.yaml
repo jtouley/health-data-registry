@@ -45,6 +45,8 @@ caveats:
 - 19 of 2,713 rows (2026-12-25) pool two or more years, filed under the last of them; time_period says which years
   a row covers.
 - Never add or average percentages across countries, years or antibiotics.
+- '25 rows, all for 2020 (azithromycin or ceftriaxone), show 0% with no isolates tested (checked 2026-12-25): a
+  0% here may mean nothing was tested.'
 - WHO's Terms and Conditions for datasets (https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions,
   read 2026-11-25) allow use for public health purposes with attribution, forbid use in promoting a commercial enterprise,
   and allow only minimal changes without WHO's written authorization. The terms are shown with every result.

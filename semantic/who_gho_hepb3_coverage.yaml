@@ -47,7 +47,6 @@ series:
   - vaccination
   - vaccinated
   - immunization
-  - HepB3
 covers_ages:
   groups:
   - childhood

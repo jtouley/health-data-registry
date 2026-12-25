@@ -976,8 +976,11 @@ def _names_match(want: str, names: set[str]) -> bool:
 
 
 def _only_negated(name_words: str, words: set[str]) -> bool:
-    """Whether a name holds one of the words asked only as what it leaves out: "HIV-negative" does not name HIV."""
+    """Whether a name is of what the words leave out: "HIV-negative" does not name HIV, and a chronic infection is
+    not the "acute" one asked for."""
     said = name_words.split()
+    if "acute" in words and "chronic" in said and "acute" not in said:
+        return True
     for word in words - {"negative"}:
         after = [said[i + 1] if i + 1 < len(said) else "" for i, w in enumerate(said) if w == word]
         if after and "negative" not in words and all(x == "negative" for x in after):
@@ -1183,18 +1186,8 @@ def near_spellings(registry: Registry, condition: str, source_id: str | None = N
         for ds in registry:
             if source_id and ds.id != source_id:
                 continue
-            out += [x for x in catalogued_labels(registry, ds, phrase) if _named_by_disease(ds, x, phrase)]
+            out += catalogued_labels(registry, ds, phrase)
     return list(dict.fromkeys(out))
-
-
-def _named_by_disease(ds: Dataset, label: str, phrase: str) -> bool:
-    """False for an indicator's own title (a one-condition source's only label) whose every series needs its own
-    words ("coverage", "resistance"), when only a part of it was typed: offering it for a misspelt disease would only
-    lead to a refusal. Typed whole, it is offered."""
-    if ds.entry.conditions.dimension is not None or label != ds.entry.title or phrase == norm_label(label):
-        return True
-    series = ds.condition_series(label)
-    return not series or any(not s.asked_with for s in series)
 
 
 def _served_as_other(

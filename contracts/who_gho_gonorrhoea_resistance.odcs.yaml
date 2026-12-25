@@ -16,8 +16,10 @@ description:
     differ between countries. Figures of 0 or 100 can rest on very few isolates; who_gho_gonorrhoea_isolates_tested
     gives the number. Decreased susceptibility and resistance are counted together. 19 of 2,713 rows (2026-12-25)
     pool two or more years, filed under the last of them; time_period says which years a row covers. Never add or
-    average percentages across countries, years or antibiotics. WHO''s Terms and Conditions for datasets apply:
-    public health purposes only, no commercial promotion, only minimal changes without WHO''s written authorization.'
+    average percentages across countries, years or antibiotics. 25 rows, all for 2020 (azithromycin or ceftriaxone),
+    show 0% with no isolates tested (checked 2026-12-25): a 0% here may mean nothing was tested. WHO''s Terms and
+    Conditions for datasets apply: public health purposes only, no commercial promotion, only minimal changes without
+    WHO''s written authorization.'
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://ghoapi.azureedge.net/api/GASP_ISOLATESDSR_PROPORTION
@@ -33,8 +35,9 @@ description:
     description: WHO's Terms and Conditions for datasets (read 2026-11-25)
 context:
   instructions: 'WHO indicator GASP_ISOLATESDSR_PROPORTION: the percentage of tested Neisseria gonorrhoeae isolates
-    with decreased susceptibility or resistance to one antibiotic (WHO GASP). One row is one place in one year.
-    The figures are WHO''s, read live and never stored; give WHO''s terms with them.'
+    with decreased susceptibility or resistance to one antibiotic (WHO GASP). One row is one country, antibiotic
+    and period: a period is usually one year, sometimes several filed under the last. The figures are WHO''s, read
+    live and never stored; give WHO''s terms with them.'
   constraints:
   - id: who-terms
     constraint: Do not use these data to promote a commercial enterprise, and do not publish a copy.
@@ -70,6 +73,11 @@ schema:
       constraint: Do not add or average these values across places, years or groups.
     - id: no-pooling
       constraint: Do not add or average these percentages across countries, years or antibiotics.
+      authoritativeDefinitions:
+      - type: businessDefinition
+        url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/who-gasp-proportion-of-isolates-resistance-azithromycin
+    - id: zero-may-be-untested
+      constraint: Do not read 0% as no resistance without saying how many isolates were tested.
       authoritativeDefinitions:
       - type: businessDefinition
         url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/who-gasp-proportion-of-isolates-resistance-azithromycin
@@ -216,8 +224,8 @@ schema:
     logicalType: string
     required: true
     description: 'The antibiotic, as WHO codes it: ANTIBIOTIC_CIP ciprofloxacin, ANTIBIOTIC_AZM azithromycin, ANTIBIOTIC_CRO
-      ceftriaxone, ANTIBIOTIC_CFM cefixime, ANTIBIOTIC_ESC extended-spectrum cephalosporins (ceftriaxone and cefixime
-      combined).'
+      ceftriaxone, ANTIBIOTIC_CFM cefixime, ANTIBIOTIC_ESC extended-spectrum cephalosporins (WHO reports whichever
+      of ceftriaxone or cefixime shows the higher resistance, or the only one tested).'
     customProperties:
     - property: role
       value: dimension

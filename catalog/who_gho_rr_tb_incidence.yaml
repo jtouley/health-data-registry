@@ -34,9 +34,9 @@ source:
   type: odata
   host: ghoapi.azureedge.net
   dataset: TB_e_inc_rr_num
-  landing_url: https://www.who.int/teams/global-programme-on-tuberculosis-and-lung-health/tb-reports/global-tuberculosis-report-2026
+  landing_url: https://cdn.who.int/media/docs/default-source/hq-tuberculosis/technical-appendix-global-tuberculosis-report-2026.pdf
   api_url: https://ghoapi.azureedge.net/api/TB_e_inc_rr_num
-codebook_url: https://www.who.int/teams/global-programme-on-tuberculosis-and-lung-health/tb-reports/global-tuberculosis-report-2026
+codebook_url: https://cdn.who.int/media/docs/default-source/hq-tuberculosis/technical-appendix-global-tuberculosis-report-2026.pdf
 caveats:
 - WHO model estimates with a 95% uncertainty interval (technical appendix of the Global tuberculosis report 2026),
   not notified cases; quote the bounds.

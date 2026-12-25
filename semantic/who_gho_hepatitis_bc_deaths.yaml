@@ -29,7 +29,7 @@ dimensions:
 measures:
 - name: hepatitis_bc_deaths
   column: numeric_value
-  kind: count
+  kind: estimate
   unit: deaths per year
   description: Deaths from liver cancer and decompensated cirrhosis attributable to hepatitis B and C combined.
 - name: hepatitis_bc_deaths_low
@@ -69,7 +69,7 @@ series:
 - condition: HEPATITIS_DEATHS_NUM
   label: Deaths from chronic hepatitis B and C, WHO modelled estimate
   metric: hepatitis_bc_deaths_modelled
-  measure: deaths
+  measure: estimate
   location_dimension: place
   time_dimension: year
   asked_with:
@@ -79,7 +79,7 @@ series:
 - condition: HEPATITIS_DEATHS_NUM
   label: Deaths from chronic hepatitis B and C, reported by the country
   metric: hepatitis_bc_deaths_country_reported
-  measure: deaths
+  measure: estimate
   location_dimension: place
   time_dimension: year
   asked_with:

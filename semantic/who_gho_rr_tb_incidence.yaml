@@ -54,13 +54,29 @@ series:
   time_dimension: year
   asked_with:
   - rifampicin
+  - rifampin
   - resistant
+  - RR
   - MDR
 condition_synonyms:
 - synonym: TB
   labels:
   - 'Tuberculosis: rifampicin-resistant TB incidence, number'
   kind: abbreviation
-  source: https://www.who.int/teams/global-programme-on-tuberculosis-and-lung-health/tb-reports/global-tuberculosis-report-2026
-  quote: rifampicin-resistant TB
+  source: https://cdn.who.int/media/docs/default-source/hq-tuberculosis/technical-appendix-global-tuberculosis-report-2026.pdf
+  quote: incident RR-TB cases
   note: TB is WHO's abbreviation for tuberculosis.
+- synonym: RR-TB
+  labels:
+  - 'Tuberculosis: rifampicin-resistant TB incidence, number'
+  kind: abbreviation
+  source: https://cdn.who.int/media/docs/default-source/hq-tuberculosis/technical-appendix-global-tuberculosis-report-2026.pdf
+  quote: RR-TB
+  note: RR-TB is WHO's abbreviation for rifampicin-resistant tuberculosis.
+- synonym: rifampin-resistant tuberculosis
+  labels:
+  - 'Tuberculosis: rifampicin-resistant TB incidence, number'
+  kind: other_name
+  source: https://cdn.who.int/media/docs/default-source/hq-tuberculosis/technical-appendix-global-tuberculosis-report-2026.pdf
+  quote: rifampicin-resistant
+  note: Rifampin is the US name for rifampicin.

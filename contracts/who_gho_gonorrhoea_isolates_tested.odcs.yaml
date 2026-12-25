@@ -30,8 +30,8 @@ description:
     description: WHO's Terms and Conditions for datasets (read 2026-11-25)
 context:
   instructions: 'WHO indicator GASP_ISOLATESTESTED_NUMBER: the number of Neisseria gonorrhoeae isolates tested against
-    one antibiotic (WHO GASP). One row is one place in one year. The figures are WHO''s, read live and never stored;
-    give WHO''s terms with them.'
+    one antibiotic (WHO GASP). One row is one country, antibiotic and period: a period is usually one year, sometimes
+    several filed under the last. The figures are WHO''s, read live and never stored; give WHO''s terms with them.'
   constraints:
   - id: who-terms
     constraint: Do not use these data to promote a commercial enterprise, and do not publish a copy.
@@ -211,8 +211,8 @@ schema:
     logicalType: string
     required: true
     description: 'The antibiotic, as WHO codes it: ANTIBIOTIC_CIP ciprofloxacin, ANTIBIOTIC_AZM azithromycin, ANTIBIOTIC_CRO
-      ceftriaxone, ANTIBIOTIC_CFM cefixime, ANTIBIOTIC_ESC extended-spectrum cephalosporins (ceftriaxone and cefixime
-      combined).'
+      ceftriaxone, ANTIBIOTIC_CFM cefixime, ANTIBIOTIC_ESC extended-spectrum cephalosporins (WHO reports whichever
+      of ceftriaxone or cefixime shows the higher resistance, or the only one tested).'
     customProperties:
     - property: role
       value: dimension

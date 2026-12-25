@@ -25,8 +25,14 @@ dimensions:
   non_additive: true
   non_additive_reason: each value is read on its own
   description: 'The antibiotic, as WHO codes it: ANTIBIOTIC_CIP ciprofloxacin, ANTIBIOTIC_AZM azithromycin, ANTIBIOTIC_CRO
-    ceftriaxone, ANTIBIOTIC_CFM cefixime, ANTIBIOTIC_ESC extended-spectrum cephalosporins (ceftriaxone and cefixime
-    combined).'
+    ceftriaxone, ANTIBIOTIC_CFM cefixime, ANTIBIOTIC_ESC extended-spectrum cephalosporins (WHO reports whichever
+    of ceftriaxone or cefixime shows the higher resistance, or the only one tested).'
+- name: period
+  column: time_period
+  type: categorical
+  non_additive: true
+  non_additive_reason: a row covers one period, and periods overlap
+  description: 'The years the row covers: the year, or a range such as 2018-2019 filed under the later year.'
 measures:
 - name: gonorrhoea_isolates_tested
   column: numeric_value
@@ -125,3 +131,20 @@ series:
   asked_with:
   - tested
   - isolates
+condition_synonyms:
+- synonym: gonorrhea
+  labels:
+  - Antimicrobial resistance or decreased susceptibiity (DS/R) to antimicrobials testing  in Neisseria gonorrhoea
+    isolates (WHO-GASP) (number)
+  kind: other_name
+  source: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/who-gasp-number-of-isolates-resistance-azithromycin
+  quote: Neisseria gonorrhoea
+  note: Gonorrhea is the US spelling of the gonorrhoea WHO's indicator is about.
+- synonym: gonorrhoea
+  labels:
+  - Antimicrobial resistance or decreased susceptibiity (DS/R) to antimicrobials testing  in Neisseria gonorrhoea
+    isolates (WHO-GASP) (number)
+  kind: other_name
+  source: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/who-gasp-number-of-isolates-resistance-azithromycin
+  quote: Neisseria gonorrhoea
+  note: WHO's indicator is about Neisseria gonorrhoeae, the cause of gonorrhoea.

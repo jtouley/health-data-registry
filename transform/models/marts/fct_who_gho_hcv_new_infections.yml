@@ -214,7 +214,8 @@ models:
           severity: warn
   - name: comments
     data_type: varchar
-    description: WHO's free-text note on the row, when given (none on 2026-12-25).
+    description: 'WHO''s note on the row, filled on every row on 2026-12-25: where the figure is from (WHO modelled
+      estimate, country-reported data or ECDC) and, on some rows, the months the data cover.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -222,6 +223,11 @@ models:
       unit: null
       codes: []
       missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: fct_who_gho_hcv_new_infections_comments_filled
+        config:
+          severity: warn
   - name: date
     data_type: varchar
     description: Timestamp WHO gives for the row in the GHO database (ISO 8601 with offset).

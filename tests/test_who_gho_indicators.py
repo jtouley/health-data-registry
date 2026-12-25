@@ -59,6 +59,10 @@ def _synthetic(ds: str) -> list[dict[str, Any]]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
+def _number(text: str | None) -> float | None:
+    return None if text is None else float(text)
+
+
 def _engine(who_registry: Registry, lake: Path, ds: str, rows: list[dict[str, Any]]) -> Engine:
     url = who_registry.get(ds).entry.source.api_url
 
@@ -94,8 +98,8 @@ def test_read_live_with_whos_terms_and_never_stored(who_registry: Registry, tmp_
     mine = sorted((int(r["TimeDim"]), float(r["NumericValue"])) for r in rows if r["SpatialDim"] == "AAA")
     assert sorted((r["year"], r["value"]) for r in got) == mine
     if "low" in entry.contract.column_names:
-        assert sorted((r["lower"], r["upper"]) for r in got) == sorted(
-            (float(r["Low"]), float(r["High"])) for r in rows if r["SpatialDim"] == "AAA"
+        assert sorted((str(r["lower"]), str(r["upper"])) for r in got) == sorted(
+            (str(_number(r["Low"])), str(_number(r["High"]))) for r in rows if r["SpatialDim"] == "AAA"
         )
     notes = " ".join(out["notes"])
     assert "Terms and Conditions for datasets" in notes and "not stored" in notes
@@ -166,7 +170,8 @@ def test_every_range_code_and_interval_rule_can_fail(who_registry: Registry, ds:
     declared = sorted(set(BAD_ROWS) & set(clean))
     assert "place_kind_is_one_whos_data_had" in declared and "country_code_is_three_letters" in declared
     for rule in declared:
-        assert clean[rule] == "pass", rule
+        # The fixtures hold a pooled row, as WHO sends some, so that rule fires on them already.
+        assert clean[rule] == ("warn" if rule == "row_covers_one_year" else "pass"), rule
         got = _rules(who_registry, ds, [*rows, {**rows[0], **BAD_ROWS[rule]}])
         assert got[rule] in ("fail", "warn"), (rule, got[rule])
     empty = _rules(who_registry, ds, [{**r, "NumericValue": None, "Low": None, "High": None} for r in rows])
@@ -192,6 +197,13 @@ def test_every_range_code_and_interval_rule_can_fail(who_registry: Registry, ds:
         ("HIV treatment coverage", ["who_gho_art_coverage"]),
         ("ART coverage", ["who_gho_art_coverage"]),
         ("malaria", ["who_gho_malaria_incidence"]),
+        ("DTP3 coverage", ["who_gho_dtp3_coverage"]),
+        ("HepB3 coverage", ["who_gho_hepb3_coverage"]),
+        ("acute hepatitis B", []),
+        ("gonorrhea azithromycin resistance", ["who_gho_gonorrhoea_resistance"]),
+        ("rifampin-resistant tuberculosis", ["who_gho_rr_tb_incidence", "who_gho_rr_tb_treatment_success"]),
+        ("RR-TB", ["who_gho_rr_tb_incidence", "who_gho_rr_tb_treatment_success"]),
+        ("tuberculosis treatment success", []),
     ],
 )
 def test_a_phrase_reaches_what_it_names_and_nothing_else(
@@ -211,3 +223,9 @@ def test_a_shared_word_alone_is_not_called_vaccination_coverage(who_registry: Re
     assert isinstance(text, str)
     mine = [line for line in text.splitlines() if line.startswith("who_gho_tb_treatment_coverage,")]
     assert all("vaccination coverage" not in line for line in mine)
+
+
+@pytest.mark.parametrize("asked", ["malaria deths", "tuberculosis deths"])
+def test_a_misspelt_question_is_still_offered_the_death_series(who_registry: Registry, asked: str) -> None:
+    offered = tools.near_spellings(who_registry, asked)
+    assert any("death" in label.lower() for label in offered), offered

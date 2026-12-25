@@ -13874,7 +13874,8 @@ sources:
       data_type: varchar
       description: 'Publisher field Dim1, as text; read into dim1 (The antibiotic, as WHO codes it: ANTIBIOTIC_CIP
         ciprofloxacin, ANTIBIOTIC_AZM azithromycin, ANTIBIOTIC_CRO ceftriaxone, ANTIBIOTIC_CFM cefixime, ANTIBIOTIC_ESC
-        extended-spectrum cephalosporins (ceftriaxone and cefixime combined).)'
+        extended-spectrum cephalosporins (WHO reports whichever of ceftriaxone or cefixime shows the higher resistance,
+        or the only one tested).)'
     - name: Id
       data_type: varchar
       description: Publisher field Id, as text; read into id (WHO's row identifier in the GHO database; used only
@@ -13964,7 +13965,8 @@ sources:
       data_type: varchar
       description: 'Publisher field Dim1, as text; read into dim1 (The antibiotic, as WHO codes it: ANTIBIOTIC_CIP
         ciprofloxacin, ANTIBIOTIC_AZM azithromycin, ANTIBIOTIC_CRO ceftriaxone, ANTIBIOTIC_CFM cefixime, ANTIBIOTIC_ESC
-        extended-spectrum cephalosporins (ceftriaxone and cefixime combined).)'
+        extended-spectrum cephalosporins (WHO reports whichever of ceftriaxone or cefixime shows the higher resistance,
+        or the only one tested).)'
     - name: Id
       data_type: varchar
       description: Publisher field Id, as text; read into id (WHO's row identifier in the GHO database; used only
@@ -14142,8 +14144,9 @@ sources:
     columns:
     - name: Comments
       data_type: varchar
-      description: Publisher field Comments, as text; read into comments (WHO's free-text note on the row, when
-        given (none on 2026-12-25).)
+      description: 'Publisher field Comments, as text; read into comments (WHO''s note on the row, filled on every
+        row on 2026-12-25: where the figure is from (WHO modelled estimate, country-reported data or ECDC) and,
+        on some rows, the months the data cover.)'
     - name: Date
       data_type: varchar
       description: Publisher field Date, as text; read into date (Timestamp WHO gives for the row in the GHO database
@@ -14236,8 +14239,9 @@ sources:
     columns:
     - name: Comments
       data_type: varchar
-      description: Publisher field Comments, as text; read into comments (WHO's free-text note on the row, when
-        given (none on 2026-12-25).)
+      description: 'Publisher field Comments, as text; read into comments (WHO''s note on the row, filled on every
+        row on 2026-12-25: where the figure is from (WHO modelled estimate, country-reported data or ECDC) and,
+        on some rows, the months the data cover.)'
     - name: Date
       data_type: varchar
       description: Publisher field Date, as text; read into date (Timestamp WHO gives for the row in the GHO database
@@ -14330,8 +14334,9 @@ sources:
     columns:
     - name: Comments
       data_type: varchar
-      description: Publisher field Comments, as text; read into comments (WHO's free-text note on the row, when
-        given (none on 2026-12-25).)
+      description: 'Publisher field Comments, as text; read into comments (WHO''s note on the row, filled on every
+        row on 2026-12-25: where the figure is from (WHO modelled estimate, country-reported data or ECDC) and,
+        on some rows, the months the data cover.)'
     - name: Date
       data_type: varchar
       description: Publisher field Date, as text; read into date (Timestamp WHO gives for the row in the GHO database

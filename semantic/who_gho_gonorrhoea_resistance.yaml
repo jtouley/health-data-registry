@@ -25,8 +25,14 @@ dimensions:
   non_additive: true
   non_additive_reason: each value is read on its own
   description: 'The antibiotic, as WHO codes it: ANTIBIOTIC_CIP ciprofloxacin, ANTIBIOTIC_AZM azithromycin, ANTIBIOTIC_CRO
-    ceftriaxone, ANTIBIOTIC_CFM cefixime, ANTIBIOTIC_ESC extended-spectrum cephalosporins (ceftriaxone and cefixime
-    combined).'
+    ceftriaxone, ANTIBIOTIC_CFM cefixime, ANTIBIOTIC_ESC extended-spectrum cephalosporins (WHO reports whichever
+    of ceftriaxone or cefixime shows the higher resistance, or the only one tested).'
+- name: period
+  column: time_period
+  type: categorical
+  non_additive: true
+  non_additive_reason: a row covers one period, and periods overlap
+  description: 'The years the row covers: the year, or a range such as 2018-2019 filed under the later year.'
 measures:
 - name: gonorrhoea_dsr
   column: numeric_value
@@ -92,6 +98,11 @@ series:
   - resistance
   - resistant
   - susceptibility
+  - ciprofloxacin
+  - azithromycin
+  - ceftriaxone
+  - cefixime
+  - cephalosporins
 - condition: GASP_ISOLATESDSR_PROPORTION
   label: Gonorrhoea isolates with resistance or decreased susceptibility (WHO GASP, %), azithromycin
   metric: gonorrhoea_dsr_azithromycin
@@ -102,6 +113,11 @@ series:
   - resistance
   - resistant
   - susceptibility
+  - ciprofloxacin
+  - azithromycin
+  - ceftriaxone
+  - cefixime
+  - cephalosporins
 - condition: GASP_ISOLATESDSR_PROPORTION
   label: Gonorrhoea isolates with resistance or decreased susceptibility (WHO GASP, %), ceftriaxone
   metric: gonorrhoea_dsr_ceftriaxone
@@ -112,6 +128,11 @@ series:
   - resistance
   - resistant
   - susceptibility
+  - ciprofloxacin
+  - azithromycin
+  - ceftriaxone
+  - cefixime
+  - cephalosporins
 - condition: GASP_ISOLATESDSR_PROPORTION
   label: Gonorrhoea isolates with resistance or decreased susceptibility (WHO GASP, %), cefixime
   metric: gonorrhoea_dsr_cefixime
@@ -122,6 +143,11 @@ series:
   - resistance
   - resistant
   - susceptibility
+  - ciprofloxacin
+  - azithromycin
+  - ceftriaxone
+  - cefixime
+  - cephalosporins
 - condition: GASP_ISOLATESDSR_PROPORTION
   label: Gonorrhoea isolates with resistance or decreased susceptibility (WHO GASP, %), extended-spectrum cephalosporins
   metric: gonorrhoea_dsr_esc
@@ -132,3 +158,25 @@ series:
   - resistance
   - resistant
   - susceptibility
+  - ciprofloxacin
+  - azithromycin
+  - ceftriaxone
+  - cefixime
+  - cephalosporins
+condition_synonyms:
+- synonym: gonorrhea
+  labels:
+  - Antimicrobial resistance or decreased susceptibiity (DS/R) to antimicrobials in Neisseria gonorrhoea isolates
+    (WHO-GASP) (proportion)
+  kind: other_name
+  source: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/who-gasp-proportion-of-isolates-resistance-azithromycin
+  quote: Neisseria gonorrhoea
+  note: Gonorrhea is the US spelling of the gonorrhoea WHO's indicator is about.
+- synonym: gonorrhoea
+  labels:
+  - Antimicrobial resistance or decreased susceptibiity (DS/R) to antimicrobials in Neisseria gonorrhoea isolates
+    (WHO-GASP) (proportion)
+  kind: other_name
+  source: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/who-gasp-proportion-of-isolates-resistance-azithromycin
+  quote: Neisseria gonorrhoea
+  note: WHO's indicator is about Neisseria gonorrhoeae, the cause of gonorrhoea.

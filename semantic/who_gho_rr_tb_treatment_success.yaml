@@ -43,9 +43,11 @@ series:
   location_dimension: place
   time_dimension: year
   asked_with:
-  - success
-  - treatment
-  - outcome
+  - rifampicin
+  - rifampin
+  - resistant
+  - RR
+  - MDR
 condition_synonyms:
 - synonym: TB
   labels:
@@ -54,3 +56,17 @@ condition_synonyms:
   source: https://www.who.int/data/gho/indicator-metadata-registry/imr-details/3432
   quote: RR-TB
   note: TB is WHO's abbreviation for tuberculosis.
+- synonym: RR-TB
+  labels:
+  - 'Tuberculosis treatment success rate: RR-TB treatment (%)'
+  kind: abbreviation
+  source: https://www.who.int/data/gho/indicator-metadata-registry/imr-details/3432
+  quote: RR-TB
+  note: RR-TB is WHO's abbreviation for rifampicin-resistant tuberculosis.
+- synonym: rifampin-resistant tuberculosis
+  labels:
+  - 'Tuberculosis treatment success rate: RR-TB treatment (%)'
+  kind: other_name
+  source: https://www.who.int/data/gho/indicator-metadata-registry/imr-details/3432
+  quote: rifampicin-resistant
+  note: Rifampin is the US name for rifampicin.

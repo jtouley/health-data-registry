@@ -48,7 +48,6 @@ series:
   - vaccination
   - vaccinated
   - immunization
-  - DTP3
 covers_ages:
   groups:
   - childhood

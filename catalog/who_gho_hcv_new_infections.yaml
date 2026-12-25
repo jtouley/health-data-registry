@@ -43,6 +43,9 @@ caveats:
   the two are not equivalent. Don't compare a reported figure with a modelled one without saying so.
 - WHO counts new and relapse cases of viraemic hepatitis C. Counts, not rates.
 - Many countries have no row. A missing country is not a zero.
+- 'Read the row''s comments: some country-reported figures come from ECDC, and some say the data were collected
+  in January 2024 or cover only part of a year.'
+- On 2026-12-25 WHO's modelled estimates for countries were for 2015 and 2024 only; other years are country-reported.
 - WHO's Terms and Conditions for datasets (https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions,
   read 2026-11-25) allow use for public health purposes with attribution, forbid use in promoting a commercial enterprise,
   and allow only minimal changes without WHO's written authorization. The terms are shown with every result.
