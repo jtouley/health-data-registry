@@ -12,8 +12,9 @@ from typing import Any
 import duckdb
 import pytest
 
-from health_data_registry.registry import RegistryError, parse_contract
+from health_data_registry.registry import RegistryError
 from health_data_registry.staging import stage
+from tests.staging_helpers import toy_contract
 
 
 def _part(name: str, part: Any, *, parts: Any = 2, sep: Any = " to ") -> dict[str, Any]:
@@ -31,13 +32,7 @@ def _contract(*parts: dict[str, Any]) -> Any:
          "customProperties": [{"property": "role", "value": "attribute"}]},
         *(parts or (_part("lower", 1), _part("upper", 2))),
     ]  # fmt: skip
-    doc = {
-        "apiVersion": "v3.2.0", "kind": "DataContract", "id": "toy", "version": "0.1.0",
-        "schema": [{"name": "toy", "customProperties": [{"property": "totalRows", "value": "none"}],
-                    "properties": props}],
-        "customProperties": [{"property": "unreliableRule", "value": {"kind": "none", "description": "None."}}],
-    }  # fmt: skip
-    return parse_contract(doc, expected_id="toy")
+    return toy_contract(props)
 
 
 def _stage(values: list[str | None]) -> list[tuple[Any, ...]]:

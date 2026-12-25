@@ -2,7 +2,7 @@
 
 Synthetic rows only, laid out like data.cdc.gov fhky-rtsk. They pin hard rule 2 (coverage percentages are read as
 published, never added up across places, ages, doses or birth cohorts) and hard rule 15 (CDC's interval text,
-'92.2 to 96.1', is kept as sent: splitting it waits for a staging extension, #172).
+'92.2 to 96.1', is kept as sent: staging also reads its two ends, #172).
 """
 
 from __future__ import annotations
@@ -65,12 +65,14 @@ def built(tmp_path: Path) -> tuple[Registry, Engine]:
     return reg, Engine(registry=reg, lake=lake, hub=None, fetch_at_run_time=False)
 
 
-def _rows(out: Any) -> list[dict[str, Any]]:
-    return [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
+def _answer_rows(out: Any) -> list[dict[str, Any]]:
+    names = out["columns"]
+    return [dict(zip(names, line, strict=True)) for line in out["rows"]]
 
 
-def test_interval_is_kept_as_published_text() -> None:
-    col = load_registry(ROOT).get(DS).contract.column("ci_95")
+@pytest.mark.parametrize("dataset", [DS, "cdc_nis_teen_coverage"])
+def test_interval_is_kept_as_published_text(dataset: str) -> None:
+    col = load_registry(ROOT).get(dataset).contract.column("ci_95")
     assert (col.physical_type, col.source_field, col.role) == ("VARCHAR", "_95_ci", "attribute")
 
 
@@ -89,12 +91,14 @@ def test_coverage_is_read_as_published_never_summed() -> None:
 def test_get_series_reads_one_dose_by_24_months(built: tuple[Registry, Engine]) -> None:
     reg, eng = built
     out = tools.get_series(reg, eng, condition=MMR, locations=["Michigan"], fmt="json")
-    got = {str(r["year"]): r["value"] for r in _rows(out)}
+    got = {str(r["year"]): r["value"] for r in _answer_rows(out)}
     # By 35 months (95.0) is never read for the 24-month series; the 2021-2022 cohort overlaps its single years,
     # so the series reads single birth years only; NA is no value.
     assert got == {"2020": None, "2021": 91.2, "2022": 93.4}
     dtap = tools.get_series(reg, eng, condition="DTaP vaccination", locations=["Michigan"], fmt="json")
-    assert [(r["year"], r["value"]) for r in _rows(dtap)] == [("2022", 80.5)]  # four doses, never three added
+    assert [(r["year"], r["value"]) for r in _answer_rows(dtap)] == [
+        ("2022", 80.5)
+    ]  # four doses, never three added
 
 
 def test_the_interval_comes_back_as_sent(built: tuple[Registry, Engine]) -> None:
@@ -105,7 +109,7 @@ def test_the_interval_comes_back_as_sent(built: tuple[Registry, Engine]) -> None
         "AND vaccine = '≥1 Dose MMR' AND dimension = '24 Months' ORDER BY year_season",
         fmt="json",
     )
-    got = [(r["year_season"], r["coverage_estimate"], r["ci_95"]) for r in _rows(out)]
+    got = [(r["year_season"], r["coverage_estimate"], r["ci_95"]) for r in _answer_rows(out)]
     assert got == [
         ("2020", None, None),
         ("2021", 91.2, "85.6 to 95.2"),
@@ -120,7 +124,7 @@ def test_a_year_range_never_returns_a_cohort_that_reaches_outside_it(built: tupl
     out = tools.get_series(
         reg, eng, condition=MMR, locations=["Michigan"], year_start=2021, year_end=2021, fmt="json"
     )
-    assert [(str(r["year"]), r["value"]) for r in _rows(out)] == [("2021", 91.2)]
+    assert [(str(r["year"]), r["value"]) for r in _answer_rows(out)] == [("2021", 91.2)]
 
 
 def test_places_are_never_added(built: tuple[Registry, Engine]) -> None:
@@ -235,7 +239,7 @@ def test_a_coverage_question_is_routed_here(built: tuple[Registry, Engine]) -> N
     out = tools.suggest_datasets(reg, question, engine=eng, fmt="json")
     # The vaccine matches; whether it covers Michigan stays unknown until the contract declares its places (#223),
     # as for every source on main without a declaration. It is never a "no".
-    (row,) = [r for r in _rows(out) if r["source_id"] == DS]
+    (row,) = [r for r in _answer_rows(out) if r["source_id"] == DS]
     assert row["can_answer"] == "unknown" and "doesn't declare which places it covers" in row["why"]
 
 
@@ -243,7 +247,7 @@ def test_get_series_gives_cdc_s_interval_beside_each_estimate(built: tuple[Regis
     """#172: the two ends of CDC's '85.6 to 95.2', read in staging; the text stays as sent in ci_95."""
     reg, eng = built
     out = tools.get_series(reg, eng, condition=MMR, locations=["Michigan"], fmt="json")
-    got = {str(r["year"]): (r["value"], r["lower"], r["upper"]) for r in _rows(out)}
+    got = {str(r["year"]): (r["value"], r["lower"], r["upper"]) for r in _answer_rows(out)}
     assert got == {"2020": (None, None, None), "2021": (91.2, 85.6, 95.2), "2022": (93.4, 87.9, 97.0)}
 
 

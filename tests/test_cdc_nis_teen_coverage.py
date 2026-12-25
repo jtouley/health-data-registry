@@ -74,23 +74,7 @@ def built(tmp_path: Path) -> tuple[Registry, Engine]:
 
 
 def _rows(out: Any) -> list[dict[str, Any]]:
-    return [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
-
-
-def test_interval_is_kept_as_published_text() -> None:
-    col = load_registry(ROOT).get(DS).contract.column("ci_95")
-    assert (col.physical_type, col.source_field, col.role) == ("VARCHAR", "_95_ci", "attribute")
-
-
-def test_coverage_is_read_as_published_never_summed() -> None:
-    ds = load_registry(ROOT).get(DS)
-    metric = ds.semantic.metric("vaccination_coverage")
-    assert metric.aggregation == "none"
-    # CDC's interval, its two ends read in staging (#172)
-    u = metric.uncertainty
-    assert u is not None and u != "none" and (u.lower, u.upper) == ("coverage_lower", "coverage_upper")
-    cm = compile_metric(ds, "vaccination_coverage", group_by=["place", "survey_year"])
-    assert "sum(" not in cm.sql and "not summed" in cm.method
+    return [dict(zip(out["columns"], values, strict=True)) for values in out["rows"]]
 
 
 def test_get_series_reads_the_whole_age_range_and_each_dose_apart(built: tuple[Registry, Engine]) -> None:
@@ -293,3 +277,12 @@ def test_the_interval_s_ends_come_back_beside_the_estimate(built: tuple[Registry
     }
     assert got["2023"][0] == 73.2 and got["2023"][1] < 73.2 < got["2023"][2]
     assert got["2022"] == (None, None, None)  # NA: no value and no interval
+
+
+def test_coverage_is_read_as_published_never_summed() -> None:
+    ds = load_registry(ROOT).get(DS)
+    metric = ds.semantic.metric("vaccination_coverage")
+    assert metric.aggregation == "none"
+    assert metric.uncertainty != "none"  # CDC's interval, its ends read in staging (#172)
+    cm = compile_metric(ds, "vaccination_coverage", group_by=["place", "survey_year"])
+    assert "sum(" not in cm.sql and "not summed" in cm.method

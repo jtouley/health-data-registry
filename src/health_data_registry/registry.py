@@ -2662,9 +2662,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 f"{expected_id}.{name}: inlineCodes is true or false, and true only on a VARCHAR flag column "
                 "(flagFor)"
             )
-        text_part = _text_part(cp.get("textPart"), f"{expected_id}.{name}")
-        if text_part is not None and (inline or cp.get("flagFor") is not None):
-            raise RegistryError(f"{expected_id}.{name}: a textPart column is a value, not a flag column")
+        text_part = _text_part(cp, f"{expected_id}.{name}")
         pairs = {k: _pairs(cp.get(k), f"{expected_id}.{name}.{k}") for k in _PAIR_PROPS}
         marks = _pairs(cp.get("periodMarks"), f"{expected_id}.{name}.periodMarks")
         if marks and (ptype != "VARCHAR" or role != "dimension" or any(not m.strip() for m, _ in marks)):
@@ -5308,11 +5306,14 @@ def _check_covariate(entry: CatalogEntry, semantic: SemanticModel) -> None:
         raise RegistryError(f"{entry.id}: a covariate's semantic model has no series: {why}")
 
 
-def _text_part(value: Any, where: str) -> tuple[str, int, int] | None:
+def _text_part(cp: Mapping[str, Any], where: str) -> tuple[str, int, int] | None:
     """customProperties.textPart: {separator: the text between the parts, part: which one (from 1), parts: how many
-    the field holds (at least 2)}."""
+    the field holds (at least 2)}. Never on a flag column."""
+    value = cp.get("textPart")
     if value is None:
         return None
+    if cp.get("inlineCodes") or cp.get("flagFor") is not None:
+        raise RegistryError(f"{where}: a textPart column is a value, not a flag column")
     if not isinstance(value, Mapping) or set(value) != {"separator", "part", "parts"}:
         raise RegistryError(f"{where}: textPart is {{separator, part, parts}}")
     sep, part, parts = value["separator"], value["part"], value["parts"]
