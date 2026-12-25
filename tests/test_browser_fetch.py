@@ -1271,7 +1271,8 @@ def test_a_redirect_off_the_allowed_hosts_is_named_even_when_it_is_never_request
     with pytest.MonkeyPatch.context() as mp, pytest.raises(FetchRefused) as e:
         mp.setitem(globals(), "FakePage", Heard)
         run(Script(responses=[Resp(VIEW)]))
-    assert e.value.code == "redirect_refused" and "elsewhere.example.com" in str(e.value)
+    named = str(e.value).partition("(")[2].partition(")")[0]
+    assert e.value.code == "redirect_refused" and named == "elsewhere.example.com"
 
 
 def test_a_redirect_within_the_allowed_host_is_followed() -> None:
