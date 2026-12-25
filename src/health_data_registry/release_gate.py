@@ -247,7 +247,7 @@ def _unreached(
 # Claims about our own SQL (rows kept, one row per key), not about a publisher's values: a failure holds the release.
 # transform/macros/qualify.sql carries the same pattern, so dbt doesn't downgrade them either (a test compares them).
 STRUCTURAL: Final = re.compile(
-    r"_rows_raw_to_staging|rows_match|one_row_per_|_grain_unique|_grain_is_unique|one_level_per_place|_candidate_key_holds|_keeps_every_row"
+    r"_rows_raw_to_staging|rows_match|one_row_per_key|one_level_per_place|_candidate_key_holds|_keeps_every_row"
 )
 
 

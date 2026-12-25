@@ -12,7 +12,7 @@
   {%- endif -%}
   {%- set generic = model.test_metadata.name if model.test_metadata else '' -%}
   {%- set structural = modules.re.search(
-      '_rows_raw_to_staging|rows_match|one_row_per_|_grain_unique|_grain_is_unique|one_level_per_place|_candidate_key_holds|_keeps_every_row',
+      '_rows_raw_to_staging|rows_match|one_row_per_key|one_level_per_place|_candidate_key_holds|_keeps_every_row',
       model.name ~ ' ' ~ generic) -%}
   {%- if qualify and not structural -%}
     select failures, should_warn or should_error as should_warn, false as should_error
