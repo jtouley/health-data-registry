@@ -12,16 +12,16 @@ unit_tests:
   given:
   - input: ref('fct_cdc_nndss_weekly')
     rows:
-    - {reporting_area: Michigan, condition: "Candida auris, clinical", is_total_row: false, mmwr_year: 2025, mmwr_week: 1, week_cases: 2, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
-    - {reporting_area: Michigan, condition: "Candida auris, screening", is_total_row: false, mmwr_year: 2025, mmwr_week: 1, week_cases: 5, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
-    - {reporting_area: Ohio, condition: "Candida auris, clinical", is_total_row: false, mmwr_year: 2025, mmwr_week: 1, week_cases: null, week_cases_flag: "-", week_cases_status: "not reported (the publisher's '-'), never a zero", snapshot_id: s1}
+    - {reporting_area: Michigan, condition: "Candida auris, clinical", declared_case_status: confirmed cases only, is_total_row: false, mmwr_year: 2025, mmwr_week: 1, week_cases: 2, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {reporting_area: Michigan, condition: "Candida auris, screening", declared_case_status: confirmed cases only, is_total_row: false, mmwr_year: 2025, mmwr_week: 1, week_cases: 5, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
+    - {reporting_area: Ohio, condition: "Candida auris, clinical", declared_case_status: confirmed cases only, is_total_row: false, mmwr_year: 2025, mmwr_week: 1, week_cases: null, week_cases_flag: "-", week_cases_status: "not reported (the publisher's '-'), never a zero", snapshot_id: s1}
     - {reporting_area: Ohio, condition: "Candida auris, Clinical", is_total_row: false, mmwr_year: 2025, mmwr_week: 1, week_cases: 3, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
     - {reporting_area: Ohio, condition: Legionellosis, is_total_row: false, mmwr_year: 2025, mmwr_week: 1, week_cases: 4, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
   expect:
     rows:
-    - {source_id: cdc_nndss_weekly, reporting_area: Michigan, condition: "Candida auris, clinical", week_cases: 2, week_cases_status: published}
-    - {source_id: cdc_nndss_weekly, reporting_area: Michigan, condition: "Candida auris, screening", week_cases: 5, week_cases_status: published}
-    - {source_id: cdc_nndss_weekly, reporting_area: Ohio, condition: "Candida auris, clinical", week_cases: null, week_cases_status: "not reported (the publisher's '-'), never a zero"}
+    - {source_id: cdc_nndss_weekly, reporting_area: Michigan, condition: "Candida auris, clinical", declared_case_status: confirmed cases only, week_cases: 2, week_cases_status: published}
+    - {source_id: cdc_nndss_weekly, reporting_area: Michigan, condition: "Candida auris, screening", declared_case_status: confirmed cases only, week_cases: 5, week_cases_status: published}
+    - {source_id: cdc_nndss_weekly, reporting_area: Ohio, condition: "Candida auris, clinical", declared_case_status: confirmed cases only, week_cases: null, week_cases_status: "not reported (the publisher's '-'), never a zero"}
 - name: nhsn_percent_resistant_keeps_every_row_and_a_suppressed_percent_empty
   model: nhsn_percent_resistant
   given:

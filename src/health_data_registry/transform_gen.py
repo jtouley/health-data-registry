@@ -2341,12 +2341,77 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
                         f"reported ({_lit(zero)}, its noCasesCode): the value has no number and is never a zero.",
                     )
                 )
+    out += _label_columns(contract)
     out += _period_status_column(contract)
     taken = contract.column_names
     clash = [name for name, *_ in out if name in taken]
     if clash:
         raise ValueError(f"{contract.id}: the contract already has a column named {clash[0]}")
     return out
+
+
+def _label_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
+    """The intermediate columns read from a condition label by the contract's declarations: labelCaseStatus,
+    totalLabelEndings, notIncidence and caseStatusByCondition with caseStatusYear (#322, #215, #992)."""
+    out: list[tuple[str, str, str, str]] = []
+    for c in contract.columns:
+        col = _q(c.name)
+        if c.label_case_status:
+            whens = " ".join(
+                f"WHEN ends_with({col}, {_lit(e)}) THEN {_lit(v)}" for e, v in c.label_case_status
+            )
+            out.append(
+                (
+                    f"{c.name}_case_status",
+                    "varchar",
+                    f"CASE {whens} ELSE NULL END",
+                    f"The case status the {c.name} itself names at its end (the contract's labelCaseStatus: "
+                    f"{', '.join(repr(e) for e, _v in c.label_case_status)}); empty for any other label, never "
+                    "taken to be confirmed.",
+                )
+            )
+        if c.total_label_endings:
+            ends = " or ".join(f"ends_with({col}, {_lit(e)})" for e in c.total_label_endings)
+            out.append(
+                (
+                    f"is_total_{c.name}",
+                    "boolean",
+                    f"coalesce({ends}, false)",
+                    f"True where the {c.name} ends as a total does (the contract's totalLabelEndings: "
+                    f"{', '.join(repr(e) for e in c.total_label_endings)}): it counts again cases its parts, "
+                    "where printed, count too, so it is never added to them. Not the same as a case status, and not "
+                    "a total of places (is_total_row).",
+                )
+            )
+        if c.not_incidence:
+            whens = " ".join(f"WHEN {col} = {_lit(a)} THEN {_lit(why)}" for a, why in c.not_incidence)
+            out.append(
+                (
+                    "not_incidence_reason",
+                    "varchar",
+                    f"CASE {whens} ELSE NULL END",
+                    f"Why this {c.name}'s counts are not new cases of disease in the population (the contract's "
+                    "notIncidence), so no rate per 100,000 people read from them is incidence; empty for every "
+                    "other label.",
+                )
+            )
+        if c.case_status_year is not None and contract.case_status_spans:
+            year = _q(contract.column(c.case_status_year).name)
+            out.append(("declared_case_status", "varchar", _declared_status_sql(contract, col, year),
+                        f"The case status the publisher's own notes give this {c.name} for the row's "
+                        f"{c.case_status_year} (the contract's caseStatusByCondition); empty where the contract "
+                        "declares none, never guessed."))  # fmt: skip
+    return out
+
+
+def _declared_status_sql(contract: Contract, label: str, year: str) -> str:
+    whens = []
+    for span in contract.case_status_spans:
+        tests = [f"{label} = {_lit(span.condition)}"]
+        tests += [f"{year} >= {span.from_year}"] if span.from_year is not None else []
+        tests += [f"{year} <= {span.to_year}"] if span.to_year is not None else []
+        whens.append(f"WHEN {' AND '.join(tests)} THEN {_lit(span.status)}")
+    return f"CASE {' '.join(whens)} ELSE NULL END"
 
 
 def _out_of_order_words(under: PrintedUnder | None) -> str:

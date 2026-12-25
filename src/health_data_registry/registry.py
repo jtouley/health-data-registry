@@ -1285,6 +1285,14 @@ class Column:
     partial_places: tuple[tuple[str, str], ...] = ()
     # Labels the publisher renamed between years: (later label, the earlier label it continues).
     renamed_labels: tuple[tuple[str, str], ...] = ()
+    # What a label's ending says about case status, on the condition column: (ending, status), e.g. (", Confirmed",
+    # "confirmed"). int_<id>'s <column>_case_status reads the ending only; a label with none has no status (#322).
+    label_case_status: tuple[tuple[str, str], ...] = ()
+    # The endings a label that totals others of its condition has (", Total"): int_<id>'s is_total_<column> (#322).
+    total_label_endings: tuple[str, ...] = ()
+    # The year column the contract's caseStatusByCondition is read by, on the condition column: int_<id>'s
+    # declared_case_status (#992).
+    case_status_year: str | None = None
     # The flag code the publisher's codebook defines as "no reported cases" (NNDSS: '-'). An empty count with it
     # has no number and keeps that meaning: never counted as 0, added up or turned into a rate (issue #173).
     no_cases_code: str | None = None
@@ -2330,6 +2338,7 @@ _PAIR_PROPS = (
     "incidenceCounterpart",
     "countsDeaths",
     "codeList",
+    "labelCaseStatus",
 )
 
 
@@ -2385,6 +2394,15 @@ def _pairs(value: Any, where: str) -> tuple[tuple[str, str], ...]:
     if not isinstance(value, Mapping) or not all(str(v or "").strip() for v in value.values()):
         raise RegistryError(f"{where} must map each label or code to a non-empty text")
     return tuple((str(k), str(v)) for k, v in value.items())
+
+
+def _endings(value: Any, where: str) -> tuple[str, ...]:
+    """customProperties.totalLabelEndings: a list of label endings, each non-empty text."""
+    if value is None:
+        return ()
+    if not isinstance(value, list) or not value or not all(isinstance(v, str) and v.strip() for v in value):
+        raise RegistryError(f"{where}: totalLabelEndings is a list of the endings a total's label has")
+    return tuple(value)
 
 
 def _percent_sign(value: Any, ptype: str, where: str) -> bool:
@@ -2764,6 +2782,9 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 label_links=_label_links(cp.get("labelCrosswalk"), f"{expected_id}.{name}.labelCrosswalk"),
                 no_cases_code=None if zero is None else str(zero),
                 may_be_empty=may_be_empty,
+                label_case_status=pairs["labelCaseStatus"],
+                total_label_endings=_endings(cp.get("totalLabelEndings"), f"{expected_id}.{name}"),
+                case_status_year=_text(cp.get("caseStatusYear")),
                 thousands_separator=sep,
                 percent_sign=_percent_sign(cp.get("percentSign", False), ptype, f"{expected_id}.{name}"),
                 asked_as=_asked_as(cp.get("askedAs"), ptype, role, f"{expected_id}.{name}"),

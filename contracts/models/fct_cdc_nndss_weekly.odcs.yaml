@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_nndss_weekly
 name: Fact - NNDSS weekly notifiable disease cases
-version: 0.5.1
+version: 0.6.0
 status: draft
 domain: infectious_disease
 description:
@@ -249,6 +249,19 @@ schema:
       value: dimension
     - property: sourceField
       value: label
+  - name: declared_case_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: "The case status CDC's own notes give this condition for the row's MMWR year (the source contract's caseStatusByCondition): clinical C. auris counts confirmed and probable cases through 2022 and confirmed cases only from 2023, so its counts are not one series across that change. Empty where the contract declares none, never guessed."
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: declared_case_status
+    - property: mayBeEmpty
+      value: true
+      description: Empty for every condition with no declared case status, which a small load may be in every row.
   - name: counts_what
     physicalType: VARCHAR
     logicalType: string

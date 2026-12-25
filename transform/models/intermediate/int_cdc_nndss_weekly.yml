@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nndss_weekly.odcs.yaml
     contract_id: cdc_nndss_weekly
-    contract_version: 0.9.0
+    contract_version: 0.11.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -573,5 +573,30 @@ models:
     data_type: boolean
     description: 'True where the publisher''s m4_flag code is the one the contract declares as not reported (''-'',
       its noCasesCode): the value has no number and is never a zero.'
+    meta:
+      derived_from_contract: true
+  - name: label_case_status
+    data_type: varchar
+    description: 'The case status the label itself names at its end (the contract''s labelCaseStatus: '', Confirmed'',
+      '', Probable''); empty for any other label, never taken to be confirmed.'
+    meta:
+      derived_from_contract: true
+  - name: is_total_label
+    data_type: boolean
+    description: 'True where the label ends as a total does (the contract''s totalLabelEndings: '', Total'', '',
+      total''): it counts again cases its parts, where printed, count too, so it is never added to them. Not the
+      same as a case status, and not a total of places (is_total_row).'
+    meta:
+      derived_from_contract: true
+  - name: not_incidence_reason
+    data_type: varchar
+    description: Why this label's counts are not new cases of disease in the population (the contract's notIncidence),
+      so no rate per 100,000 people read from them is incidence; empty for every other label.
+    meta:
+      derived_from_contract: true
+  - name: declared_case_status
+    data_type: varchar
+    description: The case status the publisher's own notes give this label for the row's year (the contract's caseStatusByCondition);
+      empty where the contract declares none, never guessed.
     meta:
       derived_from_contract: true

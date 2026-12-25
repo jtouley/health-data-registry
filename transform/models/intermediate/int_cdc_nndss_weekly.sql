@@ -15,7 +15,11 @@ select
   CASE trim("m3_flag") WHEN '-' THEN 'no reported cases' WHEN 'U' THEN 'unavailable' WHEN 'N' THEN 'not reportable in this jurisdiction' WHEN 'NN' THEN 'not nationally notifiable' WHEN 'NP' THEN 'nationally notifiable but not published' WHEN 'NC' THEN 'not calculated' ELSE NULL END AS "m3_flag_meaning",
   coalesce(trim("m3_flag") = '-', false) AS "m3_flag_not_reported",
   CASE trim("m4_flag") WHEN '-' THEN 'no reported cases' WHEN 'U' THEN 'unavailable' WHEN 'N' THEN 'not reportable in this jurisdiction' WHEN 'NN' THEN 'not nationally notifiable' WHEN 'NP' THEN 'nationally notifiable but not published' WHEN 'NC' THEN 'not calculated' ELSE NULL END AS "m4_flag_meaning",
-  coalesce(trim("m4_flag") = '-', false) AS "m4_flag_not_reported"
+  coalesce(trim("m4_flag") = '-', false) AS "m4_flag_not_reported",
+  CASE WHEN ends_with("label", ', Confirmed') THEN 'confirmed' WHEN ends_with("label", ', Probable') THEN 'probable' ELSE NULL END AS "label_case_status",
+  coalesce(ends_with("label", ', Total') or ends_with("label", ', total'), false) AS "is_total_label",
+  CASE WHEN "label" = 'Candida auris, screening' THEN 'people found to carry C. auris on screening swabs (colonisation), not new cases of disease in the population' ELSE NULL END AS "not_incidence_reason",
+  CASE WHEN "label" = 'Candida auris, clinical' AND "year" <= 2022 THEN 'confirmed and probable cases' WHEN "label" = 'Candida auris, clinical' AND "year" >= 2023 THEN 'confirmed cases only' WHEN "label" = 'Candida auris, screening' AND "year" >= 2023 THEN 'confirmed cases only' ELSE NULL END AS "declared_case_status"
 from {{ ref('stg_cdc_nndss_weekly') }} as stg
 )
 select _rows.* replace (

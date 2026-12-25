@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_nndss_weekly.odcs.yaml
     contract_id: fct_cdc_nndss_weekly
-    contract_version: 0.5.1
+    contract_version: 0.6.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -340,6 +340,19 @@ models:
     data_tests:
     - not_null:
         name: fct_cdc_nndss_weekly_condition_not_null
+  - name: declared_case_status
+    data_type: varchar
+    description: 'The case status CDC''s own notes give this condition for the row''s MMWR year (the source contract''s
+      caseStatusByCondition): clinical C. auris counts confirmed and probable cases through 2022 and confirmed cases
+      only from 2023, so its counts are not one series across that change. Empty where the contract declares none,
+      never guessed.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: declared_case_status
+      unit: null
+      codes: []
+      missing_codes: []
   - name: counts_what
     data_type: varchar
     description: 'What the row''s counts count: ''deaths'' where the condition is COVID-19-associated pediatric
