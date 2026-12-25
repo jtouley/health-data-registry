@@ -85,6 +85,26 @@ def _keep_unsure_post(refusal: FetchRefused, request: int | None) -> None:
         refusal.final = True
 
 
+def _keep_timed_out_post(refusal: FetchRefused, request: int | None, source: Source | None) -> None:
+    """A declared POST our own read timeout cut off is final when its type never sends one again (the publisher may
+    still be working on it), so nothing sends its body again, retries.py included."""
+    from health_data_registry.adapters import TYPES
+
+    if request is None or source is None or refusal.code != "timeout":
+        return
+    if not TYPES[source.kind].resends_timed_out_request:
+        refusal.final = True
+
+
+def _too_slow(refusal: FetchRefused, request: int | None) -> bool:
+    """A declared request that was given up on: by the publisher's own gateway (504), or by our read timeout on a
+    type that never sends it again."""
+    if request is None:
+        return False
+    gateway = refusal.code == "http_error" and refusal.status == GATEWAY_TIMEOUT
+    return gateway or (refusal.code == "timeout" and refusal.final)
+
+
 def _backed_off(refusal: FetchRefused) -> bool:
     """Whether a refusal is asked again after a wait: a 429, unless the browser was refused a file."""
     return refusal.status == RATE_LIMITED and not refusal.final
@@ -591,8 +611,8 @@ def fetcher(
             r = _get(url, bound, request)
         except FetchRefused as e:
             _keep_unsure_post(e, request)
-            if request is not None and e.code == "http_error" and e.status == GATEWAY_TIMEOUT:
-                # The publisher's own gateway gave up on a declared request (ADR 0023 section 6): not retried, since
+            if _too_slow(e, request):
+                # The publisher's own gateway, or our own read timeout on a type that never re-sends one, gave up on a declared request (ADR 0023 section 6): not retried, since
                 # the same body would take as long again; the source keeps its last snapshot, if it has one.
                 raise FetchRefused(e.code, POST_TOO_SLOW, status=e.status, location=e.location,
                                    retry_after=e.retry_after, final=e.final) from None  # fmt: skip
@@ -708,7 +728,8 @@ def fetcher(
                 # refused URL or host, and a block, never are.
                 busy = e.code == "http_error" and e.status in BUSY[request is None]
                 slow += 1
-                if not (busy or e.code in AGAIN) or slow >= AGAIN.get(e.code, RETRIES):
+                _keep_timed_out_post(e, request, bound)
+                if e.final or not (busy or e.code in AGAIN) or slow >= AGAIN.get(e.code, RETRIES):
                     left = deadline.remaining()
                     if e.code == "timeout" and left is not None and left <= 0:
                         raise deadline.DeadlineExceeded() from e

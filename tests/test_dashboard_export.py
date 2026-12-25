@@ -477,23 +477,27 @@ def test_a_gateway_timeout_on_a_post_is_not_retried_and_says_what_to_do(
     assert "504" not in msg  # plain words, no status code (hard rule 12)
 
 
-def test_a_timeout_on_a_post_is_retried_with_identical_bytes(
+def test_our_own_timeout_on_a_post_is_not_re_sent_and_says_what_a_504_says(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#852: each send starts another long query on CDC's server."""
+    pub = site(**{API: fetch_mod.FetchRefused("timeout", "The publisher took too long to answer.")})
+    with pytest.raises(fetch_mod.FetchRefused) as caught:
+        read(tmp_path, atlas_entry(), pub, monkeypatch)
+    assert sum(1 for c in pub.calls if c.get("method") == "POST") == 1
+    assert caught.value.code == "timeout" and caught.value.final
+    assert caught.value.message == crawl.POST_TOO_SLOW
+
+
+def test_a_timeout_on_the_codebook_read_is_still_retried(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     pub = site()
-    posts: list[bytes] = []
-
-    def answer(n: int, kw: dict[str, Any]) -> Any:
-        posts.append(kw["body"])
-        return (
-            fetch_mod.FetchRefused("timeout", "The publisher took too long to answer.")
-            if len(posts) == 1
-            else ROWS
-        )
-
-    pub.answers[API] = answer
+    pub.answers[BOOK_URL] = lambda n, kw: (
+        fetch_mod.FetchRefused("timeout", "The publisher took too long to answer.") if n == 1 else BOOK
+    )
     read(tmp_path, atlas_entry(), pub, monkeypatch)
-    assert len(posts) == 2 and posts[0] == posts[1]
+    assert [c["url"] for c in pub.calls].count(BOOK_URL) == 3  # refused once, then read before and after
 
 
 def test_a_plain_get_of_the_api_url_and_any_other_path_are_refused(
