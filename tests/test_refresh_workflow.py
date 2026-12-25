@@ -2,23 +2,31 @@
 
 from __future__ import annotations
 
+import json
+import runpy
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 
+from health_data_registry import registry
+from health_data_registry.registry import Registry
+
 ROOT = Path(__file__).resolve().parents[1]
-JOBS: dict[str, Any] = yaml.safe_load((ROOT / ".github" / "workflows" / "refresh.yml").read_text("utf-8"))[
-    "jobs"
-]
+FLOWS = ROOT / ".github" / "workflows"
+JOBS: dict[str, Any] = yaml.safe_load((FLOWS / "refresh.yml").read_text("utf-8"))["jobs"]
+# The job of one source, in the workflow the fetch job calls for each group.
+FETCH: dict[str, Any] = yaml.safe_load((ROOT / JOBS["fetch"]["uses"]).read_text("utf-8"))["jobs"]["fetch"]
 
 
 def step(job: str, start: str) -> dict[str, Any]:
-    return next(s for s in JOBS[job]["steps"] if s.get("name", "").startswith(start))
+    steps = (FETCH if job == "fetch" else JOBS[job])["steps"]
+    return next(s for s in steps if s.get("name", "").startswith(start))
 
 
 def test_a_blocked_loads_lake_is_kept_for_the_raw_archive() -> None:
-    names = [s.get("name", "") for s in JOBS["fetch"]["steps"]]
+    names = [s.get("name", "") for s in FETCH["steps"]]
     keep = step("fetch", "Hand this source's lake")
     assert names.index("Fetch the source into a fresh lake") < names.index(keep["name"])
     # Not always(): a cancelled run uploads nothing. Not the default success(): a failed fetch's lake is the one a
@@ -50,7 +58,7 @@ def test_only_an_uploaded_release_sets_a_sources_last_good_pull() -> None:
     assert keep["if"] == "${{ steps.served.outputs.tag != '' }}" and "keep-good" in keep["run"]
     others = [
         s["run"]
-        for name, job in JOBS.items()
+        for name, job in [*JOBS.items(), ("fetch", FETCH)]
         if name != "publish"
         for s in job.get("steps", [])
         if "run" in s
@@ -93,3 +101,62 @@ def test_the_hand_off_is_cleared_only_when_every_job_that_reads_it_is_done() -> 
 def test_the_publish_job_takes_the_lake_with_the_read_only_token_first() -> None:
     token = step("publish", "Take the build's lake")["env"]["HF_TOKEN"]
     assert token.startswith("${{ secrets.HF_HANDOFF_READ_TOKEN || ")
+
+
+def test_no_two_sources_on_one_host_are_fetched_at_once(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The plan step's own script, on the real catalog: one group per host (a Socrata source alone), and the called
+    # workflow runs a group's sources one at a time.
+    script = step("plan", "List sources")["run"].split("<<'PY'\n", 1)[1].rsplit("PY", 1)[0]
+    (tmp_path / "plan.py").write_text(script, encoding="utf-8")
+    monkeypatch.setattr(registry, "load_registry", lambda: catalogue)
+    monkeypatch.setenv("ONLY", "")
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "outputs"))
+    runpy.run_path(str(tmp_path / "plan.py"))
+    out = dict(line.split("=", 1) for line in (tmp_path / "outputs").read_text().splitlines())
+    groups = json.loads(out["groups"])
+    assert json.loads(out["hosts"]) == list(groups)
+    assert sorted(s for group in groups.values() for s in group) == sorted(json.loads(out["sources"]))
+    for name, group in groups.items():
+        for source in group:
+            read = catalogue.get(source).entry.source
+            if read.kind == "socrata":
+                assert group == [source]
+            else:
+                assert name == read.host, f"{source} is apart from its host"
+    assert any(len(group) > 1 for group in groups.values())
+
+    assert JOBS["fetch"]["strategy"] == {
+        "fail-fast": False,
+        "matrix": {"host": "${{ fromJSON(needs.plan.outputs.hosts) }}"},
+    }
+    assert FETCH["strategy"]["max-parallel"] == 1 and FETCH["strategy"]["fail-fast"] is False
+    assert JOBS["fetch"]["with"]["sources"].count("[matrix.host]") == 1
+    assert (
+        FETCH["name"] == "Fetch"
+    )  # GitHub adds "(<source>)", and scripts/crawl_slo.py finds the job by both
+    assert set(JOBS["fetch"]["secrets"]) == {"HF_TOKEN", "HF_CRAWL_TOKEN"}  # by name, never `inherit`
+
+
+def test_the_failure_streak_is_taken_before_the_fetch_and_never_stored_over_what_wasnt_read() -> None:
+    names = [s.get("name", "") for s in FETCH["steps"]]
+    take, read = step("fetch", "Take this source's failure streak"), step("fetch", "Fetch the source")
+    assert names.index(take["name"]) < names.index(read["name"])
+    # Only main carries it, and the step that reads the publisher holds no token.
+    assert take["if"] == "${{ github.ref == 'refs/heads/main' }}" and "env" not in read
+    assert (
+        'echo "STREAK_READ=true"' in take["run"] and "::warning::" in take["run"]
+    )  # unreadable: fetch anyway
+    kept = step("fetch", "Hand this source's lake")
+    assert kept["env"]["FETCHED"] == "${{ steps.fetch.outcome }}"
+    assert '--read "${STREAK_READ:-false}" --fetched "$FETCHED"' in kept["run"]
+
+
+def test_the_private_text_report_stops_nothing_and_keeps_its_copies_out_of_the_lake() -> None:
+    names = [s.get("name", "") for s in JOBS["publish"]["steps"]]
+    report = step("publish", "Report possible private text")
+    assert names.index(report["name"]) == names.index(step("publish", "Stage the release")["name"]) + 1
+    assert report["continue-on-error"] is True
+    assert "held=$(mktemp -d)" in report["run"] and "trap 'rm -rf \"$held\"' EXIT" in report["run"]
+    assert '--lake "$held"' in report["run"] and "HDR_LAKE" not in report["run"]

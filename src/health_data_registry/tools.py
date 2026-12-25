@@ -5047,18 +5047,18 @@ class _OwnGroups:
             if b.said(value) not in groups:
                 groups.append(b.said(value))
 
-    def notes(self, registry: Registry, engine: Engine, asked: Mapping[str, str]) -> list[str]:
+    def notes(self, registry: Registry, engine: Engine, asked: Mapping[str, str], tool: str) -> list[str]:
         """For each source with series for other groups of this kind but none for the one asked: the groups its
         series cover, and, where the table itself holds the group asked, how to read those rows."""
         return [
-            self._note(registry, engine, source, kind, asked[kind])
+            self._note(registry, engine, source, kind, asked[kind], tool)
             for source, kind in self.held
             if (source, kind) not in self.found
         ]
 
-    def _note(self, registry: Registry, engine: Engine, source: str, kind: str, text: str) -> str:
+    def _note(self, registry: Registry, engine: Engine, source: str, kind: str, text: str, tool: str) -> str:
         said = breakdown_words(kind)
-        no_series = f"{source}: get_series has no series for {said} '{text}' here"
+        no_series = f"{source}: {tool} has no series for {said} '{text}' here"
         ds, b, metric = self.read[(source, kind)]
         column = ds.semantic.dimension(b.dimension).column
         if labels := _table_labels(registry, engine, ds, kind, b, metric, text):
@@ -5069,7 +5069,7 @@ class _OwnGroups:
             )
         return (
             f"{no_series}; its series by {said} are for {_listed_labels(self.held[(source, kind)])} only. What to do "
-            f"next: Ask again with {kind} set to one of these as written, if it is close enough to the group you "
+            f"next: {_with_one_of(tool, kind)}, if it is close enough to the group you "
             "mean (it is not the same group), or use describe_dataset to see every group the table holds."
         )
 
@@ -5088,7 +5088,7 @@ def _table_labels(
 
 
 def _other_groups_note(
-    ds: Dataset, kind: str, b: Breakdown, unmatched: set[tuple[str, str, str]]
+    ds: Dataset, kind: str, b: Breakdown, unmatched: set[tuple[str, str, str]], tool: str
 ) -> list[str]:
     """Once per source and kind: it publishes other groups as series of their own (own_groups says it otherwise)."""
     if b.own_groups or (ds.id, kind, "") in unmatched:
@@ -5097,16 +5097,35 @@ def _other_groups_note(
     said = breakdown_words(kind)
     return [
         f"{ds.id}: {ds.entry.title} also publishes series of its own for other groups by {said}, read side by side, "
-        f"not through {kind}, so they aren't shown here. What to do next: To see every group side by side, ask again "
-        f"without {kind}, with '{said}' in the question."
+        f"not through {kind}, so they aren't shown here. What to do next: To see every group side by side: "
+        f"{_without(tool, kind)}, with '{said}' in the question."
     ]
 
 
-def _cant_split(ds: Dataset, s: Series, kind: str) -> str:
+def _without(tool: str, kind: str) -> str:
+    """The next step that drops a subgroup, in the arguments the reading tool takes (compare_rates has none)."""
+    return f"Ask get_series without {kind}" if tool == "compare_rates" else f"Ask again without {kind}"
+
+
+def _with_one_of(tool: str, kind: str) -> str:
+    """The next step that picks from the labels listed, in the arguments the reading tool takes."""
+    if tool == "compare_rates":
+        return "Ask again with group and other_group set to two of these as written"
+    return f"Ask again with {kind} set to one of these as written"
+
+
+def _pick_from_labels(tool: str) -> str:
+    """Asking again with a label listed, in the arguments the reading tool takes."""
+    if tool == "compare_rates":
+        return "ask again with group and other_group set to two of these labels as written"
+    return "ask again with one of these labels as written"
+
+
+def _cant_split(ds: Dataset, s: Series, kind: str, tool: str) -> str:
     """A series with no such split. It is never said to be everyone's: many are one age's or one group's figure."""
     return (
-        f"{ds.id}: get_series can't read {s.label} by {breakdown_words(kind)}, so it isn't shown. What to do next: "
-        f"Ask again without {kind} to see its figures; each label says whom they cover."
+        f"{ds.id}: {tool} can't read {s.label} by {breakdown_words(kind)}, so it isn't shown. What to do next: "
+        f"{_without(tool, kind)} to see its figures; each label says whom they cover."
     )
 
 
@@ -5115,18 +5134,34 @@ def _labels_held(ds: Dataset, said: str, shown: Sequence[str]) -> dict[str, str]
     return {f"{ds.id} {said} values": ", ".join(shown[:SUBGROUP_LABELS_SHOWN])} if shown else {}
 
 
+def subgroups_asked(
+    registry: Registry, sex: str | None, age_group: str | None, race_ethnicity: str | None
+) -> dict[str, str]:
+    """The subgroups a question asks for, by breakdown kind. "both", "all" or "all ages" ask for no subgroup: the
+    rows for everyone, as without the argument."""
+    return {
+        k: str(v)
+        for k, v in zip(BREAKDOWN_KIND.values(), (sex, age_group, race_ethnicity), strict=True)
+        if v is not None
+        and norm_label(str(v))
+        not in NO_SUBGROUP | {norm_label(w) for w in registry.words.no_subgroup_words.get(k, [])}
+    }
+
+
 def with_breakdowns(
     registry: Registry,
     engine: Engine,
     matches: Sequence[tuple[Dataset, Series]],
     asked: Mapping[str, str],
+    tool: str = "get_series",
 ) -> tuple[list[tuple[Dataset, Series]], list[str], dict[str, str]]:
     """The matched series for the subgroups asked (sex, age group, race and ethnicity), read from each model's
     declared breakdowns and the publisher's own values in the data: (series, notes on series with no such split
     or no such group, values that exist). A group asked matches a publisher's label only when it is the same
     words or a declared synonym (_question_words.yaml subgroup_words); a source whose labels hold none of them
     says which labels it has, so its rows are never dropped without a word. The labels are read from the series'
-    own rows only: its filters, with the breakdown's grouping filters in place of its own."""
+    own rows only: its filters, with the breakdown's grouping filters in place of its own. `tool` names the tool
+    that reads them in the notes (get_series, get_rate, compare_rates)."""
     out: list[tuple[Dataset, Series]] = []
     notes: list[str] = []
     available: dict[str, str] = {}
@@ -5156,9 +5191,9 @@ def with_breakdowns(
                     if matched:
                         taken |= {o.dimension: (kind, value)}
                         continue
-                    notes += _other_groups_note(ds, kind, o, unmatched)
+                    notes += _other_groups_note(ds, kind, o, unmatched, tool)
                 else:
-                    notes.append(_cant_split(ds, s, kind))
+                    notes.append(_cant_split(ds, s, kind, tool))
                 bound = []
                 break
             clash = next(
@@ -5178,7 +5213,7 @@ def with_breakdowns(
                 # about our breakdowns, not about the publisher: it may have rows for both together that no
                 # breakdown reads yet, so the note never says it hasn't.
                 notes.append(
-                    f"{ds.id}: get_series can't read {s.label} by {breakdown_words(clash)} and by {said} together "
+                    f"{ds.id}: {tool} can't read {s.label} by {breakdown_words(clash)} and by {said} together "
                     "yet, so it isn't shown. What to do next: Ask for one of them at a time, or open describe_dataset "
                     "for the other groups this source publishes."
                 )
@@ -5220,11 +5255,11 @@ def with_breakdowns(
                     notes.append(
                         f"{ds.id}: {ds.entry.title} publishes figures by {said} under its own labels "
                         f"({_listed_labels(shown)}). None of them names the same group as '{text}', so its rows "
-                        f"for {s.label} aren't shown. What to do next: To see them, ask again with one of these labels "
-                        "as written."
+                        f"for {s.label} aren't shown. What to do next: To see them, "
+                        f"{_pick_from_labels(tool)}."
                         if values
                         else f"{ds.id}: the loaded copy of {ds.entry.title} has no rows by {said} for {s.label}, so "
-                        f"none of its rows is shown for '{text}'. What to do next: Ask again without {kind} to see its "
+                        f"none of its rows is shown for '{text}'. What to do next: {_without(tool, kind)} to see its "
                         "figures; each label says whom they cover."
                     )
                 bound = []
@@ -5239,7 +5274,7 @@ def with_breakdowns(
             if key not in seen:
                 seen.add(key)
                 out.append((ds, x))
-    notes += own_groups.notes(registry, engine, asked)
+    notes += own_groups.notes(registry, engine, asked, tool)
     return out, notes, available
 
 
@@ -5508,18 +5543,7 @@ def get_series(
     hints = gated_hints(registry, condition, source_id, measure)
     notes: list[str] = _conditions_named(condition, matches, hints)
     notes += age_mismatch_notes(registry, condition, matches)
-    # "both", "all" or "all ages" ask for no subgroup: the rows for everyone, as without the argument.
-    asked = {
-        k: str(v)
-        for k, v in zip(
-            BREAKDOWN_KIND.values(),
-            (sex, age_group, race_ethnicity),
-            strict=True,
-        )
-        if v is not None
-        and norm_label(str(v))
-        not in NO_SUBGROUP | {norm_label(w) for w in registry.words.no_subgroup_words.get(k, [])}
-    }
+    asked = subgroups_asked(registry, sex, age_group, race_ethnicity)
     if asked:
         matches, split_notes, available = with_breakdowns(registry, engine, matches, asked)
         if not matches:
@@ -7274,6 +7298,11 @@ def _nothing_read(
     )
 
 
+# An empty text cell in find_prior_work, in plain words: the store that holds it couldn't be read, or none is held.
+NO_TEXT_SHOWN = "none shown (read it at the link)"
+NO_TEXT_HELD = "none held (read it at the link)"
+
+
 @paged("find_prior_work")
 def find_prior_work(
     registry: Registry,
@@ -7454,7 +7483,7 @@ def find_prior_work(
         # An empty text cell says why, in plain words (a gap is data, hard rule 2): no text is held for the
         # abstract, or the store that holds it could not be read for this answer.
         unread_store = linked is not None and store_text is None
-        no_text = "none shown (read it at the link)" if unread_store else "none held (read it at the link)"
+        no_text = NO_TEXT_SHOWN if unread_store else NO_TEXT_HELD
         for r in found:
             (conf, y, title, doi, link, c_tags, d_tags, s_tags, g_tags, text, authors, journal, licence,
              apis, when, src, sha, one, pmid, types, fixes, retracted, as_written, *key) = r  # fmt: skip
@@ -7596,6 +7625,7 @@ def find_prior_work(
         "metadata_from names the services an abstract's record and text came from; metadata_url and "
         "metadata_sha256 are the record's."
     )
+    notes += _raised_text_note([dict(zip(cols, r, strict=True)) for r in rows])
     if not rows and gaps:
         # Never "no match" for a year the index doesn't hold in full: say which years were searched, and how, for
         # every conference searched (each line once), with the same search record a found answer carries.
@@ -7615,6 +7645,32 @@ def find_prior_work(
     if not rows:
         notes.insert(0, none_matched)
     return Result(cols, rows, [*unloaded, *notes], extra=record(bool(rows)))
+
+
+def _raised_text_note(rows: Sequence[Mapping[str, Any]]) -> list[str]:
+    """One sentence when an answer shows abstract text from OpenAlex, which drops raised and lowered characters, so
+    10 to the 5th can read 105; the value is never guessed. A row doesn't record which service gave its text, but the
+    text and its licence come from the same one (doi_abstracts.merge): Crossref's licence is a web address,
+    OpenAlex's and Europe PMC's a short code. With no licence, or with Europe PMC among the services, the text may be
+    another's, and the sentence says "may"."""
+    held = [
+        r
+        for r in rows
+        if r.get("abstract_text") not in (None, NO_TEXT_SHOWN, NO_TEXT_HELD)
+        and "openalex" in str(r.get("metadata_from") or "").split("; ")
+        and not str(r.get("abstract_licence") or "").startswith("http")
+    ]
+    if not held:
+        return []
+    unsure = any(
+        not r.get("abstract_licence") or "europepmc" in str(r.get("metadata_from")).split("; ") for r in held
+    )
+    named = [str(r["doi"]) for r in held[:3]] + ([f"{len(held) - 3:,} more"] if len(held) > 3 else [])
+    return [
+        f"The text of {len(held):,} {_abstracts(len(held))} here {'may come' if unsure else 'comes'} from a copy that "
+        "loses raised and lowered characters, so 10\u2075 can appear as 105: check such numbers in the linked "
+        f"original ({_listed(named)})."
+    ]
 
 
 def _abstracts(n: int) -> str:

@@ -4706,7 +4706,7 @@ datasets:
         column: raw_sha256
   mdhhs_resp_imm_covid_state_coverage:
     contract: contracts/mdhhs_resp_imm_covid_state_coverage.odcs.yaml
-    contract_version: 0.1.2
+    contract_version: 0.1.3
     raw_fields:
     - AGG(Censor cvg text) (alias)
     - AGG(Censor cvg text) flag
@@ -4823,7 +4823,7 @@ datasets:
         column: raw_sha256
   mdhhs_resp_imm_covid_state_doses:
     contract: contracts/mdhhs_resp_imm_covid_state_doses.odcs.yaml
-    contract_version: 0.1.1
+    contract_version: 0.1.2
     raw_fields:
     - ATTR(Season) (alias)
     - ATTR(Week End Date) (alias)
@@ -4923,7 +4923,7 @@ datasets:
         column: raw_sha256
   mdhhs_resp_imm_flu_state_coverage:
     contract: contracts/mdhhs_resp_imm_flu_state_coverage.odcs.yaml
-    contract_version: 0.1.2
+    contract_version: 0.1.3
     raw_fields:
     - AGG(Censor cvg text) (alias)
     - AGG(Censor cvg text) flag
@@ -5040,7 +5040,7 @@ datasets:
         column: raw_sha256
   mdhhs_resp_imm_flu_state_doses:
     contract: contracts/mdhhs_resp_imm_flu_state_doses.odcs.yaml
-    contract_version: 0.1.1
+    contract_version: 0.1.2
     raw_fields:
     - ATTR(Season) (alias)
     - ATTR(Week End Date) (alias)

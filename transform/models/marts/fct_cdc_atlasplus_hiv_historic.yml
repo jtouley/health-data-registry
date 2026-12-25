@@ -15,13 +15,14 @@ models:
   meta:
     contract: contracts/models/fct_cdc_atlasplus_hiv_historic.odcs.yaml
     contract_id: fct_cdc_atlasplus_hiv_historic
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
         column: place
         keyedBy: name
+        level: place_level
       condition:
         column: condition
         keyedBy: label
@@ -44,6 +45,13 @@ models:
         - race_ethnicity
         - sex
         - transmission_category
+      config:
+        severity: warn
+  - one_level_per_place:
+      name: fct_cdc_atlasplus_hiv_historic_one_level_per_place
+      arguments:
+        place: place
+        level: place_level
       config:
         severity: warn
   columns:
@@ -107,6 +115,43 @@ models:
     data_tests:
     - not_null:
         name: fct_cdc_atlasplus_hiv_historic_place_not_null
+  - name: place_level
+    data_type: varchar
+    description: 'What kind of place the row is: nation on the United States rows, which are every row of this file;
+      ''not stated'' for any other place name. Compare places of one level only.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: geography
+            equals: US
+          then: nation
+        otherwise: not stated
+        otherwiseWarns: true
+    data_tests:
+    - not_null:
+        name: fct_cdc_atlasplus_hiv_historic_place_level_not_null
+    - accepted_values:
+        name: fct_cdc_atlasplus_hiv_historic_place_level_declared
+        arguments:
+          values:
+          - '''nation'''
+          - '''not stated'''
+          quote: false
+    - dbt_expectations.expect_column_values_to_not_be_in_set:
+        name: fct_cdc_atlasplus_hiv_historic_place_level_never_otherwise
+        arguments:
+          value_set:
+          - '''not stated'''
+          quote_values: false
+        config:
+          severity: warn
   - name: age_group
     data_type: varchar
     description: 'CDC''s age group, as written: ''Ages 13 years and older'', a 10-year group (13-24 ... 65+, hyphens)

@@ -47,6 +47,7 @@ def row_level_staging_is_refused(name: str) -> None:
         "field_parts": ({"field": "Age", "pattern": "([0-9]+)", "into": ["onset_date"]}, {"Age", "Sex"}),
         "label_columns": ({"columns": {"Onset date": [{"when": {"Age": "([0-9]+)"}, "from": "Age", "then": r"\1"}]}},
                           {"Age", "Sex"}),
+        "inline_markup": ({"columns": ["Sex"]}, {"Patient Name", "Age", "Sex"}),
         # Every raw column is handed on, so a load holding person-level columns beside PubMed's is caught.
         "pubmed_record": ({}, {*PUBMED_INPUTS, "Patient Name", "Age", "Sex"}),
     }[name]  # fmt: skip

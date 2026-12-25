@@ -21,20 +21,22 @@ aggregators (ADR 0014, the maintainer's decision of 25 Nov 2026):
   read OpenAlex or Europe PMC keeps Crossref's rows and says which API was missing (doi_harvest).
 
 Each API's answer becomes ``ApiRecord`` rows; ``merge`` folds them into one ``Abstract`` per DOI (the same DOI
-from two APIs is one record). Nothing is inferred: titles and author names are as the API gives them (markup
-removed), and an abstract's text is kept whenever an API returns it, with its licence and the tier read from it
-beside it as facts (``abstract_tier``; the maintainer's decision of 23 Dec 2026).
+from two APIs is one record). Nothing is inferred: titles and author names are as the API gives them, inline
+markup included (the inline_markup staging step reads them as plain text), and an abstract's text is kept whenever an
+API returns it, with its licence and the tier read from it beside it as facts (``abstract_tier``; the maintainer's decision of 23 Dec 2026).
 """
 
 from __future__ import annotations
 
-import html
+import functools
 import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 from urllib.parse import quote, urlencode
+
+import duckdb
 
 from health_data_registry.adapters import LayoutError
 from health_data_registry.registry import Supplement
@@ -68,8 +70,6 @@ _OPENALEX_FIELDS = (
 )
 _DOI = re.compile(r"^10\.\d{4,9}/\S+$")
 _DOI_PREFIXES = ("https://doi.org/", "http://doi.org/", "https://dx.doi.org/", "http://dx.doi.org/", "doi:")
-_TAG = re.compile(r"<[^>]+>")
-_SPACE = re.compile(r"\s+")
 # IDWeek titles start with the abstract or poster number: "568. Comparative ..." or "P-1589. Home ...".
 _NUMBER = re.compile(r"^\s*((?:[A-Z]{1,3}-)?\d{1,5})\.\s+\S")
 
@@ -131,7 +131,7 @@ class Abstract:
 
     @property
     def abstract_number(self) -> str | None:
-        return abstract_number(self.title)
+        return abstract_number(plain(self.title))
 
 
 def normalize_doi(value: object) -> str | None:
@@ -148,12 +148,27 @@ def normalize_doi(value: object) -> str | None:
     return text if _DOI.fullmatch(text) else None
 
 
-def plain(text: object) -> str | None:
-    """Markup removed (JATS or HTML tags, entities) and runs of space collapsed; None for nothing."""
-    if not isinstance(text, str):
+@functools.cache
+def _reader() -> tuple[duckdb.DuckDBPyConnection, str]:
+    from health_data_registry.adapters.extensions.inline_markup import plain_sql
+
+    return duckdb.connect(), " ".join(("SELECT", plain_sql("CAST(? AS VARCHAR)")))
+
+
+def plain(text: str | None) -> str | None:
+    """The text as staging reads it (extensions/inline_markup, the same SQL): what the word rules and the abstract's
+    number are read from. The row itself keeps the text as sent."""
+    if text is None:
         return None
-    out = _SPACE.sub(" ", html.unescape(_TAG.sub(" ", text))).strip()
-    return out or None
+    con, sql = _reader()
+    found = con.cursor().execute(sql, [text]).fetchone()
+    return found[0] if found else None
+
+
+def as_sent(text: object) -> str | None:
+    """A title or text exactly as the API sent it, markup and spaces included; None when a reader would see nothing, so
+    a blank one never stands in for another API's."""
+    return text if isinstance(text, str) and plain(text) else None
 
 
 def abstract_number(title: str | None) -> str | None:
@@ -326,14 +341,14 @@ def parse_crossref(content: bytes, sup: Supplement) -> CrossrefPage:
             ApiRecord(
                 doi=doi,
                 api="crossref",
-                title=plain(titles[0]) if titles else None,
+                title=as_sent(titles[0]) if titles else None,
                 authors=crossref_authors(item.get("author")),
-                journal=plain(journals[0]) if journals else None,
+                journal=as_sent(journals[0]) if journals else None,
                 volume=_clean(item.get("volume")),
                 issue=_clean(item.get("issue")),
                 pages=_clean(item.get("page")),
                 published=_date_parts(item.get("published")) or _date_parts(item.get("issued")),
-                abstract=plain(item.get("abstract")),
+                abstract=as_sent(item.get("abstract")),
                 licence=crossref_licence(item.get("license")),
             )
         )
@@ -404,7 +419,7 @@ def parse_openalex(content: bytes) -> list[ApiRecord]:
             ApiRecord(
                 doi=doi,
                 api="openalex",
-                title=plain(w.get("title")),
+                title=as_sent(w.get("title")),
                 authors="; ".join(n for n in names if n) or None,
                 journal=_clean(src.get("display_name")),
                 volume=_clean(biblio.get("volume")),
@@ -451,14 +466,14 @@ def parse_europepmc(content: bytes) -> list[ApiRecord]:
             ApiRecord(
                 doi=doi,
                 api="europepmc",
-                title=plain(r.get("title")),
+                title=as_sent(r.get("title")),
                 authors=_clean(r.get("authorString")),
                 journal=_clean(journal.get("title")),
                 volume=_clean(info.get("volume")),
                 issue=_clean(info.get("issue")),
                 pages=_clean(r.get("pageInfo")),
                 published=_clean(r.get("firstPublicationDate")) or _clean(r.get("pubYear")),
-                abstract=plain(r.get("abstractText")),
+                abstract=as_sent(r.get("abstractText")),
                 licence=_clean(r.get("license")),
                 pmid=_clean(r.get("pmid")),
                 pmcid=_clean(r.get("pmcid")),
