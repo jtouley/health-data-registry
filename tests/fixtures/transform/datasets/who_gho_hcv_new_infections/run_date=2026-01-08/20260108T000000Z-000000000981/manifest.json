@@ -1,0 +1,18 @@
+{
+  "dataset": "who_gho_hcv_new_infections",
+  "snapshot_id": "20260108T000000Z-000000000981",
+  "contract_version": "synthetic",
+  "semantic_version": "synthetic",
+  "catalog_status": "draft",
+  "retrieved_at": "2026-01-08T00:00:00+00:00",
+  "source_urls": [
+    "https://example.invalid/synthetic/who_gho_hcv_new_infections.json"
+  ],
+  "raw_sha256": [
+    "f955b79a2b6646837118e578e57072c80590b0d4a469db3a36fb463f7daa22d2"
+  ],
+  "row_count": 7,
+  "licence": "synthetic",
+  "redistribution": false,
+  "partial": false
+}

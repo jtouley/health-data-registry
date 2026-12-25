@@ -8,6 +8,131 @@ All notable changes to this project are documented here. The format follows
 
 Changes not yet in a release are in [changelog.d/](changelog.d/README.md), one file per change; `make changelog-preview` shows them together.
 
+## [0.1.7] - 2026-12-25
+
+This version fixes answers that gave one place's or one infection's figures for another. It adds 21 World Health
+Organization measures, five more conferences and published case reports from PubMed, and makes answers plainer.
+
+**If you used 0.1.6 for any of these, check the figures again:** group A strep, hepatitis A, SARS-CoV-2 variants in
+Delaware, or a county whose source publishes only the state's figure.
+
+### Fixed
+
+Figures given for the wrong place or infection:
+
+- **Counties and their state.** A statewide figure given for a county you asked about now says it is the state's. For
+  example, Michigan's RSV vaccine coverage asked for Washtenaw County used to come back without saying so.
+- **Delaware.** A question about SARS-CoV-2 variants in Delaware no longer returns the figures of HHS Region 10 (Alaska,
+  Idaho, Oregon and Washington), which CDC labels "10".
+- **U.S. territories.** "U.S. Virgin Islands" is no longer read as the United States.
+- **Group A strep and hepatitis A.** A question about group A Streptococcus no longer also returns group B's figures,
+  and one about hepatitis A, or "hepatitis A virus", no longer also returns figures for hepatitis B or C.
+- An MDHHS page of county STI figures that names another county than the one asked for is no longer used.
+
+Figures that were there but not found:
+
+- **The United States.** A question that names the United States now reads the national figure of CDC's STI and
+  tuberculosis tables, NHANES, CDC's respiratory virus test results (NREVSS), NCHS's respiratory deaths, CMS's
+  hospital infection ratios and CDC's ILINet.
+- **Counties and cities a source does hold.** An answer no longer says that a source reports only by state when its
+  table has rows for the county or city you named. It names those rows and says how to read them.
+- A county asked without its state, or with "MI", is now found in sources read live. A county written with its state
+  now gets that state's wastewater samples for H5 and mpox, and the answer says they aren't for the county alone.
+- A question for "TB" finds Detroit's tuberculosis figures, "EEE" and "LAC" are recognised, and "fluconazole
+  resistance in C. auris" finds CDC's resistance figures.
+- Two groups can be compared in a year the publisher marks provisional, such as CDC's 2024 STI figures.
+- A question about congenital syphilis finds its rate per 100,000 live births and its cases, and is no longer offered a
+  rate per 100,000 population that CDC doesn't publish. One about kindergarten vaccine exemptions finds the exemption
+  figures.
+- A label that CDC prints with hidden characters, such as "Non-U.S. Residents", is found when you type it normally.
+- ICID's 2020 and 2024 meetings can now be searched in full. Each was held to a single abstract before.
+
+What an answer says about its figures:
+
+- Where the publisher printed a code instead of a number, such as "NR", the answer now shows the code, with its meaning
+  where the publisher gives one, instead of saying the cell was empty. A rate that CDC AtlasPlus withheld now comes with
+  CDC's reason.
+- A figure for a year that hadn't ended when the data was fetched is marked as a part year when you read it over time.
+- Detroit's immunization coverage is described as a percent, not a fraction.
+- An age-adjusted question no longer says that CDC's own age-adjusted rate is shown when there is none. Three
+  age-adjusted RESP-NET series that never held a figure are gone.
+- A trend for FoodNet's sites no longer says there are no yearly counts.
+- Asking about a condition such as legionella no longer shows only another condition's figures under what a source
+  holds.
+- A rate published once for a whole surveillance area says what area it covers.
+- A suggested call to the IHME GBD connector says when it is for 2023 rather than the year you asked about.
+- A question about a place no source covers says so, instead of an empty table that could be read as no cases.
+- A wastewater question for a county says how to find the sites that serve it, instead of listing site numbers. A lone
+  sample now says its site, its units and whether the target was detected.
+- Comparing how a year was printed twice no longer suggests a week that the later tables haven't reached.
+- *Haemophilus influenzae* rates by age, race and sex come only from CDC's rows per 100,000 people.
+- Text in a number column, such as "nan", is left empty and reported with the answer, never read as a number.
+
+The online server and installing:
+
+- When something fails before the online server can answer, it says what to do in plain words.
+- When the online server is busy, it says so while you are still waiting, instead of answering too late.
+- A question in progress when the online server restarts is given time to finish, instead of coming back empty.
+- After a restart, if the newest data needs a newer server, the online server uses the latest earlier data that covers
+  the same sources, where there is any. Until it is updated, any figure can come from that earlier data.
+- Installing on macOS 13 or 14 works again without extra build tools.
+
+### Added
+
+- **21 World Health Organization measures,** by country and year, read from WHO when you ask and never stored:
+  - malaria: estimated incidence and deaths;
+  - measles: reported cases, and first- and second-dose vaccine coverage;
+  - hepatitis: new chronic hepatitis B and new hepatitis C infections, deaths from the two combined, hepatitis B surface
+    antigen in children under 5, and hepatitis B vaccine coverage;
+  - tuberculosis: deaths among HIV-negative people and treatment coverage; and for rifampicin-resistant tuberculosis,
+    estimated cases, testing and treatment success;
+  - HIV: antiretroviral therapy coverage;
+  - DTP3 vaccine coverage;
+  - drug resistance: gonorrhoea, with the number of isolates tested; *E. coli* bloodstream infections resistant to
+    third-generation cephalosporins; and *Staphylococcus aureus* bloodstream infections that are MRSA.
+
+  WHO gives no United States figure for malaria, new hepatitis B or C infections, hepatitis B and C deaths,
+  antiretroviral coverage, or resistance in *E. coli* and *Staphylococcus aureus*.
+- **Published case reports from PubMed:** 18,508 reports of infections of the heart, heart valves and large vessels,
+  beside the conference abstracts. Each result says which of the two it is, and a retracted report always says it was
+  retracted.
+- **Abstracts from five more conferences:** the St. Jude/PIDS Pediatric Infectious Diseases Conference (2020 to 2026),
+  the International Pediatric Antimicrobial Stewardship Conference (2024 to 2026), the STI & HIV World Congress (2011,
+  2013 and 2015), the BASHH annual conference (2012 and 2015 to 2017) and the HIV Glasgow congress (2010, 2012 and
+  2014).
+- **Race and ethnicity rows** for CDC's ABCs (group A and group B strep, meningococcal, pneumococcal and *Haemophilus
+  influenzae* disease), invasive *Staphylococcus aureus*, the percent of deaths involving COVID-19, influenza or RSV,
+  and adult, RSV, COVID-19 and flu vaccination coverage. Each group keeps the publisher's own label. CDC doesn't say
+  whether the ABCs or *Staphylococcus aureus* race groups count Hispanic patients, and the answer tells you so.
+- **What not to do with a source's figures.** Describing a source now shows how to use it, what not to conclude from it,
+  and questions it can answer, for the sources that have this so far. A few warnings also come with the figures: a
+  legionellosis count, for example, says that it includes Pontiac fever.
+- **Outpatient antibiotic prescriptions** per 1,000 people by state and year, from CDC, to set beside an infection
+  figure for the same place. It is read from CDC when you ask and never republished.
+
+### Changed
+
+- **Plain column headings.** Tables now say "Rate per 100,000" or "95% interval, lower" instead of short field names.
+- **Faster first answers.** After a quiet spell, a question about a condition's figures over time waits less on the
+  online server, which now reads the private copies it needs at the same time. A search of abstracts and case reports
+  still reads them one after another.
+- **Searching case reports and abstracts.** A condition of several words is also found when a record holds all the words
+  apart or in another order. Records with the words as you wrote them come first, and the answer says which is which.
+- A question about the literature now gives you the search to run here and a short one for PubMed.
+- Counts are shown as whole numbers, without ".0".
+- The list of what the data can't tell you now comes in pages when it is long, so your app no longer cuts it off.
+- Asking which sources can answer a question gives a shorter list: every source is still named, with less detail for
+  those that don't cover the condition.
+- When a conference's private copy holds nothing yet, as CROI's may, the answer says it is empty, not that it can't be
+  reached.
+- An answer now says so if NCHS's "provisional" column ever holds something other than that mark.
+- Version 0.1.7 can't read six sources in an older data release: CDC's five ABCs sources and NCHS's percent of deaths
+  involving COVID-19, influenza or RSV. If you run your own copy, update it when you move to the new data.
+
+### Security
+
+- A damaged or oversized PDF or web page from a publisher is refused in plain words, so it can't take the server down.
+
 ## [0.1.6] - 2026-12-24
 
 ### Added
@@ -2325,7 +2450,8 @@ Every entry from the changelog fragments released in 0.1.0, by section.
   (the condition-matching rules), which the package has needed since #416. A test checks that the image copies every
   file and folder the wheel build reads, to the same place.
 
-[Unreleased]: https://github.com/jtouley/health-data-registry/compare/v0.1.6...HEAD
+[Unreleased]: https://github.com/jtouley/health-data-registry/compare/v0.1.7...HEAD
+[0.1.7]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.7
 [0.1.6]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.6
 [0.1.5]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.5
 [0.1.4]: https://github.com/jtouley/health-data-registry/releases/tag/v0.1.4

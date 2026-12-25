@@ -14,6 +14,7 @@ import pytest
 from health_data_registry import tools
 from health_data_registry.query import compile_metric
 from health_data_registry.registry import Series, load_registry
+from tests.fake_engine_helpers import undated_manifest
 
 REG = load_registry(Path(__file__).resolve().parents[1])
 
@@ -24,6 +25,8 @@ class _Rows:
 
     def query_metric(self, *_a: Any, **_k: Any) -> dict[str, Any]:
         return self.out
+
+    manifest = undated_manifest
 
 
 def metric_reading(source_id: str, column: str) -> str:

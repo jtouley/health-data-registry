@@ -120,3 +120,9 @@ def test_a_chronic_or_perinatal_question_is_not_answered_with_acute_counts(
         fmt="json",
     )
     assert isinstance(out, dict) and not out.get("rows"), out
+
+
+def test_a_question_asking_both_acute_and_chronic_keeps_both() -> None:
+    found = tools.series_for(registry(), "acute and chronic hepatitis B")
+    conditions = {s.condition.lower() for _, s in found}
+    assert any("chronic" in c for c in conditions) and any("acute" in c for c in conditions), conditions
