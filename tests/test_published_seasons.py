@@ -5,8 +5,6 @@ Synthetic records only (hard rule 5): the values are made up; the field names an
 
 from __future__ import annotations
 
-import csv
-import io
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -18,6 +16,7 @@ from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
+from tests.csv_answer_helpers import rows_of as _rows
 
 ROOT = Path(__file__).resolve().parents[1]
 RESP = "cdc_respnet"
@@ -84,11 +83,6 @@ def lake(tmp_path_factory: pytest.TempPathFactory) -> tuple[Registry, Engine]:
     url = "https://data.cdc.gov/resource/kvib-3txy.json"
     build_snapshot(tmp / "lake", reg.get(RESP), [raw_fetch(url, RECORDS)], [f])
     return reg, Engine(registry=reg, lake=tmp / "lake", hub=None, fetch_at_run_time=False)
-
-
-def _rows(out: Any) -> list[dict[str, str]]:
-    text = out if isinstance(out, str) else out.render("csv")
-    return list(csv.DictReader(line for line in io.StringIO(text) if not line.startswith("#")))
 
 
 def _text(out: Any) -> str:
