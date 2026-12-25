@@ -26,7 +26,7 @@ Ask about:
 - **Comparing places or groups.** One state against another, one year against another, or one age group against another.
 - **Antibiotic resistance.** The share of hospital infections that resist a drug, by state.
 - **Vaccination.** Coverage for children, teenagers and adults, by state.
-- **Case reports and conference abstracts.** Abstracts from infectious-disease meetings, and case reports on infections of the heart, blood vessels and devices, with links.
+- **Case reports and conference abstracts.** Abstracts from infectious-disease meetings, and PubMed case reports on infections of the heart and blood vessels and their devices, and infections in transplant, pregnancy, travel and immunosuppressed patients, with links.
 
 For example:
 
@@ -49,7 +49,7 @@ It reads official public data from:
 - HHS
 - CMS
 
-It also searches abstracts from infectious-disease meetings, and published case reports on infections of the heart, blood vessels and devices. If something isn't here yet, it says so and suggests where to look.
+It also searches abstracts from infectious-disease meetings, and published case reports on infections of the heart and blood vessels and their devices, and on infections in transplant, pregnancy, travel and immunosuppressed patients. If something isn't here yet, it says so and suggests where to look.
 
 <!-- coverage:end -->
 

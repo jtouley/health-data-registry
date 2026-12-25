@@ -30,7 +30,7 @@ topics:
     line: Coverage for children, teenagers and adults, by state.
     question: What percent of Michigan adults 65 and older got a flu shot last season?
   - name: Case reports and conference abstracts
-    line: Abstracts from infectious-disease meetings, and case reports on infections of the heart, blood vessels and devices, with links.
+    line: Abstracts from infectious-disease meetings, and PubMed case reports on infections of the heart and blood vessels and their devices, and infections in transplant, pregnancy, travel and immunosuppressed patients, with links.
     question: What has been published or presented on *C. auris* screening?
 
 read_on: 25 December 2026
@@ -198,8 +198,9 @@ guide:
       icon: "M5 4h6a2 2 0 012 2v14a2 2 0 00-2-2H5zM19 4h-4a2 2 0 00-2 2v14a2 2 0 012-2h4z"
       paragraphs:
         - >-
-          Ask what has been published or presented. It searches case reports on infections of the heart, blood vessels
-          and devices from PubMed, and abstracts from infectious-disease meetings such as IDWeek. Each result has a
+          Ask what has been published or presented. It searches PubMed case reports on
+          infections of the heart and blood vessels and their devices, and infections in transplant, pregnancy, travel and immunosuppressed patients,
+          and abstracts from infectious-disease meetings such as IDWeek. Each result has a
           link.
         - "A search with no match does not show that a question is new."
     - id: gbd-pubmed
@@ -261,6 +262,7 @@ readme:
   ask_examples: "For example:"
   coverage_intro: "It reads official public data from:"
   coverage_more: >-
-    It also searches abstracts from infectious-disease meetings, and published case reports on infections of the heart,
-    blood vessels and devices. If something isn't here
+    It also searches abstracts from infectious-disease meetings, and published case reports on infections of the heart
+    and blood vessels and their devices, and on infections in transplant, pregnancy, travel and immunosuppressed
+    patients. If something isn't here
     yet, it says so and suggests where to look.
