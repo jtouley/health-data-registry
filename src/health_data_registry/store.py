@@ -259,6 +259,11 @@ def read_fetch_log(lake: Path, source: str) -> list[dict[str, Any]]:
     return rows
 
 
+# The folders a load writes its pages into while it is read (crawl._refresh): inside the lake, so large files land on
+# the lake's disk, removed when the load ends, and never counted among the lake's files.
+PAGES_SCRATCH = ".pages-"
+
+
 def default_lake() -> Path:
     """The per-user data folder the lake lives in when HDR_LAKE is not set (platformdirs' user_data_dir layout).
 
