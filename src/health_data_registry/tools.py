@@ -57,6 +57,7 @@ from health_data_registry.registry import (
     BREAKDOWN_SEX,
     COVARIATE,
     DRAFT_NOTE,
+    AdviceUse,
     Breakdown,
     Column,
     ConditionMatching,
@@ -696,13 +697,26 @@ def age_mismatch_notes(
 
 
 def _names(
-    registry: Registry, ds: Dataset, s: Series, condition: str, measure: str | None, source_id: str | None
+    registry: Registry,
+    ds: Dataset,
+    s: Series,
+    words: str,
+    condition: str,
+    measure: str | None,
+    source_id: str | None,
 ) -> bool:
-    """Whether a question names a series and may get it, or asks for every vaccine and this is one's coverage."""
-    if _asks_every_vaccine(registry, ds, s, condition):
+    """Whether words (the question's, or the label its synonym reads as) name a series that the question may get, or
+    the question asks for every vaccine and this is one's coverage. Only the question's own words open a gate."""
+    if _asks_every_vaccine(registry, ds, s, words):
         return True
     said = norm_label(condition)
-    return _gate_open(ds, s, said, measure, source_id) and _names_series_of_ages(registry, ds, s, condition)
+    return _gate_open(ds, s, said, measure, source_id) and _names_series_of_ages(registry, ds, s, words)
+
+
+def _synonym_labels(registry: Registry, ds: Dataset, condition: str) -> list[str]:
+    """The publisher's labels source ds reads these words as through a declared synonym; [] when they are none."""
+    labels, syn = registry.conditions.exact(ds.id, condition)
+    return labels if syn is not None and syn.note is not None else []  # a catalog alias carries no note
 
 
 def _pinned_label(ds: Dataset, s: Series, core: set[str]) -> list[str]:
@@ -729,11 +743,12 @@ def series_for(
     or one pinned to its source (_gate_open). A series that declares covers_ages is also named when the question's
     other words name it and the age words are left out, so "childhood Tdap vaccination" still finds the Tdap series,
     and "childhood vaccination" finds every coverage series of children (#204).
+
+    A declared synonym is answered as each label it reads as would be, the question's own words still opening any
+    gate (#781); only where those labels find nothing here is it read by its own words.
     """
     condition = _as_vaccination(registry, condition)
     want = norm_label(condition)
-    # As asked, then in the other declared forms of its words ("hospitalizations", "hospitalisations").
-    said_as = [condition, *coverage.other_spellings(want)]
     found: list[tuple[Dataset, Series]] = []
 
     def asked(s: Series) -> bool:
@@ -743,22 +758,32 @@ def series_for(
         s_kind = "weekly" if s.week_dimension else "age" if s.age_dimension else "plain"
         return s_kind == kind and (measure is None or s.measure == measure)
 
-    for ds in registry:
-        if source_id and ds.id != source_id:
-            continue
+    def read(ds: Dataset, words: str) -> list[Series]:
         # A gated series the question doesn't ask for is not counted as named, so the catalog's labels still
         # answer the question below (a plain "MMR" question beside a gated "MMR vaccination coverage" series).
+        # As asked, then in the other declared forms of its words ("hospitalizations", "hospitalisations").
+        said_as = [words, *coverage.other_spellings(norm_label(words))]
         matched = [
             s
             for s in ds.semantic.series
-            if any(_names(registry, ds, s, x, measure, source_id) for x in said_as)
+            if any(_names(registry, ds, s, x, condition, measure, source_id) for x in said_as)
         ]
         if matched:
-            found += [(ds, s) for s in matched if fits(s)]
-            continue
+            return [s for s in matched if fits(s)]
         # Any other label the publisher uses (the catalog's vocabulary) reads through the generic series.
-        for label in dict.fromkeys(y for x in said_as for y in _generic_labels_asking(registry, ds, x)):
-            found += [(ds, s) for s in ds.condition_series(label) if fits(s) and asked(s)]
+        labels = dict.fromkeys(y for x in said_as for y in _generic_labels_asking(registry, ds, x))
+        return [s for label in labels for s in ds.condition_series(label) if fits(s) and asked(s)]
+
+    for ds in registry:
+        if source_id and ds.id != source_id:
+            continue
+
+        by_label = [s for label in _synonym_labels(registry, ds, condition) for s in read(ds, label)]
+        # Two labels can reach one series; a series is answered once.
+        found += [
+            (ds, s)
+            for s in ([x for i, x in enumerate(by_label) if x not in by_label[:i]] or read(ds, condition))
+        ]
     # The series of the ages the question names come first; the others are still shown, after them (#449).
     ages = asked_age_groups(registry, condition)
     return sorted(found, key=lambda x: _of_other_ages(x[0], x[1], ages))
@@ -968,7 +993,7 @@ def _hint_wording(
     if s.metric not in ds.semantic.vaccination_coverage:
         return ask
     worded = _coverage_wording(registry, base)
-    return worded if _names(registry, ds, s, worded, measure, source_id) else ask
+    return worded if _names(registry, ds, s, worded, worded, measure, source_id) else ask
 
 
 def _vaccination_step(
@@ -1266,6 +1291,11 @@ def _gated_synonym(registry: Registry, ds: Dataset, condition: str) -> tuple[lis
     return list(dict.fromkeys(n.label for n in rows)), noted
 
 
+def synonym_notes_in(notes: Iterable[str], condition: str) -> list[str]:
+    """The notes among these that synonym_notes wrote for the words asked, for an answer that carries another's."""
+    return [n for n in notes if f": '{condition}' is read as " in n]
+
+
 def synonym_notes(registry: Registry, condition: str, datasets: Sequence[Dataset]) -> list[str]:
     """For each source that read the words through a declared synonym (dim_condition): which of its labels they
     were read as, why (the declaration's note), and the publisher's own words with the page they are on."""
@@ -1274,9 +1304,30 @@ def synonym_notes(registry: Registry, condition: str, datasets: Sequence[Dataset
         shown = "; ".join(f"'{x}'" for x in labels)
         notes.append(
             f"{ds.id}: '{condition}' is read as {ds.entry.agency}'s label {shown}. {syn.note} "
-            f"(Source: '{syn.quote}', {syn.source}.)"
+            f"(Source for how the name is read: '{syn.quote}', {syn.source}.)"
         )
     return notes
+
+
+def named_advice_notes(
+    registry: Registry,
+    engine: Engine,
+    condition: str,
+    reads: Sequence[Read],
+    uses: Collection[AdviceUse],
+    *,
+    shown: Sequence[Dataset] = (),
+    **kw: Any,
+) -> list[str]:
+    """What an answer built on these reads says about them: how each of their sources, and of any other it
+    shows, read the words asked, where that was through a declared synonym (synonym_notes), then
+    advice_notes, which leaves out a constraint such a note already says."""
+    named = sources([*(r.ds for r in reads), *shown])
+    told = {(ds.id, syn.name_key) for ds, _, syn in _synonyms_read(registry, condition, named)}
+    return [
+        *synonym_notes(registry, condition, named),
+        *advice_notes(engine, reads, uses, synonyms_told=told, **kw),
+    ]
 
 
 def linked_labels(registry: Registry, ds: Dataset, labels: Sequence[str]) -> list[str]:
@@ -6658,7 +6709,7 @@ def get_aligned_with_gbd(
                     "measures, to read beside these rows, not against them."
                 )
     # The contract constraints declared to travel with these series, as in get_series.
-    notes[0:0] = advice_notes(engine, answered, (), caveats_told=True)
+    notes[0:0] = named_advice_notes(registry, engine, condition, answered, (), caveats_told=True)
     if context:
         extra["gbd_context"] = [
             f"Background only, not a counterpart to {_listed(list(dict.fromkeys(beside)))}. "

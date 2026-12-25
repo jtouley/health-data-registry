@@ -61,6 +61,7 @@ def test_manual_dispatch_only_with_the_agreed_inputs(wf: dict[Any, Any]) -> None
     on = wf[True]  # YAML reads the key `on` as true
     assert set(on) == {"workflow_dispatch"}
     assert set(on["workflow_dispatch"]["inputs"]) == {
+        "confirm",
         "mode",
         "ciphertext",
         "commit",
@@ -420,9 +421,11 @@ def test_the_answering_model_comes_from_the_config(wf: dict[Any, Any]) -> None:
 # ------------------------------------------------------------------------------------------ defaults and the key
 
 
-def test_every_input_but_mode_is_optional_and_blank_by_default(wf: dict[Any, Any]) -> None:
+def test_every_input_but_mode_and_confirm_is_optional_and_blank_by_default(wf: dict[Any, Any]) -> None:
     inputs = wf[True]["workflow_dispatch"]["inputs"]
     for name, spec in inputs.items():
+        if name == "confirm":
+            continue
         assert spec.get("required", False) is False, name
         if name != "mode":
             assert spec["default"] == "", name
@@ -579,3 +582,43 @@ def test_the_secrets_check_takes_the_key_line_of_an_age_keygen_file(
     assert "AGE-SECRET-KEY-1" + "Q" not in proc.stdout + proc.stderr  # the value is never printed
     if not ok:
         assert "EVAL_TEST_KEY" in proc.stdout
+
+
+# ------------------------------------------------------------------------------------------ the typed confirmation
+
+
+def test_the_confirmation_is_required_and_has_no_default(wf: dict[Any, Any]) -> None:
+    spec = wf[True]["workflow_dispatch"]["inputs"]["confirm"]
+    assert spec["required"] is True and spec["type"] == "string" and "default" not in spec
+    for words in ("decrypt TEST", "decrypts the sealed", "spends money"):
+        assert words in spec["description"], words
+
+
+def test_the_confirmation_is_checked_first_for_both_modes(wf: dict[Any, Any]) -> None:
+    inputs = wf["jobs"]["inputs"]
+    first = inputs["steps"][0]
+    assert first["env"] == {"CONFIRM": "${{ inputs.confirm }}"} and "if" not in first and "if" not in inputs
+    assert "inputs.confirm" not in first["run"]
+    # The intent comment and every job that reads a secret wait for this job to pass.
+    assert wf["jobs"]["intent"]["needs"] == "inputs" and "always()" not in wf["jobs"]["intent"]["if"]
+    for job in ("evaluate", "label-check"):
+        assert "intent" in wf["jobs"][job]["needs"] and "always()" not in wf["jobs"][job]["if"]
+
+
+@pytest.mark.parametrize(
+    ("typed", "ok"),
+    [
+        ("decrypt TEST", True),
+        ("", False),
+        ("decrypt test", False),
+        ("DECRYPT TEST", False),
+        (" decrypt TEST", False),
+        ("decrypt TEST ", False),
+        ("decrypt  TEST", False),
+        ("yes", False),
+        ("*", False),
+    ],
+)
+def test_only_the_exact_words_confirm_a_run(wf: dict[Any, Any], tmp_path: Path, typed: str, ok: bool) -> None:
+    proc = _run_step(wf["jobs"]["inputs"]["steps"][0]["run"], {"CONFIRM": typed}, tmp_path)
+    assert (proc.returncode == 0) is ok, proc.stdout

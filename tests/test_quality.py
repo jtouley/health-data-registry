@@ -496,8 +496,8 @@ def _drop(test: str) -> Any:
     """A check_snapshot whose report lost one check's result, and that check from its own expected list."""
     from health_data_registry import staging
 
-    def probe(path: str, contract: Any, table: str) -> q.QualityReport:
-        real = staging.check_snapshot(path, contract, table)
+    def probe(path: str, contract: Any, table: str, more: Any = ()) -> q.QualityReport:
+        real = staging.check_snapshot(path, contract, table, more)
         return q.QualityReport(
             tuple(r for r in real.results if r["test"] != test),
             real.rule_errors,

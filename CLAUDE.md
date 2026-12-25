@@ -482,14 +482,18 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
     By the maintainer's decision of 23 Dec 2026, the discovery settings and the sitemap list live in a private
     Hugging Face dataset instead (`private_settings.py`), and change there without a PR; the limits that protect
     publishers and keys stay fixed in code.
-17. **The go-live checks** (the maintainer's rule of 2 Dec 2026, amended by
-    [ADR 0024](docs/adr/0024-go-live-checks-qualify-not-block.md) on 12 Dec 2026 from a block into a qualification;
-    `golive.py`, [eval/README.md](eval/README.md), `.github/workflows/golive-eval.yml`). Every new or changed
-    contract gets 3 newly written question sets: a Sonnet writer (from `context-pack` alone), a Sonnet answerer
-    through the real MCP server, and an Opus judge on the fixed rubric (`eval/rubric.md`), with the score computed
-    by `eval/score.py`, never by the judge. A dataset passes when all 3 sets, for its exact contract text, score at
-    least the config's threshold (80%) with every question answered. This replaces human contract review: the eval
-    is the review.
+17. **The go-live question tests are optional**
+    ([ADR 0024](docs/adr/0024-go-live-checks-qualify-not-block.md), amended 25 Dec 2026; `golive.py`,
+    [eval/README.md](eval/README.md), `.github/workflows/golive-eval.yml`). The maintainer's decision of 25 Dec 2026:
+    "the question test may need to just be an optional thing and shouldn't block datasets from going live but it
+    sounds like it might be incredibly expensive, should shouldn't be on a set schedule. We might just need a golden
+    question set to check for overall regressions that hits enough of the data sources".
+    - They run only when the maintainer starts them, on the datasets they name, and block and gate nothing. The
+      workflow is disabled in the repository's Actions settings; only the maintainer enables or starts it.
+    - A run of a dataset writes 3 new question sets: a Sonnet writer (from `context-pack` alone), a Sonnet answerer
+      through the real MCP server, and an Opus judge on the fixed rubric (`eval/rubric.md`), with the score computed
+      by `eval/score.py`, never by the judge. A dataset passes when all 3 sets, for its exact contract text, score
+      at least the config's threshold (80%) with every question answered.
     - Passing qualifies an answer; it doesn't gate one. Every licence-allowed (`hosting: public`) dataset is in the
       hub release, and the hosted server serves every source, restricted ones live or from their private store
       ([ADR 0027](docs/adr/0027-every-source-served-off-switch-per-source.md); rule 10 still keeps restricted
@@ -497,9 +501,9 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
       dataset whose contract text hasn't passed carries one short note that it hasn't yet passed them
       (`golive.CHECKS_PENDING`), and nothing more (ADR 0022). The data checks that ran (quality.py, the release
       gate's dbt build) qualify answers as before.
-    - It runs in CI (the `eval` GitHub environment holds the keys): on new or changed contracts, on release PRs and
-      nightly, one matrix job per dataset. Fix items become labelled issues; the readiness export
-      (`control_plane/readiness_runs/`) lands by a bot PR that changes nothing else.
+    - They run in CI (the `eval` GitHub environment holds the keys), from main only, one matrix job per dataset.
+      Fix items become labelled issues; the readiness export (`control_plane/readiness_runs/`) lands by a bot PR
+      that changes nothing else.
     - Replies to physicians name the source in plain words; the URL, date and APA 7 citation only when asked; never
       a hash, snapshot id or contract version (the rubric marks each as a defect).
     - Mutation tests gate nothing here (rule 13: an optional manual run).

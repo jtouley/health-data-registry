@@ -34,6 +34,8 @@ from health_data_registry.period_status import (
     summed_period_status_sql,
     year_not_over,
 )
+from health_data_registry.published import period
+from health_data_registry.query import period_mark_sql
 from health_data_registry.registry import (
     Registry,
     RegistryError,
@@ -510,3 +512,27 @@ def test_hhs_hospital_figures_carry_hhs_own_words() -> None:
 def test_no_answer_sends_a_physician_to_a_contracts_open_questions() -> None:
     bases = [ds.contract.geography_basis or "" for ds in _registry().datasets.values()]
     assert not any("openQuestions" in b or "pen question" in b for b in bases)
+
+
+def test_the_longest_declared_mark_wins_in_python_and_sql() -> None:
+    """A season printed with a footnote mark ('2023–24***') reads as its season whatever order the marks are
+    declared in: '*' declared first used to leave '2023–24**', which is no period."""
+    marks = {"*": "one", "**": "two", "***": "three", "*†": "star dagger"}
+    doc = _with_marked_year()
+    doc["schema"][0]["properties"][-1]["customProperties"][-1]["value"] = marks
+    column = parse_contract(doc, expected_id="toy").column("year")
+    cases = {"2023–24" + mark: (mark, why) for mark, why in marks.items()}
+    for printed, (mark, why) in cases.items():
+        assert column.period_mark(printed) == (mark, why)
+        assert period(column.period_value(printed), "season").year == 2023.5
+    assert column.period_mark("2023–24") is None
+    rows = ", ".join(f"('{printed}')" for printed in [*cases, "2023–24"])
+    got = (
+        duckdb.connect()
+        .execute(f"SELECT {period_mark_sql(column, 's')} FROM (VALUES {rows}) t(s)")
+        .fetchall()
+    )
+    assert [r[0] for r in got] == [
+        *(f"'{mark}' = {why} (the publisher's footnote)" for mark, why in cases.values()),
+        None,
+    ]
