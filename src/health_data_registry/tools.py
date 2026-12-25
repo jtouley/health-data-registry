@@ -2855,6 +2855,19 @@ def _labels_asked(ds: Dataset, hits: set[str], asked: set[str]) -> tuple[list[st
     return named, picked or named
 
 
+def _what_it_supports(registry: Registry, ds: Dataset, specific: set[str], hits: Iterable[str]) -> str:
+    """The labels a question's words name, then a few of the source's series: never only another condition's series
+    beside a condition the source was matched on ("legionella" on NNDSS, whose first series are C. auris)."""
+    labels = [x for x in ds.condition_labels if coverage.words(x) & specific][:6]
+    series = list(ds.semantic.series[:4])
+    # Only the words this source matched, and only where its first series aren't all it has: a long question stays fast.
+    more = len(ds.semantic.series) > len(series)
+    named = [s for w in sorted(hits)[:6] for _, s in series_for(registry, w, None, ds.id)] if more else []
+    if named and not any(s in named for s in series):
+        series = named[:4]
+    return "; ".join(dict.fromkeys([*labels, *(f"{s.label} ({s.measure})" for s in series)]))
+
+
 def _series_names(ds: Dataset, labels: Sequence[str]) -> list[str]:
     """The named series' own words for condition labels ("C. auris (clinical cases)"), else the label."""
     return list(
@@ -3337,12 +3350,10 @@ def suggest_datasets(
         if not why_not and engine is not None and (reason := engine.not_served_reason(ds.id)):
             why_not.append(reason)
             not_served.add(e.id)
-        listed = [f"{s.label} ({s.measure})" for s in ds.semantic.series[:4]]
-        labels = [x for x in ds.condition_labels if coverage.words(x) & specific][:6]
-        supports = "; ".join(dict.fromkeys(labels + listed))
         # What it contributes (ROLES), from its declarations: the condition labels named, which of them the question
         # picks, whether they count people, and the level it reports at.
         named_labels, picked = _labels_asked(ds, set(hits), asked) if hits else ([], [])
+        supports = _what_it_supports(registry, ds, specific, hits)
         picked_by_source[e.id] = picked
         role = "none"
         if picked and not why_not and COVARIATE not in e.research_areas:

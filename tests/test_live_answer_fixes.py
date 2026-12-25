@@ -78,3 +78,10 @@ def test_suggest_datasets_fits_in_what_a_client_can_read(question: str) -> None:
     assert isinstance(listed, dict)
     assert {r[0] for r in listed["rows"]} == {ds.id for ds in REGISTRY}  # every source is still listed
     assert tools.BRIEF_NO_ROWS in listed["notes"]
+
+
+def test_suggest_datasets_never_shows_only_another_conditions_series() -> None:
+    out = tools.suggest_datasets(REGISTRY, "how common is legionella in Michigan", fmt="json")
+    assert isinstance(out, dict)
+    (row,) = [r for r in out["rows"] if r[0] == "cdc_nndss_weekly"]
+    assert "Legionell" in row[3] and "C. auris" not in row[3], row[3]
