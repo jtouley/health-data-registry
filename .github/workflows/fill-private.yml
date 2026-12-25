@@ -9,7 +9,8 @@
 # only from main.
 #
 # Secrets: HF_CRAWL_TOKEN (a token limited to the private datasets), else HF_TOKEN. With neither the job fails with a
-# note in its summary.
+# note in its summary. On main the fill job runs in the GitHub environment `crawl`; off main it has no environment
+# and no token (docs/dev/automation.md).
 #
 # The dashboards read in dated snapshots (catalog `history`) are filled by fill-dashboards.yml.
 # The DOI conference abstracts are harvested by crawl-doi.yml.
@@ -53,6 +54,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.sources != '[]'   # GitHub refuses an empty matrix
     runs-on: ubuntu-latest
+    # The crawl environment (and its token) on main only; a run off main keeps nothing and needs no token.
+    environment: ${{ github.ref == 'refs/heads/main' && 'crawl' || '' }}
     timeout-minutes: 360
     container:
       image: mcr.microsoft.com/playwright/python:v1.66.0-noble@sha256:3bf4f79ee1a783259b966e0b6f5ec2275c50090afdcb08b12bb4cc03d53396d0

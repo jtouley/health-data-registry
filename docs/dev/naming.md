@@ -77,8 +77,8 @@ The three CROI datasets were created private on 24 Nov 2026, each holding only a
 
 The workflows use one secret, `HF_TOKEN`, with write access to the repositories above. Three optional secrets
 can override it for one use each, if narrower tokens are wanted later; each would be fine-grained and name its
-repositories one by one. The crawl, sitemap and dashboard jobs are moving to the token in the `crawl` GitHub
-environment; [automation.md](automation.md#github-environments-maintainer-once) has the order.
+repositories one by one. The crawl, sitemap and dashboard jobs read their token in the `crawl` GitHub
+environment; [automation.md](automation.md#github-environments-maintainer-once) has the owner's steps.
 
 | Token | Repositories | Access |
 |---|---|---|

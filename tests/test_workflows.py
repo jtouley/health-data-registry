@@ -400,15 +400,10 @@ def test_refresh_raw_job_requires_verify() -> None:
 
 
 _HF_SECRET = re.compile(r"secrets\.HF_(CRAWL_)?TOKEN\b")
+# On main only: for a job that also runs off main, where it gets neither the environment nor a token.
+_MAIN_ONLY = "${{ github.ref == 'refs/heads/main' && "
 # Jobs that still read the token outside an environment (#62). Remove each as it moves: the list only shrinks.
 _NOT_MOVED = {
-    ("crawl-croi.yml", "crawl"),
-    ("crawl-doi.yml", "harvest"),
-    ("crawl-report.yml", "read"),
-    ("document-watch.yml", "watch"),
-    ("fill-dashboards.yml", "fill"),
-    ("fill-private.yml", "fill"),
-    ("sitemaps.yml", "snapshot"),
     *(("refresh.yml", job) for job in ("fetch", "last-good", "raw", "notes", "transform", "clear")),
 }
 
@@ -429,11 +424,14 @@ def test_every_job_reading_the_hf_token_names_an_environment() -> None:
         workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
         assert not any(_HF_SECRET.search(s) for s in _strings(workflow.get("env", {}))), path.name
         for job_id, job in workflow["jobs"].items():
-            if not any(_HF_SECRET.search(s) for s in _strings(job)):
+            if not (tokens := [s for s in _strings(job) if _HF_SECRET.search(s)]):
                 continue
-            if environment := job.get("environment"):
+            environment = job.get("environment")
+            if not environment:
+                bare.add((path.name, job_id))
+            elif environment == _MAIN_ONLY + "'crawl' || '' }}":
+                assert all(t.startswith(_MAIN_ONLY) for t in tokens), (path.name, job_id)
+            else:
                 # A misspelled name would make GitHub create a new environment with no rules.
                 assert environment in ("crawl", "space", "hub-publish"), (path.name, job_id)
-            else:
-                bare.add((path.name, job_id))
     assert bare == _NOT_MOVED, (sorted(bare - _NOT_MOVED), sorted(_NOT_MOVED - bare))

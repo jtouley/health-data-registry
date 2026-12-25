@@ -8,7 +8,8 @@
 # code) and keeps what it did when it stops.
 #
 # Secrets: HF_TOKEN (HF_CRAWL_TOKEN, if set, overrides it), on the two download and upload steps only; the step
-# that reads publishers holds none.
+# that reads publishers holds none. The job runs in the GitHub environment `crawl`, which allows main only
+# (docs/dev/automation.md).
 name: Weekly document check
 
 on:
@@ -29,6 +30,7 @@ jobs:
     name: Check saved documents for new editions
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    environment: crawl
     timeout-minutes: 350
     container:
       image: mcr.microsoft.com/playwright/python:v1.66.0-noble@sha256:3bf4f79ee1a783259b966e0b6f5ec2275c50090afdcb08b12bb4cc03d53396d0

@@ -8,7 +8,9 @@
 # later read never rewrites an earlier one. One source at a time (max-parallel), one page at a time at the catalog's
 # pace. Only rows as the dashboard shows them are stored, with each page's sha256; raw answers aren't kept.
 #
-# Secrets: HF_CRAWL_TOKEN (a token limited to the private datasets), else HF_TOKEN.
+# Secrets: HF_CRAWL_TOKEN (a token limited to the private datasets), else HF_TOKEN. On main the fill job runs in the
+# GitHub environment `crawl`. A pull request, or a run by hand off main, has no environment and no token, and keeps
+# nothing (docs/dev/automation.md).
 #
 # A pull request that changes this file runs the same reads on GitHub's runners with no token: nothing is downloaded or
 # uploaded, the rows stay on the runner, and a dashboard that can't be read is named in a warning. It is how a change
@@ -62,6 +64,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.sources != '[]'  # an empty matrix is a workflow error, not a day with nothing to do
     runs-on: ubuntu-latest
+    # The crawl environment (and its token) on main only; a run off main keeps nothing and needs no token.
+    environment: ${{ github.ref == 'refs/heads/main' && 'crawl' || '' }}
     timeout-minutes: 60
     # Playwright's image for the version uv.lock pins, by digest (tests/test_playwright_image.py).
     container:
@@ -109,7 +113,7 @@ jobs:
         continue-on-error: ${{ github.event_name == 'pull_request' }}
         timeout-minutes: 45
         env:
-          HF_TOKEN: ${{ github.event_name != 'pull_request' && (secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN) || '' }}
+          HF_TOKEN: ${{ github.ref == 'refs/heads/main' && (secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN) || '' }} # main only
           DUE: ${{ github.event_name == 'schedule' && '--scheduled' || '' }}
           KEEP: ${{ (github.event_name == 'pull_request' || github.ref != 'refs/heads/main') && '--no-store' || '' }}
         run: uv run --no-sync health-data-registry ingest "$SOURCE" ${DUE:+"$DUE"} ${KEEP:+"$KEEP"}

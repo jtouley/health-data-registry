@@ -685,15 +685,15 @@ Sources: GitHub Docs, "Actions limits", "Events that trigger workflows" (schedul
 A repository secret can be read by any workflow run on any branch by someone with write access, so the two
 jobs that write public things, and the crawl key check, read their secrets from a GitHub **environment** whose
 deployment rule GitHub enforces, even if a workflow file is edited. The crawl, sitemap and dashboard jobs that
-hold a Hugging Face token are moving into one too (`crawl`; the dashboard scan first). Under
-Settings → Environments, the maintainer creates:
+hold a Hugging Face token run in one too (`crawl`). Under Settings → Environments, the
+maintainer creates:
 
 | Environment | Used by | Deployment branches and tags | Secrets to move into it |
 |---|---|---|---|
 | `space` | `deploy-space.yml` deploy | Selected tags only: `v*.*.*` | `HF_TOKEN` (or `HF_SPACE_TOKEN`) |
 | `hub-publish` | `refresh.yml` publish | Selected branches only: `main` | `HF_TOKEN` (or `HF_PUBLISH_TOKEN`) |
 | `discovery` | `discovery.yml` discover | Selected branches only: `main` | Environment secrets only, with names used nowhere else, so no repository or organization secret stands in for them: `DISCOVERY_SCREEN_KEY` (the screen's key) and `DISCOVERY_HF_TOKEN` (write access to `<owner>/health-data-registry-ops-source-index`, ideally fine-grained to it alone). Without the token the run stops at its first step |
-| `crawl` | `check-crawl-keys.yml` check and hugging-face; `dashboard-scan.yml` scan | Selected branches only: `main` (required: a workflow's own main-only check is only an early refusal). **No required reviewer and no wait timer**: either would hold every scheduled crawl | `CENSUS_API_KEY`, `SOCRATA_APP_TOKEN`, `OPENALEX_API_KEY`, `HF_TOKEN` (or `HF_CRAWL_TOKEN`) |
+| `crawl` | `check-crawl-keys.yml` check and hugging-face; `crawl-croi.yml` crawl; `crawl-doi.yml` harvest; `crawl-report.yml` read; `dashboard-scan.yml` scan; `document-watch.yml` watch; `fill-dashboards.yml` and `fill-private.yml` fill; `sitemaps.yml` snapshot. `crawl-doi.yml` and the two fills name it on `main` only | Selected branches only: `main` (required: a workflow's own main-only check is only an early refusal). **No required reviewer and no wait timer**: either would hold every scheduled crawl | `CENSUS_API_KEY`, `SOCRATA_APP_TOKEN`, `OPENALEX_API_KEY`, `HF_TOKEN` (or `HF_CRAWL_TOKEN`) |
 | `eval` | `sealed-test.yml` evaluate and label-check; `routing.yml` sealed (the routing check's held-out set, after merge and nightly only) | Selected branches only: `main` (required: both workflows refuse to read a sealed set without it). **No required reviewer** (the maintainer's decision of 9 Dec 2026): the protection is the key living only in `eval`, reachable only from main, and the sealed sets are never run by hand, since a person and an agent act through the same account (`sealed-test.yml` still runs by hand until [#491](https://github.com/jtouley/health-data-registry/issues/491); every input but `base_commit` has a default, so a dispatch with nothing filled in decrypts TEST and is logged as one use). Results go to the maintainer as totals in the run summary, never to clinicians | Environment secrets only, never repository or organization secrets (`routing.yml`'s DEV job fails if either of the first two is visible outside `eval`): `EVAL_TEST_KEY` (the age identity: its `AGE-SECRET-KEY-1...` line, or the whole file `age-keygen` writes), `EVAL_HF_TOKEN` (read access to `<owner>/health-data-registry-ops-eval`; the routing check always needs it, TEST when its ciphertext is in the ops dataset) and `ANTHROPIC_API_KEY` (for TEST's driver). Also the environment variable (not a secret) `EVAL_MODEL`: the id of the model that answers; the driver has no default |
 
 Required reviewers can be added to any of them but `crawl` (and `eval`, above); a run then waits for approval, so
@@ -757,7 +757,7 @@ gh workflow run refresh.yml                                  # full refresh and 
 gh workflow run refresh.yml -f source=cdc_respnet            # one source now, then publish
 gh workflow run crawl-croi.yml -f years=2025 -f max_requests=10  # a short CROI slice
 gh workflow run crawl-doi.yml                                # every conference
-gh workflow run sitemaps.yml                                 # this week's sitemap snapshots
+gh workflow run sitemaps.yml                                 # this week's sitemap snapshots (from main)
 gh workflow run discovery.yml                                # this week's dataset discovery (from main)
 gh workflow run deploy-space.yml --ref v0.1.0                # redeploy a release tag; any other ref is refused
 gh workflow run drift-check.yml

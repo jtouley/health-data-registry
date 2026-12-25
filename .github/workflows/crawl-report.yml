@@ -9,7 +9,8 @@
 #           comments on the issue): can the newest release's public sources be read, with main's code and with the
 #           release tag the online server was last deployed from (scripts/read_check.py)? The private stores are
 #           counted, never named. Only that step holds a Hugging Face token: the crawl token (or HF_TOKEN), which
-#           can also write, because no read-only secret exists; the step only reads.
+#           can also write, because no read-only secret exists; the step only reads. The job runs in the GitHub
+#           environment `crawl`, which allows main only.
 #
 # The report reads this repository's own runs. Nothing here blocks a release.
 # Docs: docs/dev/automation.md.
@@ -75,6 +76,7 @@ jobs:
       github.ref == 'refs/heads/main' &&
       (inputs.job == 'report' || inputs.job == 'check' || github.event.schedule == '23 13 * * 4')
     runs-on: ubuntu-latest
+    environment: crawl
     timeout-minutes: 45
     permissions:
       actions: read # which release tag was last deployed

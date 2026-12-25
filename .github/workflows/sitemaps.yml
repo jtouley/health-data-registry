@@ -26,7 +26,8 @@
 # the digest (tests/test_playwright_image.py keeps the tag equal to uv.lock's Playwright).
 #
 # Secrets: HF_TOKEN (HF_CRAWL_TOKEN, if set, overrides it; it must reach both ops datasets above). It is set only
-# on the step that uploads, never on the dependency installs.
+# on the step that uploads, never on the dependency installs. The job runs in the GitHub environment `crawl`, which
+# allows main only, so a run from another branch is refused (docs/dev/automation.md).
 name: Weekly sitemap snapshots
 
 on:
@@ -46,6 +47,7 @@ jobs:
   snapshot:
     name: Snapshot the seed sitemaps
     runs-on: ubuntu-latest
+    environment: crawl
     # 10 s between requests to a host (ADR 0013). The command stops asking at sitemaps.RUN_MINUTES, well inside this
     # timeout, and uploads what it has (tests/test_sitemaps.py checks the margin).
     timeout-minutes: 120
