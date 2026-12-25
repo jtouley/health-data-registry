@@ -1158,8 +1158,8 @@ def test_a_running_total_metric_gets_a_period_model_from_the_semantic_model() ->
     assert 'order by "week", i) as _ord' in sql and 'arg_max("m3", "week")' not in sql
     # The flag is read from the row the number is from, or the last row where no week has a number.
     assert (
-        'case when count("m3") > 0 then arg_max("m3_flag_meaning", _ord) filter (where "m3" is not null)'
-        ' else arg_max("m3_flag_meaning", _ord) end'
+        'case when count("m3") > 0 then arg_max_null("m3_flag_meaning", _ord) filter (where "m3" is not null)'
+        ' else arg_max_null("m3_flag_meaning", _ord) end'
     ) in sql
     # Two rows of one group at one week are counted before the group is read, and that count is what is tested.
     rows_per = next(c for c in model["columns"] if c["name"] == "rows_per_mmwr_week")

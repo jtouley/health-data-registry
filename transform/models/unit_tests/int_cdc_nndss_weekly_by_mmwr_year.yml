@@ -57,3 +57,22 @@ unit_tests:
     rows:
     - {reporting_area_key: NORTHERN MARIANA ISLANDS, mmwr_year: 2025, reporting_area: NORTHERN MARIANA ISLANDS, cases_year_to_date: 7, rows_per_mmwr_week: 2, table_last_mmwr_week: 53, value_kind: year_end, cases_prior_year_to_date: 8, cases_prior_year_to_date_mmwr_week: 52, cases_prior_year_to_date_kind: partial}
     - {reporting_area_key: NORTHERN MARIANA ISLANDS, mmwr_year: 2026, reporting_area: NORTHERN MARIANA ISLANDS, cases_year_to_date: 3, rows_per_mmwr_week: 1, table_last_mmwr_week: 52, value_kind: year_end, cases_prior_year_to_date: null, cases_prior_year_to_date_mmwr_week: null, cases_prior_year_to_date_kind: no_next_table}
+- name: int_cdc_nndss_weekly_by_mmwr_year_never_borrows_an_earlier_weeks_meaning_or_note
+  model: int_cdc_nndss_weekly_by_mmwr_year
+  given:
+  - input: ref('int_cdc_nndss_weekly')
+    rows:
+    - {states_key: GUAM, states_label: GUAM, states_partial_note: part of it, label: Dengue, year: 2024, week: 51, is_total_row: false, m3: 4, m3_flag: U, m3_flag_meaning: unavailable, m3_flag_not_reported: false, m4: null, m4_flag: null, m4_flag_meaning: null, m4_flag_not_reported: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {states_key: GUAM, states_label: GUAM, states_partial_note: null, label: Dengue, year: 2024, week: 52, is_total_row: false, m3: 6, m3_flag: null, m3_flag_meaning: null, m3_flag_not_reported: false, m4: null, m4_flag: null, m4_flag_meaning: null, m4_flag_not_reported: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {states_key: GUAM, states_label: GUAM, states_partial_note: null, label: Dengue, year: 2025, week: 51, is_total_row: false, m3: 1, m3_flag: null, m3_flag_meaning: null, m3_flag_not_reported: false, m4: 7, m4_flag: U, m4_flag_meaning: unavailable, m4_flag_not_reported: false, _snapshot_id: s1, _raw_sha256: h1}
+    - {states_key: GUAM, states_label: GUAM, states_partial_note: null, label: Dengue, year: 2025, week: 52, is_total_row: false, m3: 2, m3_flag: null, m3_flag_meaning: null, m3_flag_not_reported: false, m4: 9, m4_flag: null, m4_flag_meaning: null, m4_flag_not_reported: false, _snapshot_id: s1, _raw_sha256: h1}
+  - input: ref('mmwr_calendar')
+    rows:
+    - {mmwr_year: 2024, mmwr_week: 1, week_start: 2023-12-31, week_end: 2024-01-06}
+    - {mmwr_year: 2024, mmwr_week: 52, week_start: 2024-12-22, week_end: 2024-12-28}
+    - {mmwr_year: 2025, mmwr_week: 1, week_start: 2024-12-29, week_end: 2025-01-04}
+    - {mmwr_year: 2025, mmwr_week: 53, week_start: 2025-12-28, week_end: 2026-01-03}
+  expect:
+    rows:
+    - {reporting_area_key: GUAM, mmwr_year: 2024, reporting_area_partial_note: null, cases_year_to_date: 6, cases_year_to_date_flag: null, cases_year_to_date_flag_meaning: null, cases_prior_year_to_date: 9, cases_prior_year_to_date_flag: null, cases_prior_year_to_date_flag_meaning: null}
+    - {reporting_area_key: GUAM, mmwr_year: 2025, reporting_area_partial_note: null, cases_year_to_date: 2, cases_year_to_date_flag: null, cases_year_to_date_flag_meaning: null, cases_prior_year_to_date: null, cases_prior_year_to_date_flag: null, cases_prior_year_to_date_flag_meaning: null}
