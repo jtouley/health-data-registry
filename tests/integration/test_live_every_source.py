@@ -23,7 +23,7 @@ from health_data_registry import quality
 from health_data_registry import transform_gen as tg
 from health_data_registry.adapters import adapter_type, pages
 from health_data_registry.crawl import fetcher, shared_robots
-from health_data_registry.live import load_live
+from health_data_registry.live import LiveProvenance, load_live
 from health_data_registry.registry import Dataset, load_registry
 
 pytestmark = pytest.mark.network
@@ -62,7 +62,7 @@ def _read(ds: Dataset) -> tuple[list[dict[str, Any]], bool]:
 
 def _failures(ds: Dataset, records: list[dict[str, Any]], sampled: bool) -> list[str]:
     con = duckdb.connect()
-    staged = load_live(con, ds, records, provenance=("live-test", "0" * 64))
+    staged = load_live(con, ds, records, provenance=LiveProvenance("live-test", ("0" * 64,)))
     rules = {r.id: r for r in quality.rules_for(ds.contract)}
     whole_load_only = {
         i for i, r in rules.items() if r.metric != "invalidValues" and i != quality.has_rows_rule().id

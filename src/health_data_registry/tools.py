@@ -44,7 +44,6 @@ from health_data_registry.query import (
     SQL_NEXT_STEPS,
     Engine,
     QueryRefused,
-    _q,
     breakdown_notes,
     measure_flag,
     next_step_for,
@@ -76,6 +75,7 @@ from health_data_registry.registry import (
     standing_notes,
     unconfirmed_notes,
 )
+from health_data_registry.sql_quoting import quote_ident as _q
 
 Fmt = Literal["csv", "json"]
 Out = str | dict[str, Any]
@@ -5669,6 +5669,7 @@ def get_series(
     failed: set[str] = set()
     refused = False  # any series refused, its own source's other series included
     not_read: dict[str, str] = {}
+    years_read: list[tuple[Dataset, Series, str, object]] = []
     # The live sources this question will read, read from their publishers at the same time first (bounded).
     with engine.prefetched_live([ds for ds, s in matches if _reads_for(ds, s, locations)]):
         for ds, s in matches:
@@ -5694,6 +5695,7 @@ def get_series(
                     failed.add(ds.id)
                 continue
             ran.append((ds, s, unmatched))
+            years_read += [(ds, s, r.place, r.year) for r in got]
             if got:
                 answered.append((ds, s))
                 figures[(ds.id, s.label)] = _figure_values(got)
@@ -5712,6 +5714,10 @@ def get_series(
                 notes += _dataset_notes(ds, m, method, got, [s.condition])
     notes += not_read.values()
     notes += same_figure_notes(matches, figures)
+    no_rows = {(ds.id, place) for ds, _, unmatched in ran for place in unmatched}
+    notes += missing_year_notes(
+        engine, years_read, locations, year_start, year_end, unmatched=no_rows, group=bool(asked)
+    )
     if placeless and not rows and not ran and not refused and not not_read:
         # A place the figure may be for but whose publisher doesn't say it is (place_unconfirmed) is never told
         # "nothing is shown for" it, as if the figure were known not to be its.
@@ -5963,6 +5969,97 @@ def span_notes(
         for label, covers in column.period_spans
         if label in got
     ]
+
+
+def _plain_year(ds: Dataset, s: Series, value: object) -> int | None:
+    """The year a period is, read as published.period reads a year. None when the semantic model declares another
+    grain for the series' time dimension (weeks, seasons, school years, cycles); with no grain declared, as on the
+    count tables' year columns, only a plain four-digit value is one, never a date or "All Time"."""
+    from health_data_registry.published import period  # published imports this module
+
+    dim = ds.semantic.dimension(s.time_dimension)
+    column = ds.contract.column(dim.column)
+    if dim.grain not in (None, "year"):
+        return None
+    return period(column.period_value(value) if column.period_marks else value, "year").calendar_year
+
+
+def _years_held(engine: Engine, ds: Dataset, s: Series) -> set[int]:
+    """The years the file holds for this series anywhere; none when its periods aren't single years, or when the
+    file can't be read for them just now (the figures already read are still answered)."""
+    column = ds.semantic.dimension(s.time_dimension).column
+    fixed = {k: v for k, v in s.filters.items() if isinstance(v, str)}
+    try:
+        values = engine.distinct_values(ds.id, column, fixed, metric=s.metric)
+    except QueryRefused:
+        return set()
+    return {y for v in values if v is not None and (y := _plain_year(ds, s, v)) is not None}
+
+
+def _without_any_row(
+    have: dict[tuple[str, str, str], set[int]],
+    locations: Sequence[str],
+    unmatched: Collection[tuple[str, str]],
+) -> None:
+    """Add each asked state a series has rows for elsewhere but none for, in the years asked. A place the answer
+    already says it has no rows for (`unmatched`) is left to that note."""
+    states = {p.name: asked for asked in locations if (p := geo.place(asked)) and p.level == "state"}
+    for sid, label in {(sid, label) for sid, label, _ in have}:
+        for name, asked in states.items():
+            if (sid, asked) not in unmatched:
+                have.setdefault((sid, label, name), set())
+
+
+def _gap(in_file: set[int], years: set[int], start: int | None, end: int | None) -> list[int]:
+    """The years asked (else the place's own first to last) that the file holds and the place has no row for."""
+    if not in_file:
+        return []
+    first = max(min(in_file), start if start is not None else min(years, default=0))
+    last = min(max(in_file), end if end is not None else max(years, default=0))
+    return sorted(set(range(first, last + 1)) - years)
+
+
+def missing_year_notes(
+    engine: Engine,
+    got: Iterable[tuple[Dataset, Series, str, object]],
+    locations: Sequence[str],
+    year_start: int | None,
+    year_end: int | None,
+    *,
+    unmatched: Collection[tuple[str, str]] = (),
+    group: bool = False,
+) -> list[str]:
+    """Years a series' file has no row for, for a place asked (#223), said as a fact about the file. `got` is every
+    row read, as (source, series, place, period); nothing is said unless places were asked. The years looked at are
+    those asked (else the place's own first to last), inside the first and last year the file holds for the series.
+    `group`: only one group's rows were read, and the note says so."""
+    have: dict[tuple[str, str, str], set[int]] = {}
+    read: dict[tuple[str, str], tuple[Dataset, Series]] = {}
+    for ds, s, place, period in got if locations else ():
+        if (year := _plain_year(ds, s, period)) is not None:
+            have.setdefault((ds.id, s.label, place), set()).add(year)
+            read[(ds.id, s.label)] = (ds, s)
+    if year_start is not None and year_end is not None:
+        _without_any_row(have, locations, unmatched)
+    held = {key: _years_held(engine, ds, s) for key, (ds, s) in read.items()}
+    missing: dict[tuple[str, str, str], list[str]] = {}  # (source, place, years) -> the series
+    for (sid, label, place), years in sorted(have.items()):
+        if gap := _gap(held[(sid, label)], years, year_start, year_end):
+            missing.setdefault((sid, place, _year_runs(gap)), []).append(label)
+    agencies = {ds.id: ds.entry.agency for ds, _ in read.values()}
+    for_group = ", for the group asked" if group else ""
+    return [
+        f"{agencies[sid]}'s file ({sid}) has no figure for {place} for {years} ({'; '.join(labels)}{for_group})."
+        for (sid, place, years), labels in missing.items()
+    ]
+
+
+def years_fitted_note(ds: Dataset, label: str, place: str, years: Iterable[int | None]) -> list[str]:
+    """Which years a fit used, when it skips one inside its own span."""
+    used = sorted({y for y in years if y is not None})
+    if not used or len(used) == used[-1] - used[0] + 1:
+        return []
+    return [f"{ds.id}: the trend for '{label}' in {place} uses the years {', '.join(map(str, used))}."]
 
 
 def near_hospitals(engine: Engine, ds: Dataset, s: Series, asked: str) -> list[str]:

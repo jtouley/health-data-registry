@@ -57,6 +57,7 @@ from health_data_registry.sql_guard import (
     harden,
     run_guarded,
 )
+from health_data_registry.sql_quoting import quote_ident as _q
 from health_data_registry.staging import ContractLayoutRefused, period_mark_sql
 from health_data_registry.store import Manifest, ProvenanceClash, latest_snapshot, snapshot_dir
 
@@ -189,8 +190,11 @@ NEXT_STEPS: dict[str, str] = {
     "empty_filter": "Ask again with at least one value to filter on, or without that filter.",
     "method_provenance_clash": "Read the figures on the publisher's own page for now (get_provenance gives the "
     "link), and run the Something's wrong helper so the maintainer hears of it; asking again won't help.",
-    "publisher_layout_changed": "Read the figures on the publisher's own page for now (get_provenance gives the "
-    "link), and run the Something's wrong helper so the maintainer hears of it.",
+    # Both are raised with the publisher's own page in their next step (_publisher_page_step): get_provenance can't
+    # give it, since it reads the source first and meets the same refusal.
+    "live_models_stale": "Run the Something's wrong helper so the maintainer rebuilds this server; asking again "
+    "won't help.",
+    "publisher_layout_changed": "Run the Something's wrong helper so the maintainer hears of it.",
     "not_on_hub": "Ask suggest_datasets which sources this server serves, or run the server on your own computer "
     "(see the setup guide), which can load this source.",
     "modelled_measure": "Run the IHME GBD connector call given below. For observed counts here, ask "
@@ -251,8 +255,36 @@ class QueryRefused(ValueError):
         self.next_step = next_step or next_step_for(code)
 
 
-def _q(ident: str) -> str:
-    return '"' + ident.replace('"', '""') + '"'
+def _publisher_page_step(ds: Dataset, code: str) -> str:
+    """The next step of a refusal that another question can't get past: the publisher's own page, by its address,
+    then the code's own step."""
+    return (
+        f"Read the figures on {ds.entry.publisher}'s own page, {ds.entry.source.landing_url}, for now. "
+        f"{next_step_for(code)}"
+    )
+
+
+def _stale_models_refusal(ds: Dataset) -> QueryRefused:
+    return QueryRefused(
+        "live_models_stale",
+        f"The steps this server reads {ds.id} with were not made from the contract installed for it (they come "
+        "from another version of it, or were changed since), so no numbers are shown for it rather than read them "
+        "by rules the contract doesn't hold. Other sources are not affected.",
+        _publisher_page_step(ds, "live_models_stale"),
+    )
+
+
+def _check_live_models(ds: Dataset) -> None:
+    """Refuse, before anything is read, a source whose compiled models don't fit the installed contract
+    (live.models_for): it depends only on installed files, so the read could never be answered."""
+    from health_data_registry.live import LiveModelsUnavailable, models_for
+
+    if not ds.entry.models_in_memory:
+        return
+    try:
+        models_for(ds)
+    except LiveModelsUnavailable as e:
+        raise _stale_models_refusal(ds) from e
 
 
 def _select(sel: Sequence[str], table: str, where_sql: str = "") -> str:
@@ -1764,6 +1796,8 @@ class Engine:
     _live_partial: dict[str, Any] = field(default_factory=dict)
     _live_failed: set[str] = field(default_factory=set)  # live tables that could not be loaded (refused once)
     _live_layout: set[str] = field(default_factory=set)  # ...of which the publisher's fields no longer match
+    # ...of which this server's compiled models don't fit the installed contract
+    _live_models_stale: set[str] = field(default_factory=set)
     # Reads (a private store or a live publisher) that failed in this question's prefetched_live (dataset id -> its failure): raised when the source is read.
     _prefetch_refused: dict[str, Exception] = field(default_factory=dict)
     _lake_refused: dict[str, QueryRefused] = field(
@@ -1863,7 +1897,7 @@ class Engine:
 
     def _private_table(self, con: duckdb.DuckDBPyConnection, ds: Dataset, sources: list[Any]) -> None:
         """Put a private store's table on the connection, built and checked, when its rows are held."""
-        from health_data_registry.live import live_provenance, load_live
+        from health_data_registry.live import LiveModelsUnavailable, live_provenance, load_live
         from health_data_registry.quality import expected_ids, unchecked_message
 
         held = self._private.get(ds.id)
@@ -1874,6 +1908,10 @@ class Engine:
         try:  # in memory only, like a live table; a store with models runs them as a live read does
             prov = live_provenance(held[1]) if ds.entry.models_in_memory else None
             staged = load_live(con, ds, held[0], provenance=prov)
+        except LiveModelsUnavailable:  # as for a live table below
+            del self._private[ds.id]
+            self._mark_models_stale(ds)
+            return
         except Exception:  # noqa: BLE001 - one bad store must not break the other sources
             del self._private[ds.id]
             return
@@ -1894,9 +1932,15 @@ class Engine:
         if not self._keep_built(con, ds.id, held[0], manifest, sources):
             del self._private[ds.id]
 
+    def _mark_models_stale(self, ds: Dataset) -> None:
+        """Keep why a held read couldn't be run, for the refusal when the source is read (_failed_live_read)."""
+        self._live_failed.add(ds.id)
+        self._live_models_stale.add(ds.id)
+        self._unchecked.pop(ds.id, None)
+
     def _live_table(self, con: duckdb.DuckDBPyConnection, ds: Dataset, sources: list[Any]) -> None:
         """Put a restricted source's live read on the connection, built and checked, when one is held."""
-        from health_data_registry.live import live_provenance, load_live
+        from health_data_registry.live import LiveModelsUnavailable, live_provenance, load_live
         from health_data_registry.quality import expected_ids, unchecked_message
 
         table = self._live.get(ds.id)
@@ -1914,6 +1958,10 @@ class Engine:
             self._live_failed.add(ds.id)
             self._live_layout.add(ds.id)
             self._unchecked.pop(ds.id, None)
+            return
+        except LiveModelsUnavailable:  # this server's compiled models don't fit the installed contract
+            del self._live[ds.id]
+            self._mark_models_stale(ds)
             return
         except Exception:  # noqa: BLE001 - one bad publisher table must not break the other sources
             del self._live[ds.id]
@@ -2297,6 +2345,7 @@ class Engine:
         from health_data_registry.deadline import DeadlineExceeded
         from health_data_registry.live import asked_places, extend_live, fetch_live, page_scope
 
+        _check_live_models(ds)
         # One access policy per server process: two live sources on one host keep its pace between them.
         get = self.getter or fetcher(self.registry, None, robots=shared_robots(self.registry))
         # Only the pages the question's places need, where the source declares a page per place.
@@ -2341,7 +2390,11 @@ class Engine:
             ) from e
         except (LayoutError, RowLevelRefused) as e:
             # The publisher answered; asking again gives the same answer until a maintainer looks.
-            raise QueryRefused("publisher_layout_changed", _unusable_words(ds, e)) from e
+            raise QueryRefused(
+                "publisher_layout_changed",
+                _unusable_words(ds, e),
+                _publisher_page_step(ds, "publisher_layout_changed"),
+            ) from e
         except Exception as e:  # noqa: BLE001 - any publisher failure becomes one plain refusal
             why = _unreached_words(ds, fallback)
             raise QueryRefused("publisher_unreachable", f"{why} Try again in a few minutes.") from e
@@ -2351,6 +2404,7 @@ class Engine:
         that carries its version and provenance; plain-words refusals when it can't be read."""
         from health_data_registry import private
 
+        _check_live_models(ds)
         e = ds.entry
         # A store of the publisher's own tables (its models run in memory) has no abstracts or papers to point to.
         step = (
@@ -2694,21 +2748,7 @@ class Engine:
         if m is None and (why := self._unchecked.pop(dataset_id, None)):
             raise QueryRefused("quality_not_run", why)  # the next question reads the table afresh
         if m is None and dataset_id in self._live_failed:
-            self._live_failed.discard(dataset_id)  # the next question reads the publisher afresh
-            if dataset_id in self._live_layout:
-                self._live_layout.discard(dataset_id)
-                raise QueryRefused(
-                    "publisher_layout_changed",
-                    f"{ds.entry.publisher if ds else 'The publisher'} no longer sends every field the contract for "
-                    f"{dataset_id} reads (the table's layout has changed), so no numbers are shown for it. Trying "
-                    "again won't help until a maintainer updates the contract; other sources are not affected.",
-                )
-            raise QueryRefused(
-                "publisher_bad_table",
-                f"{ds.entry.publisher if ds else 'The publisher'} sent a table for {dataset_id} that could not be "
-                "read (a value did not match its column), so no numbers are shown for it. Other sources are not "
-                "affected. Try again later; if it keeps happening, run the Something's wrong helper.",
-            )
+            raise self._failed_live_read(dataset_id, ds)
         if m is not None:
             self.touched[dataset_id] = None
         if m is None:
@@ -2718,6 +2758,29 @@ class Engine:
                 "publisher is read), so there are no numbers to show.",
             )
         return m
+
+    def _failed_live_read(self, dataset_id: str, ds: Dataset | None) -> QueryRefused:
+        """Why the source's live table could not be loaded; the next question reads the publisher afresh."""
+        self._live_failed.discard(dataset_id)
+        publisher = ds.entry.publisher if ds else "The publisher"
+        if dataset_id in self._live_layout:
+            self._live_layout.discard(dataset_id)
+            return QueryRefused(
+                "publisher_layout_changed",
+                f"{publisher} no longer sends every field the contract for "
+                f"{dataset_id} reads (the table's layout has changed), so no numbers are shown for it. Trying "
+                "again won't help until a maintainer updates the contract; other sources are not affected.",
+                _publisher_page_step(ds, "publisher_layout_changed") if ds else None,
+            )
+        if dataset_id in self._live_models_stale:
+            self._live_models_stale.discard(dataset_id)
+            return _stale_models_refusal(self.registry.get(dataset_id))
+        return QueryRefused(
+            "publisher_bad_table",
+            f"{publisher} sent a table for {dataset_id} that could not be "
+            "read (a value did not match its column), so no numbers are shown for it. Other sources are not "
+            "affected. Try again later; if it keeps happening, run the Something's wrong helper.",
+        )
 
     def _serves(self, pins: Mapping[str, tuple[str, str | None]]) -> bool:
         """Does this engine read exactly these versions (snapshot id, hub release tag) of these sources?"""
