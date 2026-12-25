@@ -818,6 +818,8 @@ def test_a_file_written_under_a_relative_folder_is_kept(
         ),
         ("mycobacterial infection", "Mycobacterium abscessus graft infection", True),
         ("fungal infection", "Staphylococcus aureus endocarditis", False),
+        ("mycobacterial infection", "Mycobacterial infections after transplant", True),
+        ("mycobacterial infection", "Mycobacterial lung infection", True),
     ],
 )
 def test_a_general_word_also_finds_its_kinds(
@@ -830,3 +832,14 @@ def test_a_general_word_also_finds_its_kinds(
     assert bool(_named(out)) is found
     if found:
         assert "name only a kind of it" in json.dumps(out)
+
+
+def test_a_general_word_is_named_only_where_it_was_expanded() -> None:
+    assert not tools._general_notes("nontuberculous mycobacterial infection", False)
+    assert not tools._general_notes("non-viral infection", False)
+    assert tools._general_notes("fungal infection LVAD", False)
+    words = tools._words_of("fungal infection LVAD")
+    assert (
+        "'fungal infection' (or a kind of it)"
+        in tools._loose_note("fungal infection LVAD", words, False, [False], counting=False)[0]
+    )

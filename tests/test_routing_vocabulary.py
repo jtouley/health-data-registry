@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import coverage, tools
+from health_data_registry import coverage, research_tags, tools
 
 
 def _raw() -> dict[str, Any]:
@@ -119,3 +119,14 @@ def test_a_phrase_pattern_matches_whole_words_only_and_the_longest_first() -> No
     assert (m := pat.search("How many DALYs in Ohio?")) and m.group(0) == "DALYs"
     assert pat.search("Years of life lost to TB")
     assert pat.search("dalyses") is None
+
+
+def test_every_general_word_names_condition_tags_that_exist() -> None:
+    known = {
+        tag
+        for column, rules in research_tags.tables()["RULE_SETS"]
+        if column == "condition_tags"
+        for tag in rules
+    }
+    for names, tags, _ in coverage.vocabulary().general_words:
+        assert set(tags) <= known, names

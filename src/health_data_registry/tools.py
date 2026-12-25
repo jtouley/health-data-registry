@@ -7230,7 +7230,8 @@ def _words_of(term: str) -> list[str]:
         key=len,
         reverse=True,
     )
-    units = rf"(?<!\w)(?:{'|'.join(map(re.escape, names))}|[a-z]\. ?\w+)(?!\w)"
+    # Not after a hyphen either: "non-viral infection" is not "viral infection".
+    units = rf"(?<![\w-])(?:{'|'.join(map(re.escape, names))}|[a-z]\. ?\w+)(?!\w)"
     found = re.findall(rf"{units}|{_WORD.pattern}", text)
     kept = list(dict.fromkeys(w for w in found if w not in _VOCAB.search_filler))
     # One name alone still has something to loosen when its words may be found apart (words_between).
@@ -7304,6 +7305,10 @@ def _term_sql(
             parts.append(f"regexp_matches({words}, ?)")
             params.append(("" if sensitive else "(?i)") + "|".join(f"(?:{p})" for p in read))
     text = term.strip()
+    if general:  # the kinds only add: the general word's own words, apart, still count
+        apart = text.split()
+        parts.append(" AND ".join([f"regexp_matches({words}, ?)"] * len(apart)).join("()"))
+        params += [_word_pattern(word.casefold()) for word in apart]
     lead = r"\b" if text[:1].isalnum() else ""
     tail = r"\b" if text[-1:].isalnum() else ""
     parts.append(f"regexp_matches({words}, ?)")
@@ -7574,7 +7579,7 @@ def _match_notes(
         for term, is_ruled in ruled.items()
     ]
     for kind, term in asked:
-        notes += _general_notes(term) if kind == "condition" else []
+        notes += _general_notes(term, ruled.get(term, False)) if kind == "condition" else []
         others, relation = _renamed(term) if kind == "condition" else ([], "")
         if others:
             names = _listed([f"'{n}'" for n in others])
@@ -7590,25 +7595,26 @@ def _match_notes(
     return notes
 
 
-def _general_notes(term: str) -> list[str]:
-    """Say which general words in a condition were also matched by their kinds."""
-    said = []
-    for names, _, kinds in _VOCAB.general_words:
-        found = next(
-            (n for n in sorted(names, key=len, reverse=True) if re.search(rf"(?i)\b{n}\b", term)), None
-        )
-        if found:
-            said.append(f"'{found}' also matched records that name only a kind of it ({kinds}).")
-    return said
+def _general_notes(term: str, ruled: bool) -> list[str]:
+    """Say which general words in a condition were also matched by their kinds: the condition itself, or a word of
+    it that the words-apart match reads."""
+    if _general(term):
+        found = [term.strip()]
+    else:
+        found = [] if ruled else [w for one in _all_names(term) for w in _words_of(one)]
+    return [
+        f"'{word}' also matched records that name only a kind of it ({general[1]})."
+        for word in dict.fromkeys(found)
+        if (general := _general(word))
+    ]
 
 
 def _loose_note(
     term: str, words: Sequence[str], renamed: bool, exact: Sequence[bool], *, counting: bool
 ) -> list[str]:
     """How many rows hold a condition as written and how many only its words apart, under any of its names."""
-    said = (
-        "all the words of one of these names" if renamed else f"all of {_listed([f"'{w}'" for w in words])}"
-    )
+    named = [f"'{w}' (or a kind of it)" if _general(w) else f"'{w}'" for w in words]
+    said = "all the words of one of these names" if renamed else f"all of {_listed(named)}"
     held = f"'{term}' or one of those names" if renamed else f"'{term}'"
     whole, loose = sum(exact), len(exact) - sum(exact)
     if counting:
