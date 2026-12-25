@@ -36,6 +36,7 @@ source:
 codebook_url: https://data.cdc.gov/api/views/x5j9-wybp.json
 caveats:
   - "From 2022, states with a high incidence of Lyme disease report cases on laboratory evidence alone, without a clinical investigation, so CDC says these years can't be compared with earlier ones. Years before 2022 are separate sources (cdc_lyme_county_2008_2021, cdc_lyme_county_1992_2007) and are never joined to this one into one trend."
+  - "Under CDC's 2022 case definition, high-incidence states have no confirmed classification: a case with confirmatory laboratory evidence is counted as probable. A confirmed-only count from 2022 therefore leaves out most or all of those states' cases."
   - "Counts are confirmed and probable cases reported to NNDSS by county of residence. CDC says not every case is reported, some reported cases may be another illness, and a sudden change can reflect a state's capacity to capture and classify cases rather than a true change in disease."
   - "Where fewer than 5 records share a county, state, sex and age group, CDC writes 'Suppressed' in place of those values and keeps the row. Those cases count in the national total (and the state's, when only the county is withheld) but can't be placed in a county; they are never dropped and never spread across places."
   - "A state's figure adds only the rows whose state column names it. Some rows have an unknown state but a county code (60 rows, 484 cases, on 2026-11-25); those count only in the national total until a maintainer reviews how to place them."

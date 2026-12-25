@@ -22,3 +22,19 @@ unit_tests:
     - {source_id: cdc_lyme_county, case_definition_era: 2022 onward, condition: Lyme disease, year: 2023, state: MI, fips: Suppressed, place_key: "not keyed: fips holds no five-digit county FIPS code (county_status says why)", case_status: Probable, sex: Male, age_cat_yrs: "0-19", frequency: 3, value_status: published, state_status: two-letter state postal code, county_status: suppressed by CDC (fewer than 5 records share the group), is_total_row: false, _snapshot_id: s1, _raw_sha256: abc}
     - {source_id: cdc_lyme_county, case_definition_era: 2022 onward, condition: Lyme disease, year: 2023, state: Suppressed, fips: Unknown, place_key: "not keyed: fips holds no five-digit county FIPS code (county_status says why)", case_status: Confirmed, sex: Unknown, age_cat_yrs: Unknown, frequency: 1, value_status: published, state_status: suppressed by CDC (fewer than 5 records share the group), county_status: not reported (Unknown), is_total_row: false, _snapshot_id: s2, _raw_sha256: def}
     - {source_id: cdc_lyme_county, case_definition_era: 2022 onward, condition: Lyme disease, year: 2022, state: MI, fips: "26163", place_key: US-26163, case_status: Probable, sex: Suppressed, age_cat_yrs: Suppressed, frequency: null, value_status: "not published: the publisher's cell is empty", state_status: two-letter state postal code, county_status: five-digit county FIPS code, is_total_row: false, _snapshot_id: s2, _raw_sha256: def}
+# west_nile_state_cases keeps every row of fct_cdc_arbonet_wnv and changes none: both types of case stay their own rows
+# (neuroinvasive cases are never taken into or out of all disease cases), CDC's cumulative row stays marked and is not
+# added again, and an empty map band stays empty.
+- name: west_nile_state_cases_keeps_both_types_and_the_cumulative_rows
+  model: west_nile_state_cases
+  given:
+  - input: ref('fct_cdc_arbonet_wnv')
+    rows:
+    - {condition: West Nile virus disease, type_of_case: All disease cases, year: "2024", place: MI, reported_cases: 12, map_band: 7 to 16, is_total_row: false, snapshot_id: s1, raw_sha256: abc, place_key: US-26}
+    - {condition: West Nile virus disease, type_of_case: Neuroinvasive disease cases, year: "2024", place: MI, reported_cases: 8, map_band: 7 to 16, is_total_row: false, snapshot_id: s1, raw_sha256: abc, place_key: US-26}
+    - {condition: West Nile virus disease, type_of_case: All disease cases, year: 1999-2025, place: PR, reported_cases: 3, map_band: null, is_total_row: true, snapshot_id: s2, raw_sha256: def, place_key: US-72}
+  expect:
+    rows:
+    - {source_id: cdc_arbonet_wnv, condition: West Nile virus disease, type_of_case: All disease cases, year: "2024", place: MI, reported_cases: 12, map_band: 7 to 16, is_total_row: false, snapshot_id: s1, raw_sha256: abc, place_key: US-26}
+    - {source_id: cdc_arbonet_wnv, condition: West Nile virus disease, type_of_case: Neuroinvasive disease cases, year: "2024", place: MI, reported_cases: 8, map_band: 7 to 16, is_total_row: false, snapshot_id: s1, raw_sha256: abc, place_key: US-26}
+    - {source_id: cdc_arbonet_wnv, condition: West Nile virus disease, type_of_case: All disease cases, year: 1999-2025, place: PR, reported_cases: 3, map_band: null, is_total_row: true, snapshot_id: s2, raw_sha256: def, place_key: US-72}

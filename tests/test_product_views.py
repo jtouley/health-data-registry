@@ -86,8 +86,8 @@ def test_the_c_auris_ports_keep_the_four_counts_apart() -> None:
 def test_the_vector_borne_product_serves_lyme_county_cases_as_a_view_of_every_mart_row() -> None:
     vbz = load_products(REPO)["vector_borne_zoonotic"]
     assert vbz.question == "West Nile, Lyme, ehrlichiosis by place and season?"
-    assert [p.contract_id for p in vbz.outputs] == ["lyme_county_cases"]
-    assert [p.contract_id for p in vbz.inputs] == ["fct_cdc_lyme_county"]
+    assert [p.contract_id for p in vbz.outputs] == ["lyme_county_cases", "west_nile_state_cases"]
+    assert [p.contract_id for p in vbz.inputs] == ["fct_cdc_lyme_county", "fct_cdc_arbonet_wnv"]
     view = MODELS["lyme_county_cases"]
     mart, ds = tg.view_mart(view, MODELS, REGISTRY)
     assert (mart.id, ds.id) == ("fct_cdc_lyme_county", "cdc_lyme_county")
