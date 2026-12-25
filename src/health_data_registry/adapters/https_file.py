@@ -40,6 +40,8 @@ year is its own request and raw fetch, and a document that states a different ye
 A source whose download answers only a POST declares its request in the config (``request``, ADR 0021). The core
 sends every declared body to the source's own ``api_url`` in declared order; this reader never holds or picks one,
 and reads each answer as its own file and page, with its own provenance (the method, the body's index and sha256).
+An answer with no rows is named in the manifest too: ``empty_answer_body_<n>`` (the body's number, from 1) holds
+that answer's sha256.
 
 A source whose file's link changes with each release names a ``resolve`` extension (metastore_url): the catalog's
 ``api_url`` is then the dataset's metadata, fetched and kept as a page of its own, and the file read is the link the
@@ -663,6 +665,12 @@ def _checked(read_entry: CatalogEntry, cfg: HttpsFileConfig, raw: RawFetch) -> t
     return raw.content, Page(fetch=raw, records=[])
 
 
+def _empty_answer(n: int, recs: list[dict[str, str | None]], sha256: str) -> dict[str, str]:
+    """An answer with no rows to declared body ``n`` (0-based) is a recorded fact, never silence (#674): a key of
+    its own for each such body, holding the answer's sha256. Nothing for an answer with rows."""
+    return {} if recs else {f"empty_answer_body_{n + 1}": sha256}
+
+
 def _answers(
     entry: CatalogEntry, cfg: HttpsFileConfig, get: Fetcher
 ) -> Iterator[tuple[list[str], list[dict[str, str | None]], dict[str, str], Page, Page | None]]:
@@ -697,6 +705,7 @@ def _answers(
             )
         if n is not None:
             seen[page.fetch.sha256] = n
+            provenance = {**provenance, **_empty_answer(n, recs, page.fetch.sha256)}
         total += len(recs)
         if total > cfg.max_rows:
             raise LayoutError(f"{entry.id}: the declared answers hold more than {cfg.max_rows:,} rows in all")
