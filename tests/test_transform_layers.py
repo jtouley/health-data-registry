@@ -153,7 +153,7 @@ def test_every_contract_rule_becomes_a_named_dbt_test_with_its_dimension_and_sev
     # Code tests and constraints live on the staging table under the view; contract rules on the model.
     assert all("data_tests" not in c and "constraints" not in c for c in m["columns"])
     assert [t["odcs_check"] for t in m["data_tests"] if "odcs_check" in t] == tests
-    assert [t for t in m["data_tests"] if "odcs_check" not in t] == tg.flag_meaning_tests(ds)
+    assert [t for t in m["data_tests"] if "odcs_check" not in t] == []
 
 
 MACRO = REPO / "transform" / "macros" / "odcs_check.sql"

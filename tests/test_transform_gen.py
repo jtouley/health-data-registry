@@ -419,16 +419,21 @@ def test_is_generated_reads_the_header_as_utf8(tmp_path: Path) -> None:
     assert tg._differs(root / "nope.yml", "")
 
 
-@pytest.mark.parametrize("layer", ["reference", "intermediate", "marts"])
-def test_model_contracts_may_declare_each_layer(tmp_path: Path, layer: str) -> None:
+def _calendar_declaring(tmp_path: Path, layer: str) -> Path:
+    """A registry whose one model contract is the MMWR calendar's, with this in place of its layer declaration."""
     text = (REPO / "contracts" / "models" / "mmwr_calendar.odcs.yaml").read_text(encoding="utf-8")
+    text = text.replace("{property: layer, value: reference}", layer).replace("      - \n", "")
+    if layer != "{property: layer, value: reference}":  # unique is refused where nothing tests it
+        text = text.replace("        unique: true\n", "")
     root = write_registry(tmp_path / "reg")
     (root / tg.MODEL_CONTRACTS).mkdir(parents=True)
-    (root / tg.MODEL_CONTRACTS / "mmwr_calendar.odcs.yaml").write_text(
-        text.replace("{property: layer, value: reference}", f"{{property: layer, value: {layer}}}"),
-        encoding="utf-8",
-    )
-    files = tg.generate(load_registry(root))
+    (root / tg.MODEL_CONTRACTS / "mmwr_calendar.odcs.yaml").write_text(text, encoding="utf-8")
+    return root
+
+
+@pytest.mark.parametrize("layer", ["reference", "intermediate", "marts"])
+def test_model_contracts_may_declare_each_layer(tmp_path: Path, layer: str) -> None:
+    files = tg.generate(load_registry(_calendar_declaring(tmp_path, f"{{property: layer, value: {layer}}}")))
     assert tg.MODELS_DIR / layer / "mmwr_calendar.yml" in files
 
 
@@ -441,12 +446,7 @@ def test_model_contracts_may_declare_each_layer(tmp_path: Path, layer: str) -> N
     ],
 )
 def test_model_contracts_must_declare_one_known_layer(tmp_path: Path, bad: str) -> None:
-    text = (REPO / "contracts" / "models" / "mmwr_calendar.odcs.yaml").read_text(encoding="utf-8")
-    root = write_registry(tmp_path / "reg")
-    (root / tg.MODEL_CONTRACTS).mkdir(parents=True)
-    (root / tg.MODEL_CONTRACTS / "mmwr_calendar.odcs.yaml").write_text(
-        text.replace("{property: layer, value: reference}", bad).replace("      - \n", ""), encoding="utf-8"
-    )
+    root = _calendar_declaring(tmp_path, bad)
     with pytest.raises(
         ValueError, match="declares its layer once, as one of reference, intermediate, flag, marts"
     ):
