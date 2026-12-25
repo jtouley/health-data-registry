@@ -975,6 +975,22 @@ def _names_match(want: str, names: set[str]) -> bool:
     return bool(want) and any(f" {want} " in f" {norm_label(n)} " for n in names)
 
 
+def _only_negated(name_words: str, words: set[str]) -> bool:
+    """Whether a name holds one of the words asked only as what it leaves out: "HIV-negative" does not name HIV."""
+    said = name_words.split()
+    for word in words - {"negative"}:
+        after = [said[i + 1] if i + 1 < len(said) else "" for i, w in enumerate(said) if w == word]
+        if after and "negative" not in words and all(x == "negative" for x in after):
+            return True
+    return False
+
+
+def _type_letters(want: str, general: set[str]) -> set[str]:
+    """A single letter right after a specific word is a type, never filler: the "a" of "hepatitis a"."""
+    said = want.split()
+    return {b for a, b in zip(said, said[1:], strict=False) if len(b) == 1 and a not in general}
+
+
 def catalogued_labels(registry: Registry, ds: Dataset, condition: str) -> list[str]:
     """The source's labels the words name, each a separate series, looked up in dim_condition (conditions.py):
     every spelling the publisher uses of the label asked for, or the labels of a synonym its semantic model
@@ -992,12 +1008,17 @@ def catalogued_labels(registry: Registry, ds: Dataset, condition: str) -> list[s
     if len(want) < ds.matching.min_phrase_length or not words:
         return []
     own = [n for n in dim.of(ds.id) if n.name_kind == dim.label_kind]
-    phrase = [n.label for n in own if f" {want} " in f" {n.name_words} "]
+    asked = set(want.split())
+    phrase = [
+        n.label for n in own if f" {want} " in f" {n.name_words} " and not _only_negated(n.name_words, asked)
+    ]
     if phrase:
         return phrase
-    every = set(want.split()) - ds.matching.connectors
-    hits = {n.label for n in dim.of(ds.id) if every <= set(n.name_words.split())} or {
-        n.label for n in dim.of(ds.id) if words <= set(n.name_words.split())
+    every = asked - ds.matching.connectors
+    words |= _type_letters(want, set(ds.matching.general_words))
+    names = [n for n in dim.of(ds.id) if not _only_negated(n.name_words, asked)]
+    hits = {n.label for n in names if every <= set(n.name_words.split())} or {
+        n.label for n in names if words <= set(n.name_words.split())
     }
     return [n.label for n in own if n.label in hits]
 
@@ -2733,6 +2754,13 @@ def _question_gate_asked(
     )
 
 
+def _gate_only_why(ds: Dataset) -> str:
+    """Why a source matched on its gate words alone is unknown: said as vaccination coverage only where it is that."""
+    if ds.semantic.vaccination_coverage:
+        return "holds vaccination coverage; its vaccine names don't include the question's condition word directly"
+    return "answers only a question that uses its own words; the question's condition word isn't in its names"
+
+
 def _gate_hit_only(ds: Dataset, hits: Sequence[str], gate_asked: Sequence[str]) -> bool:
     if not (gate_asked and hits):
         return False
@@ -3283,9 +3311,7 @@ def suggest_datasets(
         elif _gate_hit_only(ds, hits, gate_asked):
             # Matched on gate words ("vaccination") without a literal condition word match (e.g. MMR for measles,
             # DTaP for pertussis, Hep A/HepB for hepatitis): keep as unknown rather than falsely saying "no".
-            unknown.append(
-                "holds vaccination coverage; its vaccine names don't include the question's condition word directly"
-            )
+            unknown.append(_gate_only_why(ds))
         # The question asks for what a coverage source's series hold about a condition (its vaccination coverage):
         # this source's own figures for the condition (its case counts) sit beside that answer as context, still
         # offered, never the lead (#1021).
