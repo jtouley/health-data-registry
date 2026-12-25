@@ -11,7 +11,7 @@ select
   TRY_CAST(TRY_CAST(NULLIF(trim("Week End Date"), '') AS TIMESTAMP) AS DATE) AS "week_ending",
   nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("SUM(Cumulative Cvg)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("SUM(Cumulative Cvg)") END AS DOUBLE), 'inf'), '-inf') AS "coverage",
   "SUM(Cumulative Cvg) flag" AS "coverage_flag",
-  TRY_CAST(TRY_CAST(CASE WHEN regexp_full_match(trim("SUM(Doses)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN trim("SUM(Doses)") WHEN regexp_full_match(trim("SUM(Doses)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN rtrim(replace(regexp_extract(trim("SUM(Doses)"), '[0-9.]+'), '.', ''), '0') = '' OR length(rtrim(replace(regexp_extract(trim("SUM(Doses)"), '[0-9.]+'), '.', ''), '0')) <= length(regexp_extract(trim("SUM(Doses)"), '^\s*[-+]?([0-9]*)', 1)) + TRY_CAST(regexp_extract(trim("SUM(Doses)"), '[eE]([-+]?[0-9]+)', 1) AS INTEGER) THEN trim("SUM(Doses)") END END AS HUGEINT) AS BIGINT) AS "doses",
+  CASE WHEN regexp_full_match(trim("SUM(Doses)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("SUM(Doses)") AS BIGINT) WHEN regexp_full_match(trim("SUM(Doses)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("SUM(Doses)") AS DOUBLE) = trunc(TRY_CAST(trim("SUM(Doses)") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("SUM(Doses)") AS DOUBLE) AS BIGINT) END END AS "doses",
   "SUM(Doses) flag" AS "doses_flag",
   "_snapshot_id",
   "_raw_sha256"

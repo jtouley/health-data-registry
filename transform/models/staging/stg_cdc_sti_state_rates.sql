@@ -3,7 +3,7 @@
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 select
   CASE WHEN trim("STI") <> '' THEN "STI" END AS "condition",
-  TRY_CAST(TRY_CAST(CASE WHEN regexp_full_match(trim("Year"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN trim("Year") WHEN regexp_full_match(trim("Year"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN rtrim(replace(regexp_extract(trim("Year"), '[0-9.]+'), '.', ''), '0') = '' OR length(rtrim(replace(regexp_extract(trim("Year"), '[0-9.]+'), '.', ''), '0')) <= length(regexp_extract(trim("Year"), '^\s*[-+]?([0-9]*)', 1)) + TRY_CAST(regexp_extract(trim("Year"), '[eE]([-+]?[0-9]+)', 1) AS INTEGER) THEN trim("Year") END END AS HUGEINT) AS BIGINT) AS "year",
+  CASE WHEN regexp_full_match(trim("Year"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("Year") AS BIGINT) WHEN regexp_full_match(trim("Year"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("Year") AS DOUBLE) = trunc(TRY_CAST(trim("Year") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("Year") AS DOUBLE) AS BIGINT) END END AS "year",
   CASE WHEN trim("State Name") <> '' THEN "State Name" END AS "state_name",
   CASE WHEN trim("State USPS") <> '' THEN "State USPS" END AS "state_usps",
   CASE WHEN trim("State FIPS") <> '' THEN "State FIPS" END AS "state_fips",

@@ -2,7 +2,7 @@
 -- Types the load the dataset's LATEST pointer names; every business rule lives in intermediate models.
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 select
-  TRY_CAST(TRY_CAST(CASE WHEN regexp_full_match(trim("yearname"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN trim("yearname") WHEN regexp_full_match(trim("yearname"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN rtrim(replace(regexp_extract(trim("yearname"), '[0-9.]+'), '.', ''), '0') = '' OR length(rtrim(replace(regexp_extract(trim("yearname"), '[0-9.]+'), '.', ''), '0')) <= length(regexp_extract(trim("yearname"), '^\s*[-+]?([0-9]*)', 1)) + TRY_CAST(regexp_extract(trim("yearname"), '[eE]([-+]?[0-9]+)', 1) AS INTEGER) THEN trim("yearname") END END AS HUGEINT) AS BIGINT) AS "yearname",
+  CASE WHEN regexp_full_match(trim("yearname"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("yearname") AS BIGINT) WHEN regexp_full_match(trim("yearname"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("yearname") AS DOUBLE) = trunc(TRY_CAST(trim("yearname") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("yearname") AS DOUBLE) AS BIGINT) END END AS "yearname",
   CASE WHEN trim("organism") <> '' THEN "organism" END AS "organism",
   CASE WHEN trim("topic") <> '' THEN "topic" END AS "topic",
   CASE WHEN trim("viewby") <> '' THEN "viewby" END AS "viewby",

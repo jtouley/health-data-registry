@@ -18,8 +18,8 @@ What staging applies, and the contract property each comes from:
     types                 physicalType, which must agree with logicalType (registry.LOGICAL_TYPES)
     numbers               every numeric column accepts only a plain decimal number (PLAIN_NUMBER), after digit
                           grouping and the percent sign: 'nan', 'inf', '1_000' or a number too large to hold is
-                          left empty and flagged; a count with a fraction, however small, likewise, never made a
-                          different count
+                          left empty and flagged; a count with a fraction likewise, never made a different
+                          count (one written with an exponent is read at DOUBLE precision)
     missing-value codes   customProperties.missingCodes become NULL (never on a flag column: hard rule 4)
     required columns      required: true; an empty value is flagged, on the lake and the live path alike
                           (the row is kept, and hard rule 1 forbids a guess)
@@ -214,20 +214,6 @@ _EXPECTED = {
 }
 
 
-def _whole_sql(text: str) -> str:
-    """SQL for `text` when it is a plain number with no fraction, however small, else NULL. Read from the digits,
-    never from a cast, which would round the fraction away first."""
-    # With an exponent: whole when the last digit that isn't 0 lands left of the decimal point once it has moved.
-    digits = f"rtrim(replace(regexp_extract({text}, '[0-9.]+'), '.', ''), '0')"
-    before = f"length(regexp_extract({text}, {_lit(r'^\s*[-+]?([0-9]*)')}, 1))"
-    exponent = f"TRY_CAST(regexp_extract({text}, {_lit('[eE]([-+]?[0-9]+)')}, 1) AS INTEGER)"
-    shifted = f"CASE WHEN {digits} = '' OR length({digits}) <= {before} + {exponent} THEN {text} END"
-    return (
-        f"CASE WHEN regexp_full_match({text}, {_lit(_WHOLE)}) THEN {text} "
-        f"WHEN regexp_full_match({text}, {_lit(_EXPONENT)}) THEN {shifted} END"
-    )
-
-
 def _number_sql(src: str, physical_type: str) -> str:
     """SQL for a numeric column's value: empty unless `src` is a plain number its type can hold."""
     text = f"trim({src})"
@@ -235,8 +221,14 @@ def _number_sql(src: str, physical_type: str) -> str:
         plain = f"CASE WHEN regexp_full_match({text}, {_lit(PLAIN_NUMBER)}) THEN {text} END"
         # A plain number too large for a DOUBLE ('1e400') casts to infinity, which nobody sent.
         return f"nullif(nullif(TRY_CAST({plain} AS DOUBLE), 'inf'), '-inf')"
-    # HUGEINT reads '31.0' and '1e3' exactly; a DECIMAL cast loses digits of a long mantissa with an exponent.
-    return f"TRY_CAST(TRY_CAST({_whole_sql(text)} AS HUGEINT) AS {physical_type})"
+    # A whole number is read from its own digits, since a cast would round a fraction away. One written with an
+    # exponent is read as a DOUBLE: past 2^53 whoever wrote it that way had already rounded it.
+    double = f"TRY_CAST({text} AS DOUBLE)"
+    return (
+        f"CASE WHEN regexp_full_match({text}, {_lit(_WHOLE)}) THEN TRY_CAST({text} AS {physical_type}) "
+        f"WHEN regexp_full_match({text}, {_lit(_EXPONENT)}) THEN "
+        f"CASE WHEN {double} = trunc({double}) THEN TRY_CAST({double} AS {physical_type}) END END"
+    )
 
 
 def _typed(contract: Contract, c: Column) -> str:

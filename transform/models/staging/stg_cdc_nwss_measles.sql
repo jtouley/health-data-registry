@@ -9,7 +9,7 @@ select
   CASE WHEN trim("source") <> '' THEN "source" END AS "source",
   "county_fips" AS "county_fips",
   "counties_served" AS "counties_served",
-  TRY_CAST(TRY_CAST(CASE WHEN regexp_full_match(trim("population_served"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN trim("population_served") WHEN regexp_full_match(trim("population_served"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN rtrim(replace(regexp_extract(trim("population_served"), '[0-9.]+'), '.', ''), '0') = '' OR length(rtrim(replace(regexp_extract(trim("population_served"), '[0-9.]+'), '.', ''), '0')) <= length(regexp_extract(trim("population_served"), '^\s*[-+]?([0-9]*)', 1)) + TRY_CAST(regexp_extract(trim("population_served"), '[eE]([-+]?[0-9]+)', 1) AS INTEGER) THEN trim("population_served") END END AS HUGEINT) AS BIGINT) AS "population_served",
+  CASE WHEN regexp_full_match(trim("population_served"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("population_served") AS BIGINT) WHEN regexp_full_match(trim("population_served"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("population_served") AS DOUBLE) = trunc(TRY_CAST(trim("population_served") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("population_served") AS DOUBLE) AS BIGINT) END END AS "population_served",
   CASE WHEN trim("sample_id") <> '' THEN "sample_id" END AS "sample_id",
   TRY_CAST(TRY_CAST(NULLIF(trim("sample_collect_date"), '') AS TIMESTAMP) AS DATE) AS "sample_collect_date",
   "sample_type" AS "sample_type",

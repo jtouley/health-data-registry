@@ -5,7 +5,7 @@ select
   CASE WHEN trim("Type") <> '' THEN "Type" END AS "type",
   CASE WHEN trim("Year") <> '' THEN "Year" END AS "year",
   CASE WHEN trim("State") <> '' THEN "State" END AS "state",
-  TRY_CAST(TRY_CAST(CASE WHEN regexp_full_match(trim("Reported Cases"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN trim("Reported Cases") WHEN regexp_full_match(trim("Reported Cases"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN rtrim(replace(regexp_extract(trim("Reported Cases"), '[0-9.]+'), '.', ''), '0') = '' OR length(rtrim(replace(regexp_extract(trim("Reported Cases"), '[0-9.]+'), '.', ''), '0')) <= length(regexp_extract(trim("Reported Cases"), '^\s*[-+]?([0-9]*)', 1)) + TRY_CAST(regexp_extract(trim("Reported Cases"), '[eE]([-+]?[0-9]+)', 1) AS INTEGER) THEN trim("Reported Cases") END END AS HUGEINT) AS BIGINT) AS "reported_cases",
+  CASE WHEN regexp_full_match(trim("Reported Cases"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("Reported Cases") AS BIGINT) WHEN regexp_full_match(trim("Reported Cases"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("Reported Cases") AS DOUBLE) = trunc(TRY_CAST(trim("Reported Cases") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("Reported Cases") AS DOUBLE) AS BIGINT) END END AS "reported_cases",
   "Legend categories" AS "legend_categories",
   CASE WHEN trim("document_url") <> '' THEN "document_url" END AS "document_url",
   CASE WHEN trim("document_sha256") <> '' THEN "document_sha256" END AS "document_sha256",

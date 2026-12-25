@@ -7,7 +7,7 @@ select
   CASE WHEN trim("view") <> '' THEN "view" END AS "view",
   CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
   "Measure Names (alias)" AS "group_label",
-  TRY_CAST(TRY_CAST(CASE WHEN regexp_full_match(trim("YEAR(Year) (alias)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN trim("YEAR(Year) (alias)") WHEN regexp_full_match(trim("YEAR(Year) (alias)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN rtrim(replace(regexp_extract(trim("YEAR(Year) (alias)"), '[0-9.]+'), '.', ''), '0') = '' OR length(rtrim(replace(regexp_extract(trim("YEAR(Year) (alias)"), '[0-9.]+'), '.', ''), '0')) <= length(regexp_extract(trim("YEAR(Year) (alias)"), '^\s*[-+]?([0-9]*)', 1)) + TRY_CAST(regexp_extract(trim("YEAR(Year) (alias)"), '[eE]([-+]?[0-9]+)', 1) AS INTEGER) THEN trim("YEAR(Year) (alias)") END END AS HUGEINT) AS BIGINT) AS "year",
+  CASE WHEN regexp_full_match(trim("YEAR(Year) (alias)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("YEAR(Year) (alias)") AS BIGINT) WHEN regexp_full_match(trim("YEAR(Year) (alias)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("YEAR(Year) (alias)") AS DOUBLE) = trunc(TRY_CAST(trim("YEAR(Year) (alias)") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("YEAR(Year) (alias)") AS DOUBLE) AS BIGINT) END END AS "year",
   nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("Measure Values"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("Measure Values") END AS DOUBLE), 'inf'), '-inf') AS "coverage",
   "Measure Values flag" AS "coverage_flag",
   "_snapshot_id",

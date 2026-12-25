@@ -102,7 +102,7 @@ flowchart LR
    Hugging Face dataset ([ADR 0009](adr/0009-licences-decide-mirroring.md)).
    The typed projection lives in one place (`staging.py`), on the lake path and the live path alike. A number
    column accepts only a plain decimal number (after the contract's digit grouping and percent sign): `nan`,
-   `inf`, `1_000`, a number too large to hold, or a fraction in a count, however small, leaves the cell empty.
+   `inf`, `1_000`, a number too large to hold, or a fraction in a count leaves the cell empty.
    So does any other value that can't be read as its type, and an empty required one. The row is kept, the value
    is listed as sent in the review queue and the answer says how many rows are affected
    ([ADR 0029](adr/0029-ingestion-gets-the-data-in.md)). A declared field that no record carries is reported the

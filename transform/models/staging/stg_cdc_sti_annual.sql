@@ -8,7 +8,7 @@ select
   "Sex" AS "sex",
   "Syphilis Stage" AS "syphilis_stage",
   nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("Rate"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("Rate") END AS DOUBLE), 'inf'), '-inf') AS "rate",
-  TRY_CAST(TRY_CAST(CASE WHEN regexp_full_match(trim("Cases"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN trim("Cases") WHEN regexp_full_match(trim("Cases"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN rtrim(replace(regexp_extract(trim("Cases"), '[0-9.]+'), '.', ''), '0') = '' OR length(rtrim(replace(regexp_extract(trim("Cases"), '[0-9.]+'), '.', ''), '0')) <= length(regexp_extract(trim("Cases"), '^\s*[-+]?([0-9]*)', 1)) + TRY_CAST(regexp_extract(trim("Cases"), '[eE]([-+]?[0-9]+)', 1) AS INTEGER) THEN trim("Cases") END END AS HUGEINT) AS BIGINT) AS "cases",
+  CASE WHEN regexp_full_match(trim("Cases"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("Cases") AS BIGINT) WHEN regexp_full_match(trim("Cases"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("Cases") AS DOUBLE) = trunc(TRY_CAST(trim("Cases") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("Cases") AS DOUBLE) AS BIGINT) END END AS "cases",
   CASE WHEN trim("document_url") <> '' THEN "document_url" END AS "document_url",
   CASE WHEN trim("document_sha256") <> '' THEN "document_sha256" END AS "document_sha256",
   TRY_CAST(TRY_CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "document_retrieved_at",
