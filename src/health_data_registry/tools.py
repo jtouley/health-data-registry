@@ -7491,7 +7491,9 @@ def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]
         else:
             n = len(c["hit"])
             years = _year_runs(sorted(c["searched"]))
-            lines.append(f"{name}: {n} matching {c.get('noun', _abstracts)(n)}{c['of']} in {years}{lacks}.")
+            lines.append(
+                f"{name}: {n} matching {c.get('noun', _abstracts)(n)}{c.get('of', '')} in {years}{lacks}."
+            )
         partial = partial or not c["read"] or not c["searched"] or bool(gap) or bool(part)
     return lines, partial
 
