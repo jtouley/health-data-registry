@@ -13,7 +13,6 @@ models:
     contract: contracts/cdc_covid_adult_coverage.odcs.yaml
     contract_id: cdc_covid_adult_coverage
     contract_version: 0.4.0
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: cdc_covid_adult_coverage_has_rows
@@ -301,7 +300,7 @@ models:
   - name: ci_half_width_95pct
     data_type: double
     description: The column CDC labels '95% Confidence Interval Half Width', as published. CDC states no unit for
-      it, so no interval is computed from it (open question 'Half width'). Empty where the estimate is suppressed.
+      it, so no interval is computed from it. Empty where the estimate is suppressed.
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -347,9 +346,8 @@ models:
   - name: suppression_flag
     data_type: varchar
     description: 'CDC''s suppression flag, exactly as published: ''1'' on rows whose estimate is empty, ''0'' otherwise
-      (on 2026-11-25). The column has no description; the footnotes give the suppression rule (open question ''Suppression
-      flag''). Not required: a column with no documented meaning never fails the load when empty; the fill-rate
-      check warns instead.'
+      (on 2026-11-25). The column has no description; the footnotes give the suppression rule. Not required: a column
+      with no documented meaning never fails the load when empty; the fill-rate check warns instead.'
     meta:
       logical_type: string
       physical_type: VARCHAR

@@ -17,7 +17,6 @@ models:
     contract: contracts/models/sti_nndss_weekly.odcs.yaml
     contract_id: sti_nndss_weekly
     contract_version: 0.4.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:

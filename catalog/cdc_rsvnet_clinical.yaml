@@ -43,6 +43,8 @@ caveats:
 - Data are preliminary and subject to change as more data become available (dataset description).
 - 'Condition percents are not added: one patient can have several.'
 - Which patients each percent is out of (a sample or all patients, and which ages) is not stated in the table.
+- '''Demographic Information'' figures look like each group''s share of hospitalized patients (female plus male is 100
+  in the rows checked), but CDC doesn''t say so.'
 gbd:
   location_column: null
   causes:

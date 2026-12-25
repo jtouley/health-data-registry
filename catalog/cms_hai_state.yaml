@@ -53,6 +53,9 @@ caveats:
   - "'Not Available' is CMS's text where a value isn't published; the footnote says why (5: 'Results are not available for this reporting period.'). It is never a zero."
   - "CLABSI and CAUTI cover ICUs and select wards (CMS's measure names). SSI covers colon surgery and abdominal hysterectomy only. MRSA and C. difficile are laboratory-identified events (CMS's data dictionary)."
   - "SIRs are never averaged, summed or pooled across states, infections or periods here: an SIR's denominator is its own predicted infections, which this file doesn't publish for states."
+  - The file doesn't say which NHSN baseline (2015 or 2022) the predicted infections use. SIRs on different baselines
+    are not comparable, so don't compare releases without checking it.
+  - The file doesn't state the level (for example 95%) or method of the confidence limits.
 gbd:
   # Not keyed to GBD locations: the contract's geographyBasis is unresolved (whose state a row is).
   location_column: null
@@ -84,65 +87,6 @@ conditions:
     - "Clostridium Difficile (C.Diff)"
     - "Clostridium Difficile (C.Diff): Lower Confidence Limit"
     - "Clostridium Difficile (C.Diff): Upper Confidence Limit"
-  # CMS's own fuller names for each measure, from its data dictionary (October 2026, 'Healthcare_Associated_
-  # Infections–Hospital.csv' Measure ID table, p. 87), each pointing at the SIR's label.
-  aliases:
-    - alias: "CLABSI"
-      label: "Central Line Associated Bloodstream Infection (ICU + select Wards)"
-      source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf ('Central line-associated bloodstream infections (CLABSI) in ICUs and select wards (alternate Measure ID: HAI_1_SIR)'; read 2026-12-11)"
-      review: publisher_codebook
-    - alias: "central line-associated bloodstream infection"
-      label: "Central Line Associated Bloodstream Infection (ICU + select Wards)"
-      source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf ('Central line-associated bloodstream infections (CLABSI) in ICUs and select wards'; read 2026-12-11)"
-      review: publisher_codebook
-    - alias: "CAUTI"
-      label: "Catheter Associated Urinary Tract Infections (ICU + select Wards)"
-      source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf ('Catheter-associated urinary tract infections (CAUTI) in ICUs and select wards (alternate Measure ID: HAI_2_SIR)'; read 2026-12-11)"
-      review: publisher_codebook
-    - alias: "catheter-associated urinary tract infection"
-      label: "Catheter Associated Urinary Tract Infections (ICU + select Wards)"
-      source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf ('Catheter-associated urinary tract infections (CAUTI) in ICUs and select wards'; read 2026-12-11)"
-      review: publisher_codebook
-    - alias: "SSI: Colon"
-      label: "SSI - Colon Surgery"
-      source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf ('Surgical Site Infection from colon surgery (SSI: Colon) (alternate Measure ID: HAI_3_SIR)'; read 2026-12-11)"
-      review: publisher_codebook
-    - alias: "surgical site infection from colon surgery"
-      label: "SSI - Colon Surgery"
-      source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf ('Surgical Site Infection from colon surgery (SSI: Colon)'; read 2026-12-11)"
-      review: publisher_codebook
-    - alias: "SSI: Hysterectomy"
-      label: "SSI - Abdominal Hysterectomy"
-      source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf ('Surgical Site Infection from abdominal hysterectomy (SSI: Hysterectomy) (alternate Measure ID: HAI_4_SIR)'; read 2026-12-11)"
-      review: publisher_codebook
-    - alias: "surgical site infection from abdominal hysterectomy"
-      label: "SSI - Abdominal Hysterectomy"
-      source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf ('Surgical Site Infection from abdominal hysterectomy (SSI: Hysterectomy)'; read 2026-12-11)"
-      review: publisher_codebook
-    - alias: "MRSA bloodstream infection"
-      label: "MRSA Bacteremia"
-      source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf ('Methicillin-resistant Staphylococcus aureus (or MRSA) blood laboratory-identified events (bloodstream infections) (alternate Measure ID: HAI_5_SIR)'; read 2026-12-11)"
-      review: publisher_codebook
-    - alias: "Methicillin-resistant Staphylococcus aureus bacteremia"
-      label: "MRSA Bacteremia"
-      source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf ('Methicillin-resistant Staphylococcus aureus (or MRSA) blood laboratory-identified events (bloodstream infections)'; read 2026-12-11)"
-      review: pending_maintainer_review
-    - alias: "C. diff"
-      label: "Clostridium Difficile (C.Diff)"
-      source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf ('Clostridium difficile (C.diff.) laboratory identified events (intestinal infections) (alternate Measure ID: HAI_6_SIR)'; read 2026-12-11)"
-      review: publisher_codebook
-    - alias: "C. difficile"
-      label: "Clostridium Difficile (C.Diff)"
-      source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf ('Clostridium difficile (C.diff.) laboratory identified events (intestinal infections)'; read 2026-12-11)"
-      review: pending_maintainer_review
-    - alias: "Clostridium difficile"
-      label: "Clostridium Difficile (C.Diff)"
-      source: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf ('Clostridium difficile (C.diff.) laboratory identified events (intestinal infections)'; read 2026-12-11)"
-      review: publisher_codebook
-    - alias: "Clostridioides difficile infection"
-      label: "Clostridium Difficile (C.Diff)"
-      source: "https://www.cdc.gov/nhsn/pdfs/ps-analysis-resources/nhsn-sir-guide.pdf (CDC's NHSN SIR guide lists 'Clostridioides difficile infections (CDI)' among the HAI types with an SIR; read 2026-12-11)"
-      review: pending_maintainer_review
   # A ratio of observed to predicted infections, not people. Keyed by CMS's label (each series' condition is that
   # label with its gate word, ' SIR'; a limit series shares its SIR's condition). What keeps the rate tools from
   # making a rate per 100,000 today is each series' measure (estimate: read as published). analysis.not_a_human_count

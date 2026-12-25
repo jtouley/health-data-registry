@@ -12,7 +12,7 @@ import duckdb
 
 from health_data_registry import analysis, private, tools
 from health_data_registry.adapters.extensions.label_columns import Args
-from health_data_registry.live import load_live
+from health_data_registry.live import LiveProvenance, load_live
 from health_data_registry.query import Engine
 from health_data_registry.registry import load_registry
 from tests.adapters.helpers import fetch_of
@@ -38,13 +38,17 @@ def private_engine(lake: Path, *sources: str) -> Engine:
 
 def quality_of(eng: Engine, source: str, records: list[dict[str, Any]]) -> Any:
     con = duckdb.connect(":memory:")
-    return load_live(con, eng.registry.get(source), records, provenance=("test", "x")).quality
+    return load_live(
+        con, eng.registry.get(source), records, provenance=LiveProvenance("test", ("0" * 64,))
+    ).quality
 
 
 def labels_written(eng: Engine, source: str) -> dict[str, tuple[Any, ...]]:
     """Each fixture line's label, and the place, sex, race and sex, age and exposure staging writes for it."""
     con = duckdb.connect(":memory:")
-    load_live(con, eng.registry.get(source), fixture_records(source), provenance=("test", "x"))
+    load_live(
+        con, eng.registry.get(source), fixture_records(source), provenance=LiveProvenance("test", ("0" * 64,))
+    )
     query = f"SELECT DISTINCT row_label, place, sex, race_sex, age_group, exposure FROM {source}"
     return {r[0]: r[1:] for r in con.execute(query).fetchall()}
 

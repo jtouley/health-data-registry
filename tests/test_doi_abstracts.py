@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import hashlib
 import json
@@ -10,6 +11,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
+import duckdb
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -18,6 +20,7 @@ from health_data_registry import cli, doi_harvest, private, research_tags
 from health_data_registry.adapters import doi_abstracts as doi
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.registry import RegistryError, Supplement, load_registry
+from health_data_registry.staging import stage_entry
 from health_data_registry.store import RawFetch, read_fetch_log
 from tests.doi_abstracts_helpers import (
     CC_BY,
@@ -78,7 +81,82 @@ def test_plain_removes_markup_and_space() -> None:
     assert doi.plain("<jats:p>A &amp;\n  <b>B</b></jats:p>") == "A & B"
     assert doi.plain("a<br/>b") == "a b"
     assert doi.plain(" <p> </p> ") is None
-    assert doi.plain(None) is None and doi.plain(3) is None
+    assert doi.plain(None) is None
+
+
+@pytest.mark.parametrize(
+    ("marked", "want"),
+    [
+        ("10<jats:sup>5</jats:sup> copies/mL", "10^5 copies/mL"),
+        ("10<sup>-3</sup> and 90 cm<SUP>2</SUP>", "10^-3 and 90 cm^2"),
+        ('10<sup id="a/b" >5</sup >', "10^5"),
+        ("10<jats:sup>&#x2212;3</jats:sup>", "10^\u22123"),
+        ("CO<sub>2</sub>, PaO<jats:sub>2</jats:sub>, H<SUB>2</SUB>O", "CO 2, PaO 2, H 2 O"),
+        ("HIV<sub>1</sub> and bla<sub>NDM-1</sub>, log<sub>10</sub>5.2", "HIV 1 and bla NDM-1, log 10 5.2"),
+        ("<jats:italic>R</jats:italic><jats:sup>2</jats:sup> 0.26", "R^2 0.26"),
+        ("10<b><sup>5</sup></b> <i>I</i> <sup>2</sup>", "10^5 I ^2"),
+        ("10<sup>5</sup>2 weeks, 10<sup>5</sup>copies", "10^5 2 weeks, 10^5copies"),
+        ("x<sup>a<sub>1</sub></sup>", "x^(a 1)"),
+        ("0.03<sup>*</sup> (P&lt;.05)<sup>a</sup> Smith<sup>1,2</sup>", "0.03^* (P<.05)^a Smith^1,2"),
+        ("Smith<sup><italic>a</italic></sup>", "Smith^a"),
+        ("x<sup>n + 1</sup>", "x^(n + 1)"),
+        ("2<sup>x<sup>2</sup></sup>", "2^x^2"),
+        ("10<sup></sup>5<sup/>0<sub />1", "1050 1"),
+        ("day<sup> 1 </sup>of", "day ^1 of"),
+        ("the 1<sup>st</sup> Xpert<sup>&reg;</sup> assay", "the 1st Xpert\u00ae assay"),
+        ("<sup>18</sup>F-FDG", "^18F-FDG"),
+        ("p &amp;lt;0.05, p &lt;0.05, R&amp;amp;D, AT&T; &nosuch;", "p <0.05, p <0.05, R&D, AT&T; &nosuch;"),
+        (
+            "5 &plusmn; 2 &mu;g &beta; &ge;3, 10<sup>&minus;5</sup>",
+            "5 \u00b1 2 \u03bcg \u03b2 \u22653, 10^\u22125",
+        ),
+        ("a&#xD83D;&#0;&#99999999;b, aged 10&#150;20", "a\ufffd\ufffd\ufffdb, aged 10\u201320"),
+        ("&Alpha;&alpha;&apos;&quot;&#39;&#x3B2;", "\u0391\u03b1'\"'\u03b2"),
+        ("values <LOD and p>5 x; <median vs >median", "values <LOD and p>5 x; <median vs >median"),
+        ("age <5 and >65 years; p<0.05, OR>2<br/>", "age <5 and >65 years; p<0.05, OR>2"),
+        ("<supplementary-material>a</supplementary-material><subject>b</subject>", "a b"),
+    ],
+)
+def test_plain_keeps_superscripts_and_leaves_subscripts_apart(marked: str, want: str) -> None:
+    assert doi.plain(marked) == want
+
+
+def test_the_row_keeps_the_text_as_sent_and_staging_reads_it() -> None:
+    """Hard rule 15: what the API sent is stored, markup included. The word rules see the text a reader sees, a row
+    stored before the markup was kept reads as it did, and every other column is untouched."""
+    ds, sup = load_registry(Path.cwd()).get("idweek_abstracts"), SUP
+    title, text = (
+        "7. HIV<sub>1</sub> RNA",
+        "<p>Grew 10<sup>5</sup> CFU/mL,  p &lt;0.05 &amp; bla<sub>NDM-1</sub>.</p>",
+    )
+    page = doi.parse_crossref(crossref_body([cr_item(1, title=[title], abstract=text)]), sup)
+    [a] = doi.merge(page.records).values()
+    assert (a.title, a.abstract, a.abstract_number) == (title, text, "7")
+    cols = ds.entry.research_columns
+    assert cols is not None
+    prov = doi_harvest.Provenance(
+        url="https://api.crossref.org/x", sha256="0" * 64, retrieved_at="2026-12-25T00:00:00+00:00"
+    )
+    row = doi_harvest.row(a, sup=sup, prov=prov, conference_name="IDWeek", cols=cols)
+    assert (row["title"], row["abstract_text"]) == (title, text) and "hiv" in row["condition_tags"].split(
+        "; "
+    )
+    old = {
+        **row,
+        "doi": "10.1093/ofid/old",
+        "title": "8. Old",
+        "abstract_text": "Grew 10 5 CFU/mL, <LOD and >5",
+    }
+    con = duckdb.connect()
+    con.execute("CREATE TABLE raw (" + ", ".join(f'"{c}" VARCHAR' for c in row) + ")")
+    con.executemany(
+        f"INSERT INTO raw VALUES ({', '.join('?' * len(row))})", [list(r.values()) for r in (row, old)]
+    )
+    stage_entry(con, ds.entry, ds.contract, "raw", table="t", present=set(row))
+    assert con.execute("SELECT title, abstract_text, authors FROM t ORDER BY title").fetchall() == [
+        ("7. HIV 1 RNA", "Grew 10^5 CFU/mL, p <0.05 & bla NDM-1.", row["authors"]),
+        ("8. Old", "Grew 10 5 CFU/mL, <LOD and >5", row["authors"]),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -317,14 +395,14 @@ def test_parse_crossref_keeps_only_the_supplement() -> None:
     assert first == doi.ApiRecord(
         doi="10.1093/ofid/ofaf695.001",
         api="crossref",
-        title="1. Candida auris in a cohort & more",
+        title="1. <i>Candida auris</i> in a cohort &amp; more",
         authors="Ana Ruiz; IDWeek Study Group; Lee",
         journal="Open Forum Infectious Diseases",
         volume="13",
         issue="Supplement_1",
         pages="S1",
         published="2026-01-09",
-        abstract="Background we studied MRSA.",
+        abstract="<jats:p>Background  we studied\nMRSA.</jats:p>",
         licence=CC_BY,
     )
     assert third.title is None and third.abstract is None and third.licence is None
@@ -553,6 +631,16 @@ _records = st.builds(
 )
 
 
+@pytest.mark.parametrize("blank", ["<p>&#160;</p>", "<p>&nbsp;</p>", " <b> </b> "])
+def test_a_blank_title_or_text_never_hides_another_apis(blank: str) -> None:
+    page = doi.parse_crossref(crossref_body([cr_item(1, title=[blank], abstract=blank)]), SUP)
+    other = doi.ApiRecord(
+        doi=page.records[0].doi, api="europepmc", title="T", abstract="Text.", licence="cc by"
+    )
+    [a] = doi.merge([*page.records, other]).values()
+    assert (a.title, a.abstract, a.abstract_api) == ("T", "Text.", "europepmc")
+
+
 @settings(max_examples=150, deadline=None)
 @given(st.lists(_records, max_size=25), st.randoms(use_true_random=False))
 def test_dedupe_across_apis_gives_one_record_per_doi(records: list[doi.ApiRecord], rnd: Any) -> None:
@@ -604,7 +692,10 @@ def test_harvest_reads_every_page_and_writes_one_row_per_doi(registry: Any, tmp_
     rows = {r["doi"]: r for r in private.read_rows(tmp_path, registry.get("idweek_abstracts")).rows}  # type: ignore[union-attr]
     r1 = rows["10.1093/ofid/ofaf695.001"]
     assert r1["conference"] == "IDWeek" and r1["year"] == 2025 and r1["granularity"] == "abstract"
-    assert r1["abstract_number"] == "1" and r1["abstract_text"] == "Background we studied MRSA."
+    assert (
+        r1["abstract_number"] == "1"
+        and r1["abstract_text"] == "<jats:p>Background  we studied\nMRSA.</jats:p>"
+    )
     assert r1["abstract_tier"] == "public" and r1["abstract_licence"] == CC_BY
     assert r1["page_url"] == r1["doi_url"] == "https://doi.org/10.1093/ofid/ofaf695.001"
     assert r1["poster_url"] is None and r1["category"] is None and r1["session_type"] is None
@@ -1018,3 +1109,218 @@ def test_every_private_text_store_declares_its_text_column() -> None:
             assert (
                 ds.entry.research_columns is not None and ds.entry.research_columns.text == "abstract_text"
             ), ds.id
+
+
+# ------------------------------------------------------------------------------------- what a listing leaves out
+
+
+def _listing(*items: dict[str, Any], **kw: Any) -> FakeApis:
+    return FakeApis([crossref_body(list(items), cursor=None)], **kw)
+
+
+def _held(registry: Any, lake: Path) -> dict[str, dict[str, Any]]:
+    got = private.read_rows(lake, registry.get("idweek_abstracts"))
+    assert got is not None
+    return {r["doi"].rsplit(".", 1)[1]: r for r in got.rows}
+
+
+def _harvest(registry: Any, lake: Path, get: FakeApis, **kw: Any) -> doi_harvest.HarvestSummary:
+    return doi_harvest.harvest(registry, lake, "idweek", year=2025, enrich=False, get=get, **kw)
+
+
+def _age(registry: Any, lake: Path, when: str) -> None:
+    """The stored rows as an earlier run would have left them: listed at ``when``."""
+    ds = registry.get("idweek_abstracts")
+    rows = [dict(r, retrieved_at=when) for r in private.stored_rows(lake, ds, "year=2025").values()]
+    private.write_rows(lake, ds, "year=2025", rows, complete=True, replace=True)
+
+
+EARLIER = "2026-01-02T03:04:05+00:00"
+
+
+def test_an_abstract_a_later_listing_leaves_out_is_kept_until_it_is_listed_again(
+    registry: Any, tmp_path: Path
+) -> None:
+    _harvest(registry, tmp_path, _listing(cr_item(1), cr_item(2), cr_item(3)))
+    assert {r["last_listed_at"] for r in _held(registry, tmp_path).values()} == {None}
+    _age(registry, tmp_path, EARLIER)
+
+    s = _harvest(registry, tmp_path, _listing(cr_item(1)))
+    assert (s.listed, s.rows, s.stored_rows, s.kept) == (1, 1, 3, 2)
+    assert "kept: 2 stored abstracts that this listing left out" in s.lines()
+    assert not any("ofaf695" in line for line in s.lines())  # a count only
+    held = _held(registry, tmp_path)
+    assert [held[k]["last_listed_at"] for k in ("001", "002", "003")] == [None, EARLIER, EARLIER]
+    assert held["002"]["retrieved_at"] == EARLIER and held["002"]["title"]
+
+    # Left out again: the date stays the last listing that held it. Listed again: the mark goes.
+    s = _harvest(registry, tmp_path, _listing(cr_item(1), cr_item(2)))
+    assert (s.stored_rows, s.kept) == (3, 1)
+    held = _held(registry, tmp_path)
+    assert [held[k]["last_listed_at"] for k in ("001", "002", "003")] == [None, None, EARLIER]
+
+
+def test_a_listing_with_no_abstracts_keeps_every_stored_one(registry: Any, tmp_path: Path) -> None:
+    _harvest(registry, tmp_path, _listing(cr_item(1), cr_item(2)))
+    _age(registry, tmp_path, EARLIER)
+    s = _harvest(registry, tmp_path, _listing())
+    assert (s.listed, s.rows, s.stored_rows, s.kept) == (0, 0, 2, 2)
+    assert {r["last_listed_at"] for r in _held(registry, tmp_path).values()} == {EARLIER}
+
+
+@pytest.mark.parametrize(
+    "correction",
+    [
+        {"exclude_dois": ["10.1093/ofid/ofaf695.002"]},
+        {"doi_pattern": r"10\.1093/ofid/ofaf695\.001"},
+        {"doi_prefix": "10.1093/ofid/ofaf695.001"},
+        {"volume": "14"},
+        {"issue": "Supplement_2"},
+        {"page_prefix": "S9"},
+    ],
+)
+def test_a_catalog_correction_still_removes_a_stored_row(
+    registry: Any, tmp_path: Path, correction: dict[str, Any]
+) -> None:
+    ds = registry.get("idweek_abstracts")
+    _harvest(registry, tmp_path, _listing(cr_item(1), cr_item(2)))
+    moved = {k: v for k, v in correction.items() if k in ("volume", "issue", "page_prefix")}
+    listed = cr_item(1)
+    if moved:  # the listing's one remaining item is one the corrected filters take
+        listed.update(volume=moved.get("volume", listed.get("volume")),
+                      issue=moved.get("issue", listed.get("issue")), page="S9")  # fmt: skip
+    sup = ds.entry.source.supplements[-1]
+    ds.entry.source.supplements[-1] = sup.model_copy(update=correction)
+    try:
+        s = _harvest(registry, tmp_path, _listing(listed))
+    finally:
+        ds.entry.source.supplements[-1] = sup
+    assert (s.stored_rows, s.kept) == (1, 0)
+    assert set(_held(registry, tmp_path)) == {"001"}
+
+
+def test_a_kept_row_takes_the_catalogs_current_text_policy(registry: Any, tmp_path: Path) -> None:
+    ds = registry.get("idweek_abstracts")
+    _harvest(registry, tmp_path, _listing(cr_item(1), cr_item(2)))
+    assert _held(registry, tmp_path)["002"]["abstract_tier"] == "public"
+    sup = ds.entry.source.supplements[-1]
+    ds.entry.source.supplements[-1] = sup.model_copy(
+        update={"text_policy": "link_only", "granularity": "congress"}
+    )
+    try:
+        _harvest(registry, tmp_path, _listing(cr_item(1)))
+    finally:
+        ds.entry.source.supplements[-1] = sup
+    kept = _held(registry, tmp_path)["002"]
+    assert (kept["abstract_tier"], kept["granularity"], kept["abstract_number"]) == (
+        "link_only",
+        "congress",
+        None,
+    )
+
+
+def test_a_row_stored_before_the_column_reads_and_is_kept(registry: Any, tmp_path: Path) -> None:
+    ds = registry.get("idweek_abstracts")
+    _harvest(registry, tmp_path, _listing(cr_item(1), cr_item(2)))
+    _age(registry, tmp_path, EARLIER)
+    path = private.area(tmp_path, ds.id) / "year=2025.jsonl"
+    old = [json.loads(line) for line in path.read_text().splitlines()]
+    for r in old:
+        del r["last_listed_at"]
+    path.write_text("".join(json.dumps(r) + "\n" for r in old))
+    assert _harvest(registry, tmp_path, _listing(cr_item(1))).kept == 1
+    assert _held(registry, tmp_path)["002"]["last_listed_at"] == EARLIER
+
+
+def test_a_sample_leaves_an_earlier_mark_on_rows_it_does_not_read(registry: Any, tmp_path: Path) -> None:
+    _harvest(registry, tmp_path, _listing(cr_item(1), cr_item(2)))
+    _age(registry, tmp_path, EARLIER)
+    _harvest(registry, tmp_path, _listing(cr_item(1)))
+    s = _harvest(registry, tmp_path, _listing(cr_item(1), cr_item(2)), max_records=1)
+    assert (s.stored_rows, s.kept) == (2, 0)
+    assert _held(registry, tmp_path)["002"]["last_listed_at"] == EARLIER
+
+
+def _corrected(registry: Any, **correction: Any) -> Any:
+    """The catalog's 2025 supplement corrected, put back on exit."""
+    sups = registry.get("idweek_abstracts").entry.source.supplements
+    was = sups[-1]
+
+    @contextlib.contextmanager
+    def held() -> Any:
+        sups[-1] = was.model_copy(update=correction)
+        try:
+            yield
+        finally:
+            sups[-1] = was
+
+    return held()
+
+
+def _complete(registry: Any, lake: Path) -> bool:
+    return private.is_complete(lake, registry.get("idweek_abstracts"), "year=2025")
+
+
+def test_an_empty_listing_does_not_make_a_sample_a_full_read(registry: Any, tmp_path: Path) -> None:
+    _harvest(registry, tmp_path, _listing(cr_item(1), cr_item(2)), max_records=1)
+    assert not _complete(registry, tmp_path)
+    s = _harvest(registry, tmp_path, _listing())
+    assert (s.stored_rows, s.kept) == (1, 1) and not _complete(registry, tmp_path)
+
+
+def test_a_correction_that_takes_every_stored_row_empties_the_year(registry: Any, tmp_path: Path) -> None:
+    _harvest(registry, tmp_path, _listing(cr_item(1), cr_item(2)))
+    with _corrected(registry, exclude_dois=[cr_item(1)["DOI"], cr_item(2)["DOI"]]):
+        s = _harvest(registry, tmp_path, _listing())
+    assert (s.stored_rows, s.kept) == (0, 0)
+    assert _held(registry, tmp_path) == {}
+    assert (private.area(tmp_path, "idweek_abstracts") / "year=2025.jsonl").read_text() == ""
+
+
+def test_a_doi_the_publisher_moved_is_not_kept(registry: Any, tmp_path: Path) -> None:
+    _harvest(registry, tmp_path, _listing(cr_item(1), cr_item(2)))
+    s = _harvest(registry, tmp_path, _listing(cr_item(1), cr_item(2, issue="4")))
+    assert (s.stored_rows, s.kept) == (1, 0) and set(_held(registry, tmp_path)) == {"001"}
+
+
+@pytest.mark.parametrize(
+    ("correction", "kept"),
+    [
+        ({"issn": "1234-5678"}, False),
+        ({"from_pub_date": "2026-02-01", "until_pub_date": "2026-03-31"}, False),
+        ({"from_pub_date": "2025-10-01", "until_pub_date": "2025-12-31"}, False),
+        ({"from_pub_date": "2026-01-09", "until_pub_date": "2026-01-09"}, True),
+    ],
+)
+def test_a_corrected_issn_or_date_window_removes_the_rows_outside_it(
+    registry: Any, tmp_path: Path, correction: dict[str, Any], kept: bool
+) -> None:
+    _harvest(registry, tmp_path, _listing(cr_item(1)))
+    with _corrected(registry, **correction):
+        s = _harvest(registry, tmp_path, _listing())
+    assert (s.stored_rows, s.kept) == ((1, 1) if kept else (0, 0))
+
+
+@pytest.mark.parametrize(
+    ("published", "kept"), [(None, True), ("2026", True), ("2026-01", True), ("2025-12", False)]
+)
+def test_a_partial_date_is_outside_only_when_all_of_it_is(published: str | None, kept: bool) -> None:
+    row = {
+        "doi": "10.1093/ofid/ofaf695.001", "volume": "13", "issue": "Supplement_1", "published": published,
+        "source_url": doi.crossref_url(SUP),
+    }  # fmt: skip
+    window = SUP.model_copy(update={"from_pub_date": "2026-01-05", "until_pub_date": "2026-01-31"})
+    assert doi.still_in_supplement(row, window) is kept
+
+
+def test_a_kept_row_follows_a_loosened_policy(registry: Any, tmp_path: Path) -> None:
+    with _corrected(registry, text_policy="link_only", granularity="congress"):
+        _harvest(registry, tmp_path, _listing(cr_item(1), cr_item(2)))
+    assert _held(registry, tmp_path)["002"]["abstract_tier"] == "link_only"
+    _harvest(registry, tmp_path, _listing(cr_item(1)))
+    kept = _held(registry, tmp_path)["002"]
+    assert (kept["abstract_tier"], kept["granularity"], kept["abstract_number"]) == (
+        "public",
+        "abstract",
+        "2",
+    )

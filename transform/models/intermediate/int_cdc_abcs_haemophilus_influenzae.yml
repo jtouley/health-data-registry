@@ -15,7 +15,6 @@ models:
     contract: contracts/cdc_abcs_haemophilus_influenzae.odcs.yaml
     contract_id: cdc_abcs_haemophilus_influenzae
     contract_version: 0.3.0
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: cdc_abcs_haemophilus_influenzae_has_rows
@@ -94,8 +93,7 @@ models:
             races (every distinct value on the full table, checked 2026-12-20: 112 Race rows of 1,337, four per
             year from 1997 to 2024, all of them topic Case rates; observed, not a published list). A race question
             is matched against these exact labels, so a new or relabelled group (CDC splitting Other races, say)
-            would go unanswered without this check. Whether the groups count Hispanic patients is not stated (see
-            openQuestions).'
+            would go unanswered without this check. Whether the groups count Hispanic patients is not stated.'
   - odcs_check:
       name: cdc_abcs_haemophilus_influenzae_race_view_values_present
       arguments:
@@ -139,7 +137,7 @@ models:
           contract: contracts/cdc_abcs_haemophilus_influenzae.odcs.yaml
           checks: A value the publisher's units column gives as Percent (the share of cases with a syndrome) lies
             between 0 and 100. On 2026-12-11 every one lay between 0 and 1 (a proportion); this rule checks only
-            the labelled range, and the proportion reading is an open question.
+            the labelled range, and the proportion reading isn't established.
   - odcs_check:
       name: cdc_abcs_haemophilus_influenzae_percents_still_published_0_to_1
       arguments:

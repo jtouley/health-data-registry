@@ -13,8 +13,7 @@ models:
   meta:
     contract: contracts/mdhhs_hiv_causes_of_death.odcs.yaml
     contract_id: mdhhs_hiv_causes_of_death
-    contract_version: 0.1.0
-    contract_status: draft
+    contract_version: 0.1.1
     primary_key: []
   columns:
   - name: view

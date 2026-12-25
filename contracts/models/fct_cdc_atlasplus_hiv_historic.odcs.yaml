@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_atlasplus_hiv_historic
 name: Fact - CDC AtlasPlus historical extract, national HIV indicators by gender identity, age, race/ethnicity and transmission category
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -22,7 +22,7 @@ schema:
       - property: conformedDimensions
         description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none."
         value:
-          place: {column: place, keyedBy: name}
+          place: {column: place, keyedBy: name, level: place_level}
           condition: {column: condition, keyedBy: label}
           time: {column: year, grain: year}
       - {property: source, value: cdc_atlasplus_hiv_historic}
@@ -56,6 +56,26 @@ schema:
         required: true
         description: "The place as CDC writes it: 'US', the United States, on every row. The key to the place dimension, read by name (geo.py reads US as the United States)."
         customProperties: [{property: role, value: dimension}, {property: sourceField, value: geography}]
+      - name: place_level
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: 'What kind of place the row is: nation on the United States rows, which are every row of this file;
+          ''not stated'' for any other place name. Compare places of one level only.'
+        customProperties:
+        - property: role
+          value: dimension
+        - property: derivedBy
+          description: CDC writes 'US', the United States, on every row (the source contract's geography_is_the_united_states
+            rule).
+          value:
+            cases:
+            - when:
+                column: geography
+                equals: US
+              then: nation
+            otherwise: not stated
+            otherwiseWarns: true
       - name: age_group
         physicalType: VARCHAR
         logicalType: string

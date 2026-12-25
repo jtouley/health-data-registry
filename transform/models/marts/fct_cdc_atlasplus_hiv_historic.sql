@@ -6,6 +6,7 @@ select
   "indicator" as "indicator",
   "year" as "year",
   "geography" as "place",
+  case when trim(cast("geography" as varchar)) = 'US' then 'nation' else 'not stated' end as "place_level",
   "age_group" as "age_group",
   "race_ethnicity" as "race_ethnicity",
   "sex" as "sex",

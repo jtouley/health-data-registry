@@ -14,7 +14,6 @@ models:
     contract: contracts/cdc_fluview_ilinet.odcs.yaml
     contract_id: cdc_fluview_ilinet
     contract_version: 0.5.0
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: cdc_fluview_ilinet_has_rows
@@ -71,10 +70,10 @@ models:
           contract: contracts/cdc_fluview_ilinet.odcs.yaml
           checks: 'The newest week in the load ends no more than 21 days before the load was fetched. The download
             fetched on 2026-12-11 ended with week 47 of 2026, which ended on 28 November, 13 days before; the catalog
-            refreshes it weekly. The declared request names FluView''s seasons up to 2026-27 (open question ''Seasons''):
-            from October 2027, or if CDC stops updating, each refresh still succeeds with no new weeks and load_within_refresh
-            still passes, because it times our load, not the data. This rule times the data, so every answer from
-            the load carries the warning. The 21 days is this contract''s declaration, for the maintainer''s review.'
+            refreshes it weekly. The declared request names FluView''s seasons up to 2026-27: from October 2027,
+            or if CDC stops updating, each refresh still succeeds with no new weeks and load_within_refresh still
+            passes, because it times our load, not the data. This rule times the data, so every answer from the
+            load carries the warning. The 21 days is this contract''s declaration, for the maintainer''s review.'
   - odcs_check:
       name: cdc_fluview_ilinet_hhs_region_rows_present
       arguments:
@@ -692,8 +691,7 @@ models:
     description: 'The place (column ''REGION''): an HHS region (''Region 1'' to ''Region 10''), or a state or jurisdiction
       by name (the 50 states, District of Columbia, New York City, Puerto Rico, Virgin Islands, Commonwealth of
       the Northern Mariana Islands). On national rows CDC writes X here; the row is the United States (region_type
-      National). New York City is its own row; whether the New York row includes it is not stated (open question
-      ''New York'').'
+      National). New York City is its own row; whether the New York row includes it is not stated.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -760,8 +758,7 @@ models:
     description: 'What CDC wrote in place of the number in column ''% WEIGHTED ILI'', as written (surrounding spaces
       trimmed): X so far. Empty beside a published number and where the cell is empty. Any text in the column that
       is not a plain number is kept here, so a new code is reported, never lost. Codes (publisher''s codebook):
-      X = CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means
-      (open question ''X'').'
+      X = CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -787,8 +784,7 @@ models:
     description: 'What CDC wrote in place of the number in column ''%UNWEIGHTED ILI'', as written (surrounding spaces
       trimmed): X so far. Empty beside a published number and where the cell is empty. Any text in the column that
       is not a plain number is kept here, so a new code is reported, never lost. Codes (publisher''s codebook):
-      X = CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means
-      (open question ''X'').'
+      X = CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -814,8 +810,7 @@ models:
     description: 'What CDC wrote in place of the number in column ''AGE 0-4'', as written (surrounding spaces trimmed):
       X so far. Empty beside a published number and where the cell is empty. Any text in the column that is not
       a plain number is kept here, so a new code is reported, never lost. Codes (publisher''s codebook): X = CDC
-      writes X in place of a number here; FluView''s download has no data dictionary saying what X means (open question
-      ''X'').'
+      writes X in place of a number here; FluView''s download has no data dictionary saying what X means.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -840,8 +835,7 @@ models:
     description: 'What CDC wrote in place of the number in column ''AGE 5-24'', as written (surrounding spaces trimmed):
       X so far. Empty beside a published number and where the cell is empty. Any text in the column that is not
       a plain number is kept here, so a new code is reported, never lost. Codes (publisher''s codebook): X = CDC
-      writes X in place of a number here; FluView''s download has no data dictionary saying what X means (open question
-      ''X'').'
+      writes X in place of a number here; FluView''s download has no data dictionary saying what X means.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -867,8 +861,7 @@ models:
     description: 'What CDC wrote in place of the number in column ''AGE 25-49'', as written (surrounding spaces
       trimmed): X so far. Empty beside a published number and where the cell is empty. Any text in the column that
       is not a plain number is kept here, so a new code is reported, never lost. Codes (publisher''s codebook):
-      X = CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means
-      (open question ''X'').'
+      X = CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -895,8 +888,7 @@ models:
     description: 'What CDC wrote in place of the number in column ''AGE 25-64'', as written (surrounding spaces
       trimmed): X so far. Empty beside a published number and where the cell is empty. Any text in the column that
       is not a plain number is kept here, so a new code is reported, never lost. Codes (publisher''s codebook):
-      X = CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means
-      (open question ''X'').'
+      X = CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -922,8 +914,7 @@ models:
     description: 'What CDC wrote in place of the number in column ''AGE 50-64'', as written (surrounding spaces
       trimmed): X so far. Empty beside a published number and where the cell is empty. Any text in the column that
       is not a plain number is kept here, so a new code is reported, never lost. Codes (publisher''s codebook):
-      X = CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means
-      (open question ''X'').'
+      X = CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -949,8 +940,7 @@ models:
     description: 'What CDC wrote in place of the number in column ''AGE 65'', as written (surrounding spaces trimmed):
       X so far. Empty beside a published number and where the cell is empty. Any text in the column that is not
       a plain number is kept here, so a new code is reported, never lost. Codes (publisher''s codebook): X = CDC
-      writes X in place of a number here; FluView''s download has no data dictionary saying what X means (open question
-      ''X'').'
+      writes X in place of a number here; FluView''s download has no data dictionary saying what X means.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -976,8 +966,7 @@ models:
     description: 'What CDC wrote in place of the number in column ''ILITOTAL'', as written (surrounding spaces trimmed):
       X so far. Empty beside a published number and where the cell is empty. Any text in the column that is not
       a plain number is kept here, so a new code is reported, never lost. Codes (publisher''s codebook): X = CDC
-      writes X in place of a number here; FluView''s download has no data dictionary saying what X means (open question
-      ''X'').'
+      writes X in place of a number here; FluView''s download has no data dictionary saying what X means.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -1002,8 +991,7 @@ models:
     description: 'What CDC wrote in place of the number in column ''NUM. OF PROVIDERS'', as written (surrounding
       spaces trimmed): X so far. Empty beside a published number and where the cell is empty. Any text in the column
       that is not a plain number is kept here, so a new code is reported, never lost. Codes (publisher''s codebook):
-      X = CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means
-      (open question ''X'').'
+      X = CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -1029,8 +1017,7 @@ models:
     description: 'What CDC wrote in place of the number in column ''TOTAL PATIENTS'', as written (surrounding spaces
       trimmed): X so far. Empty beside a published number and where the cell is empty. Any text in the column that
       is not a plain number is kept here, so a new code is reported, never lost. Codes (publisher''s codebook):
-      X = CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means
-      (open question ''X'').'
+      X = CDC writes X in place of a number here; FluView''s download has no data dictionary saying what X means.'
     meta:
       logical_type: string
       physical_type: VARCHAR

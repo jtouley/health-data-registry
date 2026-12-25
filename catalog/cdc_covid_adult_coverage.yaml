@@ -13,6 +13,8 @@ years: {start: 2023, end: null}
 # (Texas) and Philadelphia County, each beside its "Rest of State": parts of five states, not a county breakdown,
 # so a county question is still told no (no county of any other state, and none in Michigan).
 geography: [nation, region, state, city]
+# HHS regions, as the publisher says (the dataset's Data Quality footnotes: 'information about Regions and which states are included in each region' with a link to HHS's Regional Offices).
+region_scheme: hhs
 shape: estimate_table
 grain: "One row is one place (the nation, an HHS region, a state, or a part of a state), one demographic group, one measure (up-to-date COVID-19 vaccination, or a level of vaccination and intent) and one survey week, holding a weighted survey estimate (%), its 95% confidence interval half width, and the unweighted sample size."
 refresh: weekly
@@ -39,6 +41,8 @@ caveats:
   - "Self-reported vaccination; CDC notes possible bias from households without cell phones and from who answers the survey."
   - "CDC suppresses an estimate when the cumulative sample is under 30 or the week's sample under 5 (intent: the week's sample under 30); a suppressed estimate is empty, never zero, and keeps CDC's flag."
   - "Parts of five states sit beside the state itself: the cities of Chicago, Houston, Los Angeles, New York and Phoenix, Bexar County (Texas) and Philadelphia County, each with its 'Rest of State' (2026-11-25). They are not a county breakdown; places and groups are never added."
+  - "'National' covers the 50 states, DC, Puerto Rico and the US Virgin Islands."
+  - "'Received a vaccination' differs from the up-to-date 'Yes' estimate for some places, groups and weeks, and CDC doesn't say why. The series read the up-to-date figure."
 gbd:
   # No GBD keys: a vaccination coverage percent is not a GBD measure (contract openQuestions, hard rule 1).
   location_column: geographic_name

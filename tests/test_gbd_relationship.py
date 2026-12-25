@@ -18,6 +18,7 @@ import yaml
 
 from health_data_registry import tools
 from health_data_registry.gbd_relation import REASONS, RowFacts, relate
+from health_data_registry.period_status import not_final
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, RegistryError, load_registry
 from health_data_registry.server import build_server
@@ -67,29 +68,31 @@ def test_a_same_scope_same_measure_in_period_row_is_a_comparable_candidate() -> 
     ("kw", "relationship", "reason", "words"),
     [
         ({"year": 2025}, "context_only", "year_outside_coverage", "GBD's estimates end in 2023, so GBD has no figure for 2025"),
+        ({"period_incomplete": True}, "context_only", "period_incomplete",
+         "this figure is provisional or covers only part of 2023, and GBD's is for the whole year"),
         ({"pathogen": "Candida spp.", "scope": "broader", "condition": "C. auris (clinical cases)",
           "gbd_measure": "deaths"}, "context_only", "broader_pathogen_scope",
          "GBD's Candida spp. covers more than C. auris (clinical cases)"),
         ({"pathogen": "Legionella spp"}, "context_only", "measure_unsupported",
          "GBD's pathogen lookup gives only deaths, DALYs, YLDs, YLLs, not incidence, so no pathogen lookup fits this row"),
-        ({"mapped": False}, "unresolved", "mapping_unknown", "no GBD cause is mapped to this condition in this registry yet"),
+        ({"mapped": False}, "unresolved", "mapping_unknown", "no GBD cause is listed for this condition"),
         ({"mapped": False, "no_cause": "GBD 2023 has no Lyme disease cause."}, "context_only", "no_gbd_cause",
          "GBD has no cause for this condition (GBD 2023 has no Lyme disease cause)"),
         ({"partial_area": "the Ohio sites only, not the whole state"}, "context_only", "partial_geography",
          "this row covers the Ohio sites only, not the whole state; GBD models the whole place"),
         ({"scope": None}, "unresolved", "scope_undeclared",
-         "whether GBD's Syphilis uses the same case definition as these reported counts isn't confirmed yet"),
+         "GBD's Syphilis isn't stated to use the same case definition as these reported counts"),
         ({"scope": None, "cause": "Lower respiratory infections", "pathogen": "Legionella spp", "gbd_measure": "deaths",
           "condition": "Legionellosis"}, "unresolved", "scope_undeclared",
-         "whether GBD's Legionella spp counts the same infections as Legionellosis isn't confirmed yet"),
+         "GBD's Legionella spp isn't stated to count the same infections as Legionellosis"),
         ({"unkeyed_area": "the United States as a whole"}, "unresolved", "area_not_keyed",
-         "this row is one figure for the United States as a whole, which isn't matched to a GBD location"),
+         "this row is one figure for the United States as a whole, which has no matching GBD location"),
         ({"gbd_measure": None, "measure": "rate"}, "unresolved", "measure_undeclared",
-         "which GBD measure matches this rate figure isn't declared"),
+         "no GBD measure is listed as matching this rate figure"),
         ({"gbd_measure": None, "no_gbd_measure": "GBD has no hospitalization measure."}, "context_only",
          "measure_no_gbd_counterpart", "no GBD measure counts what this cases figure counts"),
         ({"basis_unresolved": True}, "unresolved", "geography_basis_unresolved", "facility or by patient residence"),
-        ({"located": False}, "unresolved", "location_unmatched", "this place has no GBD location name in this registry"),
+        ({"located": False}, "unresolved", "location_unmatched", "this place has no matching GBD location name"),
     ],
 )  # fmt: skip
 def test_each_reason_has_its_relationship_and_a_plain_explanation(
@@ -107,6 +110,25 @@ def test_a_known_mismatch_outranks_an_unknown_and_reasons_keep_one_order() -> No
     assert r.reasons == ("year_outside_coverage", "scope_undeclared", "measure_unsupported")
     assert r.codes == "year_outside_coverage;scope_undeclared;measure_unsupported"
     assert list(r.reasons) == [c for c in REASONS if c in r.reasons]
+
+
+@pytest.mark.parametrize(
+    ("status", "final"),
+    [
+        ("provisional: the publisher marks this row", False),
+        ("provisional: covers only through June 2023", False),
+        ("incomplete: running total last published at week 30", False),
+        ("2023*; provisional: the publisher calls 2023 data preliminary", False),
+        ("not marked provisional: the publisher marks its provisional rows, and doesn't say an unmarked row is final", True),
+        ("the publisher marks no provisional or final status for this row", True),
+    ],
+)  # fmt: skip
+def test_a_row_status_says_whether_its_figure_is_provisional_or_part(status: str, final: bool) -> None:
+    assert not_final(status) is not final
+
+
+def test_a_part_year_past_gbds_last_year_is_said_once() -> None:
+    assert relate(facts(year=2025, period_incomplete=True)).reasons == ("year_outside_coverage",)
 
 
 # ------------------------------------------------------------------------------------------ C. auris, real registry
@@ -172,6 +194,8 @@ def test_a_mixed_year_request_keeps_each_year_with_its_own_relationship(
     assert same_year["gbd_relationship"] == "context_only"
     assert "year_outside_coverage" not in same_year["gbd_reasons"]
     assert "broader_pathogen_scope" in same_year["gbd_reasons"].split(";")
+    # A year-end running total is provisional, so it is never set against GBD's figure for the whole year (#917).
+    assert "period_incomplete" in same_year["gbd_reasons"].split(";")
     assert (
         "GBD's Candida spp. covers more than C. auris (clinical cases)" in same_year["gbd_relationship_note"]
     )
@@ -310,7 +334,7 @@ def test_an_unmapped_condition_is_unresolved_on_the_row(tmp_path: Path) -> None:
     (row,) = _rows(_json(tools.get_aligned_with_gbd(reg, eng, condition="syphilis", locations=["Michigan"],
                                                      fmt="json")))  # fmt: skip
     assert (row["gbd_relationship"], row["gbd_reasons"]) == ("unresolved", "mapping_unknown")
-    assert "no GBD cause is mapped to this condition in this registry yet" in row["gbd_relationship_note"]
+    assert "no GBD cause is listed for this condition" in row["gbd_relationship_note"]
 
 
 def test_an_out_of_period_cause_lookup_goes_to_the_context_section_not_the_row(tmp_path: Path) -> None:

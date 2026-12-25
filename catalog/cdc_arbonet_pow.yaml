@@ -44,6 +44,7 @@ caveats:
   - "The '2004-2025' rows are CDC's cumulative counts for the whole period; they equal the sum of the yearly rows (checked for every state and type on 2026-12-11) and sit beside them, never added again."
   - "CDC: 'All data are finalized as of September 16, 2026.' Year is probably the year of illness onset (the page's charts are by onset; not stated for this file). The current season (2026) is preliminary and is not in this file."
   - "Counts only: CDC publishes no state incidence in this file. A rate per 100,000 here is computed from the Census population of the state of residence; with so few cases a year, read any rate with care."
+  - "CDC's page and file don't state which case definition applies here, or whether the counts include probable as well as confirmed cases."
 gbd:
   location_column: state
   causes: []
@@ -54,15 +55,6 @@ conditions:
   source: "The whole file is CDC's ArboNET Powassan virus disease human cases (the map title 'Powassan virus human disease cases reported by state of residence' on CDC's historic data page, checked 11 Dec 2026)."
   labels:
     - "Powassan virus disease"
-  aliases:
-    - alias: "Powassan virus"
-      label: "Powassan virus disease"
-      source: "https://www.cdc.gov/powassan/data-maps/historic-data.html (CDC's historic data page: 'The visuals on this dashboard display Powassan virus data from 2004 – 2025'; read 2026-12-11)"
-      review: publisher_codebook
-    - alias: "Powassan"
-      label: "Powassan virus disease"
-      source: "https://www.cdc.gov/powassan/data-maps/historic-data.html (CDC's page title path /powassan/ and its data page 'Powassan virus data'; read 2026-12-11)"
-      review: publisher_codebook
 contract: contracts/cdc_arbonet_pow.odcs.yaml
 semantic_model: semantic/cdc_arbonet_pow.yaml
 status: draft

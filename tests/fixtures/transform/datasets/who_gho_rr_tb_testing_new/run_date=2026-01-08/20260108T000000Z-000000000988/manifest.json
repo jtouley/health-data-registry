@@ -1,0 +1,18 @@
+{
+  "dataset": "who_gho_rr_tb_testing_new",
+  "snapshot_id": "20260108T000000Z-000000000988",
+  "contract_version": "synthetic",
+  "semantic_version": "synthetic",
+  "catalog_status": "draft",
+  "retrieved_at": "2026-01-08T00:00:00+00:00",
+  "source_urls": [
+    "https://example.invalid/synthetic/who_gho_rr_tb_testing_new.json"
+  ],
+  "raw_sha256": [
+    "ada2db3097608416f87ba7efc7106990c749de2e75c3a737841fe1711910f965"
+  ],
+  "row_count": 5,
+  "licence": "synthetic",
+  "redistribution": false,
+  "partial": false
+}

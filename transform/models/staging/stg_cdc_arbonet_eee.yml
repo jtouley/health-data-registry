@@ -15,7 +15,6 @@ models:
     contract: contracts/cdc_arbonet_eee.odcs.yaml
     contract_id: cdc_arbonet_eee
     contract_version: 0.2.1
-    contract_status: draft
     primary_key: []
   data_tests:
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
@@ -65,8 +64,8 @@ models:
   - name: year
     data_type: varchar
     description: 'The year as CDC writes it, kept as text, probably the year of illness onset (the page''s charts
-      are by onset; not stated for this file, see openQuestions): ''2003'' to ''2025'', or ''2003-2025'' on CDC''s
-      cumulative rows for the whole period (totalRows).'
+      are by onset; not stated for this file): ''2003'' to ''2025'', or ''2003-2025'' on CDC''s cumulative rows
+      for the whole period (totalRows).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -132,11 +131,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_arbonet_eee_legend_categories_filled
-        config:
-          severity: warn
   - name: document_url
     data_type: varchar
     description: 'Added by the adapter, not by CDC: the address of the file this row was read from.'

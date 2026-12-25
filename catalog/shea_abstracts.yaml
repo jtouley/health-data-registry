@@ -51,6 +51,9 @@ apa:
   publisher: "Cambridge University Press"
 source:
   portal: doi
+  # The title, journal and text are stored as sent, markup included; this step reads them as plain text.
+  extensions:
+  - {name: inline_markup, hook: staging, args: {columns: [title, journal, abstract_text]}}
   host: api.crossref.org
   dataset: journals/2732-494X
   landing_url: https://www.cambridge.org/core/journals/antimicrobial-stewardship-and-healthcare-epidemiology
@@ -149,6 +152,7 @@ caveats:
   a model; a missing tag doesn't mean the topic is absent.
 - Kept in this source's private store only for now. CC BY and CC0 abstracts may be shared publicly, always with
   their authors, title, journal, DOI link and licence; other licences never are.
+- "Which journal supplement belongs to which year's SHEA meeting is inferred from the journal's issues; check the supplement before citing the meeting."
 contract: contracts/shea_abstracts.odcs.yaml
 semantic_model: semantic/shea_abstracts.yaml
 status: draft

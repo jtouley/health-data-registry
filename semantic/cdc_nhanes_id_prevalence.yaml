@@ -6,7 +6,10 @@ dataset: cdc_nhanes_id_prevalence
 # seroprevalence_by_subgroup, so get_series answers a question about women or an age group from NCHS's own rows.
 # 0.4.0: NCHS's race and Hispanic origin estimates, declared as a breakdown the same way, under NCHS's own labels.
 # 0.5.0: condition_synonyms (HSV-1, HSV-2), moved here from the catalog's aliases.
-version: 0.5.0
+# 0.6.0: place_is: each figure is the United States' own, so a question naming it reads the figure.
+# 0.6.1: seroprevalence_by_subgroup says that, read on its own, it holds every grouping side by side.
+# 0.7.0 (#807): NCHS's "Sex and age group" rows, read when a question asks for both.
+version: 0.7.0
 dimensions:
   - {name: cycle, column: time_period, type: time, grain: survey_cycle, non_additive: false, description: "Two-year NHANES survey cycle, such as 2017-2018."}
   - name: infection
@@ -40,7 +43,7 @@ metrics:
     filters: ["population_group = 'Total'", "estimate_type = 'Percent of population, crude'"]
     uncertainty: {lower: seroprevalence_lower, upper: seroprevalence_upper}
   - name: seroprevalence_by_subgroup
-    description: "Crude percent with antibody for one published subgroup (an age band, a sex, a race and Hispanic origin group, or a sex and age band), with its 95% interval and flag; the Total row is left out and nothing is added."
+    description: "Crude percent with antibody for one published subgroup, with its 95% interval and flag; the Total row is left out and nothing is added. Read without choosing a population_group, it lists age bands, sexes, race and Hispanic origin groups, and sex and age bands side by side: each grouping covers the same people again, so read one grouping at a time."
     measure: seroprevalence
     aggregation: none
     exclude_total_rows: true
@@ -54,6 +57,7 @@ series:
     filters: {infection: "Herpes simplex virus type 1"}
     place_coverage: "the United States (NHANES national sample, adults aged 20-49)"
     time_dimension: cycle
+    place_is: "United States"
     case_definition: "Antibody to herpes simplex virus type 1 from tested sera (NCHS footnote FN_NHANESINFECTIOUS11)"
   - condition: "Herpes simplex virus type 2"
     label: "HSV-2 antibody seroprevalence, adults 20-49 (NHANES, percent)"
@@ -62,6 +66,7 @@ series:
     filters: {infection: "Herpes simplex virus type 2"}
     place_coverage: "the United States (NHANES national sample, adults aged 20-49)"
     time_dimension: cycle
+    place_is: "United States"
     case_definition: "Antibody to herpes simplex virus type 2 from tested sera (NCHS footnote FN_NHANESINFECTIOUS12)"
 # Any catalogued infection label (catalog conditions.labels): the Total estimate with its interval, never added.
 generic_series:
@@ -91,6 +96,17 @@ breakdowns:
     metrics: {seroprevalence_all_adults_20_49: seroprevalence_by_subgroup}
     label: "{label}, {value}"
     source: "the contract's population_group column (value Race and Hispanic origin) and subgroup column (NCHS's race and Hispanic origin groups, as NCHS labels them)"
+# NCHS also publishes each estimate by sex and age together (population_group "Sex and age group"), the subgroup
+# naming both ("Female: 20-29 years"), read when a question asks for sex and age group.
+combined_breakdowns:
+  - by: sex
+    and_by: age_group
+    separator: ": "
+    dimension: subgroup
+    filters: {population_group: "Sex and age group"}
+    metrics: {seroprevalence_all_adults_20_49: seroprevalence_by_subgroup}
+    label: "{label}, {value}"
+    source: "the contract's population_group column (value Sex and age group) and subgroup column (such as Female: 20-29 years)"
 
 # Other names physicians use for the publisher's labels, each with the publisher's own page and words
 # (registry.ConditionSynonym; `kind` codes are the condition_synonyms model contract's codeList).

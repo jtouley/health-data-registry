@@ -58,6 +58,10 @@ caveats:
   - "A pathogen, site or age group with no row in a year's table has no published figure. CDC does not say whether a missing row means no infections, so it is never read as zero."
   - "The age groups (under 5, 5-9, 10-19, 20-64, 65 and older) are CDC's; in some years the age rows add to slightly fewer infections than the total (infections with no recorded age, read from the totals), so the all-ages figure is CDC's total row, never a sum of age groups."
   - "Pathogens are different infections and are never added together; one table's rows are never added to another's."
+  - The summaries don't say from which year infections found only by culture-independent tests (CIDTs) were counted,
+    so a rise across years can partly reflect testing.
+  - The summaries don't say whether Salmonella counts include serotypes Typhi and Paratyphi.
+  - The summaries don't say within how many days of specimen collection hospitalizations and deaths are counted.
 gbd:
   # Proposed GBD keys, not reviewed (hard rules 1 and 3): each pathogen series to the GBD cause and pathogen named
   # in the GBD 2023 cause-etiology pairs for Diarrheal diseases (IHME connector, read 2026-12-11). Incidence of

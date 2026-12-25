@@ -17,10 +17,13 @@ Where the server reads each source from (query.Engine decides, in this order):
    is checked against the release manifest's sha256 before use, and again each time the server reconnects. A
    release built with another contract version than the installed contract is refused (fail closed), unless a
    maintainer's compatibility decision (decisions.py, read through the registry) lets the installed contract text
-   read the exact contract text (sha256) the release was built with.
+   read the exact contract text (sha256) the release was built with, or every change since that text is metadata
+   (ADR 0026). The text is the one contracts/_history keeps, else the release's own copy (contract.odcs.yaml beside
+   the data), read only when its sha256 is the one the release manifest records.
    No token is needed for a public dataset.
-3. A restricted source (licence.redistribution false, e.g. WHO GHO): served live by live.py, fetched from the
-   publisher per request, held in memory only for a few minutes, and never written to disk.
+3. A restricted source (licence.redistribution false, e.g. WHO GHO): answered from its privately
+   saved tables (kept_live.py), else fetched from the publisher by live.py and held in memory only for a few
+   minutes; the publisher's raw data is never written to disk.
 
 The cache lives at $HDR_CACHE (default ~/.cache/health-data-registry). Clients keep only normalised tables
 there; the publishers' raw bytes stay in the maintainers' lake.
@@ -34,6 +37,7 @@ release would add them, and are not in place yet.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import logging
 import math
@@ -47,9 +51,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from health_data_registry import deadline, golive
+from health_data_registry import deadline
 from health_data_registry.build_manifest import BUILD_ID, SHA256, BuildManifestError, read_manifest
-from health_data_registry.publish import HF_PREFIX, data_path, hf_repo_id
+from health_data_registry.contract_changes import ChangeConfigError, load_config
+from health_data_registry.contract_history import readable_from
+from health_data_registry.data_findings import LOAD_RESULTS
+from health_data_registry.publish import CONTRACT_FILE, HF_PREFIX, data_path, hf_repo_id
 from health_data_registry.registry import Dataset
 from health_data_registry.staging import StagingReport
 from health_data_registry.store import Manifest, sha256_file
@@ -207,6 +214,47 @@ def _log_metadata_read(ds: Dataset, release_version: str, release_sha256: str) -
         )  # fmt: skip
 
 
+# Whether an earlier contract text, by (dataset, its version, its sha256, the installed text's sha256), is read by
+# the installed one. The text is its sha256, so one download answers for every release that holds the same one.
+_RELEASE_TEXTS: dict[tuple[str, str, str, str], bool] = {}
+
+
+def _release_text_allows(hub: Hub, ds: Dataset, version: str, sha: object, files: Mapping[str, Any]) -> bool:
+    """Every change from the release's own copy of its contract text to the installed contract is metadata
+    (ADR 0026), by the code that reads contracts/_history (contract_history.readable_from). Asked only where
+    nothing else allows the read, and the copy is fetched only for an earlier version; it is read only when its
+    sha256 is the one the release's manifest records for the source's contract. A release without the copy, a
+    copy that can't be read and any other doubt are False, which is the refusal given without it. A hub that can't
+    be reached is raised as that (hub_unreachable): the next question asks again."""
+    path = f"{ds.id}/{CONTRACT_FILE}"
+    meta = files.get(path)
+    if not isinstance(sha, str) or ds.root is None or not _release_is_older(ds, version):
+        return False
+    if not isinstance(meta, dict) or meta.get("sha256") != sha:
+        return False
+    key = (ds.id, version, sha, ds.contract_sha256)
+    if key not in _RELEASE_TEXTS:
+        try:
+            local = hub.fetch(path)
+            data = local.read_bytes()
+            config = load_config(ds.root)
+        except (HubError, ChangeConfigError, OSError) as e:
+            if isinstance(e, deadline.DeadlineExceeded) or getattr(e, "code", "") == "hub_unreachable":
+                raise  # no time or no connection is not an answer about the text
+            logger.warning("%s: the release's contract text was not read (%s)", ds.id, type(e).__name__)
+            return False
+        if hashlib.sha256(data).hexdigest() != sha:
+            local.unlink(missing_ok=True)  # never kept: the next question downloads it afresh
+            return False
+        found = readable_from(
+            ds.contract.id, ds.contract.version, ds.contract.raw, config, [(f"{version}-{sha}.yaml", data)]
+        )
+        _RELEASE_TEXTS[key] = (version, sha) in found
+    if _RELEASE_TEXTS[key]:
+        _log_metadata_read(ds, version, sha)
+    return _RELEASE_TEXTS[key]
+
+
 def _semver_key(version: str) -> tuple[int, ...] | None:
     try:
         return tuple(int(x) for x in version.split("."))
@@ -233,17 +281,6 @@ def mismatch_phrase(ds: Dataset, release_version: str) -> str:
 
 
 NOT_ON_HUB_PHRASE = "isn't served by this server (it isn't in the open data release this server reads)"
-
-
-def release_checks_note(ds: Dataset, source_manifest: Mapping[str, Any]) -> list[str]:
-    """golive.CHECKS_PENDING for a source that passed the go-live checks when its release was built from another
-    contract text than the one that passed (same version, by a decision in force, or recorded before the text
-    changed): the checks passed for how its figures are read now, not for this copy (ADR 0024). A source that
-    hasn't passed carries the note already (registry.standing_notes), so it is never said twice."""
-    text = (source_manifest.get("contract") or {}).get("sha256")
-    if ds.golive.ready and text is not None and text != ds.contract_sha256:
-        return [golive.CHECKS_PENDING]
-    return []
 
 
 def mismatch_message(ds: Dataset, release_version: str) -> str:
@@ -861,15 +898,11 @@ class Hub:
         contract = sm.get("contract") or {}
         if not isinstance(contract, dict) or not isinstance(sm.get("snapshot"), dict):
             raise HubError("hub_bad_manifest", f"The hub release at {self.url} has a damaged manifest.json.")
-        # A dataset a maintainer kept until it passes the go-live checks (golive.py) is read only as the release it
-        # was kept from holds it (same contract version, snapshot and data file), so its contract version is not
-        # compared: it was built with the earlier text on purpose. Whether a source passed the checks never stops
-        # it being read (ADR 0024); its answers say so (registry.standing_notes).
-        if golive.grandfathered_match(ds, sm, files):
-            return None
         release_cv = str(contract.get("version", ""))
         release_sha = contract.get("sha256")
-        if not contract_compatible(ds, release_cv, str(release_sha) if release_sha else None):
+        if not contract_compatible(
+            ds, release_cv, str(release_sha) if release_sha else None
+        ) and not _release_text_allows(self, ds, release_cv, release_sha, files):
             return HubError(
                 "contract_mismatch",
                 mismatch_message(ds, release_cv),
@@ -877,18 +910,6 @@ class Hub:
                 release_version=release_cv,
             )
         return None
-
-    def held_checks_note(self, ds: Dataset) -> list[str]:
-        """release_checks_note for a source this release serves, only when the release manifest has already been
-        read (never fetches it): what list_caveats says beside the data answers' own note."""
-        if self._release is None:
-            return []
-        try:
-            if self.why_unreadable(ds) is not None:
-                return []
-        except HubError:  # a damaged manifest is told when a figure is asked
-            return []
-        return release_checks_note(ds, self._release["sources"][ds.id])
 
     def checked_build(self, rel: dict[str, Any], sm: dict[str, Any]) -> tuple[str | None, str | None]:
         """The build a source's release entry names (release_build), once build.json itself is checked: downloaded
@@ -936,7 +957,6 @@ class Hub:
             raise why
         sm = rel["sources"][ds.id]
         release_cv = str((sm.get("contract") or {}).get("version", ""))
-        kept = golive.grandfathered_match(ds, sm, rel.get("files") or {})
         path = data_path(ds.id)
         meta = (rel.get("files") or {}).get(path)
         if not meta:
@@ -971,10 +991,12 @@ class Hub:
                 "release_files": files,
                 "notes": [
                     *hub_notes(snap),
-                    *([golive.kept_note(ds)] if kept else []),
-                    *release_checks_note(ds, sm),
                 ],
-                "quality": dict(sm.get("quality") or {}),
+                # The release's dbt results, and those of the load itself, which answers read (data_findings.py).
+                "quality": {
+                    **(sm.get("quality") or {}),
+                    LOAD_RESULTS: list((snap.get("quality") or {}).get("results") or ()),
+                },
                 "build_id": build_id,
                 "build_manifest_sha256": build_sha,
             }

@@ -16,7 +16,6 @@ models:
     contract: contracts/cdc_abcs_pneumococcal.odcs.yaml
     contract_id: cdc_abcs_pneumococcal
     contract_version: 0.3.0
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: cdc_abcs_pneumococcal_has_rows
@@ -95,8 +94,7 @@ models:
             races (every distinct value on the full table, checked 2026-12-20: 112 Race rows of 1,677, four per
             year from 1997 to 2024, all of them topic Case Rates; observed, not a published list). A race question
             is matched against these exact labels, so a new or relabelled group (CDC splitting Other races, say)
-            would go unanswered without this check. Whether the groups count Hispanic patients is not stated (see
-            openQuestions).'
+            would go unanswered without this check. Whether the groups count Hispanic patients is not stated.'
   - odcs_check:
       name: cdc_abcs_pneumococcal_race_view_values_present
       arguments:
@@ -140,7 +138,7 @@ models:
           contract: contracts/cdc_abcs_pneumococcal.odcs.yaml
           checks: A value the publisher's units column gives as Percent (of cases with a syndrome, or of isolates
             not susceptible to an antibiotic) lies between 0 and 100. Every one lay between 0 and 1 on 2026-12-11,
-            so this bound holds on either reading of the scale; whether 0.25 means 25% is an open question.
+            so this bound holds on either reading of the scale; whether 0.25 means 25% isn't established.
   - odcs_check:
       name: cdc_abcs_pneumococcal_rates_and_counts_not_negative
       arguments:
@@ -251,7 +249,7 @@ models:
           rule: fill_rate_value
           contract: contracts/cdc_abcs_pneumococcal.odcs.yaml
           checks: 'No row has a value for the published figure, in the row''s unit: a rate per 100,000 population,
-            a figure CDC labels Percent (published from 0 to 1; see openQuestions), or a count.'
+            a figure CDC labels Percent (published from 0 to 1), or a count.'
   columns:
   - name: year
     data_type: bigint
@@ -277,7 +275,7 @@ models:
     data_type: varchar
     description: 'What the figure measures: Case Rates, Death Rates or Serotypes (rates per 100,000), Number of
       Cases and Deaths (counts), Syndromes (percent of cases), or Antibiotic resistance (percent of isolates not
-      susceptible to an antibiotic as CDC reports it, resistant or nonsusceptible not yet confirmed; or the number
+      susceptible to an antibiotic as CDC reports it, resistant or nonsusceptible not established; or the number
       of isolates).'
     meta:
       logical_type: string
@@ -324,8 +322,8 @@ models:
   - name: value
     data_type: double
     description: 'The published figure, in the row''s unit: a rate per 100,000 population, a figure CDC labels Percent
-      (published from 0 to 1; see openQuestions), or a count. Empty in 5 of the 216 antibiotic resistance percents
-      on 2026-11-25 (Tetracycline3, 1998 to 2002), which are never read as zero.'
+      (published from 0 to 1), or a count. Empty in 5 of the 216 antibiotic resistance percents on 2026-11-25 (Tetracycline3,
+      1998 to 2002), which are never read as zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE

@@ -1,6 +1,6 @@
 id: cdc_outpatient_antibiotic_rx
 title: "ARPSP IQVIA Antibiotic Use (outpatient antibiotic prescriptions dispensed per 1,000 population, by state and year)"
-summary: "CDC outpatient antibiotic prescriptions per 1,000 population by state and year, a covariate read live beside an infectious-disease answer."
+summary: "CDC outpatient antibiotic prescriptions per 1,000 population by state and year, a covariate read beside an infectious-disease answer."
 agency: CDC
 publisher: "Centers for Disease Control and Prevention, Division of Healthcare Quality Promotion (Antimicrobial Resistance & Patient Safety Portal), from IQVIA Xponent data"
 level: federal
@@ -23,10 +23,10 @@ licence:
   # or description) nor CDC's methods PDF states terms for these data (checked 2026-12-11, rechecked 2026-12-25). The data come from
   # IQVIA's Xponent database, a commercial dataset, and CDC's "Use of Agency Materials" page says material
   # "licensed by a third party" is restricted in its use, an exception to CDC's public domain. With no terms that
-  # allow a copy, nothing is mirrored: read live, never stored or published (ADR 0009). A maintainer confirms
+  # allow a copy, nothing is mirrored: raw data never stored, nothing published (ADR 0009). A maintainer confirms
   # (contract openQuestions).
   id: cdc-third-party-licensed
-  name: "CDC figures built from IQVIA's commercial prescription data, with no reuse terms stated, so they are read live from CDC and never copied"
+  name: "CDC figures built from IQVIA's commercial prescription data, with no reuse terms stated"
   redistribution: false
   terms_url: https://www.cdc.gov/other/agencymaterials.html
 citation: "Centers for Disease Control and Prevention. ARPSP IQVIA Antibiotic Use [Data set]. Antimicrobial Resistance & Patient Safety Portal. Data source: IQVIA Xponent. https://data.cdc.gov/d/533q-q3rp (accessed <retrieved_at>)."
@@ -53,7 +53,11 @@ caveats:
   - "Rates are per 1,000 population, from Census population by age group and sex, not per 100,000, and CDC publishes them as whole numbers with no interval."
   - "National age groups: CDC's 2021 annual report prints rates for people under 20 and for 20 and older that differ widely from this data's 0-19 and 20+ rates, though the all-ages national rate matches. CDC doesn't say why, so check the annual report before quoting an age group."
   - "CDC's 2024 stewardship report prints a 2023 national total 4 per 1,000 higher than this data file and the portal pages give."
-  - "These figures are built from IQVIA's commercial data. No reuse terms are stated, so they are read live from CDC for each answer and never stored or republished."
+  - "These figures are built from IQVIA's commercial data. No reuse terms are stated."
+  - Some rates for class Other, ages 0-19, are 0.0 in 2019-2023. CDC doesn't say whether that is rounding of a small
+    rate or no prescriptions.
+  - Five national 2024 rows have no rate (class Other, ages 0-19; and all classes by sex for ages 0-19 and 20 and
+    older); no reason is given.
 gbd:
   # A covariate has no GBD cause. States are keyed by name to GBD's US states.
   location_column: location

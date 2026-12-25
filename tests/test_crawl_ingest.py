@@ -15,7 +15,7 @@ from health_data_registry import adapters, crawl, fetch, landing
 from health_data_registry.browser_fetch import BrowserResult
 from health_data_registry.crawl import refresh_dataset
 from health_data_registry.registry import Dataset, Registry
-from health_data_registry.store import FetchLog, RawFetch
+from health_data_registry.store import FetchLog, RawFetch, read_fetch_log
 from tests.conftest import RECORDS, raw_fetch
 from tests.ingest_helpers import Recording
 
@@ -79,6 +79,12 @@ def test_a_load_is_asked_with_its_type_a_time_limit_a_ceiling_and_a_place_on_dis
     assert kw["headers"] == {"Accept": adapters.TYPES[ds.entry.source.kind].accept}
     assert kw["timeout"] == crawl.FETCH_TIMEOUT_S
     assert (kw["max_bytes"], kw["spool"]) == (ceiling(ds), tmp_path / "raw")
+    assert kw["allowed_hosts"] == ds.entry.source.hosts  # never another source's
+    if ask is declared:
+        request = ds.entry.source.config().request
+        sent_as = (kw["method"], kw["body"], kw["content_type"])
+        assert sent_as == ("POST", request.payloads()[0], request.content_type)
+        assert kw["max_redirects"] == 0
 
 
 def test_a_browser_load_has_the_in_memory_ceiling(
@@ -144,3 +150,128 @@ def test_a_load_read_over_robots_txt_says_so_beside_its_records(tmp_path: Path, 
     meta = tmp_path / "raw_records" / "toy_cases" / f"{made.snapshot_id}.meta.json"
     assert json.loads(meta.read_text(encoding="utf-8"))["robots_overrides"] == read_over
     assert any(read_over[0] in n for n in made.notes)  # and in the words an answer carries
+
+
+def test_a_private_tier_source_is_never_streamed_beside_the_public_raw_files(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, catalogue: Registry
+) -> None:
+    ds = next(d for d in catalogue if d.entry.tier == "private" and not d.entry.source.browser)
+    sent = Sent()
+    plain(getter(monkeypatch, catalogue, tmp_path, ds.id, sent), ds)
+    (kw,) = sent.calls
+    assert kw["max_bytes"] == ceiling(ds) and "spool" not in kw
+
+
+def test_a_live_read_keeps_the_fetchers_own_limits(
+    monkeypatch: pytest.MonkeyPatch, catalogue: Registry
+) -> None:
+    ds, sent = catalogue.get("census_county_pop"), Sent()
+    monkeypatch.setattr(fetch, "fetch", sent)
+    plain(crawl.fetcher(catalogue, None, robots=False), ds)
+    (kw,) = sent.calls
+    assert "max_bytes" not in kw and "spool" not in kw
+
+
+@pytest.mark.parametrize("room", [0, 1])
+def test_a_load_is_held_to_what_the_disk_has_left_and_asks_nothing_of_a_full_one(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, catalogue: Registry, room: int
+) -> None:
+    ds, sent = catalogue.get("census_county_pop"), Sent()
+    get = getter(monkeypatch, catalogue, tmp_path, ds.id, sent)
+    lakes: list[Path] = []
+    monkeypatch.setattr(landing.Ingestion, "room", lambda _config, lake: lakes.append(lake) or room)
+    if room:
+        plain(get, ds)
+    else:
+        with pytest.raises(fetch.FetchRefused) as refused:
+            plain(get, ds)
+        assert refused.value.code == "disk_full"
+    assert [kw["max_bytes"] for kw in sent.calls] == ([1] if room else [])
+    assert lakes == [tmp_path]
+
+
+def landed(lake: Path, source: str) -> dict[str, Any]:
+    found = landing.latest_landed(lake, source)
+    assert found is not None
+    return found
+
+
+def test_a_load_that_stops_at_a_later_page_keeps_what_arrived_and_says_it_is_not_all(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, registry: Registry
+) -> None:
+    def publisher(url: str) -> RawFetch:
+        if url.endswith("2"):
+            raise fetch.FetchRefused("timeout", "slow")
+        return raw_fetch(url, RECORDS)
+
+    def two_pages(_entry: Any, get: Any, **_kw: Any) -> Any:
+        yield adapters.Page(fetch=get("https://data.cdc.gov/1"), records=[])
+        get("https://data.cdc.gov/2")
+
+    monkeypatch.setattr(adapters, "pages", two_pages)
+    ds = registry.get("toy_cases")
+    with pytest.raises(fetch.FetchRefused):
+        refresh_dataset(ds, tmp_path, publisher)
+    doc = landed(tmp_path, ds.id)
+    assert (doc["got"], doc["fetched_all"]) == (1, False)
+    assert "FetchRefused" in doc["problem"]
+
+
+def test_a_load_that_fails_after_every_answer_arrived_says_all_arrived(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, registry: Registry
+) -> None:
+    def broken(*_a: Any, **_kw: Any) -> Any:
+        raise RuntimeError("no room to build")
+
+    monkeypatch.setattr(crawl, "build_snapshot", broken)
+    ds = registry.get("toy_cases")
+    with pytest.raises(RuntimeError):
+        refresh_dataset(ds, tmp_path, toy_publisher)
+    doc = landed(tmp_path, ds.id)
+    assert (doc["fetched_all"], doc["problem"]) == (True, None)
+
+
+def test_what_the_pages_said_about_a_load_reaches_its_snapshot(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, registry: Registry
+) -> None:
+    fetched = raw_fetch("https://data.cdc.gov/a", [])
+    said = adapters.Page(
+        fetch=fetched,
+        records=[],
+        layout={"sheet": "a layout"},
+        provenance={"edition": "one"},
+        rejected=[{"reason": "unreadable"}],
+        person_level="one row per person",
+    )
+    built: list[dict[str, Any]] = []
+    monkeypatch.setattr(adapters, "pages", lambda *_a, **_kw: iter([said, said]))
+    monkeypatch.setattr(crawl, "build_snapshot", lambda *args, **kw: built.append(kw) or args)
+    ds = registry.get("toy_cases")
+    crawl.refresh_dataset(ds, tmp_path, toy_publisher)
+    (kw,) = built
+    assert (kw["layouts"], kw["provenance"]) == ({"sheet": "a layout"}, {"edition": "one"})
+    assert (kw["unread"], len(kw["rejected"]), kw["person_level"]) == (2, 2, "one row per person")
+    assert (kw["partial"], kw["rebuilt_from"], kw["notes"], kw["robots_overrides"]) == (False, None, [], [])
+
+
+def test_reading_saved_answers_again_lists_nothing_new(tmp_path: Path, registry: Registry) -> None:
+    ds = registry.get("toy_cases")
+    made = refresh_dataset(ds, tmp_path, toy_publisher)
+    listings = sorted((tmp_path / "landing" / ds.id).iterdir())
+    again = crawl.parse_landed(ds, tmp_path)
+    assert again.row_count == made.row_count
+    assert sorted((tmp_path / "landing" / ds.id).iterdir()) == listings
+
+
+def test_a_key_in_an_address_is_sent_and_never_written_down(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, catalogue: Registry
+) -> None:
+    ds, sent = catalogue.get("census_county_pop"), Sent()
+    asked: list[str] = []
+    monkeypatch.setattr(landing.Ingestion, "room", lambda *_: ROOMY)
+    monkeypatch.setattr(fetch, "fetch", lambda url, **kw: asked.append(url) or sent(url, **kw))
+    url = f"{ds.entry.source.api_url}?api_key=made-up-key"
+    got = crawl.fetcher(catalogue, FetchLog(tmp_path, ds.id), robots=False)(url)
+    assert asked == [url]
+    assert "made-up-key" not in got.url
+    assert "made-up-key" not in json.dumps(read_fetch_log(tmp_path, ds.id))

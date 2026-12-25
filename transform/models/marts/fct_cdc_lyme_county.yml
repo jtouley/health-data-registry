@@ -15,7 +15,6 @@ models:
     contract: contracts/models/fct_cdc_lyme_county.odcs.yaml
     contract_id: fct_cdc_lyme_county
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: &id001
     - year
     - state
@@ -48,7 +47,7 @@ models:
     description: The table CDC published the row in, 2022 onward. Lyme disease data are split into separate tables
       for 1992 to 2007, 2008 to 2021 and 2022 onward, where the case definitions changed (dataset description);
       this table is 2022 onward, from which high-incidence states report on laboratory evidence alone. Which definition
-      applies to each year within a table is an open question. Add counts within one era only.
+      applies to each year within a table isn't established. Add counts within one era only.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -205,11 +204,6 @@ models:
       unit: cases
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_lyme_county_frequency_filled
-        config:
-          severity: warn
   - name: value_status
     data_type: varchar
     description: 'Whether CDC published a count for the row: ''published'', or ''not published: the publisher''s

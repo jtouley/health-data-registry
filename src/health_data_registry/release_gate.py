@@ -52,9 +52,8 @@ Two steps, so "served" is only ever recorded for a release that was uploaded:
               a correction) and swaps ops/SERVING to it. Only a build that passed the check can be confirmed.
 
 The go-live checks (golive.py, hard rule 17) are recorded with every verdict: which `hosting: public` datasets
-passed them, which a maintainer kept, carried forward, until they pass, and what each other one still needs
-(golive_summary). Since ADR 0024 the release publishes every one of them; the gate's log keeps what each still
-needs, beside the build.
+passed them and what each other one still needs (golive_summary). Since ADR 0024 the release publishes every one of
+them; the gate's log keeps what each still needs, beside the build.
 
 The three files live under the lake ($HDR_LAKE/ops by default) and never in git (hard rule 5). The weekly refresh
 keeps them between runs in the private ops dataset <owner>/health-data-registry-ops-release-gate
@@ -702,7 +701,6 @@ def golive_summary(registry: Any) -> dict[str, Any]:
     rows = {ds.id: golive.at_release(ds, registry.root) for ds in registry if ds.entry.hosted}
     return {
         "passed": sorted(k for k, v in rows.items() if v.status == "live"),
-        "kept_until_passed": sorted(k for k, v in rows.items() if v.status == "grandfathered"),
         "pending": {k: list(v.missing) for k, v in sorted(rows.items()) if v.status == "pending"},
     }
 
@@ -873,7 +871,6 @@ def _golive_lines(golive: Mapping[str, Any] | None) -> str:
         return ""
     out = [
         f"Passed the go-live checks: {', '.join(golive['passed']) or 'none'}.",
-        f"Kept until they pass, carried forward unchanged: {', '.join(golive['kept_until_passed']) or 'none'}.",
     ]
     out += [f"Served, checks not passed yet: {k}: {'; '.join(v)}" for k, v in golive["pending"].items()]
     return "\n" + "\n".join(out)

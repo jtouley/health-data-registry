@@ -14,6 +14,7 @@ from typing import Any, Literal, get_args
 
 from health_data_registry import access_audit
 from health_data_registry.registry import (
+    CatalogEntry,
     Hosting,
     Registry,
     RegistryError,
@@ -53,7 +54,7 @@ def refresh(
             ds = registry.get(dataset_id)
             get = _fetcher(registry, FetchLog(lake, ds.id))  # one for every try: its pace and blocks hold
             m = refresh_dataset(ds, lake, get, max_rows=max_rows, waits=waits)
-        except LiveOnly as e:  # restricted terms: never stored, read live by the server
+        except LiveOnly as e:  # restricted terms: never in the public lake; the server serves it
             print(f"skip {dataset_id}: {e}")
             continue
         except Exception as e:  # report and carry on with the next dataset
@@ -171,6 +172,8 @@ def fill_private(
         )
     for name, why in summary.unread.items():
         print(f"FAIL {dataset_id}: partition {name} couldn't be read: {why}", file=sys.stderr)
+    if summary.stale is not None:
+        print(f"FAIL {dataset_id}: {summary.stale}", file=sys.stderr)
     if summary.failed is not None:
         print(
             f"FAIL {dataset_id}: stopped at partition {summary.failed}: {summary.reason}; the partitions before it "
@@ -178,7 +181,7 @@ def fill_private(
             file=sys.stderr,
         )
         return 1
-    return 1 if summary.unread else 0
+    return 1 if summary.unread or summary.stale else 0
 
 
 def _missing_place_or_apa(registry: Registry) -> int:
@@ -351,10 +354,7 @@ def validate(registry: Registry, lake: Path) -> int:
         return 1
     hosted = [ds for ds in registry if ds.entry.hosted]  # the release publishes these; count only them
     live = sum(ds.golive.ready for ds in hosted)
-    kept = sum(ds.golive.status == "grandfathered" for ds in hosted)
-    print(
-        f"ok   go-live checks: {live} passed, {kept} kept until they pass, {len(hosted) - live - kept} not passed yet (published, with a note)"
-    )
+    print(f"ok   go-live checks: {live} passed, {len(hosted) - live} not passed yet (published, with a note)")
     engine = Engine(registry=registry, lake=lake, hub=None, fetch_at_run_time=False)
     from health_data_registry.format_choice import RubricError, load_rubric
 
@@ -576,14 +576,37 @@ def export_public(
     return 0
 
 
+def _served_line(reads: Sequence[str], contract_fields: Sequence[str]) -> str:
+    """What a passing drift check checked, naming the contract fields it didn't (a staging step makes them)."""
+    made = sorted(set(contract_fields) - set(reads))
+    unchecked = f"; not checked, because a staging step makes them: {', '.join(made)}" if made else ""
+    return f"all {len(set(reads))} fields it reads are served{unchecked}"
+
+
+def _drift_skip(entry: CatalogEntry) -> str | None:
+    """Why the drift check doesn't ask the publisher about this source; None when it does."""
+    from health_data_registry.adapters import capabilities
+
+    if capabilities(entry).checks_layout_on_read:
+        return "its adapter type checks the publisher's layout on every read"
+    if getattr(entry.source.config(), "listing", None) is not None:
+        return (
+            "a listing of item pages, not read here. Its own crawl stops on a reply that isn't the publisher's "
+            "item page, and leaves a field it can't read empty, named in parse_problems"
+        )
+    return None
+
+
 def check_contracts(registry: Registry, hosting: str | None = None, source: str | None = None) -> int:
     """Does each publisher still serve every field its contract reads? (The weekly drift check.)
 
     With `hosting`, only the sources whose catalog entry declares that hosting. With `source`, only that one: the
     weekly refresh checks each source beside its own fetch, so one that changed costs only its own pull; one whose
-    adapter checks the layout on every read was checked by that fetch, so it passes here. Otherwise a run that reads no publisher at all (nothing selected, or every source selected
-    skipped because its adapter checks its own layout) fails rather than pass having checked nothing."""
-    from health_data_registry.adapters import capabilities, publisher_fields
+    adapter checks the layout on every read was checked by that fetch, so it passes here. A source read as a
+    listing of item pages is skipped too: its contract's fields are made from the saved pages, by its own crawl.
+    Otherwise a run that reads no publisher at all (nothing selected, or every source selected skipped) fails
+    rather than pass having checked nothing."""
+    from health_data_registry.adapters import publisher_fields
     from health_data_registry.staging import raw_fields
 
     which = f"with hosting: {hosting}" if hosting else "in the catalog"
@@ -601,8 +624,9 @@ def check_contracts(registry: Registry, hosting: str | None = None, source: str 
     bad = 0
     read = 0
     for ds in datasets:
-        if capabilities(ds.entry).checks_layout_on_read:
-            print(f"skip {ds.id}: its adapter type checks the publisher's layout on every read")
+        why = _drift_skip(ds.entry)
+        if why is not None:
+            print(f"skip {ds.id}: {why}")
             continue
         read += 1
         try:
@@ -623,7 +647,7 @@ def check_contracts(registry: Registry, hosting: str | None = None, source: str 
             bad += 1
             print(f"DRIFT {ds.id}: publisher no longer serves {', '.join(missing)}", file=sys.stderr)
         else:
-            print(f"ok   {ds.id}: all {len(ds.contract.columns)} contract fields served")
+            print(f"ok   {ds.id}: {_served_line(reads, [c.source_field for c in ds.contract.columns])}")
     if not read and source is None:
         print(f"FAIL every source {which} was skipped, so no publisher was checked", file=sys.stderr)
         return 1
@@ -745,10 +769,12 @@ def _add_analysis_commands(sub: Any) -> None:
         "get-provenance": [("--year", {"type": int})],
         "query-sql": [],
         "get-rate": [("--year", {"type": int, "required": True}), ("--year-end", {"type": int}),
-                     ("--location", {"action": "append"}), ("--source-id", {})],
+                     ("--location", {"action": "append"}), ("--source-id", {}), ("--sex", {}),
+                     ("--age-group", {}), ("--race-ethnicity", {})],
         "compare-rates": [("--location", {"required": True}), ("--year", {"type": int, "required": True}),
                           ("--other-location", {}), ("--other-year", {"type": int}), ("--week", {"type": int}),
-                          ("--other-week", {"type": int}), ("--source-id", {})],
+                          ("--other-week", {"type": int}), ("--source-id", {}), ("--group-by", {}),
+                          ("--group", {}), ("--other-group", {})],
         "get-trend": [("--location", {"required": True}), ("--year-start", {"type": int}),
                       ("--year-end", {"type": int}), ("--include-provisional", {"action": "store_true"}),
                       ("--fit-on", {"choices": ["rates", "counts"], "default": "rates"}), ("--source-id", {})],
@@ -784,13 +810,13 @@ def run_analysis(registry: Registry, a: argparse.Namespace) -> int:
     calls: dict[str, Callable[[], Any]] = {
         "get-rate": lambda: analysis.get_rate(
             registry, eng, condition=a.condition, year=a.year, year_end=a.year_end, locations=a.location or [],
-            source_id=a.source_id,
+            source_id=a.source_id, sex=a.sex, age_group=a.age_group, race_ethnicity=a.race_ethnicity,
             **pg,
         ),
         "compare-rates": lambda: analysis.compare_rates(
             registry, eng, condition=a.condition, location=a.location, year=a.year,
             other_location=a.other_location, other_year=a.other_year, week=a.week, other_week=a.other_week,
-            source_id=a.source_id, **pg,
+            source_id=a.source_id, group_by=a.group_by, group=a.group, other_group=a.other_group, **pg,
         ),
         "get-trend": lambda: analysis.get_trend(
             registry, eng, condition=a.condition, location=a.location, year_start=a.year_start,
@@ -1191,13 +1217,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     pa = sub.add_parser("parse", help="read a source's last saved responses again, with no network")
     pa.add_argument("source")
     ij = sub.add_parser("ingest-jobs", help="the catalog's sources of one kind of ingest, as a job matrix")
-    ij.add_argument("kind", choices=["harvest", "listing", "fill", "dashboard"])
+    ij.add_argument("kind", choices=["harvest", "listing", "fill", "dashboard", "keep"])
     ij.add_argument("--scheduled", action="store_true", help="leave out sources marked as blocked")
     ig = sub.add_parser("ingest", help="run one source's crawl, keeping it in private storage as it goes")
     ig.add_argument("dataset")
     ig.add_argument("--years", help="a year, a range, or all (default: the latest, or every listed year)")
     ig.add_argument("--scheduled", action="store_true", help="read a dashboard only when it is due")
-    ig.add_argument("--max-requests", type=int, help="one slice of a listing crawl (default: the config's)")
+    ig.add_argument(
+        "--max-requests",
+        type=int,
+        help="one slice of a listing crawl: the most requests to send, retries after a busy or slow answer included (default: the config's)",
+    )
     ig.add_argument("--no-store", action="store_true", help="read without restoring or keeping anything")
     fp = sub.add_parser(
         "fill-private",
@@ -1286,7 +1316,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     cl.add_argument(
         "--max-requests", type=int, default=None,
-        help="send at most this many requests this run, then stop with everything kept (the next run carries on)",
+        help="send at most this many requests this run, retries after a busy or slow answer counted, then stop with everything kept (the next run carries on)",
     )  # fmt: skip
     po = sub.add_parser(
         "publication-outlook",
@@ -1493,7 +1523,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     rd_sub = rd.add_subparsers(dest="readiness_cmd", required=True)
     rs = rd_sub.add_parser(
         "status",
-        help="each dataset: passed (live), kept until it passes (grandfathered), or pending, and what it still needs",
+        help="each dataset: passed (live) or pending, and what it still needs",
     )
     rs.add_argument(
         "--json", action="store_true", help="one JSON object, dataset id -> status and what is missing"

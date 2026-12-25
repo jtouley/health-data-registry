@@ -20,7 +20,7 @@ grain: One row is one measles age band, one calendar year, or one Detroit ZIP co
 refresh: irregular
 licence:
   id: no-terms-stated
-  name: no reuse terms stated by the publisher, so it is read live and never copied
+  name: no reuse terms stated by the publisher
   redistribution: false
   terms_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Cases
 citation: City of Detroit Health Department. Measles cases in Detroit by age, year and ZIP code (Detroit
@@ -51,8 +51,9 @@ caveats:
 - A ZIP with no number is left empty, never turned into zero, unless the dashboard shows a suppression
   marker.
 - 'Yearly counts can be small: a change of one or two cases can look like a trend.'
-- The Detroit Health Department states no terms for reuse, so this source is read live from the city and
-  never stored or published.
+- The Detroit Health Department states no terms for reuse.
+- The dashboard doesn't give a case definition or say whether cases are confirmed or probable.
+- The dashboard doesn't say whether a case is placed in a ZIP by residence.
 gbd:
   location_column: null
   causes:

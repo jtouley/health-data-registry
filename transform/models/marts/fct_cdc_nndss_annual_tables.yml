@@ -19,7 +19,6 @@ models:
     contract: contracts/models/fct_cdc_nndss_annual_tables.odcs.yaml
     contract_id: fct_cdc_nndss_annual_tables
     contract_version: 0.5.0
-    contract_status: draft
     primary_key: &id001
     - place_label_key
     - condition_key
@@ -166,7 +165,7 @@ models:
   - name: table_year
     data_type: bigint
     description: The year the annual table counts, as printed in its title. Whether it is the MMWR year, as in the
-      weekly tables, is an open question in the source contract.
+      weekly tables, isn't established in the source contract.
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -205,11 +204,6 @@ models:
       unit: cases
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nndss_annual_tables_finalized_cases_filled
-        config:
-          severity: warn
   - name: finalized_cases_flag
     data_type: varchar
     description: 'CDC''s legend code in place of the count, as printed: ''—'' no reported cases, N not reportable,
@@ -235,7 +229,7 @@ models:
   - name: finalized_cases_not_reported
     data_type: boolean
     description: 'True where the code is the one the source contract declares as not reported (''—'', its noCasesCode):
-      the cell prints no count, and none is filled in (whether CDC''s own totals count ''—'' as 0 is an open question
+      the cell prints no count, and none is filled in (whether CDC''s own totals count ''—'' as 0 isn''t established
       in the source contract).'
     meta:
       logical_type: boolean
@@ -319,11 +313,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nndss_annual_tables_failed_checks_filled
-        config:
-          severity: warn
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

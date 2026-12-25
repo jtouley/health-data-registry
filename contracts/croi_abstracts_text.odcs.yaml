@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: croi_abstracts_text
 name: CROI conference abstracts (abstract text, private store)
-version: 0.4.1
+version: 0.4.3
 status: draft
 domain: research_landscape
 description:
@@ -13,11 +13,16 @@ description:
     CROI Foundation' (the maintainer's decision of 23 Dec 2026), because CROI shows it on its public website and a fellow
     needs the whole abstract to paraphrase, cite and test what it found. The store stays private on Hugging Face
     and is never in a public release.
-  limitations: Text as shown on the page, one paragraph a line; figures and tables are not kept.
+  limitations: Text as shown on the page, one paragraph a line; figures and tables are not kept. A year is
+    complete only once every abstract CROI's listing counts for it has been read, except pages CROI's site no longer
+    has; answers say how many of those are missing. Until then the texts read so far are held and answers say how
+    many of the listed abstracts they are.
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://www.croiconference.org/search-abstracts/
     description: CROI's searchable abstract database (structure read 24 Nov 2026)
+context:
+  instructions: "The text of each CROI abstract, © CROI Foundation, kept in a private store apart from the index."
 servers:
 - id: croi
   server: www.croiconference.org
@@ -32,6 +37,20 @@ schema:
   logicalType: object
   description: One row per abstract page of a conference year.
   dataGranularityDescription: abstract page (its address names one abstract of one year)
+  context:
+    instructions: "Read one row as the text of one abstract page, given with its citation, the link to CROI's page and 'Abstract text © CROI Foundation'."
+    constraints:
+      - id: credit-and-link
+        constraint: "Do not give an abstract's text without 'Abstract text © CROI Foundation', its citation and the link to CROI's page."
+      - id: never-published
+        constraint: "Do not publish or redistribute the text. It is for personal, non-commercial use and stays in a private store."
+      - id: paraphrase
+        constraint: "Do not copy the text into your own work. Paraphrase and cite it."
+      - id: figures-not-kept
+        constraint: "Do not take a missing figure or table to mean the abstract had none. They are not kept."
+    verifiedStatements:
+      - question: "What did CROI abstracts on doxycycline post-exposure prophylaxis report about resistance?"
+      - question: "What methods did CROI abstracts on HIV reservoir size use?"
   quality:
   - id: one_page_per_abstract
     dimension: uniqueness
@@ -76,8 +95,9 @@ schema:
     logicalType: string
     required: false
     description: The abstract body as shown on its page (Background, Methods, Results, Conclusions), one paragraph a
-      line, no word changed. © CROI Foundation; kept in its private store, never in a public release. Given in full
-      with its citation and link (the maintainer's decision of 23 Dec 2026).
+      line, no word changed; a number raised after a number is written with ^ (10^5), since plain text would read
+      105. A raised reference mark after a number is written the same way (123^1), so ^ is not always a power. © CROI Foundation; kept in its private store, never in a public release. Given in full with its citation
+      and link (the maintainer's decision of 23 Dec 2026).
     customProperties:
     - property: role
       value: attribute

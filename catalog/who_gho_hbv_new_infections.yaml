@@ -1,0 +1,65 @@
+id: who_gho_hbv_new_infections
+title: New chronic hepatitis B (HBV) infections (number)
+summary: New chronic hepatitis B infections, modelled by WHO or reported by the country. Listed, not hosted (WHO's
+  dataset terms).
+agency: WHO
+publisher: World Health Organization, Global Health Observatory
+level: international
+country: null
+research_areas:
+- infectious_disease
+id_areas:
+- hepatitis
+years:
+  start: 2015
+  end: null
+geography:
+- country
+- who_region
+- nation
+shape: estimate_table
+grain: One row is one country, WHO region or aggregate group in one year, with the number of new chronic hepatitis
+  B infections in the year.
+refresh: annual
+licence:
+  id: WHO-dataset-terms
+  name: WHO's Terms and Conditions for datasets
+  redistribution: false
+  terms_url: https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions
+citation: 'World Health Organization. Global Health Observatory: New chronic hepatitis B (HBV) infections (number),
+  indicator HEPATITIS_HBV_INFECTIONS_NEW_NUM. https://ghoapi.azureedge.net/api/HEPATITIS_HBV_INFECTIONS_NEW_NUM
+  (accessed <retrieved_at>).'
+apa:
+  author: World Health Organization
+source:
+  type: odata
+  host: ghoapi.azureedge.net
+  dataset: HEPATITIS_HBV_INFECTIONS_NEW_NUM
+  landing_url: https://www.who.int/data/gho/indicator-metadata-registry/imr-details/3521
+  api_url: https://ghoapi.azureedge.net/api/HEPATITIS_HBV_INFECTIONS_NEW_NUM
+codebook_url: https://www.who.int/data/gho/indicator-metadata-registry/imr-details/3521
+caveats:
+- Each figure is either WHO's modelled estimate (with a range) or the country's own report (no range); WHO says
+  the two are not equivalent. Don't compare a reported figure with a modelled one without saying so.
+- Chronic infections only, not acute hepatitis B cases. Counts, not rates.
+- Many countries have no row. A missing country is not a zero.
+- 'Read the row''s comments: some country-reported figures come from ECDC, and some say the data were collected
+  in January 2024 or cover only part of a year.'
+- On 2026-12-25 WHO's modelled estimates for countries were for 2015 and 2024 only; other years are country-reported.
+- WHO's Terms and Conditions for datasets (https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions,
+  read 2026-11-25) allow use for public health purposes with attribution, forbid use in promoting a commercial enterprise,
+  and allow only minimal changes without WHO's written authorization. The terms are shown with every result.
+- GHO WHO regions differ from GBD regions.
+- WHO's data don't state the level of the range on modelled estimates (for example 95%).
+gbd:
+  location_column: spatial_dim
+  causes: []
+conditions:
+  dimension: null
+  source: WHO's own name for its one measure here, exactly as published in the Global Health Observatory indicator
+    list (read 2026-12-25).
+  labels:
+  - New chronic hepatitis B (HBV) infections (number)
+contract: contracts/who_gho_hbv_new_infections.odcs.yaml
+semantic_model: semantic/who_gho_hbv_new_infections.yaml
+status: draft

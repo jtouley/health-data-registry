@@ -12,6 +12,8 @@ description:
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/qeq7-f3ir", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/qeq7-f3ir.json", description: "Socrata metadata: dataset description, column descriptions and footnotes (custom_fields 'Data Quality' 'Footnotes'), read 2026-11-25"}
+context:
+  instructions: "Weekly self-reported RSV vaccination (ever vaccinated, cumulative) and intent (the levels other than vaccinated come from that week's interviews only) among US adults 75 and older and 50 to 74 with high-risk conditions, for the nation and HHS regions. It measures vaccination, not disease."
 servers:
   - id: data_cdc_gov
     server: data.cdc.gov
@@ -25,6 +27,27 @@ schema:
     logicalType: object
     description: "One row per age group, place, demographic group, measure, category and survey week."
     dataGranularityDescription: "age group x geography x demographic level x demographic group x measure x category x week ending"
+    context:
+      instructions: "Read one age group, place, demographic group, measure and week. The estimate is published between 0 and 1 although its column is labelled %."
+      constraints:
+        - id: never-rescale-silently
+          constraint: "Do not turn the estimate into a percent without saying that CDC has not confirmed it is a share."
+        - id: half-width-other-scale
+          constraint: "Do not add ci_half_width_95pct to the estimate or subtract it. The two appear to be on different scales."
+        - id: ever-not-this-season
+          constraint: "Do not call this vaccination this season. It is ever having received an RSV vaccine."
+        - id: high-risk-only-50-74
+          constraint: "Do not read the 50-74 figure as all adults aged 50 to 74. It covers those with a high-risk condition."
+        - id: no-state-figures
+          constraint: "Do not give a state figure. Only national and HHS region rows are published."
+        - id: suppressed-is-not-zero
+          constraint: "Do not read an empty estimate as 0. CDC suppresses estimates from small samples."
+        - id: not-added
+          constraint: "Do not add estimates across places, groups, intent categories or weeks without saying that the result is not a coverage figure."
+      verifiedStatements:
+        - question: "What share of adults 75 and older have ever had an RSV vaccine?"
+        - question: "What share of adults 50 to 74 with high-risk conditions say they will probably get one?"
+        - question: "How does RSV vaccination coverage differ between HHS regions?"
     authoritativeDefinitions:
       - {type: businessDefinition, url: "https://data.cdc.gov/api/views/qeq7-f3ir.json"}
     customProperties:

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_measles_vaccination
 name: MMR coverage in Detroit by age and year
-version: 0.1.0
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
@@ -13,6 +13,8 @@ description:
   - type: canonicalUrl
     url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Vaccinations
     description: Dashboard view read (fetched 2026-12-23)
+context:
+  instructions: "MMR and childhood and adolescent vaccine series coverage in Detroit by age group and by year, from the Vaccinations tab of the city's measles dashboard."
 servers:
 - id: detroit_tableau
   server: codtableau.detroitmi.gov
@@ -27,6 +29,20 @@ schema:
   logicalType: object
   description: One row per chart, labelled group, and year when the chart has one.
   dataGranularityDescription: worksheet x group label x year
+  context:
+    instructions: "Read one age group, or one series in one year."
+    constraints:
+      - id: coverage-not-added
+        constraint: "Do not add percentages across age groups, series or years without saying that the sum is not a coverage figure."
+      - id: series-is-not-mmr
+        constraint: "Do not give a childhood or adolescent series figure as MMR coverage."
+      - id: year-only-on-yearly
+        constraint: "Do not say which year an age group's coverage is for. Only the yearly chart carries a year."
+      - id: no-zip
+        constraint: "Do not give coverage for a ZIP code from this source. The dashboard's ZIP map is not read here."
+    verifiedStatements:
+      - question: "How has MMR coverage in Detroit changed by year?"
+      - question: "What is MMR coverage for Detroit children aged 19 to 35 months and teenagers aged 13 to 17?"
   customProperties:
   - property: conformedDimensions
     value:
@@ -104,7 +120,7 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: Coverage as the chart's data carry it.
+    description: Coverage as the chart's data carry it, in percent (0 to 100).
     customProperties:
     - property: role
       value: measure
@@ -114,7 +130,7 @@ schema:
       value: percent (0 to 100), as the dashboard shows it
     - property: measureMeaning
       value:
-        is: Coverage as the chart's data carry it, a fraction.
+        is: Coverage in percent (0 to 100), as the chart's data carry it.
         isNot: 'Not a count of measles cases: it is MMR and childhood-series coverage, and it is never added
           across age groups or years.'
       description: From this column's description and the catalog caveats. Shown with every answer that reads
@@ -190,6 +206,10 @@ customProperties:
     read: 'MMR by Age labels: 13-17 years, 19-35 months. Series by Age labels: 13-17 years (132321), 19-35
       months (4313314). MMR by Year labels: MMR (1 dose), MMR (2 doses), 4313314 (childhood) series, 132321
       (adolescent) series; years 2019-2026. MMR by Zip was refused by the person-level guard and is not catalogued.'
+  - retrieved_at: '2026-12-25T09:57:34Z'
+    url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Vaccinations?:embed=y&:showVizHome=no
+    raw_sha256: 8810afa5af43f39da80d6d39325307f681f230e94f8a4bbaed4c329aa6ee72c0
+    read: 'Scale: coverage runs from 43.7 to 87.4 over its 24 rows, a percent from 0 to 100.'
 - property: openQuestions
   value:
   - The period of the age charts is not on those rows. Vax Timestamp showed a date with a year; that date

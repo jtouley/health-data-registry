@@ -13,8 +13,7 @@ models:
   meta:
     contract: contracts/census_county_pop.odcs.yaml
     contract_id: census_county_pop
-    contract_version: 0.3.2
-    contract_status: draft
+    contract_version: 0.3.3
     primary_key: []
   data_tests:
   - dbt_expectations.expect_table_row_count_to_equal_other_table:

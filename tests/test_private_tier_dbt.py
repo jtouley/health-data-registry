@@ -9,10 +9,13 @@ import hashlib
 import json
 import shutil
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import duckdb
+import jinja2
 import pytest
+import yaml
 from dbt.adapters.duckdb.utils import SourceConfig
 
 from health_data_registry import build_manifest as bm
@@ -33,6 +36,7 @@ CROI = {"croi_abstracts_index", "croi_abstracts_text"}  # keyed by the page's ad
 PAPERS = {"pubmed_case_reports"}  # keyed by PMID (ADR 0031)
 PRIVATE_TIER = ABSTRACTS | CROI | PAPERS
 REGISTRY = load_registry(REPO)
+ENTRY = REGISTRY.get("idweek_abstracts").entry
 
 
 def _lake(tmp_path: Path) -> Path:
@@ -94,7 +98,7 @@ def test_every_private_model_is_off_unless_the_private_tier_is_on_and_in_its_own
 
 
 def test_the_private_sources_are_a_raw_source_of_their_own() -> None:
-    doc = json.loads(json.dumps(__import__("yaml").safe_load(tg.raw_sources(REGISTRY))))
+    doc = json.loads(json.dumps(yaml.safe_load(tg.raw_sources(REGISTRY))))
     by_name = {s["name"]: s for s in doc["sources"]}
     assert {t["name"] for t in by_name[tg.PRIVATE_SOURCE]["tables"]} == PRIVATE_TIER
     assert not PRIVATE_TIER & {t["name"] for t in by_name["raw"]["tables"]}
@@ -162,7 +166,7 @@ def test_without_a_pin_the_store_is_read_with_its_version_and_each_rows_partitio
 ) -> None:
     lake = _lake(tmp_path)
     shas = _shas(lake)
-    sql, warning = dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS, kind="rows")
+    sql, warning = dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS, kind="rows", entry=ENTRY)
     assert warning is None
     rows = _rows(sql)
     version = "private-" + hashlib.sha256("".join(shas.values()).encode()).hexdigest()[:12]
@@ -178,20 +182,22 @@ def test_without_a_pin_the_store_is_read_with_its_version_and_each_rows_partitio
 
 
 def test_a_sample_is_left_out_and_a_missing_store_is_empty(tmp_path: Path) -> None:
-    sql, warning = dbt_raw.private_load_sql(tmp_path / "nowhere", "idweek_abstracts", FIELDS, kind="rows")
+    sql, warning = dbt_raw.private_load_sql(
+        tmp_path / "nowhere", "idweek_abstracts", FIELDS, kind="rows", entry=ENTRY
+    )
     assert sql == empty_sql(FIELDS)
     assert warning is not None and "has no private store on this machine" in warning
     lake = _lake(tmp_path)
     manifest = _folder(lake) / "year=2025.manifest.json"
     manifest.write_text(json.dumps({**json.loads(manifest.read_text()), "complete": False}))
-    sql, warning = dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS, kind="rows")
+    sql, warning = dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS, kind="rows", entry=ENTRY)
     assert {r[1] for r in _rows(sql)} == {"2024"}
     assert warning == (
-        "idweek_abstracts: partitions year=2025 were not read in full (a sample, or no manifest), so "
-        "stg_idweek_abstracts leaves them out. Run the full harvest to include them."
+        "idweek_abstracts: partitions year=2025 were not read in full (a sample, a year still being crawled, or no manifest), so "
+        "stg_idweek_abstracts leaves them out. Run the full harvest, or let the crawl finish, to include them."
     )
     (_folder(lake) / "year=2024.manifest.json").unlink()
-    sql, warning = dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS, kind="rows")
+    sql, warning = dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS, kind="rows", entry=ENTRY)
     assert sql == empty_sql(FIELDS)
     assert warning is not None and "partitions year=2024, year=2025 were not read in full" in warning
 
@@ -201,7 +207,7 @@ def test_a_partition_that_no_longer_matches_its_manifest_stops_the_build(tmp_pat
     part = _folder(lake) / "year=2024.jsonl"
     part.write_text(part.read_text().replace("Synthetic abstract 1", "Edited abstract 1"))
     with pytest.raises(private.PrivateStoreChanged, match=r"year=2024\.jsonl in its private store no longer"):
-        dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS, kind="rows")
+        dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS, kind="rows", entry=ENTRY)
     with pytest.raises(bm.BuildManifestError, match="its private store can't be pinned"):
         bm.private_inputs(REGISTRY, lake)
 
@@ -242,7 +248,9 @@ def test_with_a_pin_dbt_reads_only_the_pinned_partitions_from_hashed_copies(tmp_
     inputs = bm.resolve_inputs(REGISTRY, lake, private_tier=True)
     copies = tmp_path / "copies"
     copies.mkdir()
-    sql, warning = dbt_raw.private_pinned_sql(lake, "idweek_abstracts", FIELDS, inputs, copies=copies)
+    sql, warning = dbt_raw.private_pinned_sql(
+        lake, "idweek_abstracts", FIELDS, inputs, copies=copies, entry=ENTRY
+    )
     assert warning is None and len(_rows(sql)) == 3
     assert str(lake) not in sql  # read from the copies, never the store itself
     assert {r[3] for r in _rows(sql)} == {inputs["idweek_abstracts"]["private_store"]["version"]}
@@ -250,16 +258,18 @@ def test_with_a_pin_dbt_reads_only_the_pinned_partitions_from_hashed_copies(tmp_
     part = _folder(lake) / "year=2025.jsonl"
     part.write_text(part.read_text().replace("Synthetic", "Changed"))
     with pytest.raises(dbt_raw.PinnedLoadRefused, match="no longer holds the bytes the build pinned"):
-        dbt_raw.private_pinned_sql(lake, "idweek_abstracts", FIELDS, inputs, copies=copies)
+        dbt_raw.private_pinned_sql(lake, "idweek_abstracts", FIELDS, inputs, copies=copies, entry=ENTRY)
     # A pin made without --private-tier names no private store, so the source fails rather than reading one.
     plain = bm.resolve_inputs(REGISTRY, lake)
     with pytest.raises(dbt_raw.PinnedLoadRefused, match="pin-build --private-tier"):
-        dbt_raw.private_pinned_sql(lake, "idweek_abstracts", FIELDS, plain, copies=copies)
+        dbt_raw.private_pinned_sql(lake, "idweek_abstracts", FIELDS, plain, copies=copies, entry=ENTRY)
     bad = {"idweek_abstracts": {"private_store": {"version": "v", "partitions": [{"file": "../x.jsonl"}]}}}
     with pytest.raises(dbt_raw.PinnedLoadRefused, match="is not a partition file"):
-        dbt_raw.private_pinned_sql(lake, "idweek_abstracts", FIELDS, bad, copies=copies)
+        dbt_raw.private_pinned_sql(lake, "idweek_abstracts", FIELDS, bad, copies=copies, entry=ENTRY)
     empty = {"idweek_abstracts": {"private_store": {"version": None, "partitions": []}}}
-    sql, warning = dbt_raw.private_pinned_sql(lake, "idweek_abstracts", FIELDS, empty, copies=copies)
+    sql, warning = dbt_raw.private_pinned_sql(
+        lake, "idweek_abstracts", FIELDS, empty, copies=copies, entry=ENTRY
+    )
     assert sql == empty_sql(FIELDS) and warning is not None and "no complete partition" in warning
 
 
@@ -385,19 +395,28 @@ def test_a_private_tier_source_reads_a_renamed_field_from_the_column_its_store_w
     """The store writes each row under its contract's column names (private.write_rows); a column that reads a
     printed field (CROI's "Abstract Number") is read from that column and handed to staging under the field's name,
     so staging reads what the read path reads (query.Engine._read_private)."""
-    doc = __import__("yaml").safe_load(tg.raw_sources(REGISTRY))
+    doc = yaml.safe_load(tg.raw_sources(REGISTRY))
     tables = {t["name"]: t for s in doc["sources"] for t in s["tables"]}
     croi = tables["croi_abstracts_index"]["meta"]["stored_as"]
     assert croi["Abstract Number"] == "abstract_number" and croi["document_url"] == "page_url"
     assert tables["idweek_abstracts"]["meta"]["stored_as"] == {}
     lake = FIXTURES
     fields = ["Abstract Number", "year", "document_url", "title"]
-    sql, warning = dbt_raw.private_load_sql(lake, "croi_abstracts_index", fields, croi, kind="rows")
+    sql, warning = dbt_raw.private_load_sql(
+        lake,
+        "croi_abstracts_index",
+        fields,
+        croi,
+        kind="rows",
+        entry=REGISTRY.get("croi_abstracts_index").entry,
+    )
     assert warning is None
     got = _rows(f'SELECT "Abstract Number", year, document_url, title FROM ({sql})')
     assert got[0][:2] == ("101", "2025") and got[0][2].endswith("-101-2025/")
     # Without the map, a renamed field reads a name no stored row has: empty, never another column's value.
-    bare, _ = dbt_raw.private_load_sql(lake, "croi_abstracts_index", fields, kind="rows")
+    bare, _ = dbt_raw.private_load_sql(
+        lake, "croi_abstracts_index", fields, kind="rows", entry=REGISTRY.get("croi_abstracts_index").entry
+    )
     assert {r[0] for r in _rows(f'SELECT "Abstract Number" FROM ({bare})')} == {None}
     ds = REGISTRY.get("croi_abstracts_index")
     renamed = [c for c in ds.contract.columns if c.source_field != c.name]
@@ -450,17 +469,115 @@ def test_a_text_mart_warns_on_a_key_its_index_mart_lacks() -> None:
     """The croi_abstract entity (semantic models) becomes a warn-severity test that every page_url
     in fct_croi_abstract_texts exists in fct_croi_abstracts; no other mart gets one."""
     files = tg.generate(REGISTRY)
-    texts = __import__("yaml").safe_load(files[tg.MODELS_DIR / "marts" / "fct_croi_abstract_texts.yml"])
+    texts = yaml.safe_load(files[tg.MODELS_DIR / "marts" / "fct_croi_abstract_texts.yml"])
     (found,) = [t["keys_exist_in"] for t in texts["models"][0]["data_tests"] if "keys_exist_in" in t]
     assert found == {
         "name": "fct_croi_abstract_texts_croi_abstract_in_fct_croi_abstracts",
         "arguments": {"to": "ref('fct_croi_abstracts')", "columns": ["page_url"], "to_columns": ["page_url"]},
         "config": {"severity": "warn"},
     }  # fmt: skip
-    others = [p for p, text in files.items() if p.suffix == ".yml" and "keys_exist_in" in text]
+    others = [p for p, text in files.items() if p.suffix == ".yml" and "_croi_abstract_in_" in text]
     assert others == [tg.MODELS_DIR / "marts" / "fct_croi_abstract_texts.yml"]
     macro = (REPO / "transform" / "macros" / "generic_tests.sql").read_text(encoding="utf-8")
     assert "{% test keys_exist_in(model, to, columns, to_columns) %}" in macro
+
+
+def _referred(ref: str) -> str:
+    """The table a ref() names, as dbt would render it."""
+    return ref.removeprefix("ref('").removesuffix("')")
+
+
+def _rendered(sql: str) -> str:
+    """SQL with the dbt project's own vars filled in."""
+    project = yaml.safe_load((REPO / "transform" / "dbt_project.yml").read_text(encoding="utf-8"))
+    env = jinja2.Environment(autoescape=jinja2.select_autoescape(default_for_string=False))
+    return env.from_string(sql).render(var=project["vars"].__getitem__)
+
+
+def _broken_rows(test: dict[str, Any], con: duckdb.DuckDBPyConnection, model: str) -> list[tuple[Any, ...]]:
+    """A generated reconciliation test's rows on a synthetic table set: its macro, rendered and run in DuckDB."""
+    ((name, spec),) = test.items()
+    macros = (REPO / "transform" / "macros" / "generic_tests.sql").read_text(encoding="utf-8")
+    macros = macros.replace("{% test ", "{% macro ").replace("{% endtest %}", "{% endmacro %}")
+    # The output is SQL for DuckDB, never HTML, so a string template is not escaped.
+    env = jinja2.Environment(autoescape=jinja2.select_autoescape(default_for_string=False))
+    env.globals["adapter"] = SimpleNamespace(quote=lambda c: f'"{c}"')
+    module = env.from_string(macros).module
+    args = dict(spec["arguments"])
+    if where := spec.get("config", {}).get("where"):  # dbt passes the model as a filtered, aliased subquery
+        model = f"(select * from {model} where {_rendered(where)}) dbt_subquery"
+    if "to" in args:
+        args["to"] = _referred(args["to"])
+    if "parts" in args:
+        args["parts"] = [_referred(x) for x in args["parts"]]
+    if "from_model" in args:
+        args["from_model"] = _referred(args["from_model"])
+    return con.execute(getattr(module, name)(model, **args)).fetchall()
+
+
+def test_a_stacked_or_unnested_mart_that_loses_a_row_fails_its_test() -> None:
+    # #803: only the one-row-per-key test watched these marts, so a dropped row left the build green.
+    files = tg.generate(REGISTRY)
+
+    def reconciliation(mart: str, kind: str) -> dict[str, Any]:
+        doc = yaml.safe_load(files[tg.MODELS_DIR / "marts" / f"{mart}.yml"])
+        (found,) = [t for t in doc["models"][0]["data_tests"] if kind in t]
+        assert rg.structural(found[kind]["name"], kind) and "config" not in found[kind]
+        return found
+
+    con = duckdb.connect()
+    stacked = reconciliation("fct_research_abstracts", "rows_match_sum")
+    for i in sorted(ABSTRACTS):
+        con.execute(f"CREATE TABLE int_{i} AS SELECT 1 AS n")
+    con.execute(f"CREATE TABLE stack AS SELECT * FROM range({len(ABSTRACTS)})")
+    assert _broken_rows(stacked, con, "stack") == []
+    con.execute("DELETE FROM stack WHERE rowid = 0")
+    assert _broken_rows(stacked, con, "stack") == [(len(ABSTRACTS) - 1, len(ABSTRACTS))]
+
+    tags = reconciliation("fct_research_abstract_tags", "every_list_piece_has_a_row")
+    args = tags["every_list_piece_has_a_row"]["arguments"]
+    sep, key = args["separator"], args["key"]
+    columns = ", ".join(f"'a{sep} {sep}b' AS {c}" for c in args["lists"].values())
+    con.execute(f"CREATE TABLE fct_research_abstracts AS SELECT {columns}")
+    rows = " UNION ALL ".join(f"SELECT '{code}' AS {key} FROM range(2)" for code in args["lists"])
+    con.execute(f"CREATE TABLE tags AS {rows}")
+    assert _broken_rows(tags, con, "tags") == []
+    first = next(iter(args["lists"]))
+    con.execute(f"DELETE FROM tags WHERE rowid = (SELECT min(rowid) FROM tags WHERE {key} = '{first}')")
+    assert _broken_rows(tags, con, "tags") == [(first, 2, 1)]
+
+
+def test_the_calendar_checks_find_a_wrong_week_end_and_a_week_the_calendar_lacks() -> None:
+    # #467, #639: one is an error the release gate holds on and one a warning, so each is shown failing.
+    con = duckdb.connect()
+    calendar = REPO / "transform" / "models" / "reference" / "mmwr_calendar.sql"
+    con.execute(f"CREATE TABLE mmwr_calendar AS {_rendered(calendar.read_text(encoding='utf-8'))}")
+    (staged,) = tg.week_ending_tests(REGISTRY.get("cdc_fluview_ilinet"))
+    year, week, date = staged["keys_exist_in"]["arguments"]["columns"]
+    con.execute(
+        f'CREATE TABLE stg AS SELECT mmwr_year AS "{year}", mmwr_week AS "{week}", week_end AS "{date}" '
+        "FROM mmwr_calendar WHERE mmwr_year = 2024"
+    )
+    con.execute("INSERT INTO stg VALUES (1990, 1, DATE '1990-01-06'), (2024, 1, NULL)")  # neither is checked
+    assert _broken_rows(staged, con, "stg") == []
+    con.execute(f'UPDATE stg SET "{date}" = "{date}" + 1 WHERE "{year}" = 2024 AND "{week}" = 7')
+    assert [r[:2] for r in _broken_rows(staged, con, "stg")] == [(2024, 7)]
+
+    (mart,) = yaml.safe_load(tg.generate(REGISTRY)[tg.MODELS_DIR / "marts" / "fct_cdc_nndss_weekly.yml"])[
+        "models"
+    ]
+    (joined,) = [
+        t
+        for t in mart["data_tests"]
+        if "weeks_in_mmwr_calendar" in t.get("keys_exist_in", {}).get("name", "")
+    ]
+    columns = joined["keys_exist_in"]["arguments"]["columns"]
+    to = joined["keys_exist_in"]["arguments"]["to_columns"]
+    picked = ", ".join(f'{t} AS "{c}"' for t, c in zip(to, columns, strict=True))
+    con.execute(f"CREATE TABLE mart AS SELECT {picked} FROM mmwr_calendar")
+    assert _broken_rows(joined, con, "mart") == []
+    con.execute("INSERT INTO mart VALUES (2024, 60)")
+    assert _broken_rows(joined, con, "mart") == [(2024, 60)]
 
 
 def test_the_croi_facts_are_keyed_by_page_and_never_carry_the_text() -> None:
@@ -511,7 +628,7 @@ def test_a_partition_of_the_other_kind_is_never_pinned_or_built(tmp_path: Path) 
     entry = bm.resolve_inputs(REGISTRY, lake, private_tier=True)["idweek_abstracts"]
     assert entry["partial"] is True and entry["private_store"]["left_out"] == ["year=2024"]
     assert [p["file"] for p in entry["private_store"]["partitions"]] == ["year=2025.jsonl"]
-    sql, warning = dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS, kind="rows")
+    sql, warning = dbt_raw.private_load_sql(lake, "idweek_abstracts", FIELDS, kind="rows", entry=ENTRY)
     assert (
         warning is not None and "year=2024 hold another kind than its private store holds (rows)" in warning
     )
@@ -520,4 +637,4 @@ def test_a_partition_of_the_other_kind_is_never_pinned_or_built(tmp_path: Path) 
 
 def test_a_private_raw_source_without_its_kind_is_not_read(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="is not a kind of private store"):
-        dbt_raw.private_load_sql(_lake(tmp_path), "idweek_abstracts", FIELDS, kind="None")
+        dbt_raw.private_load_sql(_lake(tmp_path), "idweek_abstracts", FIELDS, kind="None", entry=ENTRY)

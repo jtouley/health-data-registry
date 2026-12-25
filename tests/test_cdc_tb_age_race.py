@@ -22,6 +22,8 @@ from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
+from tests.fixture_lake_helpers import fixture_records
+from tests.source_census_state_pop_age_helpers import _load as load_census
 
 AGE, RACE = "cdc_tb_age_group", "cdc_tb_race_ethnicity"
 FIXTURES = Path(__file__).parent / "fixtures/transform/raw_records"
@@ -232,7 +234,10 @@ def test_an_age_groups_own_rate_is_kept_and_the_note_reads_plainly(loaded: tuple
     out = tools.get_series(reg, eng, condition="tuberculosis by age", locations=[], age_group="65+",
                            source_id=AGE, fmt="json")  # fmt: skip
     # The age group's own rate series is kept; the other age groups' are left out, with a note in plain words.
-    assert sorted((r["year"], r["value"]) for r in _named(out)) == [(2023, 4.2), (2024, 5.0)]
+    rates = [r for r in _named(out) if r["measure"] == "rate"]
+    assert sorted((r["year"], r["value"]) for r in rates) == [(2023, 4.2), (2024, 5.0)]
+    counts = [r for r in _named(out) if r["measure"] == "cases"]
+    assert sorted((r["year"], r["value"]) for r in counts) == [(2023, 250), (2024, 298)]
     said = json.dumps(out)
     assert "also publishes series of its own for other groups by age group" in said
     assert "age group group" not in said
@@ -345,3 +350,114 @@ def test_a_grouped_label_must_be_one_the_breakdown_words(tmp_path: Path) -> None
     p.write_text(text.replace(worded, ""))
     with pytest.raises(RegistryError, match=re.escape("label group for 'Non-Hispanic | White', which its")):
         load_registry(root)
+
+
+# ------------------------------------------------------------------ #882, #824: the count tools on plain TB
+
+
+@pytest.fixture
+def with_census(loaded: tuple[Registry, Engine], tmp_path: Path) -> tuple[Registry, Engine]:
+    """Both TB tables, then the synthetic Census file of source_census_state_pop_age_helpers (a U.S. population)
+    and the dbt fixtures' county populations in the same lake: every population source a rate reads is loaded."""
+    lake = tmp_path / "lake"
+    reg = load_census(Path(__file__).resolve().parents[1], lake)
+    records = fixture_records("census_county_pop")
+    f = tmp_path / "county.ndjson"
+    write_ndjson(f, records)
+    county = reg.get("census_county_pop")
+    build_snapshot(lake, county, [raw_fetch(county.entry.source.api_url, records)], [f])
+    return reg, Engine(registry=reg, lake=lake)
+
+
+def test_each_count_tool_answers_plain_tb_once_per_source(with_census: tuple[Registry, Engine]) -> None:
+    """#882: both tables print CDC's U.S. total, and each series declares it is the United States' own figure
+    (place_is). Asked of no place or of the United States, get_rate gives one row per table and year, never merged
+    or doubled."""
+    reg, eng = with_census
+    cases = {AGE: 1100.0, RACE: 1000.0}
+    for source in (AGE, RACE):
+        for places in ({}, {"locations": ["United States"]}):
+            rate = _named(
+                analysis.get_rate(
+                    reg,
+                    eng,
+                    condition="tuberculosis",
+                    year=2024,
+                    **places,
+                    source_id=source,
+                    fmt="json",
+                )
+            )
+            assert [(r["case_source"], r["year"], r["cases"], r["location"]) for r in rate] == [
+                (source, 2024, cases[source], "United States")
+            ]
+
+
+def test_the_asian_groups_definition_break_is_said_across_2002_and_2003(
+    loaded: tuple[Registry, Engine],
+) -> None:
+    """#824: CDC's footnotes 2 and 3 date the change in who the Asian group counts at 2003, so a comparison of 2002
+    with 2024 says the two years fall on both sides of it."""
+    reg, eng = loaded
+    label = next(s.label for s in reg.get(RACE).semantic.series if s.group_changes)
+    out = analysis.compare_rates(reg, eng, condition=label, location="United States", year=2024, other_year=2002,
+                                 source_id=RACE, fmt="json")  # fmt: skip
+    assert _named(out), out
+    said = [
+        n for n in out["notes"] if "from 2003, the group no longer includes Pacific Islander persons" in n
+    ]
+    assert said and "fall on both sides of that change" in said[0] and "race-ethnicity.html" in said[0]
+
+
+def test_the_asian_rate_trend_is_split_at_2003_and_both_tables_totals_are_said_to_be_one(
+    with_census: tuple[Registry, Engine],
+) -> None:
+    """#824 on the publisher's own rate series, and #882 on the two tables' declared totals."""
+    reg, eng = with_census
+    label = next(s.label for s in reg.get(RACE).semantic.series if s.group_changes)
+    trend = analysis.get_trend(
+        reg, eng, condition=label, location="United States", source_id=RACE, fmt="json"
+    )
+    assert isinstance(trend, dict), trend
+    assert any("from 2003" in n and "split there" in n for n in trend["notes"]), trend["notes"]
+    assert not any("case definition changed in 2003" in n for n in trend["notes"])
+    both = analysis.get_rate(reg, eng, condition="tuberculosis", year=2024, fmt="json")
+    assert isinstance(both, dict)
+    # The two synthetic loads hold different totals (1,100 and 1,000), so the answer says that, once, and never
+    # that they are one figure; get_series says it too.
+    series = tools.get_series(reg, eng, condition="tuberculosis", fmt="json")
+    assert isinstance(series, dict)
+    for out in (both, series):
+        said = [n for n in out["notes"] if "one figure" in n]
+        assert len(said) == 1 and "the copies read here differ" in said[0], out["notes"]
+
+
+def test_a_comparison_between_groups_says_which_groups_definition_changed(
+    loaded: tuple[Registry, Engine],
+) -> None:
+    """#824: comparing two race groups across 2003, the note names the group whose definition changed."""
+    reg, eng = loaded
+    asian = next(s for s in reg.get(RACE).semantic.series if s.group_changes)
+    other = "Non-Hispanic | Black or African American"
+    out = analysis.compare_rates(reg, eng, condition="tuberculosis", location="United States", year=2002,
+                                 other_year=2024, group_by="race_ethnicity",
+                                 group=str(asian.filters["race_ethnicity"]), other_group=other, source_id=RACE,
+                                 fmt="json")  # fmt: skip
+    assert isinstance(out, dict), out
+    said = [n for n in out["notes"] if "from 2003" in n]
+    assert said and f"in '{asian.label}', the group no longer includes" in said[0], out["notes"]
+
+
+@pytest.mark.parametrize(
+    ("question", "table", "groups"), [("tuberculosis by race", RACE, 9), ("tuberculosis by age", AGE, 7)]
+)
+def test_naming_the_grouping_gets_every_groups_count_beside_the_total(
+    loaded: tuple[Registry, Engine], question: str, table: str, groups: int
+) -> None:
+    reg, eng = loaded
+    got = _named(tools.get_series(reg, eng, condition=question, locations=[], year_start=2024, year_end=2024,
+                                  source_id=table, fmt="json"))  # fmt: skip
+    cases = {r["condition"]: r["value"] for r in got if r["measure"] == "cases"}
+    assert len(cases) == groups + 1  # every group and CDC's printed total, never re-added
+    assert sum("unknown or missing" in c.lower() for c in cases) == 1
+    assert any(r["measure"] == "rate" for r in got)  # CDC's own group rates stay beside the counts

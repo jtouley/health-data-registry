@@ -6,6 +6,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
+from datetime import UTC, datetime
 from fnmatch import fnmatch
 from pathlib import Path
 from types import SimpleNamespace
@@ -20,17 +21,22 @@ from health_data_registry import (
     derived_marts,
     doi_harvest,
     ingest,
+    listing,
     private,
     private_fill,
     private_listing,
 )
 from health_data_registry import crawl as crawl_module
+from health_data_registry import fetch as fetch_module
 from health_data_registry.access import CrawlStopped
 from health_data_registry.adapters import doi_abstracts as doi
-from health_data_registry.fetch import FetchRefused
+from health_data_registry.fetch import FetchRefused, FetchResult
 from health_data_registry.landing import ingestion
 from health_data_registry.registry import Registry
-from health_data_registry.store import RawFetch
+from health_data_registry.source_config import PostRequest
+from health_data_registry.store import RawFetch, read_fetch_log
+from tests import croi_pages
+from tests.declared_request_helpers import request as declared_request
 from tests.doi_abstracts_helpers import FakeApis, two_pages
 from tests.ingest_helpers import Recording, crawl, response
 
@@ -166,6 +172,7 @@ class FakeHub:
         return SimpleNamespace(private=self.private)
 
     def snapshot_download(self, repo_id: str, **kw: Any) -> None:
+        assert kw["repo_type"] == "dataset"
         self.calls.append(("get", repo_id, tuple(kw["allow_patterns"])))
         for name, content in self.repos.get(repo_id, {}).items():
             if any(fnmatch(name, p) for p in kw["allow_patterns"]):
@@ -255,7 +262,9 @@ class Declaring:
 
 
 def test_a_declared_request_is_saved_replayed_and_timed_like_any_other(tmp_path: Path) -> None:
-    request = SimpleNamespace(payloads=lambda: [(b"a", "t"), (b"b", "t")])
+    request = PostRequest.model_validate(
+        declared_request(params=[], bodies=[{"n": 1}, {"n": 2}])
+    )  # the real shape
     source: Any = SimpleNamespace(config=lambda: SimpleNamespace(request=request))
     first, again = Declaring(), Declaring()
     got = list(crawl(tmp_path).wrap(first).declared_for(source)("u"))
@@ -446,6 +455,10 @@ def test_a_stopped_fill_and_a_read_not_due_say_so(
     assert "last read 2026-12-20, so no read is due yet" in capsys.readouterr().out and marts == []
 
 
+def down(_url: str) -> RawFetch:
+    raise FetchRefused("rate_limited", "Run it again later.")
+
+
 class FakeListing:
     """private_listing.crawl_into_private: records what it is asked, and ends as told."""
 
@@ -454,7 +467,7 @@ class FakeListing:
 
     def __call__(self, _r: Any, _lake: Path, source: str, years: Any, *, get: Any, max_requests: int) -> Any:
         self.seen.append((source, years, get, max_requests))
-        return SimpleNamespace(ok=self.ok, lines=lambda: ["one year looked at"])
+        return SimpleNamespace(ok=self.ok, lines=lambda: ["one year looked at"], requests=0, years=[])
 
 
 def listed(monkeypatch: pytest.MonkeyPatch, *, ok: bool = True) -> FakeListing:
@@ -497,12 +510,77 @@ def test_a_year_that_was_not_stored_fails_the_run_and_waits_for_nothing(
 def test_a_publisher_that_keeps_failing_ends_the_run_after_the_configured_waits(
     catalogue: Registry, tmp_path: Path
 ) -> None:
-    def down(_url: str) -> RawFetch:
-        raise FetchRefused("rate_limited", "Run it again later.")
-
     waited: list[float] = []
     assert ingest.ingest(job(catalogue, tmp_path, "idweek", down), sleep=waited.append) == 1
     assert waited == [5.0]
+
+
+@pytest.mark.parametrize(("per_try", "asked_for"), [(2, [5, 3]), (5, [5])])
+def test_the_listing_request_limit_holds_across_every_try_of_one_job(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, per_try: int, asked_for: list[int]
+) -> None:
+    limits: list[int] = []
+
+    def crawl(*_args: Any, get: Any, max_requests: int) -> Any:
+        limits.append(max_requests)
+        with pytest.raises(FetchRefused):
+            get("u")
+        return SimpleNamespace(ok=False, lines=lambda: [], requests=per_try, years=[])
+
+    monkeypatch.setattr(private_listing, "crawl_into_private", crawl)
+    run = job(catalogue, tmp_path, "croi_abstracts_index", down, max_requests=5)
+    assert ingest.ingest(run, sleep=lambda _s: None) == 1
+    assert limits == asked_for
+
+
+@pytest.mark.parametrize(("retried", "code"), [(True, 0), (False, 1)])
+def test_a_retry_that_runs_out_before_the_failed_year_is_not_a_finished_slice(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, retried: bool, code: int
+) -> None:
+    """The first try fails on 2024; the second spends what is left. It succeeds only if 2024 was read whole."""
+
+    def year(number: int, complete: bool, stop: str | None) -> Any:
+        return SimpleNamespace(year=number, complete=complete, code=stop)
+
+    tries = [
+        SimpleNamespace(
+            ok=False, lines=lambda: [], requests=7, years=[year(2024, False, "crawl_incomplete")]
+        ),
+        SimpleNamespace(
+            ok=True,
+            lines=lambda: [],
+            requests=1,
+            years=[year(2024, retried, None if retried else "slice_spent"), year(2025, False, "slice_spent")],
+        ),
+    ]
+
+    def crawl(*_args: Any, get: Any, **_kw: Any) -> Any:
+        with pytest.raises(FetchRefused):
+            get("u")
+        return tries.pop(0)
+
+    monkeypatch.setattr(private_listing, "crawl_into_private", crawl)
+    run = job(catalogue, tmp_path, "croi_abstracts_index", down, max_requests=8)
+    assert ingest.ingest(run, sleep=lambda _s: None) == code and tries == []
+
+
+@pytest.mark.parametrize("asked", [0, -1])
+def test_a_request_limit_below_one_is_refused(
+    catalogue: Registry, tmp_path: Path, capsys: pytest.CaptureFixture[str], asked: int
+) -> None:
+    assert (
+        ingest.command(
+            catalogue,
+            tmp_path,
+            "croi_abstracts_index",
+            years=None,
+            scheduled=False,
+            store=False,
+            max_requests=asked,
+        )  # fmt: skip
+        == 1
+    )
+    assert "--max-requests is 1 or more" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
@@ -661,3 +739,171 @@ def test_the_hub_client_carries_the_token(monkeypatch: pytest.MonkeyPatch) -> No
     sent = "made-up-value"
     monkeypatch.setenv("HF_TOKEN", f" {sent}\n")
     assert ingest.client().token == sent
+
+
+def test_a_harvest_given_no_getter_reads_with_its_own_sources_polite_one(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made: list[tuple[Any, ...]] = []
+    asked = Recording()
+    monkeypatch.setattr(doi_harvest, "getter", lambda *args: made.append(args) or asked)
+
+    def harvest(registry: Any, lake: Path, conference: str, *, year: Any, get: Any, enrich: bool) -> Any:
+        assert (registry, lake) == (catalogue, tmp_path)
+        get("u")
+        return SimpleNamespace(lines=lambda: [f"{conference} looked at"])
+
+    monkeypatch.setattr(doi_harvest, "harvest", harvest)
+    ds = ingest.dataset(catalogue, "idweek")
+    assert ingest.ingest(job(catalogue, tmp_path, "idweek", None)) == 0
+    assert made == [(catalogue, tmp_path, ds)] and asked.urls == ["u"]
+
+
+def test_the_polite_getter_of_a_harvest_is_held_to_its_sources_hosts_and_pace_and_logs_them(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ds = ingest.dataset(catalogue, "idweek")
+    get = doi_harvest.getter(catalogue, tmp_path, ds)
+    assert get.policy is not None
+    assert (get.policy.hosts, get.policy.budget) == (ds.entry.source.hosts, doi_harvest.CRAWL_DELAY_BUDGET_S)
+    assert {host: get.pace_for(host) for host in doi.MIN_INTERVAL_S} == dict(doi.MIN_INTERVAL_S)
+    reach: list[Any] = []
+
+    def answer(url: str, **kw: Any) -> FetchResult:
+        reach.append(kw["allowed_hosts"])
+        return FetchResult(url, url, 200, b"{}", None, "0" * 64, datetime(2026, 1, 1, tzinfo=UTC))
+
+    monkeypatch.setattr(fetch_module, "fetch", answer)
+    monkeypatch.setattr(get.policy, "sleep", lambda _s: None)
+    get(f"https://{doi.OPENALEX_HOST}/works")  # no catalogued source's own address
+    assert reach and set(reach) == {ds.entry.source.hosts}
+    assert [row["status"] for row in read_fetch_log(tmp_path, ds.id)] == ["ok"]
+
+
+def test_every_year_asked_for_is_reported_and_one_that_stops_fails_the_run(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def harvest(_r: Any, _lake: Path, _c: str, *, year: Any, get: Any, enrich: bool) -> Any:
+        if year == 2025:
+            raise doi_harvest.HarvestRefused("the last year is refused")
+        return SimpleNamespace(lines=lambda: [f"year {year} stored"])
+
+    monkeypatch.setattr(doi_harvest, "harvest", harvest)
+    ds = ingest.dataset(catalogue, "idweek")
+    one = ds.entry.source.supplements[0]
+    listed = [one.model_copy(update={"year": y, "verified": True}) for y in (2023, 2024, 2025)]
+    entry = ds.entry.model_copy(update={"source": ds.entry.source.model_copy(update={"supplements": listed})})
+    made = dataclasses.replace(ds, entry=entry)
+    assert ingest.ingest(ingest.Job(catalogue, tmp_path, made, cfg(), years="all", get=response)) == 1
+    said = capsys.readouterr()
+    assert "the last year is refused" in said.err
+    assert "year 2023 stored" in said.out and "year 2024 stored" in said.out
+
+
+@pytest.mark.parametrize(
+    ("asked", "given"),
+    [
+        ({"years": "2024", "scheduled": True, "max_requests": 3}, ("2024", True, 3)),
+        ({"years": "", "scheduled": False}, (None, False, None)),
+    ],
+)
+def test_the_command_runs_the_source_named_with_what_was_asked_and_gives_its_exit_code(
+    catalogue: Registry,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    asked: dict[str, Any],
+    given: tuple[Any, ...],
+) -> None:
+    ran: list[tuple[ingest.Job, Any]] = []
+    hub = object()
+    monkeypatch.setattr(ingest, "client", lambda: hub)
+    monkeypatch.setattr(ingest, "ingest", lambda job, *, api: ran.append((job, api)) or 3)
+    for store, api in ((True, hub), (False, None)):
+        assert ingest.command(catalogue, tmp_path, "idweek", store=store, **asked) == 3
+        held, sent_to = ran[-1]
+        assert sent_to is api
+        assert (held.registry, held.lake, held.ds.id) == (catalogue, tmp_path, "idweek_abstracts")
+        assert (held.years, held.scheduled, held.max_requests) == given
+        config = ingestion(catalogue.root)
+        assert config is not None and held.cfg == config.crawl
+
+
+def test_a_failed_run_says_the_publishers_last_error_on_the_job_summary_too(
+    catalogue: Registry, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    get = Recording(Apis(), error=FetchRefused("blocked", "Made-up refusal."))
+    assert ingest.ingest(job(catalogue, tmp_path, "idweek", get)) == 1
+    for said in (capsys.readouterr().err, summary.read_text(encoding="utf-8")):
+        assert "Made-up refusal." in said
+
+
+def test_a_stores_owner_is_the_one_configured(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HDR_PRIVATE_HF_OWNER", "someone")
+    hub = FakeHub()
+    ds = catalogue.get("idweek_abstracts")
+    ingest.storage(hub, tmp_path, ds, [ds], cfg()).restore()
+    assert [repo.split("/")[0] for _, repo, _ in hub.calls] == ["someone", "someone"]
+
+
+def test_a_fill_of_a_store_that_keeps_no_raw_pages_reads_them_again(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    filled(monkeypatch, failed="p2", reason="the layout changed")
+    monkeypatch.setattr(private, "keeps_raw", lambda _ds: False)
+    get = Recording()
+    for _ in range(2):
+        assert ingest.ingest(job(catalogue, tmp_path, FILLED, get)) == 1
+    assert len(get.urls) == 2
+
+
+def test_a_fill_and_its_marts_read_the_runs_own_lake(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[tuple[Any, ...]] = []
+    monkeypatch.setattr(
+        private_fill,
+        "fill",
+        lambda lake, ds, _get, **_kw: seen.append((lake, ds.id)) or private_fill.FillSummary(ds.id),
+    )
+    monkeypatch.setattr(derived_marts, "materialize", lambda *args: seen.append(args) or [])
+    assert ingest.ingest(job(catalogue, tmp_path, DASHBOARD, response)) == 0
+    assert seen == [(tmp_path, DASHBOARD), (tmp_path, catalogue, DASHBOARD)]
+
+
+@pytest.mark.parametrize("end", ["slice", "time"])
+def test_the_year_so_far_reaches_the_private_datasets(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, end: str
+) -> None:
+    monkeypatch.setenv("HDR_CRAWL_LOCKS", str(tmp_path / "locks"))
+    now = [2_000_000.0]  # the 120 s pace passes on a clock of our own
+    monkeypatch.setattr(
+        listing, "time", SimpleNamespace(time=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s))
+    )
+    site = croi_pages.Site(13)
+
+    def get(url: str) -> RawFetch:
+        if end == "time" and url == croi_pages.page_url(4):
+            raise checkpoint.TimeUp("this run's time is spent")
+        return site(url)
+
+    hub = FakeHub()
+    run = job(
+        catalogue,
+        tmp_path,
+        "croi_abstracts_index",
+        get,
+        years="2025",
+        max_requests=5 if end == "slice" else 50,
+    )
+    assert ingest.ingest(run, api=hub) == (
+        0 if end == "slice" else 1
+    )  # unfinished: the report and exit say so
+    for sid in ("croi-abstracts-index", "croi-abstracts-text"):
+        kept = hub.repos[f"jtouley/health-data-registry-private-{sid}"]
+        held = json.loads(kept["year=2025.manifest.json"])
+        assert (held["complete"], held["rows"], held["listing_total"]) == (False, 4, 13)
+        assert len(kept["year=2025.jsonl"].splitlines()) == 4

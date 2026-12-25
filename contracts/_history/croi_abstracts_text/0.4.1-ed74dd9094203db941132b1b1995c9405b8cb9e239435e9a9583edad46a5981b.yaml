@@ -1,0 +1,162 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: croi_abstracts_text
+name: CROI conference abstracts (abstract text, private store)
+version: 0.4.1
+status: draft
+domain: research_landscape
+description:
+  purpose: The text of each CROI abstract, kept only in its own private store, apart from the metadata index
+    (croi_abstracts_index), so the index can be shared one day without the text.
+  usage: Built by the same crawl as croi_abstracts_index (`health-data-registry crawl-listing croi_abstracts_index`).
+    Abstract search gives its full text with the citation and the link to CROI's page, always with 'Abstract text ©
+    CROI Foundation' (the maintainer's decision of 23 Dec 2026), because CROI shows it on its public website and a fellow
+    needs the whole abstract to paraphrase, cite and test what it found. The store stays private on Hugging Face
+    and is never in a public release.
+  limitations: Text as shown on the page, one paragraph a line; figures and tables are not kept.
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://www.croiconference.org/search-abstracts/
+    description: CROI's searchable abstract database (structure read 24 Nov 2026)
+servers:
+- id: croi
+  server: www.croiconference.org
+  type: custom
+  location: https://www.croiconference.org/search-abstracts/
+  description: 'Server-rendered HTML: a listing of 10 abstracts a page and one page per abstract, read one request
+    per robots.txt crawl delay (120 s).'
+schema:
+- name: croi_abstracts_text
+  physicalName: croi_abstracts_text
+  physicalType: table
+  logicalType: object
+  description: One row per abstract page of a conference year.
+  dataGranularityDescription: abstract page (its address names one abstract of one year)
+  quality:
+  - id: one_page_per_abstract
+    dimension: uniqueness
+    severity: warn
+    type: sql
+    description: CROI gives each abstract number to one page in a year. Where two pages print the same number (a themed
+      discussion beside its poster, say) both rows are held; cite either by its link.
+    query: SELECT count(*) FROM (SELECT abstract_number, year FROM {object} WHERE abstract_number IS NOT NULL GROUP BY
+      abstract_number, year HAVING count(*) > 1)
+    mustBe: 0
+  customProperties:
+  - property: totalRows
+    value: none
+  - property: tableShape
+    value: text_store
+  - property: conformedDimensions
+    value:
+      place: {match: none, unresolved: "Abstract text rows have no place column."}
+    description: "How a row's place reaches dim_place."
+  properties:
+  - name: abstract_number
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The abstract or electronic poster number CROI gives it, as the abstract page's sidebar prints it; the
+      same number as in croi_abstracts_index.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Abstract Number
+  - name: year
+    physicalType: INTEGER
+    logicalType: integer
+    required: true
+    description: The year of the CROI meeting the abstract was presented at.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: abstract_text
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The abstract body as shown on its page (Background, Methods, Results, Conclusions), one paragraph a
+      line, no word changed. © CROI Foundation; kept in its private store, never in a public release. Given in full
+      with its citation and link (the maintainer's decision of 23 Dec 2026).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: body
+  - name: page_url
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    primaryKey: true
+    description: The abstract's page on CROI's site.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_url
+  - name: raw_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: SHA-256 of that page as received; the bytes are kept only in the private area of the maintainer's
+      lake.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_sha256
+  - name: retrieved_at
+    physicalType: TIMESTAMP
+    logicalType: timestamp
+    required: true
+    description: Date and time (UTC) this registry read the abstract's page on CROI's site; the 'accessed' date to
+      cite. Always filled.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_retrieved_at
+    quality:
+    - id: retrieved_at_filled
+      dimension: completeness
+      severity: error
+      type: sql
+      description: Every row has the time its page was read (the listing crawl keeps it with every page).
+      query: "SELECT COUNT(*) FROM {object} WHERE retrieved_at IS NULL"
+      mustBe: 0
+customProperties:
+- property: coverage
+  description: "Conference abstract text: each study names its own place, so the store as a whole covers no place."
+  value:
+    kind: study_reported
+    denominator: not_stated
+    places: []
+- property: licence
+  value: croi-abstract-text
+- property: licenceNote
+  value: abstract text © CROI Foundation; personal, non-commercial use; kept in a private store only, never published
+- property: redistribution
+  value: false
+- property: tier
+  value: private
+- property: attribution
+  value: Abstract text © CROI Foundation; personal, non-commercial use only. Read it in full on CROI's site.
+- property: citation
+  value: Conference on Retroviruses and Opportunistic Infections (CROI) <year>, abstract <abstract_number>. Abstract
+    text © CROI Foundation. <page_url> (accessed <retrieved_at>).
+- property: refresh
+  value: annual
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None: a store of abstract text holds no rates or counts, so no value is marked unreliable.'
+- property: openQuestions
+  value:
+  - The private Hugging Face dataset for this source (<owner>/health-data-registry-private-croi-abstracts-text,
+    named as in docs/dev/naming.md) is created by the maintainer; the code never creates it.
+  - 'Terms: the CROI terms quoted in the spec (''copy, or print ... for personal, noncommercial use only ...'';
+    copyright CROI Foundation) were read during research, not re-read here; terms_url points at the home page until
+    the maintainer records the exact terms page.'
+  - The CROI terms quoted above say CROI's material may not be reproduced without prior written consent. Giving
+    the full text with its citation and link is the maintainer's decision of 23 Dec 2026; whether to ask CROI
+    Foundation for that consent is open.

@@ -30,7 +30,7 @@ from health_data_registry import (
     tools,
 )
 from health_data_registry.query import Engine
-from health_data_registry.registry import Registry, load_registry
+from health_data_registry.registry import Registry, geography_levels_said, load_registry
 from health_data_registry.store import lake_root
 
 READ_ONLY = types.ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False)
@@ -121,8 +121,6 @@ find_unloaded_data(topic=...)
 contribution=..., data_maturity=..., worked_examples=..., needs_methods_section=...); ask the clinician for each \
 value, never infer it from their description
   last resort, only when no tool above fits: query_sql(sql=<one read-only SELECT>)
-  An answer whose notes say a source hasn't yet passed the registry's automated test questions is still an \
-answer: give the figures, and pass that one note on as it is.
 
 ━━━ WORDS THAT CHANGE THE NUMBER ━━━
   "so far this year", "year to date": a running total read at ONE week (the latest). Don't add weeks or running \
@@ -144,7 +142,9 @@ or "Close spellings" (did_you_mean) listing each matching condition with its sou
 then ask for it by that name. Rows of a chosen series are never hidden.
   a subgroup ("in women", "aged 65 and older", "in Hispanic adults"): pass sex, age_group or race_ethnicity to \
 get_series; the publisher's own subgroup rows come back where it publishes them, under its own labels (each \
-source names its race and ethnicity groups its own way; never treat one source's group as another's).
+source names its race and ethnicity groups its own way; never treat one source's group as another's). For how \
+common it is in one group, pass the same to get_rate; to compare two groups, use compare_rates with group_by, \
+group and other_group.
 
 ━━━ WHEN A TOOL DECLINES ━━━
   Follow its "What to do next:" (next_step in JSON). Each part comes under its own heading (the JSON key in \
@@ -365,16 +365,11 @@ def build_server(
         name = fn.__name__
         return mcp.tool(title=TITLES[name], annotations=_annotations(name))(fn)
 
-    @tool
     def list_sources(
         condition: str | None = None, geography_level: str | None = None, fmt: Fmt = "csv"
     ) -> Out:
         """What's loaded: one short row per source with its agency, years, places, how often it updates, when it was
-        last fetched and whether the project's maintainer has reviewed how its figures are read, and each licence
-        named once in the notes. geography_level:
-        nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place),
-        sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place),
-        hospital (one hospital building, not the place its patients live in)."""
+        last fetched, and each licence named once in the notes."""
         return safe(
             "list_sources",
             lambda: tools.list_sources(
@@ -382,6 +377,10 @@ def build_server(
             ),
             fmt,
         )
+
+    # Every level the catalog uses, from the one declared vocabulary (#196).
+    list_sources.__doc__ = f"{list_sources.__doc__} geography_level: {geography_levels_said()}."
+    tool(list_sources)
 
     @tool
     def search_datasets(
@@ -440,7 +439,8 @@ def build_server(
         "United States"]), one row per place and year, each with its source, fetch time and case definition.
         measure: cases, deaths, hospitalized, rate, percent. sex (e.g. "women"), age_group (e.g. "65+") and
         race_ethnicity (e.g. "Hispanic") read the publisher's own subgroup rows, under its own labels, where it
-        publishes them. Counts are added up; rates are shown as published, never added.
+        publishes them. Naming the grouping in condition instead ("tuberculosis by race") lists each group's figure
+        side by side, where the publisher splits it. Counts are added up; rates are shown as published, never added.
         Running totals give two observations per year: year_end_ytd (provisional) and
         subsequent_year_restatement (unverified, not a final count). The flag column gives the publisher's
         reason for an empty value."""
@@ -483,6 +483,9 @@ def build_server(
         locations: list[str] | None = None,
         year_end: int | None = None,
         source_id: str | None = None,
+        sex: str | None = None,
+        age_group: str | None = None,
+        race_ethnicity: str | None = None,
         page: int | None = None,
         pin: str | None = None,
         fmt: Fmt = "csv",
@@ -493,7 +496,9 @@ def build_server(
         one. Suppressed counts stay empty, never zero; the source's own unreliable-rate rule is applied when its
         contract records one; the measure column says whether a row counts cases, deaths or hospitalized patients.
         year_end: the last year, one row per year from year. source_id: limit the answer to one source (from search_datasets) when several report the
-        condition."""
+        condition. sex (e.g. "women"), age_group (e.g. "65+") and race_ethnicity (e.g. "Hispanic"): the publisher's
+        own rate, percent or estimate for that group, under its own label, where it publishes one; no group's rate
+        is worked out from counts here."""
         return safe(
             "get_rate",
             lambda: analysis.get_rate(
@@ -504,6 +509,9 @@ def build_server(
                 year=year,
                 year_end=year_end,
                 source_id=source_id,
+                sex=sex,
+                age_group=age_group,
+                race_ethnicity=race_ethnicity,
                 page=page,
                 pin=pin,
                 fmt=fmt,
@@ -532,8 +540,12 @@ def build_server(
         difference with 95% intervals, between two places in one year (other_location), one place in two years
         (other_year) or two groups (group_by), from counts (cases, deaths or hospitalized patients) or from the
         publisher's own rates, percents and estimates. Intervals come from the published ones, where they exist. week: for a weekly series, the MMWR
-        week to compare (default: the latest week both sides have); with other_week, that week against another. Two groups of a published rate: group_by (a
-        dimension describe_dataset lists, e.g. sex), group and other_group.
+        week to compare (default: the latest week both sides have); with other_week, that week against another. Two
+        groups of a published rate: group_by (sex, age_group or race_ethnicity, or a dimension describe_dataset
+        lists), group and other_group (e.g. "women" and "men"), each read as the publisher's own group, under its own
+        label. Where plain words don't match (RESP-NET by race and ethnicity), give the publisher's exact label, such
+        as "Black, NH". To compare one group between two places, years or weeks, give group alone with
+        other_location, other_year or other_week.
 
         source_id: limit the answer to one source (from search_datasets) when several report the condition."""
         return safe(
@@ -730,8 +742,8 @@ def build_server(
         pin: str | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
-        """What the data can't tell you: geography traps, suppression, provisional years, sources not yet reviewed
-        and facts not yet confirmed with the publisher."""
+        """What the data can't tell you: geography traps, suppression, provisional years and what the publisher
+        doesn't say about its figures."""
         return safe(
             "list_caveats",
             lambda: tools.list_caveats(
@@ -756,7 +768,8 @@ def build_server(
         """Published case reports (from PubMed) and conference abstracts (IDWeek, SHEA Spring, APIC, ICID, CROI
         and pediatric, STI and HIV meetings), found by topic, data set used, place or years, or counted, each with
         its link and where its record came from. record_type says which each one is. The case reports held are those about infections of the
-        heart, heart valves and large vessels; no match there doesn't mean none was published.
+        heart, large vessels and their devices, any infection with a heart-assist device, and infections with a
+        transplant, pregnancy, travel or immunosuppression; no match there doesn't mean none was published.
 
         Arguments: condition is a topic or word-rule tag (e.g. "C. auris"); dataset is a data set the abstract
         used (e.g. "GBD"); geography is a place; years is a year or span (e.g. "2023-2025"); conference is IDWeek,
@@ -779,12 +792,12 @@ def build_server(
 
     @tool
     def find_unloaded_data(topic: str | None = None, limit: int = 25, fmt: Fmt = "csv") -> Out:
-        """Public data that exists but isn't loaded here yet: the datasets CDC's data portal lists, the
-        maintainer's own list of Michigan sources, and dashboards found on government health pages that aren't
+        """Public data that exists but isn't loaded here yet: the datasets CDC's data portal lists, a
+        list of Michigan sources, and dashboards found on government health pages that aren't
         loaded. For each: what it is and who publishes it, how current it is (as the publisher says), whether it
         may be the same data as a source already loaded, whether it may hold one row per person (then it is listed
-        by name and columns only, and never loaded), and an automated screen's rating, which is a suggestion not
-        yet reviewed by a person. topic narrows the list (e.g. "influenza hospitalizations"). None of these can
+        by name and columns only, and never loaded), and an automated screen's rating, which is only a
+        suggestion. topic narrows the list (e.g. "influenza hospitalizations"). None of these can
         answer a question here yet: use it to find data worth adding, or to send a researcher to the publisher's
         page. Finding a dashboard never loads it."""
         return safe(
@@ -829,8 +842,7 @@ def build_server(
         fmt: Fmt = "csv",
     ) -> Out:
         """Which output fits this project now: conference abstract or poster, research letter or brief report,
-        full original manuscript, or viewpoint or perspective. (The rubric is a draft awaiting the maintainer's
-        review, and every answer says so.)
+        full original manuscript, or viewpoint or perspective.
 
         Answers with the format, the probability that each ranks first
         under the stated priorities, how settled that is, whether to act or discuss it with a mentor, what would

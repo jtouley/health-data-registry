@@ -1,0 +1,101 @@
+# One group of the weekly refresh's sources (refresh.yml's fetch job), one job per source and one at a time: a group
+# holds the sources that share a host, so our pace for that host isn't broken by runners reading it side by side.
+# A job waiting its turn hasn't started, so the wait counts against neither its timeout nor its time for trying again.
+#
+# The caller decides whether it runs (main only after verify). It passes the two tokens by name, never
+# `secrets: inherit`; they are set only on the steps before and after the publisher is read.
+name: Fetch a group of sources
+
+on:
+  workflow_call:
+    inputs:
+      sources:
+        description: "The group's source ids, as a JSON list."
+        required: true
+        type: string
+    secrets:
+      HF_TOKEN:
+        required: false
+      HF_CRAWL_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    # A literal name (the Trusted gate can't read an expression); GitHub adds the source to it: "Fetch (<id>)".
+    name: Fetch
+    # The caller's `if` has decided. Without one here, a caller whose needs include a skipped job (verify, on a
+    # branch) can leave this job skipped.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    # One fetch per source at a time, across runs as well as within this one.
+    concurrency:
+      group: refresh-fetch-${{ matrix.source }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        source: ${{ fromJSON(inputs.sources) }}
+    env:
+      HDR_LAKE: ${{ github.workspace }}/lake
+      SOURCE: ${{ matrix.source }}
+    steps:
+      # A passing failure (no answer, a 5xx) is tried again, but no try that would end after this hour, so what
+      # follows still runs inside timeout-minutes. One budget for the whole job.
+      - name: Set the time for trying again
+        run: echo "HDR_RETRY_UNTIL=$(( $(date +%s) + 60 * 60 ))" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          # Nothing from another run's cache reaches a published release.
+          enable-cache: false
+      - name: Install dependencies (locked)
+        run: uv sync --locked --no-dev
+      # The lake starts empty, so the source's failure streak comes from the private bucket, for the 8-week stop
+      # rule. A bucket that can't be read never stops the fetch; nothing is then stored over what it holds.
+      - name: Take this source's failure streak (private bucket)
+        if: ${{ github.ref == 'refs/heads/main' }}
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+          HF_HUB_DISABLE_TELEMETRY: "1"
+          HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+        run: |
+          if uv run --no-sync python -m health_data_registry.handoff take-streak --lake lake --source "$SOURCE"; then
+            echo "STREAK_READ=true" >> "$GITHUB_ENV"
+          else
+            echo "::warning::$SOURCE's earlier failures couldn't be read, so it is fetched as if it had none."
+          fi
+      - name: Fetch the source into a fresh lake
+        id: fetch
+        run: uv run --no-sync health-data-registry fetch "$SOURCE"
+      # Checked here, per source, so a publisher that changed its table costs only its own pull.
+      - name: The publisher still serves every contract field
+        run: uv run --no-sync health-data-registry check-contracts --source "$SOURCE"
+      # A blocked or failed load (`fetch` exits 1) is handed on too, for the raw archive and a maintainer to inspect,
+      # under blocked/, so nothing takes it for a pull. Never an artifact: the repository is public.
+      - name: Hand this source's lake to the next jobs (private bucket)
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+          HF_HUB_DISABLE_TELEMETRY: "1"
+          HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+          KIND: ${{ job.status == 'success' && 'pull' || 'blocked' }}
+          FETCHED: ${{ steps.fetch.outcome }}
+        run: |
+          run="runs/$GITHUB_RUN_ID"
+          other=$([ "$KIND" = pull ] && echo blocked || echo pull)
+          mkdir -p lake
+          uv run --no-sync python -m health_data_registry.handoff push --lake lake \
+            --to "$run/$KIND/$SOURCE" --drop "$run/$other/$SOURCE"
+          # The load is already handed on, so a streak that can't be saved never fails its job.
+          uv run --no-sync python -m health_data_registry.handoff keep-streak --lake lake --source "$SOURCE" \
+            --read "${STREAK_READ:-false}" --fetched "$FETCHED" \
+            || echo "::warning::$SOURCE's failure streak couldn't be saved; the next run reads the one before."
