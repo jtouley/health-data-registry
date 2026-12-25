@@ -487,7 +487,6 @@ records the file's sha256 and the dataset commit.
 Anyone holding a token with write access to that dataset can change these files, with no pull request, and so
 change what the jobs list and take. What the settings can't change is fixed in code: government hosts only, the
 catalog API's path, the pace and the caps, the floor of the person-level cut-off, its base terms and its question.
-`control_plane/discovery.yaml`, still in this repository, is read by nothing; the next pull request removes it.
 
 The hosted server keeps the last good copy when a later read fails, asks again after a minute, and logs why (no
 token, no value from the files). A maintainer running `sitemaps snapshot --from-file` with no `HF_TOKEN` set uses
