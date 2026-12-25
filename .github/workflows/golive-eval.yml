@@ -5,8 +5,9 @@
 # incredibly expensive, should shouldn't be on a set schedule. We might just need a golden question set to check for
 # overall regressions that hits enough of the data sources".
 # Only the maintainer starts them: Actions, Go-live eval, Run workflow, from main, naming the datasets. Nothing else
-# starts this workflow. It is disabled in the repository's Actions settings and stays so: only the maintainer
-# enables it.
+# starts this workflow. It is disabled in the repository's Actions settings, and that is the only thing that keeps
+# others from starting it: a person and an agent act through the same GitHub account, and a run spends money. Only the
+# maintainer enables it, for the run they want, and disables it again after.
 #
 #   plan       (no secrets) refuses any ref but main and any malformed or empty list of ids. Of the datasets named,
 #              it plans those that can run (unready, `hosting: public`, with complete dbt models, not cooling down),

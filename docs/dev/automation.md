@@ -581,7 +581,9 @@ Hard rule 17's question tests (eval/README.md, "Go-live runs"). They are optiona
 
 **Who starts it, and how.** Only the maintainer, by hand: Actions > Go-live eval > Run workflow, from `main`, with
 `datasets`, the ids to test, separated by commas or spaces. There is no schedule, and no push or pull request starts
-it. The workflow is disabled in the repository's Actions settings and stays so: only the maintainer enables it.
+it. The workflow is disabled in the repository's Actions settings, and that is the only thing that keeps others from
+starting it: a person and an agent act through the same GitHub account, and a run spends money. Only the maintainer
+enables it, for the run they want, and disables it again after.
 
 The plan job refuses any other ref, and an empty or malformed list, before any secret is read. Of the named
 datasets, it plans those that are unready, `hosting: public`, have complete dbt models and are not cooling down, up
