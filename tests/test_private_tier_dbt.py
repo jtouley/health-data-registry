@@ -25,7 +25,10 @@ from health_data_registry.registry import load_registry
 REPO = Path(__file__).resolve().parents[1]
 FIXTURES = REPO / "tests" / "fixtures" / "transform"
 FIELDS = ["doi", "year", "abstract_tier"]
-ABSTRACTS = {"apic_abstracts", "icid_abstracts", "idweek_abstracts", "shea_abstracts"}  # keyed by DOI
+ABSTRACTS = {  # keyed by DOI
+    "apic_abstracts", "bashh_abstracts", "hivglasgow_abstracts", "icid_abstracts", "idweek_abstracts",
+    "ipasc_abstracts", "shea_abstracts", "stihiv_abstracts", "stjude_abstracts",
+}  # fmt: skip
 CROI = {"croi_abstracts_index", "croi_abstracts_text"}  # keyed by the page's address (#300)
 PRIVATE_TIER = ABSTRACTS | CROI
 REGISTRY = load_registry(REPO)

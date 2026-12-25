@@ -28,4 +28,6 @@ def test_each_conference_route_answers_as_catalogued() -> None:
             assert r.volume == sup.volume and r.title, (key, r.doi)
         dois = [r.doi for r in page.records[:5]]
         found = {r.doi for r in doi.parse_openalex(get(doi.openalex_url(dois)).content)}
-        assert found and found <= set(dois), key
+        # OpenAlex may merge an abstract into the later paper and answer under the paper's DOI (seen for a 2026
+        # JPIDS abstract); the harvester keeps only the DOIs Crossref listed, so only an empty overlap breaks a route.
+        assert found & set(dois), key

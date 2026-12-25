@@ -1,6 +1,6 @@
 # Hand-written dbt unit tests for the private-tier abstract facts. Like the models, they run only where the var
 # private_tier is true (make transform, on synthetic rows).
-# 1. fct_research_abstracts stacks the four abstract indexes, one row per source and DOI, each with the source it came
+# 1. fct_research_abstracts stacks the abstract indexes, one row per source and DOI, each with the source it came
 #    from and its store provenance; the same DOI in two indexes stays two rows. (A unit test compares only the columns
 #    it expects, so it can't show the text is left out: the model's enforced contract and
 #    tests/test_private_tier_dbt.py::test_the_abstract_fact_never_carries_the_text do.)
@@ -25,11 +25,31 @@ unit_tests:
     - {doi: 10.1/a, conference: IDWeek, year: 2025, abstract_text: shareable text, abstract_tier: public, retrieved_at: "2026-01-02T03:04:05+00:00", _snapshot_id: "private-ccc", _raw_sha256: h3}
   - input: ref('int_shea_abstracts')
     rows: []
+  - input: ref('int_stjude_abstracts')
+    rows:
+    - {doi: 10.1/stjude, conference: "St. Jude/PIDS Pediatric Infectious Diseases Conference", year: 2024, abstract_text: secret text, abstract_tier: link_only, retrieved_at: "2026-11-24T12:00:00+00:00", _snapshot_id: "private-stjude", _raw_sha256: h-stjude}
+  - input: ref('int_ipasc_abstracts')
+    rows:
+    - {doi: 10.1/ipasc, conference: "International Pediatric Antimicrobial Stewardship Conference", year: 2024, abstract_text: secret text, abstract_tier: link_only, retrieved_at: "2026-11-24T12:00:00+00:00", _snapshot_id: "private-ipasc", _raw_sha256: h-ipasc}
+  - input: ref('int_stihiv_abstracts')
+    rows:
+    - {doi: 10.1/stihiv, conference: "STI & HIV World Congress", year: 2013, abstract_text: secret text, abstract_tier: link_only, retrieved_at: "2026-11-24T12:00:00+00:00", _snapshot_id: "private-stihiv", _raw_sha256: h-stihiv}
+  - input: ref('int_bashh_abstracts')
+    rows:
+    - {doi: 10.1/bashh, conference: "BASHH Annual Conference", year: 2016, abstract_text: secret text, abstract_tier: link_only, retrieved_at: "2026-11-24T12:00:00+00:00", _snapshot_id: "private-bashh", _raw_sha256: h-bashh}
+  - input: ref('int_hivglasgow_abstracts')
+    rows:
+    - {doi: 10.1/hivglasgow, conference: "HIV Glasgow Congress on Drug Therapy in HIV Infection", year: 2012, abstract_text: secret text, abstract_tier: link_only, retrieved_at: "2026-11-24T12:00:00+00:00", _snapshot_id: "private-hivglasgow", _raw_sha256: h-hivglasgow}
   expect:
     rows:
     - {source_id: apic_abstracts, doi: 10.1/a, conference: APIC Annual Conference, year: 2024, abstract_tier: private, retrieved_at: "2026-11-24T12:00:00+00:00", store_version: "private-aaa", store_sha256: h1}
     - {source_id: icid_abstracts, doi: 10.1/b, conference: ICID, year: 2024, abstract_tier: link_only, retrieved_at: "24 Nov 2026", store_version: "private-bbb", store_sha256: h2}
     - {source_id: idweek_abstracts, doi: 10.1/a, conference: IDWeek, year: 2025, abstract_tier: public, retrieved_at: "2026-01-02T03:04:05+00:00", store_version: "private-ccc", store_sha256: h3}
+    - {source_id: stjude_abstracts, doi: 10.1/stjude, conference: "St. Jude/PIDS Pediatric Infectious Diseases Conference", year: 2024, abstract_tier: link_only, retrieved_at: "2026-11-24T12:00:00+00:00", store_version: "private-stjude", store_sha256: h-stjude}
+    - {source_id: ipasc_abstracts, doi: 10.1/ipasc, conference: "International Pediatric Antimicrobial Stewardship Conference", year: 2024, abstract_tier: link_only, retrieved_at: "2026-11-24T12:00:00+00:00", store_version: "private-ipasc", store_sha256: h-ipasc}
+    - {source_id: stihiv_abstracts, doi: 10.1/stihiv, conference: "STI & HIV World Congress", year: 2013, abstract_tier: link_only, retrieved_at: "2026-11-24T12:00:00+00:00", store_version: "private-stihiv", store_sha256: h-stihiv}
+    - {source_id: bashh_abstracts, doi: 10.1/bashh, conference: "BASHH Annual Conference", year: 2016, abstract_tier: link_only, retrieved_at: "2026-11-24T12:00:00+00:00", store_version: "private-bashh", store_sha256: h-bashh}
+    - {source_id: hivglasgow_abstracts, doi: 10.1/hivglasgow, conference: "HIV Glasgow Congress on Drug Therapy in HIV Infection", year: 2012, abstract_tier: link_only, retrieved_at: "2026-11-24T12:00:00+00:00", store_version: "private-hivglasgow", store_sha256: h-hivglasgow}
 - name: fct_research_abstract_tags_one_row_per_tag_trimmed_and_never_added
   model: fct_research_abstract_tags
   config:

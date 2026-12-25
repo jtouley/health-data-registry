@@ -49,7 +49,10 @@ LOCAL = (
     "mdhhs_resp_admissions",
     "mdhhs_resp_ed_overall",
 )  # fmt: skip
-ABSTRACTS = ("idweek_abstracts", "shea_abstracts", "apic_abstracts", "icid_abstracts")
+ABSTRACTS = (
+    "idweek_abstracts", "shea_abstracts", "apic_abstracts", "icid_abstracts", "stjude_abstracts", "ipasc_abstracts",
+    "stihiv_abstracts", "bashh_abstracts", "hivglasgow_abstracts",
+)  # fmt: skip
 
 # The provenance a live read's rows carry (live.live_provenance): a snapshot id and the raw sha256s.
 TEST_PROVENANCE = (

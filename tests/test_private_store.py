@@ -893,6 +893,8 @@ def test_each_private_store_declares_what_it_holds(reg: Registry) -> None:
     assert kinds == {
         "apic_abstracts": "rows", "icid_abstracts": "rows", "idweek_abstracts": "rows", "shea_abstracts": "rows",
         "croi_abstracts_index": "rows", "croi_abstracts_text": "rows", "mdhhs_sti_county": "records",
+        "bashh_abstracts": "rows", "hivglasgow_abstracts": "rows", "ipasc_abstracts": "rows",
+        "stihiv_abstracts": "rows", "stjude_abstracts": "rows",
         "mdhhs_hiv_trends": "records", "mdhhs_hiv_trends_2015_2024": "records",
         "mdhhs_sti_trends": "records", "mdhhs_sti_trends_2015_2024": "records",
         **dict.fromkeys(DASHBOARDS, "records"),
