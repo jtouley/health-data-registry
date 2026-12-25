@@ -37,9 +37,9 @@ different URLs** off (a listing with several URLs or a URL pattern can be publis
 
 ### 2. Tools
 
-The portal syncs the 17 tools and 10 helper prompts from the live server and groups them as read-only or write.
-All 17 should show as read-only with a title. Every tool also says `openWorldHint: false`; settle whether the tools
-that read the hub or WHO live should say `true` before you submit (follow-up [#717](https://github.com/jtouley/health-data-registry/issues/717)). If any is flagged, the Space is still on a release without
+The portal syncs every tool and helper prompt from the live server and groups them as read-only or write.
+All of them should show as read-only with a title. `openWorldHint` is `true` only for the tools that can read a
+publisher's site while they answer (`server.READS_LIVE`, checked by a test that calls every tool). If any is flagged, the Space is still on a release without
 `TITLES`: rebuild it first ([hosting.md](hosting.md#what-the-maintainer-does)).
 
 ### 3. Listing

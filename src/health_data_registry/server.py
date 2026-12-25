@@ -61,9 +61,28 @@ TITLES: dict[str, str] = {
 }
 
 
+# The tools that can read a publisher's site while they answer (Engine._fetch_live, for a source whose licence keeps
+# it out of the hub release): openWorldHint is true for these and false for the rest (#717). A test calls every tool
+# and checks this list.
+READS_LIVE: frozenset[str] = frozenset(
+    {
+        "get_series",
+        "get_aligned_with_gbd",
+        "get_rate",
+        "compare_rates",
+        "get_trend",
+        "age_adjust",
+        "check_signal",
+        "get_provenance",
+        "query_sql",
+    }
+)
+
+
 def _annotations(name: str) -> types.ToolAnnotations:
-    """READ_ONLY with the tool's title; a KeyError here means a new tool has no title in TITLES yet."""
-    return READ_ONLY.model_copy(update={"title": TITLES[name]})
+    """READ_ONLY with the tool's title and openWorldHint; a KeyError here means a new tool has no title in TITLES
+    yet."""
+    return READ_ONLY.model_copy(update={"title": TITLES[name], "open_world_hint": name in READS_LIVE})
 
 
 Fmt = Literal["csv", "json"]
