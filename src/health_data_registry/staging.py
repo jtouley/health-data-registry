@@ -47,7 +47,7 @@ import json
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
-from typing import Any
+from typing import Any, NoReturn
 
 import duckdb
 
@@ -574,10 +574,16 @@ def _stage_refusing_codebook(
     try:
         return stage(con, contract, source, table=table, temp=temp, present=present, query=query)
     except duckdb.InvalidInputException as e:
-        if "codebook_decode:" not in str(e):
-            raise
         con.execute(f"DROP TABLE IF EXISTS {_q(table)}")
-        raise ContractLayoutRefused(f"{contract.id}: {str(e).split('codebook_decode: ', 1)[1]}") from e
+        _refuse_codebook(contract, e)
+
+
+def _refuse_codebook(contract: Contract, e: duckdb.InvalidInputException) -> NoReturn:
+    """Raise codebook_decode's DuckDB error as a layout refusal in plain words; any other error as it is."""
+    _, found, why = str(e).partition("codebook_decode: ")
+    if not found:
+        raise e
+    raise ContractLayoutRefused(f"{contract.id}: {why}") from e
 
 
 def _refuse_wrong_cardinality(
@@ -601,7 +607,7 @@ def _refuse_wrong_cardinality(
 
 
 def _population_rows(
-    con: duckdb.DuckDBPyConnection, relation: str, fields: Sequence[str]
+    con: duckdb.DuckDBPyConnection, contract: Contract, relation: str, fields: Sequence[str]
 ) -> list[dict[str, Any]]:
     """The first staged values of the columns named as a population, for the row guard: it takes such a column for a
     count only where it holds numbers on the rows read. No other value is shown to it."""
@@ -609,7 +615,10 @@ def _population_rows(
 
     if not any(is_population_field(f) for f in fields):
         return []
-    got = con.execute(" ".join(["SELECT * FROM", relation, "LIMIT 1000"]))  # the caller's own relation
+    try:
+        got = con.execute(" ".join(["SELECT * FROM", relation, "LIMIT 1000"]))  # the caller's own relation
+    except duckdb.InvalidInputException as e:
+        _refuse_codebook(contract, e)
     names = [d[0] for d in got.description]
     wanted = [(i, n) for i, n in enumerate(names) if is_population_field(n)]
     return [{n: row[i] for i, n in wanted} for row in got.fetchall()]
@@ -644,7 +653,7 @@ def stage_entry(
     person_level = ""
     try:
         staged = sorted(fields if fields is not None else made_fields(entry))
-        rows = _population_rows(con, sql, staged)
+        rows = _population_rows(con, contract, sql, staged)
         check_tagged(f"{entry.id} (staged)", staged, rows, PiiTags.of(contract, staged=True))
     except RowLevelRefused as e:
         if not flag_person_level:  # serving from it: refused. A load being stored carries the flag instead
