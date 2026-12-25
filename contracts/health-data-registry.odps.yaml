@@ -329,6 +329,14 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cdc_hai_progress_clabsi
+    description: CDC's 2024 state-by-state CLABSI standardized infection ratios for acute care hospitals, with observed and predicted infections, 95% interval, from the National and State HAI Progress Report.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_hai_progress_clabsi
+    customProperties:
+    - property: hosted
+      value: true
   - name: cdc_haicviz_candidemia
     description: HAICViz - Candidemia (candidemia incidence, deaths, Candida species and antifungal resistance, Emerging Infections Program).
     type: tables

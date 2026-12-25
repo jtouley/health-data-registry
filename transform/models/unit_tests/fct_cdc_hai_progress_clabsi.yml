@@ -1,0 +1,22 @@
+# Hand-written dbt unit test of fct_cdc_hai_progress_clabsi: a state CDC gave no ratio stays empty and says so, and
+# CDC's national row stays marked as a total. Synthetic values.
+version: 2
+unit_tests:
+- name: fct_cdc_hai_progress_clabsi_status
+  model: fct_cdc_hai_progress_clabsi
+  given:
+  - input: ref('int_cdc_hai_progress_clabsi')
+    format: csv
+    rows: |
+      state,report_year,observed_infections,predicted_infections,sir,sir_lower,sir_upper,is_total_row,_snapshot_id,_raw_sha256
+      All US,2024,500,800,0.625,0.573,0.681,true,s1,h1
+      Guam,2024,,,,,,false,s1,h1
+  - input: ref('int_cdc_hai_progress_clabsi_place_keys')
+    format: csv
+    rows: |
+      state,place_key
+      Guam,US-66
+  expect:
+    rows:
+    - {state: All US, year: 2024, is_total_row: true, sir: 0.625, sir_status: published, place_key: null}
+    - {state: Guam, year: 2024, is_total_row: false, sir: null, sir_status: "not calculated: CDC printed '.'", place_key: US-66}

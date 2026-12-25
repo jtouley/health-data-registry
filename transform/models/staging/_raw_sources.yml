@@ -2314,6 +2314,80 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_hai_progress_clabsi
+    description: 'Raw records of Central line-associated bloodstream infection (CLABSI) standardized infection ratios
+      by state, acute care hospitals, 2024 (NHSN HAI Progress Report) as the adapter hands them on, every value
+      as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see
+      the staging model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_hai_progress_clabsi.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - 95% CI for SIR | Lower
+      - 95% CI for SIR | Upper
+      - No. of Infections | Observed
+      - No. of Infections | Predicted
+      - SIR
+      - State
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      - report_year
+      live_only: false
+    columns:
+    - name: 95% CI for SIR | Lower
+      data_type: varchar
+      description: Publisher field 95% CI for SIR | Lower, as text; read into sir_lower (Lower limit of CDC's 95%
+        confidence interval for the SIR.)
+    - name: 95% CI for SIR | Upper
+      data_type: varchar
+      description: Publisher field 95% CI for SIR | Upper, as text; read into sir_upper (Upper limit of CDC's 95%
+        confidence interval for the SIR.)
+    - name: No. of Infections | Observed
+      data_type: varchar
+      description: Publisher field No. of Infections | Observed, as text; read into observed_infections (Observed
+        central line-associated bloodstream infections.)
+    - name: No. of Infections | Predicted
+      data_type: varchar
+      description: Publisher field No. of Infections | Predicted, as text; read into predicted_infections (Number
+        of infections predicted by CDC's risk-adjusted baseline model.)
+    - name: SIR
+      data_type: varchar
+      description: 'Publisher field SIR, as text; read into sir (Standardized infection ratio: observed divided
+        by predicted infections.)'
+    - name: State
+      data_type: varchar
+      description: Publisher field State, as text; read into state (The state or area as CDC names it, or 'All US'
+        for the national row.)
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (When the file was fetched (metadata the adapter adds).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (The sha256 fingerprint of the file as CDC sent it (metadata the adapter
+        adds).)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (The address of the file the row was read from (metadata the adapter adds).)'
+    - name: report_year
+      data_type: varchar
+      description: Publisher field report_year, as text; read into report_year (The year of the data, as the sheet's
+        second title row prints it (added by the adapter from that row).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_haicviz_candidemia
     description: 'Raw records of HAICViz - Candidemia: Candida bloodstream infections in CDC''s Emerging Infections
       Program sites, 2009-2019 as the adapter hands them on, every value as text: the publisher''s own fields, or

@@ -86,6 +86,11 @@ from {{ ref('int_cdc_foodnet_annual_place_keys') }} as src
 where src."site" is not null and src.place_key is null
 group by src."site"
 union all
+select 'cdc_hai_progress_clabsi' as dataset, cast(src."state" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_hai_progress_clabsi_place_keys') }} as src
+where src."state" is not null and src.place_key is null
+group by src."state"
+union all
 select 'cdc_heptracker' as dataset, cast(src."stratum" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_cdc_heptracker_place_keys') }} as src
 where src."stratum" is not null and src.place_key is null

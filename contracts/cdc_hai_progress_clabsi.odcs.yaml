@@ -1,0 +1,176 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_hai_progress_clabsi
+name: "CLABSI standardized infection ratios by state, acute care hospitals, 2024"
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "State-by-state standardized infection ratios of central line-associated bloodstream infections in acute care hospitals that reported to NHSN during 2024 (sheet 'Table 3a-State CLABSI Data' of CDC's 2024 HAI Progress Report workbook)."
+  usage: "Read one state's SIR with its interval. Never add or average SIRs, and never read one as a rate."
+  limitations: "2024 and acute care hospitals only. The sheet also prints the number of hospitals, state mandate and validation columns and the spread of facility-specific SIRs; they are kept in the raw records but not declared here, because their headings are printed over several lines. The workbook is replaced by a new file each year, so a later year is a new address."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://www.cdc.gov/healthcare-associated-infections/php/data/progress-report.html", description: "Publisher page"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/healthcare-associated-infections/media/excel/2024-SIR-ACH.xlsx", description: "The workbook: title rows, column headings and footnotes of Table 3a, read 2026-12-25"}
+servers:
+  - id: www_cdc_gov
+    server: www.cdc.gov
+    type: custom
+    location: https://www.cdc.gov/healthcare-associated-infections/media/excel/2024-SIR-ACH.xlsx
+    description: "An Excel workbook download."
+schema:
+  - name: cdc_hai_progress_clabsi
+    physicalName: cdc_hai_progress_clabsi
+    physicalType: table
+    logicalType: object
+    description: "One row per state or area, and one national row, for 2024."
+    dataGranularityDescription: "state or area"
+    authoritativeDefinitions:
+      - {type: businessDefinition, url: "https://www.cdc.gov/healthcare-associated-infections/media/excel/2024-SIR-ACH.xlsx"}
+    customProperties:
+      - property: totalRows
+        value: "state = 'All US'"
+        description: "'All US' is CDC's national row, beside the states."
+      - {property: tableShape, value: estimate_table}
+      - property: conformedDimensions
+        value:
+          place:
+            match: state_name
+            column: state
+            places:
+              All US: {key: USA, level: nation}
+              D.C.: {key: US-11, level: state}
+              Virgin Islands: {key: US-78, level: state}
+        description: "States by name; D.C. and Virgin Islands are CDC's spellings."
+      - property: idDimensions
+        value:
+          condition: null
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: report_year
+          provisionalFlag: null
+        description: "One infection (CLABSI) throughout, so no condition column. The year comes from the sheet's title row."
+    properties:
+      - name: state
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "The state or area as CDC names it, or 'All US' for the national row."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: "State"}
+      - name: report_year
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "The year of the data, as the sheet's second title row prints it (added by the adapter from that row)."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: "report_year"}
+      - name: observed_infections
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Observed central line-associated bloodstream infections."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "No. of Infections | Observed"}
+          - {property: unit, value: "infections"}
+          - {property: missingCodes, value: ["."], description: "A '.' is printed where CDC did not calculate the figure: SIRs and their statistics need at least 5 reporting facilities (footnote 4). Read as no value, never as zero. Table 3a's footnotes in the workbook (read 2026-12-25)."}
+      - name: predicted_infections
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "Number of infections predicted by CDC's risk-adjusted baseline model."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "No. of Infections | Predicted"}
+          - {property: unit, value: "infections"}
+          - {property: missingCodes, value: ["."], description: "A '.' is printed where CDC did not calculate the figure: SIRs and their statistics need at least 5 reporting facilities (footnote 4). Read as no value, never as zero. Table 3a's footnotes in the workbook (read 2026-12-25)."}
+      - name: sir
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "Standardized infection ratio: observed divided by predicted infections."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "SIR"}
+          - {property: unit, value: "ratio"}
+          - {property: missingCodes, value: ["."], description: "A '.' is printed where CDC did not calculate the figure: SIRs and their statistics need at least 5 reporting facilities (footnote 4). Read as no value, never as zero. Table 3a's footnotes in the workbook (read 2026-12-25)."}
+          - property: measureMeaning
+            value:
+              is: "Observed central line-associated bloodstream infections divided by the number CDC's risk-adjusted baseline predicts, in the state's reporting acute care hospitals in 2024. 1.0 means as predicted."
+              isNot: "Not a rate per patient, line-day or population, and not a count of infections."
+            description: "From the sheet's title and column headings."
+        quality:
+          - id: sir_not_negative
+            dimension: conformity
+            severity: error
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE sir < 0"
+            mustBe: 0
+            description: "A ratio of two counts is never negative."
+      - name: sir_lower
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "Lower limit of CDC's 95% confidence interval for the SIR."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "95% CI for SIR | Lower"}
+          - {property: unit, value: "ratio"}
+          - {property: missingCodes, value: ["."], description: "A '.' is printed where CDC did not calculate the figure: SIRs and their statistics need at least 5 reporting facilities (footnote 4). Read as no value, never as zero. Table 3a's footnotes in the workbook (read 2026-12-25)."}
+      - name: sir_upper
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "Upper limit of CDC's 95% confidence interval for the SIR."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: "95% CI for SIR | Upper"}
+          - {property: unit, value: "ratio"}
+          - {property: missingCodes, value: ["."], description: "A '.' is printed where CDC did not calculate the figure: SIRs and their statistics need at least 5 reporting facilities (footnote 4). Read as no value, never as zero. Table 3a's footnotes in the workbook (read 2026-12-25)."}
+      - name: document_url
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The address of the file the row was read from (metadata the adapter adds)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "document_url"}
+      - name: document_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 fingerprint of the file as CDC sent it (metadata the adapter adds)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "document_sha256"}
+      - name: document_retrieved_at
+        physicalType: TIMESTAMP
+        logicalType: timestamp
+        required: true
+        description: "When the file was fetched (metadata the adapter adds)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: "document_retrieved_at"}
+customProperties:
+  - {property: licence, value: public-domain-us-federal}
+  - {property: licenceSource, value: "A CDC work (17 USC 105); CDC's site content is public domain unless noted. Not stated in the workbook."}
+  - {property: refresh, value: annual}
+  - property: rawLoad
+    value: {mode: snapshot}
+    description: "The whole sheet is stored as a dated load."
+  - {property: geographyBasis, value: "location of the reporting hospital"}
+  - property: unreliableRule
+    value:
+      kind: none
+      description: "CDC leaves an SIR out ('.') under its own minimum of 5 reporting facilities (footnote 4). No threshold is applied here."
+  - property: openQuestions
+    value:
+      - "The workbook prints '.' without defining the symbol; it is read as not calculated, from the footnotes' minimum numbers."

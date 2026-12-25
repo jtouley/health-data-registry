@@ -1,0 +1,126 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_cdc_hai_progress_clabsi
+name: "Fact - CLABSI standardized infection ratios by state, 2024"
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Every row of the 2024 state CLABSI standardized infection ratios (cdc_hai_progress_clabsi) as one fact per state or area and year, with observed and predicted infections, the SIR and its 95% interval as published."
+  usage: "Read one state's SIR with its interval. Never add or average SIRs; 'All US' (is_total_row) is CDC's national figure beside the states."
+  limitations: "Acute care hospitals in 2024 only."
+  authoritativeDefinitions:
+    - {type: businessDefinition, url: "contracts/cdc_hai_progress_clabsi.odcs.yaml", description: "The source dataset's contract, whose descriptions and rules this fact carries"}
+schema:
+  - name: fct_cdc_hai_progress_clabsi
+    physicalName: fct_cdc_hai_progress_clabsi
+    physicalType: table
+    logicalType: object
+    description: "One row per state or area and year: every row of int_cdc_hai_progress_clabsi."
+    customProperties:
+      - {property: layer, value: marts}
+      - {property: totalRows, value: is_total_row}
+      - {property: tableShape, value: estimate_table}
+      - property: conformedDimensions
+        description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there is none."
+        value:
+          place: {column: place_key, keyedBy: key}
+          condition: {none: "One infection (CLABSI) throughout; a standardized infection ratio is not a condition's count or rate."}
+          time: {column: year, grain: year}
+      - {property: source, value: cdc_hai_progress_clabsi}
+    properties:
+      - name: state
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "State or area as CDC names it, or 'All US'."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: state}]
+      - name: year
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "Year of the data."
+        customProperties: [{property: role, value: dimension}, {property: sourceField, value: report_year}]
+      - name: is_total_row
+        physicalType: BOOLEAN
+        logicalType: boolean
+        required: true
+        description: "True for CDC's national 'All US' row."
+        customProperties: [{property: role, value: attribute}]
+      - name: observed_infections
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "Observed CLABSIs; empty where CDC printed '.', never zero."
+        customProperties: [{property: role, value: measure}, {property: unit, value: "infections"}, {property: sourceField, value: observed_infections}]
+      - name: predicted_infections
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "Predicted CLABSIs from CDC's baseline."
+        customProperties: [{property: role, value: measure}, {property: unit, value: "infections"}, {property: sourceField, value: predicted_infections}]
+      - name: sir
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "Standardized infection ratio, observed over predicted; empty where CDC printed '.'."
+        customProperties: [{property: role, value: measure}, {property: unit, value: "ratio"}, {property: sourceField, value: sir}]
+      - name: sir_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Whether CDC calculated an SIR in this row."
+        customProperties:
+          - {property: role, value: attribute}
+          - property: derivedBy
+            value:
+              cases:
+                - {when: {column: sir, filled: true}, then: published}
+              otherwise: "not calculated: CDC printed '.'"
+      - name: sir_lower
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "Lower 95% confidence limit of the SIR."
+        customProperties: [{property: role, value: measure}, {property: unit, value: "ratio"}, {property: sourceField, value: sir_lower}]
+      - name: sir_upper
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "Upper 95% confidence limit of the SIR."
+        customProperties: [{property: role, value: measure}, {property: unit, value: "ratio"}, {property: sourceField, value: sir_upper}]
+      - name: _snapshot_id
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The lake snapshot the row was read from."
+        customProperties: [{property: role, value: attribute}]
+      - name: _raw_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "The sha256 fingerprint of the raw file."
+        customProperties: [{property: role, value: attribute}]
+      - name: place_key
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        semanticType: dimension
+        relationships:
+        - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
+        description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as
+          the source contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s
+          label or code names no place in dim_place or more than one: the row is kept and flag_unmapped_places
+          queues it. Also empty, and not queued, where the contract says the label is only part of a place or
+          a network''s catchment, or marks a suppressed or unknown value, or the row has no label.'
+        customProperties:
+        - property: role
+          value: dimension
+        - property: placeKey
+          value: conformed
+customProperties:
+  - {property: unreliableRule, value: {kind: none, description: "CDC's minimum of 5 reporting hospitals applies at source."}}
