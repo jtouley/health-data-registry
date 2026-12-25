@@ -5616,6 +5616,7 @@ def get_series(
     failed: set[str] = set()
     refused = False  # any series refused, its own source's other series included
     not_read: dict[str, str] = {}
+    years_read: list[tuple[Dataset, Series, str, int | None]] = []
     # The live sources this question will read, read from their publishers at the same time first (bounded).
     with engine.prefetched_live([ds for ds, s in matches if _reads_for(ds, s, locations)]):
         for ds, s in matches:
@@ -5641,6 +5642,7 @@ def get_series(
                     failed.add(ds.id)
                 continue
             ran.append((ds, s, unmatched))
+            years_read += [(ds, s, r.place, r.year) for r in got]
             if got:
                 answered.append((ds, s))
                 figures[(ds.id, s.label)] = _figure_values(got)
@@ -5659,6 +5661,7 @@ def get_series(
                 notes += _dataset_notes(ds, m, method, got, [s.condition])
     notes += not_read.values()
     notes += same_figure_notes(matches, figures)
+    notes += missing_year_notes(engine, years_read, locations, year_start, year_end)
     if placeless and not rows and not ran and not refused and not not_read:
         # A place the figure may be for but whose publisher doesn't say it is (place_unconfirmed) is never told
         # "nothing is shown for" it, as if the figure were known not to be its.
@@ -5910,6 +5913,43 @@ def span_notes(
         for label, covers in column.period_spans
         if label in got
     ]
+
+
+def _years_held(engine: Engine, ds: Dataset, s: Series) -> set[int]:
+    """The years a source's file holds for anywhere; none when its periods aren't single years."""
+    column = ds.semantic.dimension(s.time_dimension).column
+    values = [str(v) for v in engine.distinct_values(ds.id, column) if v is not None]
+    return {int(v) for v in values} if all(v.isdigit() and len(v) == 4 for v in values) else set()
+
+
+def missing_year_notes(
+    engine: Engine,
+    got: Iterable[tuple[Dataset, Series, str, int | None]],
+    locations: Sequence[str],
+    year_start: int | None,
+    year_end: int | None,
+) -> list[str]:
+    """Years a source's file has no row for, for a place it has rows for in other years (#223), said as a fact
+    about the file. `got` is every row read, as (source, series, place, year); nothing is said unless places were
+    asked. The years looked at are those asked (else the place's own first to last), inside the first and last
+    year the file holds. A year any of the source's series has for the place counts."""
+    have: dict[tuple[str, str], set[int]] = {}
+    read: dict[str, tuple[Dataset, Series]] = {}
+    for ds, s, place, year in got if locations else ():
+        if year is not None:
+            have.setdefault((ds.id, place), set()).add(int(year))
+            read[ds.id] = (ds, s)
+    held = {sid: _years_held(engine, ds, s) for sid, (ds, s) in read.items()}
+    notes = []
+    for (sid, place), years in sorted(have.items()):
+        if not held[sid]:
+            continue
+        first = max(min(held[sid]), year_start if year_start is not None else min(years))
+        last = min(max(held[sid]), year_end if year_end is not None else max(years))
+        if missing := sorted(set(range(first, last + 1)) - years):
+            agency = read[sid][0].entry.agency
+            notes.append(f"{agency}'s file ({sid}) has no figure for {place} for {_year_runs(missing)}.")
+    return notes
 
 
 def near_hospitals(engine: Engine, ds: Dataset, s: Series, asked: str) -> list[str]:
