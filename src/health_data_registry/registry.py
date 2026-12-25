@@ -37,6 +37,7 @@ from health_data_registry.source_config import (
     PORTAL_TYPES,
     REQUIRED_LEGACY,
     DashboardExportConfig,
+    EutilsConfig,
     ExtensionUse,
     HtmlTableConfig,
     HttpsFileConfig,
@@ -407,6 +408,7 @@ class Source(_Strict):
     html_table: HtmlTableConfig | None = None
     pdf_table: PdfTableConfig | None = None
     dashboard_export: DashboardExportConfig | None = None
+    eutils: EutilsConfig | None = None
     # Named extensions this source opts in to (adapters.extensions.EXTENSIONS), in the order they run.
     extensions: list[ExtensionUse] = Field(default_factory=list)
     # A slower pace for this source than the access policy's own (e.g. a site whose terms ask for 120 s). It can
@@ -628,6 +630,7 @@ TYPE_BLOCKS: tuple[str, ...] = (
     "html_table",
     "pdf_table",
     "dashboard_export",
+    "eutils",
 )
 
 
@@ -865,6 +868,14 @@ class ResearchColumns(_Strict):
     text: str  # the abstract's text, private unless its licence allows a public copy (publish.private_text)
     text_tier: str | None = None  # public, private or link_only, kept with the text
     text_licence: str | None = None  # the article licence the tier was read from, kept with the text
+    # What a row of this research-index source is: find_prior_work says it beside each result, and never passes a
+    # meeting abstract off as a published paper.
+    record_type: Literal["meeting_abstract", "published_paper"] = "meeting_abstract"
+    # Columns searched for a condition, data set or place besides the title and text (a paper's subject headings).
+    search: list[str] = Field(default_factory=list)
+    # Where ``text`` is made on each read, the stored column it is made from (a JSON value of the publisher's own
+    # parts), so the release leak check can read what the store holds.
+    text_stored: str | None = None
     ids: list[str] = Field(
         default_factory=list
     )  # PubMed ids an enriching API gave, kept when it can't be read
@@ -877,7 +888,15 @@ class ResearchColumns(_Strict):
 
     def named(self) -> list[str]:
         """Every column named here."""
-        out = [self.text, self.text_tier, self.text_licence, *self.ids, *self.index]
+        out = [
+            self.text,
+            self.text_tier,
+            self.text_licence,
+            *self.ids,
+            *self.index,
+            *self.search,
+            self.text_stored,
+        ]
         if self.attribution is not None:
             out += [getattr(self.attribution, f) for f in ATTRIBUTION_FIELDS]
         out += [
@@ -3546,6 +3565,18 @@ class GenericSeries(_Strict):
         return Series(condition=label, label=shown, **fields)
 
 
+def label_parts(label: str) -> tuple[str, str]:
+    """A series label as (head, aside): the aside is its closing parenthetical, parentheses kept ("(BRFSS, by
+    year)"), or "" when it has none, so a breakdown label can name a group before it."""
+    if label.endswith(")"):
+        depth = 0
+        for i in range(len(label) - 1, -1, -1):
+            depth += {")": 1, "(": -1}.get(label[i], 0)
+            if depth == 0:
+                return label[:i].rstrip(), label[i:]
+    return label, ""
+
+
 BreakdownKind = Literal["sex", "age_group", "race_ethnicity"]
 BREAKDOWN_KINDS: tuple[str, ...] = get_args(BreakdownKind)
 # get_series' sex, age_group and race_ethnicity arguments, in this order
@@ -3574,6 +3605,8 @@ class Breakdown(_Strict):
     filters: dict[str, str] = Field(default_factory=dict)
     metrics: dict[str, str] = Field(default_factory=dict)
     # How a subgroup row names itself, with {label} (the series' label), {condition} and {value} (the subgroup).
+    # {label_head} and {label_aside} are the series' label without its closing parenthetical and that parenthetical,
+    # so the group can sit before a long method aside ("{label_head}, {value} {label_aside}").
     label: str = "{label}, {value}"
     # Where the breakdown comes from: the publisher's own grouping columns (hard rule 1).
     source: str
@@ -3631,12 +3664,20 @@ class Breakdown(_Strict):
 
         The subgroup keeps s's `ages` unchanged: that band names the ages of the all-groups row s reads, not the
         subgroup's own ages or population (one age group, one sex or one race and ethnicity group), and nothing
-        that reads a bound subgroup (get_series) reads `ages`. The rate tools read only unbound series."""
+        that reads a bound subgroup (get_series) reads `ages`. The rate tools read only unbound series. Its
+        `covers_ages` is dropped where the subgroup's rows come from another grouping of the table (an age series
+        read for a race and ethnicity group), since those ages are not theirs."""
         fields = s.model_dump()
         fields["filters"] = {**s.filters, **self.filters, self.dimension: value}
         fields["metric"] = self.metrics.get(s.metric, s.metric)
+        if any(k in s.filters and s.filters[k] != v for k, v in self.filters.items()):
+            fields["covers_ages"] = None
+        head, aside = label_parts(s.label)
         fields["label"] = (
             self.label.replace("{label}", s.label)
+            .replace("{label_head}", head)
+            .replace(" {label_aside}", f" {aside}" if aside else "")
+            .replace("{label_aside}", aside)
             .replace("{condition}", s.condition)
             .replace("{value}", self.said(value))
         )
@@ -4667,6 +4708,21 @@ def _check_template_labels(
         )
 
 
+def _text_is_readable_in_the_store(entry: CatalogEntry) -> None:
+    """A source whose text a staging step makes on each read says which stored column the text is in
+    (research_columns.text_stored), or the release leak check would have nothing to compare."""
+    from health_data_registry.staging import made_fields, raw_fields
+
+    cols = entry.research_columns
+    if cols is None or cols.text_stored is not None or cols.text not in made_fields(entry):
+        return
+    if cols.text not in raw_fields(entry, [cols.text]):
+        raise RegistryError(
+            f"{entry.id}: {cols.text} is made on each read, so research_columns.text_stored names the stored column "
+            "it is made from"
+        )
+
+
 def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticModel) -> None:
     if semantic.dataset != entry.id:
         raise RegistryError(f"{entry.id}: semantic model names dataset {semantic.dataset!r}")
@@ -4711,6 +4767,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
         raise RegistryError(
             f"{entry.id}: research_columns names {', '.join(map(repr, stray))}, which the contract doesn't declare"
         )
+    _text_is_readable_in_the_store(entry)
     top = _custom(contract.raw.get("customProperties"))
     if "redistribution" in top and bool(top["redistribution"]) != entry.licence.redistribution:
         raise RegistryError(f"{entry.id}: the contract and the catalog disagree on redistribution")

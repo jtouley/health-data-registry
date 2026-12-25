@@ -89,7 +89,7 @@ def test_every_abstract_comes_with_its_text_and_citation(reg: Registry, eng: Eng
     assert none in {r["abstract_text"] for r in rows.values()}
     for col in ("authors", "title", "conference", "year", "abstract_licence", "link", "metadata_from"):
         assert col in o["columns"]
-    assert any("Cite any abstract you use" in n and "preliminary" in n for n in o["notes"])
+    assert any("Cite any abstract or paper you use" in n and "preliminary" in n for n in o["notes"])
     short = _json(tools.find_prior_work(reg, eng, conference="IDWeek", with_text=False, fmt="json"))
     assert "abstract_text" not in short["columns"] and "Open text." not in str(short)
     assert "authors" in short["columns"]
@@ -170,7 +170,10 @@ def test_a_store_that_cannot_be_read_is_named_and_the_rest_answer(reg: Registry,
 
 def test_no_abstract_source_is_index_not_built(tmp_path: Path) -> None:
     reg = load_registry()
-    only = Registry(root=reg.root, datasets={k: v for k, v in reg.datasets.items() if "abstracts" not in k})
+    only = Registry(
+        root=reg.root,
+        datasets={k: v for k, v in reg.datasets.items() if "abstracts" not in k and "case_reports" not in k},
+    )
     eng = Engine(registry=only, lake=tmp_path, hub=None, fetch_at_run_time=False)
     o = _json(tools.find_prior_work(only, eng, condition="C. auris", geography="Michigan", fmt="json"))
     assert o["refused"] == "index_not_built" and "PubMed" in o["next_step"]
@@ -194,7 +197,9 @@ def test_a_held_year_with_no_match_counts_zero(reg: Registry, eng: Engine) -> No
 def test_nothing_matched_points_forward_in_both_modes(reg: Registry, eng: Engine) -> None:
     for by in (None, ["year"]):
         o = _json(tools.find_prior_work(reg, eng, condition="measles", count_by=by, fmt="json"))
-        assert o["notes"][0].startswith("No abstract in the index matched") and "PubMed" in o["notes"][0]
+        # Published case reports aren't loaded in this lake, and that is said before anything else.
+        assert o["notes"][0].startswith("Published case reports aren't loaded here yet")
+        assert o["notes"][1].startswith("No abstract in the index matched") and "PubMed" in o["notes"][1]
 
 
 def test_named_data_set_does_not_widen_to_its_kind(reg: Registry, eng: Engine) -> None:
