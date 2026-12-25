@@ -1745,6 +1745,54 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_covid_burden_estimates
+    description: 'Raw records of Preliminary U.S. COVID-19 Burden Estimates as the adapter hands them on, every
+      value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them
+      (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_covid_burden_estimates.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - burden
+      - date
+      - high
+      - low
+      - season
+      live_only: false
+    columns:
+    - name: burden
+      data_type: varchar
+      description: 'Publisher field burden, as text; read into burden_category (The kind of burden estimated (column
+        description): Illnesses, Outpatient visits, Hospitalizations, Deaths. CDC does not define each further here;
+        see the dataset''s references.)'
+    - name: date
+      data_type: varchar
+      description: Publisher field date, as text; read into week_end (The day of the end of the last MMWR week counted
+        in the estimate (column description). The estimate runs from the start of the season through this day.)
+    - name: high
+      data_type: varchar
+      description: Publisher field high, as text; read into estimate_high_95 (Upper limit of the 95% high density
+        interval of the modelled cumulative estimate (column description). Not a point estimate and not a count.)
+    - name: low
+      data_type: varchar
+      description: Publisher field low, as text; read into estimate_low_95 (Lower limit of the 95% high density
+        interval of the modelled cumulative estimate (column description). Not a point estimate and not a count.)
+    - name: season
+      data_type: varchar
+      description: 'Publisher field season, as text; read into season (The respiratory season estimated, written
+        like 2025-2026 (column description: season for which estimates are being generated).)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_covid_variants
     description: 'Raw records of SARS-CoV-2 Variant Proportions as the adapter hands them on, every value as text:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging

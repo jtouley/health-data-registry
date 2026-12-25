@@ -94,9 +94,46 @@ def _personnel(season: str, place: str, group: str, estimate: str) -> dict[str, 
     }  # fmt: skip
 
 
+def _burden(kind: str, week: str, low: str, high: str) -> dict[str, Any]:
+    """One made-up row of CDC's burden tables, in the publisher's field names."""
+    return {"burden": kind, "season": "2024-2025", "date": f"{week}T00:00:00.000", "low": low, "high": high}
+
+
 # Made-up rows for each source with stored queries, and what each query says of them, in the contract's order. CDC
 # renamed its areas in 2025, so each place is there under both spellings.
 STORED_QUERIES: dict[str, tuple[list[dict[str, Any]], list[list[list[Any]]]]] = {
+    "cdc_covid_burden_estimates": (
+        [
+            _burden(kind, week, low, high)
+            for week, kind, low, high in [
+                ("2025-07-05", "Deaths", "10", "15"),
+                ("2025-07-05", "Hospitalizations", "20", "25"),
+                ("2025-07-05", "Illnesses", "30", "35"),
+                ("2025-07-05", "Outpatient visits", "40", "45"),
+                ("2025-07-12", "Deaths", "1", "2"),
+            ]
+        ],
+        [
+            [
+                ["Deaths", 10.0, 15.0],
+                ["Hospitalizations", 20.0, 25.0],
+                ["Illnesses", 30.0, 35.0],
+                ["Outpatient visits", 40.0, 45.0],
+            ]
+        ],
+    ),
+    "cdc_rsv_burden_estimates": (
+        [
+            _burden(kind, week, low, high)
+            for week, kind, low, high in [
+                ("2025-05-03", "Deaths", "10", "15"),
+                ("2025-05-03", "Hospitalizations", "20", "25"),
+                ("2025-05-03", "Outpatient visits", "30", "35"),
+                ("2025-05-10", "Deaths", "1", "2"),
+            ]
+        ],
+        [[["Deaths", 10.0, 15.0], ["Hospitalizations", 20.0, 25.0], ["Outpatient visits", 30.0, 35.0]]],
+    ),
     "cdc_nndss_weekly": (
         [
             _nndss("MICHIGAN", 2024, 51, CAURIS, "8"),
