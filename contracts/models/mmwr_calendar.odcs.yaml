@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mmwr_calendar
 name: MMWR calendar
-version: 0.1.1
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -42,12 +42,14 @@ schema:
         physicalType: DATE
         logicalType: date
         required: true
+        unique: true
         description: "The Sunday the MMWR week starts."
         customProperties: [{property: role, value: attribute}]
       - name: week_end
         physicalType: DATE
         logicalType: date
         required: true
+        unique: true
         description: "The Saturday the MMWR week ends."
         customProperties: [{property: role, value: attribute}]
 customProperties:

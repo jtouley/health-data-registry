@@ -14,6 +14,7 @@ import duckdb
 import pytest
 import yaml
 
+from health_data_registry import release_gate as rg
 from health_data_registry import transform_gen as tg
 from health_data_registry.dbt_raw import PROVENANCE
 from health_data_registry.live import load_live
@@ -187,7 +188,9 @@ def test_mmwr_calendar_years_join_without_gaps_and_match_the_contract() -> None:
     assert m["meta"]["primary_key"] == ["mmwr_year", "mmwr_week"]
     assert m["data_tests"] == [
         {"one_row_per_key": {"name": "mmwr_calendar_one_row_per_mmwr_year_mmwr_week",
-                             "arguments": {"columns": ["mmwr_year", "mmwr_week"]}}}]  # fmt: skip
+                             "arguments": {"columns": ["mmwr_year", "mmwr_week"]}}},
+        *({"one_row_per_key": {"name": f"mmwr_calendar_one_row_per_{c}", "arguments": {"columns": [c]}}}
+          for c in ("week_start", "week_end"))]  # fmt: skip
     assert (REPO / "transform" / "tests" / "mmwr_calendar_weeks_follow_cdc_rule.sql").is_file()
     assert [(c["name"], c["data_type"]) for c in m["columns"]] == [
         ("mmwr_year", "bigint"), ("mmwr_week", "bigint"), ("week_start", "date"), ("week_end", "date")]  # fmt: skip
@@ -1291,30 +1294,68 @@ def test_a_generated_mart_reads_only_its_sources_models_and_a_declared_calendar(
     joined = calendar_read.replace(
         "      - {property: source, value: toy_cases}\n",
         "      - {property: source, value: toy_cases}\n"
-        "      - {property: calendar, value: {model: mmwr_calendar, joinOn: {mmwr_year: year}}}\n",
+        "      - {property: calendar, value: {model: mmwr_calendar, joinOn: {week_end: reporting_area}}}\n",
     )
-    sql = tg.generate(load_registry(_toy_mart(tmp_path / "c", joined)))[
+    sql = tg.generate(load_registry(_with_calendar(_toy_mart(tmp_path / "c", joined))))[
         tg.MODELS_DIR / "marts" / "fct_toy.sql"
     ]
     assert '"calendar.week_end" as "year"' in sql
     # A calendar names its reference model and the columns it joins on, or is refused by name (not a KeyError).
     for bad, message in (
-        ("{model: mmwr_calendar, joinOn: {mmwr_year: year}}", "names its reference model"),
-        ("{joinOn: {mmwr_year: year}}", "names its reference model"),
+        ("{model: mmwr_calendar, joinOn: {week_end: reporting_area}}", "names its reference model"),
+        ("{joinOn: {week_end: reporting_area}}", "names its reference model"),
         ("{model: mmwr_calendar}", "names the columns it joins on"),
     ):
         with pytest.raises(ValueError, match=f"fct_toy: a calendar {message}"):
             broken = joined.replace(
-                "{model: mmwr_calendar, joinOn: {mmwr_year: year}}",
+                "{model: mmwr_calendar, joinOn: {week_end: reporting_area}}",
                 bad
-                if bad != "{model: mmwr_calendar, joinOn: {mmwr_year: year}}"
+                if bad != "{model: mmwr_calendar, joinOn: {week_end: reporting_area}}"
                 else "{model: ' ', joinOn: {}}",
             )
             tg.generate(load_registry(_toy_mart(tmp_path / f"d{len(bad)}", broken)))
     assert (
         'from (select src.*, cal."week_end" as "calendar.week_end" from {{ ref(\'int_toy_cases\') }} as src'
-        ' left join {{ ref(\'mmwr_calendar\') }} as cal on cal."mmwr_year" = src."year") as base'
+        ' left join {{ ref(\'mmwr_calendar\') }} as cal on cal."week_end" = src."reporting_area") as base'
     ) in sql
+
+
+def _with_calendar(root: Path) -> Path:
+    name = "mmwr_calendar.odcs.yaml"
+    (root / tg.MODEL_CONTRACTS / name).write_bytes((REPO / tg.MODEL_CONTRACTS / name).read_bytes())
+    return root
+
+
+def test_a_calendar_join_covers_its_key_or_a_unique_column_and_warns_on_unmatched_rows(
+    tmp_path: Path,
+) -> None:
+    # #432, #467: {mmwr_year: ...} alone matches about 52 weeks a row; a filled week the calendar lacks was silent.
+    calendar = "      - {{property: calendar, value: {{model: mmwr_calendar, joinOn: {{{}}}}}}}\n"
+    source = "      - {property: source, value: toy_cases}\n"
+    short = TOY_MART.replace(source, source + calendar.format("mmwr_year: reporting_area"))
+    with pytest.raises(ValueError, match="covers neither mmwr_calendar's primary key"):
+        tg.generate(load_registry(_with_calendar(_toy_mart(tmp_path / "a", short))))
+    covered = TOY_MART.replace(source, source + calendar.format("week_end: reporting_area"))
+    files = tg.generate(load_registry(_with_calendar(_toy_mart(tmp_path / "b", covered))))
+    (model,) = yaml.safe_load(files[tg.MODELS_DIR / "marts" / "fct_toy.yml"])["models"]
+    (test,) = [t["keys_exist_in"] for t in model["data_tests"] if "keys_exist_in" in t]
+    assert test == {
+        "name": "fct_toy_weeks_in_mmwr_calendar",
+        "arguments": {"to": "ref('mmwr_calendar')", "columns": ["place"], "to_columns": ["week_end"]},
+        "config": {"severity": "warn", "where": '"place" is not null'},
+    }
+    (reference,) = yaml.safe_load(files[tg.MODELS_DIR / "reference" / "mmwr_calendar.yml"])["models"]
+    names = [t["one_row_per_key"]["name"] for t in reference["data_tests"]]
+    assert {"mmwr_calendar_one_row_per_week_start", "mmwr_calendar_one_row_per_week_end"} <= set(names)
+    assert all(rg.structural(n, "one_row_per_key") for n in names)
+
+
+def test_staged_week_ending_dates_are_checked_against_the_calendar_as_an_error() -> None:
+    reg = load_registry(REPO)
+    found = [t["keys_exist_in"] for ds in reg for t in tg.week_ending_tests(ds)]
+    assert found and all(rg.structural(t["name"], "keys_exist_in") for t in found)
+    assert all(t["arguments"]["to_columns"] == ["mmwr_year", "mmwr_week", "week_end"] for t in found)
+    assert all("severity" not in t["config"] for t in found)
 
 
 FLAG_MART = """\

@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/mmwr_calendar.odcs.yaml
     contract_id: mmwr_calendar
-    contract_version: 0.1.1
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - mmwr_year
@@ -23,6 +23,16 @@ models:
       name: mmwr_calendar_one_row_per_mmwr_year_mmwr_week
       arguments:
         columns: *id001
+  - one_row_per_key:
+      name: mmwr_calendar_one_row_per_week_start
+      arguments:
+        columns:
+        - week_start
+  - one_row_per_key:
+      name: mmwr_calendar_one_row_per_week_end
+      arguments:
+        columns:
+        - week_end
   columns:
   - name: mmwr_year
     data_type: bigint

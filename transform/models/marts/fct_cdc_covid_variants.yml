@@ -50,6 +50,17 @@ models:
         level: place_level
       config:
         severity: warn
+  - keys_exist_in:
+      name: fct_cdc_covid_variants_weeks_in_mmwr_calendar
+      arguments:
+        to: ref('mmwr_calendar')
+        columns:
+        - period_end
+        to_columns:
+        - week_end
+      config:
+        severity: warn
+        where: '"period_end" is not null'
   columns:
   - name: release_date
     data_type: date

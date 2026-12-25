@@ -40,6 +40,17 @@ models:
       name: fct_cdc_nhsn_hrd_rows_match_int_cdc_nhsn_hrd
       arguments:
         compare_model: ref('int_cdc_nhsn_hrd')
+  - keys_exist_in:
+      name: fct_cdc_nhsn_hrd_weeks_in_mmwr_calendar
+      arguments:
+        to: ref('mmwr_calendar')
+        columns:
+        - period_end
+        to_columns:
+        - week_end
+      config:
+        severity: warn
+        where: '"period_end" is not null'
   columns:
   - name: week_end
     data_type: date

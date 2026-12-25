@@ -41,6 +41,19 @@ models:
         level: place_level
       config:
         severity: warn
+  - keys_exist_in:
+      name: fct_cdc_nndss_weekly_weeks_in_mmwr_calendar
+      arguments:
+        to: ref('mmwr_calendar')
+        columns:
+        - mmwr_year
+        - mmwr_week
+        to_columns:
+        - mmwr_year
+        - mmwr_week
+      config:
+        severity: warn
+        where: '"mmwr_year" is not null and "mmwr_week" is not null'
   columns:
   - name: reporting_area
     data_type: varchar

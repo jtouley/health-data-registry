@@ -59,6 +59,21 @@ models:
           check: load_within_sla
           checks: The latest load is no older than the weekly cadence in slaProperties frequency. It times our copy,
             not the publisher's last update (see openQuestions); a warning, never a hold.
+  - keys_exist_in:
+      name: stg_cdc_fluview_ilinet_week_end_rows_match_mmwr_calendar
+      arguments:
+        to: ref('mmwr_calendar')
+        columns:
+        - mmwr_year
+        - mmwr_week
+        - week_end
+        to_columns:
+        - mmwr_year
+        - mmwr_week
+        - week_end
+      config:
+        where: '"week_end" is not null and "mmwr_year" between {{ var(''mmwr_first_year'') }} and {{ var(''mmwr_last_year'')
+          }}'
   columns:
   - name: region_type
     data_type: varchar

@@ -52,7 +52,7 @@ having count(distinct {{ lvl }}) > 1
 #}
 {% test keys_exist_in(model, to, columns, to_columns) %}
 select {% for c in columns %}m.{{ adapter.quote(c) }}{% if not loop.last %}, {% endif %}{% endfor %}
-from {{ model }} as m
+from (select * from {{ model }}) as m
 where not exists (
   select 1
   from {{ to }} as t

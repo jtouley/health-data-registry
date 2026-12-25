@@ -84,6 +84,7 @@ from typing import Any, cast
 import yaml
 
 from health_data_registry import geo
+from health_data_registry.adapters.extensions import mmwr_week_ending
 from health_data_registry.dbt_raw import PROVENANCE, SHA256_COLUMN, SNAPSHOT_COLUMN
 from health_data_registry.dq_checks import dbt_test
 from health_data_registry.period_status import PERIOD_STATUS, period_status_sql
@@ -816,7 +817,7 @@ def staging_yml(ds: Dataset) -> str:
         ds.entry.contract,
         _tags(ds, "staging"),
         provenance=True,
-        extra_tests=dq_tests(ds, "staging"),
+        extra_tests=dq_tests(ds, "staging") + week_ending_tests(ds),
         column_tests=dq_column_tests(ds, "staging"),
         steps=steps or None,
         provenance_docs=_provenance_docs(ds),
@@ -1521,6 +1522,95 @@ def _kept_where_dim_place_has_it(body: str) -> str:
             f"left join {_ref(DIM_PLACE_MODEL)} as dim on dim.{key} = facts.{key}",
         ]
     )
+
+
+def unique_tests(contract: Contract) -> list[dict[str, Any]]:
+    """A reference model's columns its contract declares unique, each tested: our own SQL computes them, so a
+    repeat is an error (the one_row_per_key name the release gate holds on)."""
+    if model_layer(contract) != "reference":
+        return []
+    return [
+        {
+            "one_row_per_key": {
+                "name": f"{contract.id}_one_row_per_{prop['name']}",
+                "arguments": {"columns": [str(prop["name"])]},
+            }
+        }
+        for prop in _mart_properties(contract)
+        if prop.get("unique")
+    ]
+
+
+def calendar_tests(contract: Contract, by_id: Mapping[str, Contract], live: bool) -> list[dict[str, Any]]:
+    """For a mart that joins a calendar: refuse a joinOn that could match two of its rows (the reference model's
+    primary key, or a column its contract declares unique, is covered), and warn on the rows whose join columns
+    are filled but that match none, which the left join keeps with empty calendar columns. No test on a live
+    mart, whose tests are the live read's too."""
+    calendar = _schema_props(contract).get(CALENDAR)
+    if not calendar:
+        return []
+    model, join_on = str(calendar["model"]), {str(k): str(v) for k, v in calendar["joinOn"].items()}
+    reference = by_id.get(model)
+    if reference is None:
+        raise ValueError(f"{contract.id}: its {CALENDAR} model {model} has no model contract")
+    key = set(primary_key(reference))
+    unique = {str(p["name"]) for p in _mart_properties(reference) if p.get("unique")}
+    if not ((key and key <= set(join_on)) or unique & set(join_on)):
+        raise ValueError(
+            f"{contract.id}: its {CALENDAR} joinOn covers neither {model}'s primary key "
+            f"({', '.join(sorted(key))}) nor a column it declares unique, so one row could match many"
+        )
+    if live:
+        return []
+    named = _view_names(contract)
+    missing = sorted(set(join_on.values()) - set(named))
+    if missing:
+        raise ValueError(
+            f"{contract.id}: a mart carries the columns it joins its {CALENDAR} on ({missing[0]})"
+        )
+    columns = [named[v] for v in join_on.values()]
+    return [
+        {
+            "keys_exist_in": {
+                "name": f"{contract.id}_weeks_in_{model}",
+                "arguments": {"to": f"ref('{model}')", "columns": columns, "to_columns": list(join_on)},
+                "config": {
+                    "severity": "warn",
+                    "where": " and ".join(f"{_q(c)} is not null" for c in columns),
+                },
+            }
+        }
+    ]
+
+
+def week_ending_tests(ds: Dataset) -> list[dict[str, Any]]:
+    """For a source whose staging computes week-ending dates (mmwr_week_ending): every staged year, week and date
+    is a row of mmwr_calendar. Both are our own SQL's copy of CDC's week rule, so a difference is an error (a
+    rows_match name, which the release gate holds on). Years the calendar doesn't cover are left to the mart's
+    warning."""
+    columns = {c.source_field: c.name for c in ds.contract.columns}
+    tests = []
+    for _ext, args in _staging_steps(ds):
+        if isinstance(args, mmwr_week_ending.Args):
+            year, week, date = (columns[f] for f in (args.year_field, args.week_field, args.into))
+            where = (
+                f"{_q(date)} is not null and {_q(year)} between "
+                "{{ var('mmwr_first_year') }} and {{ var('mmwr_last_year') }}"
+            )
+            tests.append(
+                {
+                    "keys_exist_in": {
+                        "name": f"stg_{ds.id}_{date}_rows_match_mmwr_calendar",
+                        "arguments": {
+                            "to": "ref('mmwr_calendar')",
+                            "columns": [year, week, date],
+                            "to_columns": ["mmwr_year", "mmwr_week", "week_end"],
+                        },
+                        "config": {"where": where},
+                    }
+                }
+            )
+    return tests
 
 
 def mart_tests(contract: Contract) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
@@ -4768,6 +4858,7 @@ def generate(registry: Registry) -> dict[Path, str]:
                 str(path),
                 _hand_written_tags(layer, contract.id, live_names),
                 column_tests=derived_by_tests(contract),
+                extra_tests=unique_tests(contract),
                 meta={"conformed_dimensions": conformed} if conformed else None,
             )
             if contract.id == "dim_place":
@@ -4790,6 +4881,9 @@ def generate(registry: Registry) -> dict[Path, str]:
                 f"{contract.id}: a mart declares tier: private exactly when its source is a private-tier dataset"
             )
         sql = mart_sql(contract, str(path), registry)
+        tests += calendar_tests(
+            contract, by_id, live
+        )  # after mart_sql, which refuses a half-declared calendar
         out[MODELS_DIR / layer / f"{contract.id}.sql"] = (
             _with_live_config(sql) if live else _with_config(sql, PRIVATE_CONFIG) if private else sql
         )
