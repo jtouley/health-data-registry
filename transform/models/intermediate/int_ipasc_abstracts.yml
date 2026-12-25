@@ -14,7 +14,6 @@ models:
     contract: contracts/ipasc_abstracts.odcs.yaml
     contract_id: ipasc_abstracts
     contract_version: 0.1.1
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: ipasc_abstracts_has_rows

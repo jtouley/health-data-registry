@@ -1,8 +1,8 @@
 """Fetch one catalogued source from its publisher into a lake: every attempt logged, raw bytes kept, one snapshot.
 
 Used by `health-data-registry refresh` / `fetch` (the maintainers' lake) and by the server for sources whose
-nothing else: a source whose licence forbids redistribution (WHO GHO) is never written to any lake; the server
-reads it live (live.py).
+nothing else: a source whose licence forbids redistribution (WHO GHO) is never written to the public lake; the
+server answers from its privately saved tables (kept_live.py) or reads it live (live.py).
 """
 
 from __future__ import annotations
@@ -209,7 +209,7 @@ TABLEAU_DATA = "/bootstrapSession/"
 
 
 class LiveOnly(ValueError):
-    """The source's terms forbid storing it; the server reads it live instead."""
+    """The source's terms forbid publishing a copy, so it is never refreshed into the public lake."""
 
 
 class PrivateTier(LiveOnly):
@@ -407,6 +407,14 @@ class Robots:
         """The wait between two requests to ``host`` this policy enforces, from what it has read so far."""
         return self._delays(host, self.rules.get(host))[1]
 
+    def read_robots(self, host: str) -> bool:
+        """Read ``host``'s robots.txt now, as the next request to it would (one request, after which the next page
+        waits its turn), unless a copy under a day old is held, so ``pace_for`` counts its Crawl-delay before a
+        live read is budgeted. True when its rules are known; False when it can't be read now (it is asked for again
+        before the next page). A blocked host, or one whose robots.txt refuses this client, is refused here."""
+        self._refuse_if_blocked(host)
+        return self._rules(host) is not None
+
     def allowed(self, url: str) -> bool:
         """May the browser make this request? A blocked host never; a government host yes; else its robots.txt."""
         from health_data_registry.fetch import FetchRefused
@@ -561,6 +569,11 @@ class PoliteGetter:
     def pace_for(self, host: str) -> float:
         """The wait this getter's access policy keeps between two requests to ``host``."""
         return self.policy.pace_for(host) if self.policy is not None else MIN_INTERVAL_S
+
+    def read_robots(self, host: str) -> bool:
+        """Read ``host``'s robots.txt through this getter's access policy (Robots.read_robots); True with no
+        policy, which reads none."""
+        return self.policy.read_robots(host) if self.policy is not None else True
 
     def new_try(self) -> None:
         """Before the same load is tried again: its crawl-delay waits start from nothing; pace and blocks hold."""
@@ -1107,8 +1120,9 @@ def refresh_dataset(
         )
     if not ds.entry.licence.redistribution:
         raise LiveOnly(
-            f"{ds.id} is read live from {ds.entry.publisher} only: its terms ({ds.entry.licence.id}) attach to "
-            "anything derived, so no copy is ever stored"
+            f"{ds.id} is read live from {ds.entry.publisher}, not refreshed into the public lake: its terms "
+            f"({ds.entry.licence.id}) don't allow us to publish a copy (keep-live.yml saves its processed tables "
+            "privately)"
         )
     lake.mkdir(parents=True, exist_ok=True)
     streaks = FailureStreaks(lake)
@@ -1229,7 +1243,7 @@ def rebuild_dataset(ds: Dataset, kept: Path, out: Path) -> Manifest:
     Raises when the load can't answer a request the current catalog entry makes, a check fails, a saved fetch is
     left unread, or the raw-layer records come out differently (hard rule 15: that needs a new pull)."""
     if ds.entry.tier == "private" or not ds.entry.licence.redistribution:
-        raise CantRebuild(f"{ds.id}: no copy of it is ever stored, so there is none to read again")
+        raise CantRebuild(f"{ds.id}: it has no load in the public lake to read again")
     if getattr(ds.entry.source.config(), "listing", None) is not None:
         # A listing paces itself item by item whatever answers it (listing.py), so it would sleep through a replay.
         raise CantRebuild(f"{ds.id}: a listing is read page by page by its own crawl, so it isn't read again")
@@ -1366,6 +1380,7 @@ class _Read:
     person_level: str = ""  # the first page's reason the row guard read it as one row per person
 
     def take(self, ds: Dataset, lake: Path, got: Iterable[Page], tmp: Path) -> None:
+        from health_data_registry.adapters import merge_provenance
         from health_data_registry.landing import ingestion
 
         config = ingestion(ds.root) if ds.root is not None else None
@@ -1380,7 +1395,7 @@ class _Read:
             self.rows += len(page.records) + len(page.rejected)
             room = None if config is None else max(0, config.rejected_kept - len(self.rejected))
             self.rejected.extend(page.rejected[:room])
-            self.provenance.update(page.provenance)
+            merge_provenance(self.provenance, page.provenance)
             if page.fetch is not last:  # a file parsed in chunks is one fetch behind several pages
                 write_raw(lake, [page.fetch])  # keep the bytes on disk now, not in memory
                 self.fetches.append(without_bytes(page.fetch))

@@ -25,7 +25,8 @@ our own.
 | [`cflite_pr.yml`](../../.github/workflows/cflite_pr.yml) | ClusterFuzzLite: builds the Atheris harnesses in `fuzz/` and fuzzes what the change reaches, 5 minutes in all, shared among the harnesses it reaches (at least 75 seconds each; the Thursday batch run is the deep one) | On pull requests that touch a module a harness imports (directly or not), `fuzz/`, `.clusterfuzzlite/`, `.dockerignore` or the workflow itself | Run artifacts only |
 | [`cflite_batch.yml`](../../.github/workflows/cflite_batch.yml) | ClusterFuzzLite: fuzzes every harness for about 30 minutes each and keeps the grown corpus | Thursday 02:53 | Run artifacts only (the corpus) |
 | [`routing.yml`](../../.github/workflows/routing.yml) | The routing check: ranks each question's expected datasets on two commits and fails if any ranks lower; DEV on pull requests, DEV and the sealed set on main ([eval/README.md](../../eval/README.md#the-routing-check)) | 05:23 daily; on pull requests and pushes to main that can affect routing; never by hand | The job summary; one comment per failed run on main on the issue "Routing check failures on main" |
-| [`sealed-test.yml`](../../.github/workflows/sealed-test.yml) | Runs and scores the sealed TEST set on a commit of main, or lists the TEST items a catalog change touches; aggregates only ([eval/README.md](../../eval/README.md#running-test-in-ci)) | Manual dispatch only, on main, in the `eval` environment; release milestones only | The job summary; an intent comment before each decrypting job and one comment per run that reached the decrypt step, on the issue "Sealed TEST use log" (pinned as `USE_LOG_ISSUE` in `eval/sealed_run.py`) |
+| [`golive-eval.yml`](../../.github/workflows/golive-eval.yml) | The optional question tests of hard rule 17, for the datasets named ([Go-live eval](#go-live-eval-golive-evalyml)) | Manual dispatch only, by the maintainer, on main; disabled in Actions settings until they enable it | Private ops eval dataset; issues for fix items; a bot pull request with the readiness export |
+| [`sealed-test.yml`](../../.github/workflows/sealed-test.yml) | Runs and scores the sealed TEST set on a commit of main, or lists the TEST items a catalog change touches; aggregates only ([eval/README.md](../../eval/README.md#running-test-in-ci)) | Manual dispatch only, on main, in the `eval` environment, with `decrypt TEST` typed to confirm; release milestones only | The job summary; an intent comment before each decrypting job and one comment per run that reached the decrypt step, on the issue "Sealed TEST use log" (pinned as `USE_LOG_ISSUE` in `eval/sealed_run.py`) |
 | [`check-crawl-keys.yml`](../../.github/workflows/check-crawl-keys.yml) | Checks the `crawl` environment's API keys (Census, Socrata, OpenAlex), one request per publisher, and that the Hugging Face token its jobs get can reach their datasets, changing nothing; never prints a key or a dataset name ([README](README.md)) | Manual dispatch only, on main, in the `crawl` environment | Nothing |
 | [`mutation.yml`](../../.github/workflows/mutation.yml) | Mutation tests on every function changed on main since the last green run, with the 70% floor ([Manual mutation tests](README.md#manual-mutation-tests)) | By hand only, on main (no schedule; another branch fails the run) | One issue per originating PR or commit with survivors (label `mutation-survivors`) |
 | [`live-checks.yml`](../../.github/workflows/live-checks.yml) | The live publisher checks (`make test-network`), each failed check retried once ([Nightly live checks](#nightly-live-checks-live-checksyml)) | Daily 04:13, and by hand | One tracking issue while any check fails (label `live-checks-failing`), closed on the next green run |
@@ -575,15 +576,27 @@ re-enable it once in the Actions tab.
 
 ### Go-live eval (`golive-eval.yml`)
 
-Hard rule 17's question-set runs, unattended (eval/README.md, "Go-live runs"). On a push to main that changes a
-catalog entry or contract and nightly at 03:29 UTC, never by hand (the maintainer's decision of 9 Dec 2026), it plans
-the unready `hosting: public` datasets with complete dbt models, then per dataset, in the environment `eval`
-(main only): a fresh lake copy, its context pack, three writer calls, three sets registered by their sha256, the
-answerer (`eval/drive.py`), the judge, and the readiness records. A dataset's job fails when any of its sets failed,
-after trying them all. When the plan and the environment check passed and the run was not cancelled, an export job
-appends the runs to the ops log once `validate` passes on the export, writes the job summary and files the fix items
-as issues; then a pull-request job opens a bot pull request that changes `control_plane/readiness_runs/` and nothing
-else. On a `release/*` pull request it only reports the plan.
+Hard rule 17's question tests (eval/README.md, "Go-live runs"). They are optional, block nothing and gate nothing
+(the maintainer's decision of 25 Dec 2026).
+
+**Who starts it, and how.** Only the maintainer, by hand: Actions > Go-live eval > Run workflow, from `main`, with
+`datasets`, the ids to test, separated by commas or spaces. There is no schedule, and no push or pull request starts
+it. The workflow is disabled in the repository's Actions settings, and that is the only thing that keeps others from
+starting it: a person and an agent act through the same GitHub account, and a run spends money. Only the maintainer
+enables it, for the run they want, and disables it again after.
+
+The plan job refuses any other ref, and an empty or malformed list, before any secret is read. Of the named
+datasets, it plans those that are unready, `hosting: public`, have complete dbt models and are not cooling down, up
+to `ci.max_datasets_per_run`. The run's summary says why each other one is left out, and the run fails when none can
+run. Then, per dataset, in the environment `eval` (main only): a fresh lake copy, its context pack, three writer
+calls, three sets registered by their sha256, the answerer (`eval/drive.py`), the judge, and the readiness records.
+A dataset's job fails when any of its sets failed, after trying them all. When the plan and the environment check
+passed and the run was not cancelled, an export job appends the runs to the ops log once `validate` passes on the
+export, writes the job summary and files the fix items as issues; then a pull-request job opens a bot pull request
+that changes `control_plane/readiness_runs/` and nothing else.
+
+Runs share one concurrency group, so one writes the ops log at a time. GitHub keeps one pending run in a group: a
+third run replaces the one waiting, which then has to be started again.
 
 The writer, answerer and judge models, the caps and the focuses are in `control_plane/golive.yaml` (`ci`), which
 changes only in a pull request of its own; a run counts toward going live only when its models are the ones named
@@ -754,7 +767,7 @@ Settings → Environments, the maintainer creates:
 | `hub-publish` | `refresh.yml` publish | Selected branches only: `main` | `HF_TOKEN` (or `HF_CRAWL_TOKEN`) for the hand-off bucket and the release gate's dataset, which the publish job reads and writes; `HF_PUBLISH_TOKEN`, if set, is used for the upload to the public dataset only |
 | `discovery` | `discovery.yml` discover | Selected branches only: `main` | Environment secrets only, with names used nowhere else, so no repository or organization secret stands in for them: `DISCOVERY_SCREEN_KEY` (the screen's key) and `DISCOVERY_HF_TOKEN` (write access to `<owner>/health-data-registry-ops-source-index`, ideally fine-grained to it alone). Without the token the run stops at its first step |
 | `crawl` | `check-crawl-keys.yml` check and hugging-face; `dashboard-scan.yml` scan; `golden.yml` golden | Selected branches only: `main` (required: a workflow's own main-only check is only an early refusal). **No required reviewer and no wait timer**: either would hold every scheduled crawl | `CENSUS_API_KEY`, `SOCRATA_APP_TOKEN`, `OPENALEX_API_KEY`, `HF_TOKEN` (or `HF_CRAWL_TOKEN`) |
-| `eval` | `sealed-test.yml` evaluate and label-check; `routing.yml` sealed (the routing check's held-out set, after merge and nightly only) | Selected branches only: `main` (required: both workflows refuse to read a sealed set without it). **No required reviewer** (the maintainer's decision of 9 Dec 2026): the protection is the key living only in `eval`, reachable only from main, and the sealed sets are never run by hand, since a person and an agent act through the same account (`sealed-test.yml` still runs by hand until [#491](https://github.com/jtouley/health-data-registry/issues/491); every input but `base_commit` has a default, so a dispatch with nothing filled in decrypts TEST and is logged as one use). Results go to the maintainer as totals in the run summary, never to clinicians | Environment secrets only, never repository or organization secrets (`routing.yml`'s DEV job fails if either of the first two is visible outside `eval`): `EVAL_TEST_KEY` (the age identity: its `AGE-SECRET-KEY-1...` line, or the whole file `age-keygen` writes), `EVAL_HF_TOKEN` (read access to `<owner>/health-data-registry-ops-eval`; the routing check always needs it, TEST when its ciphertext is in the ops dataset) and `ANTHROPIC_API_KEY` (for TEST's driver). The model that answers is the config's `ci.answerer_model` (`control_plane/golive.yaml`), read by the workflow; the environment holds no model id (#720) |
+| `eval` | `sealed-test.yml` evaluate and label-check; `routing.yml` sealed (the routing check's held-out set, after merge and nightly only); `golive-eval.yml` models, run and export | Selected branches only: `main` (required: both workflows refuse to read a sealed set without it). **No required reviewer** (the maintainer's decision of 9 Dec 2026): the protection is the key living only in `eval`, reachable only from main, and `sealed-test.yml` runs by hand only, and refuses unless its input `confirm` is typed as `decrypt TEST`; every input but `confirm` and `base_commit` has a default, and a confirmed run decrypts TEST and is logged as one use. Results go to the maintainer as totals in the run summary, never to clinicians | Environment secrets only, never repository or organization secrets (`routing.yml`'s DEV job fails if either of the first two is visible outside `eval`): `EVAL_TEST_KEY` (the age identity: its `AGE-SECRET-KEY-1...` line, or the whole file `age-keygen` writes), `EVAL_HF_TOKEN` (read access to `<owner>/health-data-registry-ops-eval`; the routing check always needs it, TEST when its ciphertext is in the ops dataset) and `ANTHROPIC_API_KEY` (for TEST's driver). The model that answers is the config's `ci.answerer_model` (`control_plane/golive.yaml`), read by the workflow; the environment holds no model id (#720) |
 
 Required reviewers can be added to any of them but `crawl` (and `eval`, above); a run then waits for approval, so
 it may look stuck until someone approves it. Until the environments exist, GitHub creates them on the first run
@@ -834,6 +847,7 @@ gh workflow run drift-check.yml
 gh workflow run live-checks.yml                              # the live publisher checks
 gh workflow run golden.yml                                   # compare the golden figures (from main)
 gh workflow run golden.yml -f mode=record -f release=release-YYYY-MM-DD
+gh workflow run golive-eval.yml -f datasets=cdc_tb_reporting_areas  # the maintainer only, once they have enabled it
 gh workflow run branch-hygiene.yml -f dry_run=true          # preview the branch sweep, change nothing
 gh run watch                                                 # follow the run you started
 ```

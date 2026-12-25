@@ -16,7 +16,6 @@ models:
     contract: contracts/models/fct_cdc_atlasplus_hiv_historic.odcs.yaml
     contract_id: fct_cdc_atlasplus_hiv_historic
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
@@ -222,11 +221,6 @@ models:
       unit: persons
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_hiv_historic_cases_filled
-        config:
-          severity: warn
   - name: cases_flag
     data_type: varchar
     description: 'CDC''s text where it published no count: ''Data not available'' (suppressed or not available at
@@ -250,11 +244,6 @@ models:
       unit: as figure_kind says
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_hiv_historic_figure_filled
-        config:
-          severity: warn
   - name: figure_kind
     data_type: varchar
     description: 'What figure holds on this row, from CDC''s footnotes: ''rate per 100,000 population'' (diagnoses,
@@ -335,11 +324,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_hiv_historic_figure_lower_95_filled
-        config:
-          severity: warn
   - name: figure_upper_95
     data_type: double
     description: The upper end of CDC's 95% confidence interval, for estimated indicators only (the Medical Monitoring
@@ -351,11 +335,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_hiv_historic_figure_upper_95_filled
-        config:
-          severity: warn
   - name: denominator
     data_type: bigint
     description: The denominator CDC gives beside its figure, as published (the population for a rate, or the persons
@@ -367,11 +346,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_atlasplus_hiv_historic_denominator_filled
-        config:
-          severity: warn
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

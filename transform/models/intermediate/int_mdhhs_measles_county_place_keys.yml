@@ -10,7 +10,7 @@ models:
     - live_only
   meta:
     contract: contracts/mdhhs_measles_county.odcs.yaml
-    contract_version: 0.6.0
+    contract_version: 0.6.1
   data_tests:
   - one_row_per_key:
       name: int_mdhhs_measles_county_place_keys_one_row_per_label

@@ -85,6 +85,9 @@ class Read:
     pace_for: Callable[[str], float] | None = (
         None  # the access policy's pace for a host, when the getter has one
     )
+    # Reads a host's robots.txt now through the getter's access policy (a request of its own, unless a copy under a
+    # day old is held), so pace_for counts its Crawl-delay; True when its rules are known. None: no policy to ask.
+    read_robots: Callable[[str], bool] | None = None
     # A read scoped to some of the pages a type declares (html_table's page parameters): field -> values asked for.
     # None reads every declared page. A type that declares no page parameters refuses any scope.
     scope: Mapping[str, frozenset[str]] | None = None
@@ -194,6 +197,37 @@ def guard_page(name: str, page: Page, *, live: bool = False) -> Page:
             raise
         return replace(page, person_level=str(e))
     return page
+
+
+class _Distinct(str):
+    """A provenance value two or more pages gave differently: the JSON list of the values, in page order."""
+
+    values: tuple[str, ...]
+
+    def __new__(cls, values: tuple[str, ...]) -> _Distinct:
+        self = super().__new__(cls, json.dumps(values))
+        self.values = values
+        return self
+
+    def __reduce__(self) -> tuple[type[_Distinct], tuple[tuple[str, ...]]]:
+        return _Distinct, (self.values,)  # what a copy (dataclasses.asdict) is rebuilt from
+
+
+def merge_provenance(read: dict[str, str], page: Mapping[str, str]) -> None:
+    """Add one page's provenance to the read's (#737). A key given once, or the same way by every page, keeps the
+    value as given; different values are all kept, each once, in page order, as a JSON list. Nothing is refused
+    (ADR 0029) and no page's value wins."""
+    for key, value in page.items():
+        had = read.get(key)
+        if had is None:
+            read[key] = value
+            continue
+        seen = had.values if isinstance(had, _Distinct) else (had,)
+        given = (
+            value.values if isinstance(value, _Distinct) else (value,)
+        )  # a read of several pages, joined on
+        if new := [v for v in given if v not in seen]:
+            read[key] = _Distinct((*seen, *new))
 
 
 def parse_page(content: bytes) -> Any:
@@ -384,6 +418,7 @@ def pages(
         live=live,
         lake=lake,
         pace_for=getattr(fetcher, "pace_for", None),
+        read_robots=getattr(fetcher, "read_robots", None),
         scope=scope,
         requests=requests,
     )

@@ -318,11 +318,15 @@ blocked." when it finds one; the DEV report only counts them.
 
 [`.github/workflows/sealed-test.yml`](../.github/workflows/sealed-test.yml) runs TEST at release milestones only,
 never on a pull request. It is started by hand from main, and its jobs read their secrets from the GitHub
-environment `eval`, which allows main only ([automation.md](../docs/dev/automation.md)). The maintainer decided on 9 Dec 2026 that the sealed sets are never run by hand; moving this workflow to runs after merge and at night is [#491](https://github.com/jtouley/health-data-registry/issues/491).
+environment `eval`, which allows main only ([automation.md](../docs/dev/automation.md)).
 
-Every input but `base_commit` (which `label-check` needs) can be left blank: the run fills in the default below. A
-typed value overrides it and is checked the same way. A run with every input blank still decrypts TEST and is
-logged as one use of it, so starting one is never a free click.
+A run decrypts TEST and, in `evaluate` mode, spends money, so the input `confirm` must be typed: exactly
+`decrypt TEST`, in either mode. It has no default, and the `inputs` job refuses anything else before any other check,
+any secret and the intent entry.
+
+Every other input but `base_commit` (which `label-check` needs) can be left blank: the run fills in the default below.
+A typed value overrides it and is checked the same way. A confirmed run with those left blank decrypts TEST and is
+logged as one use of it.
 
 | Input | What it is | Blank means |
 |---|---|---|
@@ -399,15 +403,14 @@ created by title, or creates it, and asks in a warning for the number to be pinn
 
 ## Go-live runs
 
-Hard rule 17 (the maintainer's rule of 2 Dec 2026, amended by
-[ADR 0024](../docs/adr/0024-go-live-checks-qualify-not-block.md) on 12 Dec 2026): a dataset passes the go-live checks
-only when its contract, semantic model and dbt models are in and pass validate,
-the conformance tests and the no-hard-coding guard, and three runs pass for its exact contract text, each from a
-different, newly written question set, each at least 80% correct with every question answered. The passing runs are the
-contract's review (the maintainer, 2 Dec 2026: "If it's not in CI for new datasets then it's never going to get
-done, this is why we have eval, why would I review these"); `decide review` is available but not required. The thresholds and the model paths are control-plane config (`control_plane/golive.yaml`);
-`health_data_registry.golive` reads them, and `health-data-registry readiness status` shows what each dataset still
-needs.
+Hard rule 17. The runs are optional: they happen only when the maintainer starts them, on the datasets they name, and
+they block and gate nothing ([ADR 0024](../docs/adr/0024-go-live-checks-qualify-not-block.md), amended 25 Dec 2026). A
+dataset passes the go-live checks only when its contract, semantic model and dbt models are in and pass validate, the
+conformance tests and the no-hard-coding guard, and three runs pass for its exact contract text, each from a
+different, newly written question set, each at least 80% correct with every question answered. A contract text that
+passes is reported as reviewed. Going live needs neither these runs nor `decide review`. The thresholds and the model
+paths are control-plane config (`control_plane/golive.yaml`); `health_data_registry.golive` reads them, and
+`health-data-registry readiness status` shows what each dataset still needs.
 
 With `accepted_versions` in the config (`rubric_sha256`, `prompts_sha256` and `scorer_version`, each a list), a run
 counts only when all three of its own values are named there; without the block every recorded run counts, whatever
@@ -428,30 +431,29 @@ it passes or its entry is removed in a pull request of its own. Every other data
 
 ### In CI
 
-[`.github/workflows/golive-eval.yml`](../.github/workflows/golive-eval.yml) runs the pipeline unattended, in the
-GitHub environment `eval` (main only). It runs on a push to main that changes a catalog entry or contract and
-nightly, never by hand (the maintainer's decision of 9 Dec 2026), and on the release pull request it reports the plan.
-For each unready `hosting: public` dataset with complete models (`python -m eval.golive_ci plan`, capped by
-`ci.max_datasets_per_run`; the datasets in `ci.priority` come first, in that order, then the rest, fewest attempts
-at their current contract text first, then the oldest last attempt, then registry order, with ties taking turns
-from one run to the next, so a dataset that keeps failing, even before a run is recorded, never starves the others
-(#719); a dataset whose passing runs wait in an open `bot/golive-runs-*` pull request
-is not run again (#830), and with the optional `ci.cooldown` (`failed_runs`, `days`) one whose last runs at its
-contract text all failed waits out the cool-down (#459); a priority id that is not catalogued, already live or not
-eligible is listed with why, and the plan's summary lists every dataset that waits and why), it builds a fresh lake
-copy and the context pack, then for each of the config's
-focuses: the writer writes a set whose every query is run read-only on the lake (within the config's row, memory,
-thread and time limits), the set is registered by its sha256 (and, when the `eval` environment has `EVAL_AGE_RECIPIENT`, encrypted to the
-maintainer's age key and stored in the private ops dataset), the answerer
-(`eval/drive.py`) answers through the real server, the judge scores it, and `golive_run record` writes the readiness
-record. The writer, answerer and judge models are the config's (`ci.writer_model`, `ci.answerer_model`,
-`ci.judge_model`), and a run counts toward going live only when its models are those. An export job appends the runs
-to the ops log, writes the job summary (scores, answered rates, pass or fail, prompt-cache totals per dataset), and
-files the fix items as issues (labelled type, area and priority, de-duplicated against every earlier one, open or
-closed). A last job opens a bot pull request with `GITHUB_TOKEN` that changes `control_plane/readiness_runs/` and
-nothing else, starts its CI by `workflow_dispatch` and closes any earlier open bot pull request it supersedes; the
-maintainer merges it. It needs the repository setting "Allow GitHub Actions to create and approve pull requests"
-(docs/dev/automation.md).
+[`.github/workflows/golive-eval.yml`](../.github/workflows/golive-eval.yml) runs the pipeline in the GitHub
+environment `eval` (main only). Only the maintainer starts it, by hand from main, naming the datasets; nothing starts
+it on a schedule, a push or a pull request. It is disabled in the repository's Actions settings, and only the
+maintainer enables it. For each named dataset that is unready, `hosting: public` and has complete models (`python -m
+eval.golive_ci plan`, capped by `ci.max_datasets_per_run`; the datasets in `ci.priority` come first, in that order,
+then the rest, fewest attempts at their current contract text first, then the oldest last attempt, then registry
+order, with ties taking turns from one run to the next, so a dataset that keeps failing, even before a run is
+recorded, never starves the others (#719); a dataset whose passing runs wait in an open `bot/golive-runs-*` pull
+request is not run again (#830), and with the optional `ci.cooldown` (`failed_runs`, `days`) one whose last runs at
+its contract text all failed waits out the cool-down (#459); a priority id that is not catalogued, already live or not
+eligible is listed with why, and the plan's summary lists every named dataset that is left out and why), it builds a
+fresh lake copy and the context pack, then for each of the config's focuses: the writer writes a set whose every query
+is run read-only on the lake (within the config's row, memory, thread and time limits), the set is registered by its
+sha256 (and, when the `eval` environment has `EVAL_AGE_RECIPIENT`, encrypted to the maintainer's age key and stored in
+the private ops dataset), the answerer (`eval/drive.py`) answers through the real server, the judge scores it, and
+`golive_run record` writes the readiness record. The writer, answerer and judge models are the config's
+(`ci.writer_model`, `ci.answerer_model`, `ci.judge_model`), and a run counts toward a pass only when its models
+are those. An export job appends the runs to the ops log, writes the job summary (scores, answered rates, pass or
+fail, prompt-cache totals per dataset), and files the fix items as issues (labelled type, area and priority,
+de-duplicated against every earlier one, open or closed). A last job opens a bot pull request with `GITHUB_TOKEN` that
+changes `control_plane/readiness_runs/` and nothing else, starts its CI by `workflow_dispatch` and closes any earlier
+open bot pull request it supersedes; the maintainer merges it. It needs the repository setting "Allow GitHub Actions
+to create and approve pull requests" (docs/dev/automation.md).
 
 The `eval` environment needs two secrets, `ANTHROPIC_API_KEY` and `EVAL_HF_TOKEN`; the run fails closed and names
 any that is missing. Age sealing is optional: it is for the maintainer, who can then open a set or its fix items

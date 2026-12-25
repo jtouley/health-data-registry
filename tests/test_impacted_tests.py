@@ -50,7 +50,8 @@ CHECKOUT = {
     "tests/test_dbt_thing.py": "from dbt.cli.main import dbtRunner\nfrom health_data_registry import narrow\n",
     "tests/integration/test_live_narrow.py": "from health_data_registry import narrow\n",
     "tests/test_one.py": "from health_data_registry import gone\n",
-    "tests/test_two.py": "",
+    "tests/test_two.py": 'ROWS = "by_id"  # loads tests/by_id/<id>.py by name\n',
+    "tests/by_id/cdc_c.py": "",
     "tests/test_dim_x.py": "",
 }
 
@@ -71,6 +72,7 @@ def checkout(tmp_path: Path) -> Path:
         ("tests/test_one.py", ["one"]),
         ("tests/test_dbt_thing.py", []),
         ("tests/helpers_x.py", ["uses_narrow"]),
+        ("tests/by_id/cdc_c.py", ["two"]),
         ("tests/conftest.py", []),
         (f"{PKG}/gone.py", ["one"]),  # deleted, still imported
         ("contracts/_classes.yaml", ["rows"]),  # a config beside the contracts, not a source's
