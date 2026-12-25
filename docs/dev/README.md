@@ -757,7 +757,10 @@ reason: ...}` while the models are on their way (the test fails once they exist,
 A plain source needs no dbt unit test: `tests/test_every_source_read.py` reads every stored source's fixture through
 its staging, intermediate and mart SQL, and checks cell types, row counts, `published` statuses and total rows.
 
-Add `tests/integration/test_live_<id>.py` for the live check. Hand-written dbt unit tests, where a source needs them,
+A plain source needs no live test either: `tests/integration/test_live_every_source.py` reads each source with none of
+its own as a refresh does and runs its contract's quality rules and its key, so put a plausibility range in a contract
+rule. It leaves out sources read with a browser. Add `tests/integration/test_live_<id>.py` where the source has
+something more to check. Hand-written dbt unit tests, where a source needs them,
 go in their own files under `transform/models/unit_tests/`, one per model they test (`staging_typing_<id>.yml`,
 `total_rows_<id>.yml`), so source pull requests running side by side don't edit one shared file;
 `staging_typing.yml` keeps the tests written before this layout. A contract merges only after a maintainer reviews it
