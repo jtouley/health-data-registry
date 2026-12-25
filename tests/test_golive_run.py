@@ -19,6 +19,7 @@ import yaml
 
 from eval import golive_ci as ci
 from eval import golive_run as g
+from eval import score
 from health_data_registry import golive
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import latest_snapshot
@@ -33,6 +34,16 @@ PINNED = {
 def test_the_prompts_and_rubric_are_versioned() -> None:
     assert g.prompts_sha256() == PINNED[("prompts", g.PROMPTS_VERSION)]
     assert g.rubric_sha256() == PINNED[("rubric", g.RUBRIC_VERSION)]
+
+
+def test_the_configs_accepted_versions_name_the_current_ones() -> None:
+    """A rubric, prompt or scorer change whose new version the config doesn't accept would leave every new run
+    uncounted (#406): accept it in a config pull request first, then drop the old one in another."""
+    accepted = golive.load_config(REPO).accepted_versions
+    if accepted is not None:
+        assert g.rubric_sha256() in accepted.rubric_sha256
+        assert g.prompts_sha256() in accepted.prompts_sha256
+        assert score.SCORER_VERSION in accepted.scorer_version
 
 
 def key(registry: Registry, n: int = 15, answer: int = 12, query: str = "SELECT 1") -> list[dict[str, Any]]:
@@ -52,11 +63,13 @@ def a_set(registry: Registry, n: int = 15, answer: int = 12) -> bytes:
     return "".join(json.dumps(x) + "\n" for x in [header, *key(registry, n, answer)]).encode()
 
 
-# The committed config without its ci block: a committed block names the real models, which the runs these tests
-# record don't use (Run.passes), so each test sets the ci block it needs.
+# The committed config without its ci block, and accepted versions: a committed block
+# names the real models and versions, which the runs recorded here don't use (Run.passes), so each test
+# sets what it needs.
 def config_doc() -> dict[str, Any]:
     doc: dict[str, Any] = yaml.safe_load((REPO / golive.CONFIG_PATH).read_text())
-    doc.pop("ci", None)
+    for k in ("ci", "accepted_versions"):
+        doc.pop(k, None)
     return doc
 
 
@@ -383,6 +396,30 @@ def test_with_a_ci_block_only_runs_by_its_models_count(tmp_path: Path, registry:
         assert not run.passes(other)
 
 
+def test_with_accepted_versions_only_runs_judged_under_them_count(tmp_path: Path, registry: Registry) -> None:
+    """#406: the rubric, the prompts and the scorer must all be named; a list may name several."""
+    run = golive.Run(seq=1, **record(tmp_path, registry, {f"q{i:02d}": ("correct", True) for i in range(15)}))
+    named = {"rubric_sha256": [run.rubric_sha256], "prompts_sha256": [run.prompts_sha256],
+             "scorer_version": [run.scorer_version]}  # fmt: skip
+    doc = config_doc()
+    both = {**named, "rubric_sha256": ["0" * 64, run.rubric_sha256]}
+    for accepted in (named, both):
+        assert run.passes(golive.Config.model_validate({**doc, "accepted_versions": accepted}))
+    for field, other in (("rubric_sha256", "0" * 64), ("prompts_sha256", "0" * 64), ("scorer_version", "0")):
+        cfg = golive.Config.model_validate({**doc, "accepted_versions": {**named, field: [other]}})
+        assert not run.passes(cfg)
+    for bad in (
+        {**named, "judge": ["x"]},
+        {**named, "rubric_sha256": []},
+        {**named, "prompts_sha256": ["abc"]},
+        {**named, "rubric_sha256": ["A" * 64]},
+        {**named, "scorer_version": [""]},
+        {k: v for k, v in named.items() if k != "scorer_version"},
+    ):
+        with pytest.raises(ValueError, match="accepted_versions"):
+            golive.Config.model_validate({**doc, "accepted_versions": bad})
+
+
 def test_the_plan_runs_only_unready_public_datasets_with_complete_models(
     registry: Registry, golive_enforced: None
 ) -> None:
@@ -503,6 +540,20 @@ def test_the_plan_rotates_by_attempts_skips_pending_passes_and_cools_down(
     assert ci.plan(reg, ["d_d"], pending=waiting, now=now)[1] == {
         "d_d": "its passing runs wait to be merged (an open bot pull request holds them)"
     }
+    # #406: passing runs that wait under a superseded rubric don't count, so the dataset is run again, and with
+    # ci.cooldown they aren't held against it as failures.
+    doc["accepted_versions"] = {
+        "rubric_sha256": ["0" * 64],
+        "prompts_sha256": ["0" * 64],
+        "scorer_version": ["x"],
+    }
+    doc["ci"]["cooldown"] = {"failed_runs": 2, "days": 7}
+    (tmp_path / golive.CONFIG_PATH).write_text(yaml.safe_dump(doc, sort_keys=False))
+    monkeypatch.undo()  # the real Run.passes
+    monkeypatch.setattr(golive, "missing_models", lambda ds, root, cfg: [])
+    assert ci.plan(reg, ["d_d"], pending=waiting, now=now) == (["d_d"], {})
+    del doc["accepted_versions"], doc["ci"]["cooldown"]
+    monkeypatch.setattr(golive.Run, "passes", lambda self, cfg: self.score >= 0.8)
     # #459: with ci.cooldown, d_a's last two runs failed a day ago: it waits; absent, it is planned as before.
     doc["ci"]["cooldown"] = {"failed_runs": 2, "days": 7}
     (tmp_path / golive.CONFIG_PATH).write_text(yaml.safe_dump(doc, sort_keys=False))

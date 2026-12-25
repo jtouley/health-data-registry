@@ -21,7 +21,8 @@ nothing more (ADR 0022). Readiness is per dataset and per exact contract text (i
                transform/.
     runs       `required_passing_sets` runs pass, each from a different sealed, newly written question set, each
                at least `min_correct_rate` correct and `min_answered_rate` answered (eval/README.md, "Go-live
-               runs"). A set is used once, pass or fail; a new contract text needs new sets.
+               runs"). A set is used once, pass or fail; a new contract text needs new sets. When the config names
+               accepted rubric, prompt and scorer versions, only a run judged under them counts (#406).
 
 The thresholds and the model paths are control-plane config (control_plane/golive.yaml, hard rule 16); this module
 holds only the rules that read them. The runs are an append-only log, kept as decisions.py keeps owner decisions:
@@ -48,10 +49,18 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, fields
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from health_data_registry import decisions
 
@@ -213,6 +222,21 @@ class Ci(BaseModel):
         return v
 
 
+_Sha256 = Annotated[str, StringConstraints(pattern=_SHA256.pattern)]
+
+
+class AcceptedVersions(BaseModel):
+    """accepted_versions (optional, #406): the rubric, prompt set and scorer a run must have been judged under to
+    count, as the values a run records (eval/golive_run.py: rubric_sha256, prompts_sha256; eval/score.py:
+    SCORER_VERSION). Each is a list, so a new version can be accepted beside the old one before the old is dropped."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    rubric_sha256: list[_Sha256] = Field(min_length=1)
+    prompts_sha256: list[_Sha256] = Field(min_length=1)
+    scorer_version: list[Annotated[str, StringConstraints(min_length=1)]] = Field(min_length=1)
+
+
 class Config(BaseModel):
     """control_plane/golive.yaml: strict, so a mistyped key never leaves a threshold at a default."""
 
@@ -224,6 +248,8 @@ class Config(BaseModel):
     scoring: Scoring
     grandfathered: GrandfatheredSet | None = None
     ci: Ci | None = None
+    # Absent (the default): a run counts whatever rubric, prompts and scorer judged it (#406).
+    accepted_versions: AcceptedVersions | None = None
 
     @field_validator("models")
     @classmethod
@@ -319,6 +345,16 @@ class Run:
             and self.answered >= q.min_answered_rate * scored
             and self.checks == ",".join(REQUIRED_CHECKS)
             and self.models_are_configured(cfg)
+            and self.versions_are_accepted(cfg)
+        )
+
+    def versions_are_accepted(self, cfg: Config) -> bool:
+        """With an accepted_versions block, a run counts only when its rubric, prompts and scorer are all named."""
+        a = cfg.accepted_versions
+        return a is None or (
+            self.rubric_sha256 in a.rubric_sha256
+            and self.prompts_sha256 in a.prompts_sha256
+            and self.scorer_version in a.scorer_version
         )
 
     def models_are_configured(self, cfg: Config) -> bool:

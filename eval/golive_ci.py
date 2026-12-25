@@ -335,6 +335,8 @@ def _cooling_down(
     cool: golive.Cooldown | None, cfg: golive.Config, attempts: Sequence[golive.Run], now: datetime
 ) -> str | None:
     """ci.cooldown (#459): why a dataset whose last runs at its contract text all failed waits, or None."""
+    # A run judged under a rubric, prompts or scorer no longer accepted (#406) is not a failure of the contract's.
+    attempts = [r for r in attempts if r.versions_are_accepted(cfg)]
     if cool is None or len(attempts) < cool.failed_runs:
         return None
     last = attempts[-cool.failed_runs :]

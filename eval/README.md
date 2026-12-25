@@ -407,6 +407,15 @@ done, this is why we have eval, why would I review these"); `decide review` is a
 `health_data_registry.golive` reads them, and `health-data-registry readiness status` shows what each dataset still
 needs.
 
+With `accepted_versions` in the config (`rubric_sha256`, `prompts_sha256` and `scorer_version`, each a list), a run
+counts only when all three of its own values are named there; without the block every recorded run counts, whatever
+judged it. A run that stops counting stays in the log, but its dataset is no longer passed, its answers carry the
+note below, and the next plans run it again (`ci.cooldown` doesn't hold those runs against it). To change the rubric,
+a prompt or the scorer: first add the new value beside the old one in a config pull request (compute it with
+`golive_run.rubric_sha256()` or `golive_run.prompts_sha256()` on the changed files, or read `score.SCORER_VERSION`),
+then merge the change, then drop the old value in another config pull request, which is when earlier passes stop
+counting. A test fails when the config doesn't accept the current three.
+
 Passing qualifies answers; it no longer gates them (ADR 0024). Every `hosting: public` dataset is in the hub release
 and served by the hosted server either way, and so is every restricted source, live or from its private store
 (ADR 0027). An answer from a dataset whose contract text hasn't passed carries one
@@ -464,7 +473,8 @@ that block every step refuses.
 The same pipeline can be run as three Claude Code subagents, with the harness below in place of `eval/drive.py`. Each role's
 prompt is in `golive/prompts/`; the three together have one sha256 (`golive_run.prompts_sha256`), and the rubric
 and output schema another (`rubric_sha256`). Both are pinned in `tests/test_golive_run.py`: change a file, bump
-`PROMPTS_VERSION` or `RUBRIC_VERSION`, and pin the new hash. Every run records both.
+`PROMPTS_VERSION` or `RUBRIC_VERSION`, and pin the new hash. Every run records both, and `accepted_versions`
+(above) decides which ones still count.
 
 1. **Question writer** (Sonnet, `prompts/writer.md`). It is given the dataset's context pack and nothing else:
 

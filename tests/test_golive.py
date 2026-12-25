@@ -16,11 +16,12 @@ import duckdb
 import pytest
 import yaml
 
+from eval import golive_ci
 from health_data_registry import golive, hosted
 from health_data_registry.hub import Hub
 from health_data_registry.publish import export_public
 from health_data_registry.query import Engine
-from health_data_registry.registry import Registry, load_registry
+from health_data_registry.registry import Registry, load_registry, standing_notes
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import CONTRACT, RECORDS, raw_fetch
 from tests.publish_helpers import write_hub_registry
@@ -41,8 +42,10 @@ def sha(text: str) -> str:
 def config_text(grandfathered: dict[str, Any] | None = None) -> str:
     doc: dict[str, Any] = yaml.safe_load((REPO / golive.CONFIG_PATH).read_text())
     doc.pop("grandfathered", None)
-    # A committed ci block names the real models, which runs recorded here don't use (Run.passes).
-    doc.pop("ci", None)
+    # A committed ci block and accepted versions name the real models and versions, which runs recorded here don't
+    # use (Run.passes); tests of those set their own.
+    for k in ("ci", "accepted_versions"):
+        doc.pop(k, None)
     if grandfathered:
         doc["grandfathered"] = {
             "decided": "2026-12-02",
@@ -174,6 +177,28 @@ def test_nothing_passes_without_three_passing_runs_which_are_its_review(tmp_path
     at_release = golive.at_release(ds, root)
     assert not at_release.ready  # no dbt models in this registry: a release never takes it
     assert any("no mart model" in m for m in at_release.missing)
+
+
+def test_passes_that_stop_counting_leave_the_dataset_unpassed_and_planned_again(tmp_path: Path) -> None:
+    """#406: once the config accepts only a newer rubric, three earlier passing runs no longer count."""
+    root = toy_root(tmp_path)
+    write_models(root, "toy_cases")
+    add_runs(
+        root,
+        [run_doc("toy_cases", load_registry(root).get("toy_cases").contract_sha256, n) for n in range(3)],
+    )
+    doc = yaml.safe_load(config_text())
+    doc["ci"] = yaml.safe_load((REPO / golive.CONFIG_PATH).read_text())["ci"]
+    doc["ci"] |= {"writer_model": "writer", "answerer_model": "answerer", "judge_model": "evaluator"}
+    accepted = {"rubric_sha256": [sha("rubric")], "prompts_sha256": [sha("prompts")], "scorer_version": ["1"]}
+    for rubric, ready, planned in (("rubric", True, []), ("a newer rubric", False, ["toy_cases"])):
+        doc["accepted_versions"] = {**accepted, "rubric_sha256": [sha(rubric)]}
+        (root / golive.CONFIG_PATH).write_text(yaml.safe_dump(doc, sort_keys=False))
+        reg = load_registry(root)
+        ds = reg.get("toy_cases")
+        assert ds.golive.ready is ready and ds.golive.status == ("live" if ready else "pending")
+        assert (golive.CHECKS_PENDING in standing_notes(ds)) is not ready
+        assert golive_ci.plan(reg, [])[0] == planned
 
 
 def test_an_unreadable_config_makes_nothing_pass(tmp_path: Path) -> None:
