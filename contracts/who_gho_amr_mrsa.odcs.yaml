@@ -1,0 +1,302 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: who_gho_amr_mrsa
+name: Proportion of bloodstream infection due to methicillin-resistant Staphylococcus aureus (MRSA) (%)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: 'WHO Global Health Observatory indicator AMR_INFECT_MRSA: the percentage of patients with Staphylococcus
+    aureus bloodstream infection whose isolate is methicillin-resistant (WHO GLASS), by place and year.'
+  usage: Read one value for a place and year. Fetched from WHO at run time; never mirrored. A failed data check
+    comes with the answer as a plain-words caveat and the rows are shown as WHO published them.
+  limitations: 'A percentage among patients whose blood was cultured and grew S. aureus, at the sites that report
+    to WHO GLASS; it is not the share of a country''s population, and WHO does not require the sites to represent
+    the country. The table gives no number of patients behind a percentage, so it can''t be weighted, pooled or
+    given an interval. WHO shows 2020 onwards only where at least 10 bloodstream infections had susceptibility results,
+    so some figures rest on very few patients. Never add or average percentages across countries or years. WHO''s
+    table has no region or global row and no row for the United States (checked 2026-12-25). WHO''s Terms and Conditions
+    for datasets apply: public health purposes only, no commercial promotion, only minimal changes without WHO''s
+    written authorization.'
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://ghoapi.azureedge.net/api/AMR_INFECT_MRSA
+    description: GHO OData endpoint for the indicator (fetched 2026-12-25, one page)
+  - type: businessDefinition
+    url: https://ghoapi.azureedge.net/api/Indicator
+    description: GHO indicator list giving the code and name
+  - type: businessDefinition
+    url: https://www.who.int/data/gho/indicator-metadata-registry/imr-details/5751
+    description: 'WHO''s indicator metadata: definition and method (IMRID 5751, read 2026-12-25)'
+context:
+  instructions: 'WHO indicator AMR_INFECT_MRSA: the percentage of patients with Staphylococcus aureus bloodstream
+    infection whose isolate is methicillin-resistant (WHO GLASS). One row is one place in one year.'
+  constraints:
+  - id: who-terms
+    constraint: Do not use these data to promote a commercial enterprise, and do not publish a copy (WHO's Terms
+      and Conditions for datasets).
+servers:
+- id: who_gho
+  server: ghoapi.azureedge.net
+  type: api
+  location: https://ghoapi.azureedge.net/api/AMR_INFECT_MRSA
+  description: OData v4 JSON; rows are under the 'value' array. The adapter keeps only the columns listed in the
+    schema.
+schema:
+- name: who_gho_amr_mrsa
+  physicalName: who_gho_amr_mrsa
+  physicalType: table
+  logicalType: object
+  description: One row per place and year.
+  dataGranularityDescription: place x year
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: https://ghoapi.azureedge.net/api/AMR_INFECT_MRSA
+  context:
+    instructions: Read one published value for a place and year.
+    constraints:
+    - id: a-missing-place-is-not-zero
+      constraint: Do not read a country or year with no row, or no number, as 0.
+    - id: never-add-rates
+      constraint: Do not add or average these values across places, years or groups.
+  customProperties:
+  - property: totalRows
+    value: none
+    description: 'Every row is a country: the indicator had no region or global row on 2026-12-25.'
+  - property: tableShape
+    value: estimate_table
+  - property: conformedDimensions
+    value:
+      place:
+        match: iso3
+        matchOnly: true
+        column: spatial_dim
+      time:
+        year: time_dim
+    description: A country by ISO 3166-1 alpha-3.
+  - property: idDimensions
+    value:
+      condition: indicator_code
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: time_dim
+      provisionalFlag: null
+    description: One indicator, so one condition and one definition (WHO's indicator metadata).
+  properties:
+  - name: id
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: WHO's row identifier in the GHO database; used only for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: Id
+  - name: indicator_code
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: GHO indicator code; always AMR_INFECT_MRSA.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: IndicatorCode
+    quality:
+    - id: indicator_is_the_one_asked_for
+      dimension: conformity
+      severity: error
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - AMR_INFECT_MRSA
+      mustBe: 0
+      description: The endpoint is the AMR_INFECT_MRSA indicator (GHO indicator list); a row for another indicator
+        would be a different measure.
+  - name: spatial_dim_type
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Kind of place: COUNTRY (the kinds this indicator had on 2026-12-25).'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: SpatialDimType
+    enum:
+    - value: COUNTRY
+  - name: spatial_dim
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Place code: ISO 3166-1 alpha-3 for countries (for example KEN).'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: SpatialDim
+    examples:
+    - KEN
+    - IND
+  - name: parent_location_code
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: WHO region code of the country; empty for aggregate rows.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: ParentLocationCode
+  - name: parent_location
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: WHO region name of the country; empty for aggregate rows.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: ParentLocation
+  - name: time_dim
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: Calendar year (2016 to 2024 on 2026-12-25).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: TimeDim
+  - name: value_text
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: WHO's display string for the value. Kept for display only; numbers come from the numeric columns.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: Value
+  - name: numeric_value
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: The percentage of patients with Staphylococcus aureus bloodstream infection whose isolate is methicillin-resistant
+      (WHO GLASS).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: NumericValue
+    - property: unit
+      value: '%'
+    - property: measureMeaning
+      value:
+        is: The percentage of patients with Staphylococcus aureus bloodstream infection whose isolate is methicillin-resistant
+          (WHO GLASS).
+        isNot: Not how common MRSA infection is, and not a share of the country's population.
+      description: From WHO's indicator definition. Shown with every answer that reads it.
+    quality:
+    - id: value_not_negative
+      dimension: conformity
+      severity: error
+      type: sql
+      description: WHO's unit is percent of S. aureus bloodstream infections, so a value is never negative.
+      query: SELECT COUNT(*) FROM {object} WHERE numeric_value < 0
+      mustBe: 0
+    - id: percentage_not_above_100
+      dimension: conformity
+      severity: error
+      type: sql
+      description: A percentage of a group is never above 100.
+      query: SELECT COUNT(*) FROM {object} WHERE numeric_value > 100
+      mustBe: 0
+    - id: some_values_present
+      dimension: completeness
+      severity: error
+      type: sql
+      description: 'Fill rate at error level: an all-empty value column passes every check on it.'
+      query: SELECT COUNT(*) FROM {object} WHERE numeric_value IS NOT NULL
+      mustBeGreaterThan: 0
+  - name: comments
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: WHO's free-text note on the row, when given (none on 2026-12-25).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: Comments
+    - property: mayBeEmpty
+      value: true
+  - name: date
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Timestamp WHO gives for the row in the GHO database (ISO 8601 with offset).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: Date
+  quality:
+  - id: one_row_per_place_and_year
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: 'Grain: one value per spatial_dim, time_dim (an exact structural fact of the full indicator on
+      2026-12-25).'
+    query: SELECT COUNT(*) FROM (SELECT spatial_dim, time_dim FROM {object} GROUP BY spatial_dim, time_dim HAVING
+      COUNT(*) > 1)
+    mustBe: 0
+customProperties:
+- property: licence
+  value: WHO-dataset-terms
+- property: redistribution
+  value: false
+- property: citation
+  value: 'World Health Organization. Global Health Observatory, indicator AMR_INFECT_MRSA: Proportion of bloodstream
+    infection due to methicillin-resistant Staphylococcus aureus (MRSA) (%). https://ghoapi.azureedge.net/api/AMR_INFECT_MRSA'
+- property: refresh
+  value: annual
+- property: rateDenominator
+  value: WHO's own denominator for the indicator (percent of S. aureus bloodstream infections); the value is WHO's,
+    kept as published
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None: the indicator carries no reliability mark.'
+- property: openQuestions
+  value:
+  - 'Licence: the same WHO Terms and Conditions for datasets as who_gho_tb_incidence (public health purposes, no
+    commercial promotion, only minimal changes without WHO''s written authorization). Maintainer to confirm, as
+    for tuberculosis.'
+  - WHO has announced a successor to the GHO OData API; when ghoapi.azureedge.net is retired the adapter and api_url
+    must move. Current status not checked.
+  - How many patients stand behind each percentage, and which sites? Not in this indicator.
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-25'
+    url: https://www.who.int/data/gho/indicator-metadata-registry/imr-details/5751
+    quotes:
+    - 'Definition: Proportion of bloodstream infection due to methicillin-resistant Staphylococcus aureus (MRSA)
+      and Escherichia coli resistant to third-generation cephalosporins (e.g., ESBL- E. coli) among patients seeking
+      care and whose blood sample is taken and tested.'
+    - 'Numerator: Number of patients with growth of methicillin-resistant S. aureus or E. coli resistant to third-generation
+      cephalosporins in tested blood samples. Denominator: Total number of patients with growth of S. aureus or
+      E. coli in tested blood samples.'
+    - Presumptive methicillin-resistant S. aureus (MRSA) isolates as defined by oxacillin minimum inhibitory concentration
+      (MIC) and cefoxitin disc diffusion tests according to current internationally recognized clinical breakpoints
+      (e.g., EUCAST or CLSI).
+    - From 2020 onwards, the proportion of patients with bloodstream infections due to selected antimicrobial resistant
+      organisms is only shown for countries, territories and areas reporting at least 10 bacteriologically confirmed
+      bloodstream infections with antimicrobial susceptibility test results in one calendar year.
+  - retrieved_at: '2026-12-25'
+    url: https://ghoapi.azureedge.net/api/AMR_INFECT_MRSA
+    raw_sha256: f50280e9f9f1fa70912a9e615d1e676c124f3fd76e882225dc6f5434ea51b361
+    supports: 'Exact structural facts: one page; one row per spatial_dim, time_dim.'

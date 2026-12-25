@@ -1,0 +1,48 @@
+dataset: who_gho_amr_mrsa
+version: 0.1.0
+dimensions:
+- name: place
+  column: spatial_dim
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries beside them
+  description: Country (ISO3) or WHO aggregate.
+- name: place_type
+  column: spatial_dim_type
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries
+  description: COUNTRY or WHO's aggregate kind.
+- name: year
+  column: time_dim
+  type: time
+  grain: year
+  non_additive: false
+  description: Calendar year.
+measures:
+- name: mrsa_resistance
+  column: numeric_value
+  kind: percent
+  unit: percent of S. aureus bloodstream infections
+  description: The percentage of patients with Staphylococcus aureus bloodstream infection whose isolate is methicillin-resistant
+    (WHO GLASS).
+metrics:
+- name: mrsa_resistance
+  description: MRSA share of S. aureus bloodstream infections (WHO GLASS, %).
+  measure: mrsa_resistance
+  aggregation: none
+  exclude_total_rows: false
+  filters: []
+  uncertainty: none
+  uncertainty_reason: WHO publishes this indicator without a range.
+series:
+- condition: AMR_INFECT_MRSA
+  label: MRSA share of S. aureus bloodstream infections (WHO GLASS, %)
+  metric: mrsa_resistance
+  measure: percent
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - resistance
+  - resistant
+  - bloodstream
