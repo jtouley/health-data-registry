@@ -360,6 +360,9 @@ customProperties:
     1+ Influenza Vaccination Doses, by Season, Age Group, and Jurisdiction, United States [Data set]. https://data.cdc.gov/d/ivdz-qhnr
 - property: refresh
   value: monthly
+- property: rawLoad
+  value: {mode: snapshot}
+  description: Each refresh stores the complete table as a dated, append-only load.
 - property: rateDenominator
   value: Census Bureau population estimate for the age group in the jurisdiction (column 'population')
 - property: unreliableRule

@@ -119,7 +119,7 @@ SEPARATE_SUBAREAS: tuple[tuple[str, str], ...] = tuple(
     (child, parent)
     for child in ("new york city", "nyc")
     for parent in ("new york", "new york (excluding new york city)")
-)
+) + (("philadelphia", "pennsylvania"),)  # cdc_iis_flu_doses: the Pennsylvania row leaves out Philadelphia
 # A written date with its year ("November 21, 2026", "Nov 28, 2026", "21 Feb 2026"): its day is part of a date, not
 # a value. tokens() reads it as the ISO date, so only its year is a token; dates() lists it for the date check.
 MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
