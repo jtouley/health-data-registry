@@ -308,7 +308,7 @@ def test_total_rows_are_left_out(tmp_path: Path) -> None:
         (
             ["state", "week"],
             {"dimension": "week"},
-            "annual can't be grouped by week, the within-period order.",
+            "it is the order the total runs along within each period. Ask for one period at a time.",
         ),
     ],
 )
@@ -338,7 +338,7 @@ def test_cumulative_refusals(tmp_path: Path, group_by: list[str], period: Any, m
     with pytest.raises(QueryRefused) as e:
         compile_metric(reg.get("toy_cases"), "annual", group_by=group_by, period=period)
     assert e.value.code == "needs_period"
-    assert str(e.value).endswith(msg)
+    assert str(e.value).endswith(msg) and "annual" not in str(e.value)  # plain words: no metric name (#70)
 
 
 @pytest.mark.parametrize("kind", ["rate", "count", "maximum"])

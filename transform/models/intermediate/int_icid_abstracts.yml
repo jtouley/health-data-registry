@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/icid_abstracts.odcs.yaml
     contract_id: icid_abstracts
-    contract_version: 0.3.1
+    contract_version: 0.4.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -28,6 +28,46 @@ models:
           rule: has_rows
           contract: contracts/icid_abstracts.odcs.yaml
           checks: This copy of the source has no rows, so there is nothing to answer from.
+  - odcs_check:
+      name: icid_abstracts_title_is_not_front_matter
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE regexp_full_match(lower(trim(title)), '(introduction|author
+          index|editorial board|supplement title page|(this )?abstract (has been |was )?withdrawn|withdrawn|welcome|contents|table
+          of contents|foreword)[.]?') OR regexp_full_match(lower(title), 'abstracts?\b.*(congress|conference).*')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: title_is_not_front_matter
+          contract: contracts/icid_abstracts.odcs.yaml
+          checks: No row is a supplement's front matter (an introduction, index or withdrawal notice) rather than
+            an abstract.
+  - odcs_check:
+      name: icid_abstracts_one_title_per_year
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM (SELECT year, lower(title) FROM {object} GROUP BY year, lower(title) HAVING
+          COUNT(*) > 1) AS repeated
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: uniqueness
+          rule: one_title_per_year
+          contract: contracts/icid_abstracts.odcs.yaml
+          checks: A title listed twice in one conference year, under two DOIs, may be one abstract counted twice.
+  - odcs_check:
+      name: icid_abstracts_abstract_text_is_an_abstract
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE abstract_text IS NOT NULL AND length(abstract_text) < 200
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: abstract_text_is_an_abstract
+          contract: contracts/icid_abstracts.odcs.yaml
+          checks: Text shorter than 200 characters is a placeholder or a fragment, not an abstract.
   - odcs_check:
       name: icid_abstracts_retrieved_at_filled
       arguments:

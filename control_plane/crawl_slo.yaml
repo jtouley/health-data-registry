@@ -22,7 +22,9 @@ workflows:
   crawl-doi.yml:
     job: "Harvest {source}"
     trim: _abstracts
-    sources: [apic_abstracts, icid_abstracts, idweek_abstracts, shea_abstracts]
+    sources:
+      [apic_abstracts, bashh_abstracts, hivglasgow_abstracts, icid_abstracts, idweek_abstracts, ipasc_abstracts,
+       shea_abstracts, stihiv_abstracts, stjude_abstracts]
   fill-private.yml:
     job: "Fill {source}"
     sources: [mdhhs_sti_county, mdhhs_hiv_trends, mdhhs_hiv_trends_2015_2024, mdhhs_sti_trends, mdhhs_sti_trends_2015_2024]
