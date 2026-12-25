@@ -39,7 +39,7 @@ caveats:
   - "Each topic is its own measure: case rates, death rates and serotype rates per 100,000, counts of cases, deaths and survivals, and the share of cases with a syndrome. They are never added to each other."
   - "Rates are never added. Age, race and sex groups sit beside Overall, and Hib, non-b and non-typeable sit beside the serotypes a through f (Hib appears in both views), so serotype groups are never added either."
   - "Syndromes are labelled Percent, but they are shares of 1: 0.562 is 56.2%, as CDC's annual reports print the same figures. They are kept exactly as sent."
-  - "The 2020, 2022 and 2024 case and death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States."
+  - "The 2020 to 2024 case and death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States."
   - "Small numbers for some topics can make year-to-year changes hard to read (dataset footnote)."
   - "Figures here may differ from other ABCs publications, which can use different datasets or methods (dataset footnote)."
 gbd:

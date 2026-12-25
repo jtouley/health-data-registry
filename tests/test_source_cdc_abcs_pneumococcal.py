@@ -69,7 +69,7 @@ def test_rate_and_count_are_each_read_from_one_published_cell(real: tuple[Regist
     reg, eng, _ = real
     found = {s.metric: s for _, s in tools.series_for(reg, BUG, source_id=DS)}
     assert {"ipd_case_rate", "ipd_cases", "ipd_deaths"} <= set(found)
-    for metric, want in (("ipd_case_rate", [(2022, 8.5), (2023, 9.5)]), ("ipd_cases", [(2023, 1200)])):
+    for metric, want in (("ipd_case_rate", [(2022, 8.5), (2023, 9.5)]), ("ipd_cases", [(2023, 33220)])):
         out = eng.query_metric(DS, metric, group_by=["year"])
         assert "sum(" not in out["sql"], metric
         at = {c: i for i, c in enumerate(out["columns"])}

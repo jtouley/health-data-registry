@@ -7,8 +7,8 @@ status: draft
 domain: infectious_disease
 description:
   purpose: "Annual figures for invasive Haemophilus influenzae disease from CDC's Active Bacterial Core surveillance since 1997: case and death rates (overall, by age, race and sex), serotype rates (a through f, Hib, non-b, non-typeable, and by age for 2024), counts of cases, deaths and survivals, and syndromes (dataset description, https://data.cdc.gov/api/views/uxwq-vny5.json)."
-  usage: "Read one topic, view, stratum and year as published, or follow one over the years. Never add across topics, age, race or sex groups, or serotypes and serotype groups, and never add rates. Name the place as the ABCs surveillance areas, never a state; the 2020, 2022 and 2024 case and death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States."
-  limitations: "A surveillance catchment, not one state; the areas and the methods changed over time (missing data handled by multiple imputation from 2010); whether rates are crude or projected, which years' counts outside those checked are national estimates and the denominator population are not in the data."
+  usage: "Read one topic, view, stratum and year as published, or follow one over the years. Never add across topics, age, race or sex groups, or serotypes and serotype groups, and never add rates. Name the place as the ABCs surveillance areas, never a state; the 2020 to 2024 case and death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States."
+  limitations: "A surveillance catchment, not one state; the areas and the methods changed over time (missing data handled by multiple imputation from 2010); whether rates before 2020 are for the areas alone, which area a count is for before 2020 and for survivals, and the denominator population before 2020 are not in the data."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/uxwq-vny5", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/uxwq-vny5.json", description: "Socrata metadata (dataset description, footnotes, column names), read 2026-12-11"}
@@ -16,6 +16,10 @@ description:
     - {type: businessDefinition, url: "https://www.cdc.gov/abcs/about/surv-areas-and-populations.html", description: "ABCs surveillance areas and populations, linked from the dataset description (read 2026-12-25)"}
     - {type: businessDefinition, url: "https://www.cdc.gov/abcs/reports/index.html", description: "ABCs reports with the case definition and the methods for rates and estimated numbers in the United States by year, linked from the dataset description (not fetched)"}
     - {type: businessDefinition, url: "https://www.cdc.gov/abcs/media/pdfs/2026/04/HFLU_Surveillance_Report_2024.pdf", description: "CDC's 2024 ABCs surveillance report for this bacterium (read 2026-12-25)"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/abcs/downloads/HFLU_Surveillance_Report_2020.pdf", description: "CDC's 2020 ABCs surveillance report for this bacterium (read 2026-12-25)"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/abcs/downloads/HFLU_Surveillance_Report_2021.pdf", description: "CDC's 2021 ABCs surveillance report for this bacterium (read 2026-12-25)"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/abcs/downloads/HFLU_Surveillance_Report_2022.pdf", description: "CDC's 2022 ABCs surveillance report for this bacterium (read 2026-12-25)"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/abcs/downloads/HFLU_Surveillance_Report_2023.pdf", description: "CDC's 2023 ABCs surveillance report for this bacterium (read 2026-12-25)"}
 context:
   instructions: "Yearly figures on invasive Haemophilus influenzae disease from CDC's ABCs surveillance. ABCs collects cases in surveillance areas in 10 states, not the whole country. Rates, counts and figures labelled Percent share one table."
 servers:
@@ -34,12 +38,16 @@ schema:
       instructions: "Pick one topic, year, view (viewby) and stratum (viewby2). The overall case or death rate is viewby 'Overall' with an empty viewby2. In topic 'Serotypes', view 'a through f' holds Hia to Hif and view 'Overall' holds Hib, Non-b and Non-typeable. Serotype by age is topic 'Age and Serotypes', for 2024 only. Figures labelled Percent are shares of 1: 0.562 is 56.2%."
       constraints:
         - id: catchment-not-nation
-          constraint: "Do not present a rate as a United States or state figure without saying that ABCs collects cases only in its surveillance areas in 10 states and that whether its rates are projected to the United States is not stated."
+          constraint: "Do not present a rate as a United States or state figure: ABCs collects cases only in its surveillance areas in 10 states, and CDC's 2020 to 2024 reports give their rates for those areas. No report before 2020 was read."
           authoritativeDefinitions:
             - {type: businessDefinition, url: "https://www.cdc.gov/abcs/methodology/index.html"}
         - id: count-area-not-stated
-          constraint: "Do not give a count of cases, deaths or survivals without saying which area it is for: the 2020, 2022 and 2024 case and death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States."
+          constraint: "Do not give a count of cases, deaths or survivals without saying which area it is for: the 2020 to 2024 case and death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States."
           authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/abcs/downloads/HFLU_Surveillance_Report_2020.pdf"}
+            - {type: businessDefinition, url: "https://www.cdc.gov/abcs/downloads/HFLU_Surveillance_Report_2021.pdf"}
+            - {type: businessDefinition, url: "https://www.cdc.gov/abcs/downloads/HFLU_Surveillance_Report_2022.pdf"}
+            - {type: businessDefinition, url: "https://www.cdc.gov/abcs/downloads/HFLU_Surveillance_Report_2023.pdf"}
             - {type: businessDefinition, url: "https://www.cdc.gov/abcs/media/pdfs/2026/04/HFLU_Surveillance_Report_2024.pdf"}
         - id: hib-listed-twice
           constraint: "Do not add the two serotype views without saying that Hib is counted twice."
@@ -189,7 +197,7 @@ schema:
             dimension: conformity
             severity: error
             type: sql
-            description: "A value the publisher's units column gives as Percent (the share of cases with a syndrome) lies between 0 and 100. On 2026-12-11 every one lay between 0 and 1 (a proportion); this rule checks only the labelled range, and the proportion reading is an open question."
+            description: "A value the publisher's units column gives as Percent is a share of 1 (CDC's 2020 to 2024 reports print these shares as percents; see openQuestions). This rule asserts only the label's own bound, 0 to 100."
             query: "SELECT COUNT(*) FROM {object} WHERE units = 'Percent' AND (value < 0 OR value > 100)"
             mustBe: 0
           - id: percents_still_published_0_to_1
@@ -198,6 +206,13 @@ schema:
             type: sql
             description: "Every value the publisher's units column gives as Percent lay between 0 and 1 on 2026-12-11 (an exact structural fact of the full table), and the notes, descriptions and open questions on its scale rest on that. A value above 1 would mean CDC changed the scale: the answer then says this data check failed, and the scale wording is reviewed in a new contract version. Nothing is rescaled either way."
             query: "SELECT COUNT(*) FROM {object} WHERE units = 'Percent' AND value > 1"
+            mustBe: 0
+          - id: national_counts_match_cdcs_reports
+            dimension: consistency
+            severity: warn
+            type: sql
+            description: "The cells read as CDC's national figures still hold what its annual ABCs reports printed (read 2026-12-25): Total cases 3,700 (2020), 2,980 (2021), 5,940 (2022), 8,070 (2023), 8,170 (2024); Number of deaths 470 (2020), 370 (2021), 720 (2022), 770 (2023), 880 (2024). A different figure means CDC revised the cell: the answer then says this data check failed, and the national wording is reviewed in a new contract version."
+            query: "SELECT COUNT(*) FROM {object} WHERE topic = 'Number of cases and deaths' AND ((year = 2020 AND viewby2 = 'Total cases' AND value IS DISTINCT FROM 3700) OR (year = 2021 AND viewby2 = 'Total cases' AND value IS DISTINCT FROM 2980) OR (year = 2022 AND viewby2 = 'Total cases' AND value IS DISTINCT FROM 5940) OR (year = 2023 AND viewby2 = 'Total cases' AND value IS DISTINCT FROM 8070) OR (year = 2024 AND viewby2 = 'Total cases' AND value IS DISTINCT FROM 8170) OR (year = 2020 AND viewby2 = 'Number of deaths' AND value IS DISTINCT FROM 470) OR (year = 2021 AND viewby2 = 'Number of deaths' AND value IS DISTINCT FROM 370) OR (year = 2022 AND viewby2 = 'Number of deaths' AND value IS DISTINCT FROM 720) OR (year = 2023 AND viewby2 = 'Number of deaths' AND value IS DISTINCT FROM 770) OR (year = 2024 AND viewby2 = 'Number of deaths' AND value IS DISTINCT FROM 880))"
             mustBe: 0
           - id: rates_and_counts_not_negative
             dimension: conformity
@@ -251,7 +266,7 @@ schema:
         mustBe: 0
 customProperties:
   - property: coverage
-    description: "ABCs collects cases in surveillance areas in 10 states, some statewide and some only certain counties, never the whole country. CDC: 'ABCs conducts surveillance across 10 states representing a population of approximately 45.9 million.' (https://www.cdc.gov/abcs/methodology/index.html, read 2026-12-25) and 'most states further restrict the population for certain pathogens to ensure complete reporting.' (https://www.cdc.gov/abcs/about/surv-areas-and-populations.html, read 2026-12-25). Which sites and counties contributed in each year is an open question, so no place is declared and routing treats the places as unknown. This says where ABCs collects cases, not which area a figure here is for: whether the rates are projected to the United States and whether the counts are national estimates are open questions."
+    description: "ABCs collects cases in surveillance areas in 10 states, some statewide and some only certain counties, never the whole country. CDC: 'ABCs conducts surveillance across 10 states representing a population of approximately 45.9 million.' (https://www.cdc.gov/abcs/methodology/index.html, read 2026-12-25) and 'most states further restrict the population for certain pathogens to ensure complete reporting.' (https://www.cdc.gov/abcs/about/surv-areas-and-populations.html, read 2026-12-25). Which sites and counties contributed in each year is an open question, so no place is declared and routing treats the places as unknown. CDC's 2020 to 2024 reports give their rates for ABCs areas and print those years' case and death counts as national estimates; which area an earlier year's figure, or a count of survivals, is for is an open question."
     value:
       kind: catchment
       denominator: not_stated
@@ -263,20 +278,20 @@ customProperties:
   - property: rawLoad
     value: {mode: snapshot}
     description: "Each refresh stores the complete table as a dated, append-only load. Incremental loading waits for a reviewed row key and the publisher's update field."
-  - {property: geographyBasis, value: "ABCs surveillance areas: the catchment of the Active Bacterial Core surveillance sites combined, not a state and not a GBD location; which counties, and when they changed, is not in the data. For the counts, the 2020, 2022 and 2024 case and death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States (see openQuestions)."}
-  - {property: rateDenominator, value: "unresolved: per 100,000 population (units column), but which population (the surveillance-area population, or a projection to the United States) and which census estimates are not stated in the data (see openQuestions)"}
+  - {property: geographyBasis, value: "ABCs surveillance areas: the catchment of the Active Bacterial Core surveillance sites combined, not a state and not a GBD location, for the rates (as CDC's 2020 to 2024 reports give them); which counties, and when they changed, is not in the data. For the counts, the 2020 to 2024 case and death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States (see openQuestions)."}
+  - {property: rateDenominator, value: "per 100,000 population of the ABCs surveillance areas in 2020 to 2024 (CDC's reports name the bridged-race Vintage 2020 estimates for 2020 and the Census Bureau's Vintage of the year from 2021); no report before 2020 was read, so the population of earlier years is not confirmed (see openQuestions)"}
   - {property: unreliableRule, value: {kind: none, description: "None with a threshold: the dataset footnote says small numbers for some topics or filters may make year-to-year changes difficult to interpret, but states no cut-off and marks no value."}}
   - property: openQuestions
     value:
       - "One table mixes rates, counts and shares (topic and units). Each topic is its own measure and is never added. Is every value in a topic the same kind of figure?"
-      - "Scale of the figures labelled Percent. Settled for topic Syndromes, the only Percent topic (e.g. 0.501, 0.497 and 0.562 for bacteremia with pneumonia printed as 50.1, 49.7 and 56.2): CDC's annual reports (https://www.cdc.gov/abcs/downloads/HFLU_Surveillance_Report_2020.pdf and https://www.cdc.gov/abcs/downloads/HFLU_Surveillance_Report_2022.pdf, https://www.cdc.gov/abcs/media/pdfs/2026/04/HFLU_Surveillance_Report_2024.pdf, read 2026-12-25) print the same figures as percents, so a share of 1 (0.5 is 50%). Values stay as sent. Each year's five syndromes add to between 0.989 and 1.037."
-      - "Are the counts of cases, deaths and survivals in the other years national estimates too (#683)? Settled for some: CDC's annual ABCs reports print this table's 2020, 2022 and 2024 case and death counts under 'National Estimates of Invasive Disease' (https://www.cdc.gov/abcs/downloads/HFLU_Surveillance_Report_2020.pdf and https://www.cdc.gov/abcs/downloads/HFLU_Surveillance_Report_2022.pdf, https://www.cdc.gov/abcs/media/pdfs/2026/04/HFLU_Surveillance_Report_2024.pdf, read 2026-12-25). No report before 2020 was read (CDC's reports page lists 2020 to 2024), 2021 and 2023 were not compared, and the reports print no national count of survivals."
-      - "Are the rates crude rates for the surveillance areas, or projected to the United States? Until confirmed, nothing here is called a national rate."
+      - "Scale of the figures labelled Percent. Settled for topic Syndromes, the only Percent topic (e.g. 0.501, 0.497 and 0.562 for bacteremia with pneumonia printed as 50.1, 49.7 and 56.2): CDC's annual reports (https://www.cdc.gov/abcs/downloads/HFLU_Surveillance_Report_2020.pdf, https://www.cdc.gov/abcs/downloads/HFLU_Surveillance_Report_2021.pdf, https://www.cdc.gov/abcs/downloads/HFLU_Surveillance_Report_2022.pdf, https://www.cdc.gov/abcs/downloads/HFLU_Surveillance_Report_2023.pdf, https://www.cdc.gov/abcs/media/pdfs/2026/04/HFLU_Surveillance_Report_2024.pdf, read 2026-12-25) print the same figures as percents, so a share of 1 (0.5 is 50%). Values stay as sent. Each year's five syndromes add to between 0.989 and 1.037."
+      - "Are the counts of cases, deaths and survivals in the other years national estimates too (#683)? Settled for 2020 to 2024: CDC's annual ABCs reports print this table's 2020 to 2024 case and death counts under 'National Estimates of Invasive Disease' (https://www.cdc.gov/abcs/downloads/HFLU_Surveillance_Report_2020.pdf, https://www.cdc.gov/abcs/downloads/HFLU_Surveillance_Report_2021.pdf, https://www.cdc.gov/abcs/downloads/HFLU_Surveillance_Report_2022.pdf, https://www.cdc.gov/abcs/downloads/HFLU_Surveillance_Report_2023.pdf, https://www.cdc.gov/abcs/media/pdfs/2026/04/HFLU_Surveillance_Report_2024.pdf, read 2026-12-25). No report before 2020 was read (CDC's reports page lists 2020 to 2024), and the reports print no national count of survivals."
+      - "Are the rates of the years before 2020 also for the ABCs surveillance areas, not projected to the United States? CDC's 2020 to 2024 reports print their rates 'for ABCs areas', apart from the national estimates, and the table's overall and race-group rates match them (https://www.cdc.gov/abcs/downloads/HFLU_Surveillance_Report_2020.pdf, https://www.cdc.gov/abcs/downloads/HFLU_Surveillance_Report_2021.pdf, https://www.cdc.gov/abcs/downloads/HFLU_Surveillance_Report_2022.pdf, https://www.cdc.gov/abcs/downloads/HFLU_Surveillance_Report_2023.pdf, https://www.cdc.gov/abcs/media/pdfs/2026/04/HFLU_Surveillance_Report_2024.pdf, read 2026-12-25). The 2021 report's serotype rates differ from the table's: it lists unknown serotypes apart. No report before 2020 was read."
       - "The strata and their total rows: do the age, race and sex groups add up to Overall, and do Number of deaths and Number of survivals add up to Total cases? Not stated; totalRows marks the labelled totals and nothing is added."
       - "The serotype groups: does Non-b mean the encapsulated serotypes a, c, d, e and f (excluding non-typeable)? Hib is published twice for each year, under 'a through f' and under Overall; are the two always the same figure? Not stated; the groups are never added to the serotypes or to each other."
       - "Age groups differ by topic: case rates use <1, 1, 2-4, 5-17, 18-34, 35-49, 50-64 and >=65 years old; death rates add 65-74, 75-84 and >=85; Age and Serotypes (2024 only) uses <1, 1-4, 5-17, 18-34, 35-49, 50-64 and ≥65 (written with a different symbol). The labels are kept as sent; a maintainer confirms whether >=65 and ≥65 are the same group."
       - "Which ABCs sites and counties make up the surveillance areas each year, and when did they change? Must come from the ABCs methods (surveillance areas and populations page), not inferred."
-      - "Is the denominator the bridged-race or a Vintage Census population, and which vintage for each year?"
+      - "Which population did the rates before 2020 use? For 2020 to 2024 CDC's reports name the bridged-race Vintage 2020 estimates for 2020 and the Census Bureau's Vintage estimates of the year from 2021; no report before 2020 was read."
       - "The revision policy for recent years: are the latest years revised in later releases?"
       - "The topic and units value lists (quality rules topic_is_a_known_topic and units_is_a_known_unit) are every distinct value on the full table on 2026-12-11, not a list the publisher publishes. A maintainer confirms they are the intended sets."
       - "Case definition: invasive Haemophilus influenzae disease as ABCs defines it (isolation from a normally sterile site in a surveillance-area resident) and its effective years are in the ABCs reports, not the data; add as caseDefinitions after a maintainer reads them."

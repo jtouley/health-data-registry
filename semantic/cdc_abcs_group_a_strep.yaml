@@ -50,7 +50,7 @@ dimensions:
     description: "Per 100,000 population, Percent (values between 0 and 1 here), or Counts."
 measures:
   - {name: igas_rate, column: value, kind: rate, unit: "per 100,000 population", description: "Invasive group A streptococcal disease cases or deaths, or cases with one syndrome, per 100,000 population in the ABCs surveillance areas."}
-  - {name: igas_count, column: value, kind: count, unit: "cases, deaths, survivals or isolates", description: "Number of invasive group A streptococcal disease cases, deaths or survivals, or of isolates tested, as CDC publishes it (the case and death numbers are rounded; the 2022 and 2024 case counts and the 2020, 2022 and 2024 death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States)."}
+  - {name: igas_count, column: value, kind: count, unit: "cases, deaths, survivals or isolates", description: "Number of invasive group A streptococcal disease cases, deaths or survivals, or of isolates tested, as CDC publishes it (the case and death numbers are rounded; the 2021 to 2024 case counts and the 2020 to 2024 death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States)."}
   - {name: igas_share, column: value, kind: estimate, unit: "a share between 0 and 1 as CDC sends it (labelled Percent; not rescaled)", description: "The share of typed isolates that are one emm type, or of isolates not susceptible to one antibiotic as CDC reports it, as CDC sends it: a value between 0 and 1 that CDC labels Percent (whether 0.25 means 25% is not yet confirmed)."}
 metrics:
   - name: igas_case_rate
@@ -112,13 +112,13 @@ metrics:
     uncertainty: none
     uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
   - name: igas_cases
-    description: "Number of invasive group A streptococcal disease cases in a year as CDC publishes it in the Total cases cell (never re-added): rounded; the 2022 and 2024 case counts and the 2020, 2022 and 2024 death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States."
+    description: "Number of invasive group A streptococcal disease cases in a year as CDC publishes it in the Total cases cell (never re-added): rounded; some years' case and death counts are CDC's national estimates (the notes say which); otherwise it is not stated whether a count is for the surveillance areas or the United States."
     measure: igas_count
     aggregation: none
     exclude_total_rows: false
     filters: ["topic = 'Number of cases and deaths'", "viewby = 'ALL'", "viewby2 = 'Total cases'", "units = 'Counts'"]
   - name: igas_deaths
-    description: "Number of deaths among invasive group A streptococcal disease cases in a year as CDC publishes it: rounded; the 2022 and 2024 case counts and the 2020, 2022 and 2024 death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States."
+    description: "Number of deaths among invasive group A streptococcal disease cases in a year as CDC publishes it: rounded; some years' case and death counts are CDC's national estimates (the notes say which); otherwise it is not stated whether a count is for the surveillance areas or the United States."
     measure: igas_count
     aggregation: none
     exclude_total_rows: false
@@ -151,7 +151,7 @@ series:
     label: "Invasive group A streptococcal disease cases (ABCs, rounded)"
     metric: igas_cases
     measure: cases
-    place_coverage: "the ABCs surveillance areas or the United States (CDC's reports call the 2022 and 2024 figures national estimates; for other years it does not say which)"
+    place_coverage: "the ABCs surveillance areas or the United States (CDC's reports call the 2021 to 2024 figures national estimates; for other years it does not say which)"
     place_unconfirmed: ["United States"]
     time_dimension: year
     case_definition: "ABCs invasive group A Streptococcus disease (definition in the ABCs reports; not yet in the contract)"
@@ -159,7 +159,7 @@ series:
     label: "Invasive group A streptococcal disease deaths (ABCs, rounded)"
     metric: igas_deaths
     measure: deaths
-    place_coverage: "the ABCs surveillance areas or the United States (CDC's reports call the 2022 and 2024 figures national estimates; for other years it does not say which)"
+    place_coverage: "the ABCs surveillance areas or the United States (CDC's reports call the 2020 to 2024 figures national estimates; for other years it does not say which)"
     place_unconfirmed: ["United States"]
     time_dimension: year
     case_definition: "ABCs invasive group A Streptococcus disease (definition in the ABCs reports; not yet in the contract)"

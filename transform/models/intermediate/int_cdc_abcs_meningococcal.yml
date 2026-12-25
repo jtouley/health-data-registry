@@ -166,9 +166,9 @@ models:
           dimension: conformity
           rule: percents_between_0_and_100
           contract: contracts/cdc_abcs_meningococcal.odcs.yaml
-          checks: A value the publisher's units column gives as Percent (the share of cases with a syndrome) lies
-            between 0 and 100. This holds whether the values are percents or fractions; which they are is an open
-            question.
+          checks: A value the publisher's units column gives as Percent is a share of 1 (CDC's 2020 to 2024 reports
+            print these shares as percents; see openQuestions). This rule asserts only the label's own bound, 0
+            to 100.
   - odcs_check:
       name: cdc_abcs_meningococcal_percents_still_published_0_to_1
       arguments:
@@ -185,6 +185,35 @@ models:
             scale rest on that. A value above 1 would mean CDC changed the scale: the answer then says this data
             check failed, and the scale wording is reviewed in a new contract version. Nothing is rescaled either
             way.'
+  - odcs_check:
+      name: cdc_abcs_meningococcal_national_counts_match_cdcs_reports
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE topic = 'Number of Cases and Deaths' AND ((year = 2020
+          AND viewby2 = 'Total cases' AND value IS DISTINCT FROM 270) OR (year = 2021 AND viewby2 = 'Total cases'
+          AND value IS DISTINCT FROM 210) OR (year = 2022 AND viewby2 = 'Total cases' AND value IS DISTINCT FROM
+          300) OR (year = 2023 AND viewby2 = 'Total cases' AND value IS DISTINCT FROM 490) OR (year = 2024 AND viewby2
+          = 'Total cases' AND value IS DISTINCT FROM 590) OR (year = 2020 AND viewby2 = 'Number of deaths' AND value
+          IS DISTINCT FROM 20) OR (year = 2021 AND viewby2 = 'Number of deaths' AND value IS DISTINCT FROM 50) OR
+          (year = 2022 AND viewby2 = 'Number of deaths' AND value IS DISTINCT FROM 40) OR (year = 2023 AND viewby2
+          = 'Number of deaths' AND value IS DISTINCT FROM 10) OR (year = 2024 AND viewby2 = 'Number of deaths' AND
+          value IS DISTINCT FROM 60) OR (year = 2020 AND viewby2 = 'NNDSS Total cases' AND value IS DISTINCT FROM
+          242) OR (year = 2021 AND viewby2 = 'NNDSS Total cases' AND value IS DISTINCT FROM 208) OR (year = 2022
+          AND viewby2 = 'NNDSS Total cases' AND value IS DISTINCT FROM 309) OR (year = 2023 AND viewby2 = 'NNDSS
+          Total cases' AND value IS DISTINCT FROM 438) OR (year = 2024 AND viewby2 = 'NNDSS Total cases' AND value
+          IS DISTINCT FROM 522))
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: consistency
+          rule: national_counts_match_cdcs_reports
+          contract: contracts/cdc_abcs_meningococcal.odcs.yaml
+          checks: 'The cells read as CDC''s national figures still hold what its annual ABCs reports printed (read
+            2026-12-25): Total cases 270 (2020), 210 (2021), 300 (2022), 490 (2023), 590 (2024); Number of deaths
+            20 (2020), 50 (2021), 40 (2022), 10 (2023), 60 (2024); NNDSS Total cases 242 (2020), 208 (2021), 309
+            (2022), 438 (2023), 522 (2024). NNDSS Total cases is the count the reports give as reported to NNDSS.
+            A different figure means CDC revised the cell: the answer then says this data check failed, and the
+            national wording is reviewed in a new contract version.'
   - odcs_check:
       name: cdc_abcs_meningococcal_rates_and_counts_not_negative
       arguments:
@@ -211,8 +240,8 @@ models:
           rule: counts_are_whole_numbers
           contract: contracts/cdc_abcs_meningococcal.odcs.yaml
           checks: A value the publisher's units column gives as Counts (cases, deaths, survivals, NNDSS total cases)
-            is a whole number (all 112 were on 2026-12-11). A count projected to the United States need not be whole;
-            this rule is reviewed with the open question on crude or projected figures.
+            is a whole number (all 112 were on 2026-12-11). A national estimate need not be whole; every one CDC's
+            2020 to 2024 reports print is.
   - odcs_check:
       name: cdc_abcs_meningococcal_percent_values_present
       arguments:
@@ -280,9 +309,9 @@ models:
           contract: contracts/cdc_abcs_meningococcal.odcs.yaml
           checks: 'No row has a value for the second breakdown: the age group, race group or sex (or Overall) for
             case rates; Total cases, Number of deaths, Number of survivals or NNDSS Total cases (NNDSS Total cases†
-            before 2019) for counts (NNDSS Total cases is, in 2020, 2022 and 2024, the confirmed and probable cases
-            reported nationally to NNDSS, as CDC''s annual reports say); or the syndrome (Meningitis, Bacteremia
-            with pneumonia, Bacteremia without focus) for Syndromes.'
+            before 2019) for counts (NNDSS Total cases is, in 2020 to 2024, the confirmed and probable cases reported
+            nationally to NNDSS, as CDC''s annual reports say); or the syndrome (Meningitis, Bacteremia with pneumonia,
+            Bacteremia without focus) for Syndromes.'
   - odcs_check:
       name: cdc_abcs_meningococcal_fill_rate_value
       arguments:
@@ -333,10 +362,10 @@ models:
   - name: viewby
     data_type: varchar
     description: 'The first breakdown, which depends on the topic: Overall, Age, Race or Sex for case rates; Overall
-      for the death rate; the serogroup (B, C, Y or Other; Other is serogroup W and non-groupable isolates in 2020,
-      2022 and 2024, as CDC''s annual reports footnote it) for Serogroups; All for counts (every year for Total
-      cases, Number of deaths and Number of survivals; to 2018 for NNDSS Total cases), ALL for NNDSS Total cases
-      from 2019, and All (1997 to 2018) or ALL (2019 on) for syndromes, written both ways by CDC and kept as sent.'
+      for the death rate; the serogroup (B, C, Y or Other; Other is serogroup W and non-groupable isolates in 2020
+      to 2024, as CDC''s annual reports footnote it) for Serogroups; All for counts (every year for Total cases,
+      Number of deaths and Number of survivals; to 2018 for NNDSS Total cases), ALL for NNDSS Total cases from 2019,
+      and All (1997 to 2018) or ALL (2019 on) for syndromes, written both ways by CDC and kept as sent.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -348,9 +377,9 @@ models:
     data_type: varchar
     description: 'The second breakdown: the age group, race group or sex (or Overall) for case rates; Total cases,
       Number of deaths, Number of survivals or NNDSS Total cases (NNDSS Total cases† before 2019) for counts (NNDSS
-      Total cases is, in 2020, 2022 and 2024, the confirmed and probable cases reported nationally to NNDSS, as
-      CDC''s annual reports say); or the syndrome (Meningitis, Bacteremia with pneumonia, Bacteremia without focus)
-      for Syndromes. Empty where there is no second breakdown (the overall rate rows and Serogroups).'
+      Total cases is, in 2020 to 2024, the confirmed and probable cases reported nationally to NNDSS, as CDC''s
+      annual reports say); or the syndrome (Meningitis, Bacteremia with pneumonia, Bacteremia without focus) for
+      Syndromes. Empty where there is no second breakdown (the overall rate rows and Serogroups).'
     meta:
       logical_type: string
       physical_type: VARCHAR

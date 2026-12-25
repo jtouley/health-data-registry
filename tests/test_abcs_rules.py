@@ -105,7 +105,8 @@ def _cell(year: str, topic: str, viewby: str, viewby2: str | None, units: str) -
         ("cdc_abcs_group_a_strep", "Number of cases and deaths", "2020", "Number of deaths", True),
         ("cdc_abcs_group_a_strep", "Number of cases and deaths", "2020", "Total cases", False),
         ("cdc_abcs_group_b_strep", "Number of cases and deaths", "2024", "Early-onset cases", True),
-        ("cdc_abcs_haemophilus_influenzae", "Number of cases and deaths", "2023", "Total cases", False),
+        ("cdc_abcs_haemophilus_influenzae", "Number of cases and deaths", "2019", "Total cases", False),
+        ("cdc_abcs_group_a_strep", "Number of cases and deaths", "2021", "Total cases", True),
         ("cdc_abcs_meningococcal", "Number of Cases and Deaths", "2024", "Total cases", True),
         ("cdc_abcs_meningococcal", "Number of Cases and Deaths", "2024", "NNDSS Total cases", True),
         ("cdc_abcs_pneumococcal", "Number of Cases and Deaths", "2024", "Number of survivals", False),
@@ -137,15 +138,15 @@ def test_a_percent_note_gives_the_scale_only_where_cdcs_report_was_matched(
 
 
 @pytest.mark.parametrize("view", ["Infants, early and late-onset", "Early-onset, by race"])
-def test_an_infant_onset_row_says_per_1000_live_births_in_every_year(view: str) -> None:
+def test_an_infant_onset_row_says_per_1000_live_births_only_where_a_report_does(view: str) -> None:
     rate = "Per 100,000 population"
     got = _mart(
         "cdc_abcs_group_b_strep",
         [_cell(y, "Case rates", view, "Early-onset", rate) for y in ("1998", "2024")],
     )
     notes = {r["year"]: r["unit_note"] for r in got}
-    assert set(notes) == {1998, 2024}
-    assert all(n.startswith("per 1,000 live births") and "before 2020" in n for n in notes.values()), notes
+    assert notes[2024].startswith("per 1,000 live births")
+    assert "not confirmed" in notes[1998] and not notes[1998].startswith("per 1,000")
     assert {r["unit"] for r in got} == {rate}  # CDC's label is kept as sent
 
 
@@ -165,6 +166,26 @@ def test_a_share_is_said_as_a_percent_only_where_its_scale_is_declared(
     ds = load_registry(ROOT).get(name)
     unit = ds.semantic.measure(ds.semantic.metric(metric).measure).unit
     assert tools.in_percent(unit, value) == said
+
+
+@pytest.mark.parametrize(
+    ("name", "topic", "stratum", "year", "printed"),
+    [
+        ("cdc_abcs_group_a_strep", "Number of cases and deaths", "Total cases", "2024", 41400),
+        ("cdc_abcs_group_b_strep", "Number of cases and deaths", "Late-onset cases", "2021", 820),
+        ("cdc_abcs_haemophilus_influenzae", "Number of cases and deaths", "Number of deaths", "2023", 770),
+        ("cdc_abcs_meningococcal", "Number of Cases and Deaths", "NNDSS Total cases", "2022", 309),
+        ("cdc_abcs_pneumococcal", "Number of Cases and Deaths", "Total cases", "2020", 17680),
+    ],
+)
+def test_a_national_count_cdc_revises_is_warned_of(
+    name: str, topic: str, stratum: str, year: str, printed: int
+) -> None:
+    """The national wording rests on what CDC's report printed, so a changed cell trips a warning and only that."""
+    rule = "national_counts_match_cdcs_reports"
+    cell = _cell(year, topic, "ALL", stratum, "Counts") | {"value": str(printed)}
+    assert statuses(name, [cell])[rule] == "pass"
+    assert statuses(name, [cell | {"value": str(printed + 10)}])[rule] == "warn"
 
 
 def test_every_abcs_source_is_listed() -> None:

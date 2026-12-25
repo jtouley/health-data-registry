@@ -84,7 +84,7 @@ def test_each_figure_is_read_from_one_published_cell(real: tuple[Registry, Engin
     want = {
         "gbs_case_rate": [(2018, 8.0), (2020, 8.1)],
         # One Total cases cell a year, its view labelled Overall to 2019 and ALL from 2020.
-        "gbs_cases": [(2018, 32000), (2020, 29000)],
+        "gbs_cases": [(2018, 32000), (2020, 29540)],
         "gbs_deaths": [(2018, 1800)],
         # The two death-rate labels are never joined.
         "gbs_death_rate_to_2018": [(2018, 0.6)],
@@ -110,10 +110,10 @@ def test_a_by_age_rate_leaves_out_the_publishers_overall_row(real: tuple[Registr
 
 def test_counts_offer_no_series_until_their_place_is_confirmed() -> None:
     """Only some years' counts are known to be national estimates, so no series offers the counts; the series are
-    the overall case rate and the infant onset rates."""
+    a plain question, pinned or not, gets the overall case rate (the onset rates answer only to their own words)."""
     reg = load_registry(ROOT)
     found = {s.metric for _, s in tools.series_for(reg, LABEL, source_id=DS)}
-    assert found == {"gbs_case_rate", "gbs_infant_onset_rate"}
+    assert found == {"gbs_case_rate"}
 
 
 def test_raw_layer_keeps_the_publisher_values_as_sent(real: tuple[Registry, Engine, Path]) -> None:

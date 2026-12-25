@@ -6,7 +6,7 @@ DS = "cdc_abcs_meningococcal"
 BUG = "Neisseria meningitidis"
 EITHER = (
     "the ABCs surveillance areas or the United States "
-    "(CDC's reports call the 2020, 2022 and 2024 figures national estimates; for other years it does not say which)"
+    "(CDC's reports call the 2020 to 2024 figures national estimates; for other years it does not say which)"
 )
 RATE, COUNT, PCT = "Per 100,000 population", "Counts", "Percent"
 RECORDS = [

@@ -20,9 +20,9 @@ models:
     primary_key: []
     conformed_dimensions:
       place:
-        none: The rates cover the ABCs surveillance areas pooled, with no state values, and the counts may be CDC's
-          estimates for the United States (place, place_level, coverage_note); dim_place has no key for the ABCs
-          catchment yet (#223).
+        none: The rates cover the ABCs surveillance areas pooled, with no state values, and the counts' area differs
+          by year (national estimates in 2020 to 2024, not stated before) (place, place_level, coverage_note); dim_place
+          has no key for the ABCs catchment yet (#223).
       condition:
         column: bacterium
         keyedBy: label
@@ -240,9 +240,9 @@ models:
       Program sites for Active Bacterial Core surveillance pooled into one figure (which counties are in the areas
       each year is not in the data). A count of cases, deaths or survivals (topic Number of cases and deaths): the
       ABCs surveillance areas or the United States, CDC does not say which (#683, #703), except the case and death
-      counts of 2020, 2022 and 2024, which CDC''s annual reports print as national estimates: the United States.
-      Any other row (none in the source contract''s full-table checks): not stated, pointing to coverage_note, and
-      a warning test counts such rows (#705).'
+      counts of 2020 to 2024, which CDC''s annual reports print as national estimates: the United States. Any other
+      row (none in the source contract''s full-table checks): not stated, pointing to coverage_note, and a warning
+      test counts such rows (#705).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -259,7 +259,9 @@ models:
             - column: year
               oneOf:
               - '2020'
+              - '2021'
               - '2022'
+              - '2023'
               - '2024'
             - column: viewby2
               oneOf:
@@ -305,8 +307,8 @@ models:
     description: 'What kind of place the place column names: ''pooled surveillance sites'' for a rate or a share,
       never a state (the catalog''s geography, surveillance_sites); ''pooled surveillance sites or the nation (CDC
       does not say which)'' for a count of cases, deaths or survivals (#683, #703), except the case and death counts
-      of 2020, 2022 and 2024: ''nation''. Not stated, pointing to coverage_note, for any row the coverage note does
-      not yet describe (#705).'
+      of 2020 to 2024: ''nation''. Not stated, pointing to coverage_note, for any row the coverage note does not
+      yet describe (#705).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -323,7 +325,9 @@ models:
             - column: year
               oneOf:
               - '2020'
+              - '2021'
               - '2022'
+              - '2023'
               - '2024'
             - column: viewby2
               oneOf:
@@ -367,13 +371,13 @@ models:
   - name: coverage_note
     data_type: varchar
     description: 'Where the figure comes from, on every row so no answer leaves it out. A count of cases, deaths
-      or survivals (topic Number of cases and deaths): the 2020, 2022 and 2024 case and death counts are CDC''s
-      national estimates (its annual reports print the same figures); for other years, and for survivals, it is
-      not stated whether a count is for the surveillance areas or the United States (#683). A figure labelled Percent:
-      a share of cases or isolates from ABCs, not by state. A rate (unit Per 100,000 population): the ABCs surveillance
-      areas, selected counties in some states pooled, not by state, with whether the rates are crude for the areas
-      or projected not yet confirmed. Any other row (none in the source contract''s full-table checks) gets a neutral
-      note pointing to its own labels, and a warning test counts such rows (#705).'
+      or survivals (topic Number of cases and deaths): the 2020 to 2024 case and death counts are CDC''s national
+      estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated
+      whether a count is for the surveillance areas or the United States (#683). A figure labelled Percent: a share
+      of cases or isolates from ABCs, not by state. A rate (unit Per 100,000 population): the ABCs surveillance
+      areas, selected counties in some states pooled, not by state, as CDC''s 2020 to 2024 reports give them; for
+      earlier years, where no report was read, that is not confirmed. Any other row (none in the source contract''s
+      full-table checks) gets a neutral note pointing to its own labels, and a warning test counts such rows (#705).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -390,7 +394,9 @@ models:
             - column: year
               oneOf:
               - '2020'
+              - '2021'
               - '2022'
+              - '2023'
               - '2024'
             - column: viewby2
               oneOf:
@@ -409,10 +415,23 @@ models:
           then: 'a figure labelled Percent, a share of cases or isolates CDC published from ABCs (surveillance sites
             in selected counties of some states, pooled): not by state'
         - when:
+            all:
+            - column: units
+              equals: Per 100,000 population
+            - column: year
+              oneOf:
+              - '2020'
+              - '2021'
+              - '2022'
+              - '2023'
+              - '2024'
+          then: 'the ABCs surveillance areas (selected counties in some states, pooled): not by state; CDC''s report
+            for this year gives its rates for ABCs areas'
+        - when:
             column: units
             equals: Per 100,000 population
-          then: 'the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether the
-            rates are crude for the areas or projected is not yet confirmed'
+          then: 'the ABCs surveillance areas (selected counties in some states, pooled): not by state; no CDC report
+            was read for this year, so whether it is for these areas alone is not confirmed'
         otherwise: 'a figure CDC published from ABCs in a topic, view or unit this note does not yet describe: not
           by state; read its topic, view and unit as CDC labels them'
         otherwiseWarns: true
@@ -429,8 +448,10 @@ models:
             the United States is not stated; not by state'''
           - '''a figure labelled Percent, a share of cases or isolates CDC published from ABCs (surveillance sites
             in selected counties of some states, pooled): not by state'''
-          - '''the ABCs surveillance areas (selected counties in some states, pooled): not by state; whether the
-            rates are crude for the areas or projected is not yet confirmed'''
+          - '''the ABCs surveillance areas (selected counties in some states, pooled): not by state; CDC''''s report
+            for this year gives its rates for ABCs areas'''
+          - '''the ABCs surveillance areas (selected counties in some states, pooled): not by state; no CDC report
+            was read for this year, so whether it is for these areas alone is not confirmed'''
           - '''a figure CDC published from ABCs in a topic, view or unit this note does not yet describe: not by
             state; read its topic, view and unit as CDC labels them'''
           quote: false

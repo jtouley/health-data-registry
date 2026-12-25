@@ -160,6 +160,29 @@ models:
             check failed, and the scale wording is reviewed in a new contract version. Nothing is rescaled either
             way.'
   - odcs_check:
+      name: cdc_abcs_group_a_strep_national_counts_match_cdcs_reports
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE topic = 'Number of cases and deaths' AND ((year = 2021
+          AND viewby2 = 'Total cases' AND value IS DISTINCT FROM 20910) OR (year = 2022 AND viewby2 = 'Total cases'
+          AND value IS DISTINCT FROM 27400) OR (year = 2023 AND viewby2 = 'Total cases' AND value IS DISTINCT FROM
+          43100) OR (year = 2024 AND viewby2 = 'Total cases' AND value IS DISTINCT FROM 41400) OR (year = 2020 AND
+          viewby2 = 'Number of deaths' AND value IS DISTINCT FROM 1840) OR (year = 2021 AND viewby2 = 'Number of
+          deaths' AND value IS DISTINCT FROM 1910) OR (year = 2022 AND viewby2 = 'Number of deaths' AND value IS
+          DISTINCT FROM 2500) OR (year = 2023 AND viewby2 = 'Number of deaths' AND value IS DISTINCT FROM 4210)
+          OR (year = 2024 AND viewby2 = 'Number of deaths' AND value IS DISTINCT FROM 3980))
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: consistency
+          rule: national_counts_match_cdcs_reports
+          contract: contracts/cdc_abcs_group_a_strep.odcs.yaml
+          checks: 'The cells read as CDC''s national figures still hold what its annual ABCs reports printed (read
+            2026-12-25): Total cases 20,910 (2021), 27,400 (2022), 43,100 (2023), 41,400 (2024); Number of deaths
+            1,840 (2020), 1,910 (2021), 2,500 (2022), 4,210 (2023), 3,980 (2024). A different figure means CDC revised
+            the cell: the answer then says this data check failed, and the national wording is reviewed in a new
+            contract version.'
+  - odcs_check:
       name: cdc_abcs_group_a_strep_rates_and_counts_not_negative
       arguments:
         measure_sql: SELECT COUNT(*) FROM {object} WHERE units IN ('Per 100,000 population', 'Counts') AND value

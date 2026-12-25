@@ -33,8 +33,8 @@ dimensions:
     non_additive_reason: "a rate, a share and a count can't be added"
     description: "Per 100,000 population, Percent (published as a proportion between 0 and 1), or Counts."
 measures:
-  - {name: hi_rate, column: value, kind: rate, unit: "per 100,000 population", description: "Invasive Haemophilus influenzae disease cases or deaths per 100,000 population (ABCs surveillance areas; whether crude or projected is not yet confirmed)."}
-  - {name: hi_count, column: value, kind: count, unit: "cases, deaths or survivals", description: "Number of invasive Haemophilus influenzae disease cases, deaths or survivals as CDC publishes it (the 2020, 2022 and 2024 case and death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States)."}
+  - {name: hi_rate, column: value, kind: rate, unit: "per 100,000 population", description: "Invasive Haemophilus influenzae disease cases or deaths per 100,000 population (ABCs surveillance areas; for 2020 to 2024 as CDC's reports give them; not confirmed for earlier years)."}
+  - {name: hi_count, column: value, kind: count, unit: "cases, deaths or survivals", description: "Number of invasive Haemophilus influenzae disease cases, deaths or survivals as CDC publishes it (the 2020 to 2024 case and death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States)."}
   - {name: hi_share, column: value, kind: estimate, unit: "proportion of cases (0 to 1) as published, so 0.5 is 50%; the units column says Percent", description: "Share of invasive Haemophilus influenzae cases with one syndrome, as published: a share of 1 that CDC labels Percent (0.562 is 56.2%), as CDC's annual reports print the same figures."}
 metrics:
   - name: hi_case_rate
@@ -104,19 +104,19 @@ metrics:
     uncertainty: none
     uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
   - name: hi_cases
-    description: "Number of invasive Haemophilus influenzae disease cases in a year, from the published Total cases cell (never re-added); the 2020, 2022 and 2024 case and death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States."
+    description: "Number of invasive Haemophilus influenzae disease cases in a year, from the published Total cases cell (never re-added); Some years' case and death counts are CDC's national estimates (the notes say which); otherwise it is not stated whether a count is for the surveillance areas or the United States."
     measure: hi_count
     aggregation: none
     exclude_total_rows: false
     filters: ["topic = 'Number of cases and deaths'", "viewby = 'ALL'", "viewby2 = 'Total cases'", "units = 'Counts'"]
   - name: hi_deaths
-    description: "Number of deaths among invasive Haemophilus influenzae disease cases in a year, from the published cell; the 2020, 2022 and 2024 case and death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States."
+    description: "Number of deaths among invasive Haemophilus influenzae disease cases in a year, from the published cell; Some years' case and death counts are CDC's national estimates (the notes say which); otherwise it is not stated whether a count is for the surveillance areas or the United States."
     measure: hi_count
     aggregation: none
     exclude_total_rows: false
     filters: ["topic = 'Number of cases and deaths'", "viewby = 'ALL'", "viewby2 = 'Number of deaths'", "units = 'Counts'"]
   - name: hi_syndrome_share
-    description: "Share of invasive Haemophilus influenzae disease cases with one syndrome (e.g. meningitis, bacteremia with pneumonia), as published: a share of 1 that CDC labels Percent (0.562 is 56.2%), as CDC's annual reports print the same figures. One row per syndrome, never added."
+    description: "Share of invasive Haemophilus influenzae disease cases with one syndrome (e.g. meningitis, bacteremia with pneumonia), as published: a share of 1 that CDC labels Percent (0.562 is 56.2%), as CDC's surveillance reports print the same figures. One row per syndrome, never added."
     measure: hi_share
     aggregation: none
     exclude_total_rows: false

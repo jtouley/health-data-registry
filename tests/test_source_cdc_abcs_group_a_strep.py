@@ -25,10 +25,10 @@ from tests.source_cdc_abcs_group_a_strep_helpers import (
     BUG_2019,
     COUNT,
     DS,
-    EITHER,
     PCT,
     RATE,
     RECORDS,
+    either,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -80,7 +80,7 @@ def test_rate_and_count_are_each_read_from_one_published_cell(real: tuple[Regist
     reg, eng, _ = real
     found = {s.metric: s for _, s in tools.series_for(reg, BUG, source_id=DS)}
     assert {"igas_case_rate", "igas_cases", "igas_deaths"} <= set(found)
-    for metric, want in (("igas_case_rate", [(2021, 6.5), (2022, 7.5)]), ("igas_cases", [(2022, 25000)])):
+    for metric, want in (("igas_case_rate", [(2021, 6.5), (2022, 7.5)]), ("igas_cases", [(2022, 27400)])):
         out = eng.query_metric(DS, metric, group_by=["year"])
         assert "sum(" not in out["sql"], metric
         at = {c: i for i, c in enumerate(out["columns"])}
@@ -111,6 +111,7 @@ def test_the_rounded_counts_never_claim_the_surveillance_areas(
     """Whether the counts are the areas' or an estimate for the nation is not stated, so each count series names
     both places in the noun phrase pneumococcal and meningococcal use, which reads inside a sentence (#704). That the
     counts are rounded stays beside each number, in the row's condition (the series label)."""
+    EITHER = either(measure)
     reg, eng, _ = real
     out = tools.get_series(reg, eng, condition=BUG, measure=measure, source_id=DS, fmt="json")
     assert isinstance(out, dict), out

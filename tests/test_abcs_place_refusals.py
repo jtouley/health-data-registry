@@ -22,9 +22,10 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCES = {ipd: "en3s-hzsr", gas: "9y49-tura", imd: "8bda-nhxv"}
 
 
-def _place(mod: ModuleType) -> str:
-    """The count series' place in words: group A's 2020 case count differs from CDC's report, so it names two years."""
-    years = "2022 and 2024" if mod is gas else "2020, 2022 and 2024"
+def _place(mod: ModuleType, measure: str = "cases") -> str:
+    """The count series' place in words: group A's 2020 case count differs from CDC's report, so its cases start in
+    2021."""
+    years = "2021 to 2024" if mod is gas and measure == "cases" else "2020 to 2024"
     return (
         "the ABCs surveillance areas or the United States "
         f"(CDC's reports call the {years} figures national estimates; for other years it does not say which)"
@@ -71,7 +72,7 @@ def test_a_united_states_question_is_never_told_nothing_is_shown_for_the_united_
     assert "not for United States" not in text and "nothing is shown for United States" not in text, text
     # The series it points to names both places once, in its own words.
     assert isinstance(out, dict)
-    assert any(_place(mod) in n for n in out["nearest_served"]), out["nearest_served"]
+    assert any(_place(mod, measure) in n for n in out["nearest_served"]), out["nearest_served"]
 
 
 @pytest.mark.parametrize("mod", list(SOURCES), ids=lambda m: m.DS)
@@ -139,7 +140,7 @@ def test_one_count_series_refusal_never_says_not_for_the_united_states(
     for s in (s for s in ds.semantic.series if s.place_unconfirmed):
         with pytest.raises(QueryRefused) as e:
             tools.series_rows(eng, ds, s, asked, None, None)
-        assert f"is one figure for {_place(mod)}, {said}" in str(e.value), e.value
+        assert f"is one figure for {_place(mod, s.measure)}, {said}" in str(e.value), e.value
         assert "not for United States" not in str(e.value)
 
 
@@ -149,7 +150,7 @@ def test_no_count_label_repeats_what_its_place_says(mod: ModuleType) -> None:
     series = [s for s in reg.get(mod.DS).semantic.series if s.place_unconfirmed]
     assert {s.measure for s in series} == {"cases", "deaths"}
     for s in series:
-        assert s.place_coverage == _place(mod) and s.place_unconfirmed == ["United States"]
+        assert s.place_coverage == _place(mod, s.measure) and s.place_unconfirmed == ["United States"]
         assert "not stated" not in s.label and "US estimate" not in s.label, s.label
 
 

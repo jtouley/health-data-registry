@@ -4,9 +4,9 @@ models:
 - name: stg_cdc_abcs_pneumococcal
   description: 'Long table: one published figure from ABCs per year x topic x view x stratum, with its unit. The
     rates and shares are for the ABCs surveillance areas (a catchment of selected counties, not the United States);
-    for the rounded counts, the 2020, 2022 and 2024 case and death counts are CDC''s national estimates (its annual
-    reports print the same figures); for other years, and for survivals, it is not stated whether a count is for
-    the surveillance areas or the United States (see openQuestions). The table has no place column.'
+    for the rounded counts, the 2020 to 2024 case and death counts are CDC''s national estimates (its annual reports
+    print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance
+    areas or the United States (see openQuestions). The table has no place column.'
   config:
     materialized: table
     contract:
