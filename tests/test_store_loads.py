@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import time
 from collections.abc import Iterator, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
@@ -28,6 +27,7 @@ from health_data_registry.store import (
     write_ndjson,
     write_raw,
 )
+from tests.clock_helpers import local_clock
 from tests.conftest import RECORDS, raw_fetch
 
 URL = "https://data.cdc.gov/resource/a.json"
@@ -35,13 +35,9 @@ EARLY = datetime(2026, 11, 1, 12, tzinfo=UTC)
 
 
 @pytest.fixture
-def michigan_clock(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """A machine whose own clock is not UTC, as a maintainer's is."""
-    monkeypatch.setenv("TZ", "EST5")
-    time.tzset()
-    yield
-    monkeypatch.undo()
-    time.tzset()
+def michigan_clock() -> Iterator[None]:
+    with local_clock():
+        yield
 
 
 def toy(registry: Registry) -> Dataset:
