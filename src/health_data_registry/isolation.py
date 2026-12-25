@@ -127,7 +127,8 @@ TOO_MUCH_MEMORY = (
 )
 REPLY_TOO_LARGE = (
     "This answer is too large for the hosted server to put together in one question, so no numbers are shown. "
-    "Narrow it: name only the columns you need, ask for fewer places or years, or add a LIMIT."
+    "Narrow it: ask for fewer places, years or conditions; in a query_sql query, name only the columns you need "
+    "or add a LIMIT."
 )
 TOO_SLOW = (
     "This question took longer than one question may run, so it was stopped and no numbers are shown. Narrow it: "

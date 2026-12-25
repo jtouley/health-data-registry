@@ -66,13 +66,14 @@ There is no rate limit and no answer is ever cut (the maintainer's decisions of 
 prefer the tool, through our validation always give an answer versus all these hard limits", and "Why are we adding
 limits and thresholds unless they're in data quality checks?"). What stays is a deadline, so an answer always comes
 back rather than hanging, and the bounds that keep one question from crashing the server or reaching past the
-catalog.
+catalog. `HDR_QUERY_REPLY_MB` is one such bound, and the only one that declines an answer for its size, so it
+narrows the 12 Dec 2026 "never refused" decision: the maintainer has yet to confirm it and its default.
 
 | Limit | Setting (default) | Why |
 |---|---|---|
 | One tool call | `HDR_TOOL_TIMEOUT_S` (200 s), plus a 10 s grace | claude.ai waits 240 s per tool call |
 | One page of an answer | `HDR_PAGE_CHARS` (120,000) | keeps a page, both copies counted, under what claude.ai takes per result |
-| A large answer, never refused | `HDR_MAX_RESULT_CHARS` (140,000) | claude.ai takes about 150,000 characters per result; a larger answer is served whole and counted as `very_large` |
+| A large answer, sent whole | `HDR_MAX_RESULT_CHARS` (140,000) | claude.ai takes about 150,000 characters per result; a larger answer is served whole and counted as `very_large` |
 | Request body | 1 MiB | a tool call is a few KB |
 | Memory of one query | `HDR_QUERY_MEMORY_MB` (4,096 MiB of address space, at least 1,024) | DuckDB's 2 GB `memory_limit` doesn't count every allocation |
 | One query's reply | `HDR_QUERY_REPLY_MB` (256 MiB, at least 1) | the server holds several times a reply's size; a larger one is refused, whole, with how to narrow the question |
