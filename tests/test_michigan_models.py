@@ -358,8 +358,8 @@ def test_a_coverage_trend_never_runs_across_the_start_of_a_new_season(
     eng = engine(load_registry(ROOT), tmp_path, source, [*old, *new])
     out = analysis.get_trend(eng.registry, eng, condition=condition, location="Michigan", source_id=source)
     rows = list(csv.DictReader(line for line in str(out).splitlines() if line and line[0] != "#"))
-    assert [(r["condition"].split(" [")[1], float(r["change"])) for r in rows] == [
+    assert [(r["Condition"].split(" [")[1], float(r["Change"])) for r in rows] == [
         ("season: 2025-2026]", 0.1),
         ("season: 2026-2027]", 1.0),
     ]
-    assert all("starts again from near zero when a new season begins" in r["condition"] for r in rows)
+    assert all("starts again from near zero when a new season begins" in r["Condition"] for r in rows)
