@@ -152,6 +152,78 @@ NO_PATIENT_DATA = "Never put patient information in the chat."
 # ------------------------------------------------------------------------------------------ result shape
 
 
+# The plain header each column is printed under in CSV (#951: a physician never reads a field name). fmt="json" keeps
+# the field names for client code. A column not listed here is printed in words from its name ("points_used" reads
+# "Points used"), so a new column is never printed as a field name; csv_records reads either back to the field name.
+CSV_HEADERS: dict[str, str] = {
+    "source_id": "Source", "source_name": "Source name", "source_url": "Source link", "source": "Source used",
+    "title": "Title", "agency": "Publisher", "years": "Years", "year": "Year", "week": "MMWR week",
+    "weeks": "MMWR weeks", "period": "Period", "location": "Place", "location_as_published": "Place as published",
+    "gbd_location_name": "GBD location", "fips": "FIPS code", "geography": "Places covered",
+    "place_level": "Place level", "reporting_area": "Reporting area", "condition": "Condition",
+    "measure": "Measure", "value": "Reported value", "observed_value": "Reported value (observed)",
+    "lower": "Published range, lower", "upper": "Published range, upper", "lower_95": "95% interval, lower",
+    "upper_95": "95% interval, upper", "interval": "Interval", "interval_95": "95% interval",
+    "interval_method": "How the interval is worked out", "observation_type": "Kind of figure",
+    "period_status": "Final or provisional", "flag": "Publisher's flag", "flags": "Publisher's flags",
+    "case_status": "Case status", "case_definition": "Case definition",
+    "case_definition_from": "Case definition from", "retrieved_at": "Retrieved", "citation": "Citation",
+    "licence": "Licence", "contract_status": "Reviewed by the maintainer",
+    "audit_raw_sha256": "Audit record: raw file", "audit_snapshot_id": "Audit record: copy",
+    "audit_contract_version": "Audit record: reading rules", "audit_content_sha256": "Audit record: content",
+    "data_from": "Data held here", "updated": "How often it updates", "review": "Reviewed",
+    "automated_checks": "Automated test questions", "why_it_fits": "Why it fits", "can_answer": "Can it answer?",
+    "why": "Why", "what_it_supports": "What it supports", "role": "Role", "cases": "Cases",
+    "population": "Population", "population_source": "Population from", "rate_per_100k": "Rate per 100,000",
+    "crude_rate_per_100k": "Crude rate per 100,000", "crude_lower_95": "Crude rate 95% interval, lower",
+    "crude_upper_95": "Crude rate 95% interval, upper",
+    "age_adjusted_rate_per_100k": "Age-adjusted rate per 100,000", "age_group": "Age group",
+    "standard": "Standard population", "estimate": "Estimate", "ratio": "Ratio", "difference": "Difference",
+    "absolute_difference": "Absolute difference", "annual_percent_change": "Percent change per year",
+    "change": "Change", "change_is": "Change is", "points_used": "Points used", "periods_used": "Periods used",
+    "fit_on": "Fitted on", "what": "What", "unit": "Unit", "figure": "Figure", "group": "Group",
+    "suggested_gbd_call": "IHME GBD connector call", "gbd_relationship_note": "How this row relates to GBD",
+    "gbd_cause": "GBD cause", "gbd_pathogen": "GBD pathogen", "computed": "Worked out here",
+    "current_4_week_total": "Last 4 weeks, total", "current_4_week_mean": "Last 4 weeks, mean",
+    "historical_mean": "Past years, mean", "historical_sd": "Past years, standard deviation",
+    "upper_limit": "Upper limit", "lower_limit": "Lower limit", "signal": "Unusual?", "history_used": "Past years used",
+    "conference": "Conference", "doi": "DOI", "link": "Link", "excerpt": "Excerpt", "abstracts": "Abstracts",
+    "condition_tags": "Condition tags", "design_tags": "Study design tags", "data_source_tags": "Data source tags",
+    "geography_tags": "Place tags", "tag_kind": "Kind of tag", "tag": "Tag", "authors": "Authors",
+    "journal": "Journal", "kind": "Kind", "caveat": "Caveat", "stage": "Stage", "n": "Number", "covers": "Covers",
+}  # fmt: skip
+_JSON_NAMES = {v.casefold(): k for k, v in CSV_HEADERS.items()}
+
+
+def csv_header(name: str) -> str:
+    """A column's plain CSV header: the listed one, else its name in words (never a field name)."""
+    if name in CSV_HEADERS:
+        return CSV_HEADERS[name]
+    words = name.replace("_", " ").strip()
+    return words[:1].upper() + words[1:] if re.fullmatch(r"[a-z][a-z0-9_]*", name) else name
+
+
+def json_name(header: str) -> str:
+    """The field name a plain CSV header stands for (csv_header read back), for code that reads a CSV answer."""
+    if header.casefold() in _JSON_NAMES:
+        return _JSON_NAMES[header.casefold()]
+    if re.fullmatch(r"[A-Z][a-z0-9 ]*", header):
+        return header.lower().replace(" ", "_")
+    return header
+
+
+def csv_records(text: str) -> list[dict[str, str]]:
+    """A CSV answer's rows as {field name: cell}, read past its notes (lines starting '#'), headers read back to
+    the field names fmt="json" uses."""
+    lines = [line for line in io.StringIO(text) if not line.startswith("#") and line.strip()]
+    reader = csv.reader(lines)
+    head = next(reader, None)
+    if head is None:
+        return []
+    keys = [json_name(h) for h in head]
+    return [dict(zip(keys, r, strict=False)) for r in reader]
+
+
 @dataclass
 class Result:
     """A table plus the lines a clinician needs to trust it: source, date, method, caveats."""
@@ -164,6 +236,8 @@ class Result:
     # Keys of `extra` a paged answer carries on page 1 only, with a note on later pages (paging._render_page): a block
     # as long as the answer itself (compare_publications' review_worksheet) would otherwise repeat on every page.
     first_page_only: frozenset[str] = frozenset()
+    # query_sql answers under the columns its own SELECT names, as written, never reworded.
+    raw_headers: bool = False
 
     def render(self, fmt: Fmt = "csv") -> Out:
         self.notes = list(dict.fromkeys(self.notes))  # one dataset with several series repeats its notes
@@ -189,7 +263,7 @@ class Result:
                 self.notes += [heading, *(f"  {v}" for v in items)]
         buf = io.StringIO()
         w = csv.writer(buf, lineterminator="\n")
-        w.writerow(self.columns)
+        w.writerow(self.columns if self.raw_headers else map(csv_header, self.columns))
         w.writerows(["" if v is None else v for v in r] for r in self.rows)
         text = buf.getvalue()
         if self.notes:
@@ -5256,13 +5330,7 @@ def get_series(
             "number, so a sum or comparison across them is not a count, rate or estimate of anything.",
         )
     labels = sorted({r[columns.index("condition")] for r in rows})
-    if len({spelling_key(x) for x in labels}) > 1:
-        notes.insert(
-            0,
-            f"Rows cover {len({spelling_key(x) for x in labels})} different condition labels (see the condition "
-            "column): they are different things, so a sum of them is not a count of any one of them (C. auris "
-            "screening counts screening detections, not incidence).",
-        )
+    notes[0:0] = condition_label_notes(answered, labels)
     notes[0:0] = [
         *synonym_notes(registry, condition, [ds for ds, _ in matches]),
         *spelling_notes(labels),
@@ -5274,6 +5342,28 @@ def get_series(
         "counts have none, and a source whose published range is not returned yet says so in its notes above. An empty value is never a zero: where the publisher gives a reason, it is in the flag column."
     )
     return Result(columns, rows, notes)
+
+
+def condition_label_notes(answered: Sequence[tuple[Dataset, Series]], labels: Sequence[str]) -> list[str]:
+    """What to say when the rows carry more than one condition label. They are different things, unless every label
+    is one source's figure for the same condition and the same people, measured more than one way (#234: HAICViz's
+    case rate and death rate)."""
+    spelled = {spelling_key(x) for x in labels}
+    if len(spelled) < 2:
+        return []
+    shown = [(ds, s) for ds, s in answered if spelling_key(s.label) in spelled]
+    same = {(ds.id, spelling_key(s.condition), repr(sorted(s.filters.items()))) for ds, s in shown}
+    if len(same) == 1 and {spelling_key(s.label) for _, s in shown} == spelled:
+        return [
+            f"{' and '.join(sorted({s.label for _, s in shown}))} are one condition measured {len(spelled)} ways "
+            "(see the condition column): each row is one of them, so adding them together gives no meaningful "
+            "figure."
+        ]
+    return [
+        f"Rows cover {len(spelled)} different condition labels (see the condition column): they are different "
+        "things, so a sum of them is not a count of any one of them (C. auris screening counts screening "
+        "detections, not incidence)."
+    ]
 
 
 def _series_places(engine: Engine, ds: Dataset, s: Series) -> dict[Any, str]:
@@ -6835,4 +6925,4 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
             )
         )
         notes += _bounds_read(ds, out["sql"])
-    return Result(out["columns"], out["rows"], notes + list(out.get("caveats", [])))
+    return Result(out["columns"], out["rows"], notes + list(out.get("caveats", [])), raw_headers=True)

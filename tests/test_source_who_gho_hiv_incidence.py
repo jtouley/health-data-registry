@@ -6,8 +6,6 @@ synthetic OData rows (made-up numbers, WHO's field names and codes), and nothing
 
 from __future__ import annotations
 
-import csv
-import io
 import json
 from datetime import UTC, datetime
 from pathlib import Path
@@ -21,6 +19,7 @@ from health_data_registry.live import load_live
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import RawFetch
+from health_data_registry.tools import csv_records
 
 ROOT = Path(__file__).resolve().parents[1]
 DS = "who_gho_hiv_incidence"
@@ -127,7 +126,7 @@ def test_a_us_state_question_is_told_no() -> None:
     reg = load_registry(ROOT)
     text = tools.suggest_datasets(reg, "new HIV infections in Michigan")
     assert isinstance(text, str)
-    rows = {r["source_id"]: r for r in csv.DictReader(x for x in io.StringIO(text) if not x.startswith("#"))}
+    rows = {r["source_id"]: r for r in csv_records(text)}
     assert rows[DS]["can_answer"] == "no"
     assert "not state" in rows[DS]["why"]
 

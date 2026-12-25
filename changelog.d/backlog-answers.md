@@ -1,0 +1,11 @@
+### Changed
+
+- Every tool's CSV prints plain column headings, such as "Rate per 100,000" and "95% interval, lower", instead of the
+  field names; `fmt="json"` keeps the field names, and `query_sql` keeps the names its own query gives (#951).
+
+### Fixed
+
+- A refusal to add figures up describes what can't be added in clinical words and why, never by an internal name
+  (#70).
+- A case rate and a death rate for one condition are called one condition measured two ways, not two different
+  things (#234).

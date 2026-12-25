@@ -8,8 +8,6 @@ Each test asks the question from the report, with the same tool call.
 
 from __future__ import annotations
 
-import csv
-import io
 import math
 from datetime import date, timedelta
 from typing import Any
@@ -19,6 +17,7 @@ import pytest
 from health_data_registry import analysis, published, stats, tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
+from tests.csv_answer_helpers import rows_of as _rows
 from tests.published_measures_helpers import RESP, RESP_RECORDS, ROOT, _flu, _lake
 
 NHANES = "cdc_nhanes_id_prevalence"
@@ -47,11 +46,6 @@ def real(tmp_path_factory: pytest.TempPathFactory) -> tuple[Registry, Engine]:
     _lake(tmp, reg, RESP, "https://data.cdc.gov/resource/kvib-3txy.json", RESP_RECORDS)
     _lake(tmp, reg, NHANES, "https://data.cdc.gov/resource/v7tk-n6v3.json", NHANES_RECORDS)
     return reg, Engine(registry=reg, lake=tmp / "lake", hub=None, fetch_at_run_time=False)
-
-
-def _rows(out: Any) -> list[dict[str, str]]:
-    text = out if isinstance(out, str) else out.render("csv")
-    return list(csv.DictReader(line for line in io.StringIO(text) if not line.startswith("#")))
 
 
 def _text(out: Any) -> str:

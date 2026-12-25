@@ -94,7 +94,7 @@ def test_http_round_trip_with_the_sdk_client_and_no_logging(
         health = httpx2.get(srv.url + "/healthz").json()
         state.metrics.flush()
     assert {"get_series", "query_sql", "list_sources"} <= names
-    assert series.startswith("location,year,value")  # numbers from the hub release, over HTTP
+    assert series.startswith("Place,Year,Reported value")  # numbers from the hub release, over HTTP
     assert "Traceback" not in series and "Traceback" not in refused and refused.strip()
     assert health["status"] == "ok"
     logged = log_stream.getvalue()
@@ -231,7 +231,7 @@ def test_hosted_queries_run_in_a_child_and_a_poisoned_engine_shows_on_health(
         state.guard._stuck.append(threading.Thread())  # stand-in for a worker that outlived its call
         state.guard._stuck[0].is_alive = lambda: True  # type: ignore[method-assign]
         sick = httpx2.get(srv.url + "/healthz")
-    assert series.startswith("location,year,value")  # the same numbers, from a child process
+    assert series.startswith("Place,Year,Reported value")  # the same numbers, from a child process
     assert health.status_code == 200 and health.json()["poisoned"] is False
     iso = health.json()["query_isolation"]
     assert iso["memory_limit_mb"] == 4096 and iso["poisoned"] is False

@@ -68,7 +68,7 @@ def test_tool_call_end_to_end_returns_csv(registry: Registry, lake: Path) -> Non
     s = build_server(registry, Engine(registry=registry, lake=lake))
     out = asyncio.run(s.call_tool("get_series", {"condition": "syphilis", "locations": ["Michigan"]}))
     text = out.content[0].text  # type: ignore[union-attr]
-    assert text.startswith("location,year,value")
+    assert text.startswith("Place,Year,Reported value")  # plain headers (#951)
 
 
 def test_unexpected_failure_is_plain_words(
@@ -118,7 +118,7 @@ def test_publication_outlook_over_mcp(registry: Registry, lake: Path) -> None:
     s = build_server(registry, Engine(registry=registry, lake=lake))
     out = asyncio.run(s.call_tool("get_publication_outlook", {"conference": "IDWeek"}))
     text = out.content[0].text  # type: ignore[union-attr]
-    assert text.startswith("conference,stage,step") and "24–30%" in text and "base rate only" in text
+    assert text.startswith("Conference,Stage,Step") and "24–30%" in text and "base rate only" in text
 
 
 def _text(result: object) -> str:

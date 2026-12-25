@@ -25,6 +25,7 @@ from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, RegistryError, _check_covariate, load_registry
 from health_data_registry.source_config import HttpsFileConfig
 from health_data_registry.store import RawFetch, build_snapshot, write_ndjson
+from tests.csv_answer_helpers import rows_of as _rows
 
 ROOT = Path(__file__).resolve().parents[1]
 DS = "cdc_svi_county"
@@ -67,11 +68,6 @@ def real(tmp_path: Path) -> tuple[Registry, Engine, Path, list[dict[str, Any]]]:
     write_ndjson(f, records)
     build_snapshot(lake, ds, [fetch], [f], provenance=provenance)
     return reg, Engine(registry=reg, lake=lake), lake, records
-
-
-def _rows(out: Any) -> list[dict[str, str]]:
-    text = out if isinstance(out, str) else out.render("csv")
-    return list(csv.DictReader(line for line in io.StringIO(text) if not line.startswith("#")))
 
 
 def test_the_catalog_entry_is_a_covariate_with_no_series_and_no_conditions() -> None:

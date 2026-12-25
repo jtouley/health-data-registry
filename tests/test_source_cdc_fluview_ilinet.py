@@ -6,7 +6,6 @@ CDC's own.
 
 from __future__ import annotations
 
-import csv
 import hashlib
 import io
 import json
@@ -25,6 +24,7 @@ from health_data_registry.source_config import MAX_BODY_BYTES, HttpsFileConfig
 from health_data_registry.store import RawFetch, build_snapshot, write_ndjson
 from tests.adapters.helpers import fetch_of
 from tests.conftest import raw_fetch
+from tests.csv_answer_helpers import rows_of as _rows
 
 ROOT = Path(__file__).resolve().parents[1]
 DS = "cdc_fluview_ilinet"
@@ -69,11 +69,6 @@ def real(tmp_path: Path) -> tuple[Registry, Engine, Path]:
     write_ndjson(f, RECORDS)
     build_snapshot(lake, reg.get(DS), [raw_fetch(API, RECORDS)], [f])
     return reg, Engine(registry=reg, lake=lake), lake
-
-
-def _rows(out: Any) -> list[dict[str, str]]:
-    text = out if isinstance(out, str) else out.render("csv")
-    return list(csv.DictReader(line for line in io.StringIO(text) if not line.startswith("#")))
 
 
 def _sql(eng: Engine, sql: str) -> list[list[Any]]:
