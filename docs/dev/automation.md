@@ -235,7 +235,9 @@ Each run:
    checkpointed before anything is read from them. When the request budget is spent it stops between two requests, prints "this
    slice is done; run the same command again to carry on" and exits 0; the next run resumes from the
    checkpoints. A year is stored, with a manifest that says it is complete, only when every abstract page CROI's
-   listing counts for it has been saved; part of a year is never stored. A page that didn't parse in full never
+   listing counts for it has been saved; part of a year is never stored. The one exception (#161): a listed page
+   CROI answers with 404 or 410 doesn't hold the rest back. The manifest names it (`missing_pages`), answers from
+   that year say how many are missing, and each later run asks for just those pages. A page that didn't parse in full never
    holds a year back: it is stored with its unread fields empty, and the job summary counts and names such pages,
    and item numbers two pages share, the day they are saved (the contracts' `every_page_parsed` and
    `one_page_per_abstract` quality rules count them too). A reply that isn't an abstract page (a challenge or error

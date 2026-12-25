@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: croi_abstracts_index
 name: CROI conference abstracts (metadata index)
-version: 0.3.1
+version: 0.3.2
 status: draft
 domain: research_landscape
 description:
@@ -14,7 +14,8 @@ description:
     CROI's own crawl delay. find_prior_work reads it, and fct_croi_abstracts models it in the private tier. Each row gives the title, year, session and links; the abstract
     and its poster are read on CROI's site.
   limitations: Metadata only; the text is kept apart (croi_abstracts_text). Tags are from fixed word rules over the
-    title and text. A year is held only once every abstract CROI's listing counts for it has been read.
+    title and text. A year is held only once every abstract CROI's listing counts for it has been read, except pages
+    CROI's site no longer has, which answers count.
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://www.croiconference.org/search-abstracts/

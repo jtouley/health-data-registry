@@ -12,7 +12,10 @@ pages (ADR 0016: ``type: html_table``, ``shape: listing``) is crawled by the cor
   (``lake/private/_crawl/``), never in the public lake.
 - **One partition per year, complete or nothing.** Each year is crawled on its own, in order. A year is stored
   only when the core says every listed page is saved, as many as the listing's own total, and the total is not
-  zero; otherwise nothing of it is stored and its checkpoint is kept. A stored year's
+  zero; otherwise nothing of it is stored and its checkpoint is kept. The one exception (#161): listed pages the
+  publisher says are gone (404, 410) don't hold the rest back. The year's manifest records the listing's total
+  (``listing_total``) and their addresses (``missing_pages``), answers from that year say how many are missing,
+  and each later run asks for just those pages. A stored year's
   manifest says it was read in full (private.write_rows), so an answer never reads a year that isn't held as
   "nothing presented": it isn't there at all, and the answer says which years were not searched.
 - **Downstream of the crawl.** Rows are read from the saved pages (listing.saved_pages), and built again from
@@ -22,7 +25,7 @@ pages (ADR 0016: ``type: html_table``, ``shape: listing``) is crawled by the cor
   the contract's quality rules count them too. They qualify the rows and never hold a year back.
 - **Slices.** ``max_requests`` (access.RequestBudget) caps the requests one run sends, across every year; when it
   is spent the crawl stops between two requests, everything read kept, and the next run carries on. A year already
-  stored whole is skipped without a request.
+  stored whole is skipped without a request, unless pages of it are missing.
 - **Rows by contract.** Each source's row takes each contract column from the item record field its ``sourceField``
   names, as printed (the item page's own fields, its parse extensions' fields, and the page's provenance:
   ``document_url``, ``document_sha256``, ``document_retrieved_at``), plus two values the runner adds as metadata:
@@ -50,6 +53,7 @@ from health_data_registry.registry import CatalogEntry, Dataset, Registry
 from health_data_registry.source_config import HtmlTableConfig, ListingConfig
 
 if TYPE_CHECKING:
+    from health_data_registry.access import RequestBudget
     from health_data_registry.adapters import Page
 
 CRAWL_DIR: Final = "_crawl"
@@ -84,10 +88,16 @@ class YearRun:
     saved: int = 0  # item pages saved and read into records, this run
     unread: list[str] = field(default_factory=list)  # "<page>: <what didn't parse>", one per such page
     shared: list[str] = field(default_factory=list)  # item numbers printed by more than one page of the year
+    missing: int = 0  # listed pages the publisher says are gone, in a stored year
 
     def checks(self) -> list[str]:
         """What the pages saved so far didn't yield: said the day they are read, complete year or not."""
         out = []
+        if self.missing:
+            out.append(
+                f"{self.source} {self.year}: {self.missing} listed page(s) are gone from the publisher's site, so "
+                "the year is stored without them; the next run asks for them again"
+            )
         if self.unread:
             more = f"; and {len(self.unread) - NAMED_PAGES} more" if len(self.unread) > NAMED_PAGES else ""
             out.append(
@@ -105,6 +115,7 @@ class YearRun:
         if self.skipped:
             return [
                 f"{self.source} {self.year}: already stored whole ({self.stored} rows); nothing read",
+                *([f"a missing page was not read: {self.stopped}"] if self.stopped else []),
                 *self.checks(),
             ]
         out = [
@@ -415,6 +426,45 @@ def _report(yr: YearRun, records: list[dict[str, Any]], entry: CatalogEntry, roo
         yr.stopped, yr.code = str(e), "row_level_refused"
 
 
+def _read_year(
+    entry: CatalogEntry, year: int, get: Any, root: Path, budget: RequestBudget | None, yr: YearRun
+) -> list[Page]:
+    """Crawl (or resume) one year's pages; a stop is recorded on the year's report, never raised."""
+    from health_data_registry.access import CrawlStopped, ScopeRefused
+    from health_data_registry.adapters import LayoutError, pages
+    from health_data_registry.adapters.extensions import ExtensionRefused
+    from health_data_registry.fetch import FetchRefused
+    from health_data_registry.listing import CrawlIncomplete
+
+    try:
+        return list(pages(one_year(entry, year), get, lake=root, requests=budget))
+    except (CrawlIncomplete, CrawlStopped) as e:
+        yr.stopped, yr.code = str(e), e.code
+    except (LayoutError, ExtensionRefused, ScopeRefused) as e:
+        yr.stopped, yr.code = str(e), "layout_changed"
+    except FetchRefused as e:
+        # A page that couldn't be read leaves the year incomplete (its checkpoint kept, resumed next run); a host
+        # that blocked this client is named as such, and is never worked around.
+        yr.stopped = f"a page could not be read ({e.message})"
+        yr.code = "blocked" if e.code == "blocked" else "crawl_incomplete"
+    return []
+
+
+def _record_listing(lake: Path, members: list[Dataset], root: Path, year: int, yr: YearRun) -> None:
+    """The listing's total and the addresses of the pages it lists that are gone, in each member's manifest of the
+    stored year (#161). Run after every write and on every later run, so a crash between the two is repaired."""
+    total, _done, gone = _progress(root, members[0].id, year)
+    if total is None:
+        return
+    yr.missing = len(gone)
+    note = {"listing_total": total, "missing_pages": gone}
+    for d in members:
+        folder = private.area(lake, d.id)
+        manifest = private.read_manifest(folder, partition(year))
+        if manifest is not None and any(manifest.get(k) != v for k, v in note.items()):
+            private._write_manifest(folder, partition(year), {**manifest, **note})
+
+
 def crawl_into_private(
     registry: Registry,
     lake: Path,
@@ -426,11 +476,7 @@ def crawl_into_private(
 ) -> CrawlRun:
     """Crawl (or resume) a private listing source year by year. A year that can't be stored whole records why and
     the run goes on to the next; only a stop that holds for every year (RUN_STOPS) ends the run."""
-    from health_data_registry.access import CrawlStopped, RequestBudget, ScopeRefused
-    from health_data_registry.adapters import LayoutError, pages
-    from health_data_registry.adapters.extensions import ExtensionRefused
-    from health_data_registry.fetch import FetchRefused
-    from health_data_registry.listing import CrawlIncomplete
+    from health_data_registry.access import RequestBudget
 
     ds = registry.get(source_id)
     private.require_private(ds)
@@ -456,45 +502,69 @@ def crawl_into_private(
     number_field = None if rule is None else rule.field
     _refuse_text_outside_text_store(members, _text_field(members))
     run = CrawlRun(source_id, requests=None if budget is None else 0)
+    job = _Crawl(lake, members, owner, root, get, budget, conference, number_field)
     for year in wanted:
         held = _stored_whole(lake, members, year)
-        if held is not None:
-            yr = YearRun(source_id, year, stored=held, complete=True, skipped=True)
-            run.years.append(yr)
-            _rebuild(lake, members, one_year(owner.entry, year), root, year, number_field, yr)
-            continue
-        yr = YearRun(source_id, year)
+        yr = YearRun(source_id, year, stored=held or 0, complete=held is not None, skipped=held is not None)
         run.years.append(yr)
-        got: list[Page] = []
-        try:
-            got = list(pages(one_year(owner.entry, year), get, lake=root, requests=budget))
-        except (CrawlIncomplete, CrawlStopped) as e:
-            yr.stopped, yr.code = str(e), e.code
-        except (LayoutError, ExtensionRefused, ScopeRefused) as e:
-            yr.stopped, yr.code = str(e), "layout_changed"
-        except FetchRefused as e:
-            # A page that couldn't be read leaves the year incomplete (its checkpoint kept, resumed next run); a host
-            # that blocked this client is named as such, and is never worked around.
-            yr.stopped = f"a page could not be read ({e.message})"
-            yr.code = "blocked" if e.code == "blocked" else "crawl_incomplete"
+        step = _crawl_year if held is None else _stored_year
+        stop = step(job, year, yr)
         if budget is not None:
             run.requests = budget.sent
-        yr.total, yr.crawled = _progress(root, owner.id, year)
-        _flag_year(lake, owner.id, got, yr)
-        records = records_of(got, year, conference) if yr.code is None else []
-        _report(yr, records, one_year(owner.entry, year), root, year, number_field)
-        if yr.code is not None:
-            if yr.code in RUN_STOPS:
-                break
-            continue
-        if not yr.total or not records:
-            yr.stopped, yr.code = (
-                "the listing says 0 results for this year, so nothing was stored",
-                "empty_listing",
-            )
-            continue
-        _store(lake, members, records, year, yr)
+        if stop:
+            break
     return run
+
+
+@dataclass(frozen=True)
+class _Crawl:
+    """What every year of one run shares."""
+
+    lake: Path
+    members: list[Dataset]
+    owner: Dataset
+    root: Path
+    get: Any
+    budget: RequestBudget | None
+    conference: str | None
+    number_field: str | None
+
+
+def _stored_year(job: _Crawl, year: int, yr: YearRun) -> bool:
+    """A year stored whole: ask for just its missing pages, once a run, and build its rows again from the saved
+    pages. True when the run stops here."""
+    if _progress(job.root, job.owner.id, year)[2]:
+        _read_year(job.owner.entry, year, job.get, job.root, job.budget, yr)
+    asked = yr.code
+    entry = one_year(job.owner.entry, year)
+    _rebuild(job.lake, job.members, entry, job.root, year, job.number_field, yr)
+    if yr.complete:
+        _record_listing(job.lake, job.members, job.root, year, yr)
+    if asked not in RUN_STOPS - {"slice_spent"}:
+        return False
+    yr.skipped = yr.complete = False  # the host refuses or is taken: nothing more is asked
+    return True
+
+
+def _crawl_year(job: _Crawl, year: int, yr: YearRun) -> bool:
+    """A year not yet stored: crawl it, and store it when it is read. True when the run stops here."""
+    got = _read_year(job.owner.entry, year, job.get, job.root, job.budget, yr)
+    yr.total, yr.crawled, _ = _progress(job.root, job.owner.id, year)
+    _flag_year(job.lake, job.owner.id, got, yr)
+    records = records_of(got, year, job.conference) if yr.code is None else []
+    _report(yr, records, one_year(job.owner.entry, year), job.root, year, job.number_field)
+    if yr.code is not None:
+        return yr.code in RUN_STOPS
+    if not yr.total or not records:
+        yr.stopped, yr.code = (
+            "the listing says 0 results for this year, so nothing was stored",
+            "empty_listing",
+        )
+        return False
+    _store(job.lake, job.members, records, year, yr)
+    if yr.complete:
+        _record_listing(job.lake, job.members, job.root, year, yr)
+    return False
 
 
 def _flag_year(lake: Path, source_id: str, got: list[Page], yr: YearRun) -> None:
@@ -508,15 +578,17 @@ def _flag_year(lake: Path, source_id: str, got: list[Page], yr: YearRun) -> None
         flag_person_level(lake, source_id, str(yr.year), yr.stopped, [p.fetch.sha256 for p in flagged])
 
 
-def _progress(root: Path, source_id: str, year: int) -> tuple[int | None, int]:
-    """The year's listing total and the item pages read so far, from its checkpoint, read only (the crawl itself
-    decides whether a checkpoint can be trusted); (None, 0) when there is none or it can't be read."""
-    from health_data_registry.listing import ListingState
+def _progress(root: Path, source_id: str, year: int) -> tuple[int | None, int, list[str]]:
+    """The year's listing total, the item pages read so far and the listed pages recorded as gone, from its
+    checkpoint, read only (the crawl itself decides whether a checkpoint can be trusted); (None, 0, []) when there
+    is none or it can't be read."""
+    from health_data_registry.listing import ListingState, missing_items
 
-    path = ListingState(root, source_id).root / str(year) / "checkpoint.json"
     try:
-        ck = json.loads(path.read_text(encoding="utf-8"))
-        total, done = ck.get("total"), ck.get("done")
-    except (OSError, ValueError, AttributeError):
-        return None, 0
-    return (total if isinstance(total, int) else None), (len(done) if isinstance(done, dict) else 0)
+        ck = ListingState(root, source_id).checkpoint(str(year))
+    except ValueError:  # LayoutError: a checkpoint that can't be trusted
+        return None, 0, []
+    if ck is None:
+        return None, 0, []
+    total = ck.total if isinstance(ck.total, int) else None
+    return total, len(ck.done), missing_items(ck)

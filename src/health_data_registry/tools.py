@@ -6338,7 +6338,7 @@ def _year_coverage(
 
     partial = {
         y for p, whole in engine.private_partitions(ds.id).items() if not whole and (y := partition_year(p))
-    }
+    } | set(engine.private_missing(ds.id))
     years = range(span[0], span[1] + 1) if span is not None else sorted({*_declared_years(ds), *held})
     return [
         (y, NOT_INDEXED if y not in held else INDEX_INCOMPLETE if y in partial else INDEXED) for y in years
@@ -6716,7 +6716,15 @@ def find_prior_work(
         name = _conference_name(ds)
         seen = scope.setdefault(
             name,
-            {"read": False, "asked": set(), "held": set(), "searched": set(), "part": set(), "hit": set()},
+            {
+                "read": False,
+                "asked": set(),
+                "held": set(),
+                "searched": set(),
+                "part": set(),
+                "gone": set(),
+                "hit": set(),
+            },
         )
         seen["noun"] = partial_noun(ds)
         table = _q(ds.id)
@@ -6737,7 +6745,7 @@ def find_prior_work(
             )
         cover = _year_coverage(ds, engine, held, span)
         years_status += [{"source_id": ds.id, "conference": name, "year": y, "status": st} for y, st in cover]
-        seen["part"] |= {y for y, st in cover if st == INDEX_INCOMPLETE}
+        _note_shortfall(seen, cover, engine.private_missing(ds.id))
         # A year asked that the catalog says the index covers, but the store holds only in part or not at all: the
         # index is incomplete there (a year the catalog doesn't list is only named as not in the index).
         declared = set(_declared_years(ds))
@@ -6967,6 +6975,20 @@ def partial_noun(ds: Dataset) -> Callable[[int], str]:
     return lambda n: _noun(ds, n)
 
 
+def _note_shortfall(seen: dict[str, Any], cover: list[tuple[int, str]], gone: Mapping[int, int]) -> None:
+    """A conference's years held only in part: a sample, or (by year, how many) listed pages that are gone."""
+    seen["gone"] |= {(y, gone[y]) for y, _ in cover if y in gone}
+    seen["part"] |= {y for y, st in cover if st == INDEX_INCOMPLETE and y not in gone}
+
+
+def _gone_words(gone: Iterable[tuple[int, int]]) -> str:
+    return "".join(
+        f"; {n} listed abstract{f' of {y} is' if n == 1 else f's of {y} are'} not in the index (no longer on the "
+        "conference's site)"
+        for y, n in sorted(gone)
+    )
+
+
 def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]:
     """One plain sentence per conference saying what was searched and what matched, and whether any part of what
     was asked for went unsearched (a store that couldn't be read, or a year the index doesn't hold, or holds only in
@@ -6982,6 +7004,7 @@ def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]
             if part
             else ""
         ) + (f"; {_year_runs(gap)} {'is' if len(gap) == 1 else 'are'} not in the index" if gap else "")
+        lacks += _gone_words(c.get("gone", ()))
         if not c["read"]:
             why = "nothing is stored for it yet" if c.get("empty") else "its store could not be read now"
             lines.append(f"{name}: not searched, because {why}.")
@@ -6992,7 +7015,9 @@ def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]
             lines.append(
                 f"{name}: {n} matching {c.get('noun', _abstracts)(n)} in {_year_runs(sorted(c['searched']))}{lacks}."
             )
-        partial = partial or not c["read"] or not c["searched"] or bool(gap) or bool(part)
+        partial = (
+            partial or not c["read"] or not c["searched"] or bool(gap) or bool(part) or bool(c.get("gone"))
+        )
     return lines, partial
 
 

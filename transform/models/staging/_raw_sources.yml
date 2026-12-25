@@ -13935,7 +13935,7 @@ sources:
       store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
       var).'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.3.2
       contract: contracts/croi_abstracts_index.odcs.yaml
       load: snapshot
       load_key: []

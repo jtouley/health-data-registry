@@ -1556,6 +1556,17 @@ class _Built:
     manifest: Manifest
 
 
+def _missing_pages(manifests: Sequence[Mapping[str, Any]]) -> dict[int, int]:
+    """Per year of a private store of rows, the listed pages its manifest records as missing."""
+    from health_data_registry import private
+
+    return {
+        y: len(m["missing_pages"])
+        for m in manifests
+        if m.get("missing_pages") and (y := private.partition_year(str(m.get("partition")))) is not None
+    }
+
+
 @dataclass
 class Engine:
     """One in-memory DuckDB connection with every available source attached read-only, then locked down.
@@ -1590,6 +1601,7 @@ class Engine:
     _private: dict[str, Any] = field(default_factory=dict)  # dataset id -> (records, Manifest), memory only
     # dataset id -> each partition of a private store of rows last read, and whether it was read in full
     _private_complete: dict[str, dict[str, bool]] = field(default_factory=dict)
+    _private_missing: dict[str, dict[int, int]] = field(default_factory=dict)
     # dataset id -> the partitions its private store held when last read (a store of the publisher's pages)
     _private_parts: dict[str, frozenset[str]] = field(default_factory=dict)
     _private_at: dict[str, float] = field(
@@ -2166,6 +2178,11 @@ class Engine:
                     shas.append(str(r[h]))
         when = max((str(r.get("retrieved_at") or "") for r in got.rows), default="")
         notes = private.notes(ds)
+        missing = self._private_missing[ds.id] = _missing_pages(got.manifests)
+        notes += [
+            f"{n} of the pages listed for {y} are not in this copy: the publisher's site no longer had them."
+            for y, n in sorted(missing.items())
+        ]
         if got.manifests and not got.complete:  # with no partition read, the notes below say why instead
             notes.insert(
                 0, "These rows come from a sample harvest, not the whole supplement, so some are missing."
@@ -2200,6 +2217,11 @@ class Engine:
         """Each partition of a private store of rows (e.g. year=2024) as last read, and whether it was read in full
         (its manifest says complete); empty until the store is read."""
         return dict(self._private_complete.get(dataset_id, {}))
+
+    def private_missing(self, dataset_id: str) -> dict[int, int]:
+        """Per year of a private store of rows as last read, how many listed pages it lacks because the publisher's
+        site no longer had them (the manifest's missing_pages); empty until the store is read."""
+        return dict(self._private_missing.get(dataset_id, {}))
 
     def held_manifest(self, dataset_id: str) -> Manifest | None:
         """The manifest of a copy already read this session, without reading anything; None when it hasn't been."""

@@ -225,7 +225,7 @@ def test_text_only_in_the_text_store_and_posters_linked_never_fetched(
         not (tmp_path / "datasets").exists() and not (tmp_path / "raw").exists()
     )  # nothing in the public lake
     kept = list((tmp_path / "private" / "_crawl" / "raw").iterdir())  # the pages read, kept privately
-    assert len(kept) == 3
+    assert len(kept) == 4  # the listing page and three abstract pages
     for p in (tmp_path / "private").rglob("*.jsonl"):
         assert p.stat().st_mode & 0o077 == 0
     assert (tmp_path / "private" / "_crawl").stat().st_mode & 0o077 == 0
@@ -921,3 +921,89 @@ def test_a_person_level_year_is_read_saved_and_flagged_and_its_rows_not_stored(
     assert "one row per person" in held[str(YEAR)]["reason"] and held[str(YEAR)]["sha256"]
     kept = {p.name for p in private_listing.crawl_root(tmp_path).rglob("*") if p.is_file()}
     assert any(sha in name for sha in held[str(YEAR)]["sha256"] for name in kept)
+
+
+# ---------------------------------------------------------------------- pages the publisher says are gone (#161)
+
+
+def no_match(catalogue: Registry, lake: Path, **kw: Any) -> dict[str, Any]:
+    eng = Engine(registry=catalogue, lake=lake, hub=None, fetch_at_run_time=False)
+    out = tools.find_prior_work(catalogue, eng, conference="CROI", fmt="json", **kw)
+    assert isinstance(out, dict)
+    return out
+
+
+def test_a_gone_page_does_not_hold_its_year_back_and_is_asked_for_again(
+    tmp_path: Path, catalogue: Registry, clock: Clock, reference: dict[int, dict[str, bytes]]
+) -> None:
+    site = Site(3)
+    held_back = site.pages[page_url(1)]
+    site.pages[page_url(1)] = 410
+    run = crawl(catalogue, tmp_path, site)
+    assert run.finished and (run.years[0].stored, run.years[0].total, run.years[0].missing) == (2, 3, 1)
+    assert any("1 listed page(s) are gone" in line for line in run.lines())
+    for sid in (INDEX, TEXT):
+        m = manifest(tmp_path, sid)
+        assert m is not None and (m["listing_total"], m["missing_pages"]) == (3, [page_url(1)])
+    # the listing page's bytes are kept beside the item pages'
+    raw = (
+        private_listing.crawl_root(tmp_path) / "raw" / hashlib.sha256(site.pages[listing_url(1)]).hexdigest()
+    )
+    assert raw.read_bytes() == site.pages[listing_url(1)]
+
+    # answers from the year say how many are missing, and never that nothing was presented
+    out = no_match(catalogue, tmp_path, years=str(YEAR))
+    assert "1 listed abstract of 2025 is not in the index" in json.dumps(out, default=str)
+    out = no_match(catalogue, tmp_path, years=str(YEAR), condition="influenza")
+    assert out.get("refused") == "index_incomplete"
+    eng = Engine(registry=catalogue, lake=tmp_path, hub=None, fetch_at_run_time=False)
+    eng.select(INDEX, f"SELECT count(*) FROM {INDEX}")
+    said = eng.held_manifest(INDEX)
+    assert said is not None and any("1 of the pages listed for 2025" in n for n in said.notes)
+
+    site.calls.clear()  # still gone: that one page is asked for, once, and nothing else
+    assert crawl(catalogue, tmp_path, site).finished
+    assert site.calls == [page_url(1)]
+
+    site.pages[page_url(1)] = 503  # not gone, and the stored year stands
+    run = crawl(catalogue, tmp_path, site)
+    assert run.years[0].stored == 2 and any("a missing page was not read" in line for line in run.lines())
+
+    site.pages[page_url(1)] = held_back
+    site.calls.clear()
+    run = crawl(catalogue, tmp_path, site)
+    assert site.calls == [page_url(1)] and (run.years[0].stored, run.years[0].missing) == (3, 0)
+    assert stores(tmp_path) == reference[3]
+    m = manifest(tmp_path, INDEX)
+    assert m is not None and m["missing_pages"] == []
+    site.calls.clear()
+    assert crawl(catalogue, tmp_path, site).finished and site.calls == []
+
+
+def test_a_spent_budget_asks_for_no_missing_page(tmp_path: Path, catalogue: Registry, clock: Clock) -> None:
+    site = Site(3)
+    site.pages[page_url(1)] = 404
+    assert crawl(catalogue, tmp_path, site).finished
+    site.calls.clear()
+    run = crawl(catalogue, tmp_path, site, max_requests=0)
+    assert site.calls == [] and run.years[0].stored == 2 and run.ok
+
+
+@pytest.mark.parametrize("answer", [500, 403])
+def test_a_page_that_is_not_gone_still_holds_its_year_back(
+    tmp_path: Path, catalogue: Registry, clock: Clock, answer: int
+) -> None:
+    site = Site(3)
+    site.pages[page_url(1)] = answer
+    assert not crawl(catalogue, tmp_path, site).finished
+    assert stores(tmp_path) == {}
+
+
+def test_a_year_whose_every_page_is_gone_is_not_stored(
+    tmp_path: Path, catalogue: Registry, clock: Clock
+) -> None:
+    site = Site(3)
+    for i in range(3):
+        site.pages[page_url(i)] = 404
+    run = crawl(catalogue, tmp_path, site)
+    assert not run.finished and stores(tmp_path) == {}
