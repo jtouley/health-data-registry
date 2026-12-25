@@ -57,7 +57,7 @@ metrics:
 # By place, the series read the unweighted percent: the one CDC publishes for states (state rows carry X in place of
 # the weighted percent), and published for HHS regions too, so places of both kinds read the same figure. The
 # United States has its own series with CDC's headline weighted percent (CDC writes X as the national row's place,
-# so it is a series for the whole area, asked without a place).
+# so it is a series for the whole area, read when no place or the United States is asked).
 series:
   - condition: "Influenza-like illness"
     label: "Influenza-like illness in outpatient clinics (ILINet, unweighted percent)"

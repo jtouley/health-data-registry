@@ -336,19 +336,22 @@ _NATION_MARKS = re.compile(r"(?<![\w.])(?:US|U\.S\.|USA|U\.S\.A\.)(?![\w])")
 
 
 def _territories_named(text: str) -> tuple[list[tuple[str, str]], str]:
-    """The U.S. territories a question names, and the text left once they are taken out, "U.S." and all."""
+    """The U.S. Virgin Islands a question names, and the text left once a U.S. territory's "U.S." is taken off, so
+    that mark is never read as the United States. Other territories keep their name in the text, read as before."""
     found: list[tuple[str, str]] = []
     rest = text
+    mark = r"(?:united states|u\.s\.a\.|usa|u\.s\.|us)"
+    before = rf"(?<![\w-]){mark}(?:\s+territory\s+of)?[\s-]+"
+    after = rf"(?:\s*,\s*{mark}|\s*\(\s*{mark}\s*\))(?![\w-])"
     for key, name in _load().territories:
+        virgin = name.startswith("United States ")
         own = re.escape(name.removeprefix("United States "))
-        # "Virgin Islands" alone may be the British ones, so the U.S. ones need their mark.
-        need = "" if name.startswith("United States ") else "?"
-        pat = re.compile(
-            rf"(?<![\w-])(?:(?:united states|u\.s\.a?\.?|usa?)\s+){need}{own}(?![\w-])", re.IGNORECASE
-        )
+        pat = re.compile(rf"(?:{before}{own}(?![\w-])|(?<![\w-]){own}{after})", re.IGNORECASE)
         if pat.search(rest):
-            found.append((name, key))
-            rest = pat.sub(" ", rest)
+            # "Virgin Islands" alone may be the British ones, so it is taken out whole once read as the U.S. ones.
+            if virgin:
+                found.append((name, key))
+            rest = pat.sub(" " if virgin else name, rest)
     return found, rest
 
 
@@ -399,8 +402,25 @@ def same_place(asked: str, area: str) -> bool:
         state = key_for(tail)
         return state is not None and within(state, key)
     # A smaller place written in a state ("Washtenaw County, Michigan") is not that state: key_for reads it as the
-    # state, to say what holds it, so it is never taken for the same place.
-    return containing_state(asked) is None and key_for(asked) == key
+    # state, to say what holds it, so it is never taken for the same place. A city's own name ("City of New York")
+    # keys to the city, and words that name only the state ("State of Michigan") are the state.
+    named = key_for(asked)
+    held_by = containing_state(asked)
+    if held_by is not None and named == key_of(held_by):
+        return named == key and _names_only(asked, held_by)
+    return named == key
+
+
+# Words that can stand beside a state's name and still mean the whole state.
+_WHOLE_STATE_WORDS = frozenset({"state", "of", "all", "the", "statewide"})
+
+
+def _names_only(asked: str, state: Place) -> bool:
+    """Whether the words name the state and no smaller place: "State of Michigan", "Michigan, MI", "Washington, DC"."""
+    own = {*state.name.lower().split(), state.postal.lower()} | (
+        {"washington"} if state.postal == "DC" else set()
+    )
+    return set(re.findall(r"[a-z]+", str(asked).lower().replace(".", ""))) <= own | _WHOLE_STATE_WORDS
 
 
 def key_for(text: str) -> str | None:

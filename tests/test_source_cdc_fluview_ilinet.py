@@ -432,3 +432,20 @@ def test_the_united_states_asked_by_name_reads_cdcs_weighted_percent(
     got = _series(eng, reg, locations=["United States"])
     assert {r["value"] for r in got} == {4.5, 2.5}
     assert all(str(r["location"]).startswith("the United States as a whole") for r in got)
+
+
+def test_the_united_states_beside_a_state_is_not_told_the_state_has_no_rows(
+    real: tuple[Registry, Engine, Path],
+) -> None:
+    reg, eng, _ = real
+    out = tools.get_series(
+        reg,
+        eng,
+        condition="influenza-like illness",
+        locations=["United States", "Region 5"],
+        source_id=DS,
+        fmt="json",
+    )
+    assert isinstance(out, dict) and not any("has no rows for: Region 5" in n for n in out["notes"]), out[
+        "notes"
+    ]

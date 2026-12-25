@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 from health_data_registry import geo, tools
+from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.query import Engine
 from health_data_registry.registry import load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
@@ -69,19 +70,23 @@ CASES: list[tuple[str, str, str, str, list[dict[str, str]]]] = [
 ]  # fmt: skip
 
 
+def _engine(tmp_path: Path, ds: str, records: list[dict[str, str]]) -> Engine:
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    f = tmp_path / "p.ndjson"
+    write_ndjson(f, records)
+    build_snapshot(lake, REG.get(ds), [raw_fetch("https://data.cdc.gov/resource/x.json", records)], [f])
+    return Engine(registry=REG, lake=lake)
+
+
 @pytest.mark.parametrize(
     ("ds", "condition", "asked", "held", "records"), CASES, ids=[f"{c[0]}-{c[2]}" for c in CASES]
 )
 def test_a_place_below_state_level_is_never_answered_as_another_without_saying(
     tmp_path: Path, ds: str, condition: str, asked: str, held: str, records: list[dict[str, str]]
 ) -> None:
-    lake = tmp_path / "lake"
-    lake.mkdir()
-    f = tmp_path / "p.ndjson"
-    write_ndjson(f, records)
-    build_snapshot(lake, REG.get(ds), [raw_fetch("https://data.cdc.gov/resource/x.json", records)], [f])
     out: Any = tools.get_series(
-        REG, Engine(registry=REG, lake=lake), condition=condition, locations=[asked], source_id=ds, fmt="json"
+        REG, _engine(tmp_path, ds, records), condition=condition, locations=[asked], source_id=ds, fmt="json"
     )
     said = " ".join([*out.get("notes", []), str(out.get("nearest_served", "")), str(out.get("message", ""))])
     assert "reports by state, not by county or city" not in said
@@ -102,13 +107,104 @@ def test_a_county_is_not_the_same_place_as_its_state(asked: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "asked", ["U.S. Virgin Islands", "US Virgin Islands", "United States Virgin Islands", "U.S. Guam", "Guam"]
+    "asked",
+    [
+        "U.S. Virgin Islands",
+        "US Virgin Islands",
+        "US-Virgin Islands",
+        "Virgin Islands, U.S.",
+        "Virgin Islands (U.S.)",
+        "United States Virgin Islands",
+        "U.S. territory of Guam",
+        "U.S. Guam",
+        "Guam",
+    ],
 )
-def test_a_territory_is_never_read_as_the_nation(asked: str) -> None:
+def test_a_territory_is_not_read_as_the_nation(asked: str) -> None:
     # #879: "U.S. Virgin Islands" was read as the United States.
-    found, _ = geo.places_named(f"gonorrhea cases in the {asked}")
-    assert [key for _, key in found] in (["US-78"], ["US-66"]), found
+    found, rest = geo.places_named(f"gonorrhea cases in the {asked}")
+    assert "USA" not in [key for _, key in found], found
+    assert [key for _, key in found] == ["US-78"] if "Virgin" in asked else "Guam" in rest, (found, rest)
 
 
 def test_the_nation_is_still_read_from_its_marks() -> None:
     assert geo.places_named("syphilis in the U.S.")[0] == [("United States", "USA")]
+
+
+@pytest.mark.parametrize(
+    ("asked", "state"),
+    [
+        ("State of Michigan", "Michigan"),
+        ("Michigan, MI", "Michigan"),
+        ("Washington, DC", "District of Columbia"),
+    ],
+)
+def test_a_state_asked_in_other_words_is_still_that_state(asked: str, state: str) -> None:
+    assert geo.same_place(asked, state)
+
+
+def test_another_states_county_is_never_offered(tmp_path: Path) -> None:
+    eng = _engine(tmp_path, "cdc_fluvaxview_coverage", [_survey("Counties", "Wayne", "18177", **FLU)])
+    ds = REG.get("cdc_fluvaxview_coverage")
+    assert tools.held_below(eng, ds, "Wayne County, Ohio") == []
+    (line,) = tools.held_below(eng, ds, "Wayne County, Indiana")
+    assert "geography = 'Wayne' AND fips = '18177'" in line and "wasn't checked" not in line
+
+
+def test_the_suggested_filter_quotes_an_apostrophe(tmp_path: Path) -> None:
+    eng = _engine(
+        tmp_path, "cdc_fluvaxview_coverage", [_survey("Counties", "Prince George's", "24033", **FLU)]
+    )
+    (line,) = tools.held_below(eng, REG.get("cdc_fluvaxview_coverage"), "Prince George's County, Maryland")
+    where = line.split(" where ", 1)[1].split(". ")[0].rstrip(".")
+    assert "Prince George''s" in where
+    out: Any = tools.query_sql(
+        eng, f"SELECT geography FROM cdc_fluvaxview_coverage WHERE {where}", fmt="json"
+    )
+    assert out["rows"] == [["Prince George's"]]
+
+
+def test_a_spent_time_budget_is_not_swallowed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    eng = _engine(tmp_path, "cdc_fluvaxview_coverage", [_survey("Counties", "Wayne", "26163", **FLU)])
+
+    def spent(*a: Any, **kw: Any) -> list[Any]:
+        raise DeadlineExceeded(1.0)
+
+    monkeypatch.setattr(eng, "distinct_values", spent)
+    with pytest.raises(DeadlineExceeded):
+        tools.held_below(eng, REG.get("cdc_fluvaxview_coverage"), "Wayne County, Michigan")
+
+
+def test_race_and_ethnicity_columns_are_not_read_as_places() -> None:
+    for ds in REG:
+        assert not [c for c in tools._place_columns(ds) if "ethnicity" in c], ds.id
+
+
+def test_a_county_is_never_pointed_to_a_city_of_its_name(tmp_path: Path) -> None:
+    eng = _engine(
+        tmp_path,
+        "cdc_adult_vax_coverage",
+        [_survey("States/Local Areas", "MD-City of Baltimore", "85", **ADULT)],
+    )
+    ds = REG.get("cdc_adult_vax_coverage")
+    assert tools.held_below(eng, ds, "Baltimore County, Maryland") == []
+    assert tools.held_below(eng, ds, "Baltimore")
+
+
+def test_a_county_named_like_a_state_is_offered_from_its_own_rows_only(tmp_path: Path) -> None:
+    rows = [
+        _survey("States/Local Areas", "Washington", "53", **FLU),
+        _survey("Counties", "Washington", "41067", **FLU),
+    ]
+    eng = _engine(tmp_path, "cdc_fluvaxview_coverage", rows)
+    ds = REG.get("cdc_fluvaxview_coverage")
+    (line,) = tools.held_below(eng, ds, "Washington County, Oregon")
+    assert "geography = 'Washington' AND fips = '41067'" in line
+    assert tools.held_below(eng, ds, "Washington County, Ohio") == []
+
+
+def test_a_city_asked_as_city_of_is_still_that_city() -> None:
+    assert geo.same_place("City of New York", "New York City") == (
+        geo.key_for("City of New York") == "US-36/nyc"
+    )
+    assert not geo.same_place("City of New York", "New York")

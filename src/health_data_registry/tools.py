@@ -8,7 +8,6 @@ the numbers came from. Every refusal is written for a clinician: what happened, 
 
 from __future__ import annotations
 
-import contextlib
 import csv
 import functools
 import io
@@ -5202,7 +5201,7 @@ def get_series(
                 rows.append(
                     [r.place, r.year, r.value, r.lower, r.upper, r.observation_type, r.status, r.flag, s.measure, s.label, row_case_status(ds, s, r), row_case_definition(ds, s, r), ds.id, m.retrieved_at[:19]]
                 )  # fmt: skip
-            if unmatched and got:
+            if unmatched and got and not _placed_beside(matches, ds, s):
                 notes.append(no_rows_note(engine, ds, s, unmatched))
             notes += span_notes(ds, s, [r.year for r in got], year_start, year_end)
             for place, note in sorted({(r.place, r.partial) for r in got if r.partial}):
@@ -5447,72 +5446,174 @@ def _local_name(label: str) -> tuple[str, str]:
     return re.sub(r"\s+(?:county|parish)$", "", text.removeprefix("city of ")), state
 
 
+# Dimensions that name a place in words, beside a series' own location dimension (never "ethnicity").
+_PLACE_DIMENSIONS = frozenset({"place", "county", "city", "geography"})
+# Dimensions that can say which state a county or city label is in.
+_STATE_DIMENSIONS = frozenset({"state", "place", "geography"})
+
+
 def _place_columns(ds: Dataset) -> list[str]:
-    """The columns a source names places in (its place-like categorical dimensions; never a FIPS code)."""
+    """The columns a source names counties, cities and local areas in."""
+    located = {s.location_dimension for s in ds.semantic.series}
     return [
         d.column
         for d in ds.semantic.dimensions
-        if d.type == "categorical"
-        and "fips" not in d.column
-        and re.search(r"place|geograph|county|city|location|area", d.name)
+        if d.type == "categorical" and (d.name in located or d.name in _PLACE_DIMENSIONS)
     ]
 
 
-def _place_asked_name(asked: str) -> tuple[str, set[str]]:
-    """(the county or city's name as _local_name reads it, the state it is written in as name and postal code)."""
+_COUNTY_WORD = re.compile(r"\b(?:county|parish)\b", re.IGNORECASE)
+_CITY_WORD = re.compile(r"\bcity of\b", re.IGNORECASE)
+
+
+def _place_asked_name(asked: str) -> tuple[str, geo.Place | None]:
+    """(the county or city's name as _local_name reads it, the state it is written in)."""
     st = geo.containing_state(asked)
     head = asked.partition(",")[0]
-    if st is None:
-        return _local_name(head)[0], set()
-    if head == asked:  # "Travis County TX": the state is the last words
+    if st is not None and head == asked:  # "Travis County TX": the state is the last words
         head = re.sub(rf"\s+(?:{re.escape(st.name)}|{st.postal})$", "", asked, flags=re.IGNORECASE)
-    return _local_name(head)[0], {st.name.casefold(), st.postal.casefold()}
+    return _local_name(head)[0], st
 
 
-def _labelled(values: Iterable[Any], want: str, states: set[str]) -> list[str]:
-    """The labels that name the county or city asked, leaving out another state's."""
+def _labelled(values: Iterable[Any], want: str, st: geo.Place | None, county: bool) -> list[str]:
+    """The labels that name the county or city asked, leaving out ones written with another state, a city's label
+    when a county was asked (Baltimore County is not Baltimore City), and a state's own name unless a county was
+    asked (Washington County)."""
+    states = {st.name.casefold(), st.postal.casefold()} if st is not None else set()
     out = []
     for v in values:
         name, state = _local_name(str(v))
-        if name == want and geo.place(str(v)) is None and (not state or not states or state in states):
+        if name != want or (state and states and state not in states):
+            continue
+        if county and _CITY_WORD.search(str(v)):
+            continue
+        if geo.place(str(v)) is None or county:
             out.append(str(v))
     return sorted(set(out))
+
+
+def _state_said_by(column: str, value: str, st: geo.Place) -> bool | None:
+    """Whether a value of another column of the same rows says they are in state st; None when it says nothing."""
+    if column == "state_fips":
+        return value.zfill(2) == st.fips
+    if "fips" in column:
+        # A county FIPS code (leading zero dropped by some publishers); shorter codes are the publisher's own.
+        return value.zfill(5)[:2] == st.fips if len(value) in (4, 5) else None
+    if geo.place(value) is None:
+        return None
+    return geo.place(value) == st
+
+
+def _sql_is(column: str, value: str) -> str:
+    quoted = value.replace("'", "''")
+    return f"{column} = '{quoted}'"
+
+
+def _rows_in_state(engine: Engine, ds: Dataset, column: str, label: str, st: geo.Place) -> list[str] | None:
+    """The query_sql conditions that pick the label's rows in state st: [] when the table's other columns say its
+    rows are all elsewhere, None when no column says which state they are in."""
+    said = False
+    for d in ds.semantic.dimensions:
+        if d.column == column or not (d.name in _STATE_DIMENSIONS or "fips" in d.column):
+            continue
+        for value in engine.distinct_values(ds.id, d.column, {column: label}):
+            found = _state_said_by(d.column, str(value), st)
+            if found:
+                return [f"{_sql_is(column, label)} AND {_sql_is(d.column, str(value))}"]
+            said = said or found is False
+    return [] if said else None
+
+
+class _Held(NamedTuple):
+    label: str
+    where: str
+    state_checked: bool
+    asks_again: bool  # a local area in the series' own location column, which get_series can be asked for
+
+
+def _held_in(engine: Engine, ds: Dataset, column: str, asked: str) -> list[_Held]:
+    want, st = _place_asked_name(asked)
+    located = {
+        ds.semantic.dimension(s.location_dimension).column for s in ds.semantic.series if s.location_dimension
+    }
+    out = []
+    for label in _labelled(engine.distinct_values(ds.id, column), want, st, bool(_COUNTY_WORD.search(asked))):
+        written = bool(_local_name(label)[1])
+        rows = [_sql_is(column, label)]
+        checked = written
+        if st is not None and not written:
+            found = _rows_in_state(engine, ds, column, label, st)
+            if found == []:
+                continue  # the table's own columns put these rows in another state
+            checked = found is not None
+            rows = found or rows
+        if geo.place(label) is not None and not (st is not None and checked):
+            continue  # a state's own name is offered as a county only where the county's rows are confirmed
+        out.append(_Held(label, rows[0], checked, written and column in located))
+    return out
 
 
 def held_below(engine: Engine, ds: Dataset, asked: str) -> list[str]:
     """Where a source's table holds rows for a county or city asked for that this answer didn't read, so it is never
     said not to report one it does (by county, city or local area)."""
-    if geo.place(asked) is not None:
+    # A hospital's city is where its building is, never where patients live: near_hospitals names those instead.
+    if geo.place(asked) is not None or "hospital" in ds.entry.geography:
         return []
-    want, states = _place_asked_name(asked)
-    found: dict[str, list[str]] = {}
-    for column in _place_columns(ds):
-        # The pointer is extra: where the table can't be read just now, the decline itself still stands.
-        with contextlib.suppress(QueryRefused, duckdb.Error, OSError):
-            if labels := _labelled(engine.distinct_values(ds.id, column), want, states):
-                found[column] = labels
-    if not found:
+    st = geo.containing_state(asked)
+    held: list[_Held] = []
+    try:
+        for column in _place_columns(ds):
+            held += _held_in(engine, ds, column, asked)
+    except DeadlineExceeded:
+        raise  # out of time: never an answer that looks complete
+    except (QueryRefused, duckdb.Error, OSError):
+        return [f"{ds.id}: whether its table holds rows for {asked} couldn't be checked just now."]
+    if not held:
         return []
-    where = " or ".join(f"{column} = '{v}'" for column, vs in found.items() for v in vs)
-    said = _listed_labels(sorted({v for vs in found.values() for v in vs}))
+    said = _listed_labels([h.label for h in held])
+    steps = f"read them with query_sql on {ds.id} where {' OR '.join(h.where for h in held)}."
+    if any(h.asks_again for h in held):
+        steps = f"ask get_series again with that label as written, or {steps}"
+    unchecked = (
+        ""
+        if st is not None and all(h.state_checked for h in held)
+        else " County and city names repeat across states, and the state of these rows wasn't checked."
+    )
     return [
-        f"{ds.id}: {ds.entry.title} does hold rows labelled {said}, which this answer doesn't read. What to do "
-        f"next: ask get_series again with that label as written; if it still shows none, read them with query_sql on "
-        f"{ds.id} where {where}, and check the state on each row, since county and city names repeat."
+        f"{ds.id}: {ds.entry.title} does hold rows labelled {said}, which this answer doesn't read. "
+        f"What to do next: {steps}{unchecked}"
     ]
 
 
 def held_for(engine: Engine, datasets: Sequence[Dataset], locations: Sequence[str]) -> list[str]:
-    """held_below for each source once and each place asked."""
+    """held_below for each source once and each place asked, leaving out a source that isn't read for that place."""
     once = {ds.id: ds for ds in datasets}
-    return [line for ds in once.values() for loc in locations for line in held_below(engine, ds, loc)]
+    return [
+        line
+        for ds in once.values()
+        for loc in locations
+        if not_read_live(ds, [loc]) is None
+        for line in held_below(engine, ds, loc)
+    ]
+
+
+def _placed_beside(matches: Sequence[tuple[Dataset, Series]], ds: Dataset, s: Series) -> bool:
+    """Whether s is one whole area's figure read beside the same source's series by place: the places it isn't for
+    are then that series' to answer, never said to have no rows (ILINet's national figure beside its states')."""
+    return s.location_dimension is None and any(
+        d.id == ds.id and x.location_dimension is not None for d, x in matches
+    )
 
 
 def no_rows_note(engine: Engine, ds: Dataset, s: Series, unmatched: Sequence[str]) -> str:
     """The places asked that this answer has no rows for, with the hospitals each may have meant."""
     near = [n for asked in unmatched for n in near_hospitals(engine, ds, s, asked)]
-    return f"{ds.id} has no rows for: {', '.join(unmatched)}." + (
-        f" It has {'; '.join(near)}." if near else ""
+    return " ".join(
+        [
+            f"{ds.id} has no rows for: {', '.join(unmatched)}."
+            + (f" It has {'; '.join(near)}." if near else ""),
+            *held_for(engine, [ds], unmatched),
+        ]
     )
 
 
