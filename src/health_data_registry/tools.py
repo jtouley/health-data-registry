@@ -13,7 +13,7 @@ import functools
 import io
 import logging
 import re
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -5475,14 +5475,40 @@ def _reads_for(ds: Dataset, s: Series, locations: Sequence[str]) -> bool:
     )
 
 
+def _none_cover(
+    condition: str,
+    locations: Sequence[str],
+    rows: Sequence[object],
+    read_or_failed: tuple[bool, bool],
+    left_unread: Collection[str],
+) -> tuple[dict[str, list[str]], list[str]]:
+    """get_series' place_not_covered decline, for an answer that keeps its GBD hand-off beside it (#795): without it
+    an empty table reads as "no cases"."""
+    if rows or any(read_or_failed) or not left_unread:
+        return {}, []
+    return (
+        {"refused": ["place_not_covered"], "next_step": [ASK_A_COVERED_PLACE]},
+        [_not_covered_said(condition, locations)],
+    )
+
+
+def _not_covered_said(condition: str, locations: Sequence[str]) -> str:
+    return (
+        f"The sources that report '{condition}' don't cover {_listed(list(locations), 'or')}, so no numbers are "
+        "shown."
+    )
+
+
+ASK_A_COVERED_PLACE = "Ask again for a place one of these sources covers, as named above."
+
+
 def place_not_covered(condition: str, locations: Sequence[str], not_read: Mapping[str, str], fmt: Fmt) -> Out:
     """Every source of the condition was left unread because each declares coverage that leaves out the places."""
     return message(
-        f"The sources that report '{condition}' don't cover {_listed(list(locations), 'or')}, so no numbers are "
-        "shown. " + " ".join(not_read.values()),
+        f"{_not_covered_said(condition, locations)} " + " ".join(not_read.values()),
         fmt,
         refused="place_not_covered",
-        next_step="Ask again for a place one of these sources covers, as named above.",
+        next_step=ASK_A_COVERED_PLACE,
     )
 
 
@@ -5925,6 +5951,9 @@ def get_aligned_with_gbd(
         extra |= {k: list(v) for k, v in NOTHING_READ.items()}
         if "suggested_gbd_call" not in extra:  # else the note on the GBD call says no observed rows were read
             notes.insert(0, NOTHING_READ_NOTE)
+    declined, said = _none_cover(condition, locations, rows, (read_any, failed_any), skipped)
+    extra |= declined
+    notes[0:0] = said
     if fmt == "csv":
         # The CSV is what a clinician reads: each row's plain note, never the relationship and reason codes, which
         # stay in fmt="json" for a client that sorts or joins rows by them.

@@ -13,3 +13,7 @@
   surveillance areas or the United States (CDC does not say which)"), not only "as published" (#771).
 - A hand-off to the IHME GBD connector for a year after 2023 says the call is for 2023, and a by-pathogen call for a
   measure GBD doesn't have says it returns another measure (#915).
+- `get_aligned_with_gbd` for a place none of the sources covers says so and what to do next, instead of showing an
+  empty table that reads as "no cases" (#795).
+- A question naming an antifungal or its class ("fluconazole resistance in C. auris") finds CDC's resistance shares
+  instead of saying no source reports them (#503).

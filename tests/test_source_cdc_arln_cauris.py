@@ -164,3 +164,17 @@ def test_a_share_that_is_not_resistant_over_tested_fails() -> None:
 def test_a_repeated_drug_year_and_place_warns() -> None:
     assert _status([_GOOD], "one_row_per_drug_year_place") == "pass"
     assert _status([_GOOD, _GOOD], "one_row_per_drug_year_place") == "warn"
+
+
+@pytest.mark.parametrize(
+    ("words", "drug"),
+    [
+        ("fluconazole resistance in C. auris", "Fluconazole"),
+        ("echinocandin-resistant C. auris", "Micafungin Or Anidulafungin"),
+        ("amphotericin B resistant C. auris", "Amphotericin B"),
+    ],
+)
+def test_a_question_naming_a_drug_finds_the_resistance_series(words: str, drug: str) -> None:
+    # #503: it was told no source reports it. Each row says its drug, and the drug asked is among them.
+    found = tools.series_for(load_registry(ROOT), words)
+    assert drug in {s.filters["drug"] for ds, s in found if ds.id == DS}
