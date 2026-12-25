@@ -372,6 +372,11 @@ from {{ ref('int_who_gho_dtp3_coverage_place_keys') }} as src
 where src."spatial_dim" is not null and src.place_key is null
 group by src."spatial_dim"
 union all
+select 'who_gho_gonorrhoea_isolates_tested' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_who_gho_gonorrhoea_isolates_tested_place_keys') }} as src
+where src."spatial_dim" is not null and src.place_key is null
+group by src."spatial_dim"
+union all
 select 'who_gho_gonorrhoea_resistance' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_who_gho_gonorrhoea_resistance_place_keys') }} as src
 where src."spatial_dim" is not null and src.place_key is null

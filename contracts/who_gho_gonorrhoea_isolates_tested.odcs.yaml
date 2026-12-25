@@ -1,0 +1,365 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: who_gho_gonorrhoea_isolates_tested
+name: Antimicrobial resistance or decreased susceptibiity (DS/R) to antimicrobials testing  in Neisseria gonorrhoea
+  isolates (WHO-GASP) (number)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: 'WHO Global Health Observatory indicator GASP_ISOLATESTESTED_NUMBER: the number of Neisseria gonorrhoeae
+    isolates tested against one antibiotic (WHO GASP), by place and year.'
+  usage: Read one value for a place and year. Fetched from WHO at run time; never mirrored. A failed data check
+    comes with the answer as a plain-words caveat and the rows are shown as WHO published them.
+  limitations: 'A count of laboratory isolates, not of people or cases of gonorrhoea. 19 of 2,713 rows (2026-12-25)
+    pool two or more years, filed under the last of them; time_period says which years a row covers. Never add counts
+    across antibiotics: one isolate is tested against several. WHO''s Terms and Conditions for datasets apply: public
+    health purposes only, no commercial promotion, only minimal changes without WHO''s written authorization.'
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://ghoapi.azureedge.net/api/GASP_ISOLATESTESTED_NUMBER
+    description: GHO OData endpoint for the indicator (fetched 2026-12-25, one page)
+  - type: businessDefinition
+    url: https://ghoapi.azureedge.net/api/Indicator
+    description: GHO indicator list giving the code and name
+  - type: businessDefinition
+    url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/who-gasp-number-of-isolates-resistance-azithromycin
+    description: 'WHO''s indicator metadata: definition and method (IMRID 5551, read 2026-12-25)'
+  - type: businessDefinition
+    url: https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions
+    description: WHO's Terms and Conditions for datasets (read 2026-11-25)
+context:
+  instructions: 'WHO indicator GASP_ISOLATESTESTED_NUMBER: the number of Neisseria gonorrhoeae isolates tested against
+    one antibiotic (WHO GASP). One row is one place in one year. The figures are WHO''s, read live and never stored;
+    give WHO''s terms with them.'
+  constraints:
+  - id: who-terms
+    constraint: Do not use these data to promote a commercial enterprise, and do not publish a copy.
+    authoritativeDefinitions:
+    - type: businessDefinition
+      url: https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions
+servers:
+- id: who_gho
+  server: ghoapi.azureedge.net
+  type: api
+  location: https://ghoapi.azureedge.net/api/GASP_ISOLATESTESTED_NUMBER
+  description: OData v4 JSON; rows are under the 'value' array. The adapter keeps only the columns listed in the
+    schema.
+schema:
+- name: who_gho_gonorrhoea_isolates_tested
+  physicalName: who_gho_gonorrhoea_isolates_tested
+  physicalType: table
+  logicalType: object
+  description: One row per place, year, antibiotic and time period.
+  dataGranularityDescription: place x year x antibiotic x time_period
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: https://ghoapi.azureedge.net/api/GASP_ISOLATESTESTED_NUMBER
+  context:
+    instructions: Read one published value for a place and year.
+    constraints:
+    - id: a-missing-place-is-not-zero
+      constraint: Do not read a country or year with no row, or no number, as 0.
+      authoritativeDefinitions:
+      - type: businessDefinition
+        url: https://ghoapi.azureedge.net/api/GASP_ISOLATESTESTED_NUMBER
+    - id: never-add-rates
+      constraint: Do not add or average these values across places, years or groups.
+    - id: isolates-not-people
+      constraint: Do not count isolates as people or cases.
+      authoritativeDefinitions:
+      - type: businessDefinition
+        url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/who-gasp-number-of-isolates-resistance-azithromycin
+    verifiedStatements:
+    - question: How many gonorrhoea isolates did the United Kingdom test against ceftriaxone in 2022?
+    - question: Which countries tested at least 100 isolates in the latest year?
+  customProperties:
+  - property: totalRows
+    value: none
+    description: 'Every row is a country: the indicator had no region or global row on 2026-12-25.'
+  - property: tableShape
+    value: estimate_table
+  - property: conformedDimensions
+    value:
+      place:
+        match: iso3
+        matchOnly: true
+        column: spatial_dim
+      time:
+        year: time_dim
+    description: A country by ISO 3166-1 alpha-3.
+  - property: idDimensions
+    value:
+      condition: indicator_code
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: time_dim
+      provisionalFlag: null
+    description: One indicator, so one condition and one definition (WHO's indicator metadata).
+  properties:
+  - name: id
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: WHO's row identifier in the GHO database; used only for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: Id
+  - name: indicator_code
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: GHO indicator code; always GASP_ISOLATESTESTED_NUMBER.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: IndicatorCode
+    quality:
+    - id: indicator_is_the_one_asked_for
+      dimension: conformity
+      severity: error
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - GASP_ISOLATESTESTED_NUMBER
+      mustBe: 0
+      description: The endpoint is the GASP_ISOLATESTESTED_NUMBER indicator (GHO indicator list); a row for another
+        indicator would be a different measure.
+  - name: spatial_dim_type
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Kind of place: COUNTRY (the kinds this indicator had on 2026-12-25).'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: SpatialDimType
+    enum:
+    - value: COUNTRY
+    quality:
+    - id: place_kind_is_one_whos_data_had
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - COUNTRY
+      mustBe: 0
+      description: The kinds of place this indicator had on 2026-12-25. Another kind would be neither a country
+        nor a marked aggregate.
+  - name: spatial_dim
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Place code: ISO 3166-1 alpha-3 for countries (for example KEN).'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: SpatialDim
+    examples:
+    - KEN
+    - IND
+    quality:
+    - id: country_code_is_three_letters
+      dimension: conformity
+      severity: error
+      type: sql
+      description: 'A country row carries a three-letter code: ISO 3166-1 alpha-3, and XKX, which WHO uses for Kosovo.'
+      query: SELECT COUNT(*) FROM {object} WHERE spatial_dim_type = 'COUNTRY' AND NOT regexp_full_match(spatial_dim,
+        '[A-Z]{3}')
+      mustBe: 0
+  - name: parent_location_code
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: WHO region code of the country; empty for aggregate rows.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: ParentLocationCode
+  - name: parent_location
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: WHO region name of the country; empty for aggregate rows.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: ParentLocation
+  - name: time_dim
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: Calendar year (2009 to 2022 on 2026-12-25).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: TimeDim
+  - name: dim1
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The antibiotic, as WHO codes it: ANTIBIOTIC_CIP ciprofloxacin, ANTIBIOTIC_AZM azithromycin, ANTIBIOTIC_CRO
+      ceftriaxone, ANTIBIOTIC_CFM cefixime, ANTIBIOTIC_ESC extended-spectrum cephalosporins (ceftriaxone and cefixime
+      combined).'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Dim1
+    quality:
+    - id: antibiotic_is_one_the_series_read
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - ANTIBIOTIC_CIP
+        - ANTIBIOTIC_AZM
+        - ANTIBIOTIC_CRO
+        - ANTIBIOTIC_CFM
+        - ANTIBIOTIC_ESC
+      mustBe: 0
+      description: The five codes this indicator had on 2026-12-25. Another antibiotic would be left out of every
+        series.
+  - name: time_period
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'The years WHO says the row covers: the year itself, or a range such as 2018-2019 filed under the
+      later year.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: TimeDimensionValue
+    quality:
+    - id: row_covers_one_year
+      dimension: consistency
+      severity: warn
+      type: sql
+      description: Some rows pool two or more years and are filed under the last of them; such a figure is not one
+        year's.
+      query: SELECT COUNT(*) FROM {object} WHERE time_period <> CAST(time_dim AS VARCHAR)
+      mustBe: 0
+  - name: value_text
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: WHO's display string for the value. Kept for display only; numbers come from the numeric columns.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: Value
+  - name: numeric_value
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: The number of Neisseria gonorrhoeae isolates tested against one antibiotic (WHO GASP).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: NumericValue
+    - property: unit
+      value: '1'
+    - property: measureMeaning
+      value:
+        is: The number of Neisseria gonorrhoeae isolates tested against one antibiotic (WHO GASP).
+        isNot: Not a count of cases or people.
+      description: From WHO's indicator definition. Shown with every answer that reads it.
+    quality:
+    - id: value_not_negative
+      dimension: conformity
+      severity: error
+      type: sql
+      description: WHO's unit is isolates tested, so a value is never negative.
+      query: SELECT COUNT(*) FROM {object} WHERE numeric_value < 0
+      mustBe: 0
+    - id: some_values_present
+      dimension: completeness
+      severity: error
+      type: sql
+      description: 'Fill rate at error level: an all-empty value column passes every check on it.'
+      query: SELECT COUNT(*) FROM {object} WHERE numeric_value IS NOT NULL
+      mustBeGreaterThan: 0
+  - name: comments
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: WHO's free-text note on the row, when given (none on 2026-12-25).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: Comments
+    - property: mayBeEmpty
+      value: true
+  - name: date
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Timestamp WHO gives for the row in the GHO database (ISO 8601 with offset).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: Date
+  quality:
+  - id: one_row_per_place_and_year_and_antibiotic_and_period
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: 'Grain: one value per spatial_dim, time_dim, dim1, time_period (an exact structural fact of the
+      full indicator on 2026-12-25).'
+    query: SELECT COUNT(*) FROM (SELECT spatial_dim, time_dim, dim1, time_period FROM {object} GROUP BY spatial_dim,
+      time_dim, dim1, time_period HAVING COUNT(*) > 1)
+    mustBe: 0
+customProperties:
+- property: licence
+  value: WHO-dataset-terms
+- property: redistribution
+  value: false
+- property: citation
+  value: 'World Health Organization. Global Health Observatory, indicator GASP_ISOLATESTESTED_NUMBER: Antimicrobial
+    resistance or decreased susceptibiity (DS/R) to antimicrobials testing  in Neisseria gonorrhoea isolates (WHO-GASP)
+    (number). https://ghoapi.azureedge.net/api/GASP_ISOLATESTESTED_NUMBER'
+- property: refresh
+  value: annual
+- property: rateDenominator
+  value: 'none: the figure is a count of isolates'
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None: the indicator carries no reliability mark.'
+- property: openQuestions
+  value:
+  - 'Licence: the same WHO Terms and Conditions for datasets as who_gho_tb_incidence (public health purposes, no
+    commercial promotion, only minimal changes without WHO''s written authorization). Maintainer to confirm, as
+    for tuberculosis.'
+  - WHO has announced a successor to the GHO OData API; when ghoapi.azureedge.net is retired the adapter and api_url
+    must move. Current status not checked.
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-25'
+    url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/who-gasp-number-of-isolates-resistance-azithromycin
+    quotes:
+    - 'Definition: What it measures: the number of isolates tested for a specific antibiotic'
+    - The aims of WHO GASP include collecting ≥ 100 representative gonococcal isolates per country and year
+  - retrieved_at: '2026-12-25'
+    url: https://ghoapi.azureedge.net/api/GASP_ISOLATESTESTED_NUMBER
+    raw_sha256: c976443e87dfe9564d6a6ae21fa4308af1c64607fbe2fb5a881ad6d5fcdbba8c
+    supports: 'Exact structural facts: one page; one row per spatial_dim, time_dim, dim1, time_period.'

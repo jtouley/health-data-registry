@@ -1,0 +1,127 @@
+dataset: who_gho_gonorrhoea_isolates_tested
+version: 0.1.0
+dimensions:
+- name: place
+  column: spatial_dim
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries beside them
+  description: Country (ISO3).
+- name: place_type
+  column: spatial_dim_type
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries
+  description: COUNTRY or WHO's aggregate kind.
+- name: year
+  column: time_dim
+  type: time
+  grain: year
+  non_additive: false
+  description: Calendar year.
+- name: antibiotic
+  column: dim1
+  type: categorical
+  non_additive: true
+  non_additive_reason: each value is read on its own
+  description: 'The antibiotic, as WHO codes it: ANTIBIOTIC_CIP ciprofloxacin, ANTIBIOTIC_AZM azithromycin, ANTIBIOTIC_CRO
+    ceftriaxone, ANTIBIOTIC_CFM cefixime, ANTIBIOTIC_ESC extended-spectrum cephalosporins (ceftriaxone and cefixime
+    combined).'
+measures:
+- name: gonorrhoea_isolates_tested
+  column: numeric_value
+  kind: estimate
+  unit: isolates tested
+  description: The number of Neisseria gonorrhoeae isolates tested against one antibiotic (WHO GASP).
+metrics:
+- name: gonorrhoea_isolates_tested_ciprofloxacin
+  description: Gonorrhoea isolates tested (WHO GASP), ciprofloxacin.
+  measure: gonorrhoea_isolates_tested
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - dim1 = 'ANTIBIOTIC_CIP'
+  uncertainty: none
+  uncertainty_reason: WHO publishes this indicator without a range.
+- name: gonorrhoea_isolates_tested_azithromycin
+  description: Gonorrhoea isolates tested (WHO GASP), azithromycin.
+  measure: gonorrhoea_isolates_tested
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - dim1 = 'ANTIBIOTIC_AZM'
+  uncertainty: none
+  uncertainty_reason: WHO publishes this indicator without a range.
+- name: gonorrhoea_isolates_tested_ceftriaxone
+  description: Gonorrhoea isolates tested (WHO GASP), ceftriaxone.
+  measure: gonorrhoea_isolates_tested
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - dim1 = 'ANTIBIOTIC_CRO'
+  uncertainty: none
+  uncertainty_reason: WHO publishes this indicator without a range.
+- name: gonorrhoea_isolates_tested_cefixime
+  description: Gonorrhoea isolates tested (WHO GASP), cefixime.
+  measure: gonorrhoea_isolates_tested
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - dim1 = 'ANTIBIOTIC_CFM'
+  uncertainty: none
+  uncertainty_reason: WHO publishes this indicator without a range.
+- name: gonorrhoea_isolates_tested_esc
+  description: Gonorrhoea isolates tested (WHO GASP), extended-spectrum cephalosporins.
+  measure: gonorrhoea_isolates_tested
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - dim1 = 'ANTIBIOTIC_ESC'
+  uncertainty: none
+  uncertainty_reason: WHO publishes this indicator without a range.
+series:
+- condition: GASP_ISOLATESTESTED_NUMBER
+  label: Gonorrhoea isolates tested (WHO GASP), ciprofloxacin
+  metric: gonorrhoea_isolates_tested_ciprofloxacin
+  measure: estimate
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - tested
+  - isolates
+- condition: GASP_ISOLATESTESTED_NUMBER
+  label: Gonorrhoea isolates tested (WHO GASP), azithromycin
+  metric: gonorrhoea_isolates_tested_azithromycin
+  measure: estimate
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - tested
+  - isolates
+- condition: GASP_ISOLATESTESTED_NUMBER
+  label: Gonorrhoea isolates tested (WHO GASP), ceftriaxone
+  metric: gonorrhoea_isolates_tested_ceftriaxone
+  measure: estimate
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - tested
+  - isolates
+- condition: GASP_ISOLATESTESTED_NUMBER
+  label: Gonorrhoea isolates tested (WHO GASP), cefixime
+  metric: gonorrhoea_isolates_tested_cefixime
+  measure: estimate
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - tested
+  - isolates
+- condition: GASP_ISOLATESTESTED_NUMBER
+  label: Gonorrhoea isolates tested (WHO GASP), extended-spectrum cephalosporins
+  metric: gonorrhoea_isolates_tested_esc
+  measure: estimate
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - tested
+  - isolates
