@@ -71,8 +71,7 @@ source:
     verified: true
     evidence: 'Crossref, read 25 Dec 2026: JIAS volume 13, issue S4 (November 2010) holds 245 works under
       10.1186/1758-2652-13-s4-*, one DOI per abstract (keynote, oral and poster codes), CC BY 3.0 with text;
-      one says Abstract withdrawn and is left out. That this is the 10th congress (Glasgow, November 2010)
-      is inferred and is an open question until the maintainer confirms it.'
+      one says Abstract withdrawn and is left out. The text OpenAlex or Crossref gives for these works is the line 7-11 November 2010, Tenth International Congress on Drug Therapy in HIV Infection, Glasgow, so this is the 10th congress.'
   - year: 2012
     issn: 1758-2652
     volume: '15'

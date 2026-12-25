@@ -13,6 +13,11 @@ from health_data_registry.registry import load_registry
 
 pytestmark = pytest.mark.network
 
+# OpenAlex answers a request for 10.1093/jpids/piag070/piag070.011 (the 2026 St. Jude/PIDS abstract "Immunity
+# Interrupted") with the same title under the later journal article's DOI, having merged the two works. Crossref
+# still lists the abstract under its own DOI, and the harvester drops a DOI Crossref didn't list.
+OPENALEX_ANSWERS_UNDER_ANOTHER_DOI = frozenset({"10.1016/j.jcv.2026.105994"})
+
 
 def test_each_conference_route_answers_as_catalogued() -> None:
     reg = load_registry()
@@ -28,6 +33,4 @@ def test_each_conference_route_answers_as_catalogued() -> None:
             assert r.volume == sup.volume and r.title, (key, r.doi)
         dois = [r.doi for r in page.records[:5]]
         found = {r.doi for r in doi.parse_openalex(get(doi.openalex_url(dois)).content)}
-        # OpenAlex may merge an abstract into the later paper and answer under the paper's DOI (seen for a 2026
-        # JPIDS abstract); the harvester keeps only the DOIs Crossref listed, so only an empty overlap breaks a route.
-        assert found & set(dois), key
+        assert found and found - OPENALEX_ANSWERS_UNDER_ANOTHER_DOI <= set(dois), key

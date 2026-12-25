@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: icid_abstracts
 name: ICID abstracts (IJID supplement)
-version: 0.3.2
+version: 0.4.0
 status: draft
 domain: research_landscape
 description:
@@ -110,6 +110,15 @@ schema:
     customProperties:
     - property: role
       value: attribute
+    quality:
+    - id: title_is_not_front_matter
+      dimension: conformity
+      severity: warn
+      type: sql
+      description: 'No row is a supplement''s front matter (an introduction, index or withdrawal notice) rather than an
+        abstract.'
+      query: "SELECT COUNT(*) FROM {object} WHERE regexp_full_match(lower(trim(title)), '(introduction|author index|editorial board|supplement title page|abstract withdrawn|withdrawn|welcome|contents|table of contents|foreword)[.]?') OR regexp_full_match(lower(title), 'abstracts?\\b.*(congress|conference).*')"
+      mustBe: 0
   - name: authors
     physicalType: VARCHAR
     logicalType: string
@@ -252,6 +261,14 @@ schema:
     customProperties:
     - property: role
       value: attribute
+    quality:
+    - id: abstract_text_is_an_abstract
+      dimension: completeness
+      severity: warn
+      type: sql
+      description: 'Text shorter than 200 characters is a placeholder or a fragment, not an abstract.'
+      query: "SELECT COUNT(*) FROM {object} WHERE abstract_text IS NOT NULL AND length(abstract_text) < 200"
+      mustBe: 0
   - name: abstract_tier
     physicalType: VARCHAR
     logicalType: string

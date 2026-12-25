@@ -14,6 +14,9 @@ description:
     are not in the APIs.
   authoritativeDefinitions:
   - type: canonicalUrl
+    url: https://academic.oup.com/jpids/supplements
+    description: 'The publisher''s list of JPIDS supplements (read 25 Dec 2026)'
+  - type: canonicalUrl
     url: https://www.crossref.org/documentation/retrieve-metadata/rest-api/
     description: Crossref REST API documentation (read 24 Nov 2026)
   - type: canonicalUrl
@@ -23,20 +26,33 @@ description:
     url: https://dev.europepmc.org/RestfulWebService
     description: Europe PMC RESTful web service (read 24 Nov 2026)
 context:
-  instructions: 'Titles, authors, DOI links and rule-based tags of St. Jude/PIDS abstracts, one row per DOI, so someone
-    can see what has already been presented. Cite an abstract by its DOI link and say it was a conference
+  instructions: 'One row is one conference abstract, listed by DOI: title, authors, link and rule-based tags. Use it to
+    see what has already been presented. Cite an abstract by its DOI link and call it a conference
     abstract.'
   constraints:
   - id: abstract-is-not-a-paper
-    constraint: Do not present an abstract's finding as a peer-reviewed result.
+    constraint: 'Do not present an abstract''s finding as a peer-reviewed result.'
+    authoritativeDefinitions:
+    - {type: businessDefinition, url: "https://www.crossref.org/documentation/retrieve-metadata/rest-api/"}
+  - id: case-report-is-not-a-rate
+    constraint: 'Do not count case reports as a rate, a frequency or a number of cases; a case report describes one
+      patient or a few.'
+    authoritativeDefinitions:
+    - {type: businessDefinition, url: "https://www.crossref.org/documentation/retrieve-metadata/rest-api/"}
   - id: tags-are-word-rules
-    constraint: Do not read a missing tag as meaning the abstract does not concern that topic. Tags come from fixed word
-      rules over the title and text.
+    constraint: 'Do not read a missing tag as meaning the abstract does not concern that topic. Tags come from fixed
+      word rules over the title and text.'
+    authoritativeDefinitions:
+    - {type: businessDefinition, url: "https://www.crossref.org/documentation/retrieve-metadata/rest-api/"}
   - id: a-subset-of-meetings
-    constraint: Do not say nothing was presented on a topic because no row matches. The index holds only what the
-      journal supplements published by DOI, for the years the catalog entry lists.
+    constraint: 'Do not say nothing was presented on a topic because no row matches. The index holds only what journal
+      supplements published by DOI, for the listed years.'
+    authoritativeDefinitions:
+    - {type: businessDefinition, url: "https://www.crossref.org/documentation/retrieve-metadata/rest-api/"}
   - id: licence-limits-text
-    constraint: Do not republish abstract text whose abstract_tier is not public.
+    constraint: 'Do not republish abstract text whose abstract_tier is not public.'
+    authoritativeDefinitions:
+    - {type: businessDefinition, url: "https://www.crossref.org/documentation/retrieve-metadata/rest-api/"}
 servers:
 - id: crossref
   server: api.crossref.org
@@ -61,6 +77,13 @@ schema:
   logicalType: object
   description: One row per abstract DOI.
   dataGranularityDescription: abstract DOI (within one conference year)
+  context:
+    instructions: 'Abstracts on infections in children, many on transplant and cancer patients and on global health, as
+      published in JPIDS supplements. The meeting record holds no session type, presenter or acceptance
+      rate, and abstracts not printed in the supplement are missing.'
+    verifiedStatements:
+    - question: 'Has a case like this child''s infection been presented at the St. Jude/PIDS conference?'
+    - question: 'What has been presented on fever in children with cancer?'
   customProperties:
   - property: totalRows
     value: none
@@ -89,6 +112,15 @@ schema:
     customProperties:
     - property: role
       value: dimension
+    quality:
+    - id: conference_is_this_meeting
+      dimension: consistency
+      severity: error
+      type: sql
+      description: 'Every row is the St. Jude/PIDS Pediatric Infectious Diseases Conference (the catalog''s
+        conference_name); any other value is another meeting''s record.'
+      query: "SELECT COUNT(*) FROM {object} WHERE conference <> 'St. Jude/PIDS Pediatric Infectious Diseases Conference'"
+      mustBe: 0
   - name: year
     physicalType: INTEGER
     logicalType: integer
@@ -98,6 +130,14 @@ schema:
     customProperties:
     - property: role
       value: dimension
+    quality:
+    - id: year_is_catalogued
+      dimension: conformity
+      severity: error
+      type: sql
+      description: 'Every row is in a conference year the catalog lists a supplement for.'
+      query: "SELECT COUNT(*) FROM {object} WHERE year NOT IN (2020, 2021, 2022, 2023, 2024, 2025, 2026)"
+      mustBe: 0
   - name: granularity
     physicalType: VARCHAR
     logicalType: string
@@ -125,6 +165,15 @@ schema:
     customProperties:
     - property: role
       value: attribute
+    quality:
+    - id: title_is_not_front_matter
+      dimension: conformity
+      severity: warn
+      type: sql
+      description: 'No row is a supplement''s front matter (an introduction, index or withdrawal notice) rather than an
+        abstract.'
+      query: "SELECT COUNT(*) FROM {object} WHERE regexp_full_match(lower(trim(title)), '(introduction|author index|editorial board|supplement title page|abstract withdrawn|withdrawn|welcome|contents|table of contents|foreword)[.]?') OR regexp_full_match(lower(title), 'abstracts?\\b.*(congress|conference).*')"
+      mustBe: 0
   - name: authors
     physicalType: VARCHAR
     logicalType: string
@@ -267,6 +316,15 @@ schema:
     customProperties:
     - property: role
       value: attribute
+    quality:
+    - id: abstract_text_is_an_abstract
+      dimension: completeness
+      severity: warn
+      type: sql
+      description: 'Text shorter than 200 characters is a placeholder (a congress name, a retraction or removal notice)
+        or a fragment, not an abstract.'
+      query: "SELECT COUNT(*) FROM {object} WHERE abstract_text IS NOT NULL AND length(abstract_text) < 200"
+      mustBe: 0
   - name: abstract_tier
     physicalType: VARCHAR
     logicalType: string

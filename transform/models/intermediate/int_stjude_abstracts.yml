@@ -29,6 +29,60 @@ models:
           contract: contracts/stjude_abstracts.odcs.yaml
           checks: This copy of the source has no rows, so there is nothing to answer from.
   - odcs_check:
+      name: stjude_abstracts_conference_is_this_meeting
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE conference <> 'St. Jude/PIDS Pediatric Infectious Diseases
+          Conference'
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: consistency
+          rule: conference_is_this_meeting
+          contract: contracts/stjude_abstracts.odcs.yaml
+          checks: Every row is the St. Jude/PIDS Pediatric Infectious Diseases Conference (the catalog's conference_name);
+            any other value is another meeting's record.
+  - odcs_check:
+      name: stjude_abstracts_year_is_catalogued
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE year NOT IN (2020, 2021, 2022, 2023, 2024, 2025, 2026)
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: conformity
+          rule: year_is_catalogued
+          contract: contracts/stjude_abstracts.odcs.yaml
+          checks: Every row is in a conference year the catalog lists a supplement for.
+  - odcs_check:
+      name: stjude_abstracts_title_is_not_front_matter
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE regexp_full_match(lower(trim(title)), '(introduction|author
+          index|editorial board|supplement title page|abstract withdrawn|withdrawn|welcome|contents|table of contents|foreword)[.]?')
+          OR regexp_full_match(lower(title), 'abstracts?\b.*(congress|conference).*')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: title_is_not_front_matter
+          contract: contracts/stjude_abstracts.odcs.yaml
+          checks: No row is a supplement's front matter (an introduction, index or withdrawal notice) rather than
+            an abstract.
+  - odcs_check:
+      name: stjude_abstracts_abstract_text_is_an_abstract
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE abstract_text IS NOT NULL AND length(abstract_text) < 200
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: abstract_text_is_an_abstract
+          contract: contracts/stjude_abstracts.odcs.yaml
+          checks: Text shorter than 200 characters is a placeholder (a congress name, a retraction or removal notice)
+            or a fragment, not an abstract.
+  - odcs_check:
       name: stjude_abstracts_retrieved_at_filled
       arguments:
         measure_sql: SELECT COUNT(*) FROM {object} WHERE retrieved_at IS NULL OR trim(retrieved_at) = ''

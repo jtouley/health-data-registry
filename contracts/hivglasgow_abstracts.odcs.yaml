@@ -14,6 +14,9 @@ description:
     are not in the APIs.
   authoritativeDefinitions:
   - type: canonicalUrl
+    url: https://onlinelibrary.wiley.com/journal/17582652
+    description: 'The journal''s site (read 25 Dec 2026)'
+  - type: canonicalUrl
     url: https://www.crossref.org/documentation/retrieve-metadata/rest-api/
     description: Crossref REST API documentation (read 24 Nov 2026)
   - type: canonicalUrl
@@ -23,20 +26,33 @@ description:
     url: https://dev.europepmc.org/RestfulWebService
     description: Europe PMC RESTful web service (read 24 Nov 2026)
 context:
-  instructions: 'Titles, authors, DOI links and rule-based tags of HIV Glasgow abstracts, one row per DOI, so someone
-    can see what has already been presented. Cite an abstract by its DOI link and say it was a conference
+  instructions: 'One row is one conference abstract, listed by DOI: title, authors, link and rule-based tags. Use it to
+    see what has already been presented. Cite an abstract by its DOI link and call it a conference
     abstract.'
   constraints:
   - id: abstract-is-not-a-paper
-    constraint: Do not present an abstract's finding as a peer-reviewed result.
+    constraint: 'Do not present an abstract''s finding as a peer-reviewed result.'
+    authoritativeDefinitions:
+    - {type: businessDefinition, url: "https://www.crossref.org/documentation/retrieve-metadata/rest-api/"}
+  - id: case-report-is-not-a-rate
+    constraint: 'Do not count case reports as a rate, a frequency or a number of cases; a case report describes one
+      patient or a few.'
+    authoritativeDefinitions:
+    - {type: businessDefinition, url: "https://www.crossref.org/documentation/retrieve-metadata/rest-api/"}
   - id: tags-are-word-rules
-    constraint: Do not read a missing tag as meaning the abstract does not concern that topic. Tags come from fixed word
-      rules over the title and text.
+    constraint: 'Do not read a missing tag as meaning the abstract does not concern that topic. Tags come from fixed
+      word rules over the title and text.'
+    authoritativeDefinitions:
+    - {type: businessDefinition, url: "https://www.crossref.org/documentation/retrieve-metadata/rest-api/"}
   - id: a-subset-of-meetings
-    constraint: Do not say nothing was presented on a topic because no row matches. The index holds only what the
-      journal supplements published by DOI, for the years the catalog entry lists.
+    constraint: 'Do not say nothing was presented on a topic because no row matches. The index holds only what journal
+      supplements published by DOI, for the listed years.'
+    authoritativeDefinitions:
+    - {type: businessDefinition, url: "https://www.crossref.org/documentation/retrieve-metadata/rest-api/"}
   - id: licence-limits-text
-    constraint: Do not republish abstract text whose abstract_tier is not public.
+    constraint: 'Do not republish abstract text whose abstract_tier is not public.'
+    authoritativeDefinitions:
+    - {type: businessDefinition, url: "https://www.crossref.org/documentation/retrieve-metadata/rest-api/"}
 servers:
 - id: crossref
   server: api.crossref.org
@@ -61,6 +77,14 @@ schema:
   logicalType: object
   description: One row per abstract DOI.
   dataGranularityDescription: abstract DOI (within one conference year)
+  context:
+    instructions: 'Abstracts on HIV drug therapy, resistance and coinfections, as published in Journal of the
+      International AIDS Society supplements. Only the 2010, 2012 and 2014 congresses are indexed. For 2010
+      the APIs give only the congress name and dates in place of each abstract''s text, so read those at
+      their links.'
+    verifiedStatements:
+    - question: 'What has been presented on switching antiretroviral therapy?'
+    - question: 'Has a similar drug interaction with antiretrovirals been reported?'
   customProperties:
   - property: totalRows
     value: none
@@ -89,6 +113,15 @@ schema:
     customProperties:
     - property: role
       value: dimension
+    quality:
+    - id: conference_is_this_meeting
+      dimension: consistency
+      severity: error
+      type: sql
+      description: 'Every row is the HIV Glasgow Congress on Drug Therapy in HIV Infection (the catalog''s
+        conference_name); any other value is another meeting''s record.'
+      query: "SELECT COUNT(*) FROM {object} WHERE conference <> 'HIV Glasgow Congress on Drug Therapy in HIV Infection'"
+      mustBe: 0
   - name: year
     physicalType: INTEGER
     logicalType: integer
@@ -98,6 +131,14 @@ schema:
     customProperties:
     - property: role
       value: dimension
+    quality:
+    - id: year_is_catalogued
+      dimension: conformity
+      severity: error
+      type: sql
+      description: 'Every row is in a conference year the catalog lists a supplement for.'
+      query: "SELECT COUNT(*) FROM {object} WHERE year NOT IN (2010, 2012, 2014)"
+      mustBe: 0
   - name: granularity
     physicalType: VARCHAR
     logicalType: string
@@ -125,6 +166,15 @@ schema:
     customProperties:
     - property: role
       value: attribute
+    quality:
+    - id: title_is_not_front_matter
+      dimension: conformity
+      severity: warn
+      type: sql
+      description: 'No row is a supplement''s front matter (an introduction, index or withdrawal notice) rather than an
+        abstract.'
+      query: "SELECT COUNT(*) FROM {object} WHERE regexp_full_match(lower(trim(title)), '(introduction|author index|editorial board|supplement title page|abstract withdrawn|withdrawn|welcome|contents|table of contents|foreword)[.]?') OR regexp_full_match(lower(title), 'abstracts?\\b.*(congress|conference).*')"
+      mustBe: 0
   - name: authors
     physicalType: VARCHAR
     logicalType: string
@@ -267,6 +317,15 @@ schema:
     customProperties:
     - property: role
       value: attribute
+    quality:
+    - id: abstract_text_is_an_abstract
+      dimension: completeness
+      severity: warn
+      type: sql
+      description: 'Text shorter than 200 characters is a placeholder (a congress name, a retraction or removal notice)
+        or a fragment, not an abstract.'
+      query: "SELECT COUNT(*) FROM {object} WHERE abstract_text IS NOT NULL AND length(abstract_text) < 200"
+      mustBe: 0
   - name: abstract_tier
     physicalType: VARCHAR
     logicalType: string
@@ -461,7 +520,7 @@ customProperties:
   value:
   - 'Which supplement holds which conference year is stated, with its evidence, in the catalog entry. Each
     route was read from Crossref on 25 Dec 2026; works listed per year: 2010: 244, 2012: 355, 2014: 345.'
-  - 'Confirm that volume 13 S4, 15 S4 and 17 4S3 are the 10th, 11th and 12th congresses.'
+  - 'Confirm that volume 15 S4 and 17 4S3 are the 11th and 12th congresses.'
   - 'Later congresses appear in Crossref as one DOI for the whole abstract book, so they are not
     catalogued.'
   - 'Crossref gives CC BY 3.0 for these abstracts, so a row with every attribution field is in the public
@@ -470,3 +529,6 @@ customProperties:
   - 'Abstract text is rebuilt from OpenAlex''s inverted index or from Crossref by removing JATS markup;
     confirm that this plain-text form is acceptable as published text.'
   - 'Matching to full papers (pubmed_pmid) comes only from Europe PMC when it indexes the abstract itself.'
+  - 'For all 244 abstracts of 2010 the text the APIs give is the congress line (7-11 November 2010, Tenth
+    International Congress on Drug Therapy in HIV Infection, Glasgow), not the abstract; it also confirms
+    which congress volume 13 S4 holds.'
