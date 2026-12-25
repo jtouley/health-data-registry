@@ -9,8 +9,6 @@ as its counterpart. Synthetic rows only (hard rule 5); no IHME call is made.
 from __future__ import annotations
 
 import asyncio
-import csv
-import io
 import re
 from pathlib import Path
 from typing import Any
@@ -24,6 +22,7 @@ from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, RegistryError, load_registry
 from health_data_registry.server import build_server
 from health_data_registry.store import build_snapshot, write_ndjson
+from health_data_registry.tools import csv_records
 from tests.conftest import CATALOG, CONTRACT, RECORDS, SEMANTIC, raw_fetch, write_registry
 from tests.smoke.fixtures import CLINICAL, NNDSS, NNDSS_ROWS, NNDSS_URL, ROOT, nndss
 
@@ -184,7 +183,7 @@ def test_the_csv_a_clinician_reads_shows_the_plain_note_and_no_codes(real: tuple
     codes stay in fmt="json" for client code (#913)."""
     text = _cauris(real, 2022, 2025, fmt="csv")
     table = text.split("\n\n", 1)[0]
-    rows = list(csv.DictReader(io.StringIO(table)))
+    rows = csv_records(table)
     assert rows and all(
         r["gbd_relationship_note"].startswith("Background only, not this row's GBD counterpart") for r in rows
     )
@@ -340,7 +339,7 @@ def test_a_clinician_asking_about_c_auris_in_michigan_is_not_handed_a_2023_genus
     out = asyncio.run(server.call_tool("get_aligned_with_gbd", args))
     content = getattr(out, "content", [])
     text = str(getattr(content[0], "text", "")) if content else ""
-    table = list(csv.DictReader(io.StringIO(text.split("\n\n", 1)[0])))
+    table = csv_records(text.split("\n\n", 1)[0])
     years = {r["year"] for r in table}
     assert {"2023", "2024", "2025"} <= years
     assert "context_only" not in text  # the clinician reads the plain note, never the code

@@ -195,11 +195,10 @@ def test_a_county_question_reads_four_pages_and_the_analyses_reuse_them(reg: Reg
 
 
 def test_another_countys_question_reads_its_own_pages(reg: Registry) -> None:
-    pages_by_url = {
-        **site_pages(),
-        url("C", "41", "N"): page("S", "0", "N"),
-        url("C", "41", "R"): page("S", "0", "R"),
+    kent = {
+        s: page("S", "0", s).replace(b"Michigan Residents", b"Kent County, Michigan Residents") for s in "NR"
     }
+    pages_by_url = {**site_pages(), **{url("C", "41", s): kent[s] for s in "NR"}}
     site = Site(pages_by_url)
     eng = _engine(reg, site)
     tools.get_series(

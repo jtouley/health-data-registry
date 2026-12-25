@@ -800,12 +800,12 @@ customProperties:
 """
 
 
-def _toy_mart(tmp_path: Path, text: str = TOY_MART, threshold: str = "20") -> Path:
-    root = write_registry(
-        tmp_path / "reg",
-        contract=CONTRACT.replace('{kind: none, description: "None stated (toy)."}',
-                                  f'{{kind: publisher_suppressed, threshold: {threshold}, description: "Toy."}}'),
-    )  # fmt: skip
+def _toy_mart(tmp_path: Path, text: str = TOY_MART, threshold: str = "20", declared: str = "") -> Path:
+    contract = CONTRACT.replace(
+        '{kind: none, description: "None stated (toy)."}',
+        f'{{kind: publisher_suppressed, threshold: {threshold}, description: "Toy."}}',
+    ).replace("customProperties:\n", "customProperties:\n" + declared, 1)
+    root = write_registry(tmp_path / "reg", contract=contract)
     (root / tg.MODEL_CONTRACTS).mkdir(parents=True)
     (root / tg.MODEL_CONTRACTS / "fct_toy.odcs.yaml").write_text(text, encoding="utf-8")
     return root
@@ -933,6 +933,22 @@ def test_one_of_matches_a_listed_value_trimmed_and_refuses_anything_but_text(tmp
             tg.generate(load_registry(_toy_mart(tmp_path / f"bad{len(bad)}", broken)))
 
 
+def test_one_of_reads_a_list_the_source_contract_declares(tmp_path: Path) -> None:
+    # A publisher's list is written once, in the source contract, and the mart reads it there (#592).
+    text = TOY_MART.replace(
+        "{column: condition, equals: X}", "{column: condition, oneOf: {sourceContract: footnote.areas}}"
+    )
+    declared = '  - {property: footnote, value: {areas: [X, "Y\'Z"]}}\n'
+    sql = tg.generate(load_registry(_toy_mart(tmp_path / "ok", text, declared=declared)))[
+        tg.MODELS_DIR / "marts" / "fct_toy.sql"
+    ]
+    assert "when trim(cast(\"condition\" as varchar)) in ('X', 'Y''Z') then" in sql
+    lists = [f"  - {{property: footnote, value: {{areas: {v}}}}}\n" for v in ("[]", "[1]", "X")]
+    for number, bad in enumerate(["", *lists]):
+        with pytest.raises(ValueError, match="non-empty list of texts the source contract declares"):
+            tg.generate(load_registry(_toy_mart(tmp_path / f"bad{number}", text, declared=bad)))
+
+
 PRINTED_UNDER = "{property: printedUnder, value: {heading: condition, orderBy: year, within: [condition]}}"
 
 
@@ -948,7 +964,9 @@ def test_printed_under_reads_the_nearest_heading_row_before_each_row(tmp_path: P
     col = reg.get("toy_cases").contract.column("reporting_area")
     assert col.printed_under == ("condition", "year", ("condition",))
     sql = tg.intermediate_sql(reg.get("toy_cases"))
-    assert ('last_value(nullif(regexp_replace(upper(trim(CAST("condition" AS VARCHAR)') in sql and (
+    assert (
+        'last_value(nullif(regexp_replace(upper(trim(regexp_replace(CAST("condition" AS VARCHAR)'
+    ) in sql and (
         'ignore nulls) over (partition by "condition" order by "year" rows between unbounded preceding and '
         'current row) AS "reporting_area_printed_under"'
     ) in sql
@@ -1030,6 +1048,15 @@ def test_a_concat_reads_a_column_an_all_or_matches_branch_has_shown_is_filled(
     )
     sql = tg.generate(load_registry(_toy_mart(tmp_path, text)))[tg.MODELS_DIR / "marts" / "fct_toy.sql"]
     assert "then 'n=' || \"cases\"" in sql
+
+
+@pytest.mark.parametrize(("test", "sign"), [("below", "<"), ("atMost", "<=")])
+def test_a_cut_point_is_compiled_strict_for_below_and_inclusive_for_at_most(
+    tmp_path: Path, test: str, sign: str
+) -> None:
+    text = TOY_MART.replace("below: {sourceContract: unreliableRule.threshold}", f"{test}: 50")
+    sql = tg.generate(load_registry(_toy_mart(tmp_path, text)))[tg.MODELS_DIR / "marts" / "fct_toy.sql"]
+    assert f"when \"rate_per_100k\" {sign} 50 then 'small'" in sql
 
 
 def test_cases_whose_branches_all_give_one_value_compile_to_that_value(tmp_path: Path) -> None:
@@ -1497,8 +1524,21 @@ def test_a_hand_written_model_gets_its_derived_by_tests_and_conformed_meta() -> 
     }
 
 
+def test_visible_text_drops_only_what_nobody_can_see_from_a_required_text_column() -> None:
+    ds = load_registry(REPO).get("cdc_nndss_annual_tables")
+    sql = tg._derived_sql({"visibleText": "condition"}, ds)
+    assert sql.isascii() and tg._columns_read({"visibleText": "condition"}) == ["condition"]
+    printed = "COVID-\u200b19, Total\u00a7 \u200c\u200d\u2060\ufeff"
+    got = duckdb.connect().execute(f"SELECT {sql} FROM (SELECT ? AS condition)", [printed]).fetchone()
+    assert got == ("COVID-19, Total\u00a7 ",)  # case, footnote marks and ordinary spaces kept
+    for column in ("cases_flag", "table_year", "nope"):  # not required, not text, not declared
+        with pytest.raises(ValueError, match="names a text column .* declares required"):
+            tg._derived_sql({"visibleText": column}, ds)
+
+
 def test_a_hand_written_derived_by_reads_no_source() -> None:
     for spec in (
+        {"visibleText": "condition"},
         {"value": {"catalog": "title"}},
         {"concat": ["place", {"text": "-"}]},
         {
@@ -1706,3 +1746,39 @@ def test_codes_in_enum_and_in_flag_codes_are_read_alike(tmp_path: Path) -> None:
                      tg.staging_yml(ds), tg.intermediate_sql(ds), tg.intermediate_yml(ds)))  # fmt: skip
     assert seen[0] == seen[1]
     assert seen[1][1] == {"cases_flag": ("ZZ",)} and ("ZZ",) in seen[1][2]
+
+
+def test_raw_sources_list_the_xlsx_adapters_number_format_fields() -> None:
+    """#517: the https_file adapter writes '<column> (number format)' beside every sheet column of an xlsx source, so
+    the raw source contract lists each of them (hard rule 15: every field the load hands on), exactly the ones the
+    adapter writes in each xlsx source's synthetic load."""
+    from health_data_registry.registry import load_registry
+    from health_data_registry.transform_gen import number_format_fields, raw_sources
+
+    root = Path(__file__).resolve().parents[1]
+    reg = load_registry(root)
+    xlsx = [ds for ds in reg if number_format_fields(ds)]
+    assert xlsx, "no xlsx source declared"
+    listed = yaml.safe_load(raw_sources(reg))
+    columns = {t["name"]: {c["name"] for c in t["columns"]} for s in listed["sources"] for t in s["tables"]}
+    for ds in xlsx:
+        loads = sorted((root / "tests" / "fixtures" / "transform" / "raw_records" / ds.id).glob("*.ndjson"))
+        written = {k for f in loads for line in f.read_text().splitlines() for k in json.loads(line)}
+        made = set(number_format_fields(ds))
+        assert made == {k for k in written if k.endswith(" (number format)")}, ds.id
+        assert made <= columns[ds.id], ds.id
+
+
+def test_a_source_that_keeps_every_read_keys_on_the_read_date() -> None:
+    """Every stored read is kept, so a row is one place or item on one read: a key without the date would fail the
+    one-row-per-key test as soon as a second read landed."""
+    keyed = [
+        ds
+        for ds in load_registry(REPO)
+        if ds.entry.history is not None
+        and ds.entry.history.keep == "every_read"
+        and tg.primary_key(ds.contract)
+    ]
+    assert keyed
+    for ds in keyed:
+        assert "read_date" in tg.primary_key(ds.contract), ds.id

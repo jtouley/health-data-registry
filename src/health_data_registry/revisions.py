@@ -33,6 +33,7 @@ from health_data_registry import stats
 from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.live import asks_places
 from health_data_registry.paging import paged
+from health_data_registry.publisher_advice import Read, advice_notes
 from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import (
     Column,
@@ -575,56 +576,64 @@ def _num(v: float | None) -> int | float | None:
     return int(v) if float(v).is_integer() else v
 
 
+def _area_count_line(ds: Dataset, year: int, week: int, areas: Sequence[Pair]) -> str:
+    kinds = ", ".join(
+        f"{k or 'no place kind declared'} {n}" for k, n in sorted(Counter(p.level for p in areas).items())
+    )
+    return (
+        f"{ds.id}, {year} through week {week}: {len(areas)} reporting areas (the publisher's summary rows, its "
+        "national row and any group of patients that is not a place are shown but not counted here)"
+        + (f"; by place kind: {kinds}" if areas else "")
+        + "."
+    )
+
+
+def _transition_part(t: str, n: int, numeric: Sequence[float]) -> str:
+    if t != f"{NUMBER}, then {NUMBER}" or not numeric:
+        return f"{t} {n}"
+    up, down = sum(d > 0 for d in numeric), sum(d < 0 for d in numeric)
+    absd = [abs(d) for d in numeric]
+    return (
+        f"{t} {n} ({up} up, {down} down, {n - up - down} unchanged; the typical change was "
+        f"{_num(statistics.median(absd))} cases either way, and the changes come to "
+        f"{_num(sum(absd))} cases in size, ignoring direction)"
+    )
+
+
+def _national_line(ds: Dataset, p: Pair, year: int) -> str:
+    o, lt = p.row[IX["original_value"]], p.row[IX["later_value"]]
+    return (
+        f"{ds.id}: the publisher's national row ({p.row[0]}), shown separately from the areas: {o if o is not None else p.row[IX["original_state"]]} "
+        f"in the {year} table, {lt if lt is not None else p.row[IX["later_state"]]} in the {year + 1} table ({p.status}"
+        + (f", a change of {p.row[IX['difference']]}" if p.row[IX["difference"]] is not None else "")
+        + "). Areas' changes can offset one another, so a small national change can sit beside large local ones."
+    )  # fmt: skip
+
+
 def summary(pairs: Sequence[Pair], ds: Dataset, *, year: int, week: int) -> list[str]:
     """Counts by pairing status, place kind and transition over the reporting areas (summary rows and the national
     row never counted with them), and the national row on its own line. Differences are described, never added into
     a figure for a place: the absolute changes' total is a size of revision, not a count of cases."""
     areas = [p for p in pairs if p.role == AREA]
-    lines = [
-        f"{ds.id}, {year} through week {week}: {len(areas)} reporting areas (the publisher's summary rows, its "
-        "national row and any group of patients that is not a place are shown but not counted here)"
-        + (
-            "; by place kind: " + ", ".join(f"{k or 'no place kind declared'} {n}" for k, n in sorted(Counter(p.level for p in areas).items()))
-            if areas
-            else ""
-        )
-        + "."
-    ]  # fmt: skip
+    numeric = [p.difference for p in areas if p.difference is not None]
     by_status = Counter(p.status for p in areas)
-    lines.append(
+    lines = [
+        _area_count_line(ds, year, week, areas),
         f"{ds.id}: by pairing: " + "; ".join(f"{s} {by_status[s]}" for s in STATUSES if by_status[s]) + "."
         if areas
-        else f"{ds.id}: no reporting area has a row at this week."
-    )
-    numeric = [p.difference for p in areas if p.difference is not None]
+        else f"{ds.id}: no reporting area has a row at this week.",
+    ]
     trans = Counter(p.transition for p in areas if p.status == MATCHED)
     if trans:
-        parts = []
-        for t, n in sorted(trans.items(), key=lambda kv: (-kv[1], kv[0])):
-            if t == f"{NUMBER}, then {NUMBER}" and numeric:
-                up, down = sum(d > 0 for d in numeric), sum(d < 0 for d in numeric)
-                absd = [abs(d) for d in numeric]
-                parts.append(
-                    f"{t} {n} ({up} up, {down} down, {n - up - down} unchanged; the typical change was "
-                    f"{_num(statistics.median(absd))} cases either way, and the changes come to "
-                    f"{_num(sum(absd))} cases in size, ignoring direction)"
-                )
-            else:
-                parts.append(f"{t} {n}")
+        parts = [
+            _transition_part(t, n, numeric) for t, n in sorted(trans.items(), key=lambda kv: (-kv[1], kv[0]))
+        ]
         lines.append(
             f"{ds.id}: areas where both tables have a row, by what each holds (first table, then later table): "
             + "; ".join(parts)
             + "."
         )
-    for p in pairs:
-        if p.role == NATIONAL:
-            o, lt = p.row[IX["original_value"]], p.row[IX["later_value"]]
-            lines.append(
-                f"{ds.id}: the publisher's national row ({p.row[0]}), shown separately from the areas: {o if o is not None else p.row[IX["original_state"]]} "
-                f"in the {year} table, {lt if lt is not None else p.row[IX["later_state"]]} in the {year + 1} table ({p.status}"
-                + (f", a change of {p.row[IX['difference']]}" if p.row[IX["difference"]] is not None else "")
-                + "). Areas' changes can offset one another, so a small national change can sit beside large local ones."
-            )  # fmt: skip
+    lines.extend(_national_line(ds, p, year) for p in pairs if p.role == NATIONAL)
     return lines
 
 
@@ -985,6 +994,7 @@ def compare_publications(
     weeks_asked: set[int] = set()
     sheet_conditions: list[str] = []
     sheet_sources: list[str] = []
+    answered: list[Read] = []
     for ds, s, r in matches:
         try:
             places: dict[Any, str] | None = None
@@ -1017,6 +1027,7 @@ def compare_publications(
             registry, engine, ds, r, label, pairs, year=year, week=w, default_week=week is None
         )
         rows += [p.row for p in pairs]
+        answered.append(Read(ds, s, frozenset()))
         summaries += summary(pairs, ds, year=year, week=w)
         if worksheet:
             weeks_asked.add(w)
@@ -1076,6 +1087,8 @@ def compare_publications(
             refused="no_rows",
             next_step="Use get_series to see which years and places are loaded, or leave locations out.",
         )
+    # The contract constraints declared to travel with these series, as in get_series.
+    notes[0:0] = advice_notes(engine, answered, (), caveats_told=True)
     extra: dict[str, Any] = {"pairing_summary": summaries} if summaries else {}
     # The worksheet goes on page 1 only (paging.Result.first_page_only): it would otherwise repeat on every page and
     # take the room the rows need (#962's review).

@@ -125,6 +125,7 @@ class FillSummary:
     written: list[str] = field(default_factory=list)  # partitions stored by this run, in order
     rows: int = 0
     failed: str | None = None  # the partition that stopped the run, if one did
+    unread: dict[str, str] = field(default_factory=dict)  # partitions whose page isn't as described, and why
     not_due: str | None = None  # a source with `history` last read too recently: that date; nothing was read
     reason: str | None = None
     warnings: list[str] = field(
@@ -143,14 +144,15 @@ def fill(
     clock: Callable[[], float] = time.time,
     sleep: Callable[[float], None] = time.sleep,
 ) -> FillSummary:
-    """Read and store the source's partitions in order (only those named in `only`, when given). Stops at the first
-    partition that can't be read: the ones before it stay stored, and the summary names it and why.
+    """Read and store the source's partitions in order (only those named in `only`, when given). A partition whose
+    page isn't laid out as the catalog describes is named in the summary with why, keeps the copy stored before, and
+    the next one is read (ADR 0029). Any other failure (a publisher that doesn't answer, a refusal, a check that
+    didn't run) stops there: the ones before it stay stored, and the summary names it and why.
 
     A source with `history` is read whole as one dated read (private.write_history); with `if_due`, only when its
     declared days have passed since the newest read in the lake's private store."""
     from health_data_registry import private
     from health_data_registry.crawl import MIN_INTERVAL_S
-    from health_data_registry.fetch import FetchRefused
 
     private.require_private(ds)
     if not ds.entry.models_in_memory:
@@ -169,19 +171,34 @@ def fill(
     summary = FillSummary(ds.id)
     with HostLock(ds.entry.source.host) if hold_host else _Nothing():
         for part in todo:
-            try:
-                records, fetches, person_level = _read_part(ds, paced, fields, part)
-                why = _judged(ds, records, fetches, person_level, summary)
-            # A publisher or network failure, a refusal by the access policy, or a layout change: the parts already
-            # stored stay, and the summary says where it stopped.
-            except (FetchRefused, OSError, ValueError, RuntimeError) as e:
-                summary.failed, summary.reason = part.name, str(e) or type(e).__name__
-                return summary
-            if why is not None:  # the stored copy of this place stays as it was
-                summary.failed, summary.reason = part.name, why
-                return summary
-            _keep(lake, ds, part.name, records, fetches, person_level, summary)
+            if not _fill_part(lake, ds, paced, fields, part, summary):
+                break
     return summary
+
+
+def _fill_part(
+    lake: Path, ds: Dataset, get: Any, fields: list[str], part: Part, summary: FillSummary
+) -> bool:
+    """Read, check and store one partition, and say in the summary how it went; False when the run stops at it."""
+    from health_data_registry.adapters.errors import LayoutError
+    from health_data_registry.fetch import FetchRefused
+    from health_data_registry.staging import ContractLayoutRefused
+
+    try:
+        records, fetches, person_level = _read_part(ds, get, fields, part)
+        why = _judged(ds, records, fetches, person_level, summary)
+    except (LayoutError, ContractLayoutRefused) as e:  # this place's page only
+        summary.unread[part.name] = str(e) or type(e).__name__
+        return True
+    # A publisher or network failure, or a refusal by the access policy: the parts already stored stay, and the
+    # summary says where it stopped.
+    except (FetchRefused, OSError, ValueError, RuntimeError) as e:
+        why = str(e) or type(e).__name__
+    if why is not None:  # the stored copy of this place stays as it was
+        summary.failed, summary.reason = part.name, why
+        return False
+    _keep(lake, ds, part.name, records, fetches, person_level, summary)
+    return True
 
 
 def _judged(

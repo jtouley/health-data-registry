@@ -57,6 +57,7 @@ POST_UNSURE = frozenset({500, 502, 504})
 # data is opened once more: the next load usually has them.
 AGAIN = {"timeout": RETRIES, "connect_failed": RETRIES, "no_data": 2}
 FETCH_TIMEOUT_S = 180.0
+CHALLENGE_BYTES = 200_000  # how much of a web page is searched for an edge network's challenge
 ROBOTS_TIMEOUT_S = 30.0
 # The most a run will wait in total to honour publishers' robots.txt crawl delays; a robots.txt asking for
 # more than that is refused in plain words rather than stalling a refresh or a clinician's question.
@@ -83,6 +84,27 @@ def _keep_unsure_post(refusal: FetchRefused, request: int | None) -> None:
     """A declared POST the publisher may have received is final, so nothing sends its body again (retries.py)."""
     if request is not None and refusal.code == "http_error" and refusal.status in POST_UNSURE:
         refusal.final = True
+
+
+def _refuse_challenge(got: FetchResult, host: str) -> None:
+    """A web page an edge network sends in place of the publisher's ("Access Denied", "Just a moment") is a block,
+    status 200 included (ADR 0013): the host isn't asked again in this run, and nothing is read from the page."""
+    from health_data_registry.browser_fetch import is_blocked
+    from health_data_registry.fetch import FetchRefused
+
+    if got.status != 200:
+        return  # any other status is judged by itself (_get)
+    head = got.content[:CHALLENGE_BYTES]
+    if got.path is not None:
+        with got.path.open("rb") as fh:
+            head = fh.read(CHALLENGE_BYTES)
+    if head.lstrip().startswith(b"<") and is_blocked(got.status, head):
+        raise FetchRefused(
+            "blocked",
+            f"{host} showed this program a challenge page, so nothing more is fetched from it in this run. This is "
+            "recorded and not worked around.",
+            status=got.status,
+        )
 
 
 def _backed_off(refusal: FetchRefused) -> bool:
@@ -292,7 +314,7 @@ class Robots:
 
     def _delays(self, host: str, rp: RobotFileParser | None) -> tuple[float, float]:
         """(our own floor for the host, the whole wait between two of its requests)."""
-        from health_data_registry.access import pace_s
+        from health_data_registry.access import pace_s, pace_scale
 
         ours = max(self.min_interval if host in self.paced else 0.0, self.source_intervals.get(host, 0.0))
         rate = rp.request_rate(ROBOTS_AGENT) if rp is not None else None
@@ -303,7 +325,7 @@ class Robots:
             api_interval=self.api_intervals.get(host),
             source_min=None,
         )
-        return ours, delay
+        return ours * pace_scale(), delay
 
     def pace_for(self, host: str) -> float:
         """The wait between two requests to ``host`` this policy enforces, from what it has read so far."""
@@ -330,6 +352,7 @@ class Robots:
         robots.txt disallowed the path and the government-host policy overrode it.
         """
         from health_data_registry import deadline
+        from health_data_registry.access import pace_scale
         from health_data_registry.fetch import FetchRefused
 
         host = (urlsplit(url).hostname or "").lower()
@@ -362,7 +385,9 @@ class Robots:
                 if left is not None and left <= due:  # inside a hosted call: never sleep past its deadline
                     raise deadline.DeadlineExceeded()
                 ours = max(0.0, self.last[host] + floor - now)
-                charged = due - ours
+                charged = (
+                    due - ours
+                ) / pace_scale()  # the budget counts one crawler's waits (HDR_PACE_SCALE)
                 with self._waited_lock:
                     if self.waited + charged > self.budget:
                         raise FetchRefused(
@@ -649,6 +674,7 @@ def fetcher(
             budget = deadline.cap(FETCH_TIMEOUT_S)  # raises DeadlineExceeded when nothing is left
             try:
                 r = one(url, budget, bound, request)
+                _refuse_challenge(r, host)
             except FetchRefused as e:
                 if (
                     e.code == "too_many_redirects"

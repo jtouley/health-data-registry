@@ -86,10 +86,14 @@ from health_data_registry.adapters.archive import Caps, read_member, read_member
 from health_data_registry.adapters.extensions import resolved
 from health_data_registry.adapters.xlsx import SheetTooLong, merged_in_row, merged_origins, read_sheet
 from health_data_registry.registry import CatalogEntry
-from health_data_registry.source_config import HttpsFileConfig, JsonRecords, LabelColumn, match_whole
+from health_data_registry.source_config import (
+    FORMAT_SUFFIX,
+    HttpsFileConfig,
+    JsonRecords,
+    LabelColumn,
+    match_whole,
+)
 from health_data_registry.store import RawFetch
-
-FORMAT_SUFFIX = " (number format)"
 
 
 def _caps(cfg: HttpsFileConfig) -> Caps:
@@ -332,13 +336,16 @@ def read_records(
     return header, records, provenance
 
 
-def _table(
-    where: str, entry: CatalogEntry, cfg: HttpsFileConfig, data: bytes, caps: Caps, limit: int
-) -> tuple[list[str], list[dict[str, str | None]], int, int, list[str]]:
-    """One file's header labels, records (at most ``limit``, refused past that), the number of footer rows left out,
-    the bytes its xlsx container inflated, and the 1-based rows read as headings (section_rows)."""
-    grid, formats, merged, inflated = _grid(where, cfg, data, caps, limit)
-    h = _header_index(entry, cfg, grid)
+def _header_labels(
+    where: str,
+    entry: CatalogEntry,
+    cfg: HttpsFileConfig,
+    grid: list[list[str | None]],
+    merged: list[str],
+    h: int,
+) -> list[str]:
+    """The header row's labels, read from row ``h`` with the catalog's label column applied; refused when the row
+    has merged cells, a label is empty or repeated, or an added field's name is already one of its columns."""
     if h >= len(grid):
         raise LayoutError(f"{where}: the file has no row {h + 1} to read its header from")
     if merged_in_row(merged, h):
@@ -354,60 +361,125 @@ def _table(
         raise LayoutError(f"{where}: the header row repeats a label")
     # DuckDB reads names ignoring case, so 'Sheet_Row' in the file and an added 'sheet_row' would collide in dbt.
     taken = {label.casefold() for label in (*header, *DOCUMENT_FIELDS)}
-    for name in cfg.added_fields():
-        if name.casefold() in taken:
-            raise LayoutError(f"{where}: the added field {name!r} is already a column of the file")
+    clashes = [name for name in cfg.added_fields() if name.casefold() in taken]
+    if clashes:
+        raise LayoutError(f"{where}: the added field {clashes[0]!r} is already a column of the file")
+    return header
+
+
+def _check_row(
+    where: str, cfg: HttpsFileConfig, row: list[str | None], i: int, header: list[str], width: int
+) -> None:
+    if cfg.format == "csv" and len(row) != width:
+        raise LayoutError(f"{where}: line {i + 1} does not have one value per column")
+    if any(v not in (None, "") for v in row[len(header) :]):
+        raise LayoutError(f"{where}: row {i + 1} has a value past the last labelled column")
+
+
+def _heading_row(
+    where: str,
+    entry: CatalogEntry,
+    cfg: HttpsFileConfig,
+    i: int,
+    row: list[str | None],
+    width: int,
+    heading: list[str | None],
+) -> bool:
+    """Whether row ``i`` is a heading the catalog describes; if so, it sets its level's heading and clears the inner ones."""
+    text = _heading_text(row, width) if cfg.section_rows else None
+    if text is None:
+        return False
+    k = _level(entry, cfg, text, i)
+    if k and heading[k - 1] is None:
+        raise LayoutError(
+            f"{where}: row {i + 1}, heading {text[:80]!r}, comes before any heading of the level above it"
+        )
+    heading[k:] = [text] + [None] * (len(cfg.section_rows) - k - 1)  # an outer heading clears the inner ones
+    return True
+
+
+def _check_figures(where: str, cfg: HttpsFileConfig, i: int, row: list[str | None]) -> None:
+    # A heading's text with something in its figure cells: its shape changed, so the rows under it would
+    # keep the heading above it.
+    first = (row or [None])[0]
+    if (
+        cfg.section_rows
+        and first is not None
+        and any(match_whole(lv.pattern, first) for lv in cfg.section_rows)
+    ):
+        raise LayoutError(
+            f"{where}: row {i + 1} reads {first[:80]!r}, a heading the catalog describes, but has figures"
+        )
+
+
+def _record(
+    where: str,
+    cfg: HttpsFileConfig,
+    header: list[str],
+    i: int,
+    row: list[str | None],
+    heading: list[str | None],
+    printed: dict[str, str],
+    formats: list[list[str]],
+) -> dict[str, str | None]:
+    """One data row as a record: its labelled cells, the metadata the adapter adds, and its heading texts."""
+    rec: dict[str, str | None] = dict(
+        zip(header, row + [None] * len(header), strict=False)
+    )  # short rows pad with None
+    if cfg.row_field is not None:
+        rec[cfg.row_field] = str(i + 1)  # metadata the adapter adds: the row (csv: record), 1-based
+    if cfg.section_rows and heading[0] is None:
+        raise LayoutError(f"{where}: row {i + 1} comes before the first heading the catalog describes")
+    rec.update({lv.field: text for lv, text in zip(cfg.section_rows, heading, strict=True)})
+    rec.update(printed)
+    if cfg.format == "xlsx":  # each label's number format; General where the row has none
+        fmts = formats[i] + ["General"] * len(header)
+        rec.update({label + FORMAT_SUFFIX: fmt for label, fmt in zip(header, fmts, strict=False)})
+    return rec
+
+
+def _rows(
+    where: str,
+    entry: CatalogEntry,
+    cfg: HttpsFileConfig,
+    grid: list[list[str | None]],
+    formats: list[list[str]],
+    h: int,
+    header: list[str],
+    printed: dict[str, str],
+    body: range,
+) -> tuple[list[dict[str, str | None]], list[str]]:
+    """The records of the body rows, and the 1-based rows read as headings (section_rows)."""
+    records: list[dict[str, str | None]] = []
+    heading: list[str | None] = [None] * len(cfg.section_rows)  # the heading above this row at each level
+    heading_rows: list[str] = []  # each heading row read, 1-based, recorded with the file's provenance
+    width = len(grid[h])
+    for i in body:
+        row = grid[i]
+        _check_row(where, cfg, row, i, header, width)
+        if _heading_row(where, entry, cfg, i, row, len(header), heading):
+            heading_rows.append(str(i + 1))
+            continue
+        _check_figures(where, cfg, i, row)
+        records.append(_record(where, cfg, header, i, row, heading, printed, formats))
+    return records, heading_rows
+
+
+def _table(
+    where: str, entry: CatalogEntry, cfg: HttpsFileConfig, data: bytes, caps: Caps, limit: int
+) -> tuple[list[str], list[dict[str, str | None]], int, int, list[str]]:
+    """One file's header labels, records (at most ``limit``, refused past that), the number of footer rows left out,
+    the bytes its xlsx container inflated, and the 1-based rows read as headings (section_rows)."""
+    grid, formats, merged, inflated = _grid(where, cfg, data, caps, limit)
+    h = _header_index(entry, cfg, grid)
+    header = _header_labels(where, entry, cfg, grid, merged, h)
     printed = {p.field: _printed(entry, grid, h, p.row, p.pattern) for p in cfg.printed_fields}
     end = len(grid) - cfg.skip_footer_rows
     skipped = min(cfg.skip_footer_rows, max(0, len(grid) - h - 1))
     body = range(h + 1, end)
     if len(body) > limit:
         raise _TooManyRows(f"{where}: the file has more than {limit:,} rows")
-    records: list[dict[str, str | None]] = []
-    levels = cfg.section_rows
-    heading: list[str | None] = [None] * len(levels)  # the heading above this row at each level
-    heading_rows: list[str] = []  # each heading row read, 1-based, recorded with the file's provenance
-    for i in body:
-        row = grid[i]
-        if cfg.format == "csv" and len(row) != len(grid[h]):
-            raise LayoutError(f"{where}: line {i + 1} does not have one value per column")
-        if any(v not in (None, "") for v in row[len(header) :]):
-            raise LayoutError(f"{where}: row {i + 1} has a value past the last labelled column")
-        if levels and (text := _heading_text(row, len(header))) is not None:
-            k = _level(entry, cfg, text, i)
-            if k and heading[k - 1] is None:
-                raise LayoutError(
-                    f"{where}: row {i + 1}, heading {text[:80]!r}, comes before any heading of the level above it"
-                )
-            heading[k:] = [text] + [None] * (len(levels) - k - 1)  # an outer heading clears the inner ones
-            heading_rows.append(str(i + 1))
-            continue
-        first = row[0] if row else None
-        if levels and first is not None and any(match_whole(lv.pattern, first) for lv in levels):
-            # A heading's text with something in its figure cells: its shape changed, so the rows under it would
-            # keep the heading above it.
-            raise LayoutError(
-                f"{where}: row {i + 1} reads {first[:80]!r}, a heading the catalog describes, but has figures"
-            )
-        rec = {label: row[j] if j < len(row) else None for j, label in enumerate(header)}
-        if cfg.row_field is not None:
-            rec[cfg.row_field] = str(i + 1)  # metadata the adapter adds: the row (csv: record), 1-based
-        if levels:
-            if heading[0] is None:
-                raise LayoutError(
-                    f"{where}: row {i + 1} comes before the first heading the catalog describes"
-                )
-            rec.update({lv.field: text for lv, text in zip(levels, heading, strict=True)})
-        rec.update(printed)
-        if cfg.format == "xlsx":
-            fmts = formats[i]
-            rec.update(
-                {
-                    label + FORMAT_SUFFIX: fmts[j] if j < len(fmts) else "General"
-                    for j, label in enumerate(header)
-                }
-            )
-        records.append(rec)
+    records, heading_rows = _rows(where, entry, cfg, grid, formats, h, header, printed, body)
     return header, records, skipped, inflated, heading_rows
 
 

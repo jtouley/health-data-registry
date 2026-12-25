@@ -474,6 +474,30 @@ def test_a_live_read_whose_provenance_clashes_is_not_called_unreachable(
     assert "toy_listed" not in str(e.value) and "won't help" in e.value.next_step
 
 
+@pytest.mark.parametrize("kind", ["layout", "pdf", "person"])
+def test_an_answer_that_cannot_be_used_is_not_called_unreachable(
+    tmp_path: Path, reg: Registry, monkeypatch: Any, kind: str
+) -> None:
+    from health_data_registry.adapters.errors import LayoutError
+    from health_data_registry.adapters.pdf_tables import PdfLayoutError
+    from health_data_registry.adapters.row_guard import RowLevelRefused
+
+    err = {"layout": LayoutError, "pdf": PdfLayoutError, "person": RowLevelRefused}[kind]
+
+    def refused(_ds: Any, _get: Any, scope: Any = None) -> Any:
+        raise err("toy_listed: area_code 82 names another place")
+
+    monkeypatch.setattr("health_data_registry.live.fetch_live", refused)
+    eng = engine(reg, tmp_path, None, fetch_at_run_time=True, getter=lambda _u: None)
+    with pytest.raises(QueryRefused) as e:
+        eng.manifest("toy_listed")
+    said = f"{e.value} {e.value.next_step}"
+    assert e.value.code == "publisher_layout_changed" and "answered, but" in said
+    assert "could not be reached" not in said and "few minutes" not in said
+    assert "toy_listed" not in said and "area_code" not in said
+    assert ("one row per person" in said) is (kind == "person")
+
+
 def test_env_defaults(tmp_path: Path, monkeypatch: Any, reg: Registry) -> None:
     assert hub.hub_from_env() is None  # HDR_HUB=off
     monkeypatch.delenv("HDR_HUB")

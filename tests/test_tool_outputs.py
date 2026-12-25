@@ -5,6 +5,7 @@ Clinicians read these strings; a change to one should be a reviewed change here.
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,7 @@ import pytest
 from health_data_registry import tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import DRAFT_NOTE, Registry, load_registry
+from health_data_registry.server import build_server
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import CONTRACT, RECORDS, SEMANTIC, raw_fetch, write_registry
 
@@ -90,7 +92,7 @@ def test_get_rate_is_crude_and_says_so(pop: tuple[Registry, Engine]) -> None:
          "toy_cases", "toy_cases"]
     ]  # fmt: skip
     csv = tools.get_rate(reg, eng, condition="legionellosis", locations=["Michigan"], year=2023)
-    assert isinstance(csv, str) and csv.startswith("location,year,condition,measure,cases,population,")
+    assert isinstance(csv, str) and csv.startswith("Place,Year,Condition,Measure,Cases,Population,")
     assert tools.get_rate(reg, eng, condition="mumps", year=2023, fmt="json") == {
         "message": "No loaded source reports 'mumps' as counts of cases, deaths or hospitalized patients.",
         "refused": "unknown_condition",
@@ -139,9 +141,9 @@ def test_list_sources_exact(registry: Registry, lake: Path) -> None:
                   "https://data.cdc.gov/d/toy0-toy0", "the local lake (a maintainer's copy)",
                   "227232863363b7f6d297ffab7de67fbf91f8890d5c439fd8f6baa52464a41c9d",
                   _snapshot_id(lake), "0.1.0"]],
-        "notes": ["review = draft means the project's maintainer hasn't yet checked how this source's figures are "
+        "notes": ["Reviewed (review in JSON) = draft means the project's maintainer hasn't yet checked how this source's figures are "
                   "read from the publisher's files.",
-                  "automated_checks says whether the source has passed the registry's automated test questions for "
+                  "Automated test questions (automated_checks in JSON) says whether the source has passed the registry's automated test questions for "
                   "how its figures are read: 'passed', 'not passed yet', or 'not passed yet (served from the copy "
                   "published on <date>)'. Whether it passed never decides whether its figures are given.",
                   "Licence of every source listed: public-domain-us-federal.",
@@ -221,7 +223,7 @@ def test_suggest_datasets_exact(registry: Registry) -> None:
         "outside_registry": [
             "For modelled burden of Lower respiratory infections (Legionella spp), ask the IHME GBD connector: "
             "get_etiology(pathogen_name='Legionella spp', cause_name='Lower respiratory infections', "
-            "locations=['Michigan'], year=2021, fmt='csv', language='en')"
+            "locations=['Michigan'], year=2021, fmt='csv', language='en') (GBD has no incidence by pathogen, so this returns another measure, not incidence)"
         ],
         "feasibility": [
             {"part": "condition", "status": "listed",
@@ -261,7 +263,7 @@ def test_describe_dataset_text(registry: Registry, lake: Path) -> None:
         "Counts and rates: cases: count (added up); rate: rate (never added up)",
         "- Counts for the latest year are provisional.",
         "- Is 'N' a true zero or not notifiable?",
-        "Name the source in your answer as: CDC, Toy notifiable condition cases by state and year",
+        "Name the source in your answer as: CDC, Toy notifiable condition cases by state and year (toy_cases)",
         "Licence: public-domain-us-federal (https://www.cdc.gov/other/agencymaterials.html)",
         "Review status: draft",
     ]:
@@ -382,3 +384,89 @@ def test_plain_and_refusal_shapes(registry: Registry, tmp_path: Path) -> None:
         "refused": "index_not_built",
         "next_step": "Search PubMed for 'C. auris' in Michigan.",
     }
+
+
+# ------------------------------------------------- #37: whole counts, one series line, both casings of a place
+
+DECIMAL_CONTRACT = CONTRACT.replace(
+    "physicalType: BIGINT\n        logicalType: integer", "physicalType: DOUBLE\n        logicalType: number"
+)
+TWICE_SEMANTIC = SEMANTIC + (
+    "  - {condition: syphilis, label: Syphilis, metric: case_count, measure: cases, filters: {condition: Syphilis},"
+    " location_dimension: state, time_dimension: year}\n"
+)
+CASED_RECORDS = [
+    {"states": "MICHIGAN", "year": "2022", "label": "Legionellosis", "m1": "14119", "m2": "3.0"},
+    {"states": "MICHIGAN", "year": "2023", "label": "Legionellosis", "m1": "2.5", "m2": "3.1"},
+    {"states": "AMERICAN SAMOA", "year": "2022", "label": "Legionellosis", "m1": "1", "m2": "2.0"},
+    {"states": "American Samoa", "year": "2023", "label": "Legionellosis", "m1": "2", "m2": "4.0"},
+]
+
+
+@pytest.fixture
+def cased(tmp_path: Path) -> tuple[Registry, Engine]:
+    reg = load_registry(write_registry(tmp_path / "reg", contract=DECIMAL_CONTRACT, semantic=TWICE_SEMANTIC))
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    f = tmp_path / "c.ndjson"
+    write_ndjson(f, CASED_RECORDS)
+    build_snapshot(
+        lake, reg.get("toy_cases"), [raw_fetch("https://data.cdc.gov/resource/c.json", CASED_RECORDS)], [f]
+    )
+    return reg, Engine(registry=reg, lake=lake, hub=None)
+
+
+def test_a_whole_count_is_given_without_a_decimal_point(cased: tuple[Registry, Engine]) -> None:
+    reg, eng = cased
+
+    def values(**kw: Any) -> list[str]:
+        out = _json(
+            tools.get_series(reg, eng, condition="legionellosis", locations=["Michigan"], fmt="json", **kw)
+        )
+        return [repr(r[2]) for r in out["rows"]]
+
+    assert values(measure="cases") == ["14119", "2.5"]  # a fraction is never rounded away
+    assert values(measure="rate") == ["3.0", "3.1"]  # a rate is as published
+
+
+def test_describe_dataset_says_each_series_once(cased: tuple[Registry, Engine]) -> None:
+    reg, eng = cased
+    text = str(tools.describe_dataset(reg, "toy_cases", eng))
+    line = next(ln for ln in text.splitlines() if ln.startswith("- condition='syphilis'"))
+    assert line == "- condition='syphilis': Syphilis (cases)"
+    info = _json(tools.describe_dataset(reg, "toy_cases", eng, fmt="json"))
+    assert [c["query_condition"] for c in info["conditions"]].count("syphilis") == 2  # JSON as before
+
+
+def test_two_casings_of_a_place_are_one_entry_in_text_and_two_in_json(cased: tuple[Registry, Engine]) -> None:
+    reg, eng = cased
+    both = "AMERICAN SAMOA / American Samoa"
+    text = str(tools.describe_dataset(reg, "toy_cases", eng))
+    assert f"{both}, MICHIGAN. {tools.BOTH_CASINGS}" in text
+    info = _json(tools.describe_dataset(reg, "toy_cases", eng, fmt="json"))
+    assert info["dimension_values"]["state"]["values"] == ["AMERICAN SAMOA", "American Samoa", "MICHIGAN"]
+
+    def declined(fmt: tools.Fmt) -> Any:
+        return tools.get_series(reg, eng, condition="legionellosis", locations=["Guam"], fmt=fmt)
+
+    assert f"toy_cases places: {both}, Michigan" in str(declined("csv"))
+    assert (
+        _json(declined("json"))["available"]["toy_cases places"] == "AMERICAN SAMOA, American Samoa, Michigan"
+    )
+    served = asyncio.run(
+        build_server(reg, eng).call_tool(
+            "get_series", {"condition": "legionellosis", "locations": ["Guam"], "fmt": "json"}
+        )
+    )
+    assert served.structured_content["result"]["available"] == _json(declined("json"))["available"]
+
+
+def test_a_gbd_hand_off_for_a_later_year_says_which_year_the_call_is_for() -> None:
+    # #915: "Legionellosis DALYs" to 2025 gave a 2023 call with no word about it.
+    reg = load_registry(Path(__file__).resolve().parents[1])
+    out = tools.get_aligned_with_gbd(
+        reg, Engine(registry=reg, lake=Path("no-lake")), condition="Legionellosis DALYs", year_start=2025, fmt="json",
+    )  # fmt: skip
+    assert isinstance(out, dict), out
+    capped = "(GBD's estimates end in 2023, so this call is for 2023, not 2025)"
+    assert out["outside_registry"] and all(capped in call for call in out["outside_registry"]), out

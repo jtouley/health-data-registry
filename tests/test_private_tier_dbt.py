@@ -25,9 +25,13 @@ from health_data_registry.registry import load_registry
 REPO = Path(__file__).resolve().parents[1]
 FIXTURES = REPO / "tests" / "fixtures" / "transform"
 FIELDS = ["doi", "year", "abstract_tier"]
-ABSTRACTS = {"apic_abstracts", "icid_abstracts", "idweek_abstracts", "shea_abstracts"}  # keyed by DOI
+ABSTRACTS = {  # keyed by DOI
+    "apic_abstracts", "bashh_abstracts", "hivglasgow_abstracts", "icid_abstracts", "idweek_abstracts",
+    "ipasc_abstracts", "shea_abstracts", "stihiv_abstracts", "stjude_abstracts",
+}  # fmt: skip
 CROI = {"croi_abstracts_index", "croi_abstracts_text"}  # keyed by the page's address (#300)
-PRIVATE_TIER = ABSTRACTS | CROI
+PAPERS = {"pubmed_case_reports"}  # keyed by PMID (ADR 0031)
+PRIVATE_TIER = ABSTRACTS | CROI | PAPERS
 REGISTRY = load_registry(REPO)
 
 
@@ -303,7 +307,8 @@ def test_private_store_rows_in_the_lake_never_reach_a_public_release(tmp_path: P
     (store / "year=2025.manifest.json").write_text(json.dumps({"complete": True, "rows": 1, "sha256": sha}))
     private_ids = {p.name for p in (lake / "private").iterdir()}
     private_dois = {
-        json.loads(line).get("doi") or json.loads(line)["page_url"]  # CROI's rows have a page, no DOI
+        # CROI's rows have a page and no DOI; PubMed's records, stored as sent, have their id.
+        json.loads(line).get("doi") or json.loads(line).get("page_url") or json.loads(line)["pmid"]
         for f in (lake / "private").rglob("*.jsonl")
         for line in f.read_text().splitlines()
         if line.strip()

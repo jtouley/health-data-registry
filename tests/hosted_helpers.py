@@ -33,7 +33,7 @@ def _free_port() -> int:
 class Running:
     def __init__(self, app: Any) -> None:
         self.port = _free_port()
-        self.server = uvicorn.Server(uvicorn_config(app, "127.0.0.1", self.port))
+        self.server = uvicorn.Server(uvicorn_config(app, "127.0.0.1", self.port, drain_s=10))
         self.thread = threading.Thread(target=self.server.run, daemon=True)
 
     @property

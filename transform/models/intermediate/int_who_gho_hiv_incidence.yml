@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/who_gho_hiv_incidence.odcs.yaml
     contract_id: who_gho_hiv_incidence
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -129,6 +129,20 @@ models:
           checks: WHO publishes the low and high bounds as the estimate's uncertainty range (its display string
             reads estimate [low - high]), so the low bound is never above the high bound, and the estimate lies
             between them where all three are given.
+  - odcs_check:
+      name: who_gho_hiv_incidence_enum_spatial_dim_type
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("spatial_dim_type" IS NULL OR trim(CAST("spatial_dim_type"
+          AS VARCHAR)) = '') AND "spatial_dim_type" NOT IN ('COUNTRY', 'REGION', 'GLOBAL')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_spatial_dim_type
+          contract: contracts/who_gho_hiv_incidence.odcs.yaml
+          checks: 'A value of spatial_dim_type is not one the contract lists for it: a new value to review, never
+            read as one of the listed ones.'
   - odcs_check:
       name: who_gho_hiv_incidence_fill_rate_parent_location_code
       arguments:
@@ -397,7 +411,7 @@ models:
       the exact bytes the publisher sent.'
   - name: is_total_row
     data_type: boolean
-    description: True on the publisher's total and summary rows (the contract's totalRows). They are kept as rows;
-      adding one to the rows it totals counts those cases twice.
+    description: True on the publisher's own total and summary rows. They are kept as rows; adding one to the rows
+      it totals would count those cases twice.
     meta:
       derived_from_contract: true
