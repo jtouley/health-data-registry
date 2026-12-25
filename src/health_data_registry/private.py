@@ -475,7 +475,7 @@ def write_kept(lake: Path, dataset_id: str, copy: str, files: Mapping[str, str])
     folder = _private_dir(kept_area(lake, dataset_id))
     target, fresh = folder / copy, folder / f".{copy}.tmp"
     if target.exists():
-        raise PrivateRefused("copy_exists", f"{dataset_id}: the saved copy {copy} is already there")
+        raise PrivateRefused("bad_partition", f"{dataset_id}: the saved copy {copy} is already there")
     shutil.rmtree(fresh, ignore_errors=True)
     _private_dir(fresh)
     for name, text in files.items():
