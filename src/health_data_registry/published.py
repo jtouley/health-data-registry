@@ -898,9 +898,9 @@ def _compare_one(
     metric: str | None,
     what: str,
 ) -> tuple[list[list[Any]], list[str]]:
-    """Rows and notes comparing one metric of one series between two sides (places, years or groups)."""
-    rows: list[list[Any]] = []
-    notes: list[str] = []
+    """Rows and notes comparing one metric of one series between two sides (places, years or groups). Where a side
+    holds more than one figure for one period, each set the publisher tells apart is compared with the other side's
+    figures of the same set, on its own rows, and none is picked over another (#548)."""
     a_pts, b_pts = (
         [
             p
@@ -911,104 +911,249 @@ def _compare_one(
         ]
         for side in (a_side, b_side)
     )
-    week = a_side.week
-    a_by, b_by = _pick(a_pts, week), _pick(b_pts, b_side.week, key=week)
-    if len(_pick(a_pts, None)) < len(a_pts) or len(_pick(b_pts, None)) < len(b_pts):
-        notes.append(
-            f"'{s.label}': no comparison, because one side has more than one published figure for the same "
-            "period (the group you asked for matches more than one of the publisher's groups). Ask get_series or "
-            "describe_dataset for the group labels."
+    a_at, b_at = _in_week(a_pts, a_side.week), _in_week(b_pts, b_side.week)
+    dims = _split_dimensions(ds, (a_at, b_at))
+    rows: list[list[Any]] = []
+    notes: list[str] = []
+    compared: list[str] = []  # which periods each comparison made was read at
+    alone: dict[str, list[str]] = {}  # each side, and the sets of figures only it holds
+    keys = dict.fromkeys(_split_key(p, dims) for p in [*a_at, *b_at]) if dims else {(): None}
+    for key in keys:
+        a_mine, b_mine = (
+            [p for p in pts if _split_key(p, dims) == key] if dims else pts for pts in (a_pts, b_pts)
         )
-        return rows, notes
+        told = ", ".join(f"{n.replace('_', ' ')}: {v}" for n, v in key)
+        label = _named(s.label, told)
+        if dims and not (a_mine and b_mine):
+            mine, side = (a_mine, a_side) if a_mine else (b_mine, b_side)
+            rows.append(_figure_row(ds, s, label, what, metric, mine[-1], _side_name(mine[-1], side)))
+            where = " ".join(x for x in (mine[-1].place, side.group, str(side.year)) if x)
+            alone.setdefault(where, []).append(told)
+            continue
+        got, said, read_at = _compare_points(ds, s, label, a_mine, b_mine, a_side, b_side, metric, what)
+        rows += got
+        notes += said
+        compared += read_at
+    if dims:
+        notes.insert(
+            0,
+            f"'{s.label}' ({ds.id}): the publisher prints more than one figure for one period here, told apart by "
+            f"{', '.join(n.replace('_', ' ') for n in dims)}. Each is on its own rows, and none is picked over "
+            "another.",
+        )
+    for where, sets in alone.items():
+        notes.append(
+            f"'{s.label}' ({ds.id}): no ratio or difference for {'; '.join(sets[:5])}"
+            + (f"; and {len(sets) - 5} more" if len(sets) > 5 else "")
+            + f": only {where} has a figure for it, and the latest one is shown."
+        )
+    if compared:
+        notes.append(
+            f"'{s.label}' ({ds.id}): the publisher's own {scale_kind(ds, s)} figures ({unit(ds, s, metric)}) "
+            f"compared as published: {'; '.join(dict.fromkeys(compared))}."
+        )
+    return rows, notes
+
+
+def _in_week(points: list[Point], week: int | None) -> list[Point]:
+    """The points of the MMWR week asked, or all of them when no week was asked."""
+    return [p for p in points if week is None or (p.when.day and stats.mmwr_week(p.when.day)[1] == week)]
+
+
+def _split_dimensions(ds: Dataset, sides: Iterable[Sequence[Point]]) -> list[str]:
+    """The breakdown dimensions with two values for one period on one side (never a fact of a single figure,
+    Dimension.per_figure). An empty value counts as one of its own."""
+    per_figure = {d.name for d in ds.semantic.dimensions if d.per_figure}
+    out: dict[str, None] = {}
+    for points in sides:
+        periods: dict[Any, list[dict[str, str]]] = {}
+        for p in points:
+            periods.setdefault(_period_key(p), []).append(dict(p.apart))
+        for held in periods.values():
+            for name in dict.fromkeys(n for values in held for n in values):
+                if name not in per_figure and len({v.get(name, "not stated") for v in held}) > 1:
+                    out[name] = None
+    return list(out)
+
+
+def _split_key(p: Point, dims: Sequence[str]) -> tuple[tuple[str, str], ...]:
+    values = dict(p.apart)
+    return tuple((n, values.get(n, "not stated")) for n in dims)
+
+
+def _side_name(p: Point, side: _Side) -> str:
+    return " ".join(x for x in (p.place, side.group, _when_text(p)) if x)
+
+
+def _figure_row(
+    ds: Dataset, s: Series, label: str, what: str, metric: str | None, p: Point, name: str
+) -> list[Any]:
+    """One side's figure as published."""
+    u = unit(ds, s, metric)
+    said = "; ".join(
+        filter(None, (in_percent(u, p.value, p.lower, p.upper), _marked(p, ds, s), _flags(p, ds)))
+    )
+    return [name, label, what, p.value, p.lower, p.upper, u, said, ds.id]
+
+
+def _compare_points(
+    ds: Dataset,
+    s: Series,
+    label: str,
+    a_pts: list[Point],
+    b_pts: list[Point],
+    a_side: _Side,
+    b_side: _Side,
+    metric: str | None,
+    what: str,
+) -> tuple[list[list[Any]], list[str], list[str]]:
+    """Rows and notes for two sides' figures that are one set, and which period they were compared at (empty when
+    no comparison was made)."""
+    week = a_side.week
+    a_at, b_at = _in_week(a_pts, week), _in_week(b_pts, b_side.week)
+    if repeated(a_at) or repeated(b_at):
+        rows = [
+            _figure_row(ds, s, label, what, metric, p, _side_name(p, side))
+            for pts, side in ((a_at, a_side), (b_at, b_side))
+            for p in pts
+            if _period_key(p) == _period_key(pts[-1])
+        ]
+        return rows, [
+            f"'{label}' ({ds.id}): no comparison, because one side has more than one figure for the same period "
+            "and nothing the publisher prints tells them apart. Each is shown as published."
+        ], []  # fmt: skip
+    if not a_pts and not b_pts:
+        return [], [], []  # nothing read on either side; the run's notes say why
+    a_by, b_by = _pick(a_pts, week), _pick(b_pts, b_side.week, key=week)
     both = [k for k in a_by if k in b_by and a_by[k].value is not None and b_by[k].value is not None]
+    if not both:
+        rows = [
+            _figure_row(ds, s, label, what, metric, p, _side_name(p, side))
+            for p, side in [*((p, a_side) for p in a_pts[-1:]), *((p, b_side) for p in b_pts[-1:])]
+        ]
+        return rows, [_no_shared_period(label, week, [*a_pts, *b_pts])], []
+    key = max(both, key=lambda k: -1 if k == "year" else int(k))
+    a, b = a_by[key], b_by[key]
+    name_a, name_b, notes = _named_sides(ds, a, b, a_side, b_side)
+    rows = [
+        _figure_row(ds, s, label, what, metric, p, name) for p, name in ((a, name_a), (b, name_b))
+    ]  # fmt: skip
+    rows += _between_rows(ds, s, label, metric, what, (a, b), (name_a, name_b))
+    read_at = _weeks_text(key, week, b_side.week) if key != "year" else "one figure per side"
+    return rows, notes, [read_at]
+
+
+def _no_shared_period(label: str, week: int | None, points: Sequence[Point]) -> str:
+    which = f"MMWR week {week}" if week is not None else "period"
+    return (
+        f"'{label}': no comparison, because the two sides share no {which} with a figure on both sides. The "
+        "latest figure on each side is shown. Ask get_series to see every period"
+        + (
+            ", then ask again with week=<an MMWR week both sides have>."
+            if any(p.when.weekly for p in points)
+            else ", then ask again for a year both sides have."
+        )
+    )
+
+
+def _named_sides(ds: Dataset, a: Point, b: Point, a_side: _Side, b_side: _Side) -> tuple[str, str, list[str]]:
+    """Each side's name. Two sides that carry different breakdown values are each named by them, with a note that
+    they differ (#548)."""
+    name_a, name_b = _side_name(a, a_side), _side_name(b, b_side)
+    da, db = dict(a.apart), dict(b.apart)
+    differ = [
+        n
+        for n in dict.fromkeys([*da, *db])
+        if not ds.semantic.dimension(n).per_figure and da.get(n, "not stated") != db.get(n, "not stated")
+    ]
+    if not differ:
+        return name_a, name_b, []
+    told_a, told_b = (
+        ", ".join(f"{n.replace('_', ' ')}: {v.get(n, 'not stated')}" for n in differ) for v in (da, db)
+    )
+    note = (
+        f"The two sides are not the same breakdown in the publisher's table ({name_a}: {told_a}; {name_b}: "
+        f"{told_b}), so part of any difference may be that, not the disease."
+    )
+    return f"{name_a} ({told_a})", f"{name_b} ({told_b})", [note]
+
+
+def _between_rows(
+    ds: Dataset,
+    s: Series,
+    label: str,
+    metric: str | None,
+    what: str,
+    points: tuple[Point, Point],
+    names: tuple[str, str],
+) -> list[list[Any]]:
+    """The ratio, difference, percent change and interval overlap of two published figures."""
+    a, b = points
+    name_a, name_b = names
     u = unit(ds, s, metric)
     # A difference of two percents is in percentage points, never a percent (get_trend says the same).
     diff_unit = _points(u) if scale_kind(ds, s) == "percent" else u
-
-    def name(p: Point, side: _Side) -> str:
-        return " ".join(x for x in (p.place, side.group, _when_text(p)) if x)
-
-    def figure(p: Point, side: _Side) -> list[Any]:
-        said = "; ".join(
-            filter(None, (in_percent(u, p.value, p.lower, p.upper), _marked(p, ds, s), _flags(p, ds)))
-        )
-        return [name(p, side), s.label, what, p.value, p.lower, p.upper, u, said, ds.id]
-
-    if not a_pts and not b_pts:
-        return rows, notes  # nothing read on either side; the run's notes say why
-    if not both:
-        for p, side in [*((p, a_side) for p in a_pts[-1:]), *((p, b_side) for p in b_pts[-1:])]:
-            rows.append(figure(p, side))
-        which = f"MMWR week {week}" if week is not None else "period"
-        notes.append(
-            f"'{s.label}': no comparison, because the two sides share no {which} with a figure on both sides. The "
-            "latest figure on each side is shown. Ask get_series to see every period"
-            + (
-                ", then ask again with week=<an MMWR week both sides have>."
-                if any(p.when.weekly for p in a_pts + b_pts)
-                else ", then ask again for a year both sides have."
-            )
-        )
-        return rows, notes
-    key = max(both, key=lambda k: -1 if k == "year" else int(k))
-    a, b = a_by[key], b_by[key]
     part = [why for p in (a, b) if (why := incomplete_period(p.status))]
-    for p, side in ((a, a_side), (b, b_side)):
-        rows.append(figure(p, side))
-    name_a, name_b = name(a, a_side), name(b, b_side)
     has_ci = all(x is not None for x in (a.lower, a.upper, b.lower, b.upper))
     av, bv = float(a.value or 0), float(b.value or 0)
     a_ci = (float(a.lower or 0), float(a.upper or 0))
     b_ci = (float(b.lower or 0), float(b.upper or 0))
-    ratio_row: list[Any] = [f"ratio ({name_a} / {name_b})", s.label, what, None, None, None, "", "", ds.id]
-    diff_row: list[Any] = [f"difference ({name_a} - {name_b})", s.label, what, _sig(av - bv), None, None,
-                           diff_unit, "", ds.id]  # fmt: skip
     why_none = f"no interval: {interval_note(ds, s, metric)}, and none is worked out here"
-    try:
-        if has_ci:
-            d = stats.difference_of_estimates(av, a_ci, bv, b_ci)
-            diff_row[4:6] = [_sig(d.lower), _sig(d.upper)]
-        else:
-            diff_row[7] = why_none
-    except stats.StatsError as e:
-        diff_row[7] = f"no interval: {e}"
-    if bv <= 0 or av < 0:
-        ratio_row[7] = f"not computed: {name_b} is {bv:g}, so a ratio has no meaning"
-    else:
-        ratio_row[3] = _sig(av / bv)
-        try:
-            if has_ci and av > 0:
-                r = stats.ratio_of_estimates(av, a_ci, bv, b_ci)
-                ratio_row[4:6] = [_sig(r.lower), _sig(r.upper)]
-            else:
-                ratio_row[7] = why_none
-        except stats.StatsError as e:
-            ratio_row[7] = f"no interval: {e}"
-    diff_row[7] = "; ".join(filter(None, (in_percent(diff_unit, *diff_row[3:6], points=True), diff_row[7])))
-    if part:
-        ratio_row[7] = "; ".join(x for x in (ratio_row[7], *part) if x)
-        diff_row[7] = "; ".join(x for x in (diff_row[7], *part) if x)
-    pct_row: list[Any] = [f"percent change ({name_b} to {name_a})", s.label, what, None, None, None, "%",
-                          ratio_row[7], ds.id]  # fmt: skip
-    if ratio_row[3] is not None:
-        pct_row[3] = _sig(100.0 * (av / bv - 1.0))
-        if ratio_row[4] is not None:
-            pct_row[4:6] = [
-                _sig(100.0 * (float(ratio_row[4]) - 1.0)),
-                _sig(100.0 * (float(ratio_row[5]) - 1.0)),
-            ]
-    rows += [ratio_row, diff_row, pct_row]
+    diff_row: list[Any] = [f"difference ({name_a} - {name_b})", label, what, _sig(av - bv), None, None,
+                           diff_unit, "", ds.id]  # fmt: skip
+    diff_row[4:6], said = _interval(stats.difference_of_estimates, (av, a_ci, bv, b_ci), has_ci, why_none)
+    ratio_row: list[Any] = [f"ratio ({name_a} / {name_b})", label, what, None, None, None, "", "", ds.id]
+    ratio_row[3:6], ratio_row[7] = _ratio_cells((av, a_ci, bv, b_ci), has_ci, name_b, why_none)
+    diff_row[7] = "; ".join(filter(None, (in_percent(diff_unit, *diff_row[3:6], points=True), said)))
+    for row in (ratio_row, diff_row):  # a part period on either side is said on both rows
+        row[7] = "; ".join(x for x in (row[7], *part) if x)
+    rows = [ratio_row, diff_row, _percent_row(ratio_row, names, av, bv)]
     if has_ci:
         # Whether the two published intervals overlap, as read: never a test (Schenker and Gentleman 2001).
         overlap = a_ci[0] <= b_ci[1] and b_ci[0] <= a_ci[1]
-        rows.append([f"95% intervals overlap ({name_a}, {name_b})", s.label, what, "yes" if overlap else "no",
+        rows.append([f"95% intervals overlap ({name_a}, {name_b})", label, what, "yes" if overlap else "no",
                      None, None, "", f"{OVERLAP_NOT_A_TEST}; compared: {interval_note(ds, s, metric)}", ds.id])  # fmt: skip
-    notes.append(
-        f"'{s.label}' ({ds.id}): the publisher's own {scale_kind(ds, s)} figures ({u}) compared as published: "
-        + (_weeks_text(key, week, b_side.week) if key != "year" else "one figure per side")
-        + "."
-    )
-    return rows, notes
+    return rows
+
+
+def _ratio_cells(
+    figures: tuple[float, tuple[float, float], float, tuple[float, float]],
+    has_ci: bool,
+    name_b: str,
+    why_none: str,
+) -> tuple[list[float | None], str]:
+    """(ratio, lower and upper, what is said) for two published figures and their intervals."""
+    av, _, bv, _ = figures
+    if bv <= 0 or av < 0:
+        return [None, None, None], f"not computed: {name_b} is {bv:g}, so a ratio has no meaning"
+    interval, said = _interval(stats.ratio_of_estimates, figures, has_ci and av > 0, why_none)
+    return [_sig(av / bv), *interval], said
+
+
+def _percent_row(ratio_row: list[Any], names: tuple[str, str], av: float, bv: float) -> list[Any]:
+    """The percent change, from the ratio row: no ratio, no percent change."""
+    name_a, name_b = names
+    _, label, what, ratio, lower, upper, _, said, source = ratio_row
+    pct_row: list[Any] = [f"percent change ({name_b} to {name_a})", label, what, None, None, None, "%",
+                          said, source]  # fmt: skip
+    if ratio is not None:
+        pct_row[3] = _sig(100.0 * (av / bv - 1.0))
+        if lower is not None:
+            pct_row[4:6] = [_sig(100.0 * (float(lower) - 1.0)), _sig(100.0 * (float(upper) - 1.0))]
+    return pct_row
+
+
+def _interval(
+    method: Callable[..., Any], figures: tuple[Any, ...], has_ci: bool, why_none: str
+) -> tuple[list[float | None], str]:
+    """(lower and upper, what is said) for a difference or ratio of two published figures."""
+    if not has_ci:
+        return [None, None], why_none
+    try:
+        got = method(*figures)
+    except stats.StatsError as e:
+        return [None, None], f"no interval: {e}"
+    return [_sig(got.lower), _sig(got.upper)], ""
 
 
 def _group_key(ds: Dataset, s: Series, *dims: str) -> tuple[str, str, str, str]:

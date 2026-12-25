@@ -428,3 +428,52 @@ def test_group_changes_on_a_count_series_are_refused(tmp_path: Path) -> None:
     bad = GROUPED.replace("metric: rate, measure: rate", "metric: cases, measure: cases")
     with pytest.raises(RegistryError, match="don't read group_changes"):
         serve(tmp_path, yearly_contract(), yearly_semantic(bad), yearly_records())
+
+
+# ------------------------------------------------------------------ #548: the publisher's own rates compared
+
+
+def compared_rates(tmp_path: Path, records: list[dict[str, Any]]) -> Any:
+    contract = yearly_contract().replace(
+        prop("grp", "VARCHAR", "dimension", required=True), prop("grp", "VARCHAR", "dimension")
+    )
+    reg, eng = serve(tmp_path, contract, yearly_semantic(TWO_VIEWS), records)
+    return analysis.compare_rates(reg, eng, condition="Shigellosis rate", location="Michigan", year=2020,
+                                  other_location="Ohio", fmt="json")  # fmt: skip
+
+
+def test_published_rates_in_two_views_are_each_compared_on_their_own_rows(tmp_path: Path) -> None:
+    """#548: each view's published rate gets its own ratio; before, no row came back at all."""
+    out = compared_rates(tmp_path, two_view_records())
+    ratios = [r for r in table(out) if r["what"].startswith("ratio")]
+    assert [r["condition"] for r in ratios] == [
+        "Shigellosis rate [grp: All]",
+        "Shigellosis rate [grp: Race view]",
+    ]
+    assert any("told apart by grp" in n and "none is picked" in n for n in out["notes"])
+    assert not any("No published figures" in n for n in out["notes"])
+
+
+def test_published_rates_under_different_views_are_named_and_said_to_differ(tmp_path: Path) -> None:
+    out = compared_rates(tmp_path, views("All", "Race view"))
+    (ratio,) = [r["what"] for r in table(out) if r["what"].startswith("ratio")]
+    assert "Michigan 2020 (grp: All)" in ratio and "Ohio 2020 (grp: Race view)" in ratio
+    assert any("not the same breakdown" in n for n in out["notes"])
+
+
+def test_a_published_view_held_on_one_side_is_shown_with_no_ratio(tmp_path: Path) -> None:
+    ohio = [r for r in two_view_records() if not (r["state"] == "Ohio" and r["grp"] == "Race view")]
+    out = compared_rates(tmp_path, ohio)
+    (ratio,) = [r for r in table(out) if r["what"].startswith("ratio")]
+    assert ratio["condition"] == "Shigellosis rate [grp: All]"
+    assert [r["what"] for r in table(out) if r["condition"].endswith("[grp: Race view]")] == ["Michigan 2020"]
+    assert any("no ratio or difference for grp: Race view: only Michigan 2020" in n for n in out["notes"])
+
+
+def test_published_figures_nothing_tells_apart_are_shown_and_not_compared(tmp_path: Path) -> None:
+    recs = [*yearly_records(), {"state": "Michigan", "year": 2020, "grp": "All", "cases": 999, "rate": 9.9}]
+    out = compared_rates(tmp_path, recs)
+    rows = table(out)
+    assert sorted(r["estimate"] for r in rows if r["what"] == "Michigan 2020") == [1.5, 9.9]
+    assert not [r for r in rows if r["what"].startswith("ratio")]
+    assert any("nothing the publisher prints tells them apart" in n for n in out["notes"])
