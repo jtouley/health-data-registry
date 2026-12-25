@@ -15,6 +15,9 @@ be deleted on its own. The owner comes from ``HDR_PRIVATE_HF_OWNER`` and the rea
 from ``HDR_PRIVATE_HF_TOKEN`` (a Space secret): it is never shown to users and nobody signs in. This module
 never creates or uploads to a Hugging Face dataset; the maintainer does that.
 
+``python -m health_data_registry.private --lake DIR --wait-s N`` copies each text store into the hub cache
+(``HF_TOKEN``), so the weekly publish job's leak check (publish.private_leaks) has the text to search for.
+
 Read order: the local private area, then the source's private hub dataset, then nothing, in which case each
 tool falls back to the source's live links with a plain note. ``purge`` deletes one source's private copies.
 
@@ -24,6 +27,7 @@ undeclared field (a poster PDF, a page's HTML) can never slip into a store.
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import logging
@@ -33,7 +37,8 @@ import shutil
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterable, Iterator, Mapping
+import warnings
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -41,7 +46,7 @@ from typing import Any, Final, Literal
 
 from health_data_registry import __version__, history, naming
 from health_data_registry.history import METADATA, Read
-from health_data_registry.registry import Dataset
+from health_data_registry.registry import Dataset, Registry, load_registry
 from health_data_registry.store import RawFetch, sha256_file
 
 PRIVATE_DIR = "private"
@@ -132,6 +137,12 @@ def hf_repo(source_id: str, owner: str | None = None) -> str | None:
 
 def is_private(ds: Dataset) -> bool:
     return ds.entry.tier == "private"
+
+
+def text_column(ds: Dataset) -> str | None:
+    """The column of a private-tier store that holds its text (research_columns.text, #1066), or None."""
+    columns = ds.entry.research_columns
+    return columns.text if is_private(ds) and columns is not None else None
 
 
 def require_private(ds: Dataset) -> None:
@@ -1070,3 +1081,67 @@ def purge(lake: Path, source_id: str, *, api: Any = None, owner: str | None = No
             )
     _hub_read_at.pop(repo or "", None)
     return done or [f"{source_id} had no private copy on this computer"]
+
+
+# ------------------------------------------------------------------------------------------------ the leak check's copy
+
+
+def _fetch_text_store(
+    lake: Path, ds: Dataset, token: str, wait_s: float, downloader: Downloader
+) -> str | None:
+    """Copy one text store into the hub cache; why its text isn't held, or None. The reason never repeats an
+    error's message, which can name the dataset."""
+
+    def fetch() -> None:
+        repo = str(hf_repo(ds.id, naming.private_owner()))
+        swap_in(hub_cache(lake, ds.id), private_root(lake), repo, token, downloader)
+
+    if not token:
+        return "there is no Hugging Face token"
+    try:
+        try:
+            _within(fetch, wait_s)
+        except PrivateRefused as e:  # require_private_repo's: the dataset is not private
+            raise PrivateRefused("not_read", "it is not a private dataset") from e
+        except Exception as e:  # huggingface_hub's and httpx's errors: only the type is kept
+            raise PrivateRefused("not_read", f"it couldn't be read ({type(e).__name__})") from e
+        return None if held_rows(lake, ds) else "it holds no rows"
+    except (OSError, ValueError) as e:  # PrivateRefused is a ValueError
+        return str(e) if isinstance(e, PrivateRefused) else f"its copy can't be read ({type(e).__name__})"
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    registry: Registry | None = None,
+    downloader: Downloader = _hf_download,
+) -> int:
+    """Copy every text store into the lake's hub cache, saying which the leak check won't cover. Always 0: a store
+    that can't be read never stops a release. Nothing on the hub is changed or deleted."""
+    from huggingface_hub.utils import logging as hub_logging
+
+    parser = argparse.ArgumentParser(prog="python -m health_data_registry.private", description=main.__doc__)
+    parser.add_argument("--lake", type=Path, required=True)
+    parser.add_argument("--wait-s", type=float, required=True, help="the longest to wait for one store")
+    args = parser.parse_args(argv)
+    hub_logging.set_verbosity(
+        logging.CRITICAL
+    )  # its warnings carry the request's URL, which names the dataset
+    token = os.environ.get("HF_TOKEN", "").strip()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for ds in registry if registry is not None else load_registry():
+            if text_column(ds) is None:
+                continue
+            if why := _fetch_text_store(args.lake, ds, token, args.wait_s, downloader):
+                print(
+                    f"::warning::The private text check does not cover {ds.id}: {why}. The release is checked "
+                    "only for links into the private area there."
+                )
+            else:
+                print(f"{ds.id}: its text is held for the release's private text check.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -508,6 +508,19 @@ jobs:
           fi
       - name: Cross-check the catalog, contracts and semantic models
         run: uv run --no-sync health-data-registry validate
+      # export-public searches the release for private abstract text only where that text is held, so a copy of each
+      # private text store goes into the lake's private area first, which nothing uploads: export-public sends its
+      # staging folder, keep-good the public sources' folders, and the ops upload ops/ and builds/. A store that
+      # can't be read is named in a warning and never stops the release.
+      - name: Hold the private text for the leak check
+        continue-on-error: true
+        timeout-minutes: 30
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+          HF_HUB_DISABLE_TELEMETRY: "1"
+          HF_HUB_DISABLE_PROGRESS_BARS: "1" # a progress bar names the file it moves
+          HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+        run: uv run --no-sync python -m health_data_registry.private --lake "$HDR_LAKE" --wait-s 300
       # The pre-publish checks include the data: every snapshot has rows, and each data file has exactly the
       # rows its snapshot's manifest records. Any problem stops the run before anything is uploaded.
       - name: Stage the release locally (pre-publish and row-count checks, no upload)

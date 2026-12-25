@@ -148,3 +148,22 @@ def test_the_failure_streak_is_taken_before_the_fetch_and_never_stored_over_what
     kept = step("fetch", "Hand this source's lake")
     assert kept["env"]["FETCHED"] == "${{ steps.fetch.outcome }}"
     assert kept["run"].index('if [ "${STREAK_READ:-}" = true ]') < kept["run"].index("keep-streak")
+
+
+def test_the_publish_job_holds_the_private_text_before_the_leak_check_and_never_uploads_it() -> None:
+    names = [s.get("name", "") for s in JOBS["publish"]["steps"]]
+    hold = step("publish", "Hold the private text")
+    assert names.index(hold["name"]) < names.index(step("publish", "Stage the release")["name"])
+    assert hold["continue-on-error"] is True and "health_data_registry.private" in hold["run"]
+    assert hold["env"]["HF_TOKEN"].startswith("${{ secrets.HF_CRAWL_TOKEN || ")
+    assert not any(
+        "health_data_registry.private " in s.get("run", "")
+        for name, job in JOBS.items()
+        if name != "publish"
+        for s in job.get("steps", [])
+    )
+    # The copy is under lake/private: no upload of the job takes the whole lake or that folder.
+    for s in JOBS["publish"]["steps"]:
+        assert "private" not in str(s.get("with", {}).get("path", ""))
+        uploads = [line for line in s.get("run", "").splitlines() if "hf upload" in line]
+        assert all('"$HDR_LAKE/ops"' in line or '"$HDR_LAKE/builds"' in line for line in uploads)

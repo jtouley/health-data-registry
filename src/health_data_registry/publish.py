@@ -1356,9 +1356,9 @@ def private_text(registry: Registry, lake: Path) -> PrivateText:
 
     held = PrivateText()
     for ds in registry:
-        if ds.entry.tier != "private" or ds.entry.research_columns is None:
+        column = private.text_column(ds)
+        if column is None:
             continue
-        text_column = ds.entry.research_columns.text
         try:
             rows = private.held_rows(lake, ds)
         except (OSError, ValueError) as e:
@@ -1369,7 +1369,7 @@ def private_text(registry: Registry, lake: Path) -> PrivateText:
             )
             continue
         for row in rows:
-            for text in _strings(row.get(text_column)):
+            for text in _strings(row.get(column)):
                 norm = _normalise(text)
                 if len(norm) < MIN_LEAK_CHARS:
                     continue
@@ -1415,8 +1415,8 @@ def private_leaks(registry: Registry, lake: Path, out: Path) -> list[str]:
     """No link into the private area, and no private abstract text held on this machine, is in the staged release:
     neither a whole text nor an excerpt of one, with case, punctuation and whitespace ignored. An excerpt is caught
     once it runs LEAK_WINDOW characters past its first ANCHOR_WORDS - 1 words; texts under MIN_LEAK_CHARS aren't
-    searched, and a shorter excerpt of a longer text isn't caught. With no private text held (the scheduled release on CI holds none), only links
-    are checked, and the log says so."""
+    searched, and a shorter excerpt of a longer text isn't caught. With no private text held, only links
+    are checked, and the log says so; the weekly publish job holds each text store first (private.main)."""
     from health_data_registry import private
 
     held = private_text(registry, lake)
