@@ -404,7 +404,7 @@ def test_flag_and_intermediate_models_are_contract_backed_and_generated_where_pe
     flags = {p.stem for p in FLAGS.glob("*.sql")}
     assert flags == {k for k, v in contracts.items() if v == "flag"} == {
         "flag_cauris_clinical_screening_swap", "flag_all_dash_areas", "flag_near_zero_running_totals",
-        "flag_unmapped_labels", "flag_unmapped_places", "flag_coverage_mismatch"}  # fmt: skip
+        "flag_unmapped_labels", "flag_unmapped_places", "flag_coverage_mismatch", "flag_label_overlap"}  # fmt: skip
     with pytest.raises(
         ValueError, match="declares its layer once, as one of reference, intermediate, flag, marts"
     ):

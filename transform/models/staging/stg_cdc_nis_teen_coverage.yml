@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_nis_teen_coverage.odcs.yaml
     contract_id: cdc_nis_teen_coverage
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     contract_status: draft
     primary_key: []
   columns:
@@ -161,8 +161,8 @@ models:
     data_type: varchar
     description: 'CDC''s 95% confidence interval for the coverage estimate, in percent, exactly as CDC writes it:
       the lower and upper ends in one text field, ''lower to upper'' (column ''95% CI (%)'', for example ''60.3
-      to 68.3''). Not yet split into separate lower and upper numbers; read the two ends from the text. Empty when
-      CDC gives no interval.'
+      to 68.3''). Kept as sent; staging reads its two ends into ci_95_lower and ci_95_upper. Empty when CDC gives
+      no interval.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -173,6 +173,38 @@ models:
     data_tests:
     - not_all_empty:
         name: stg_cdc_nis_teen_coverage_ci_95_filled
+        config:
+          severity: warn
+  - name: ci_95_lower
+    data_type: double
+    description: 'The lower end of CDC''s 95% confidence interval for the coverage estimate, in percent: the number
+      before '' to '' in ci_95 (for example 60.3 in ''60.3 to 68.3''). Empty when CDC gives no interval.'
+    meta:
+      logical_type: number
+      physical_type: DOUBLE
+      source_field: _95_ci
+      unit: '%'
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_cdc_nis_teen_coverage_ci_95_lower_filled
+        config:
+          severity: warn
+  - name: ci_95_upper
+    data_type: double
+    description: 'The upper end of CDC''s 95% confidence interval for the coverage estimate, in percent: the number
+      after '' to '' in ci_95 (for example 68.3 in ''60.3 to 68.3''). Empty when CDC gives no interval.'
+    meta:
+      logical_type: number
+      physical_type: DOUBLE
+      source_field: _95_ci
+      unit: '%'
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_cdc_nis_teen_coverage_ci_95_upper_filled
         config:
           severity: warn
   - name: population_sample_size

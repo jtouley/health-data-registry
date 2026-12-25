@@ -2,7 +2,8 @@ dataset: cdc_nis_teen_coverage
 # 0.2.0: each series is one age's own figure (breakdowns, own_groups), so no other age is answered as it.
 # 0.3.0: covers_ages says whose figures these are; a question naming another age group in words still gets them, with a
 # note (#204).
-version: 0.3.0
+# 0.4.0: CDC's 95% interval is read into its two ends and given beside each estimate (#172).
+version: 0.4.0
 vaccination_coverage: [vaccination_coverage]
 covers_ages: {groups: [teen], said: "teens 13-17"}
 # Every metric reads one published survey estimate (aggregation none): nothing is added up.
@@ -18,17 +19,16 @@ dimensions:
   - {name: group, column: dimension, type: categorical, non_additive: true, non_additive_reason: "groups overlap, e.g. 13-17 years contains 13-15 years, and percentages are never added", description: "The population group, e.g. 13-17 Years (all teens surveyed), 13-15 Years, Any Medicaid."}
 measures:
   - {name: coverage, column: coverage_estimate, kind: percent, unit: "%", description: "Estimated percent of teens vaccinated (survey estimate)."}
+  - {name: coverage_lower, column: ci_95_lower, kind: lower_bound, unit: "%", description: "Lower end of CDC's 95% confidence interval for the estimate."}
+  - {name: coverage_upper, column: ci_95_upper, kind: upper_bound, unit: "%", description: "Upper end of CDC's 95% confidence interval for the estimate."}
 metrics:
   - name: vaccination_coverage
-    description: "Estimated percent of teens aged 13-17 vaccinated, for one vaccine and dose, place, survey year and population group. CDC's 95% confidence interval is in ci_95, as published. Pin the group; percentages are never added."
+    description: "Estimated percent of teens aged 13-17 vaccinated, for one vaccine and dose, place, survey year and population group. With CDC's published 95% confidence interval. Pin the group; percentages are never added."
     measure: coverage
     aggregation: none
     exclude_total_rows: false
     filters: []
-    # CDC's interval is one text field ('60.3 to 68.3'), kept as sent in ci_95. Splitting it changes the value, so
-    # it waits for a staging extension (#172); then this names lower and upper bounds.
-    uncertainty: none
-    uncertainty_reason: "CDC publishes the 95% confidence interval as one text field (for example '60.3 to 68.3'), kept exactly as sent in the ci_95 column. It is not split into lower and upper numbers yet, so it isn't shown here: ask query_sql for ci_95 beside the estimate, or see describe_dataset."
+    uncertainty: {lower: coverage_lower, upper: coverage_upper}
 # Single-year series read the '13-17 Years' age row, the survey's whole age range (open question overall_row).
 # Each condition names the vaccine and the word vaccination ("Tdap vaccination"); CDC's own vaccine label, some of
 # them disease names ('Tetanus', 'Varicella'), is the vaccine filter. asked_with (written once, on the first series)

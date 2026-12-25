@@ -12,7 +12,7 @@ from typing import Any
 import duckdb
 import pytest
 
-from health_data_registry.registry import RegistryError, parse_contract
+from health_data_registry.registry import RegistryError
 from health_data_registry.staging import (
     inline_flag,
     inline_number,
@@ -22,6 +22,7 @@ from health_data_registry.staging import (
     ungroup,
     ungrouped_sql,
 )
+from tests.staging_helpers import toy_contract
 
 LOGICAL = {"BIGINT": "integer", "DOUBLE": "number", "VARCHAR": "string"}
 CODES = {"—": "not reported", "U": "unavailable", "S": "suppressed"}
@@ -55,16 +56,7 @@ def _contract(
                                  + (flag_props if flag_props is not None
                                     else [{"property": "inlineCodes", "value": True}])}
         )  # fmt: skip
-    doc = {
-        "apiVersion": "v3.2.0",
-        "kind": "DataContract",
-        "id": "toy",
-        "version": "0.1.0",
-        "schema": [{"name": "toy", "customProperties": [{"property": "totalRows", "value": "none"}],
-                    "properties": props}],
-        "customProperties": [{"property": "unreliableRule", "value": {"kind": "none", "description": "None."}}],
-    }  # fmt: skip
-    return parse_contract(doc, expected_id="toy")
+    return toy_contract(props)
 
 
 def _stage(contract: Any, counts: list[str | None]) -> tuple[list[tuple[Any, ...]], Any]:

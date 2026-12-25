@@ -4581,6 +4581,25 @@ def not_by_place(s: Series, locations: Sequence[str]) -> bool:
     return s.location_dimension is None and bool(locations) and len(elsewhere(s, locations)) == len(locations)
 
 
+def _no_interval(ds: Dataset, metric: str) -> str:
+    """Why a row has no interval. One read out of a packed text (customProperties.textPart) may have been published
+    in a form that can't be split, so it is never said the publisher gave none."""
+    u = ds.semantic.metric(metric).uncertainty
+    if u is not None and u != "none":
+        col = ds.contract.column(ds.semantic.measure(u.lower).column)
+        if col.text_part is not None:
+            sent = next(
+                c.name
+                for c in ds.contract.columns
+                if c.source_field == col.source_field and c.text_part is None
+            )
+            return (
+                "no uncertainty interval could be read for this row: the publisher gave none, or wrote it in a "
+                f"form that isn't read here (query_sql's {sent} column has the text as sent)"
+            )
+    return "the publisher gives no uncertainty interval for this row"
+
+
 def _fetched_in_a_year(engine: Engine, ds: Dataset, s: Series, rows: Sequence[object]) -> str:
     """When the copy of a yearly read was fetched; "" for a read that isn't by year or holds no rows, a population
     (one day's estimate) and a running total (which says so itself)."""
@@ -4735,7 +4754,7 @@ def series_rows(
             # A published cell left empty is a gap, never a blank read as a value (hard rule 2, ADR 0018).
             status = _no_number_words(ds, s.metric, get(r, "printed"), get(r, "marked")) + also
         elif "lower" in at and (get(r, "lower") is None or get(r, "upper") is None):
-            status += "; the publisher gives no uncertainty interval for this row"
+            status += f"; {_no_interval(ds, s.metric)}"
         if get(r, "release") is not None and not get(r, "not_listed"):
             # A table that publishes every period again in each release: say which release this figure is from.
             status += (

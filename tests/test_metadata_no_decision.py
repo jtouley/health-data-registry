@@ -173,7 +173,7 @@ METADATA = {
 REBUILD = {
     "cdc_nndss_weekly": (
         "0.7.0",
-        "0.8.0",
+        "0.10.0",
         "8f7215ff30a6a27bd60de1e23fc30f8c797b1ce5ee6da431a934e9c92face087",
     ),
     "cdc_nndss_annual_tables": (

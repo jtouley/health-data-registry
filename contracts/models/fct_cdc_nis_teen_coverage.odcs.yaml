@@ -2,13 +2,13 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_nis_teen_coverage
 name: Fact - NIS-Teen vaccination coverage among adolescents
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
-  purpose: "One row per published estimate of cdc_nis_teen_coverage (vaccination coverage among US teens aged 13-17, National Immunization Survey-Teen), every row kept and qualified: the percent as CDC published it, NA kept where CDC published no number with a status saying so, CDC's 95% confidence interval as the text CDC wrote, and the number of teens sampled."
+  purpose: "One row per published estimate of cdc_nis_teen_coverage (vaccination coverage among US teens aged 13-17, National Immunization Survey-Teen), every row kept and qualified: the percent as CDC published it, NA kept where CDC published no number with a status saying so, CDC's 95% confidence interval as the text CDC wrote and as two numbers, and the number of teens sampled."
   usage: "Read one vaccine and dose, place, survey year and group as published. Never add or average percents across groups, doses, places or survey years: single survey years and the pooled five-year estimates sit side by side in survey_year and overlap. Built by transform/models/marts/fct_cdc_nis_teen_coverage.sql from int_cdc_nis_teen_coverage; the source contract (contracts/cdc_nis_teen_coverage.odcs.yaml) holds every fact about the numbers. The semantic model and the MCP tools do not read this fact yet (issue 131)."
-  limitations: "The same limits as the source contract: weighted survey estimates with sampling error; NA means not applicable (CDC's column description); the interval is one text field, not yet split (#172); dose and up-to-date definitions are not yet read from the codebook."
+  limitations: "The same limits as the source contract: weighted survey estimates with sampling error; NA means not applicable (CDC's column description); the interval's two ends are empty where its text isn't two numbers joined by ' to '; dose and up-to-date definitions are not yet read from the codebook."
   authoritativeDefinitions:
     - {type: businessDefinition, url: "contracts/cdc_nis_teen_coverage.odcs.yaml", description: "The source dataset's contract, whose descriptions and rules this fact carries"}
 schema:
@@ -102,8 +102,20 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: false
-        description: "CDC's 95% confidence interval for the estimate, in percent, exactly as CDC writes it: 'lower to upper' in one text (such as '92.2 to 96.1'; ci_95 in the source). Not split into two numbers until a staging step declares it (#172); empty where CDC gives no interval."
+        description: "CDC's 95% confidence interval for the estimate, in percent, exactly as CDC writes it: 'lower to upper' in one text (such as '92.2 to 96.1'; ci_95 in the source). Its two ends are in ci_lower and ci_upper; empty where CDC gives no interval."
         customProperties: [{property: role, value: attribute}, {property: unit, value: "%"}, {property: sourceField, value: ci_95}]
+      - name: ci_lower
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The lower end of CDC's 95% confidence interval for the estimate, in percent (ci_95_lower in the source). Empty where CDC gives no interval, or wrote it in another form (see interval_as_published)."
+        customProperties: [{property: role, value: measure}, {property: unit, value: "%"}, {property: sourceField, value: ci_95_lower}]
+      - name: ci_upper
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The upper end of CDC's 95% confidence interval for the estimate, in percent (ci_95_upper in the source). Empty where CDC gives no interval, or wrote it in another form (see interval_as_published)."
+        customProperties: [{property: role, value: measure}, {property: unit, value: "%"}, {property: sourceField, value: ci_95_upper}]
       - name: teens_sampled
         physicalType: BIGINT
         logicalType: integer

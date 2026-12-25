@@ -120,3 +120,18 @@ unit_tests:
         - {states: GEORGIA, year: 2024, latest_week: 52, clinical_ytd: 651, screening_ytd: 365}
         - {states: MINNESOTA, year: 2024, latest_week: 52, clinical_ytd: 12, screening_ytd: null}
         - {states: Ohio, year: 2024, latest_week: 52, clinical_ytd: 99, screening_ytd: 40}
+
+  - name: flag_label_overlap_needs_both_labels_in_one_area_and_week
+    model: flag_label_overlap
+    given:
+      - input: ref('int_cdc_nndss_weekly')
+        rows:
+          - {states: Ohio, year: 2023, week: 45, label: Varicella morbidity}
+          - {states: Ohio, year: 2023, week: 45, label: Varicella disease}
+          # Another week, and another area: never paired.
+          - {states: Ohio, year: 2023, week: 46, label: "Hepatitis, A, acute"}
+          - {states: Ohio, year: 2023, week: 47, label: "Hepatitis A, Confirmed"}
+          - {states: Idaho, year: 2023, week: 46, label: "Hepatitis A, Confirmed"}
+    expect:
+      rows:
+        - {dataset: cdc_nndss_weekly, earlier_label: Varicella morbidity, later_label: Varicella disease, times_both_published: 1, years: "2023"}

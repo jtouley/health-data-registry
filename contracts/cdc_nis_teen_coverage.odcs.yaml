@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nis_teen_coverage
 name: Vaccination Coverage among Adolescents (13-17 Years)
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -185,7 +185,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: false
-        description: "CDC's 95% confidence interval for the coverage estimate, in percent, exactly as CDC writes it: the lower and upper ends in one text field, 'lower to upper' (column '95% CI (%)', for example '60.3 to 68.3'). Not yet split into separate lower and upper numbers; read the two ends from the text. Empty when CDC gives no interval."
+        description: "CDC's 95% confidence interval for the coverage estimate, in percent, exactly as CDC writes it: the lower and upper ends in one text field, 'lower to upper' (column '95% CI (%)', for example '60.3 to 68.3'). Kept as sent; staging reads its two ends into ci_95_lower and ci_95_upper. Empty when CDC gives no interval."
         examples: ["60.3 to 68.3", "88.5 to 95.3"]
         customProperties:
           - {property: role, value: attribute}
@@ -198,7 +198,42 @@ schema:
             type: sql
             query: "SELECT COUNT(*) FROM {object} WHERE trim(ci_95) <> '' AND NOT regexp_full_match(trim(ci_95), '[0-9]+([.][0-9]+)? to [0-9]+([.][0-9]+)?')"
             mustBe: 0
-            description: "Structural: every interval published on 2026-11-25 (29,636 rows) is two numbers joined by ' to '. A value in any other form is a change to review before the interval is split into lower and upper ends."
+            description: "Structural: every interval published on 2026-11-25 (29,636 rows) is two numbers joined by ' to '. A value in any other form leaves ci_95_lower and ci_95_upper empty and is a change to review."
+      - name: ci_95_lower
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The lower end of CDC's 95% confidence interval for the coverage estimate, in percent: the number before ' to ' in ci_95 (for example 60.3 in '60.3 to 68.3'). Empty when CDC gives no interval."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: _95_ci}
+          - {property: textPart, value: {separator: " to ", part: 1, parts: 2}}
+          - {property: unit, value: "%"}
+      - name: ci_95_upper
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The upper end of CDC's 95% confidence interval for the coverage estimate, in percent: the number after ' to ' in ci_95 (for example 68.3 in '60.3 to 68.3'). Empty when CDC gives no interval."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: _95_ci}
+          - {property: textPart, value: {separator: " to ", part: 2, parts: 2}}
+          - {property: unit, value: "%"}
+        quality:
+          - id: interval_ends_in_order
+            dimension: accuracy
+            severity: warn
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE ci_95_lower > ci_95_upper"
+            mustBe: 0
+            description: "Structural: an interval's lower end is never above its upper end. A row where it is was split or published wrongly; review it against CDC's table."
+          - id: estimate_inside_interval
+            dimension: consistency
+            severity: warn
+            type: sql
+            query: "SELECT COUNT(*) FROM {object} WHERE coverage_estimate IS NOT NULL AND ci_95_lower IS NOT NULL AND (coverage_estimate < ci_95_lower OR coverage_estimate > ci_95_upper)"
+            mustBe: 0
+            description: "An estimate normally lies inside its own 95% interval. A row where it doesn't is kept and shown as published; it is a question for CDC, never corrected here."
       - name: population_sample_size
         physicalType: BIGINT
         logicalType: integer
@@ -231,7 +266,7 @@ customProperties:
         - {vaccine: "HPV", causes: [], note: "HPV has no infectious-disease cause in GBD 2023 (it sits under cervical cancer); labelled, not mapped."}
   - property: openQuestions
     value:
-      - "Interval (ci_95): CDC publishes the 95% confidence interval as one text field, 'lower to upper'. Splitting it into lower and upper numbers changes the value, so under hard rule 15 it belongs in a staging extension, not the load; until that extension lands (#172), the interval is kept and shown as sent, and get_series answers say it is not split yet. Which interval method does CDC use? The column description says 95%; TeenVaxView's data sources page (not yet read) should say."
+      - "Interval (ci_95): CDC publishes the 95% confidence interval as one text field, 'lower to upper'. The raw layer keeps it as sent (hard rule 15); staging reads the two ends into ci_95_lower and ci_95_upper (customProperties.textPart, #172), and a value that isn't two parts joined by ' to ' leaves both ends empty, keeps its row and is queued. Which interval method does CDC use? The column description says 95%; TeenVaxView's data sources page (not yet read) should say."
       - "Up to date: what does 'Up-to-Date' mean for HPV (and when did it change, e.g. from 2016), and what do the dose labels count for each vaccine and year? Codebook only; until read, each dose label is shown exactly as CDC writes it and series are not joined across a definition change."
       - "Overall row: which row is the overall estimate? In a single survey year the only groups are by age, and '13-17 Years' is the survey's whole age range (the dataset title); the pooled five-year estimates have a dimension_type 'Overall' row. The series read '13-17 Years' for single years; a maintainer confirms. Groups are never added either way."
       - "Suppression: does CDC blank or flag estimates from small samples or with wide intervals (e.g. a relative standard error rule)? NA is described only as 'not applicable'. Until the codebook says, unreliableRule is none and every estimate is shown with its interval and sample size."

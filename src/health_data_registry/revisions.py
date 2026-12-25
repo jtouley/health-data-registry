@@ -1059,7 +1059,7 @@ def compare_publications(
                 f"under '{label}'"
                 + (
                     f"; they print {', '.join(repr(x) for x in later_labels)} instead, which "
-                    f"{ds.entry.agency} doesn't count the same way, so the figures are not compared"
+                    "the registry can't confirm count the same thing, so the figures are not compared"
                     if later_labels
                     else ""
                 )

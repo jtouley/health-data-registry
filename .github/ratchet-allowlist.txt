@@ -27,3 +27,5 @@
 # so the split_*.py files import it from a helper module, not a test module; it still skips only under mutmut,
 # where tests/ splits mutmut's trampolined copy of the package sources and the real split can't be checked.
 tests/mutate_changed_helpers.py :: reads_real_sources = pytest.mark.skipif(
+# The label-overlap queue (#174): generated SQL over contract-declared, quoted identifiers and literals, like the other queues.
+src/health_data_registry/transform_gen.py :: f"select {_lit(ds.id)} as dataset, {_lit(link.earlier)} as earlier_label, l.{label} as later_label,\n"  # noqa: S608 - generated from quoted contract identifiers

@@ -2,7 +2,7 @@
 
 Synthetic rows only, laid out like data.cdc.gov ee48-w5t6. They pin hard rule 2 (coverage percentages are read as
 published, never added up across places, groups or doses) and hard rule 15 (CDC's interval text, '60.3 to 68.3',
-is kept as sent: splitting it waits for a staging extension).
+is kept as sent).
 """
 
 from __future__ import annotations
@@ -74,21 +74,7 @@ def built(tmp_path: Path) -> tuple[Registry, Engine]:
 
 
 def _rows(out: Any) -> list[dict[str, Any]]:
-    return [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
-
-
-def test_interval_is_kept_as_published_text() -> None:
-    col = load_registry(ROOT).get(DS).contract.column("ci_95")
-    assert (col.physical_type, col.source_field, col.role) == ("VARCHAR", "_95_ci", "attribute")
-
-
-def test_coverage_is_read_as_published_never_summed() -> None:
-    ds = load_registry(ROOT).get(DS)
-    metric = ds.semantic.metric("vaccination_coverage")
-    assert metric.aggregation == "none"
-    assert metric.uncertainty == "none" and "ci_95" in (metric.uncertainty_reason or "")
-    cm = compile_metric(ds, "vaccination_coverage", group_by=["place", "survey_year"])
-    assert "sum(" not in cm.sql and "not summed" in cm.method
+    return [dict(zip(out["columns"], values, strict=True)) for values in out["rows"]]
 
 
 def test_get_series_reads_the_whole_age_range_and_each_dose_apart(built: tuple[Registry, Engine]) -> None:
@@ -240,19 +226,22 @@ WARN_RULES = (
     "pooled_years_not_in_age_rows",
     "grain_unique",
     "interval_filled_where_estimate",
+    "interval_ends_in_order",
+    "estimate_inside_interval",
 )
 
 
 def test_each_hand_written_warning_fires_on_the_data_it_checks(tmp_path: Path) -> None:
     """Synthetic bad rows: each rule is read by its id, never by position (gx-configure-expectations)."""
     bad = [
-        row("Ohio", "2024", "61.0", "60.3-68.3"),  # the interval in another form
+        row("Ohio", "2024", "61.0", "6.03e1 to 68.3"),  # two parts that read as numbers, in a new form
         row(
             "Ohio", "2024", "61.0", "55.9 to 65.9", group="Hispanic", group_type="Ethnicity"
         ),  # a new group kind
         row("Ohio", "2018-2022", "60.0", "55.0 to 65.0"),  # a pooled range among the age rows
         row("Michigan", "2024", "73.2", "68.1 to 77.7"),
         row("Michigan", "2024", "73.9", "68.8 to 78.3"),  # the same group twice
+        row("Utah", "2024", "50.0", "60.0 to 40.0"),  # ends out of order, the estimate outside them
         *(
             row(f"Place {i}", "2024", "50.0", None) for i in range(10)
         ),  # an estimate and no interval, ten times
@@ -271,3 +260,40 @@ def test_every_hand_written_rule_passes_on_rows_as_cdc_publishes_them(tmp_path: 
     assert {k: v for k, v in status.items() if not k.startswith("fill_rate_")} == dict.fromkeys(
         [k for k in status if not k.startswith("fill_rate_")], "pass"
     )
+
+
+def test_a_value_that_is_not_two_numbers_joined_by_to_is_kept_with_no_ends(tmp_path: Path) -> None:
+    """#172: the interval's two ends are read from CDC's text; one that isn't two parts is never guessed at. The row
+    is kept with its text, both ends empty, and the value is queued (ADR 0029)."""
+    _reg, _eng, manifest = _build(tmp_path, [*ROWS, row("Ohio", "2024", "61.0", "60.3-68.3")])
+    assert {(c, n) for c, _why, n in manifest.silver["problems"]} >= {("ci_95_lower", 1), ("ci_95_upper", 1)}
+    assert manifest.row_count == len(ROWS) + 1
+
+
+def test_the_interval_s_ends_come_back_beside_the_estimate(built: tuple[Registry, Engine]) -> None:
+    reg, eng = built
+    out = tools.get_series(reg, eng, condition="HPV vaccination", locations=["Michigan"], fmt="json")
+    got = {
+        str(r["year"]): (r["value"], r["lower"], r["upper"])
+        for r in _rows(out)
+        if "up to date" in r["condition"]
+    }
+    assert got["2023"][0] == 73.2 and got["2023"][1] < 73.2 < got["2023"][2]
+    assert got["2022"] == (None, None, None)  # NA: no value and no interval
+
+
+def test_an_interval_that_cannot_be_read_is_never_called_not_given(tmp_path: Path) -> None:
+    odd = row("Michigan", "2021", "61.0", "60.3-68.3")
+    reg, eng, _m = _build(tmp_path, [*ROWS, odd])
+    out = tools.get_series(reg, eng, condition="HPV vaccination", locations=["Michigan"], fmt="json")
+    status = next(r["period_status"] for r in _rows(out) if str(r["year"]) == "2021")
+    assert "could be read" in status and "ci_95 column has the text as sent" in status
+
+
+def test_coverage_is_read_as_published_never_summed() -> None:
+    ds = load_registry(ROOT).get(DS)
+    metric = ds.semantic.metric("vaccination_coverage")
+    assert metric.aggregation == "none"
+    assert metric.uncertainty != "none"  # CDC's interval, its ends read in staging (#172)
+    cm = compile_metric(ds, "vaccination_coverage", group_by=["place", "survey_year"])
+    assert "sum(" not in cm.sql and "not summed" in cm.method

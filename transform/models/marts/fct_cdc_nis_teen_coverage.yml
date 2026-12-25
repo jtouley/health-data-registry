@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_nis_teen_coverage.odcs.yaml
     contract_id: fct_cdc_nis_teen_coverage
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -219,8 +219,8 @@ models:
   - name: interval_as_published
     data_type: varchar
     description: 'CDC''s 95% confidence interval for the estimate, in percent, exactly as CDC writes it: ''lower
-      to upper'' in one text (such as ''92.2 to 96.1''; ci_95 in the source). Not split into two numbers until a
-      staging step declares it (#172); empty where CDC gives no interval.'
+      to upper'' in one text (such as ''92.2 to 96.1''; ci_95 in the source). Its two ends are in ci_lower and ci_upper;
+      empty where CDC gives no interval.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -231,6 +231,38 @@ models:
     data_tests:
     - not_all_empty:
         name: fct_cdc_nis_teen_coverage_interval_as_published_filled
+        config:
+          severity: warn
+  - name: ci_lower
+    data_type: double
+    description: The lower end of CDC's 95% confidence interval for the estimate, in percent (ci_95_lower in the
+      source). Empty where CDC gives no interval, or wrote it in another form (see interval_as_published).
+    meta:
+      logical_type: number
+      physical_type: DOUBLE
+      source_field: ci_95_lower
+      unit: '%'
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: fct_cdc_nis_teen_coverage_ci_lower_filled
+        config:
+          severity: warn
+  - name: ci_upper
+    data_type: double
+    description: The upper end of CDC's 95% confidence interval for the estimate, in percent (ci_95_upper in the
+      source). Empty where CDC gives no interval, or wrote it in another form (see interval_as_published).
+    meta:
+      logical_type: number
+      physical_type: DOUBLE
+      source_field: ci_95_upper
+      unit: '%'
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: fct_cdc_nis_teen_coverage_ci_upper_filled
         config:
           severity: warn
   - name: teens_sampled

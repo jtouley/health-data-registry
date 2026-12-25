@@ -2,13 +2,13 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_nis_child_coverage
 name: Fact - NIS-Child vaccination coverage among young children
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
-  purpose: "One row per published estimate of cdc_nis_child_coverage (vaccination coverage among US children aged 0-35 months, National Immunization Survey-Child), every row kept and qualified: the percent as CDC published it, NA kept where CDC published no number with a status saying so, CDC's 95% confidence interval as the text CDC wrote, and the number of children sampled."
+  purpose: "One row per published estimate of cdc_nis_child_coverage (vaccination coverage among US children aged 0-35 months, National Immunization Survey-Child), every row kept and qualified: the percent as CDC published it, NA kept where CDC published no number with a status saying so, CDC's 95% confidence interval as the text CDC wrote and as two numbers, and the number of children sampled."
   usage: "Read one vaccine and dose, place, birth year or cohort, and age or group as published. Never add or average percents across ages, groups, doses, places or birth years: single birth years and two- and four-year birth cohorts sit side by side in birth_year and overlap. Built by transform/models/marts/fct_cdc_nis_child_coverage.sql from int_cdc_nis_child_coverage; the source contract (contracts/cdc_nis_child_coverage.odcs.yaml) holds every fact about the numbers. The semantic model and the MCP tools do not read this fact yet (issue 131)."
-  limitations: "The same limits as the source contract: weighted survey estimates with sampling error; NA is not defined for this table; the interval is one text field, not yet split (#172); dose and series definitions are not yet read from the codebook."
+  limitations: "The same limits as the source contract: weighted survey estimates with sampling error; NA is not defined for this table; the interval's two ends are empty where its text isn't two numbers joined by ' to '; dose and series definitions are not yet read from the codebook."
   authoritativeDefinitions:
     - {type: businessDefinition, url: "contracts/cdc_nis_child_coverage.odcs.yaml", description: "The source dataset's contract, whose descriptions and rules this fact carries"}
 schema:
@@ -102,8 +102,20 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: false
-        description: "CDC's 95% confidence interval for the estimate, in percent, exactly as CDC writes it: 'lower to upper' in one text (such as '92.2 to 96.1'; ci_95 in the source). Not split into two numbers until a staging step declares it (#172); empty where CDC gives no interval."
+        description: "CDC's 95% confidence interval for the estimate, in percent, exactly as CDC writes it: 'lower to upper' in one text (such as '92.2 to 96.1'; ci_95 in the source). Its two ends are in ci_lower and ci_upper; empty where CDC gives no interval."
         customProperties: [{property: role, value: attribute}, {property: unit, value: "%"}, {property: sourceField, value: ci_95}]
+      - name: ci_lower
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The lower end of CDC's 95% confidence interval for the estimate, in percent (ci_95_lower in the source). Empty where CDC gives no interval, or wrote it in another form (see interval_as_published)."
+        customProperties: [{property: role, value: measure}, {property: unit, value: "%"}, {property: sourceField, value: ci_95_lower}]
+      - name: ci_upper
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The upper end of CDC's 95% confidence interval for the estimate, in percent (ci_95_upper in the source). Empty where CDC gives no interval, or wrote it in another form (see interval_as_published)."
+        customProperties: [{property: role, value: measure}, {property: unit, value: "%"}, {property: sourceField, value: ci_95_upper}]
       - name: children_sampled
         physicalType: BIGINT
         logicalType: integer

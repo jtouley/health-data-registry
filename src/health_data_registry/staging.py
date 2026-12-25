@@ -38,6 +38,9 @@ What staging applies, and the contract property each comes from:
                           with the sign after it loses it
     date layout           customProperties.dateFormat on a DATE or TIMESTAMP column: the publisher's own layout
                           (CMS writes 12/31/2025) as a strptime format; without it, ISO dates only
+    packed fields         customProperties.textPart {separator, part, parts}: one part of a field that packs
+                          several values in one text (NIS's '60.3 to 68.3'), then typed as above; a value that
+                          isn't exactly the declared parts is left empty and flagged, never guessed (#172)
 
 The column descriptions and code lists travel with the table as DuckDB comments and as Parquet key-value
 metadata (SILVER_METADATA_KEY), so the hub copy carries them too.
@@ -229,6 +232,18 @@ _EXPECTED = {
 }
 
 
+def text_part_sql(src: str, c: Column) -> str:
+    """SQL for one part of a packed publisher field (customProperties.textPart), as text: empty stays empty, and so
+    does a value that isn't exactly the declared number of parts, never a guess at which part is which. The text is
+    kept as sent, and the value staging couldn't use is queued (problem_select)."""
+    if c.text_part is None:
+        return src
+    sep, part, parts = c.text_part
+    s = _lit(sep)
+    count = f"((length({src}) - length(replace({src}, {s}, ''))) // length({s}))"
+    return f"CASE WHEN {count} = {parts - 1} THEN split_part({src}, {s}, {part}) END"
+
+
 def _number_sql(src: str, physical_type: str) -> str:
     """SQL for a numeric column's value: empty unless `src` is a plain number its type can hold."""
     text = f"trim({src})"
@@ -252,6 +267,8 @@ def _typed(contract: Contract, c: Column) -> str:
     if c.missing_codes:
         codes = ", ".join(_lit(m) for m in c.missing_codes)
         src = f"CASE WHEN trim({src}) IN ({codes}) THEN NULL ELSE {src} END"
+    if c.text_part is not None:
+        src = text_part_sql(src, c)
     if c.physical_type in _NUMERIC:
         src = without_percent_sql(ungrouped_sql(src, c.thousands_separator), c.percent_sign)
     # TRY_CAST everywhere: a value that isn't the contract's type leaves the cell empty and is flagged
@@ -313,7 +330,7 @@ def _problem(contract: Contract, c: Column) -> list[tuple[str, str]]:
     empty = f"({_typed(contract, c)}) IS NULL"
     if c.required:
         return [("a value is always expected here, and the publisher sent none that can be read", empty)]
-    if c.physical_type == "VARCHAR" or inline_flag(contract, c) is not None:
+    if (c.physical_type == "VARCHAR" and c.text_part is None) or inline_flag(contract, c) is not None:
         return []
     src = _q(c.source_field)
     codes = "".join(f", {_lit(m)}" for m in c.missing_codes)

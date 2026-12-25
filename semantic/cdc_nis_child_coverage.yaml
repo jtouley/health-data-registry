@@ -2,7 +2,8 @@ dataset: cdc_nis_child_coverage
 # 0.2.0: each series is one age's own figure (breakdowns, own_groups), so no other age is answered as it.
 # 0.3.0: covers_ages says whose figures these are; a question naming another age group in words still gets them, with a
 # note (#204).
-version: 0.3.0
+# 0.4.0: CDC's 95% interval is read into its two ends and given beside each estimate (#172).
+version: 0.4.0
 vaccination_coverage: [vaccination_coverage_by_birth_year]
 covers_ages: {groups: [childhood], said: "children 0-35 months"}
 # Every metric reads one published survey estimate (aggregation none): nothing is added up. Birth years and
@@ -17,29 +18,27 @@ dimensions:
   - {name: group, column: dimension, type: categorical, non_additive: true, non_additive_reason: "ages overlap (coverage by 35 months includes coverage by 24 months) and groups overlap, and percentages are never added", description: "The age by which the dose was given (e.g. 24 Months, 0-3 Days), or the population group for the four-year cohorts (e.g. Any Medicaid)."}
 measures:
   - {name: coverage, column: coverage_estimate, kind: percent, unit: "%", description: "Estimated percent of young children vaccinated by the given age (survey estimate)."}
+  - {name: coverage_lower, column: ci_95_lower, kind: lower_bound, unit: "%", description: "Lower end of CDC's 95% confidence interval for the estimate."}
+  - {name: coverage_upper, column: ci_95_upper, kind: upper_bound, unit: "%", description: "Upper end of CDC's 95% confidence interval for the estimate."}
 metrics:
   - name: vaccination_coverage
-    description: "Estimated percent of children vaccinated, for one vaccine and dose, place, birth year or cohort, and age or population group. CDC's 95% confidence interval is in ci_95, as published. Pin the age or group; percentages are never added."
+    description: "Estimated percent of children vaccinated, for one vaccine and dose, place, birth year or cohort, and age or population group. With CDC's published 95% confidence interval. Pin the age or group; percentages are never added."
     measure: coverage
     aggregation: none
     exclude_total_rows: false
     filters: []
-    # CDC's interval is one text field ('92.2 to 96.1'), kept as sent in ci_95. Splitting it changes the value, so
-    # it waits for a staging extension (#172); then this names lower and upper bounds.
-    uncertainty: none
-    uncertainty_reason: "CDC publishes the 95% confidence interval as one text field (for example '92.2 to 96.1'), kept exactly as sent in the ci_95 column. It is not split into lower and upper numbers yet, so it isn't shown here: ask query_sql for ci_95 beside the estimate, or see describe_dataset."
+    uncertainty: {lower: coverage_lower, upper: coverage_upper}
   # The series' metric: single birth years only. A two- or four-year cohort ('2020-2021') overlaps the single years
   # beside it, and a text period filter would place it under its first year only (a period of 2021 would return
   # 2021-2022 and miss 2020-2021), so the series leave cohorts out. Structural: a single birth year is four
   # characters. Cohorts stay readable with query_sql (open question 'Birth years and cohorts').
   - name: vaccination_coverage_by_birth_year
-    description: "Estimated percent of children vaccinated, for one vaccine and dose, place, single birth year, and age or population group; two- and four-year birth cohorts are left out. CDC's 95% confidence interval is in ci_95, as published. Pin the age or group; percentages are never added."
+    description: "Estimated percent of children vaccinated, for one vaccine and dose, place, single birth year, and age or population group; two- and four-year birth cohorts are left out. With CDC's published 95% confidence interval. Pin the age or group; percentages are never added."
     measure: coverage
     aggregation: none
     exclude_total_rows: false
     filters: ["length(year_season) = 4"]
-    uncertainty: none
-    uncertainty_reason: "CDC publishes the 95% confidence interval as one text field (for example '92.2 to 96.1'), kept exactly as sent in the ci_95 column. It is not split into lower and upper numbers yet, so it isn't shown here: ask query_sql for ci_95 beside the estimate, or see describe_dataset."
+    uncertainty: {lower: coverage_lower, upper: coverage_upper}
 # Every series is vaccination coverage, and some name a vaccine that is also a disease (hepatitis A and B, polio,
 # influenza, varicella), so each answers only a question that asks about vaccination, coverage or doses
 # (asked_with): a plain "varicella" question gets the disease, never this coverage unasked.

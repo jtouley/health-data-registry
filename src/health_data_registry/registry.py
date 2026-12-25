@@ -1315,6 +1315,12 @@ class Column:
     # Staging then keeps any text that isn't a plain number in the flag and reads it as empty in the number,
     # instead of stopping the load. Declared, never inferred from two columns sharing a field.
     inline_codes: bool = False
+    # customProperties.textPart {separator, part, parts}: this column is one part of a publisher field that packs
+    # several values into one text, e.g. CDC NIS's 95% interval '60.3 to 68.3' (separator ' to ', part 1 of 2
+    # is the lower bound). An exact structural fact of the publisher's text, checked on every row: staging
+    # leaves the column empty and queues a value that isn't exactly `parts` parts, never guessing (hard rule 15:
+    # the raw field stays as sent; the split happens in staging). (separator, part, parts).
+    text_part: tuple[str, int, int] | None = None
     # customProperties.codeList: the closed set of values a column of the project's own records takes, each with
     # what it means (code, meaning), e.g. a control-plane export's decision kinds. Not for publisher data, whose
     # codes come from its codebook (enum or flagCodes). dbt checks the values against it (accepted_values).
@@ -2667,6 +2673,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 f"{expected_id}.{name}: inlineCodes is true or false, and true only on a VARCHAR flag column "
                 "(flagFor)"
             )
+        text_part = _text_part(cp, f"{expected_id}.{name}")
         pairs = {k: _pairs(cp.get(k), f"{expected_id}.{name}.{k}") for k in _PAIR_PROPS}
         marks = _pairs(cp.get("periodMarks"), f"{expected_id}.{name}.periodMarks")
         if marks and (ptype != "VARCHAR" or role != "dimension" or any(not m.strip() for m, _ in marks)):
@@ -2736,6 +2743,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 percent_sign=_percent_sign(cp.get("percentSign", False), ptype, f"{expected_id}.{name}"),
                 asked_as=_asked_as(cp.get("askedAs"), ptype, role, f"{expected_id}.{name}"),
                 inline_codes=inline,
+                text_part=text_part,
                 enum=tuple(str(v["value"] if isinstance(v, Mapping) else v) for v in enum),
                 meaning=_meaning(cp.get("measureMeaning"), role, f"{expected_id}.{name}"),
                 period_marks=marks,
@@ -5348,6 +5356,33 @@ def _check_covariate(entry: CatalogEntry, semantic: SemanticModel) -> None:
         raise RegistryError(f"{entry.id}: a covariate lists no conditions and no GBD causes: {why}")
     if semantic.series or semantic.generic_series:
         raise RegistryError(f"{entry.id}: a covariate's semantic model has no series: {why}")
+
+
+def _text_part(cp: Mapping[str, Any], where: str) -> tuple[str, int, int] | None:
+    """customProperties.textPart: {separator: the text between the parts, part: which one (from 1), parts: how many
+    the field holds (at least 2)}. Never on a flag column."""
+    value = cp.get("textPart")
+    if value is None:
+        return None
+    if cp.get("inlineCodes") or cp.get("flagFor") is not None:
+        raise RegistryError(f"{where}: a textPart column is a value, not a flag column")
+    if not isinstance(value, Mapping) or set(value) != {"separator", "part", "parts"}:
+        raise RegistryError(f"{where}: textPart is {{separator, part, parts}}")
+    sep, part, parts = value["separator"], value["part"], value["parts"]
+    if not isinstance(sep, str) or not sep.strip() or _UNSAFE_FIELD.search(sep):
+        raise RegistryError(
+            f"{where}: textPart's separator is the publisher's text between the parts, e.g. ' to '"
+        )
+    if (
+        not (isinstance(parts, int) and isinstance(part, int))
+        or isinstance(part, bool)
+        or not 1 <= part <= parts
+        or parts < 2
+    ):
+        raise RegistryError(
+            f"{where}: textPart's parts is a whole number from 2, and part one from 1 to parts"
+        )
+    return sep, part, parts
 
 
 def _check_reference(entry: CatalogEntry, semantic: SemanticModel) -> None:
