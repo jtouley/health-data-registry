@@ -37,6 +37,9 @@ an outside service; the registry never does that.
 9. **A search PubMed can't read whole is refused.** An unknown heading gives a warning and a smaller count, so any
    warning but "No items found." stops the run before a stored year changes.
 10. **Later retractions.** The weekly run also re-reads every record PubMed marks retracted, whatever its year.
+11. **A busy answer is tried again.** "Search Backend failed" is PubMed's service being down, not a fault in the
+    term. The run keeps what it saved, waits and asks again (`control_plane/ingestion.yaml`), and then stops; the
+    next run goes on from there.
 
 ## Consequences
 

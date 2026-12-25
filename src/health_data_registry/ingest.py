@@ -224,6 +224,7 @@ def _pubmed(job: Job, crawl: checkpoint.Crawl) -> Run:
     def read(year: int | None) -> Any:
         return eutils_harvest.harvest(job.registry, job.lake, job.ds, int(year or 0), get=get)
 
+    crawl.busy = False
     try:
         run = _by_year(asked, read, refused)
         if (
@@ -232,8 +233,9 @@ def _pubmed(job: Job, crawl: checkpoint.Crawl) -> Run:
             run.said += eutils_harvest.sweep_retractions(job.registry, job.lake, job.ds, get=get)
     except refused as e:
         run = Run(False, [], failed=getattr(e, "message", str(e)))
-    if not run.done:
-        # A saved answer that can't be read would be replayed, and fail every later run the same way.
+    if not run.done and not crawl.busy:
+        # A saved answer that can't be read would be replayed, and fail every later run the same way. A busy
+        # answer is already dropped, so the rest are kept for the retry and the next run.
         crawl.forget()
     return run
 

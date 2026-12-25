@@ -4,6 +4,7 @@ and suggest_datasets use it. Synthetic records only."""
 from __future__ import annotations
 
 import json
+import re
 import time
 from datetime import date
 from pathlib import Path
@@ -19,6 +20,7 @@ from health_data_registry.landing import ingestion
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry
 from health_data_registry.source_config import EutilsConfig
+from health_data_registry.store import RawFetch
 from tests.private_store_helpers import a_row
 from tests.pubmed_helpers import SOURCE, FakePubmed, article, article_set, fetched, search_answer
 
@@ -433,7 +435,7 @@ def test_a_run_that_could_not_read_an_answer_does_not_replay_it(
     ds = catalogue.get(SOURCE)
 
     def bad(url: str, *args: Any, **kwargs: Any) -> Any:
-        return fetched(url, b'{"esearchresult": {"ERROR": "Search Backend failed"}}')
+        return fetched(url, b'{"esearchresult": {"ERROR": "Invalid db name"}}')
 
     config = ingestion(catalogue.root)
     assert config is not None
@@ -442,3 +444,64 @@ def test_a_run_that_could_not_read_an_answer_does_not_replay_it(
     job.get = FakePubmed({"1": (2024, article("1"))})
     assert ingest.ingest(job, sleep=lambda s: None) == 0
     assert list(private.stored_rows(tmp_path, ds, "year=2024")) == [("1",)]
+
+
+# PubMed's answer of 25 Dec 2026, its ERROR text as the harvest's log gave it.
+_BUSY_ANSWER = json.dumps(
+    {
+        "esearchresult": {
+            "ERROR": "Search Backend failed: XML Exception at /pubmed_gen/rbuild/version/20260413/entrez/2.20/"
+            "src/internal/txxmldoc/XmlDocument.cpp(1449): code=6, XML: Parse failed"
+        }
+    }
+).encode()
+
+
+class _BusyFor(FakePubmed):
+    """Says it is busy ``times`` times for the second year's search, then answers."""
+
+    def __init__(self, times: int) -> None:
+        super().__init__({"1": (2023, article("1", year="2023")), "2": (2024, article("2"))})
+        self.times = times
+
+    def __call__(self, url: str, *args: Any, **kwargs: Any) -> RawFetch:
+        if "2024%5Bdp%5D" in url and self.times:
+            self.times -= 1
+            self.asked.append(url)
+            return fetched(url, _BUSY_ANSWER)
+        return super().__call__(url, *args, **kwargs)
+
+
+@pytest.mark.parametrize(("times", "result"), [(2, 0), (99, 1)])
+def test_a_busy_answer_is_tried_again_after_growing_waits(
+    catalogue: Registry, tmp_path: Path, times: int, result: int
+) -> None:
+    config = ingestion(catalogue.root)
+    assert config is not None
+    fake, waits = _BusyFor(times), []
+    job = ingest.Job(catalogue, tmp_path, catalogue.get(SOURCE), config.crawl, years="all", get=fake)
+    assert ingest.ingest(job, sleep=waits.append) == result
+    assert waits == list(config.crawl.retry_waits_s) == sorted(waits)
+    # The years before the busy one are never asked for again, in this run or the next.
+    assert sum("2023%5Bdp%5D" in u for u in fake.asked) == 1
+    if result:  # the next run goes on from what was kept
+        fake.times = 0
+        assert ingest.ingest(job, sleep=waits.append) == 0
+        assert sum("2023%5Bdp%5D" in u for u in fake.asked) == 1
+
+
+def test_a_busy_fetch_is_busy_too_and_another_error_is_not() -> None:
+    with pytest.raises(eutils.EutilsBusy):
+        eutils.parse_records(b"<eEfetchResult><ERROR>Search Backend failed</ERROR></eEfetchResult>")
+    with pytest.raises(eutils.EutilsLayoutError) as other:
+        eutils.parse_search(b'{"esearchresult": {"ERROR": "Invalid db name"}}')
+    assert not isinstance(other.value, eutils.EutilsBusy)
+
+
+def test_the_crawl_workflow_takes_every_year_a_search_source_reads(catalogue: Registry) -> None:
+    text = (catalogue.root / ".github/workflows/crawl-doi.yml").read_text(encoding="utf-8")
+    pattern = re.search(r'"\$YEAR_IN" =~ (\S+) \]\]', text)
+    assert pattern is not None
+    first = catalogue.get(SOURCE).entry.source.config().first_year  # type: ignore[union-attr]
+    for year in ("", "all", str(first), "1999", "2025"):
+        assert re.fullmatch(pattern.group(1), year), year

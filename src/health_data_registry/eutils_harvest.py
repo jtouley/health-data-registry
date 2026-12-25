@@ -125,10 +125,21 @@ class _Pubmed:
         private.write_raw_private(self.lake, self.ds, [got])
         return got
 
+    def read[T](self, url: str, parse: Callable[[bytes], T]) -> tuple[T, RawFetch]:
+        """One request's answer, parsed. An answer that says PubMed is busy is not kept as the request's answer,
+        so the crawl's retries (ingest.py) ask it again."""
+        got = self.call(url)
+        try:
+            return parse(got.content), got
+        except eutils.EutilsBusy as e:
+            if unanswered := getattr(self.ask, "unanswered", None):
+                unanswered(url, str(e))
+            raise
+
     def ids(self, term: str) -> list[str]:
         def search(part: str, limit: int) -> tuple[int, list[str]]:
             url = eutils.search_url(self.base, self.cfg.database, part, limit)
-            return eutils.parse_search(self.call(url).content)
+            return self.read(url, eutils.parse_search)[0]
 
         return eutils.all_ids(search, term, self.cfg.ids_per_search)
 
@@ -136,8 +147,8 @@ class _Pubmed:
         """The records of ``ids``, a fetch at a time."""
         for i in range(0, len(ids), self.cfg.records_per_fetch):
             batch = ids[i : i + self.cfg.records_per_fetch]
-            got = self.call(eutils.fetch_url(self.base, self.cfg.database, batch))
-            yield _Fetch(batch, eutils.parse_records(got.content), got)
+            url = eutils.fetch_url(self.base, self.cfg.database, batch)
+            yield _Fetch(batch, *self.read(url, eutils.parse_records))
 
 
 class _Fetch(NamedTuple):

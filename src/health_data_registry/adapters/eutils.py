@@ -47,6 +47,21 @@ class EutilsLayoutError(LayoutError):
         )
 
 
+# How PubMed's search service says it is down (seen 25 Dec 2026): a passing fault, not one in the term.
+_BUSY = "Search Backend failed"
+
+
+class EutilsBusy(EutilsLayoutError):
+    """PubMed's service said it couldn't answer just now; the same request is worth sending again."""
+
+    def __init__(self) -> None:
+        LayoutError.__init__(
+            self,
+            f"PubMed's search service said it could not answer just now ({_BUSY}), so nothing from that answer "
+            "was kept.",
+        )
+
+
 def year_term(term: str, year: int) -> str:
     """The search for one publication year of the catalog's term."""
     return f"({term}) AND {year}[dp]"
@@ -79,6 +94,8 @@ def parse_search(content: bytes) -> tuple[int, list[str]]:
     try:
         got = json.loads(content)["esearchresult"]
         if "ERROR" in got:
+            if str(got["ERROR"]).startswith(_BUSY):
+                raise EutilsBusy
             raise EutilsLayoutError(f"an error: {str(got['ERROR'])[:200]}")
         if problems := _problems(got):
             raise EutilsLayoutError(f"a warning about the search term: {problems[:200]}")
@@ -225,5 +242,7 @@ def parse_records(content: bytes) -> list[dict[str, str | None]]:
     except Exception as e:  # defusedxml's and expat's errors, whatever their class: a refusal
         raise EutilsLayoutError("not readable XML") from e
     if root.tag != "PubmedArticleSet":
+        if _BUSY.encode() in content:
+            raise EutilsBusy
         raise EutilsLayoutError(f"a {root.tag} document")
     return [_record(node) for node in root.findall("PubmedArticle")]
