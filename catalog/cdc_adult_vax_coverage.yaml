@@ -11,6 +11,8 @@ years: {start: 2008, end: null}
 # The nation, the 10 HHS regions, states, territories, local areas and counties (geography_type HHS
 # Regions/National, States/Local Areas, Counties; https://data.cdc.gov/resource/aetd-68ew.json, read 2026-11-25).
 geography: [nation, region, state, city, county]
+# HHS regions, as the publisher says (the Geography Type column description: 'HHS Region/National').
+region_scheme: hhs
 shape: estimate_table
 grain: "One row is one vaccine (pneumococcal, tetanus as Td or Tdap or as Tdap, or zoster), one place (the nation, an HHS region, a state or territory, a local area, or a county), one survey year, one age group and one group (overall, or a race and Hispanic origin group), holding the percent of adults vaccinated (or a symbol where CDC published none), its 95% confidence interval as text, and the sample size."
 refresh: annual

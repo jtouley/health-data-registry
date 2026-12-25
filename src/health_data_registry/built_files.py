@@ -26,6 +26,7 @@ import duckdb
 from health_data_registry import private
 from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.registry import Dataset, Registry
+from health_data_registry.sql_quoting import quote_ident
 
 log = logging.getLogger("health_data_registry.ops")  # its lines pass the hosted privacy filter
 
@@ -68,10 +69,6 @@ def load_search_stores(engine: Any, run: Callable[[Callable[[], object]], None])
             )
 
 
-def _q(ident: str) -> str:
-    return '"' + ident.replace('"', '""') + '"'
-
-
 def _new_file(lake: Path, source_id: str) -> Path:
     """An empty file, readable by the server's user only, in the source's private folder."""
     folder = private.built_folder(lake, source_id)
@@ -94,7 +91,7 @@ def _only(path: Path) -> Path:
 
 def _copy_to(con: Any, source_id: str, path: Path) -> None:
     literal = str(path).replace("'", "''")
-    con.execute(f"COPY {_q(source_id)} TO '{literal}' (FORMAT parquet, COMPRESSION zstd)")
+    con.execute(f"COPY {quote_ident(source_id)} TO '{literal}' (FORMAT parquet, COMPRESSION zstd)")
     path.chmod(0o600)  # DuckDB may have replaced the file with its own
 
 
@@ -235,7 +232,7 @@ def replace_table(con: Any, lake: Path, source_id: str) -> Path | None:
     swapped = False
     try:
         if columns(con.read_parquet(str(path))) == declared:
-            con.execute(f"DROP TABLE {_q(source_id)}")
+            con.execute(f"DROP TABLE {quote_ident(source_id)}")
             view(con, source_id, path)
             swapped = True
     finally:

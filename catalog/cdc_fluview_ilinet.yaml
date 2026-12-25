@@ -11,6 +11,10 @@ id_areas: [respiratory]
 # 2010-11 season, the first FluView Interactive marks as having state data: GetPhase02InitApp, hasstatedata).
 years: {start: 1997, end: null}
 geography: [nation, region, state]
+# HHS regions, as the publisher says (FluView's download names them 'HHS Regions').
+region_scheme: hhs
+# CDC's FluView overview prints the regions without these two (https://www.cdc.gov/fluview/overview/index.html).
+region_left_out: ["American Samoa", "Guam"]
 shape: surveillance_series
 grain: "One row is one MMWR week (year and week number) and one place: the United States, one of the 10 HHS regions, or one of 55 states and jurisdictions (the 50 states, DC, New York City, Puerto Rico, the US Virgin Islands and the Northern Mariana Islands). It holds the percent of outpatient visits that were for influenza-like illness (weighted and unweighted), the number of visits for influenza-like illness in all and by age group, the number of providers reporting and the total number of patient visits, as CDC's FluView Interactive download gives them."
 refresh: weekly

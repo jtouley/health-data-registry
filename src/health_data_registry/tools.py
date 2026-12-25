@@ -817,7 +817,7 @@ def _gate_open(ds: Dataset, s: Series, want: str, measure: str | None, source_id
     pinned to a source by source_id has chosen what it wants, so its gated series answer it too, but for _offered
     and a series that reads the source's days by week, which never sits beside the days unasked."""
     if source_id is None or ds.semantic.dimension(s.time_dimension).bucket:
-        return asks_for(s, set(want.split()) | _measure_words(measure), ds.matching)
+        return asks_for(s, set(want.split()) | _measure_words(measure), ds.matching, want)
     return not _offered(ds, s, want, measure)
 
 
@@ -873,7 +873,7 @@ def gated_out(
         for s in ds.semantic.series:
             if (
                 s.asked_with
-                and not asks_for(s, said, ds.matching)
+                and not asks_for(s, said, ds.matching, want)
                 and not _asks_every_vaccine(registry, ds, s, condition)
                 and _names_match(want, {s.condition, s.label})
             ):
@@ -882,7 +882,7 @@ def gated_out(
             out += [
                 (ds, s)
                 for s in ds.condition_series(label)
-                if s.asked_with and not asks_for(s, said, ds.matching)
+                if s.asked_with and not asks_for(s, said, ds.matching, want)
             ]
     return out
 
@@ -957,7 +957,8 @@ def meaning_notes(
     for ds, s in answered:
         if (m := ds.meaning(s)) is not None:
             out += [f"{ds.id}: what this figure is: {m[0]}", f"{ds.id}: what it is not: {m[1]}"]
-        if s.asked_with and not asks_for(s, said, ds.matching) and ds.id not in counts_cases:
+        asked = norm_label(condition)
+        if s.asked_with and not asks_for(s, said, ds.matching, asked) and ds.id not in counts_cases:
             out.append(case_count_pointer(registry, ds, condition))
     return list(dict.fromkeys(out))
 
@@ -1076,14 +1077,42 @@ def _gate_words(s: Series) -> set[str]:
     return {x for w in s.asked_with for x in norm_label(w).split()}
 
 
-def asks_for(s: Series, said: set[str], matching: ConditionMatching) -> bool:
+def asks_for(s: Series, said: set[str], matching: ConditionMatching, want: str = "") -> bool:
     """Whether a question (its normalised words) may get series s: always for a series with no asked_with words;
     else only when the question uses one of them whole and also names something beyond them, so a bare
     "vaccination" or "deaths" question never gets every gated series."""
-    if not s.asked_with:
+    if not s.asked_with or _is_bare_label(s, want, matching):
         return True
     uses = any(set(norm_label(w).split()) <= said for w in s.asked_with if w not in s.never_alone)
     return (uses or _narrowed(s, said)) and bool(said - _gate_words(s) - matching.connectors)
+
+
+def _is_bare_label(s: Series, want: str, matching: ConditionMatching) -> bool:
+    """Whether the normalised words asked are the series' label and nothing else, where the series declares that
+    enough (bare_label_asks). The words are compared in order, so "BA.1" never opens "BA.1.1"."""
+    if s.bare_label_asks is None or s.condition in s.bare_label_asks:
+        return False
+    said, label = (
+        [w for w in x.split() if w not in matching.connectors] for x in (want, norm_label(s.condition))
+    )
+    return said == label
+
+
+def _with_label_word(registry: Registry, question: str) -> str:
+    """The question, with the asked_with word it means added when it is one series' label and nothing else: "XFG"
+    asks what "XFG variant" asks, as get_series reads it."""
+    want = norm_label(question)
+    word = next(
+        (
+            s.asked_with[0]
+            for ds in registry
+            for label in catalogued_labels(registry, ds, question)
+            for s in ds.condition_series(label)
+            if _is_bare_label(s, want, ds.matching)
+        ),
+        "",
+    )
+    return f"{question} {word}" if word else question
 
 
 def _narrowed(s: Series, said: set[str]) -> bool:
@@ -3437,6 +3466,7 @@ def suggest_datasets(
 
     A question about papers, abstracts or prior work, or one that names a meeting, is routed to the conference
     abstract tables and handed to the PubMed and OpenAlex connectors instead (_suggest_literature)."""
+    question = _with_label_word(registry, question)
     meetings, meeting_words = _meetings_named(registry, question)
     if meetings or _LITERATURE.search(question):
         years_asked = [int(y) for y in re.findall(r"\b(19[5-9]\d|20[0-4]\d)\b", question)]
@@ -5743,6 +5773,7 @@ def get_series(
                 notes += case_status_change_notes(ds, s, got)
                 notes += _dataset_notes(ds, m, method, got, [s.condition], [s])
     notes += not_read.values()
+    notes += _silent_region_notes(engine, ran, answered)
     notes += same_figure_notes(matches, figures)
     no_rows = {(ds.id, place) for ds, _, unmatched in ran for place in unmatched}
     notes += missing_year_notes(
@@ -6232,6 +6263,24 @@ def _held_in(engine: Engine, ds: Dataset, column: str, asked: str) -> list[_Held
     return out
 
 
+def region_note(engine: Engine, ds: Dataset, s: Series, asked: str) -> list[str]:
+    """For a source whose regions are HHS regions (catalog region_scheme), which region to ask for when it has no
+    figure for a state or territory: never the region's figure in the state's place."""
+    member = geo.hhs_region(asked) if ds.entry.region_scheme == "hhs" and s.location_dimension else None
+    if member is None or member.name in ds.entry.region_left_out:
+        return []
+    others = [m for m in member.others if m not in ds.entry.region_left_out]
+    places = {str(p).casefold() for p in _series_places(engine, ds, s).values()}
+    region = f"Region {member.region}"
+    if region.casefold() not in places or places & member.spellings:
+        return []
+    return [
+        f"{ds.id}: {ds.entry.agency} gives this by HHS region, and has no figure here for {member.name} on its own. "
+        f"{member.name} is in HHS {region}, with {_listed(others, 'and')}. What to ask next: "
+        f'"{s.condition} in {region}" from {ds.id}. That figure is for the whole region, not for {member.name}.'
+    ]
+
+
 def held_below(engine: Engine, ds: Dataset, asked: str) -> list[str]:
     """Where a source's table holds rows for a county or city asked for that this answer didn't read, so it is never
     said not to report one it does (by county, city or local area)."""
@@ -6284,6 +6333,26 @@ def _placed_beside(matches: Sequence[tuple[Dataset, Series]], ds: Dataset, s: Se
     )
 
 
+def _silent_region_notes(
+    engine: Engine,
+    ran: Sequence[tuple[Dataset, Series, Sequence[str]]],
+    answered: Sequence[tuple[Dataset, Series]],
+) -> list[str]:
+    """For each source that answered nothing beside others that did, which region to ask it for. With no answer at
+    all, the decline says it."""
+    if not answered:
+        return []
+    silent = [(ds, s, unmatched) for ds, s, unmatched in ran if (ds, s) not in answered]
+    return list(
+        dict.fromkeys(
+            note
+            for ds, s, unmatched in silent
+            for asked in unmatched
+            for note in region_note(engine, ds, s, asked)
+        )
+    )
+
+
 def no_rows_note(engine: Engine, ds: Dataset, s: Series, unmatched: Sequence[str]) -> str:
     """The places asked that this answer has no rows for, with the hospitals each may have meant."""
     near = [n for asked in unmatched for n in near_hospitals(engine, ds, s, asked)]
@@ -6292,6 +6361,7 @@ def no_rows_note(engine: Engine, ds: Dataset, s: Series, unmatched: Sequence[str
             f"{ds.id} has no rows for: {', '.join(unmatched)}."
             + (f" It has {'; '.join(near)}." if near else ""),
             *held_for(engine, [ds], unmatched),
+            *(note for asked in unmatched for note in region_note(engine, ds, s, asked)),
         ]
     )
 
@@ -6358,6 +6428,7 @@ def matched_nothing(
         for loc in unmatched:
             nearest += near_hospitals(engine, ds, s, loc)
             nearest += held_below(engine, ds, loc)
+            nearest += region_note(engine, ds, s, loc)
             st = geo.containing_state(loc)
             if st is not None and st.name in places and st.name not in partial:
                 nearest.append(f"{st.name}: the state's own rows of {ds.entry.title}, not {loc}")

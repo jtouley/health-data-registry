@@ -6,7 +6,8 @@ dataset: cdc_covid_variants
 # which release that is. The three kinds of estimate (unweighted empiric, weighted, Nowcast) and the period lengths
 # are separate series, never mixed. A variant's share counts no cases, so every series answers only a question that
 # asks about variants, lineages or sequencing (asked_with).
-version: 0.1.0
+# 0.2.0: a variant's name on its own ("XFG", "JN.1") asks for it too (bare_label_asks); "NA" and "Other" don't.
+version: 0.2.0
 dimensions:
   - {name: region, column: region, type: categorical, non_additive: true, non_additive_reason: "the USA row is CDC's own national estimate beside the ten HHS regions, never their sum", description: "The place: USA for the United States, or an HHS region, which CDC writes as its number (1 to 10) and answers show as Region 1 to Region 10."}
   - {name: week_ending, column: week_ending, type: time, grain: week, non_additive: true, non_additive_reason: "a share for one period can't be added to the next period's", description: "The Saturday that ends the period the estimate is for; the period's length (1, 2 or 4 weeks) is in period_length."}
@@ -37,6 +38,7 @@ generic_series:
     location_dimension: region
     time_dimension: week_ending
     asked_with: ["variant", "variants", "lineage", "lineages", "strain", "strains", "sequenced", "sequencing", "genomic", "Nowcast", "dominant"]
+    bare_label_asks: ["NA", "Other"]
   - metric: variant_share
     measure: estimate
     label_template: "SARS-CoV-2 variant {label}: share of sequenced specimens, weighted estimate for 2-week periods (CDC's method to June 2025; a share 0 to 1 of sequenced virus, not cases)"
@@ -44,6 +46,7 @@ generic_series:
     location_dimension: region
     time_dimension: week_ending
     asked_with: ["variant", "variants", "lineage", "lineages", "strain", "strains", "sequenced", "sequencing", "genomic", "Nowcast", "dominant"]
+    bare_label_asks: ["NA", "Other"]
   - metric: variant_share
     measure: estimate
     label_template: "SARS-CoV-2 variant {label}: share of sequenced specimens, weighted estimate for 1-week periods (CDC's method, releases to May 2023; a share 0 to 1 of sequenced virus, not cases)"
@@ -51,6 +54,7 @@ generic_series:
     location_dimension: region
     time_dimension: week_ending
     asked_with: ["variant", "variants", "lineage", "lineages", "strain", "strains", "sequenced", "sequencing", "genomic", "Nowcast", "dominant"]
+    bare_label_asks: ["NA", "Other"]
   - metric: variant_share
     measure: estimate
     label_template: "SARS-CoV-2 variant {label}: CDC Nowcast for 4-week periods, a model-based projection made before the empiric estimate is available (a projected share 0 to 1, not an observed share and not cases)"
@@ -58,6 +62,7 @@ generic_series:
     location_dimension: region
     time_dimension: week_ending
     asked_with: ["variant", "variants", "lineage", "lineages", "strain", "strains", "sequenced", "sequencing", "genomic", "Nowcast", "dominant"]
+    bare_label_asks: ["NA", "Other"]
   - metric: variant_share
     measure: estimate
     label_template: "SARS-CoV-2 variant {label}: CDC Nowcast for 2-week periods, a model-based projection (to June 2025; a projected share 0 to 1, not an observed share and not cases)"
@@ -65,6 +70,7 @@ generic_series:
     location_dimension: region
     time_dimension: week_ending
     asked_with: ["variant", "variants", "lineage", "lineages", "strain", "strains", "sequenced", "sequencing", "genomic", "Nowcast", "dominant"]
+    bare_label_asks: ["NA", "Other"]
   - metric: variant_share
     measure: estimate
     label_template: "SARS-CoV-2 variant {label}: CDC Nowcast for 1-week periods, a model-based projection (releases to May 2023; a projected share 0 to 1, not an observed share and not cases)"
@@ -72,3 +78,4 @@ generic_series:
     location_dimension: region
     time_dimension: week_ending
     asked_with: ["variant", "variants", "lineage", "lineages", "strain", "strains", "sequenced", "sequencing", "genomic", "Nowcast", "dominant"]
+    bare_label_asks: ["NA", "Other"]
