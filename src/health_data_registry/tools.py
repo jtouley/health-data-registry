@@ -7179,7 +7179,8 @@ def _raised_text_note(rows: Sequence[Mapping[str, Any]]) -> list[str]:
     """One sentence when an answer shows abstract text from OpenAlex, which drops raised and lowered characters, so
     10 to the 5th can read 105; the value is never guessed. A row doesn't record which service gave its text, but the
     text and its licence come from the same one (doi_abstracts.merge): Crossref's licence is a web address,
-    OpenAlex's a short code. With no licence the text may be either's, and the sentence says so."""
+    OpenAlex's and Europe PMC's a short code. With no licence, or with Europe PMC among the services, the text may be
+    another's, and the sentence says "may"."""
     held = [
         r
         for r in rows
@@ -7189,7 +7190,9 @@ def _raised_text_note(rows: Sequence[Mapping[str, Any]]) -> list[str]:
     ]
     if not held:
         return []
-    unsure = any(not r.get("abstract_licence") for r in held)
+    unsure = any(
+        not r.get("abstract_licence") or "europepmc" in str(r.get("metadata_from")).split("; ") for r in held
+    )
     named = [str(r["doi"]) for r in held[:3]] + ([f"{len(held) - 3:,} more"] if len(held) > 3 else [])
     return [
         f"The text of {len(held):,} {_abstracts(len(held))} here {'may come' if unsure else 'comes'} from a copy that "

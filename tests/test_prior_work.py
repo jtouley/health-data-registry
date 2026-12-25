@@ -105,6 +105,12 @@ def test_every_abstract_comes_with_its_text_and_citation(reg: Registry, eng: Eng
             "The text of 1 abstract here comes from a copy",
         ),
         (None, "crossref; openalex", "Grew 105 CFU/mL.", "The text of 1 abstract here may come from a copy"),
+        (
+            "cc by",
+            "crossref; openalex; europepmc",
+            "Grew 105 CFU/mL.",
+            "The text of 1 abstract here may come from a copy",
+        ),
         ("https://creativecommons.org/licenses/by/4.0/", "crossref; openalex", "Grew 10^5 CFU/mL.", None),
         (None, "crossref", "Grew 10^5 CFU/mL.", None),
         ("cc-by", "crossref; openalex", None, None),

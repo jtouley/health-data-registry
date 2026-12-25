@@ -88,12 +88,17 @@ def test_plain_removes_markup_and_space() -> None:
         ("10<sup>-3</sup> and 90 cm<SUP>2</SUP>", "10^-3 and 90 cm^2"),
         ('10<sup id="a/b" >5</sup >', "10^5"),
         ("10<jats:sup>&#x2212;3</jats:sup>", "10^\u22123"),
-        ("CO<sub>2</sub>, PaO<jats:sub>2</jats:sub>, H<SUB>2</SUB>O", "CO2, PaO2, H2O"),
+        ("CO<sub>2</sub>, PaO<jats:sub>2</jats:sub>, H<SUB>2</SUB>O", "CO 2, PaO 2, H 2 O"),
+        ("HIV<sub>1</sub> and bla<sub>NDM-1</sub>, log<sub>10</sub>5.2", "HIV 1 and bla NDM-1, log 10 5.2"),
+        ("<jats:italic>R</jats:italic><jats:sup>2</jats:sup> 0.26", "R^2 0.26"),
+        ("10<b><sup>5</sup></b> <i>I</i> <sup>2</sup>", "10^5 I ^2"),
+        ("10<sup>5</sup>2 weeks, 10<sup>5</sup>copies", "10^5 2 weeks, 10^5copies"),
+        ("x<sup>a<sub>1</sub></sup>", "x^(a 1)"),
         ("0.03<sup>*</sup> (P&lt;.05)<sup>a</sup> Smith<sup>1,2</sup>", "0.03^* (P<.05)^a Smith^1,2"),
         ("Smith<sup><italic>a</italic></sup>", "Smith^a"),
         ("x<sup>n + 1</sup>", "x^(n + 1)"),
         ("2<sup>x<sup>2</sup></sup>", "2^x^2"),
-        ("10<sup></sup>5<sup/>0<sub />1", "10501"),
+        ("10<sup></sup>5<sup/>0<sub />1", "1050 1"),
         ("day<sup> 1 </sup>of", "day ^1 of"),
         ("the 1<sup>st</sup> Xpert<sup>&reg;</sup> assay", "the 1st Xpert\u00ae assay"),
         ("<sup>18</sup>F-FDG", "^18F-FDG"),
@@ -101,7 +106,7 @@ def test_plain_removes_markup_and_space() -> None:
         ("<supplementary-material>a</supplementary-material><subject>b</subject>", "a b"),
     ],
 )
-def test_plain_keeps_superscripts_and_subscripts(marked: str, want: str) -> None:
+def test_plain_keeps_superscripts_and_leaves_subscripts_apart(marked: str, want: str) -> None:
     assert doi.plain(marked) == want
 
 
