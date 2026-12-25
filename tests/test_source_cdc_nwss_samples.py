@@ -79,8 +79,8 @@ def test_only_the_states_and_years_asked_are_requested(tmp_path: Path, dataset_i
     assert parse_qs(urlsplit(asked[-1]).query)["$where"] == ["state_territory in ('mi')"]
 
 
-@pytest.mark.parametrize("locations", [[], ["Wayne County, Michigan"], ["9001"]])
-def test_a_question_naming_no_state_reads_nothing(tmp_path: Path, locations: list[str]) -> None:
+def _mpox_in(tmp_path: Path, locations: list[str]) -> tuple[object, list[str]]:
+    """The mpox wastewater series asked for `locations`, and the URLs that read asked for."""
     asked: list[str] = []
     engine = live_engine(tmp_path, "cdc_nwss_mpox", asked=asked)
     out = tools.get_series(
@@ -91,9 +91,22 @@ def test_a_question_naming_no_state_reads_nothing(tmp_path: Path, locations: lis
         source_id="cdc_nwss_mpox",
         fmt="json",
     )
+    return out, asked
+
+
+@pytest.mark.parametrize("locations", [[], ["9001"]])
+def test_a_question_naming_no_state_reads_nothing(tmp_path: Path, locations: list[str]) -> None:
+    out, asked = _mpox_in(tmp_path, locations)
     assert isinstance(out, dict) and out.get("refused"), out
     assert "names no state" in str(out), out
     assert not asked
+
+
+def test_a_county_written_with_its_state_reads_that_state_and_says_so(tmp_path: Path) -> None:
+    out, asked = _mpox_in(tmp_path, ["Wayne County, Michigan"])
+    assert isinstance(out, dict) and out["rows"], out
+    assert "these are for Michigan, not the smaller place asked" in " ".join(out["notes"]), out["notes"]
+    assert parse_qs(urlsplit(asked[-1]).query)["$where"] == ["state_territory in ('mi')"]
 
 
 def _samples(*sites: tuple[str, str], days: tuple[str, ...] = ("09-07", "10-05", "11-02", "12-07")) -> list:

@@ -7,7 +7,8 @@ dataset: cdc_tb_race_ethnicity
 # words with CDC's footnotes said in words (value_labels). CDC prints no all-groups rate in this table, so there is no
 # all-groups rate series for the breakdown to split: each group's rate is its own series, gated on race and ethnicity
 # words, which get_series returns side by side for a question such as "tuberculosis rate by race".
-version: 0.2.0
+# 0.3.0: place_is: each figure is the United States' own, so a question naming it reads the figure.
+version: 0.3.0
 dimensions:
   - name: race_ethnicity
     column: race_ethnicity
@@ -49,6 +50,7 @@ series:
     filters: {race_ethnicity: "Total cases"}
     place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
     time_dimension: year
+    place_is: "United States"
   - condition: "Tuberculosis"
     label: "Tuberculosis disease incidence rate, Hispanic or Latino (CDC national surveillance, United States)"
     metric: tb_incidence_rate_by_group
@@ -56,6 +58,7 @@ series:
     filters: {race_ethnicity: "Hispanic or Latino"}
     place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
     time_dimension: year
+    place_is: "United States"
     asked_with: ["race", "races", "racial", "ethnicity", "ethnic", "race and ethnicity"]
   - condition: "Tuberculosis"
     label: "Tuberculosis disease incidence rate, non-Hispanic American Indian or Alaska Native (CDC national surveillance, United States)"
@@ -64,6 +67,7 @@ series:
     filters: {race_ethnicity: "Non-Hispanic | American Indian or Alaska Native"}
     place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
     time_dimension: year
+    place_is: "United States"
     asked_with: ["race", "races", "racial", "ethnicity", "ethnic", "race and ethnicity"]
   - condition: "Tuberculosis"
     label: "Tuberculosis disease incidence rate, non-Hispanic Asian (Pacific Islander persons included 1993-2002) (CDC national surveillance, United States)"
@@ -72,6 +76,7 @@ series:
     filters: {race_ethnicity: "Non-Hispanic | Asian2"}
     place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
     time_dimension: year
+    place_is: "United States"
     asked_with: ["race", "races", "racial", "ethnicity", "ethnic", "race and ethnicity"]
   - condition: "Tuberculosis"
     label: "Tuberculosis disease incidence rate, non-Hispanic Black or African American (CDC national surveillance, United States)"
@@ -80,6 +85,7 @@ series:
     filters: {race_ethnicity: "Non-Hispanic | Black or African American"}
     place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
     time_dimension: year
+    place_is: "United States"
     asked_with: ["race", "races", "racial", "ethnicity", "ethnic", "race and ethnicity"]
   - condition: "Tuberculosis"
     label: "Tuberculosis disease incidence rate, non-Hispanic Native Hawaiian or Other Pacific Islander (reported separately from 2003) (CDC national surveillance, United States)"
@@ -88,6 +94,7 @@ series:
     filters: {race_ethnicity: "Non-Hispanic | Native Hawaiian or Other Pacific Islander3"}
     place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
     time_dimension: year
+    place_is: "United States"
     asked_with: ["race", "races", "racial", "ethnicity", "ethnic", "race and ethnicity"]
   - condition: "Tuberculosis"
     label: "Tuberculosis disease incidence rate, non-Hispanic White (CDC national surveillance, United States)"
@@ -96,6 +103,7 @@ series:
     filters: {race_ethnicity: "Non-Hispanic | White"}
     place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
     time_dimension: year
+    place_is: "United States"
     asked_with: ["race", "races", "racial", "ethnicity", "ethnic", "race and ethnicity"]
   - condition: "Tuberculosis"
     label: "Tuberculosis disease incidence rate, non-Hispanic multiple race (reported separately from 2003) (CDC national surveillance, United States)"
@@ -104,6 +112,7 @@ series:
     filters: {race_ethnicity: "Non-Hispanic | Multiple race"}
     place_coverage: "the United States: the 50 states and DC (CDC's U.S. total; this table has no state or territory rows)"
     time_dimension: year
+    place_is: "United States"
     asked_with: ["race", "races", "racial", "ethnicity", "ethnic", "race and ethnicity"]
 # CDC publishes each year's count again by race and ethnicity (the table's column groups, read into the
 # race_ethnicity column). The filter pins CDC's label as printed; value_labels only says it in words for the answer.

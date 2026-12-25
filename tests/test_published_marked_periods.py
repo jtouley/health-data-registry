@@ -135,6 +135,7 @@ def test_the_count_path_reads_no_season_marked_or_not(seasons: tuple[Registry, E
 
 STI = "cdc_sti_annual"
 FOOTNOTE = "'*' = 2024 data are provisional as of August 14, 2025. (the publisher's footnote)"
+NATION = "the United States (50 states and DC, CDC's national figure)"
 NOT_OVER = "provisional: the year had not ended when this figure was fetched"
 CHLAMYDIA: dict[str, Any] = {"condition": "Chlamydia", "source_id": STI, "fmt": "json"}
 
@@ -185,8 +186,8 @@ def test_cdcs_marked_year_is_fitted_and_compared_as_the_count_path_does(tmp_path
         **CHLAMYDIA,
     )  # fmt: skip
     assert [(r["what"], r["flags"]) for r in _rows(out)[:2]] == [
-        ("United States 2024*", FOOTNOTE),
-        ("United States 2023", ""),
+        (f"{NATION} 2024*", FOOTNOTE),
+        (f"{NATION} 2023", ""),
     ]
 
 
