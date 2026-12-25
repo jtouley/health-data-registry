@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_nwss_h5.odcs.yaml
     contract_id: cdc_nwss_h5
-    contract_version: 0.3.0
+    contract_version: 0.4.0
   data_tests:
   - odcs_check:
       name: cdc_nwss_h5_has_rows
@@ -238,6 +238,19 @@ models:
           contract: contracts/cdc_nwss_h5.odcs.yaml
           checks: 'No row has a value for whether the target was detected in the sample: ''yes'' or ''no'', calculated
             after gene target aggregation (column description).'
+  - odcs_check:
+      name: cdc_nwss_h5_fill_rate_record_id
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("record_id" IS NULL OR
+          trim(CAST("record_id" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_record_id
+          contract: contracts/cdc_nwss_h5.odcs.yaml
+          checks: No row has a value for CDC's identifier for the row, as sent.
   columns:
   - name: site
     data_type: varchar
@@ -438,6 +451,17 @@ models:
       logical_type: string
       physical_type: VARCHAR
       source_field: date_updated
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: record_id
+    data_type: varchar
+    description: 'CDC''s identifier for the row, as sent. CDC: "A unique identifier for each row of data." It names
+      a row of results for a water sample, not a person.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: record_id
       unit: null
       codes: []
       missing_codes: []

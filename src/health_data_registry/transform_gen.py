@@ -77,6 +77,7 @@ overwrite anything else: hand-written intermediate, flag and mart models and the
 from __future__ import annotations
 
 import argparse
+import hashlib
 import re
 import sys
 import textwrap
@@ -94,6 +95,7 @@ from health_data_registry.period_status import PERIOD_STATUS, period_status_sql
 from health_data_registry.product import product_files
 from health_data_registry.quality import condition_sql, fill_rate_rules, measure_sql, rules_for
 from health_data_registry.registry import (
+    PII_TAGS,
     Column,
     ConformedDimensions,
     Contract,
@@ -110,6 +112,7 @@ from health_data_registry.registry import (
     visible_text_sql,
 )
 from health_data_registry.source_config import DOCUMENT_FIELDS, FORMAT_SUFFIX, HttpsFileConfig
+from health_data_registry.sql_quoting import quote_ident as _q
 from health_data_registry.staging import (
     period_mark_sql,
     problem_select,
@@ -117,6 +120,7 @@ from health_data_registry.staging import (
     raw_rows_where,
     silver_schema,
     staged_source,
+    staging_steps_sha256,
     typed_select,
 )
 
@@ -581,7 +585,7 @@ def staging_sql(ds: Dataset) -> str:
     raw = _with_row_sha256(ds, raw)
     sql, _fields, rows_per_row = staged_source(ds.entry, raw, None)
     checked = (
-        " The live read checks\n-- the pages' layout and this row count before it answers (staging.stage_entry).\n"
+        " The live read checks\n-- the pages' layout and this row count before it answers (staging.stage_compiled).\n"
         if is_live_only(ds)
         else " The load checks the\n-- file's layout and this row count before LATEST moves (staging.stage_entry); dbt reads only that load.\n"
     )
@@ -2197,6 +2201,19 @@ def view_contract_text(path: str, text: str, contract: Contract, mart: Contract)
     return out
 
 
+def _source_reads(contract: Contract, ds: Dataset) -> dict[str, str]:
+    """Each of a mart's columns that reads one column of its source (none it derives), with that column's name."""
+    # A mart reading a period model names that model's columns: trace them to the source's own.
+    model = str(_custom_props(contract.raw["schema"][0]).get(SOURCE_MODEL))
+    lineage = period_lineage(ds).get(model, {})
+    fields = {
+        str(p["name"]): str(_custom_props(p).get("sourceField") or p["name"])
+        for p in _mart_properties(contract)
+        if DERIVED_BY not in _custom_props(p)
+    }
+    return {name: lineage.get(field, field) for name, field in fields.items()}
+
+
 def _mart_enums(contract: Contract, registry: Registry) -> dict[str, list[dict[str, Any]]]:
     """The enum each of a mart's flag columns carries: its source flag column's own, empty where the source has none.
     Empty altogether when neither the source nor the mart has any, so there is nothing to write."""
@@ -2209,24 +2226,38 @@ def _mart_enums(contract: Contract, registry: Registry) -> dict[str, list[dict[s
         for p in _mart_properties(ds.contract)
         if _custom_props(p).get("flagFor") is not None
     }
-    # A mart reading a period model names that model's columns: trace them to the source's own.
-    model = str(_custom_props(contract.raw["schema"][0]).get(SOURCE_MODEL))
-    lineage = period_lineage(ds).get(model, {})
-    fields = {
-        str(p["name"]): str(_custom_props(p).get("sourceField") or p["name"])
-        for p in _mart_properties(contract)
-        if DERIVED_BY not in _custom_props(p)
-    }
-    reads = {name: lineage.get(field, field) for name, field in fields.items()}
-    found = {name: listed[field] for name, field in reads.items() if field in listed}
+    found = {name: listed[field] for name, field in _source_reads(contract, ds).items() if field in listed}
     has = {str(p["name"]) for p in _mart_properties(contract) if p.get("enum")}
     return found if any(found.values()) or has & set(found) else {}
 
 
 def mart_enum_text(path: str, text: str, enums: Mapping[str, list[dict[str, Any]]]) -> str:
-    """A mart's contract text with each flag column's enum as its source contract has it (_mart_enums): written before
-    the column's customProperties, or over the enum that is there, which goes when the source has none. Every other
-    line stays as it was."""
+    """A mart's contract text with each flag column's enum as its source contract has it (_mart_enums)."""
+    return _column_key_text(path, text, "enum", enums)
+
+
+def _mart_tags(contract: Contract, registry: Registry) -> dict[str, list[str]]:
+    """The tags each column of a mart should carry where they differ: its own, with `not_pii` and `pii` as its source
+    column has them. A hand-written mart declares no `source`, so it takes none: the row guard reads only the
+    source's contract either way."""
+    source = mart_source(contract)
+    if source is None:
+        return {}
+    ds = registry.get(source)
+    theirs = {c.name: [t for t in c.tags if t in PII_TAGS] for c in ds.contract.columns}
+    reads = _source_reads(contract, ds)
+    out: dict[str, list[str]] = {}
+    for c in contract.columns:
+        wanted = [t for t in c.tags if t not in PII_TAGS] + theirs.get(reads.get(c.name, ""), [])
+        if sorted(wanted) != sorted(c.tags):
+            out[c.name] = wanted
+    return out
+
+
+def _column_key_text(path: str, text: str, key: str, values_for: Mapping[str, Sequence[Any]]) -> str:
+    """A contract's text with ``key`` of each named column set to its list: written before the column's
+    customProperties, or over the list that is there, which goes when the list is empty. Every other line stays as it
+    was."""
     tree: Any = yaml.compose(text, Loader=yaml.SafeLoader)
     keys = {k.value: v for k, v in tree.value}
     schema = {k.value: v for k, v in keys["schema"].value[0].value}
@@ -2235,17 +2266,19 @@ def mart_enum_text(path: str, text: str, enums: Mapping[str, list[dict[str, Any]
         at = {k.value: k.start_mark for k, _ in prop.value}
         values = {k.value: v for k, v in prop.value}
         name = str(values["name"].value)
-        if name not in enums or not (enums[name] or "enum" in at):
+        if name not in values_for or not (values_for[name] or key in at):
             continue
         starts = sorted(m.line for m in at.values())
         if len(set(starts)) != len(starts) or "customProperties" not in at:
             raise ValueError(f"{path}: write {name} as a block, one key a line, with its customProperties")
         start = end = at["customProperties"].line
-        if "enum" in at:
-            start = at["enum"].line
-            end = next((n for n in starts if n > start), values["enum"].end_mark.line)
-        body = yaml.safe_dump({"enum": enums[name]}, sort_keys=False, allow_unicode=True, width=116)
-        lines[start:end] = [textwrap.indent(body, " " * at["customProperties"].column)] if enums[name] else []
+        if key in at:
+            start = at[key].line
+            end = next((n for n in starts if n > start), values[key].end_mark.line)
+        body = yaml.safe_dump({key: list(values_for[name])}, sort_keys=False, allow_unicode=True, width=116)
+        lines[start:end] = (
+            [textwrap.indent(body, " " * at["customProperties"].column)] if values_for[name] else []
+        )
     return "".join(lines)
 
 
@@ -2272,9 +2305,9 @@ def filled_contracts(
     read: Sequence[tuple[Path, Contract]] | None = None,
     texts: Mapping[Path, str] | None = None,
 ) -> tuple[list[tuple[Path, Contract]], dict[Path, str]]:
-    """Every model contract as it should read, and the text of those that repeat another: a mart's flag codes (its
-    source's) and place_key column, and a view's columns (its mart's). ``texts`` holds the contracts generated
-    whole (mart_contract.py), which are read from it, not from disk."""
+    """Every model contract as it should read, and the text of those that repeat another: a mart's flag codes and
+    pii tags (its source's) and place_key column, and a view's columns (its mart's). ``texts`` holds the contracts
+    generated whole (mart_contract.py), which are read from it, not from disk."""
     root = registry.root
     models: list[tuple[Path, Contract]] = list(model_contracts(root) if read is None else read)
     files: dict[Path, str] = dict(texts or {})
@@ -2282,6 +2315,11 @@ def filled_contracts(
         if enums := _mart_enums(contract, registry):
             text = files.get(path) or (root / path).read_text(encoding="utf-8")
             files[path] = mart_enum_text(str(path), text, enums)
+            models[n] = (path, parse_contract(load_yaml(files[path]), expected_id=contract.id))
+    for n, (path, contract) in enumerate(models):
+        if tags := _mart_tags(contract, registry):
+            text = files.get(path) or (root / path).read_text(encoding="utf-8")
+            files[path] = _column_key_text(str(path), text, "tags", tags)
             models[n] = (path, parse_contract(load_yaml(files[path]), expected_id=contract.id))
     _add_place_keys(registry, models, files)
     by_id = {c.id: c for _p, c in models}
@@ -2408,10 +2446,6 @@ _SELECT, _FROM = "select ", " from "
 def _select(columns: str, source: str, tail: str = "") -> str:
     """One SELECT of quoted contract identifiers over a dbt ref or a CTE name (generated, never user input)."""
     return _SELECT + columns + _FROM + source + tail
-
-
-def _q(ident: str) -> str:
-    return '"' + ident.replace('"', '""') + '"'
 
 
 def _lit(value: str) -> str:
@@ -4633,7 +4667,8 @@ def live_models_file(
     registry: Registry, files: Mapping[Path, str], models_read: Sequence[tuple[Path, Contract]] | None = None
 ) -> str:
     """Every live-only source's models, compiled for the in-memory read: written by `make contracts`, read by
-    live.py. Each names its contract version, so a contract changed without regenerating is refused at read. The
+    live.py. Each names its contract version and the sha256 of the exact texts of its source and mart contracts, so a
+    contract changed without regenerating is refused at read. The
     mart carries its dbt tests too (mart_checks), which the live read runs on every read."""
     datasets = {}
     contracts = model_contracts(registry.root) if models_read is None else models_read
@@ -4659,9 +4694,17 @@ def live_models_file(
             if not (generated_key(mart) and c.get("column") == PLACE_KEY)
         ]
         models[-1]["checks"] += _live_key_checks(mart)
+        # The text this run writes, when it rewrites the mart contract: one `make contracts` run is enough.
+        written = files.get(mart_path)
+        mart_text = written.encode() if written is not None else (registry.root / mart_path).read_bytes()
         datasets[ds.id] = {
             "contract": ds.entry.contract,
             "contract_version": ds.contract.version,
+            "contract_sha256": ds.contract_sha256,
+            # The server reads the hash; the path only says which file it is of (registry.mart_contract_path).
+            "mart_contract": mart_path.as_posix(),
+            "mart_contract_sha256": hashlib.sha256(mart_text).hexdigest(),
+            "staging_steps_sha256": staging_steps_sha256(ds.entry),
             "raw_fields": raw_fields(ds.entry, source_fields(ds.contract)),
             "models": models,
         }
@@ -4993,7 +5036,8 @@ def generate(registry: Registry) -> dict[Path, str]:
     out.update(filled)
     by_id = {c.id: c for _p, c in models}
     live_names = live_model_names(registry, read)
-    out.update(product_files(registry, ports_of(models)))
+    pii = frozenset(c.id for _p, c in models if any("pii" in col.tags for col in c.columns))
+    out.update(product_files(registry, ports_of(models), pii))
     for path, contract in models:
         layer, unique = model_layer(contract), unique_tests(contract)
         if mart_view(contract) is not None:

@@ -128,6 +128,8 @@ class FillSummary:
     unread: dict[str, str] = field(default_factory=dict)  # partitions whose page isn't as described, and why
     not_due: str | None = None  # a source with `history` last read too recently: that date; nothing was read
     reason: str | None = None
+    # Why partitions were stored without their checks: this install's compiled models don't fit its contracts.
+    stale: str | None = None
     warnings: list[str] = field(
         default_factory=list
     )  # data checks the read itself failed (reported, still stored), and places flagged person-level
@@ -210,7 +212,19 @@ def _judged(
 ) -> str | None:
     """Why the partition's checks keep the stored copy, or None. A flagged partition is stored nowhere it could be
     served from (_keep), so its rows aren't checked."""
-    return None if person_level else checked(ds, records, fetches, summary.warnings)
+    if person_level:
+        return None
+    from health_data_registry.live import LiveModelsUnavailable
+
+    try:
+        return checked(ds, records, fetches, summary.warnings)
+    except LiveModelsUnavailable as e:
+        # A fault of this install, not of what was read: the read is kept (hard rule 15), and every answer from the
+        # store runs the checks on it again. The job says so and fails.
+        if summary.stale is None:
+            summary.stale = f"{e}; what was read is stored, without its data checks"
+            summary.warnings.append(summary.stale)
+        return None
 
 
 def _keep(
@@ -254,12 +268,12 @@ def _read_part(
 ) -> tuple[list[dict[str, Any]], list[RawFetch], str]:
     """One partition's records as read, the pages they came from, and why the row guard reads them as one row per
     person ("" when it doesn't)."""
-    from health_data_registry.adapters import pages
+    from health_data_registry.adapters import PiiTags, pages
 
     records: list[dict[str, Any]] = []
     fetches: list[RawFetch] = []
     person_level = ""
-    for page in pages(ds.entry, get, fields=fields, scope=part.scope):
+    for page in pages(ds.entry, get, fields=fields, scope=part.scope, tags=PiiTags.of(ds.contract)):
         fetches.append(page.fetch)
         person_level = person_level or page.person_level
         records += [dict(r) for r in page.records]  # as read: write_records refuses anything else
@@ -296,7 +310,7 @@ def checked(
     what failed is added to `failed`: a shrunken dashboard is stored and said, not hidden by the earlier rows."""
     import duckdb
 
-    from health_data_registry.live import load_live
+    from health_data_registry.live import LiveProvenance, load_live
     from health_data_registry.quality import expected_ids, unchecked_message
 
     if ds.entry.history is not None:
@@ -304,7 +318,9 @@ def checked(
         records = history.serve(ds.entry.history, [history.Read(today, records)]).rows
     con = duckdb.connect(":memory:")
     try:
-        staged = load_live(con, ds, records, provenance=("fill-check", " ".join(f.sha256 for f in fetches)))
+        staged = load_live(
+            con, ds, records, provenance=LiveProvenance("fill-check", tuple(f.sha256 for f in fetches))
+        )
         if failed is not None and ds.entry.history is not None:
             failed.extend(staged.quality.caveats())
         return unchecked_message(

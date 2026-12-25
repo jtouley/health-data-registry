@@ -17,6 +17,7 @@ import pytest
 from health_data_registry import crawl, hub, quality, query
 from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
 from health_data_registry.hub import Hub, HubError
+from health_data_registry.live import LiveProvenance
 from health_data_registry.publish import export_public
 from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import DRAFT_NOTE, Registry, load_registry
@@ -410,7 +411,7 @@ def test_no_hub_configured_keeps_the_old_refusal(tmp_path: Path, reg: Registry) 
     )
     assert (
         eng.provenance("toy_listed")["data_from"]
-        == "not available: reading this publisher live is turned off"
+        == "not loaded yet: the registry's saved copy where there is one; reading this publisher live is turned off"
     )
 
 
@@ -714,6 +715,7 @@ def test_restricted_source_is_live_only_and_never_written(
     before = _files(tmp_path)
     eng = engine(reg, tmp_path, None, fetch_at_run_time=True, getter=get)
     assert eng.provenance("toy_listed")["data_from"] == (
+        "not loaded yet: the registry's saved copy where there is one, otherwise "
         "Centers for Disease Control and Prevention, read live when asked (never published)"
     )
     out = eng.query_metric("toy_listed", "case_count", filters={"condition": "Syphilis"})
@@ -775,14 +777,16 @@ def _staging_fails_on(monkeypatch: pytest.MonkeyPatch, year: str) -> None:
     """Make staging itself fail on a table holding ``year``: a bad value alone is flagged, never a failure."""
     from health_data_registry import live
 
-    real = live.stage_entry
+    real = live.stage_compiled
 
-    def staged(con: duckdb.DuckDBPyConnection, entry: Any, contract: Any, source: str, **kwargs: Any) -> Any:
+    def staged(
+        con: duckdb.DuckDBPyConnection, entry: Any, contract: Any, source: str, *args: Any, **kwargs: Any
+    ) -> Any:
         if con.execute(f"SELECT count(*) FROM {source} WHERE year = ?", [year]).fetchone() != (0,):
             raise duckdb.ConversionException("made to fail")
-        return real(con, entry, contract, source, **kwargs)
+        return real(con, entry, contract, source, *args, **kwargs)
 
-    monkeypatch.setattr(live, "stage_entry", staged)
+    monkeypatch.setattr(live, "stage_compiled", staged)
 
 
 @pytest.fixture
@@ -920,7 +924,10 @@ def test_live_tables_are_never_loaded_into_a_file(tmp_path: Path, reg: Registry)
     mem = duckdb.connect(":memory:")
     with pytest.raises(ValueError, match="text or NULL"):
         load_live(
-            mem, reg.get("toy_listed"), [{**RECORDS[0], "year": object()}], provenance=("live-x", "0" * 64)
+            mem,
+            reg.get("toy_listed"),
+            [{**RECORDS[0], "year": object()}],
+            provenance=LiveProvenance("live-x", ("0" * 64,)),
         )
     tables = mem.execute("SELECT table_name FROM duckdb_tables()").fetchall()
     assert tables == []  # nothing half-loaded is left behind

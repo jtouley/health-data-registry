@@ -13,7 +13,7 @@ sources:
       never in the lake. The server reads it from the publisher on each question and runs these models in memory;
       dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.3.2
+      raw_contract_version: 0.3.3
       contract: contracts/ahead_ehe_indicators.odcs.yaml
       load: snapshot
       load_key: []
@@ -214,7 +214,7 @@ sources:
       question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var
       live_only_models set.'
     meta:
-      raw_contract_version: 0.3.2
+      raw_contract_version: 0.3.3
       contract: contracts/ahead_ehe_jurisdictions.odcs.yaml
       load: snapshot
       load_key: []
@@ -1895,7 +1895,7 @@ sources:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.4.1
       contract: contracts/cdc_covid_variants.odcs.yaml
       load: snapshot
       load_key: []
@@ -2067,7 +2067,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/cdc_fluvaxview_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -2684,7 +2684,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.4.1
       contract: contracts/cdc_heptracker.odcs.yaml
       load: snapshot
       load_key: []
@@ -7030,7 +7030,7 @@ sources:
       or for a wide table the adapter''s structural reshaping of them (see the staging model). Only the full load
       the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/cdc_nssp_ed_trajectories.odcs.yaml
       load: snapshot
       load_key: []
@@ -7318,7 +7318,7 @@ sources:
       each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the
       var live_only_models set.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.4.0
       contract: contracts/cdc_nwss_h5.odcs.yaml
       load: snapshot
       load_key: []
@@ -7336,6 +7336,7 @@ sources:
       - pcr_target_detect
       - pcr_target_units
       - population_served
+      - record_id
       - sample_collect_date
       - sample_id
       - sample_location
@@ -7393,6 +7394,10 @@ sources:
       description: Publisher field population_served, as text; read into population_served (Estimated number of
         people the site serves (column description); not a count of people tested or ill. Never added across sites,
         whose areas can overlap.)
+    - name: record_id
+      data_type: varchar
+      description: 'Publisher field record_id, as text; read into record_id (CDC''s identifier for the row, as sent.
+        CDC: "A unique identifier for each row of data." It names a row of results for a water sample, not a person.)'
     - name: sample_collect_date
       data_type: varchar
       description: Publisher field sample_collect_date, as text; read into sample_collect_date (Sample collection
@@ -7440,7 +7445,7 @@ sources:
       runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.4.0
       contract: contracts/cdc_nwss_measles.odcs.yaml
       load: snapshot
       load_key: []
@@ -7458,6 +7463,7 @@ sources:
       - pcr_target_detect
       - pcr_target_units
       - population_served
+      - record_id
       - sample_collect_date
       - sample_id
       - sample_location
@@ -7515,6 +7521,10 @@ sources:
       description: Publisher field population_served, as text; read into population_served (Estimated number of
         people the site serves (column description); not a count of people tested or ill. Never added across sites,
         whose areas can overlap.)
+    - name: record_id
+      data_type: varchar
+      description: 'Publisher field record_id, as text; read into record_id (CDC''s identifier for the row, as sent.
+        CDC: "A unique identifier for each row of data." It names a row of results for a water sample, not a person.)'
     - name: sample_collect_date
       data_type: varchar
       description: Publisher field sample_collect_date, as text; read into sample_collect_date (Sample collection
@@ -7562,7 +7572,7 @@ sources:
       runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.4.0
       contract: contracts/cdc_nwss_mpox.odcs.yaml
       load: snapshot
       load_key: []
@@ -7580,6 +7590,7 @@ sources:
       - pcr_target_detect
       - pcr_target_units
       - population_served
+      - record_id
       - sample_collect_date
       - sample_id
       - sample_location
@@ -7637,6 +7648,10 @@ sources:
       description: Publisher field population_served, as text; read into population_served (Estimated number of
         people the site serves (column description); not a count of people tested or ill. Never added across sites,
         whose areas can overlap.)
+    - name: record_id
+      data_type: varchar
+      description: 'Publisher field record_id, as text; read into record_id (CDC''s identifier for the row, as sent.
+        CDC: "A unique identifier for each row of data." It names a row of results for a water sample, not a person.)'
     - name: sample_collect_date
       data_type: varchar
       description: Publisher field sample_collect_date, as text; read into sample_collect_date (Sample collection
@@ -7862,7 +7877,7 @@ sources:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.5.0
+      raw_contract_version: 0.5.1
       contract: contracts/cdc_respnet.odcs.yaml
       load: snapshot
       load_key: []
@@ -7886,10 +7901,11 @@ sources:
     - name: age_category
       data_type: varchar
       description: Publisher field age_category, as text; read into age_category (Age group of hospitalized patients.
-        The all-ages label is Overall on every rate row (Weekly Rate, Cumulative Rate) and on FluSurv-NET's clinical-outcome
-        rows, and All on COVID-NET's and RSV-NET's clinical-outcome rows (ICU admission, mechanical ventilation,
-        in-hospital death, underlying condition), as the published rows show. Labels differ between rate rows (e.g.
-        '65+ yr') and clinical rows (e.g. '≥65 years').)
+        Rows for one age group are published only for all sites combined. The all-ages label is Overall on every
+        rate row (Weekly Rate, Cumulative Rate) and on FluSurv-NET's clinical-outcome rows, and All on COVID-NET's
+        and RSV-NET's clinical-outcome rows (ICU admission, mechanical ventilation, in-hospital death, underlying
+        condition), as the published rows show. Labels differ between rate rows (e.g. '65+ yr') and clinical rows
+        (e.g. '≥65 years').)
     - name: data_type
       data_type: varchar
       description: 'Publisher field data_type, as text; read into data_type (What the estimate is: Weekly Rate or
@@ -7915,8 +7931,9 @@ sources:
         per 100,000 or Percent.)'
     - name: race
       data_type: varchar
-      description: Publisher field race, as text; read into race (Race and ethnicity group, or All. Labels differ
-        between rate rows (e.g. 'Black, NH') and clinical rows (e.g. 'Non-Hispanic Black').)
+      description: Publisher field race, as text; read into race (Race and ethnicity group, or All. Rows for one
+        group are published only for all sites combined. Labels differ between rate rows (e.g. 'Black, NH') and
+        clinical rows (e.g. 'Non-Hispanic Black').)
     - name: rate_type
       data_type: varchar
       description: 'Publisher field rate_type, as text; read into rate_type (For rates: Observed (crude), Age-Adjusted,
@@ -7927,7 +7944,9 @@ sources:
         2025-26.)
     - name: sex
       data_type: varchar
-      description: 'Publisher field sex, as text; read into sex (Sex of patients: Female, Male or All.)'
+      description: 'Publisher field sex, as text; read into sex (Sex of patients: Female, Male or All. Female and
+        Male rows are published only for all sites combined, as are rows for one age group or one race and ethnicity
+        group (the live table, 2026-12-25).)'
     - name: state
       data_type: varchar
       description: Publisher field state, as text; read into state (RESP-NET surveillance site, named by state (the
@@ -9636,6 +9655,125 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cms_hai_hospital
+    description: 'Raw records of Healthcare Associated Infections - Hospital (CMS Care Compare): standardized infection
+      ratios by hospital as the adapter hands them on, every value as text: the file exactly as the publisher laid
+      it out; staging reshapes it (label_columns). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.2.0
+      contract: contracts/cms_hai_hospital.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Address
+      - City/Town
+      - Compared to National
+      - County/Parish
+      - End Date
+      - Facility ID
+      - Facility Name
+      - Footnote
+      - Measure ID
+      - Measure Name
+      - Score
+      - Start Date
+      - State
+      - Telephone Number
+      - ZIP Code
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      live_only: false
+    columns:
+    - name: Address
+      data_type: varchar
+      description: Publisher field Address, as text; read into address (The hospital's own street address (CMS's
+        data dictionary lists it among the facility's fields). Where the building is, not where patients live.)
+    - name: City/Town
+      data_type: varchar
+      description: Publisher field City/Town, as text; read into city_town (The city or town of the hospital's address.)
+    - name: Compared to National
+      data_type: varchar
+      description: 'Publisher field Compared to National, as text; read into compared_to_national (CMS''s comparison
+        of the hospital''s ratio with the national benchmark: ''Better than the National Benchmark'', ''No Different
+        than National Benchmark'', ''Worse than the National Benchmark'' or ''Not Available''. The verdict is about
+        the SIR and is repeated on each statistic''s row, so read it on the _SIR row.)'
+    - name: County/Parish
+      data_type: varchar
+      description: Publisher field County/Parish, as text; read into county_parish (The county or parish of the
+        hospital's address.)
+    - name: End Date
+      data_type: varchar
+      description: Publisher field End Date, as text; read into end_date (Last day of CMS's 12-month reporting period,
+        read from CMS's MM/DD/YYYY text as a date (the raw layer keeps CMS's text). The period is named by it.)
+    - name: Facility ID
+      data_type: varchar
+      description: Publisher field Facility ID, as text; read into facility_id (CMS's facility ID (CMS Certification
+        Number), which tells hospitals of one name apart. Kept as text.)
+    - name: Facility Name
+      data_type: varchar
+      description: 'Publisher field Facility Name, as text; read into facility_name (The hospital''s name as CMS
+        writes it. Not unique: several hospitals share a name.)'
+    - name: Footnote
+      data_type: varchar
+      description: 'Publisher field Footnote, as text; read into footnote (CMS''s footnote code for the row, kept
+        as published (empty for none): it says why a value is missing or how to read it. The meanings are quoted
+        from CMS''s Footnote Crosswalk.)'
+    - name: Measure ID
+      data_type: varchar
+      description: 'Publisher field Measure ID, as text; read into measure_id (CMS''s code for the measure and statistic:
+        HAI_1 CLABSI, HAI_2 CAUTI, HAI_3 SSI after colon surgery, HAI_4 SSI after abdominal hysterectomy, HAI_5
+        MRSA bacteremia, HAI_6 C. difficile, then SIR, CILOWER, CIUPPER, DOPC (device days, procedures or patient
+        days), ELIGCASES (predicted infections) or NUMERATOR (observed infections).)'
+    - name: Measure Name
+      data_type: varchar
+      description: 'Publisher field Measure Name, as text; read into measure_name (CMS''s name for the measure and
+        statistic, exactly as published; the bare infection name (or with '': SIR'') is the ratio.)'
+    - name: Score
+      data_type: varchar
+      description: 'Publisher field Score, as text; read into score (The published value of the row''s statistic
+        (by Measure ID): the ratio, a confidence limit, observed or predicted infections, or the device days, procedures
+        or patient days. Empty where CMS wrote ''Not Available'', never a zero.)'
+    - name: Start Date
+      data_type: varchar
+      description: Publisher field Start Date, as text; read into start_date (First day of CMS's 12-month reporting
+        period, read from CMS's MM/DD/YYYY text as a date (the raw layer keeps CMS's text).)
+    - name: State
+      data_type: varchar
+      description: Publisher field State, as text; read into state (The hospital's state or territory postal code,
+        as CMS writes it.)
+    - name: Telephone Number
+      data_type: varchar
+      description: Publisher field Telephone Number, as text; read into telephone_number (The hospital's own telephone
+        number (CMS's data dictionary lists it among the facility's fields).)
+    - name: ZIP Code
+      data_type: varchar
+      description: Publisher field ZIP Code, as text; read into zip_code (The ZIP code of the hospital's address,
+        as text.)
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (Added by the adapter, not by CMS: when the file was fetched (UTC).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (Added by the adapter, not by CMS: the sha256 fingerprint of the file''s
+        raw bytes, as kept in the lake''s raw store.)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (Added by the adapter, not by CMS: the address of the file this row was
+        read from (the link CMS''s metadata named at the time).)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cms_hai_national
     description: 'Raw records of Healthcare Associated Infections - National (CMS Care Compare): national standardized
       infection ratios as the adapter hands them on, every value as text: the publisher''s own fields, or for a
@@ -11014,17 +11152,19 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.5.0
       contract: contracts/hhs_hospital_capacity_facility.odcs.yaml
       load: snapshot
       load_key: []
       updated_field: null
       plugin: hdr_raw
       source_fields:
+      - address
       - ccn
       - city
       - collection_week
       - fips_code
+      - geocoded_hospital_address
       - hospital_name
       - hospital_pk
       - hospital_subtype
@@ -11062,6 +11202,11 @@ sources:
       - zip
       live_only: false
     columns:
+    - name: address
+      data_type: varchar
+      description: 'Publisher field address, as text; read into address (The street address of the hospital that
+        reported, as sent. HHS, as Connecticut''s portal republished it: "The address of the facility reporting."
+        It is where the hospital is, never where a patient lives, and figures are not looked up or grouped by it.)'
     - name: ccn
       data_type: varchar
       description: Publisher field ccn, as text; read into ccn (The hospital's CMS Certification Number. The same
@@ -11081,6 +11226,11 @@ sources:
       description: Publisher field fips_code, as text; read into county_fips (The five-digit FIPS code of the county
         the hospital is in (fips_code), as text, such as 26163 for Wayne County, Michigan. Where the building is,
         not where its patients live.)
+    - name: geocoded_hospital_address
+      data_type: varchar
+      description: Publisher field geocoded_hospital_address, as text; read into geocoded_hospital_address (The
+        hospital's location as a map point, longitude then latitude, as sent (see openQuestions). It is the hospital's,
+        never a patient's, and figures are not looked up or grouped by it.)
     - name: hospital_name
       data_type: varchar
       description: Publisher field hospital_name, as text; read into hospital_name (The hospital's name exactly
@@ -11750,7 +11900,7 @@ sources:
       it only from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag
       cover every source whose models run in memory).'
     meta:
-      raw_contract_version: 0.6.0
+      raw_contract_version: 0.6.1
       contract: contracts/mdhhs_measles_county.odcs.yaml
       load: snapshot
       load_key: []
@@ -14609,7 +14759,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.4.1
       contract: contracts/who_gho_hiv_incidence.odcs.yaml
       load: snapshot
       load_key: []
@@ -15447,7 +15597,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.4.0
       contract: contracts/who_gho_tb_incidence.odcs.yaml
       load: snapshot
       load_key: []
@@ -15632,7 +15782,7 @@ sources:
       tier: never in the lake or a release. Read from the source''s own private store on this machine, complete
       partitions only, and only by a build that turns the private tier on (the private_tier var).'
     meta:
-      raw_contract_version: 0.3.2
+      raw_contract_version: 0.4.0
       contract: contracts/apic_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -15658,6 +15808,7 @@ sources:
       - granularity
       - issue
       - journal
+      - last_listed_at
       - metadata_sources
       - metadata_terms
       - openalex_raw_sha256
@@ -15764,6 +15915,13 @@ sources:
     - name: journal
       data_type: varchar
       description: Publisher field journal, as text; read into journal (The journal that published the supplement.)
+    - name: last_listed_at
+      data_type: varchar
+      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the abstract was
+        listed the last time this registry looked for it (a full reading of the journal supplement's listing, or
+        a sample that held it). Otherwise a later full reading left it out, the abstract is kept, and this is when
+        the listing its stored record was read from was fetched (UTC, text like retrieved_at); a listing that names
+        a work without a title gives no new record.)
     - name: metadata_sources
       data_type: varchar
       description: Publisher field metadata_sources, as text; read into metadata_sources (The APIs that returned
@@ -15857,7 +16015,7 @@ sources:
       store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
       var).'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/bashh_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -15883,6 +16041,7 @@ sources:
       - granularity
       - issue
       - journal
+      - last_listed_at
       - metadata_sources
       - metadata_terms
       - openalex_raw_sha256
@@ -15990,6 +16149,13 @@ sources:
     - name: journal
       data_type: varchar
       description: Publisher field journal, as text; read into journal (The journal that published the supplement.)
+    - name: last_listed_at
+      data_type: varchar
+      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the abstract was
+        listed the last time this registry looked for it (a full reading of the journal supplement's listing, or
+        a sample that held it). Otherwise a later full reading left it out, the abstract is kept, and this is when
+        the listing its stored record was read from was fetched (UTC, text like retrieved_at); a listing that names
+        a work without a title gives no new record.)
     - name: metadata_sources
       data_type: varchar
       description: Publisher field metadata_sources, as text; read into metadata_sources (The APIs that returned
@@ -16281,7 +16447,7 @@ sources:
       store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
       var).'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/hivglasgow_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -16307,6 +16473,7 @@ sources:
       - granularity
       - issue
       - journal
+      - last_listed_at
       - metadata_sources
       - metadata_terms
       - openalex_raw_sha256
@@ -16415,6 +16582,13 @@ sources:
     - name: journal
       data_type: varchar
       description: Publisher field journal, as text; read into journal (The journal that published the supplement.)
+    - name: last_listed_at
+      data_type: varchar
+      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the abstract was
+        listed the last time this registry looked for it (a full reading of the journal supplement's listing, or
+        a sample that held it). Otherwise a later full reading left it out, the abstract is kept, and this is when
+        the listing its stored record was read from was fetched (UTC, text like retrieved_at); a listing that names
+        a work without a title gives no new record.)
     - name: metadata_sources
       data_type: varchar
       description: Publisher field metadata_sources, as text; read into metadata_sources (The APIs that returned
@@ -16508,7 +16682,7 @@ sources:
       the lake or a release. Read from the source''s own private store on this machine, complete partitions only,
       and only by a build that turns the private tier on (the private_tier var).'
     meta:
-      raw_contract_version: 0.4.1
+      raw_contract_version: 0.5.0
       contract: contracts/icid_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -16534,6 +16708,7 @@ sources:
       - granularity
       - issue
       - journal
+      - last_listed_at
       - metadata_sources
       - metadata_terms
       - openalex_raw_sha256
@@ -16640,6 +16815,13 @@ sources:
     - name: journal
       data_type: varchar
       description: Publisher field journal, as text; read into journal (The journal that published the supplement.)
+    - name: last_listed_at
+      data_type: varchar
+      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the abstract was
+        listed the last time this registry looked for it (a full reading of the journal supplement's listing, or
+        a sample that held it). Otherwise a later full reading left it out, the abstract is kept, and this is when
+        the listing its stored record was read from was fetched (UTC, text like retrieved_at); a listing that names
+        a work without a title gives no new record.)
     - name: metadata_sources
       data_type: varchar
       description: Publisher field metadata_sources, as text; read into metadata_sources (The APIs that returned
@@ -16732,7 +16914,7 @@ sources:
       Private tier: never in the lake or a release. Read from the source''s own private store on this machine, complete
       partitions only, and only by a build that turns the private tier on (the private_tier var).'
     meta:
-      raw_contract_version: 0.3.2
+      raw_contract_version: 0.4.0
       contract: contracts/idweek_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -16758,6 +16940,7 @@ sources:
       - granularity
       - issue
       - journal
+      - last_listed_at
       - metadata_sources
       - metadata_terms
       - openalex_raw_sha256
@@ -16864,6 +17047,13 @@ sources:
     - name: journal
       data_type: varchar
       description: Publisher field journal, as text; read into journal (The journal that published the supplement.)
+    - name: last_listed_at
+      data_type: varchar
+      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the abstract was
+        listed the last time this registry looked for it (a full reading of the journal supplement's listing, or
+        a sample that held it). Otherwise a later full reading left it out, the abstract is kept, and this is when
+        the listing its stored record was read from was fetched (UTC, text like retrieved_at); a listing that names
+        a work without a title gives no new record.)
     - name: metadata_sources
       data_type: varchar
       description: Publisher field metadata_sources, as text; read into metadata_sources (The APIs that returned
@@ -16957,7 +17147,7 @@ sources:
       store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
       var).'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/ipasc_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -16983,6 +17173,7 @@ sources:
       - granularity
       - issue
       - journal
+      - last_listed_at
       - metadata_sources
       - metadata_terms
       - openalex_raw_sha256
@@ -17090,6 +17281,13 @@ sources:
     - name: journal
       data_type: varchar
       description: Publisher field journal, as text; read into journal (The journal that published the supplement.)
+    - name: last_listed_at
+      data_type: varchar
+      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the abstract was
+        listed the last time this registry looked for it (a full reading of the journal supplement's listing, or
+        a sample that held it). Otherwise a later full reading left it out, the abstract is kept, and this is when
+        the listing its stored record was read from was fetched (UTC, text like retrieved_at); a listing that names
+        a work without a title gives no new record.)
     - name: metadata_sources
       data_type: varchar
       description: Publisher field metadata_sources, as text; read into metadata_sources (The APIs that returned
@@ -17357,7 +17555,7 @@ sources:
       tier: never in the lake or a release. Read from the source''s own private store on this machine, complete
       partitions only, and only by a build that turns the private tier on (the private_tier var).'
     meta:
-      raw_contract_version: 0.3.2
+      raw_contract_version: 0.4.0
       contract: contracts/shea_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -17383,6 +17581,7 @@ sources:
       - granularity
       - issue
       - journal
+      - last_listed_at
       - metadata_sources
       - metadata_terms
       - openalex_raw_sha256
@@ -17489,6 +17688,13 @@ sources:
     - name: journal
       data_type: varchar
       description: Publisher field journal, as text; read into journal (The journal that published the supplement.)
+    - name: last_listed_at
+      data_type: varchar
+      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the abstract was
+        listed the last time this registry looked for it (a full reading of the journal supplement's listing, or
+        a sample that held it). Otherwise a later full reading left it out, the abstract is kept, and this is when
+        the listing its stored record was read from was fetched (UTC, text like retrieved_at); a listing that names
+        a work without a title gives no new record.)
     - name: metadata_sources
       data_type: varchar
       description: Publisher field metadata_sources, as text; read into metadata_sources (The APIs that returned
@@ -17582,7 +17788,7 @@ sources:
       store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
       var).'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/stihiv_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -17608,6 +17814,7 @@ sources:
       - granularity
       - issue
       - journal
+      - last_listed_at
       - metadata_sources
       - metadata_terms
       - openalex_raw_sha256
@@ -17715,6 +17922,13 @@ sources:
     - name: journal
       data_type: varchar
       description: Publisher field journal, as text; read into journal (The journal that published the supplement.)
+    - name: last_listed_at
+      data_type: varchar
+      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the abstract was
+        listed the last time this registry looked for it (a full reading of the journal supplement's listing, or
+        a sample that held it). Otherwise a later full reading left it out, the abstract is kept, and this is when
+        the listing its stored record was read from was fetched (UTC, text like retrieved_at); a listing that names
+        a work without a title gives no new record.)
     - name: metadata_sources
       data_type: varchar
       description: Publisher field metadata_sources, as text; read into metadata_sources (The APIs that returned
@@ -17809,7 +18023,7 @@ sources:
       store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
       var).'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.2.0
       contract: contracts/stjude_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -17835,6 +18049,7 @@ sources:
       - granularity
       - issue
       - journal
+      - last_listed_at
       - metadata_sources
       - metadata_terms
       - openalex_raw_sha256
@@ -17942,6 +18157,13 @@ sources:
     - name: journal
       data_type: varchar
       description: Publisher field journal, as text; read into journal (The journal that published the supplement.)
+    - name: last_listed_at
+      data_type: varchar
+      description: Publisher field last_listed_at, as text; read into last_listed_at (Empty when the abstract was
+        listed the last time this registry looked for it (a full reading of the journal supplement's listing, or
+        a sample that held it). Otherwise a later full reading left it out, the abstract is kept, and this is when
+        the listing its stored record was read from was fetched (UTC, text like retrieved_at); a listing that names
+        a work without a title gives no new record.)
     - name: metadata_sources
       data_type: varchar
       description: Publisher field metadata_sources, as text; read into metadata_sources (The APIs that returned

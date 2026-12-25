@@ -251,6 +251,11 @@ where src."sumlev" is not null
 and not exists (select 1 from {{ ref('dim_place') }} as p where p."place_key" = src.candidate)
 group by concat_ws(' ', src."sumlev", src."state_fips")
 union all
+select 'cms_hai_hospital' as dataset, cast(src."state" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cms_hai_hospital_place_keys') }} as src
+where src."state" is not null and src.place_key is null
+group by src."state"
+union all
 select 'cms_hai_state' as dataset, cast(src."state" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_cms_hai_state_place_keys') }} as src
 where src."state" is not null and src.place_key is null

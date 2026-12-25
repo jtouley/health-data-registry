@@ -23,6 +23,7 @@ select
   nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("lod_sewage"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("lod_sewage") END AS DOUBLE), 'inf'), '-inf') AS "lod_sewage",
   "pcr_target_detect" AS "pcr_target_detect",
   CASE WHEN trim("date_updated") <> '' THEN "date_updated" END AS "date_updated",
+  "record_id" AS "record_id",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'cdc_nwss_mpox') }}

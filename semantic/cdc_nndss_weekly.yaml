@@ -17,7 +17,8 @@ dataset: cdc_nndss_weekly
 # tables). No metric, measure or number changes.
 # 0.7.0: constraint_notes, the contract's constraint that travels with a Legionellosis figure. No metric, measure or
 # number changes.
-version: 0.7.0
+# 0.8.0: what the contract's rules find in the data is said as facts (data_findings). No number changes.
+version: 0.8.0
 # reporting_area is additive only because the contract's totalRows drops the summary areas from every sum that
 # excludes totals (its structural check: 51 state/DC rows + New York City = US RESIDENTS); validate refuses a summed
 # metric that keeps the total rows and adds areas. Weeks and years are separate periods; running totals are read at
@@ -277,3 +278,9 @@ constraint_notes:
   - constraint: legionellosis-is-broader
     conditions: ["Legionellosis"]
     said_with_synonyms: ["Legionnaires' disease"]
+data_findings:
+  # The code orders the rows of one printed table. In the copy of 25 Dec 2026 the 420 rows are six whole tables whose
+  # codes all have 14 digits, so their order, and the place level read from it, is unaffected.
+  - rule: sort_order_eleven_digits
+    in_series: false
+    says: "CDC's file has {n} rows whose sort_order, the code for the printed order of a table's rows, is not the usual 11 digits."

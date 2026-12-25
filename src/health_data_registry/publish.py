@@ -29,7 +29,7 @@ Layout of a release (the same in a directory and on the Hub):
 
 Only sources whose catalog entry says `hosting: public` get data files (and `hosting: public` needs a licence
 that allows redistribution). The rest are listed, not hosted: a card saying where the data live, their terms
-and citation, and that the MCP server reads them live from the publisher for each question and keeps no copy
+and citation, and how the MCP server answers about them without publishing a copy
 (share-alike terms would attach to anything derived). check_release refuses data files staged for any source
 that isn't `hosting: public`.
 
@@ -81,6 +81,7 @@ from health_data_registry.build_manifest import (
 from health_data_registry.product import Port, load_ports
 from health_data_registry.quality import blocked_message, expected_ids
 from health_data_registry.registry import Dataset, Registry, load_yaml, standing_notes
+from health_data_registry.sql_quoting import quote_ident
 from health_data_registry.store import (
     SNAPSHOT_FILES,
     Manifest,
@@ -276,15 +277,43 @@ def not_hosted_reason(ds: Dataset, *, skipped: bool = False) -> str:
     return "it stays private until a maintainer's reviewed catalog change makes it public"
 
 
+def _server_answers(ds: Dataset, *, skipped: bool) -> str:
+    """How the MCP server answers about a source the open release holds no data for (ADR 0009's note)."""
+    server = "The health-data-registry MCP server"
+    if skipped:
+        return (
+            f"{server} can't answer from this release, because it holds no data for this source. It can again once "
+            "a release includes it."
+        )
+    if ds.entry.tier == "live":
+        return (
+            f"{server} answers from the registry's private saved copy where there is one, and otherwise reads it "
+            "live from the publisher. Each answer says when the data was read. It keeps no raw file from the "
+            "publisher and publishes no copy."
+        )
+    if ds.entry.models_in_memory:
+        return (
+            f"{server} answers from the project's private copy of it; where that copy can't answer, it may read "
+            "the publisher instead. It publishes no copy."
+        )
+    return f"{server} answers only from the project's private copy of it, and publishes no copy."
+
+
 def add_to_claude(
-    ds: Dataset, *, hub_url: str | None, tag: str | None, size_bytes: int | None = None
+    ds: Dataset, *, hub_url: str | None, tag: str | None, size_bytes: int | None = None, skipped: bool = False
 ) -> list[str]:
     """Plain-words routes for adding a source to a Claude project: plugin, MCP server, or a file by hand."""
-    if not ds.entry.hosted:
+    if skipped or not ds.entry.hosted:
+        server = (
+            "- MCP server: this release has no data for this source, so a server reading it can't answer until a "
+            "release includes it."
+            if skipped
+            else "- MCP server: add health-data-registry to Claude and ask about this source. Every answer carries "
+            "the publisher's terms."
+        )
         return [
-            f"This source is listed, not hosted: {not_hosted_reason(ds)}.",
-            "- MCP server: add health-data-registry to Claude; each time you ask about this source, the server "
-            "reads it live from the publisher and keeps no copy. Every answer carries the publisher's terms.",
+            f"This source is listed, not hosted: {not_hosted_reason(ds, skipped=skipped)}.",
+            server,
             f"- By hand: download it from the publisher ({ds.entry.source.landing_url}) and attach it to your "
             "Claude project, following the publisher's terms. " + CLAUDE_FILE_LIMIT_NOTE,
         ]
@@ -442,13 +471,11 @@ def listed_card(ds: Dataset, *, release: str, run_date: str, skipped: bool = Fal
         "",
         "## How to get the data",
         "",
-        "The health-data-registry MCP server reads it live from the publisher each time you ask about it, and "
-        "keeps no copy: no file, snapshot or cache of the table is written anywhere. Nothing is downloaded from "
-        "this hub.",
+        f"{_server_answers(ds, skipped=skipped)} Nothing is downloaded from this hub.",
         "",
         "## Add it to a Claude project",
         "",
-        *add_to_claude(ds, hub_url=None, tag=None),
+        *add_to_claude(ds, hub_url=None, tag=None, skipped=skipped),
         "",
         "## What one row is",
         "",
@@ -573,8 +600,8 @@ def hub_card(registry: Registry, release: dict[str, Any], repo: str | None) -> s
         *rows,
         "",
         "Listed sources have a card but no data files: either their terms do not allow redistribution, so the "
-        "MCP server reads them live from the publisher for each question and keeps no copy, or a maintainer "
-        "has not yet made them public.",
+        "project publishes no copy of them, or a maintainer has not yet made them public. Each source's card says "
+        "how the MCP server answers questions about that source.",
         "",
         "Empty cells are suppressed or missing as the publisher published them; they are never zeros.",
         "",
@@ -1150,7 +1177,7 @@ def suppression_problems(snapshot_db: Path, table: str, exported: Path) -> list[
     con = duckdb.connect(":memory:")
     try:
         con.execute("ATTACH ? AS snap (READ_ONLY)", [str(snapshot_db)])
-        q = '"' + table.replace('"', '""') + '"'
+        q = quote_ident(table)
         con.execute(f"CREATE VIEW a AS SELECT * FROM snap.{q}")  # noqa: S608 - quoted catalog identifier
         con.execute(f"CREATE VIEW b AS SELECT * FROM read_parquet({_lit(str(exported))})")  # noqa: S608 - quoted path
         cols_a = [r[0] for r in con.execute("DESCRIBE a").fetchall()]
@@ -1159,7 +1186,7 @@ def suppression_problems(snapshot_db: Path, table: str, exported: Path) -> list[
             return [f"{table}: the published columns differ from the snapshot's ({cols_b} vs {cols_a})"]
         out = []
         for c in cols_a:
-            qc = '"' + c.replace('"', '""') + '"'
+            qc = quote_ident(c)
             na, nb = (
                 int((con.execute(f"SELECT count(*) - count({qc}) FROM {v}").fetchone() or (0,))[0])  # noqa: S608 - quoted column names
                 for v in ("a", "b")

@@ -1,7 +1,9 @@
 # The sealed TEST set: run it on a commit of main, or list the TEST items a catalog change may have made stale.
 # Manual dispatch only, from main, at release milestones; never per pull request (hard rule 14, issue #47).
+# A run decrypts the sealed set and, in evaluate mode, spends money, so it must be confirmed by typing `decrypt TEST`
+# in the input `confirm`, which has no default (#540).
 #
-#   inputs       fills in every input left blank but base_commit (label-check needs it typed), then refuses, and fails the run, unless it was started on main
+#   inputs       first refuses a run whose confirm is anything but `decrypt TEST`, in either mode. Then fills in every input left blank but base_commit (label-check needs it typed), then refuses, and fails the run, unless it was started on main
 #                with well-formed inputs and the eval environment still allows main only (it reads the environment's
 #                settings; no secrets). Defaults: ciphertext, the current TEST ciphertext named in
 #                eval/sealed_test.toml at this workflow's commit; commit, the commit the run started on (main's
@@ -49,6 +51,10 @@ name: Sealed TEST eval
 on:
   workflow_dispatch:
     inputs:
+      confirm:
+        description: "Type exactly: decrypt TEST. This run decrypts the sealed TEST set and, in evaluate mode, spends money."
+        required: true
+        type: string
       mode:
         description: "Every run of either mode decrypts TEST and is logged as one use of it, inputs typed or blank. evaluate: run and score the sealed TEST set on the commit. label-check: list the TEST items whose labels depend on catalog entries changed between base_commit and commit (no server run)."
         type: choice
@@ -106,6 +112,17 @@ jobs:
       commit: ${{ steps.check.outputs.commit }}
       wave: ${{ steps.check.outputs.wave }}
     steps:
+      # First, before any other check: no secret is read and no intent is logged unless the run was confirmed.
+      - name: Check the run was confirmed
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          set +x
+          if [ "$CONFIRM" != "decrypt TEST" ]; then
+            echo "::error::This run decrypts the sealed TEST set and, in evaluate mode, spends money. To go ahead, start it again and type exactly: decrypt TEST. Nothing was run."
+            exit 1
+          fi
+
       - name: Check out the TEST defaults (this workflow's commit)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

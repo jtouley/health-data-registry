@@ -28,7 +28,6 @@ from health_data_registry.publisher_advice import (
     YEARS,
     Figures,
     Read,
-    advice_notes,
     beside_series,
     compared_uses,
     same_figure,
@@ -64,9 +63,12 @@ from health_data_registry.tools import (
     Result,
     _match_places,
     elsewhere,
+    finding_notes,
     link_notes,
     linked_labels,
     message,
+    missing_year_notes,
+    named_advice_notes,
     plain,
     provenance_notes,
     refusal,
@@ -75,9 +77,11 @@ from health_data_registry.tools import (
     spelling_notes,
     split_unconfirmed,
     subgroups_asked,
+    synonym_notes,
     unconfirmed_clause,
     unknown_condition,
     with_breakdowns,
+    years_fitted_note,
 )
 
 PER = 100_000.0
@@ -638,6 +642,7 @@ def _source_notes(
     for ds in _unique(datasets):
         m = engine.manifest(ds.id)
         notes += provenance_notes(ds, m)
+        notes += finding_notes(ds, m, conditions=(conditions or {}).get(ds.id, ()))
         notes += [f"{ds.id}: {c}" for c in ds.entry.condition_caveats_of((conditions or {}).get(ds.id, ()))]
         notes += [f"{ds.id}: {n}" for n in unconfirmed_notes(ds, (conditions or {}).get(ds.id, ()))]
         notes += [f"{ds.id}: {n}" for n in standing_notes(ds)]
@@ -1133,7 +1138,7 @@ class RateRow:
 # others give. Any other refusal (too many rows, a contract rule this server can't read) is about the question or
 # the contract, so it is the answer's own refusal, with its own next step; any other error is never hidden.
 SOURCE_UNAVAILABLE = frozenset({
-    "publisher_unreachable", "publisher_bad_table", "quality_not_run", "no_snapshot", "lake_unverified",
+    "publisher_unreachable", "publisher_bad_table", "live_models_stale", "quality_not_run", "no_snapshot", "lake_unverified",
     "private_store_refused", "private_store_token_refused", "private_store_unavailable", "too_slow", "busy", "hub_unreachable", "hub_missing_file",
     "hub_hash_mismatch", "hub_bad_manifest", "contract_mismatch", "not_a_release", "no_release", "not_on_hub",
     "not_reproducible", "not_checked_yet", "hub_bad_build", "release_not_found",
@@ -1467,6 +1472,26 @@ def _rule_notes(datasets: Sequence[Dataset]) -> list[str]:
     return notes
 
 
+def _rate_gap_notes(
+    engine: Engine,
+    matches: Sequence[tuple[Dataset, Series]],
+    rows: Sequence[RateRow],
+    locations: Sequence[str],
+    year: int,
+    year_end: int | None,
+    unmatched: Sequence[str],
+) -> list[str]:
+    series = {(ds.id, s.label): s for ds, s in _with_comparison_series(_with_counterparts(list(matches)))}
+    read = [
+        (r.case_ds, series[(r.case_ds.id, r.label)], r.place, r.year)
+        for r in rows
+        if (r.case_ds.id, r.label) in series
+    ]
+    no_rows = {(ds.id, place) for ds, _, _, _ in read for place in unmatched}
+    last = year if year_end is None else year_end
+    return missing_year_notes(engine, read, locations, year, last, unmatched=no_rows)
+
+
 def _get_rate_counts(
     registry: Registry,
     engine: Engine,
@@ -1514,8 +1539,10 @@ def _get_rate_counts(
         for r in rows
     ]  # fmt: skip
     out_notes = [
-        *advice_notes(
+        *named_advice_notes(
+            registry,
             engine,
+            condition,
             _rate_reads(rows, _with_comparison_series(_with_counterparts(matches))),
             shown_uses({r.year for r in rows}),
         ),
@@ -1535,6 +1562,7 @@ def _get_rate_counts(
     if unmatched:
         out_notes.append(f"No rows for: {', '.join(unmatched)}.")
         out_notes += _whole_area_notes(matches, unmatched)
+    out_notes += _rate_gap_notes(engine, matches, rows, locations, year, year_end, unmatched)
     if not rows:
         when = str(year) if year_end in (None, year) else f"{year}-{year_end}"
         out_notes.append(
@@ -1776,7 +1804,7 @@ def _compare_rates_counts(
                 held.append([f"rate per 100,000: {r.place} {r.year}{kind}", *_rate_side_cells(r)])
         first = (a_rows + b_rows)[:1]
         notes = [
-            *advice_notes(engine, _rate_reads(a_rows + b_rows, matches), asked_uses),
+            *named_advice_notes(registry, engine, condition, _rate_reads(a_rows + b_rows, matches), asked_uses),
             f"No rate ratio or difference is worked out: {reason}. The rows above are what the loaded sources hold "
             "for each side.",
             "Next question: ask get_rate or get_series for the years and places that have both a count and a "
@@ -1821,8 +1849,14 @@ def _compare_rates_counts(
             beside_shown += [other.label] if rows else []
             side_notes += failed
     out_notes = [
-        *advice_notes(
-            engine, _rate_reads([a, b], qualified[:1]), asked_uses, together=True, beside=beside_shown
+        *named_advice_notes(
+            registry,
+            engine,
+            condition,
+            _rate_reads([a, b], qualified[:1]),
+            asked_uses,
+            together=True,
+            beside=beside_shown,
         ),
         "Method: the rate ratio's 95% interval uses the log method on the two Poisson case counts (standard error "
         "sqrt(1/a + 1/b)), or the exact conditional (Clopper-Pearson) interval when either group has fewer than 5 "
@@ -2122,6 +2156,7 @@ def _get_trend_counts(
     used: list[Dataset] = []
     conditions: dict[str, set[str]] = {}  # each source's conditions whose series answered
     too_few: list[str] = []
+    years_read: list[tuple[Dataset, Series, str, object]] = []
     read: dict[tuple[str, str], Figures] = {}  # what each series gave, for figures two tables print (#882)
     no_denominator: dict[str, dict[str, None]] = {}  # each place, and its years with no population
     unread = Unread()
@@ -2143,6 +2178,7 @@ def _get_trend_counts(
             used.append(ds)
             conditions.setdefault(ds.id, set()).add(s.condition)
             read[(ds.id, s.label)] = _obs_figures(got)
+            years_read += [(ds, s, o.place, o.year) for o in got]
             for observation, told, sub in _trend_series(ds, got):
                 notes += _mixed_notes(ds, s.label + told, sub)
                 for eff, years in _segments([o.year for o in sub], changes):
@@ -2241,6 +2277,7 @@ def _get_trend_counts(
                     table += rows
                     notes += not_shown
                     fitted.append(Read(ds, s, frozenset(o.year for o in pts)))
+                    notes += years_fitted_note(ds, s.label + told, pts[0].place, [o.year for o in pts])
             if changes:
                 notes.append(
                     f"{ds.id}: the case definition changed in {', '.join(str(y) for y, _ in changes)}; the trend is "
@@ -2284,6 +2321,7 @@ def _get_trend_counts(
             refused="too_few_points",
         )  # fmt: skip
     table += so_far
+    notes += missing_year_notes(engine, years_read, [location], year_start, year_end)
     out_notes = [
         "Method: annual percent change from a log-linear Poisson regression of yearly counts (cases, deaths or "
         "hospitalized patients, as the measure column says) on year (with the Census population as an offset for a trend in rates). When the "
@@ -2312,10 +2350,13 @@ def _get_trend_counts(
                 else ""
             )
         )
-    out_notes[0:0] = advice_notes(engine, fitted, [YEARS, TREND], together=True) + [
-        n for ds, years in undeclared.values() for n in _undeclared_definition_notes(ds, sorted(years))
-    ]
+    out_notes[0:0] = named_advice_notes(
+        registry, engine, condition, fitted, [YEARS, TREND], together=True
+    ) + [n for ds, years in undeclared.values() for n in _undeclared_definition_notes(ds, sorted(years))]
     out_notes += _restatement_notes([str(r[-1]) for r in table])
+    # A series shown only by its count so far is in no fit, and its figure still says how the words were read.
+    counted = synonym_notes(registry, condition, [registry.get(str(r[-2])) for r in so_far])
+    out_notes += [n for n in counted if n not in out_notes]
     out_notes += unread.notes()
     if too_few:
         out_notes.append("Not fitted (fewer than 3 usable years): " + "; ".join(too_few) + ".")
@@ -2531,7 +2572,9 @@ def _age_adjust_counts(
         if o.value is not None and o.suppressed
     ]
     out_notes = [
-        *advice_notes(engine, [Read(cds, cs, frozenset({year}))], shown_uses([year])),
+        *named_advice_notes(
+            registry, engine, condition, [Read(cds, cs, frozenset({year}))], shown_uses([year])
+        ),
         *(
             [
                 f"{place} {year} covers only part of the year ({part}): this rate sets the cases, deaths or "
@@ -2656,7 +2699,7 @@ def _counts_by_age(
             refused="no_rows",
         )
     notes = [
-        *advice_notes(engine, shown, shown_uses([year])),
+        *named_advice_notes(registry, engine, condition, shown, shown_uses([year])),
         f"No age-adjusted rate: '{condition}' has counts by age group, but {why.reason}, so it can't be computed "
         f"here. {why.detail + ' ' if why.detail else ''}Shown instead: each age group's count as published (the groups are never added up here), and the "
         + (
@@ -2991,7 +3034,14 @@ def _check_signal_counts(
             + ".",
         )
     out_notes = [
-        *advice_notes(engine, [Read(ds, s, frozenset(y for y, _ in weekly))], [YEARS, TREND], together=True),
+        *named_advice_notes(
+            registry,
+            engine,
+            condition,
+            [Read(ds, s, frozenset(y for y, _ in weekly))],
+            [YEARS, TREND],
+            together=True,
+        ),
         "Method: CDC's historical limits for notifiable diseases (Stroup et al., Stat Med 1989; MMWR notifiable "
         f"disease tables): the current 4-week total over the mean of {len(hist)} historical 4-week totals (the "
         f"same, preceding and following 4 weeks in each past year the data holds, up to CDC's {HISTORY_YEARS}), "

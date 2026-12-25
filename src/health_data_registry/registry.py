@@ -698,7 +698,8 @@ Shape = Literal[
 # Where a source's rows may live (ADR 0009, licences decide mirroring); CatalogEntry.tier. Whether the open data
 # release carries a public-tier source's files is a separate, reviewed choice (CatalogEntry.hosting).
 #   public   redistribution allowed: snapshotted in the lake (published only when `hosting: public`)
-#   live     redistribution forbidden: read from the publisher per question, in memory only, never stored
+#   live     redistribution forbidden: read from the publisher; raw data never stored, the project's own
+#            tables saved privately (kept_live.py)
 #   private  redistribution forbidden, `private_store` set: kept only in that source's own private store
 #            (lake/private/<id>/ locally, one private Hugging Face dataset per source for the hosted server)
 Tier = Literal["public", "live", "private"]
@@ -881,6 +882,15 @@ class ApiColumns(_Strict):
     retrieved_at: str
 
 
+# What every answer from a source served by infection tag says (CatalogEntry.infection_tags): added to its caveats
+# when the field is set, so no surface can serve the selection without saying it is one.
+INFECTION_ONLY_CAVEAT = (
+    "This meeting covers more than infectious disease, so only abstracts whose title or text matches the registry's "
+    "fixed words for an infection are shown. The words can miss some infection abstracts and can include some that "
+    "are mainly about something else, so an abstract not found here may still have been presented."
+)
+
+
 class ResearchColumns(_Strict):
     """Which column of a research-index source (conference abstracts) holds each role the harvester and the
     publish checks read, declared in its catalog entry rather than written in code (hard rule 16, #1066). Every
@@ -988,6 +998,11 @@ class CatalogEntry(_Strict):
     history: History | None = None
     # A research-index source's column roles (ResearchColumns): what the harvester and the publish checks read.
     research_columns: ResearchColumns | None = None
+    # For a meeting that covers more than infectious disease (hard rule 11): the condition tags of
+    # control_plane/research_tags.yaml that count as an infection. When set, only abstracts that carry one are served;
+    # the private store keeps them all. The selection is made on each read, by the rules of that day, over each
+    # abstract's title and text (private.served_rows), and INFECTION_ONLY_CAVEAT joins the caveats.
+    infection_tags: list[str] | None = Field(default=None, min_length=1, exclude_if=lambda v: v is None)
     # Set only when the source lacks a staging, intermediate or mart model (DbtModels); unset means it has all three.
     dbt_models: DbtModels | None = None
     # Where a private-store source's models run. Unset, they run in memory over its rows on each read
@@ -1008,6 +1023,12 @@ class CatalogEntry(_Strict):
         return "public" if self.licence.redistribution else "live"
 
     @property
+    def served_by_infection_tag(self) -> bool:
+        """Only this source's abstracts with an infection tag are served (infection_tags), so what it serves is not
+        everything the meeting presented."""
+        return self.infection_tags is not None
+
+    @property
     def models_in_memory(self) -> bool:
         """Its compiled dbt models (staging, intermediate, mart) run in memory over its rows on each read (live.py):
         a source read live, and a private store of records (`private_store: records`). Its rows are the publisher's
@@ -1020,6 +1041,17 @@ class CatalogEntry(_Strict):
         """Its models are built only in a private-tier dbt build, over its own private store (`models:
         private_tier`), and never run on a read."""
         return self.models == "private_tier"
+
+    @field_validator("infection_tags", mode="before")
+    @classmethod
+    def _infection_tags_left_blank(cls, v: Any) -> Any:
+        # A key with nothing after it must not read as "serve everything". Not run when the key is absent.
+        if v is None:
+            raise ValueError(
+                "infection_tags is blank: list the condition tags that count as an infection, or take the key out "
+                "for a meeting that is only about infection"
+            )
+        return v
 
     @field_validator("private_store", mode="before")
     @classmethod
@@ -1116,6 +1148,19 @@ class CatalogEntry(_Strict):
                     f"discontinued.source is on {urlsplit(d.source).hostname}, not the source's own host "
                     f"({', '.join(sorted(h for h in own if h))})"
                 )
+        return self
+
+    @model_validator(mode="after")
+    def _infection_tags_select_stored_abstracts(self) -> CatalogEntry:
+        if self.infection_tags is None:
+            return self
+        if self.source.conference is None or self.private_store != "rows" or self.research_columns is None:
+            raise ValueError(
+                "infection_tags selects stored conference abstracts, so it needs portal: doi, private_store: rows "
+                "and research_columns naming the abstract text"
+            )
+        if INFECTION_ONLY_CAVEAT not in self.caveats:
+            self.caveats.append(INFECTION_ONLY_CAVEAT)  # the model is frozen; pydantic made this list its own
         return self
 
     @model_validator(mode="after")
@@ -1370,6 +1415,9 @@ class Column:
     printed_under: tuple[str, str, tuple[str, ...]] | None = None
     # customProperties.excerpt: {maxChars, maxShare}, declared on a text column and no longer applied (Excerpt).
     excerpt: Excerpt | None = None
+    # ODCS `tags` on the column. Two are read, by the row guard alone (PII_TAGS, ADR 0016): `not_pii`, this column
+    # does not identify a person whatever its name, and `pii`, it does. Never both.
+    tags: tuple[str, ...] = ()
 
     def period_mark(self, value: object) -> tuple[str, str] | None:
         """The declared mark a period value ends with and what it means, or None."""
@@ -2418,6 +2466,24 @@ def _label_ages(value: Any, where: str) -> tuple[tuple[str, AgeBand], ...]:
         raise RegistryError(f"{where}: {e.errors()[0]['msg']}") from e
 
 
+def _longest_first(marks: tuple[tuple[str, str], ...]) -> tuple[tuple[str, str], ...]:
+    """periodMarks in the order both readers try them (Column.period_mark, query.period_mark_sql): the longest first,
+    so '2023-24***' ends with '***', never with '*' and a stray '**' left on the season."""
+    return tuple(sorted(marks, key=lambda pair: -len(pair[0])))
+
+
+PII_TAGS = ("not_pii", "pii")
+
+
+def _tags(value: Any, where: str) -> tuple[str, ...]:
+    tags = value or []
+    if not isinstance(tags, list) or not all(isinstance(t, str) for t in tags):
+        raise RegistryError(f"{where}: tags is a list of words")
+    if set(PII_TAGS) <= set(tags):
+        raise RegistryError(f"{where}: a column is tagged pii or not_pii, never both")
+    return tuple(tags)
+
+
 def _pairs(value: Any, where: str) -> tuple[tuple[str, str], ...]:
     if value is None:
         return ()
@@ -2688,6 +2754,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 f"{expected_id}.{name}: sourceField {source_field!r} has a brace, double quote, backtick, backslash or "
                 "control character, which generated SQL, dbt and a Socrata query can't carry safely"
             )
+        tags = _tags(p.get("tags"), f"{expected_id}.{name}")
         may_be_empty = cp.get("mayBeEmpty", False)
         if not isinstance(may_be_empty, bool):
             raise RegistryError(f"{expected_id}.{name}: mayBeEmpty must be true or false")
@@ -2779,13 +2846,14 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 inline_codes=inline,
                 enum=tuple(str(v["value"] if isinstance(v, Mapping) else v) for v in enum),
                 meaning=_meaning(cp.get("measureMeaning"), role, f"{expected_id}.{name}"),
-                period_marks=marks,
+                period_marks=_longest_first(marks),
                 period_spans=spans,
                 value_bands=bands,
                 date_format=date_format,
                 printed_under=printed,
                 period_through=through,
                 excerpt=excerpt,
+                tags=tags,
             )
         )
     if not cols:
@@ -2803,6 +2871,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
     if len(set(names)) != len(names):
         raise RegistryError(f"{expected_id}: duplicate column names in contract")
     top_custom = _custom(doc.get("customProperties"))
+    _check_evidence(top_custom.get("evidence"), expected_id)
     oq = top_custom.get("openQuestions") or []
     _check_case_definitions(top_custom.get("caseDefinitions"), expected_id)
     version = str(doc.get("version", ""))
@@ -2918,6 +2987,36 @@ def _gbd_scope(value: Any, where: str) -> dict[str, GbdScope]:
             raise RegistryError(f"{where}: gbdScope declares {cond!r} twice")
         out[cond] = cast(GbdScope, scope)
     return out
+
+
+def _check_evidence(value: Any, where: str) -> None:
+    """Each evidence entry (a list of mappings, or one mapping) says when it was read (retrieved_at), and every
+    sha256 anywhere inside it is whole."""
+    for entry in value if isinstance(value, list) else [value]:
+        if isinstance(entry, Mapping) and not entry.get("retrieved_at"):
+            raise RegistryError(
+                f"{where}: an evidence entry has no retrieved_at: add the date you read the publisher's page or file "
+                f"(entry: {entry.get('url') or entry.get('read') or sorted(entry)})"
+            )
+    _check_evidence_hashes(value, where)
+
+
+def _check_evidence_hashes(value: Any, where: str) -> None:
+    """Every key ending in sha256 (raw_sha256, rendered_text_sha256, ...), at any depth of mappings and lists, holds a
+    whole SHA-256, so a mistyped one fails validate. No hash is required."""
+    if isinstance(value, list):
+        for item in value:
+            _check_evidence_hashes(item, where)
+    if not isinstance(value, Mapping):
+        return
+    for key, got in value.items():
+        if not str(key).endswith("sha256"):
+            _check_evidence_hashes(got, where)
+        elif not (isinstance(got, str) and _SHA256.fullmatch(got)):
+            raise RegistryError(
+                f"{where}: the evidence entry's {key} is {got!r}, which is not a SHA-256: write the 64 lower-case "
+                "hex characters (0-9 and a-f), in quotes"
+            )
 
 
 def _check_case_definitions(value: Any, where: str) -> None:
@@ -3449,6 +3548,34 @@ def _covers(series: Sequence[str], conditions: Sequence[str], s: Series) -> bool
     return s.label in series or s.condition in conditions
 
 
+class DataFinding(_Strict):
+    """What a contract rule's finding means for a reader, as a fact about the publisher's data (data_findings.py).
+    One no model declares is said in general words."""
+
+    rule: str  # its id in the source's contract
+    says: str  # one sentence, true whatever the count, with {n} where the count goes
+    # What it is about: series of these metrics or conditions; neither named means every series of the source.
+    metrics: list[str] = Field(default_factory=list)
+    conditions: list[str] = Field(default_factory=list)
+    # False: about figures or fields no series reads, so only an answer from the whole table (query_sql) says it.
+    in_series: bool = True
+
+    @model_validator(mode="after")
+    def _counted(self) -> DataFinding:
+        if self.says.count("{n}") != 1 or not self.says.rstrip().endswith("."):
+            raise ValueError("data_findings.says is one sentence with {n} once, where the count goes")
+        if not self.in_series and (self.metrics or self.conditions):
+            raise ValueError("data_findings: one no series reads names no metrics or conditions")
+        return self
+
+    def covers(self, s: Series) -> bool:
+        return self.in_series and (
+            not (self.metrics or self.conditions)
+            or s.metric in self.metrics
+            or s.condition in self.conditions
+        )
+
+
 class ConstraintNote(_Strict):
     """A contract constraint (`context.constraints`) that travels with the answers that give figures of these
     series (publisher_advice.py). One no model declares is in describe_dataset only."""
@@ -3974,6 +4101,8 @@ class SemanticModel(_Strict):
     publisher_advice: list[PublisherAdvice] = Field(default_factory=list)
     # The contract's constraints that are said beside this source's figures.
     constraint_notes: list[ConstraintNote] = Field(default_factory=list)
+    # What the contract's rules find in the data, as a reader is told it.
+    data_findings: list[DataFinding] = Field(default_factory=list)
 
     def primary_entity(self) -> Entity | None:
         return next((e for e in self.entities if e.type == "primary"), None)
@@ -4407,6 +4536,9 @@ class Dataset:
     semantic: SemanticModel
     # The sha256 of the contract file's bytes: the exact text decisions, releases and snapshots name.
     contract_sha256: str = ""
+    # The sha256 of its mart model contract's bytes (contracts/models/fct_<id>.odcs.yaml), where it has one: the text
+    # a live read's compiled models must have been made from (live.models_for). Empty: none installed.
+    mart_contract_sha256: str = ""
     # The earlier (contract version, contract sha256) pairs whose releases and snapshots this contract's readers
     # may read: the maintainer's decisions in force (decisions.py), never a list kept in code. Empty: only the same
     # version is read (fail closed).
@@ -4750,6 +4882,16 @@ def _yaml(path: Path) -> Any:
         raise RegistryError(f"{path}: not valid YAML: {e}") from e
 
 
+def mart_contract_path(root: Path, dataset_id: str) -> Path | None:
+    """The dataset's mart model contract (contracts/models/fct_<id>.odcs.yaml): the registry's own, else the one
+    that ships with this code, as other model contracts are read; None when neither has one."""
+    for base in (root, code_root()):
+        path = base / "contracts" / "models" / f"fct_{dataset_id}.odcs.yaml"
+        if path.is_file():
+            return path
+    return None
+
+
 def load_dataset(root: Path, entry_path: Path) -> Dataset:
     raw = _yaml(entry_path)
     try:
@@ -4778,19 +4920,47 @@ def load_dataset(root: Path, entry_path: Path) -> Dataset:
         raise RegistryError(f"{semantic_path.name}: {e}") from e
     semantic = with_labelled_series(entry, semantic)
     _cross_check(entry, contract, semantic)
+    _check_infection_tags(root, entry, contract)
     _check_covers_ages(entry.id, semantic, load_question_words(root))
     sha = hashlib.sha256(contract_path.read_bytes()).hexdigest()
     from health_data_registry.contract_history import readable_without_decision
+
+    mart = mart_contract_path(root, entry.id)
 
     return Dataset(
         entry=entry,
         contract=contract,
         semantic=semantic,
         contract_sha256=sha,
+        mart_contract_sha256=hashlib.sha256(mart.read_bytes()).hexdigest() if mart is not None else "",
         root=root,
         matching=load_matching(root),
         metadata_from=readable_without_decision(root, contract.id, contract.version, contract.raw),
     )
+
+
+def _check_infection_tags(root: Path, entry: CatalogEntry, contract: Contract) -> None:
+    """Each tag of infection_tags is a condition tag the word rules have, so a misspelled one can't silently drop
+    abstracts, and the contract has the title the rules are read over. A rules file that can't be used doesn't stop
+    the registry loading every other source: `validate` reports it, and reading this source refuses
+    (private.served_rows)."""
+    if entry.infection_tags is None:
+        return
+    from health_data_registry import research_tags  # reads its config through this module's load_yaml
+
+    if "title" not in contract.column_names:
+        raise RegistryError(
+            f"{entry.id}: infection_tags reads each abstract's title, which the contract lacks"
+        )
+    try:
+        known = research_tags.load(root)["condition_tags"]
+    except research_tags.ResearchTagsError:
+        return
+    if unknown := sorted(set(entry.infection_tags) - set(known)):
+        raise RegistryError(
+            f"{entry.id}: infection_tags names {', '.join(map(repr, unknown))}, which is no condition tag in "
+            f"{research_tags.CONFIG_PATH.as_posix()}"
+        )
 
 
 _PREDICATE_FUNCS = frozenset(
@@ -5241,6 +5411,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
     _check_period_status_readable(entry.id, contract, semantic)
     _check_publisher_advice(entry.id, entry, semantic)
     _check_constraint_notes(entry.id, entry, contract, semantic)
+    _check_data_findings(entry.id, entry, contract, semantic)
     _check_vaccination_coverage(entry.id, semantic)
     _check_load_metadata(entry, contract)
     _check_coverage_years(entry, contract)
@@ -5390,6 +5561,29 @@ def _check_publisher_advice(dataset: str, entry: CatalogEntry, semantic: Semanti
             raise RegistryError(
                 f"{dataset}: publisher_advice names {early[0]}, before this source's first year"
             )
+
+
+def _check_data_findings(
+    dataset: str, entry: CatalogEntry, contract: Contract, semantic: SemanticModel
+) -> None:
+    """Every rule, metric and condition data_findings names exists, and no rule is declared twice."""
+    from health_data_registry.quality import rules_for
+
+    rules = {r.id for r in rules_for(contract)}
+    metrics = {s.metric for s in semantic.series}
+    conditions = {s.condition for s in semantic.series} | set(entry.conditions.labels)
+    seen: set[str] = set()
+    for f in semantic.data_findings:
+        unknown = [f.rule] if f.rule not in rules or f.rule in seen else []
+        unknown += [x for x in f.metrics if x not in metrics] + [
+            x for x in f.conditions if x not in conditions
+        ]
+        if unknown:
+            raise RegistryError(
+                f"{dataset}: data_findings names {unknown[0]!r}, which is not a rule, series metric or "
+                "condition of this source, or is declared twice"
+            )
+        seen.add(f.rule)
 
 
 def _check_constraint_notes(

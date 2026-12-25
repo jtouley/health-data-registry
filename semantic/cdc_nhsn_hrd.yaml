@@ -4,7 +4,8 @@ dataset: cdc_nhsn_hrd
 # admission-rate metrics feed a series (get_series), and only for a question about hospital admissions
 # (asked_with). The count, coverage and bed metrics are defined for the analysis path (Engine.query_metric) and for
 # search; query_sql reaches the same rows. Each is tested in tests/test_source_cdc_nhsn_hrd.py.
-version: 0.1.0
+# 0.2.0: what the contract's rules find in the data is said as facts (data_findings). No number changes.
+version: 0.2.0
 dimensions:
   - {name: week_ending, column: week_end, type: time, grain: week, non_additive: true, non_additive_reason: "bed and patient counts are a single day's census, and rates and percents are per week, so weeks are never added", description: "The Saturday that ends the MMWR week the figures describe."}
   - {name: place, column: jurisdiction, type: categorical, non_additive: true, non_additive_reason: "the USA row and the ten Region rows are CDC's own totals beside the states they cover", description: "The place as CDC writes it: USA for the nation, Region 1 to Region 10, or a two-letter postal code for a state, the District of Columbia or a territory."}
@@ -142,3 +143,11 @@ series:
     time_dimension: week_ending
     case_status: "laboratory-confirmed"
     asked_with: ["hospital", "hospitals", "hospitalization", "hospitalizations", "hospitalisation", "hospitalisations", "hospitalized", "admission", "admissions", "admitted", "inpatient"]
+data_findings:
+  # No series reads the bed occupancy percents or the counts with values below zero.
+  - rule: occupancy_percents_between_0_and_100
+    in_series: false
+    says: "CDC's file has {n} rows with an occupancy, ICU or admission-share percent below 0 or above 100."
+  - rule: counts_not_negative
+    in_series: false
+    says: "CDC's file has {n} rows with a count of beds, patients, admissions or hospitals below zero."

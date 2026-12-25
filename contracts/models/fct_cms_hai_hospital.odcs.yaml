@@ -1,0 +1,284 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_cms_hai_hospital
+name: Fact - CMS Care Compare healthcare-associated infection results by hospital
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: One row per published value of cms_hai_hospital, every row kept and qualified.
+  usage: Read one hospital, measure and period with the ratio and its limit rows together. Never average, add or pool
+    SIRs.
+  limitations: The same limits as the source contract.
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: contracts/cms_hai_hospital.odcs.yaml
+    description: The source contract
+schema:
+- name: fct_cms_hai_hospital
+  physicalName: fct_cms_hai_hospital
+  physicalType: table
+  logicalType: object
+  description: One row per published row of the source, none removed, added or summed.
+  customProperties:
+  - property: layer
+    value: marts
+  - property: conformedDimensions
+    description: 'How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each, or why there
+      is none.'
+    value:
+      place:
+        none: A hospital is one building, not the place its patients live in.
+      condition:
+        column: measure
+        keyedBy: label
+      time:
+        column: period_end
+        grain: CMS's 12-month reporting period, named by its last day
+  - property: source
+    value: cms_hai_hospital
+  - property: totalRows
+    value: is_total_row
+  - property: tableShape
+    value: estimate_table
+  properties:
+  - name: hospital
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The hospital's name with its state.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: hospital
+  - name: facility_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: CMS's facility ID.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: facility_id
+  - name: facility_name
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The hospital's name.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: facility_name
+  - name: state
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The hospital's state or territory postal code.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: state
+  - name: city_town
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The city of its address.
+    tags:
+    - not_pii
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: city_town
+  - name: county_parish
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The county of its address.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: county_parish
+  - name: zip_code
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The ZIP code of its address.
+    tags:
+    - not_pii
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: zip_code
+  - name: measure
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'CMS''s measure name exactly as published, the key to the condition dimension: the bare infection name
+      is the SIR (e.g. ''Clostridium Difficile (C.Diff)''); a name ending '': Lower Confidence Limit'' or '': Upper Confidence
+      Limit'' is that SIR''s limit.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: measure_name
+  - name: measure_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'CMS''s Measure ID: HAI_1 CLABSI, HAI_2 CAUTI, HAI_3 SSI after colon surgery, HAI_4 SSI after abdominal
+      hysterectomy, HAI_5 MRSA bacteremia, HAI_6 C. difficile, then SIR, CILOWER, CIUPPER, NUMERATOR (observed), ELIGCASES (predicted) or DOPC (denominator).'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: measure_id
+  - name: statistic
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Which statistic the row''s value is, read from the end of CMS''s Measure ID: ''standardized infection ratio'' (SIR), ''lower confidence limit'' (CILOWER), ''upper confidence limit'' (CIUPPER), ''observed infections'' (NUMERATOR), ''predicted infections'' (ELIGCASES), ''device days, procedures or patient days'' (DOPC), or ''not stated''
+      where the Measure ID ends in a suffix the contract doesn''t list (a warning test flags any such row). It qualifies
+      the row and removes nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      description: 'CMS''s Measure IDs end in _SIR, _CILOWER, _CIUPPER, _NUMERATOR, _ELIGCASES or _DOPC, each with its own Measure Name (the file''s own labels, read 2026-12-25).'
+      value:
+        cases:
+        - when:
+            column: measure_id
+            matches: HAI_[0-9]+_SIR
+          then: standardized infection ratio
+        - when:
+            column: measure_id
+            matches: HAI_[0-9]+_CILOWER
+          then: lower confidence limit
+        - when:
+            column: measure_id
+            matches: HAI_[0-9]+_CIUPPER
+          then: upper confidence limit
+        - when:
+            column: measure_id
+            matches: HAI_[0-9]+_DOPC
+          then: device days, procedures or patient days
+        - when:
+            column: measure_id
+            matches: HAI_[0-9]+_ELIGCASES
+          then: predicted infections
+        - when:
+            column: measure_id
+            matches: HAI_[0-9]+_NUMERATOR
+          then: observed infections
+        otherwise: not stated
+        otherwiseWarns: true
+  - name: value
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The published value of the row''s statistic (by Measure ID): the ratio, a confidence limit, observed or predicted infections, or the device days, procedures or patient days. Empty where CMS wrote ''Not Available'', never a zero.'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: score
+    - property: unit
+      value: 'by Measure ID: ratio, infections, days or procedures'
+  - name: compared_to_national
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: CMS's comparison of the SIR with the national benchmark, repeated on each statistic's row; read it on the _SIR row.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: compared_to_national
+  - name: footnote
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: CMS's footnote code for the row, as published (empty for none).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: footnote
+  - name: footnote_meaning
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'What CMS''s footnote code means, quoted from CMS''s Footnote Crosswalk (5: ''Results are not available
+      for this reporting period.''); empty when there is no code or the code isn''t listed in the source contract.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: footnote_meaning
+  - name: period_start
+    physicalType: DATE
+    logicalType: date
+    required: true
+    description: First day of CMS's 12-month reporting period, a date read from CMS's MM/DD/YYYY text.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: start_date
+  - name: period_end
+    physicalType: DATE
+    logicalType: date
+    required: true
+    description: Last day of CMS's 12-month reporting period, a date read from CMS's MM/DD/YYYY text; the period is named
+      by it.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: end_date
+  - name: is_total_row
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: true
+    description: 'Always false: no hospital row is a total of others (the source contract''s totalRows is none).'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: snapshot_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
+      address, the metadata record that named it, retrieval time and dataset version that go with every answer built
+      on this row.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _snapshot_id
+  - name: raw_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order (CMS''s
+      metadata record, then the CSV): the exact bytes CMS sent.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _raw_sha256
+customProperties:
+- property: unreliableRule
+  value:
+    kind: none
+    description: None in this table; see the source contract.
+- property: openQuestions
+  value:
+  - Every open question of contracts/cms_hai_hospital.odcs.yaml applies here.

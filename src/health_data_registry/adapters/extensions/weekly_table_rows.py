@@ -25,6 +25,7 @@ from pydantic import Field, field_validator
 
 from health_data_registry.adapters.extensions import Extension, ExtensionLayoutRefused, StagingStep, register
 from health_data_registry.source_config import Strict, safe_pattern
+from health_data_registry.sql_quoting import quote_ident
 
 # The fields of the two record kinds (adapters.socrata.TABLE_FIELDS).
 INPUTS = (
@@ -98,10 +99,6 @@ def _uncaptured(pattern: str) -> str:
 
 def _lit(text: str) -> str:
     return "'" + text.replace("'", "''") + "'"
-
-
-def _q(ident: str) -> str:
-    return '"' + ident.replace('"', '""') + '"'
 
 
 def _columns_sql(args: Args, relation: str) -> str:
@@ -197,7 +194,7 @@ def _blocks_sql(args: Args, relation: str) -> str:
     for name in args.values():
         for is_flag, suffix in ((False, ""), (True, "_flag")):
             want = f"into_name = {_lit(name)} AND " + ("is_flag" if is_flag else "NOT is_flag")
-            cells.append(f"max(field) FILTER (WHERE {want}) AS {_q('f_' + name + suffix)}")
+            cells.append(f"max(field) FILTER (WHERE {want}) AS {quote_ident('f_' + name + suffix)}")
     now = f"into_name = {_lit(args.current.into)} AND NOT is_flag"
     label = (
         f"regexp_replace(regexp_replace(regexp_replace(max(condition) FILTER (WHERE {now}), "
@@ -217,7 +214,7 @@ def _blocks_sql(args: Args, relation: str) -> str:
 def _data_sql(args: Args, relation: str) -> str:
     """The publisher rows, their cells by field name. Every other column of the relation (a row's dataset and the
     provenance a load adds) is handed on; the record fields that only describe a column are not."""
-    dropped = ", ".join(_q(f) for f in INPUTS if f != "table_id")
+    dropped = ", ".join(quote_ident(f) for f in INPUTS if f != "table_id")
     return f"""SELECT * EXCLUDE ({dropped}), from_json(publisher_row, '"MAP(VARCHAR, VARCHAR)"') AS cells
     FROM {relation} WHERE record_kind = 'row'"""  # noqa: S608 - a relation the caller built
 
@@ -232,11 +229,11 @@ def staging(args: Args, relation: str, fields: Iterable[str]) -> StagingStep:
     if missing:
         raise ExtensionLayoutRefused(f"the load no longer has the field {', '.join(missing)}")
     keys = [
-        "coalesce(" + ", ".join(f"d.cells[{_lit(f)}]" for f in names) + f") AS {_q(name)}"
+        "coalesce(" + ", ".join(f"d.cells[{_lit(f)}]" for f in names) + f") AS {quote_ident(name)}"
         for name, names in args.keys.items()
     ]
     figures = [
-        f"d.cells[b.{_q('f_' + name + suffix)}] AS {_q(name + suffix)}"
+        f"d.cells[b.{quote_ident('f_' + name + suffix)}] AS {quote_ident(name + suffix)}"
         for name in args.values()
         for suffix in ("", "_flag")
     ]

@@ -250,8 +250,31 @@ def hub_ports(registry: Registry) -> list[dict[str, Any]]:
     ]
 
 
-def product_files(registry: Registry, models: Mapping[str, tuple[str, str | None]]) -> dict[Path, str]:
+def _with_pii(text: str, pii: bool) -> str:
+    """The file with `pii` in the product's `tags` or out of them; its other tags stay, in their order."""
+    doc = yaml.compose(text, Loader=yaml.SafeLoader)
+    found = next(((k, v) for k, v in doc.value if k.value == "tags"), None) if doc else None
+    key, node = found if found else (None, None)
+    tags = [] if node is None else [str(n.value) for n in node.value]
+    if pii == ("pii" in tags):
+        return text
+    kept = [t for t in tags if t != "pii"] + (["pii"] if pii else [])
+    flow = node is not None and bool(node.flow_style)
+    body = yaml.safe_dump({"tags": kept}, default_flow_style=None if flow else False, width=10_000).rstrip(
+        "\n"
+    )
+    if key is None or node is None:
+        return f"{text}{body}\n"
+    end = node if flow or not node.value else node.value[-1]  # a block list's own end runs past its items
+    return text[: key.start_mark.index] + body + text[end.end_mark.index :]
+
+
+def product_files(
+    registry: Registry, models: Mapping[str, tuple[str, str | None]], pii: frozenset[str] = frozenset()
+) -> dict[Path, str]:
     """Every ODPS file with its generated ports, given each model contract's (version, the mart it views or None).
+    A product is tagged `pii` while a contract behind one of its ports has a column tagged `pii` (``pii`` names the
+    model contracts that have one; the sources' are read here), and is never tagged `not_pii`.
 
     A topic product lists its output ports by hand (which views answer its question, each in its own words). Their
     versions, and the input ports (the marts those views read, in the order they are first read), are written here.
@@ -260,7 +283,10 @@ def product_files(registry: Registry, models: Mapping[str, tuple[str, str | None
     if (root / PRODUCT_FILE).is_file():
         text = (root / PRODUCT_FILE).read_text(encoding="utf-8")
         ports = _block("outputPorts", hub_ports(registry))
-        out[PRODUCT_FILE] = _with_ports(PRODUCT_FILE, text, ports)
+        personal = any(
+            "pii" in c.tags for ds in registry if ds.entry.tier != "private" for c in ds.contract.columns
+        )
+        out[PRODUCT_FILE] = _with_ports(PRODUCT_FILE, _with_pii(text, personal), ports)
     for product in load_products(root).values():
         path = PRODUCTS_DIR / f"{product.id}.odps.yaml"
         versions = {name: version for name, (version, _mart) in models.items()}
@@ -268,5 +294,6 @@ def product_files(registry: Registry, models: Mapping[str, tuple[str, str | None
         views = [models.get(p.contract_id, ("", None))[1] for p in product.outputs]
         read = dict.fromkeys(mart for mart in views if mart in models)
         inputs = [{"name": m, "version": models[m][0], "contractId": m} for m in read if m is not None]
-        out[path] = _with_ports(path, text, _block("inputPorts", inputs))
+        personal = any(p.contract_id in pii for p in product.outputs) or any(i["name"] in pii for i in inputs)
+        out[path] = _with_ports(path, _with_pii(text, personal), _block("inputPorts", inputs))
     return out

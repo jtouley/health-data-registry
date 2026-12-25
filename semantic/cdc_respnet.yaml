@@ -12,11 +12,13 @@ dataset: cdc_respnet
 # 0.5.0: breakdowns by sex and age group, so get_series answers a question about women or an age group.
 # 0.6.0: the "age-adjusted cumulative rate" series are gone: they asked for every race together, a row CDC never
 # publishes age-adjusted, so they never held one.
-version: 0.6.0
+# 0.6.1: the season's description says how far the published weeks run differs by network and year.
+# 0.7.0: what the contract's rules find in the data is said as facts (data_findings). No number changes.
+version: 0.7.0
 # Seasons are separate periods (non_additive: false); each other dimension says why it can't be added.
 dimensions:
   - {name: virus_network, column: surveillance_network, type: categorical, non_additive: true, non_additive_reason: "Combined sits beside COVID-19, influenza and RSV, which it already includes", description: "Which virus the hospitalizations are for, by surveillance network (from CDC's dataset description): COVID-NET is COVID-19, FluSurv-NET is influenza, RSV-NET is RSV, and Combined is the three together."}
-  - {name: season, column: season, type: time, grain: season, non_additive: false, description: "Respiratory season, e.g. 2025-26. CDC states no season bounds; in the published weeks each season runs from the week ending in early October to the week ending a year later (2025-26: 2025-10-04 to 2026-10-03), and 2018-19's weeks end in May (a structural fact of the table, an open question in the contract). A season's total is its cumulative rate at its last published week."}
+  - {name: season, column: season, type: time, grain: season, non_additive: false, description: "Respiratory season, e.g. 2025-26. CDC gives October 1 to April 30 as the typical influenza season, collected year-round from 2025-26, and states no bounds for COVID-19 or RSV. How far the published weeks run differs by network and year: some seasons stop in early May or in June, others about 1 October (the table read on 25 Dec 2026; an open question in the contract). A season's total is its cumulative rate at its last published week."}
   - {name: week_ending, column: date, type: time, grain: week, non_additive: true, non_additive_reason: "season rows sit beside the weekly rows of the same season", description: "Week-ending date (YYYY-MM-DD) for weekly rows; the season for season rows."}
   - {name: site, column: state, type: categorical, non_additive: true, non_additive_reason: "all sites combined sits beside each site", description: "RESP-NET surveillance site, named by state: the site's catchment area, not necessarily the whole state. Overall or a network name means all sites combined."}
   - {name: age_group, column: age_category, type: categorical, non_additive: true, non_additive_reason: "the age groups overlap, so they are never added: CDC publishes wider groups beside the narrower ones inside them (0-4 yr beside 0-<1 yr and 1-4 yr; 65+ yr beside 65-74 yr, 75+ yr, 75-84 yr and 85+ yr; Adults and Pediatrics beside every adult and child group; read from CDC's labels on 2 Dec 2026), and all ages sits beside each", description: "Age group of hospitalized patients; the all-ages label is Overall on every rate row and on FluSurv-NET's clinical-outcome rows, and All on COVID-NET's and RSV-NET's clinical-outcome rows (CDC's table, read 2 Dec 2026). Labels differ between rate rows (e.g. '65+ yr') and clinical rows (e.g. '≥65 years'), so copy the label from the row type you filter."}
@@ -300,3 +302,7 @@ breakdowns:
     dimension: age_group
     label: "{label}, ages {value}"
     source: "the contract's age_category column (CDC's age groups; Overall for all ages)"
+data_findings:
+  - rule: overall_clinical_percent_far_from_other_seasons
+    metrics: [percent_admitted_to_icu, percent_invasive_mechanical_ventilation, percent_in_hospital_death, percent_with_underlying_condition]
+    says: "In CDC's file, {n} of the all-ages clinical percents (intensive care, mechanical ventilation, in-hospital death or an underlying condition) are more than twice the median of the same network's other seasons."
