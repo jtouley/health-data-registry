@@ -64,12 +64,15 @@ def test_every_rate_beside_an_onset_rate_says_its_own_base(tmp_path: Path) -> No
     assert "per 100,000" in bases[8.3] and "per 1,000 live births" in bases[0.15], bases
 
 
-def test_the_1998_onset_rate_is_listed_with_its_unit_not_confirmed(tmp_path: Path) -> None:
+def test_every_year_is_one_series_per_1000_live_births(tmp_path: Path) -> None:
     reg, eng = _onset_engine(tmp_path)
-    out = tools.get_series(
-        reg, eng, condition=f"{LABEL} early-onset", year_start=1998, year_end=1998, source_id=DS, fmt="json"
-    )
+    asked: dict[str, Any] = {"condition": f"{LABEL} early-onset", "source_id": DS, "fmt": "json"}
+    out = tools.get_series(reg, eng, year_start=1997, year_end=2024, **asked)
     assert isinstance(out, dict)
-    (row,) = out["rows"]
-    said = row[out["columns"].index("condition")]
-    assert "unit not confirmed" in said and "per 1,000" not in said
+    at = {c: i for i, c in enumerate(out["columns"])}
+    assert sorted(r[at["year"]] for r in out["rows"]) == [1997, 1998, 1999, 2023, 2024]
+    (label,) = {r[at["condition"]] for r in out["rows"]}
+    assert "per 1,000 live births" in label
+    rate = analysis.get_rate(reg, eng, year=2024, **asked)
+    assert isinstance(rate, dict)
+    assert not any("1998" in n for n in rate["notes"]), rate["notes"]

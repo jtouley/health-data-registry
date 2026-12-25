@@ -113,7 +113,7 @@ def test_counts_offer_no_series_until_their_place_is_confirmed() -> None:
     the overall case rate and the infant onset rates."""
     reg = load_registry(ROOT)
     found = {s.metric for _, s in tools.series_for(reg, LABEL, source_id=DS)}
-    assert found == {"gbs_case_rate", "gbs_infant_onset_rate", "gbs_infant_onset_rate_1998"}
+    assert found == {"gbs_case_rate", "gbs_infant_onset_rate"}
 
 
 def test_raw_layer_keeps_the_publisher_values_as_sent(real: tuple[Registry, Engine, Path]) -> None:

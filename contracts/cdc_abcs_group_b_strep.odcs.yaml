@@ -8,7 +8,7 @@ domain: infectious_disease
 description:
   purpose: "Annual figures for invasive group B Streptococcus disease from CDC's Active Bacterial Core surveillance since 1997: case and death rates (overall, by age, by race, and infant early-onset and late-onset disease), counts of cases, deaths and survivals, syndromes, serotypes, alpha-like protein groups (topic ALPH) and antibiotic resistance (dataset description, https://data.cdc.gov/api/views/95m5-agj4.json)."
   usage: "Read one topic, view, stratum and year as published, or follow one over the years. Never add across topics, age groups, race groups, onset groups, serotypes, protein groups or antibiotics, and never add rates. Name the place of a rate as the ABCs surveillance areas, never the United States or a state; the 2020, 2022 and 2024 case and death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States."
-  limitations: "Rates are for a surveillance catchment, not the whole country; the areas and the methods changed over time (missing data handled by multiple imputation from 2010); the figures labelled Percent lie between 0 and 1; the unit of the 1998 infant onset rates, which years' counts outside those checked are national estimates, the denominator population and the antibiotic footnotes are not in the data."
+  limitations: "Rates are for a surveillance catchment, not the whole country; the areas and the methods changed over time (missing data handled by multiple imputation from 2010); the figures labelled Percent lie between 0 and 1; what a report before 2020 gives as the unit of the infant onset rates, which years' counts outside those checked are national estimates, the denominator population and the antibiotic footnotes are not in the data."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/95m5-agj4", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/95m5-agj4.json", description: "Socrata metadata (dataset description, footnotes, column names), read 2026-12-11"}
@@ -31,7 +31,7 @@ schema:
     description: "Long table: one published figure for invasive group B Streptococcus disease from ABCs (the table has no place column) per year x topic x view x stratum, with its unit."
     dataGranularityDescription: "year x topic x viewby x viewby2. The unit follows from topic and viewby2 (inside Serotypes and ALPH, Number of isolates is Counts and every other stratum is Percent; inside Antibiotic resistance, the view Number of isolates is Counts), so it is not part of the key."
     context:
-      instructions: "Pick one topic, year, view (viewby) and stratum (viewby2). The overall case rate is topic 'Case rates', viewby 'Overall', empty viewby2. Death rates are topic 'Death Rates' to 2018 and 'Death rates' from 2019. In Syndromes, Serotypes, ALPH and Antibiotic resistance, viewby 'Overall' means all patients and viewby2 names the syndrome, serotype, protein group or drug. Figures labelled Percent run from 0 to 1 as published. The infant onset rates (viewby 'Infants, early and late-onset' and the two onset-by-race views) are per 1,000 live births, except that 1998's unit is not confirmed."
+      instructions: "Pick one topic, year, view (viewby) and stratum (viewby2). The overall case rate is topic 'Case rates', viewby 'Overall', empty viewby2. Death rates are topic 'Death Rates' to 2018 and 'Death rates' from 2019. In Syndromes, Serotypes, ALPH and Antibiotic resistance, viewby 'Overall' means all patients and viewby2 names the syndrome, serotype, protein group or drug. Figures labelled Percent run from 0 to 1 as published. The infant onset rates (viewby 'Infants, early and late-onset' and the two onset-by-race views) are per 1,000 live births."
       constraints:
         - id: catchment-not-nation
           constraint: "Do not present a rate as a United States or state figure without saying that ABCs collects cases only in its surveillance areas in 10 states and that whether its rates are projected to the United States is not stated."
@@ -42,7 +42,7 @@ schema:
           authoritativeDefinitions:
             - {type: businessDefinition, url: "https://www.cdc.gov/abcs/media/pdfs/2026/04/GBS_Surveillance_Report_2024.pdf"}
         - id: infant-onset-rate-unit
-          constraint: "Do not give an infant early-onset or late-onset rate as per 100,000 population, though CDC's table labels these rows so: it is per 1,000 live births. Do not give the 1998 rate without saying its unit is not confirmed."
+          constraint: "Do not give an infant early-onset or late-onset rate as per 100,000 population, though CDC's table labels these rows so: CDC's 2020, 2022 and 2024 reports print these figures as per 1,000 live births."
           authoritativeDefinitions:
             - {type: businessDefinition, url: "https://www.cdc.gov/abcs/media/pdfs/2026/04/GBS_Surveillance_Report_2024.pdf"}
         - id: strata-not-added
@@ -167,7 +167,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The unit of the figure as CDC labels it: Per 100,000 population, Percent, or Counts. Every Percent figure lies between 0 and 1 (see openQuestions). The infant early-onset and late-onset rates are per 1,000 live births, though CDC labels them Per 100,000 population (1998: unit not confirmed)."
+        description: "The unit of the figure as CDC labels it: Per 100,000 population, Percent, or Counts. Every Percent figure lies between 0 and 1 (see openQuestions). The infant early-onset and late-onset rates are per 1,000 live births, though CDC labels them Per 100,000 population."
         enum: [{value: "Per 100,000 population"}, {value: Percent}, {value: Counts}]
         customProperties:
           - {property: role, value: attribute}
@@ -185,11 +185,11 @@ schema:
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "The published figure, in the row's unit as CDC labels it, never rescaled: a rate per 100,000 population (the infant early-onset and late-onset rates are per 1,000 live births, though CDC labels them Per 100,000 population (1998: unit not confirmed)), a figure labelled Percent (between 0 and 1 on every row on 2026-12-11), or a count. Every row carried a value on 2026-12-11; an empty value would be kept empty, never read as zero."
+        description: "The published figure, in the row's unit as CDC labels it, never rescaled: a rate per 100,000 population (the infant early-onset and late-onset rates are per 1,000 live births, though CDC labels them Per 100,000 population), a figure labelled Percent (between 0 and 1 on every row on 2026-12-11), or a count. Every row carried a value on 2026-12-11; an empty value would be kept empty, never read as zero."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: value}
-          - {property: unit, value: "see units: /100000, labelled Percent (0 to 1 as published) or count; infant early-onset and late-onset rates are per 1,000 live births, though CDC labels them Per 100,000 population (1998: unit not confirmed)"}
+          - {property: unit, value: "see units: /100000, labelled Percent (0 to 1 as published) or count; infant early-onset and late-onset rates are per 1,000 live births, though CDC labels them Per 100,000 population"}
         quality:
           - id: percents_between_0_and_100
             dimension: conformity
@@ -277,12 +277,12 @@ customProperties:
     value: {mode: snapshot}
     description: "Each refresh stores the complete table as a dated, append-only load. Incremental loading waits for a reviewed row key and the publisher's update field."
   - {property: geographyBasis, value: "ABCs surveillance areas: the catchment of the Active Bacterial Core surveillance sites combined, not the United States and not a GBD location, for the rates; for the counts, the 2020, 2022 and 2024 case and death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States, and which counties are in the areas, and when they changed, is not in the data (see openQuestions)"}
-  - {property: rateDenominator, value: "per 100,000 population (units column), except the infant early-onset and late-onset rates are per 1,000 live births, though CDC labels them Per 100,000 population (1998: unit not confirmed); which population (the surveillance-area population or a projection to the United States) and which census estimates are not stated in the data (see openQuestions)"}
+  - {property: rateDenominator, value: "per 100,000 population (units column), except the infant early-onset and late-onset rates are per 1,000 live births, though CDC labels them Per 100,000 population; which population (the surveillance-area population or a projection to the United States) and which census estimates are not stated in the data (see openQuestions)"}
   - {property: unreliableRule, value: {kind: none, description: "None with a threshold: the dataset footnote says small numbers for some topics or filters may make year-to-year changes difficult to interpret, but states no cut-off and marks no value."}}
   - property: openQuestions
     value:
       - "Every figure labelled Percent lies between 0 and 1 (2,299 rows, largest 0.853, 2026-12-11), as if a share of 1 rather than out of 100. Is 0.245 a share (24.5%) or 0.245%? Until CDC confirms, every value is shown as sent, never rescaled, and described as labelled Percent."
-      - "The unit of the 1998 infant early- and late-onset rates. Settled for the other years: CDC's 2020, 2022 and 2024 ABCs reports (https://www.cdc.gov/abcs/downloads/GBS_Surveillance_Report_2020.pdf and https://www.cdc.gov/abcs/downloads/GBS_Surveillance_Report_2022.pdf, https://www.cdc.gov/abcs/media/pdfs/2026/04/GBS_Surveillance_Report_2024.pdf, read 2026-12-25) print 'Rates are per 1,000 live births for ABCs areas' over this table's figures, and each other year's case count divided by its rate gives 3.5 to 4.3 million births within the rounding of both. 1998 late-onset (1,200 cases at 0.4) gives at most 3.6 million, short of that year's births, so 1998 stays open. CDC's table labels every one of these rows Per 100,000 population."
+      - "Are the infant early- and late-onset rates of the years before 2020 also per 1,000 live births? CDC's 2020, 2022 and 2024 reports print these figures as per 1,000 live births; the table labels every year per 100,000 population; no report before 2020 was read (https://www.cdc.gov/abcs/downloads/GBS_Surveillance_Report_2020.pdf, https://www.cdc.gov/abcs/downloads/GBS_Surveillance_Report_2022.pdf, https://www.cdc.gov/abcs/media/pdfs/2026/04/GBS_Surveillance_Report_2024.pdf, read 2026-12-25). A rough check of case counts against US births does not separate per 1,000 live births from per 100,000 total population in recent years, and 1998 late onset and 2020 do not fit it."
       - "Are the counts of cases, deaths and survivals in the other years national estimates too (#683)? Settled for some: CDC's annual ABCs reports print this table's 2020, 2022 and 2024 case and death counts and the infant early- and late-onset case counts under 'National Estimates of Invasive Disease' (https://www.cdc.gov/abcs/downloads/GBS_Surveillance_Report_2020.pdf and https://www.cdc.gov/abcs/downloads/GBS_Surveillance_Report_2022.pdf, https://www.cdc.gov/abcs/media/pdfs/2026/04/GBS_Surveillance_Report_2024.pdf, read 2026-12-25). No report before 2020 was read (CDC's reports page lists 2020 to 2024), 2021 and 2023 were not compared, and the reports print no national count of survivals."
       - "What does topic ALPH mean, and what are its groups (ALP1, ALP23, ALPHA, RIB, neg)? Not defined in the data or its metadata. The labels suggest alpha-like surface proteins of group B Streptococcus, but that is not stated; a maintainer adds the meaning from CDC's ABCs reports."
       - "Death Rates (1997 to 2018) and Death rates (2019 to 2024) never overlap in a year. Is this one topic relabelled in 2019? Both are kept as sent and read as separate topics until confirmed; no metric joins them."

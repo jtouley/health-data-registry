@@ -149,7 +149,7 @@ models:
       physical_type: DOUBLE
       source_field: value
       unit: 'see unit: /100000, labelled Percent (0 to 1 as published) or count; infant early- and late-onset rates
-        per 1,000 live births (1998 not confirmed)'
+        per 1,000 live births'
       codes: []
       missing_codes: []
     data_tests:
@@ -206,8 +206,7 @@ models:
     data_type: varchar
     description: 'What is not yet confirmed about the row''s unit, on every row: a figure labelled Percent is published
       from 0 to 1, so its scale is open; an infant early- or late-onset rate is per 1,000 live births though labelled
-      Per 100,000 population (1998: not confirmed); every other row''s unit is as CDC labels it. It qualifies the
-      row and changes no value.'
+      Per 100,000 population; every other row''s unit is as CDC labels it. It qualifies the row and changes no value.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -223,44 +222,23 @@ models:
           then: 'labelled Percent by CDC but published from 0 to 1: shown as sent, never rescaled; whether 0.25
             means 25% is not yet confirmed'
         - when:
-            all:
-            - column: viewby
-              equals: Infants, early and late-onset
-            - column: year
-              equals: '1998'
-          then: labelled Per 100,000 population by CDC; the unit of this 1998 infant onset rate is not confirmed;
-            never compare it with the other rates
-        - when:
-            all:
-            - column: viewby
-              equals: Early-onset, by race
-            - column: year
-              equals: '1998'
-          then: labelled Per 100,000 population by CDC; the unit of this 1998 infant onset rate is not confirmed;
-            never compare it with the other rates
-        - when:
-            all:
-            - column: viewby
-              equals: Late-onset, by race
-            - column: year
-              equals: '1998'
-          then: labelled Per 100,000 population by CDC; the unit of this 1998 infant onset rate is not confirmed;
-            never compare it with the other rates
-        - when:
             column: viewby
             equals: Infants, early and late-onset
-          then: per 1,000 live births, as CDC's annual reports give it, although CDC's table labels it Per 100,000
-            population; never compare it with the per 100,000 population rates
+          then: per 1,000 live births (CDC's 2020, 2022 and 2024 reports), though the table labels every year Per
+            100,000 population; no report before 2020 was read; never compare it with the per 100,000 population
+            rates
         - when:
             column: viewby
             equals: Early-onset, by race
-          then: per 1,000 live births, as CDC's annual reports give it, although CDC's table labels it Per 100,000
-            population; never compare it with the per 100,000 population rates
+          then: per 1,000 live births (CDC's 2020, 2022 and 2024 reports), though the table labels every year Per
+            100,000 population; no report before 2020 was read; never compare it with the per 100,000 population
+            rates
         - when:
             column: viewby
             equals: Late-onset, by race
-          then: per 1,000 live births, as CDC's annual reports give it, although CDC's table labels it Per 100,000
-            population; never compare it with the per 100,000 population rates
+          then: per 1,000 live births (CDC's 2020, 2022 and 2024 reports), though the table labels every year Per
+            100,000 population; no report before 2020 was read; never compare it with the per 100,000 population
+            rates
         otherwise: as CDC labels it
     data_tests:
     - not_null:
@@ -271,10 +249,9 @@ models:
           values:
           - '''labelled Percent by CDC but published from 0 to 1: shown as sent, never rescaled; whether 0.25 means
             25% is not yet confirmed'''
-          - '''labelled Per 100,000 population by CDC; the unit of this 1998 infant onset rate is not confirmed;
-            never compare it with the other rates'''
-          - '''per 1,000 live births, as CDC''''s annual reports give it, although CDC''''s table labels it Per
-            100,000 population; never compare it with the per 100,000 population rates'''
+          - '''per 1,000 live births (CDC''''s 2020, 2022 and 2024 reports), though the table labels every year
+            Per 100,000 population; no report before 2020 was read; never compare it with the per 100,000 population
+            rates'''
           - '''as CDC labels it'''
           quote: false
   - name: place

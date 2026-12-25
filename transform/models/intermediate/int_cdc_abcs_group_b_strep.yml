@@ -288,8 +288,8 @@ models:
           contract: contracts/cdc_abcs_group_b_strep.odcs.yaml
           checks: 'No row has a value for the published figure, in the row''s unit as CDC labels it, never rescaled:
             a rate per 100,000 population (the infant early-onset and late-onset rates are per 1,000 live births,
-            though CDC labels them Per 100,000 population (1998: unit not confirmed)), a figure labelled Percent
-            (between 0 and 1 on every row on 2026-12-11), or a count.'
+            though CDC labels them Per 100,000 population), a figure labelled Percent (between 0 and 1 on every
+            row on 2026-12-11), or a count.'
   columns:
   - name: year
     data_type: bigint
@@ -361,7 +361,7 @@ models:
     data_type: varchar
     description: 'The unit of the figure as CDC labels it: Per 100,000 population, Percent, or Counts. Every Percent
       figure lies between 0 and 1 (see openQuestions). The infant early-onset and late-onset rates are per 1,000
-      live births, though CDC labels them Per 100,000 population (1998: unit not confirmed).'
+      live births, though CDC labels them Per 100,000 population.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -373,15 +373,14 @@ models:
     data_type: double
     description: 'The published figure, in the row''s unit as CDC labels it, never rescaled: a rate per 100,000
       population (the infant early-onset and late-onset rates are per 1,000 live births, though CDC labels them
-      Per 100,000 population (1998: unit not confirmed)), a figure labelled Percent (between 0 and 1 on every row
-      on 2026-12-11), or a count. Every row carried a value on 2026-12-11; an empty value would be kept empty, never
-      read as zero.'
+      Per 100,000 population), a figure labelled Percent (between 0 and 1 on every row on 2026-12-11), or a count.
+      Every row carried a value on 2026-12-11; an empty value would be kept empty, never read as zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
       source_field: value
       unit: 'see units: /100000, labelled Percent (0 to 1 as published) or count; infant early-onset and late-onset
-        rates are per 1,000 live births, though CDC labels them Per 100,000 population (1998: unit not confirmed)'
+        rates are per 1,000 live births, though CDC labels them Per 100,000 population'
       codes: []
       missing_codes: []
   - name: _snapshot_id

@@ -137,15 +137,15 @@ def test_a_percent_note_gives_the_scale_only_where_cdcs_report_was_matched(
 
 
 @pytest.mark.parametrize("view", ["Infants, early and late-onset", "Early-onset, by race"])
-def test_an_infant_onset_row_says_per_1000_live_births_except_1998(view: str) -> None:
+def test_an_infant_onset_row_says_per_1000_live_births_in_every_year(view: str) -> None:
     rate = "Per 100,000 population"
     got = _mart(
         "cdc_abcs_group_b_strep",
         [_cell(y, "Case rates", view, "Early-onset", rate) for y in ("1998", "2024")],
     )
     notes = {r["year"]: r["unit_note"] for r in got}
-    assert notes[2024].startswith("per 1,000 live births")
-    assert "not confirmed" in notes[1998] and "per 1,000" not in notes[1998]
+    assert set(notes) == {1998, 2024}
+    assert all(n.startswith("per 1,000 live births") and "before 2020" in n for n in notes.values()), notes
     assert {r["unit"] for r in got} == {rate}  # CDC's label is kept as sent
 
 

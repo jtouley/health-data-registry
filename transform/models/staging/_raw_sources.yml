@@ -529,15 +529,14 @@ sources:
       data_type: varchar
       description: 'Publisher field units, as text; read into units (The unit of the figure as CDC labels it: Per
         100,000 population, Percent, or Counts. Every Percent figure lies between 0 and 1 (see openQuestions). The
-        infant early-onset and late-onset rates are per 1,000 live births, though CDC labels them Per 100,000 population
-        (1998: unit not confirmed).)'
+        infant early-onset and late-onset rates are per 1,000 live births, though CDC labels them Per 100,000 population.)'
     - name: value
       data_type: varchar
       description: 'Publisher field value, as text; read into value (The published figure, in the row''s unit as
         CDC labels it, never rescaled: a rate per 100,000 population (the infant early-onset and late-onset rates
-        are per 1,000 live births, though CDC labels them Per 100,000 population (1998: unit not confirmed)), a
-        figure labelled Percent (between 0 and 1 on every row on 2026-12-11), or a count. Every row carried a value
-        on 2026-12-11; an empty value would be kept empty, never read as zero.)'
+        are per 1,000 live births, though CDC labels them Per 100,000 population), a figure labelled Percent (between
+        0 and 1 on every row on 2026-12-11), or a count. Every row carried a value on 2026-12-11; an empty value
+        would be kept empty, never read as zero.)'
     - name: viewby
       data_type: varchar
       description: 'Publisher field viewby, as text; read into viewby (The first breakdown, which depends on the

@@ -8,7 +8,7 @@ dataset: cdc_abcs_group_b_strep
 # surveillance areas' counts; the metrics read them as published.
 # 0.2.0: CDC's case rates by age (CDC publishes no sex view of this table), declared as breakdowns, so get_series answers a question about an age group from CDC's own rows.
 # 0.4.0: CDC's case rates by race (its Race view, under CDC's own labels, which don't say whether they count Hispanic patients), declared as a breakdown read through the by-race metric.
-# 0.5.0: infant onset rates per 1,000 live births (1998 listed apart, unit not confirmed), as named series; the overall rate's label says per 100,000; which years' counts are national estimates.
+# 0.5.0: infant onset rates per 1,000 live births, as named series; the overall rate's label says per 100,000; which years' counts are national estimates.
 version: 0.5.0
 dimensions:
   - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Surveillance year (1997 onward; syndromes start in 1998 and ALPH in 2015, so earlier answers for them are empty)."}
@@ -39,8 +39,7 @@ dimensions:
     description: "Per 100,000 population, Percent (published from 0 to 1), or Counts, as CDC labels them."
 measures:
   - {name: gbs_rate, column: value, kind: rate, unit: "per 100,000 population", description: "Invasive group B Streptococcus disease cases or deaths per 100,000 population in the ABCs surveillance areas, as CDC labels the unit."}
-  - {name: gbs_onset_rate, column: value, kind: rate, unit: "per 1,000 live births", description: "Infant early-onset or late-onset group B Streptococcus disease per 1,000 live births in the ABCs surveillance areas. CDC's table labels these rows Per 100,000 population; CDC's annual reports give the unit as per 1,000 live births."}
-  - {name: gbs_onset_rate_1998, column: value, kind: rate, unit: "rate as CDC labels it, unit not confirmed", description: "The 1998 infant early-onset or late-onset rate, labelled Per 100,000 population by CDC: its unit is not confirmed."}
+  - {name: gbs_onset_rate, column: value, kind: rate, unit: "per 1,000 live births", description: "Infant early-onset or late-onset group B Streptococcus disease per 1,000 live births in the ABCs surveillance areas. CDC's 2020, 2022 and 2024 reports print these figures as per 1,000 live births; the table labels every year per 100,000 population; no report before 2020 was read."}
   - {name: gbs_count, column: value, kind: count, unit: "cases, deaths, survivals or isolates", description: "Number of invasive group B Streptococcus disease cases, deaths, survivals or isolates, as published (the 2020, 2022 and 2024 case and death counts are CDC's national estimates (its annual reports print the same figures); for other years, and for survivals, it is not stated whether a count is for the surveillance areas or the United States)."}
   - {name: gbs_share, column: value, kind: estimate, unit: "share labelled Percent by CDC, published from 0 to 1 (scale not yet confirmed)", description: "Share of cases with a syndrome, of isolates with a serotype or alpha-like protein group, or of isolates not susceptible to an antibiotic as CDC reports it, as published (0 to 1) and never rescaled."}
 metrics:
@@ -71,19 +70,11 @@ metrics:
     uncertainty: none
     uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
   - name: gbs_infant_onset_rate
-    description: "Infant early-onset (under 7 days old) or late-onset (7 to 89 days) group B Streptococcus disease per 1,000 live births in the ABCs surveillance areas, one row per onset group; never added. CDC's table labels these rows Per 100,000 population, but its annual reports give them per 1,000 live births. Not comparable with the per 100,000 population rates. 1998 is listed apart, its unit not confirmed."
+    description: "Infant early-onset (under 7 days old) or late-onset (7 to 89 days) group B Streptococcus disease per 1,000 live births in the ABCs surveillance areas, one row per onset group; never added. CDC's 2020, 2022 and 2024 reports print these figures as per 1,000 live births; the table labels every year per 100,000 population; no report before 2020 was read. Not comparable with the per 100,000 population rates."
     measure: gbs_onset_rate
     aggregation: none
     exclude_total_rows: false
-    filters: ["topic = 'Case rates'", "viewby = 'Infants, early and late-onset'", "year <> 1998"]
-    uncertainty: none
-    uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
-  - name: gbs_infant_onset_rate_1998
-    description: "The 1998 infant early-onset or late-onset group B Streptococcus disease rate, as CDC sent it under the label Per 100,000 population. Its unit is not confirmed: the late-onset count CDC published for 1998 does not fit that year's births at this rate."
-    measure: gbs_onset_rate_1998
-    aggregation: none
-    exclude_total_rows: false
-    filters: ["topic = 'Case rates'", "viewby = 'Infants, early and late-onset'", "year = 1998"]
+    filters: ["topic = 'Case rates'", "viewby = 'Infants, early and late-onset'"]
     uncertainty: none
     uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
   - name: gbs_death_rate_to_2018
@@ -170,26 +161,8 @@ series:
     time_dimension: year
     case_definition: "ABCs invasive group B Streptococcus disease (definition in the ABCs reports; not yet in the contract)"
   - condition: "group B Streptococcus"
-    label: "Infant early-onset group B Streptococcus disease rate in 1998, unit not confirmed (ABCs surveillance areas)"
-    metric: gbs_infant_onset_rate_1998
-    measure: rate
-    filters: {stratum: "Early-onset"}
-    asked_with: ["early-onset", "early onset"]
-    place_coverage: "ABCs surveillance areas (a catchment of selected counties, not the United States)"
-    time_dimension: year
-    case_definition: "ABCs invasive group B Streptococcus disease (definition in the ABCs reports; not yet in the contract)"
-  - condition: "group B Streptococcus"
     label: "Infant late-onset group B Streptococcus disease rate per 1,000 live births (ABCs surveillance areas)"
     metric: gbs_infant_onset_rate
-    measure: rate
-    filters: {stratum: "Late-onset"}
-    asked_with: ["late-onset", "late onset"]
-    place_coverage: "ABCs surveillance areas (a catchment of selected counties, not the United States)"
-    time_dimension: year
-    case_definition: "ABCs invasive group B Streptococcus disease (definition in the ABCs reports; not yet in the contract)"
-  - condition: "group B Streptococcus"
-    label: "Infant late-onset group B Streptococcus disease rate in 1998, unit not confirmed (ABCs surveillance areas)"
-    metric: gbs_infant_onset_rate_1998
     measure: rate
     filters: {stratum: "Late-onset"}
     asked_with: ["late-onset", "late onset"]
