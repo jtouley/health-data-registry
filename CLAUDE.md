@@ -512,11 +512,11 @@ Rules for every skill:
 - A skill is a review agent only in the [review round](#review-round), in a fresh agent started as
   `/<skill> <PR number>`. The builder's [fix round](#fix-round) uses the fix-round skill and any skill that matches
   the files it touches.
-- Three skills are versioned in the repo, under `.claude/skills/`: our own fix-round, and odcs-data-contracts and
-  odcs-context ([docs/dev/outside-skills.md](docs/dev/outside-skills.md#the-odcs-skills)). The other outside skills
+- Four skills are versioned in the repo, under `.claude/skills/`: our own add-source and fix-round, and
+  odcs-data-contracts and odcs-context ([docs/dev/outside-skills.md](docs/dev/outside-skills.md#the-odcs-skills)). The other outside skills
   are installed in each session's `~/.claude/skills`, outside the repo, from the sources in the table below: their
   markdown files only, with their `allowed-tools` lines removed. They are never committed; `.gitignore` ignores
-  everything under `.claude/skills/` except those three as a guard (the `.claude/skills/*` form is needed so the
+  everything under `.claude/skills/` except those four as a guard (the `.claude/skills/*` form is needed so the
   exceptions can re-include their directories).
 - Builders use odcs-data-contracts for every contract and odcs-context for every `context` block. A question only a
   person can answer becomes an open question in the contract (hard rules 1 and 9), and the work doesn't wait for it.
@@ -526,6 +526,7 @@ Rules for every skill:
 | README and docs | good-readme ([adewale/good-readme](https://github.com/adewale/good-readme)) | Every change to the README, design docs, runbooks, SECURITY, CONTRIBUTING or CHANGELOG; checks that docs match the code. Rated 4.5 |
 | README and docs | better-writing ([jakubkrehel/skills](https://github.com/jakubkrehel/skills)) | Wording of docs, tool descriptions and every user-facing answer template. Rated 4 |
 | README and docs | readme-roast ([hidai25/readme-roast](https://github.com/hidai25/readme-roast)) | README structure and install steps only; ignore its growth-hacking advice. Rated 3.5 |
+| New source | add-source (this repo, [.claude/skills/add-source/](.claude/skills/add-source/SKILL.md)) | Every new dataset, from the publisher's link to a PR ready for review: `/add-source <link>` |
 | Contracts and models | using-dbt-for-analytics-engineering ([dbt-labs/dbt-agent-skills](https://github.com/dbt-labs/dbt-agent-skills)) | Every dbt model and semantic-model change; run its column-level impact check. Rated 4.5 |
 | Contracts and models | adding-dbt-unit-test (dbt Labs) | Unit tests for metric logic: totals never summed, rates never summed, snapshot changes. Rated 4.5 |
 | Contracts and models | maintaining-dbt-documentation (dbt Labs) | Describe every column in clinical words, never restate its name. Rated 2.5; docs only |
