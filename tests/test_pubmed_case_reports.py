@@ -856,9 +856,9 @@ def test_a_general_word_is_named_only_where_it_was_expanded() -> None:
         (
             "Bartonella",
             "2024",
-            "1 matching case report found. More may exist: 2024 is still being indexed for the wider collection.",
+            "1 matching case report found. More may exist: 2024 was read before this collection was widened.",
         ),
-        ("Bartonella", None, "1 matching case report found. More may exist: 1940-2023"),
+        ("Bartonella", None, "are not loaded yet; 2024 was read before this collection was widened."),
         ("toxoplasmosis", None, "This answer can't say whether any exist."),
     ],
 )
