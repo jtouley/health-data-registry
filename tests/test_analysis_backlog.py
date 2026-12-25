@@ -455,7 +455,9 @@ def test_published_rates_in_two_views_are_each_compared_on_their_own_rows(tmp_pa
 
 
 def test_published_rates_under_different_views_are_named_and_said_to_differ(tmp_path: Path) -> None:
-    out = compared_rates(tmp_path, views("All", "Race view"))
+    # Michigan's table held both views in an earlier year, so the column tells figures apart.
+    earlier = {"state": "Michigan", "year": 2015, "grp": "Race view", "cases": 200, "rate": 2.0}
+    out = compared_rates(tmp_path, [*views("All", "Race view"), earlier])
     (ratio,) = [r["what"] for r in table(out) if r["what"].startswith("ratio")]
     assert "Michigan 2020 (grp: All)" in ratio and "Ohio 2020 (grp: Race view)" in ratio
     assert any("not the same breakdown" in n for n in out["notes"])
@@ -468,6 +470,23 @@ def test_a_published_view_held_on_one_side_is_shown_with_no_ratio(tmp_path: Path
     assert ratio["condition"] == "Shigellosis rate [grp: All]"
     assert [r["what"] for r in table(out) if r["condition"].endswith("[grp: Race view]")] == ["Michigan 2020"]
     assert any("no ratio or difference for grp: Race view: only Michigan 2020" in n for n in out["notes"])
+
+
+def test_a_column_that_only_follows_the_place_is_never_a_different_breakdown(tmp_path: Path) -> None:
+    """A place code differs between two states in every year and tells no two figures apart."""
+    out = compared_rates(tmp_path, views("26000", "39000"))
+    (ratio,) = [r["what"] for r in table(out) if r["what"].startswith("ratio")]
+    assert "grp" not in ratio
+    assert not any("not the same breakdown" in n for n in out["notes"])
+
+
+def test_a_view_only_one_side_holds_shows_every_figure_of_its_latest_period(tmp_path: Path) -> None:
+    recs = [r for r in two_view_records() if not (r["state"] == "Ohio" and r["grp"] == "Race view")]
+    recs.append({"state": "Michigan", "year": 2020, "grp": "Race view", "cases": 999, "rate": 9.9})
+    out = compared_rates(tmp_path, recs)
+    shown = [r["estimate"] for r in table(out) if r["condition"].endswith("[grp: Race view]")]
+    assert sorted(shown) == [3.0, 9.9], shown
+    assert any("nothing the publisher prints tells them apart" in n for n in out["notes"])
 
 
 def test_published_figures_nothing_tells_apart_are_shown_and_not_compared(tmp_path: Path) -> None:

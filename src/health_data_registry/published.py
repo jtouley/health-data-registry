@@ -17,6 +17,7 @@ The statistics are in stats.py, each with its published source.
 
 from __future__ import annotations
 
+import functools
 import re
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
@@ -921,19 +922,25 @@ def _compare_one(
     compared: list[str] = []  # which periods each comparison made was read at
     alone: dict[str, list[str]] = {}  # each side, and the sets of figures only it holds
     keys = dict.fromkeys(_split_key(p, dims) for p in [*a_at, *b_at]) if dims else {(): None}
+    breakdowns = functools.cache(lambda: _breakdowns(engine, ds, s, (a_side, b_side), metric))
     for key in keys:
-        a_mine, b_mine = (
-            [p for p in pts if _split_key(p, dims) == key] if dims else pts for pts in (a_pts, b_pts)
+        a_mine, b_mine, a_held, b_held = (
+            [p for p in pts if _split_key(p, dims) == key] if dims else pts
+            for pts in (a_pts, b_pts, a_at, b_at)
         )
         told = ", ".join(f"{n.replace('_', ' ')}: {v}" for n, v in key)
         label = _named(s.label, told)
-        if dims and not (a_mine and b_mine):
-            mine, side = (a_mine, a_side) if a_mine else (b_mine, b_side)
-            rows.append(_figure_row(ds, s, label, what, metric, mine[-1], _side_name(mine[-1], side)))
+        if dims and not (a_held and b_held):
+            mine, side = (a_held, a_side) if a_held else (b_held, b_side)
+            got, said = _one_side(ds, s, label, what, metric, mine, side)
+            rows += got
+            notes += said
             where = " ".join(x for x in (mine[-1].place, side.group, str(side.year)) if x)
             alone.setdefault(where, []).append(told)
             continue
-        got, said, read_at = _compare_points(ds, s, label, a_mine, b_mine, a_side, b_side, metric, what)
+        got, said, read_at = _compare_points(
+            _Compared(ds, s, label, what, metric, breakdowns), a_mine, b_mine, a_side, b_side
+        )
         rows += got
         notes += said
         compared += read_at
@@ -948,7 +955,7 @@ def _compare_one(
         notes.append(
             f"'{s.label}' ({ds.id}): no ratio or difference for {'; '.join(sets[:5])}"
             + (f"; and {len(sets) - 5} more" if len(sets) > 5 else "")
-            + f": only {where} has a figure for it, and the latest one is shown."
+            + f": only {where} has a row for it, and the latest period is shown."
         )
     if compared:
         notes.append(
@@ -964,10 +971,18 @@ def _in_week(points: list[Point], week: int | None) -> list[Point]:
 
 
 def _split_dimensions(ds: Dataset, sides: Iterable[Sequence[Point]]) -> list[str]:
-    """The breakdown dimensions with two values for one period on one side (never a fact of a single figure,
+    """The breakdown dimensions with two values for one period on one side, and those whose values name separate
+    series (Dimension.separates) with two values on either side (never a fact of a single figure,
     Dimension.per_figure). An empty value counts as one of its own."""
     per_figure = {d.name for d in ds.semantic.dimensions if d.per_figure}
-    out: dict[str, None] = {}
+    separate = {d.name for d in ds.semantic.dimensions if d.separates} - per_figure
+    sides = list(sides)
+    every = [dict(p.apart) for points in sides for p in points]
+    out: dict[str, None] = dict.fromkeys(
+        n
+        for n in dict.fromkeys(n for values in every for n in values)
+        if n in separate and len({v.get(n, "not stated") for v in every}) > 1
+    )
     for points in sides:
         periods: dict[Any, list[dict[str, str]]] = {}
         for p in points:
@@ -999,32 +1014,77 @@ def _figure_row(
     return [name, label, what, p.value, p.lower, p.upper, u, said, ds.id]
 
 
-def _compare_points(
+def _one_side(
     ds: Dataset,
     s: Series,
     label: str,
-    a_pts: list[Point],
-    b_pts: list[Point],
-    a_side: _Side,
-    b_side: _Side,
-    metric: str | None,
     what: str,
+    metric: str | None,
+    points: list[Point],
+    side: _Side,
+) -> tuple[list[list[Any]], list[str]]:
+    """Every figure of the latest period of a set only one side holds, and a note where nothing tells two apart."""
+    latest = [p for p in points if _period_key(p) == _period_key(points[-1])]
+    rows = [_figure_row(ds, s, label, what, metric, p, _side_name(p, side)) for p in latest]
+    return rows, [_told_apart_by_nothing(label, ds)] if len(latest) > 1 else []
+
+
+def _told_apart_by_nothing(label: str, ds: Dataset) -> str:
+    return (
+        f"'{label}' ({ds.id}): more than one figure for the same period, and nothing the publisher prints tells "
+        "them apart. Each is shown as published."
+    )
+
+
+def _repeated_periods(points: Sequence[Point]) -> set[Any]:
+    counts = Counter(_period_key(p) for p in points)
+    return {k for k, n in counts.items() if n > 1}
+
+
+@dataclass(frozen=True)
+class _Compared:
+    """What is being compared: one metric of one set of one series."""
+
+    ds: Dataset
+    s: Series
+    label: str
+    what: str
+    metric: str | None
+    breakdowns: Callable[[], set[str]]
+
+    def row(self, p: Point, side: _Side) -> list[Any]:
+        return _figure_row(self.ds, self.s, self.label, self.what, self.metric, p, _side_name(p, side))
+
+
+def _compare_points(
+    c: _Compared, a_pts: list[Point], b_pts: list[Point], a_side: _Side, b_side: _Side
 ) -> tuple[list[list[Any]], list[str], list[str]]:
     """Rows and notes for two sides' figures that are one set, and which period they were compared at (empty when
-    no comparison was made)."""
+    no comparison was made). Every figure of a period printed twice with nothing to tell them apart is shown, and
+    that period is never compared."""
+    a_at, b_at = _in_week(a_pts, a_side.week), _in_week(b_pts, b_side.week)
+    twice = _repeated_periods(a_at) | _repeated_periods(b_at)
+    shown = [
+        c.row(p, side)
+        for pts, side in ((a_at, a_side), (b_at, b_side))
+        for p in pts
+        if _period_key(p) in twice
+    ]
+    said = [_told_apart_by_nothing(c.label, c.ds)] if twice else []
+    latest = {_period_key(pts[-1]) for pts in (a_at, b_at) if pts}
+    if twice & latest:
+        return shown, said, []
+    a_pts, b_pts = ([p for p in pts if _period_key(p) not in twice] for pts in (a_pts, b_pts))
+    rows, notes, read_at = _compare_unrepeated(c, a_pts, b_pts, a_side, b_side)
+    return shown + rows, said + notes, read_at
+
+
+def _compare_unrepeated(
+    c: _Compared, a_pts: list[Point], b_pts: list[Point], a_side: _Side, b_side: _Side
+) -> tuple[list[list[Any]], list[str], list[str]]:
+    """_compare_points for figures with one per period."""
+    ds, s, label, what, metric = c.ds, c.s, c.label, c.what, c.metric
     week = a_side.week
-    a_at, b_at = _in_week(a_pts, week), _in_week(b_pts, b_side.week)
-    if repeated(a_at) or repeated(b_at):
-        rows = [
-            _figure_row(ds, s, label, what, metric, p, _side_name(p, side))
-            for pts, side in ((a_at, a_side), (b_at, b_side))
-            for p in pts
-            if _period_key(p) == _period_key(pts[-1])
-        ]
-        return rows, [
-            f"'{label}' ({ds.id}): no comparison, because one side has more than one figure for the same period "
-            "and nothing the publisher prints tells them apart. Each is shown as published."
-        ], []  # fmt: skip
     if not a_pts and not b_pts:
         return [], [], []  # nothing read on either side; the run's notes say why
     a_by, b_by = _pick(a_pts, week), _pick(b_pts, b_side.week, key=week)
@@ -1037,7 +1097,7 @@ def _compare_points(
         return rows, [_no_shared_period(label, week, [*a_pts, *b_pts])], []
     key = max(both, key=lambda k: -1 if k == "year" else int(k))
     a, b = a_by[key], b_by[key]
-    name_a, name_b, notes = _named_sides(ds, a, b, a_side, b_side)
+    name_a, name_b, notes = _named_sides(ds, a, b, a_side, b_side, c.breakdowns)
     rows = [
         _figure_row(ds, s, label, what, metric, p, name) for p, name in ((a, name_a), (b, name_b))
     ]  # fmt: skip
@@ -1059,7 +1119,27 @@ def _no_shared_period(label: str, week: int | None, points: Sequence[Point]) -> 
     )
 
 
-def _named_sides(ds: Dataset, a: Point, b: Point, a_side: _Side, b_side: _Side) -> tuple[str, str, list[str]]:
+def _breakdowns(
+    engine: Engine, ds: Dataset, s: Series, sides: tuple[_Side, _Side], metric: str | None
+) -> set[str]:
+    """The dimensions the publisher's table tells figures apart by for these places, over every year it holds. A
+    column that only restates the place or the period (a place code, a week number) is never one."""
+    out: set[str] = {d.name for d in ds.semantic.dimensions if d.separates}
+    first, last = ds.entry.years.start, ds.entry.years.end or max(side.year for side in sides)
+    for side in sides:
+        held = _Run().read(engine, ds, s, [side.location], first, last, metric=metric)
+        out |= set(_split_dimensions(ds, [held]))
+    return out
+
+
+def _named_sides(
+    ds: Dataset,
+    a: Point,
+    b: Point,
+    a_side: _Side,
+    b_side: _Side,
+    breakdowns: Callable[[], set[str]],
+) -> tuple[str, str, list[str]]:
     """Each side's name. Two sides that carry different breakdown values are each named by them, with a note that
     they differ (#548)."""
     name_a, name_b = _side_name(a, a_side), _side_name(b, b_side)
@@ -1069,6 +1149,7 @@ def _named_sides(ds: Dataset, a: Point, b: Point, a_side: _Side, b_side: _Side) 
         for n in dict.fromkeys([*da, *db])
         if not ds.semantic.dimension(n).per_figure and da.get(n, "not stated") != db.get(n, "not stated")
     ]
+    differ = [n for n in differ if n in breakdowns()] if differ else []
     if not differ:
         return name_a, name_b, []
     told_a, told_b = (
