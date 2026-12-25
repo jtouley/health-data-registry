@@ -276,27 +276,43 @@ def not_hosted_reason(ds: Dataset, *, skipped: bool = False) -> str:
     return "it stays private until a maintainer's reviewed catalog change makes it public"
 
 
-def _server_reads(ds: Dataset) -> str:
-    """How the MCP server answers about a source the open release doesn't host, and what it keeps (ADR 0009's note)."""
+def _server_answers(ds: Dataset, *, skipped: bool) -> str:
+    """How the MCP server answers about a source the open release holds no data for (ADR 0009's note)."""
+    server = "The health-data-registry MCP server"
+    if skipped:
+        return (
+            f"{server} can't answer from this release, because it holds no data for this source. It can again once "
+            "a release includes it."
+        )
     if ds.entry.tier == "live":
         return (
-            "answers from the project's own privately saved tables of it where there are any, and otherwise reads "
-            "it live from the publisher. It keeps no raw file from the publisher and publishes no copy"
+            f"{server} answers from the registry's private saved copy where there is one, and otherwise reads it "
+            "live from the publisher. Each answer says when the data was read. It keeps no raw file from the "
+            "publisher and publishes no copy."
         )
-    if ds.entry.tier == "private":
-        return "answers from the project's private copy of it, or reads the publisher, and publishes no copy"
-    return "answers questions about it without this release holding a copy"
+    if ds.entry.models_in_memory:
+        return (
+            f"{server} answers from the project's private copy of it; where that copy can't answer, it may read "
+            "the publisher instead. It publishes no copy."
+        )
+    return f"{server} answers only from the project's private copy of it, and publishes no copy."
 
 
 def add_to_claude(
-    ds: Dataset, *, hub_url: str | None, tag: str | None, size_bytes: int | None = None
+    ds: Dataset, *, hub_url: str | None, tag: str | None, size_bytes: int | None = None, skipped: bool = False
 ) -> list[str]:
     """Plain-words routes for adding a source to a Claude project: plugin, MCP server, or a file by hand."""
-    if not ds.entry.hosted:
+    if skipped or not ds.entry.hosted:
+        server = (
+            "- MCP server: this release has no data for this source, so a server reading it can't answer until a "
+            "release includes it."
+            if skipped
+            else "- MCP server: add health-data-registry to Claude and ask about this source. Every answer carries "
+            "the publisher's terms."
+        )
         return [
-            f"This source is listed, not hosted: {not_hosted_reason(ds)}.",
-            f"- MCP server: add health-data-registry to Claude and ask about this source; the server {_server_reads(ds)}. "
-            "Every answer carries the publisher's terms.",
+            f"This source is listed, not hosted: {not_hosted_reason(ds, skipped=skipped)}.",
+            server,
             f"- By hand: download it from the publisher ({ds.entry.source.landing_url}) and attach it to your "
             "Claude project, following the publisher's terms. " + CLAUDE_FILE_LIMIT_NOTE,
         ]
@@ -454,11 +470,11 @@ def listed_card(ds: Dataset, *, release: str, run_date: str, skipped: bool = Fal
         "",
         "## How to get the data",
         "",
-        f"The health-data-registry MCP server {_server_reads(ds)}. Nothing is downloaded from this hub.",
+        f"{_server_answers(ds, skipped=skipped)} Nothing is downloaded from this hub.",
         "",
         "## Add it to a Claude project",
         "",
-        *add_to_claude(ds, hub_url=None, tag=None),
+        *add_to_claude(ds, hub_url=None, tag=None, skipped=skipped),
         "",
         "## What one row is",
         "",
@@ -583,8 +599,8 @@ def hub_card(registry: Registry, release: dict[str, Any], repo: str | None) -> s
         *rows,
         "",
         "Listed sources have a card but no data files: either their terms do not allow redistribution, so the "
-        "project publishes no copy of them, or a maintainer has not yet made them public. Each card says how the "
-        "MCP server answers about it.",
+        "project publishes no copy of them, or a maintainer has not yet made them public. Each source's card says "
+        "how the MCP server answers questions about that source.",
         "",
         "Empty cells are suppressed or missing as the publisher published them; they are never zeros.",
         "",

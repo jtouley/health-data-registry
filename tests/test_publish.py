@@ -123,7 +123,7 @@ def test_restricted_source_has_card_but_no_data(
     head = read_front_matter(card)
     assert "configs" not in head and "listed-not-hosted" in head["tags"]
     assert head["license_name"] == "CC-BY-NC-SA-3.0-IGO" and head["license_link"] == LISTED_TERMS
-    assert "reads it live from the publisher" in card and "publishes no copy" in card
+    assert "private saved copy" in card and "publishes no copy" in card
     assert "https://data.cdc.gov/d/toy0-toy0" in card and LISTED_TERMS in card
     assert "Cite as: CDC. Toy table." in card
     hub = read_front_matter((out / "README.md").read_text())
@@ -824,7 +824,7 @@ def test_cards_say_how_to_add_to_a_claude_project(
     assert "about 30 MB per file when this was written; unverified" in section
     listed = (tmp_path / "st" / "toy_listed" / "README.md").read_text()
     lsec = listed.split("## Add it to a Claude project\n\n", 1)[1]
-    assert "listed, not hosted" in lsec and "publishes no copy" in lsec
+    assert "listed, not hosted" in lsec and "Every answer carries the publisher's terms." in lsec
     assert "https://data.cdc.gov/d/toy0-toy0" in lsec and "unverified" in lsec
 
 
@@ -878,3 +878,21 @@ def test_export_never_deletes_a_directory_it_did_not_stage(tmp_path: Path) -> No
     empty.mkdir()
     prepare_staging(empty)
     assert (empty / STAGING_MARK).is_file()
+
+
+@pytest.mark.parametrize(
+    ("dataset_id", "skipped", "said", "unsaid"),
+    [
+        ("who_gho_hiv_incidence", False, "private saved copy where there is one", "can't answer"),
+        ("croi_abstracts_index", False, "answers only from the project's private copy", "read the publisher"),
+        ("detroit_dhd_covid_deaths_daily", False, "may read the publisher instead", "only from"),
+        ("cdc_nndss_weekly", True, "can't answer from this release", "from the open data hub"),
+    ],
+)
+def test_a_listed_card_says_how_the_server_answers_for_that_kind_of_source(
+    dataset_id: str, skipped: bool, said: str, unsaid: str
+) -> None:
+    ds = load_registry().get(dataset_id)
+    card = publish.listed_card(ds, release="r", run_date="2026-01-01", skipped=skipped)
+    how = card.split("## How to get the data")[1].split("## What one row is")[0]
+    assert said in how and unsaid not in how

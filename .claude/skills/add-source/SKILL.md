@@ -60,7 +60,7 @@ the contract-version check fails on history it can't see.
 | Terms | Catalog | What happens |
 |---|---|---|
 | Redistribution allowed (most US federal) | `hosting: public` | Weekly refresh publishes it |
-| Forbidden or unclear | `hosting: private`, no `private_store` | Read live per question, never stored |
+| Forbidden or unclear | `hosting: private`, no `private_store` | Saved tables kept privately, else read live; raw never stored |
 | Forbidden, and too slow or fragile to read live | `private_store: records` | Kept in the source's own private store ([Private stores](#private-stores)) |
 
 ## 2. Look at the real source

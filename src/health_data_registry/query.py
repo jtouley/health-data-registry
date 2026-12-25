@@ -2689,10 +2689,11 @@ class Engine:
                 if self.hub is not None
                 else "not loaded yet: no open data hub is configured (HDR_HUB)"
             )
+        saved = "not loaded yet: the registry's saved copy where there is one"
         return (
-            f"{ds.entry.publisher}, read live when asked (never published)"
+            f"{saved}, otherwise {ds.entry.publisher}, read live when asked (never published)"
             if self.fetch_at_run_time
-            else "not available: reading this publisher live is turned off"
+            else f"{saved}; reading this publisher live is turned off"
         )
 
     def provenance(self, dataset_id: str) -> dict[str, Any]:
