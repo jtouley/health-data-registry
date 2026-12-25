@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_ahead_ehe_jurisdictions
 name: Fact - AHEAD Ending the HIV Epidemic indicators for the EHE counties and jurisdictions
-version: 0.2.1
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -116,13 +116,13 @@ schema:
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "Lower bound of AHEAD's published 95% interval, under AHEAD's own column name: of the percentage on knowledge-of-status rows, and on incidence rows read as that of the rate per 100,000, which AHEAD doesn't state (an open question in the source contract until a maintainer confirms it). Its unit follows the row's indicator, so it is never compared across indicators."
+        description: "Lower bound of AHEAD's published 95% interval, under AHEAD's own column name: of the percentage on knowledge-of-status rows, of the rate per 100,000 on incidence rows (an open question in the source contract until a maintainer confirms it). Its unit follows the row's indicator, so it is never compared across indicators."
         customProperties: [{property: role, value: measure}, {property: sourceField, value: percentage_lower_95}, {property: unit, value: "% or per 100,000 (incidence rows)"}]
       - name: percentage_upper_95
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "Upper bound of AHEAD's published 95% interval, under AHEAD's own column name: of the percentage on knowledge-of-status rows, and on incidence rows read as that of the rate per 100,000, which AHEAD doesn't state. Its unit follows the row's indicator, so it is never compared across indicators."
+        description: "Upper bound of AHEAD's published 95% interval, under AHEAD's own column name: of the percentage on knowledge-of-status rows, of the rate per 100,000 on incidence rows. Its unit follows the row's indicator, so it is never compared across indicators."
         customProperties: [{property: role, value: measure}, {property: sourceField, value: percentage_upper_95}, {property: unit, value: "% or per 100,000 (incidence rows)"}]
       - name: relative_standard_error
         physicalType: DOUBLE
@@ -138,12 +138,12 @@ schema:
         customProperties:
           - {property: role, value: attribute}
           - property: derivedBy
-            description: "AHEAD note X.a's cut points: under 30% meets the standard, 30-50% use with caution, over 50% not displayed, so 50 itself is in the caution band. derivedBy's only numeric test is below (strictly less than), so 'at most 50' is written as below 50.000001: AHEAD publishes the relative standard error to one decimal place, so no published value lies between 50 and 50.000001. The constant is that inclusive bound, not a threshold of its own; an inclusive test in the generator would replace it."
+            description: "AHEAD note X.a's cut points: under 30% meets the standard, 30-50% use with caution, over 50% not displayed, so 50 itself is in the caution band."
             value:
               cases:
                 - {when: {column: relative_standard_error, filled: false}, then: "no relative standard error published for this row"}
                 - {when: {column: relative_standard_error, below: 30}, then: "meets AHEAD's standard of reliability (relative standard error under 30%)"}
-                - {when: {column: relative_standard_error, below: 50.000001}, then: "lower reliability: relative standard error 30-50%, use with caution (AHEAD note X.a)"}
+                - {when: {column: relative_standard_error, atMost: 50}, then: "lower reliability: relative standard error 30-50%, use with caution (AHEAD note X.a)"}
               otherwise: "unreliable: relative standard error over 50%, which AHEAD does not display (note X.a)"
       - name: denominator
         physicalType: BIGINT

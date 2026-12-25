@@ -975,6 +975,22 @@ def _names_match(want: str, names: set[str]) -> bool:
     return bool(want) and any(f" {want} " in f" {norm_label(n)} " for n in names)
 
 
+def _only_negated(name_words: str, words: set[str]) -> bool:
+    """Whether a name holds one of the words asked only as what it leaves out: "HIV-negative" does not name HIV."""
+    said = name_words.split()
+    for word in words - {"negative"}:
+        after = [said[i + 1] if i + 1 < len(said) else "" for i, w in enumerate(said) if w == word]
+        if after and "negative" not in words and all(x == "negative" for x in after):
+            return True
+    return False
+
+
+def _type_letters(want: str, general: set[str]) -> set[str]:
+    """A single letter right after a specific word is a type, never filler: the "a" of "hepatitis a"."""
+    said = want.split()
+    return {b for a, b in zip(said, said[1:], strict=False) if len(b) == 1 and a not in general}
+
+
 def catalogued_labels(registry: Registry, ds: Dataset, condition: str) -> list[str]:
     """The source's labels the words name, each a separate series, looked up in dim_condition (conditions.py):
     every spelling the publisher uses of the label asked for, or the labels of a synonym its semantic model
@@ -992,12 +1008,17 @@ def catalogued_labels(registry: Registry, ds: Dataset, condition: str) -> list[s
     if len(want) < ds.matching.min_phrase_length or not words:
         return []
     own = [n for n in dim.of(ds.id) if n.name_kind == dim.label_kind]
-    phrase = [n.label for n in own if f" {want} " in f" {n.name_words} "]
+    asked = set(want.split())
+    phrase = [
+        n.label for n in own if f" {want} " in f" {n.name_words} " and not _only_negated(n.name_words, asked)
+    ]
     if phrase:
         return phrase
-    every = set(want.split()) - ds.matching.connectors
-    hits = {n.label for n in dim.of(ds.id) if every <= set(n.name_words.split())} or {
-        n.label for n in dim.of(ds.id) if words <= set(n.name_words.split())
+    every = asked - ds.matching.connectors
+    words |= _type_letters(want, set(ds.matching.general_words))
+    names = [n for n in dim.of(ds.id) if not _only_negated(n.name_words, asked)]
+    hits = {n.label for n in names if every <= set(n.name_words.split())} or {
+        n.label for n in names if words <= set(n.name_words.split())
     }
     return [n.label for n in own if n.label in hits]
 
@@ -2733,6 +2754,13 @@ def _question_gate_asked(
     )
 
 
+def _gate_only_why(ds: Dataset) -> str:
+    """Why a source matched on its gate words alone is unknown: said as vaccination coverage only where it is that."""
+    if ds.semantic.vaccination_coverage:
+        return "holds vaccination coverage; its vaccine names don't include the question's condition word directly"
+    return "answers only a question that uses its own words; the question's condition word isn't in its names"
+
+
 def _gate_hit_only(ds: Dataset, hits: Sequence[str], gate_asked: Sequence[str]) -> bool:
     if not (gate_asked and hits):
         return False
@@ -3283,9 +3311,7 @@ def suggest_datasets(
         elif _gate_hit_only(ds, hits, gate_asked):
             # Matched on gate words ("vaccination") without a literal condition word match (e.g. MMR for measles,
             # DTaP for pertussis, Hep A/HepB for hepatitis): keep as unknown rather than falsely saying "no".
-            unknown.append(
-                "holds vaccination coverage; its vaccine names don't include the question's condition word directly"
-            )
+            unknown.append(_gate_only_why(ds))
         # The question asks for what a coverage source's series hold about a condition (its vaccination coverage):
         # this source's own figures for the condition (its case counts) sit beside that answer as context, still
         # offered, never the lead (#1021).
@@ -5238,7 +5264,7 @@ def get_series(
                 rows.append(
                     [r.place, r.year, r.value, r.lower, r.upper, r.observation_type, r.status, r.flag, s.measure, s.label, row_case_status(ds, s, r), row_case_definition(ds, s, r), ds.id, m.retrieved_at[:19]]
                 )  # fmt: skip
-            if unmatched and got:
+            if unmatched and got and not _placed_beside(matches, ds, s):
                 notes.append(no_rows_note(engine, ds, s, unmatched))
             notes += span_notes(ds, s, [r.year for r in got], year_start, year_end)
             for place, note in sorted({(r.place, r.partial) for r in got if r.partial}):
@@ -5264,8 +5290,11 @@ def get_series(
             refused="no_place_breakdown",
             next_step="Ask again without places to see the whole-area figure.",
             nearest_served=[
-                f"{s.label}: {s.place_coverage or 'the publisher areas combined'} ({ds.id})"
-                for ds, s in placeless
+                *held_for(engine, [ds for ds, _ in placeless], locations),
+                *(
+                    f"{s.label}: {s.place_coverage or 'the publisher areas combined'} ({ds.id})"
+                    for ds, s in placeless
+                ),
             ][:8],  # fmt: skip
         )
     if not rows and ran and not refused:
@@ -5468,11 +5497,186 @@ def near_hospitals(engine: Engine, ds: Dataset, s: Series, asked: str) -> list[s
     return [f"{n}: ask for this hospital by its full name ({ds.id})" for n in like]
 
 
+def _local_name(label: str) -> tuple[str, str]:
+    """A label for a county, city or local area as (name, state it is written with): "IL-City of Chicago" is
+    ("chicago", "il"), "New York-New York City" ("new york city", "new york"), "Washtenaw County" ("washtenaw", "").
+    Only to find rows to point a physician to, never to read one place's figure as another's."""
+    text = label.strip().casefold()
+    state = ""
+    head, dash, tail = text.partition("-")
+    if dash and (p := geo.place(head)) is not None and p.level == "state":
+        state, text = head.strip(), tail.strip()
+    return re.sub(r"\s+(?:county|parish)$", "", text.removeprefix("city of ")), state
+
+
+# Dimensions that name a place in words, beside a series' own location dimension (never "ethnicity").
+_PLACE_DIMENSIONS = frozenset({"place", "county", "city", "geography"})
+# Dimensions that can say which state a county or city label is in.
+_STATE_DIMENSIONS = frozenset({"state", "place", "geography"})
+
+
+def _place_columns(ds: Dataset) -> list[str]:
+    """The columns a source names counties, cities and local areas in."""
+    located = {s.location_dimension for s in ds.semantic.series}
+    return [
+        d.column
+        for d in ds.semantic.dimensions
+        if d.type == "categorical" and (d.name in located or d.name in _PLACE_DIMENSIONS)
+    ]
+
+
+_COUNTY_WORD = re.compile(r"\b(?:county|parish)\b", re.IGNORECASE)
+_CITY_WORD = re.compile(r"\bcity of\b", re.IGNORECASE)
+
+
+def _place_asked_name(asked: str) -> tuple[str, geo.Place | None]:
+    """(the county or city's name as _local_name reads it, the state it is written in)."""
+    st = geo.containing_state(asked)
+    head = asked.partition(",")[0]
+    if st is not None and head == asked:  # "Travis County TX": the state is the last words
+        head = re.sub(rf"\s+(?:{re.escape(st.name)}|{st.postal})$", "", asked, flags=re.IGNORECASE)
+    return _local_name(head)[0], st
+
+
+def _labelled(values: Iterable[Any], want: str, st: geo.Place | None, county: bool) -> list[str]:
+    """The labels that name the county or city asked, leaving out ones written with another state, a city's label
+    when a county was asked (Baltimore County is not Baltimore City), and a state's own name unless a county was
+    asked (Washington County)."""
+    states = {st.name.casefold(), st.postal.casefold()} if st is not None else set()
+    out = []
+    for v in values:
+        name, state = _local_name(str(v))
+        if name != want or (state and states and state not in states):
+            continue
+        if county and _CITY_WORD.search(str(v)):
+            continue
+        if geo.place(str(v)) is None or county:
+            out.append(str(v))
+    return sorted(set(out))
+
+
+def _state_said_by(column: str, value: str, st: geo.Place) -> bool | None:
+    """Whether a value of another column of the same rows says they are in state st; None when it says nothing."""
+    if column == "state_fips":
+        return value.zfill(2) == st.fips
+    if "fips" in column:
+        # A county FIPS code (leading zero dropped by some publishers); shorter codes are the publisher's own.
+        return value.zfill(5)[:2] == st.fips if len(value) in (4, 5) else None
+    if geo.place(value) is None:
+        return None
+    return geo.place(value) == st
+
+
+def _sql_is(column: str, value: str) -> str:
+    quoted = value.replace("'", "''")
+    return f"{column} = '{quoted}'"
+
+
+def _rows_in_state(engine: Engine, ds: Dataset, column: str, label: str, st: geo.Place) -> list[str] | None:
+    """The query_sql conditions that pick the label's rows in state st: [] when the table's other columns say its
+    rows are all elsewhere, None when no column says which state they are in."""
+    said = False
+    for d in ds.semantic.dimensions:
+        if d.column == column or not (d.name in _STATE_DIMENSIONS or "fips" in d.column):
+            continue
+        for value in engine.distinct_values(ds.id, d.column, {column: label}):
+            found = _state_said_by(d.column, str(value), st)
+            if found:
+                return [f"{_sql_is(column, label)} AND {_sql_is(d.column, str(value))}"]
+            said = said or found is False
+    return [] if said else None
+
+
+class _Held(NamedTuple):
+    label: str
+    where: str
+    state_checked: bool
+    asks_again: bool  # a local area in the series' own location column, which get_series can be asked for
+
+
+def _held_in(engine: Engine, ds: Dataset, column: str, asked: str) -> list[_Held]:
+    want, st = _place_asked_name(asked)
+    located = {
+        ds.semantic.dimension(s.location_dimension).column for s in ds.semantic.series if s.location_dimension
+    }
+    out = []
+    for label in _labelled(engine.distinct_values(ds.id, column), want, st, bool(_COUNTY_WORD.search(asked))):
+        written = bool(_local_name(label)[1])
+        rows = [_sql_is(column, label)]
+        checked = written
+        if st is not None and not written:
+            found = _rows_in_state(engine, ds, column, label, st)
+            if found == []:
+                continue  # the table's own columns put these rows in another state
+            checked = found is not None
+            rows = found or rows
+        if geo.place(label) is not None and not (st is not None and checked):
+            continue  # a state's own name is offered as a county only where the county's rows are confirmed
+        out.append(_Held(label, rows[0], checked, written and column in located))
+    return out
+
+
+def held_below(engine: Engine, ds: Dataset, asked: str) -> list[str]:
+    """Where a source's table holds rows for a county or city asked for that this answer didn't read, so it is never
+    said not to report one it does (by county, city or local area)."""
+    # A hospital's city is where its building is, never where patients live: near_hospitals names those instead.
+    if geo.place(asked) is not None or "hospital" in ds.entry.geography:
+        return []
+    st = geo.containing_state(asked)
+    held: list[_Held] = []
+    try:
+        for column in _place_columns(ds):
+            held += _held_in(engine, ds, column, asked)
+    except DeadlineExceeded:
+        raise  # out of time: never an answer that looks complete
+    except (QueryRefused, duckdb.Error, OSError):
+        return [f"{ds.id}: whether its table holds rows for {asked} couldn't be checked just now."]
+    if not held:
+        return []
+    said = _listed_labels([h.label for h in held])
+    steps = f"read them with query_sql on {ds.id} where {' OR '.join(h.where for h in held)}."
+    if any(h.asks_again for h in held):
+        steps = f"ask get_series again with that label as written, or {steps}"
+    unchecked = (
+        ""
+        if st is not None and all(h.state_checked for h in held)
+        else " County and city names repeat across states, and the state of these rows wasn't checked."
+    )
+    return [
+        f"{ds.id}: {ds.entry.title} does hold rows labelled {said}, which this answer doesn't read. What to do "
+        f"next: {steps}{unchecked}"
+    ]
+
+
+def held_for(engine: Engine, datasets: Sequence[Dataset], locations: Sequence[str]) -> list[str]:
+    """held_below for each source once and each place asked, leaving out a source that isn't read for that place."""
+    once = {ds.id: ds for ds in datasets}
+    return [
+        line
+        for ds in once.values()
+        for loc in locations
+        if not_read_live(ds, [loc]) is None
+        for line in held_below(engine, ds, loc)
+    ]
+
+
+def _placed_beside(matches: Sequence[tuple[Dataset, Series]], ds: Dataset, s: Series) -> bool:
+    """Whether s is one whole area's figure read beside the same source's series by place: the places it isn't for
+    are then that series' to answer, never said to have no rows (ILINet's national figure beside its states')."""
+    return s.location_dimension is None and any(
+        d.id == ds.id and x.location_dimension is not None for d, x in matches
+    )
+
+
 def no_rows_note(engine: Engine, ds: Dataset, s: Series, unmatched: Sequence[str]) -> str:
     """The places asked that this answer has no rows for, with the hospitals each may have meant."""
     near = [n for asked in unmatched for n in near_hospitals(engine, ds, s, asked)]
-    return f"{ds.id} has no rows for: {', '.join(unmatched)}." + (
-        f" It has {'; '.join(near)}." if near else ""
+    return " ".join(
+        [
+            f"{ds.id} has no rows for: {', '.join(unmatched)}."
+            + (f" It has {'; '.join(near)}." if near else ""),
+            *held_for(engine, [ds], unmatched),
+        ]
     )
 
 
@@ -5507,9 +5711,10 @@ def matched_nothing(
         available[f"{ds.id} years"] = _years(ds)
         for loc in unmatched:
             nearest += near_hospitals(engine, ds, s, loc)
+            nearest += held_below(engine, ds, loc)
             st = geo.containing_state(loc)
             if st is not None and st.name in places and st.name not in partial:
-                nearest.append(f"{st.name}: {ds.entry.title} reports by state, not by county or city")
+                nearest.append(f"{st.name}: the state's own rows of {ds.entry.title}, not {loc}")
         if not _years_overlap(ds, year_start, year_end):
             elsewhere.append(
                 f"{ds.entry.publisher}: {ds.entry.source.landing_url} (this copy covers {_years(ds)} only)"
@@ -6228,6 +6433,11 @@ def _conference_names(ds: Dataset) -> set[str]:
     names |= {re.sub(r"\s+(annual\s+)?conference$", "", n, flags=re.I) for n in (name, bare)}
     names |= set(re.findall(r"\(([^)]*)\)", name))
     names |= set(getattr(ds.entry.source.config(), "also_known_as", []))
+    if meeting := _meeting_of(ds):  # the publication outlook's names for this meeting
+        from health_data_registry.publication import find_conference  # publication imports this module
+
+        if found := find_conference(meeting):
+            names |= {found.name, found.full_name, *found.aliases}
     return {_norm_words(n) for n in names if _norm_words(n)}
 
 

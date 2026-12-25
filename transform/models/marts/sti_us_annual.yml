@@ -49,7 +49,8 @@ models:
       name: sti_us_annual_no_respelt_data_file_left_out
       arguments:
         compare_model: ref('fct_cdc_sti_annual')
-        compare_row_condition: lower(trim("data_file")) in ('public spreadsheets/sti - cases by year (us 2015-2024).xlsx')
+        compare_row_condition: lower(trim(regexp_replace("data_file", '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]',
+          '', 'g'))) in ('public spreadsheets/sti - cases by year (us 2015-2024).xlsx')
       config:
         severity: warn
   columns:

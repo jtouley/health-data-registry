@@ -721,13 +721,17 @@ live-only sources included, whose models run in memory on each live read:
   that other models join to, such as `dim_census_county_pop`. Write its model contract in `contracts/models/`
   (starting at 0.1.0) with `{property: source, value: <id>}`, and `make contracts` generates its SQL and tests:
   each column is the intermediate column its `sourceField` names, or is built from its `derivedBy` declaration
-  (`concat`, or `cases` with `otherwise`, whose conditions test `filled`, `blank`, `equals` or `below`, and whose
-  values can name a fact of the source contract as `{sourceContract: unreliableRule.threshold}`, or of its catalog
+  (`concat`, or `cases` with `otherwise`, whose conditions test `filled`, `blank`, `equals`, `oneOf`, `below`,
+  `atMost`, `matches` or `all`; `oneOf` takes a list of texts, or `{sourceContract: <property>}` for a list the
+  source contract declares), and whose values can name a fact of the source contract as
+  `{sourceContract: unreliableRule.threshold}`, or of its catalog
   entry as `{catalog: conditions.labels}`). A `cases` whose `otherwise` is a fallback the publisher's labels should
   never reach declares `otherwiseWarns: true`; every case and the `otherwise` must then be literal text, no case
   giving the `otherwise`'s text, and the mart gets a warning test, `<model>_<column>_never_otherwise`, that no row
   takes it (the row is kept). A `concat` reads only columns the source contract declares required,
-  since one empty part would empty the whole value. `{newestOver: {column: release_date, within: [region, ...]}}`
+  since one empty part would empty the whole value. `{visibleText: <column>}` is the column's text without characters
+  nobody can see (zero-width spaces and joiners), otherwise unchanged, for a key beside the label as printed; the
+  column is a text column the source contract declares required. `{newestOver: {column: release_date, within: [region, ...]}}`
   is true on a row whose `column` is the largest among the rows sharing its `within` columns, false on the others
   (for a table that republishes every period in each release, it says whether a row is from its period's newest
   release). It marks rows and removes none, and reads only columns the source contract declares required;

@@ -102,6 +102,8 @@ from health_data_registry.registry import (
     load_yaml,
     parse_contract,
     spelling_key,
+    visible_text,
+    visible_text_sql,
 )
 from health_data_registry.source_config import DOCUMENT_FIELDS, FORMAT_SUFFIX, HttpsFileConfig
 from health_data_registry.staging import (
@@ -850,6 +852,10 @@ def model_layer(contract: Contract) -> str:
 # (or its own name), or, when it declares `derivedBy`, an expression built from that declaration:
 #   {value: <value>}                                      one value on every row
 #   {concat: [<part>, ...]}                               the parts joined as text: a column name, or {text: ...}
+#   {visibleText: <column>}                               the column's text without characters nobody can see
+#                                                         (registry.ZERO_WIDTH), otherwise unchanged: a key for a
+#                                                         label printed with them. A required text column of the
+#                                                         source contract
 #   {cases: [{when: <condition>, then: <value>}, ...], otherwise: <value>[, otherwiseWarns: true]}
 #   {newestOver: {column: c, within: [c1, ...]}}          true on a row whose c is the newest (largest) of the rows
 #                                                         sharing its within columns, false on the others: a window
@@ -861,7 +867,8 @@ def model_layer(contract: Contract) -> str:
 #                                                         stored source's mart that reads int_<source>
 # A condition is {column: c, <test>: <value>}, one test of: filled (true: c is not null; false: c is null), blank
 # (true: c is null or only spaces), equals (c, edge spaces trimmed, is the value), oneOf (c, edge spaces trimmed, is
-# one of a list of text values), below (c < value), matches (c,
+# one of a list of text values, written here or declared by the source contract as
+# {sourceContract: <property>}), below (c < value), atMost (c <= value), matches (c,
 # exactly as sent and untrimmed, matches the whole regular expression: stricter than equals, so a value that passes
 # can go into a concat as it is), or {all: [<condition>, ...]} (every one holds). A value is a
 # literal from the contract, a {concat: ...}, {sourceContract: <property>.<key>} for a fact the source's own
@@ -956,9 +963,15 @@ def _check_binding(model: str, dim: str, binding: Mapping[str, Any], columns: se
         raise ValueError(f"{where} grain is named in words")
 
 
-def _fact(value: Any, path: str, owner: str) -> Any:
+def _declared(value: Any, path: str) -> Any:
+    """What sits at a dotted path of declared properties, or None."""
     for key in [k for k in path.split(".") if k]:
         value = value.get(key) if isinstance(value, Mapping) else None
+    return value
+
+
+def _fact(value: Any, path: str, owner: str) -> Any:
+    value = _declared(value, path)
     if isinstance(value, list) and len(value) == 1:
         value = value[0]
     if value is None or isinstance(value, Mapping | list):
@@ -991,6 +1004,24 @@ def _value_sql(value: Any, ds: Dataset, known: frozenset[str] = frozenset()) -> 
     )
 
 
+def _one_of_sql(col: str, cond: Mapping[str, Any], ds: Dataset) -> str:
+    """Text compared trimmed, as equals: the row's value is one of a list the model contract quotes, or one its
+    source contract declares, so a publisher's list is written once."""
+    value = cond["oneOf"]
+    if isinstance(value, Mapping) and set(value) == {"sourceContract"}:
+        value = _declared(_custom_props(ds.contract.raw), str(value["sourceContract"]))
+    if not isinstance(value, list) or not value or not all(isinstance(v, str) for v in value):
+        raise ValueError(
+            "a derivedBy oneOf lists the text values it matches, or names a non-empty list of texts the source "
+            f"contract declares, as {{sourceContract: <property>}}: {dict(cond)!r}"
+        )
+    return f"trim(cast({col} as varchar)) in ({', '.join(_lit(v) for v in value)})"
+
+
+# The numeric tests: below leaves the cut point itself out, atMost takes it in.
+_CUT_POINTS = {"below": "<", "atMost": "<="}
+
+
 def _condition_sql(cond: Mapping[str, Any], ds: Dataset) -> str:
     if "all" in cond:
         if set(cond) != {"all"}:
@@ -1013,17 +1044,16 @@ def _condition_sql(cond: Mapping[str, Any], ds: Dataset) -> str:
         target = f"trim(cast({col} as varchar))" if isinstance(value, str) else col
         return f"{target} = {_value_sql(value, ds)}"
     if test == "oneOf":
-        # Text compared trimmed, as equals: the row's value is one of the listed values the contract quotes.
-        if not isinstance(value, list) or not value or not all(isinstance(v, str) for v in value):
-            raise ValueError(f"a derivedBy oneOf lists the text values it matches: {dict(cond)!r}")
-        return f"trim(cast({col} as varchar)) in ({', '.join(_lit(v) for v in value)})"
-    if test == "below":
-        return f"{col} < {_value_sql(value, ds)}"
+        return _one_of_sql(col, cond, ds)
+    if test in _CUT_POINTS:
+        return f"{col} {_CUT_POINTS[test]} {_value_sql(value, ds)}"
     if test == "matches":
         if not isinstance(value, str):
             raise ValueError(f"a derivedBy matches gives its regular expression as text: {dict(cond)!r}")
         return f"regexp_full_match(cast({col} as varchar), {_lit(value)})"
-    raise ValueError(f"unknown derivedBy test {test!r} (filled, blank, equals, oneOf, below, matches, all)")
+    raise ValueError(
+        f"unknown derivedBy test {test!r} (filled, blank, equals, oneOf, below, atMost, matches, all)"
+    )
 
 
 def _part_sql(part: Any, ds: Dataset, known: frozenset[str] = frozenset()) -> str:
@@ -1112,7 +1142,23 @@ def _newest_over_sql(spec: Any, ds: Dataset) -> str:
     return f"{_q(column)} = max({_q(column)}) over (partition by {over})"
 
 
+VISIBLE_TEXT = "visibleText"
+
+
+def _visible_text_column_sql(column: Any, ds: Dataset) -> str:
+    """A visibleText: only a required text column of the source contract, so the result is never empty or cast."""
+    declared = ds.contract.column(column) if column in ds.contract.column_names else None
+    if declared is None or not declared.required or declared.logical_type != "string":
+        raise ValueError(
+            f"a derivedBy {VISIBLE_TEXT} names a text column the source contract {ds.contract.id} declares "
+            f"required: {column!r} is not one"
+        )
+    return visible_text_sql(_q(column))
+
+
 def _derived_sql(spec: Mapping[str, Any], ds: Dataset, known: frozenset[str] = frozenset()) -> str:
+    if set(spec) == {VISIBLE_TEXT}:
+        return _visible_text_column_sql(spec[VISIBLE_TEXT], ds)
     if set(spec) == {NEWEST_OVER}:
         return _newest_over_sql(spec[NEWEST_OVER], ds)
     if set(spec) == {"value"}:
@@ -1137,8 +1183,8 @@ def _derived_sql(spec: Mapping[str, Any], ds: Dataset, known: frozenset[str] = f
         branches = "".join(f" when {when} then {then}" for when, then in whens)
         return f"case{branches} else {otherwise} end"
     raise ValueError(
-        "a derivedBy declares value, concat, newestOver, or cases and otherwise (optionally otherwiseWarns): "
-        f"{dict(spec)!r}"
+        "a derivedBy declares value, concat, visibleText, newestOver, or cases and otherwise (optionally "
+        f"otherwiseWarns): {dict(spec)!r}"
     )
 
 
@@ -1148,10 +1194,10 @@ def _uses_newest_over(value: Any) -> bool:
 
 
 def _reads_a_source(value: Any) -> bool:
-    """Whether a derivedBy reads anything from a source: a sourceContract or catalog fact, a concat or a
-    newestOver."""
+    """Whether a derivedBy reads anything from a source: a sourceContract or catalog fact, a concat, a
+    visibleText or a newestOver."""
     if isinstance(value, Mapping):
-        return bool({"sourceContract", "catalog", "concat", NEWEST_OVER} & set(value)) or any(
+        return bool({"sourceContract", "catalog", "concat", VISIBLE_TEXT, NEWEST_OVER} & set(value)) or any(
             _reads_a_source(v) for v in value.values()
         )
     if isinstance(value, list):
@@ -1162,7 +1208,8 @@ def _reads_a_source(value: Any) -> bool:
 def hand_written_derived_sql(spec: Mapping[str, Any]) -> str:
     """The SQL expression a hand-written model's derivedBy declares, which its SQL must write exactly: compiled as a
     generated mart's is. A hand-written model has no one source, so its derivedBy gives only literal values and
-    tests its own columns; one that reads a source's fact or concatenates columns is refused."""
+    tests its own columns; one that reads a source's fact or a source's column (concat, visibleText) is
+    refused."""
     if _reads_a_source(spec):
         raise ValueError(
             f"a hand-written model's derivedBy gives literal values only, reading no source fact: {dict(spec)!r}"
@@ -1530,17 +1577,24 @@ def derived_by_tests(contract: Contract) -> dict[str, list[dict[str, Any]]]:
 # changed, summed or added, so every flag, its meaning, its status and the row's provenance pass through. Each
 # column is the mart column its sourceField names (or its own name), with the same physical type; derivedBy may
 # give only {value: ...}, one value on every row (such as the source id), because a view curates and never
-# computes. Where the where column is the mart's condition column keyed by label, each value must be one of the
-# condition labels the source's catalog entry lists, so a misspelt label fails here, not as an empty port. A view
+# computes. Where the where column holds the source's condition labels (the mart's condition column keyed by
+# label, or a column passing through the source column the catalog and semantic model name as the condition's),
+# each value must be one of the labels the catalog entry lists; where it passes through a source column that
+# declares an enum, one of the enum's values. So a misspelt value fails here, not as an empty port. A view
 # keeps every column of its mart, each carrying the mart column's declaration unchanged (type, unit, required,
 # codes, description; only the where column may describe itself), so no flag, status or provenance column can be
-# left behind and no description can drift from the mart's. A derivedBy value goes only on a column the mart
+# left behind and no description can drift from the mart's. Where the where makes part of a description untrue of
+# the port, the column declares a viewNote, one short text the generator writes after the mart's description, which
+# stays first and unchanged; never on the where column or a derivedBy one, which the view describes itself. A
+# derivedBy value goes only on a column the mart
 # lacks, and a source_id value must name the mart's own source. A view also declares its own conformedDimensions.
 # Views over live-only marts are refused until the live read runs them (live.py runs only fct_<id>).
 # "View" names the data product's port, not dbt's materialization: each is materialized as a table like every
 # mart, so its contract is enforced (dbt doesn't enforce one on a view) and a release can ship the
 # port as its own file.
 VIEW = "view"
+# The custom property of a view's column whose text follows its mart's description (see VIEW).
+COLUMN_NOTE = "viewNote"
 # The physical types a view's one literal value may be declared as, by the value's YAML type.
 _LITERAL_TYPES: dict[type, tuple[str, ...]] = {
     str: ("VARCHAR",),
@@ -1620,6 +1674,7 @@ def view_mart(
     where_column = (_view_where(contract, view) or ("", []))[0]
     if where_column and where_column not in columns:
         raise ValueError(f"{contract.id}: {VIEW} where reads {where_column}, which {mart.id} doesn't have")
+    _check_column_notes(contract, where_column)
     for prop in _mart_properties(contract):
         custom = _custom_props(prop)
         if DERIVED_BY in custom:
@@ -1665,14 +1720,7 @@ def view_mart(
     where = _view_where(contract, view)
     if where is not None:
         column, values = where
-        condition = (conformed_dimensions(mart) or {}).get("condition", {})
-        if condition.get("column") == column and condition.get("keyedBy") == "label":
-            listed = set(ds.entry.conditions.labels)
-            unlisted = [v for v in values if v not in listed]
-            if unlisted:
-                raise ValueError(
-                    f"{contract.id}: {unlisted[0]!r} is not a condition label catalog/{ds.id} lists"
-                )
+        _check_where_values(contract, mart, ds, column, values)
         if column not in _view_read(contract):
             raise ValueError(f"{contract.id}: a {VIEW} selects the column its where reads ({column})")
     left_out = sorted(set(columns) - _view_read(contract))
@@ -1702,6 +1750,82 @@ def view_mart(
             f"{contract.id}: a {VIEW}'s limitations carry {mart.id}'s word for word, open questions included"
         )
     return mart, ds
+
+
+def _check_column_notes(contract: Contract, where_column: str) -> None:
+    """Refuse a viewNote that isn't text, or sits on a column the view describes itself (see VIEW)."""
+    for prop in _mart_properties(contract):
+        custom = _custom_props(prop)
+        if COLUMN_NOTE not in custom:
+            continue
+        note = custom[COLUMN_NOTE]
+        if not isinstance(note, str) or not note.strip() or note != note.strip():
+            raise ValueError(
+                f"{contract.id}: {prop['name']}'s {COLUMN_NOTE} is a short text, with no spaces around it"
+            )
+        if DERIVED_BY in custom or str(custom.get("sourceField") or prop["name"]) == where_column:
+            raise ValueError(
+                f"{contract.id}: {prop['name']} takes no {COLUMN_NOTE}: the view writes its description itself, "
+                "so say it there"
+            )
+
+
+def _noted(description: Any, note: Any) -> Any:
+    """A view column's description: its mart's, then the view's note where it declares one."""
+    return description if note is None else " ".join(filter(None, (description, note)))
+
+
+def _source_column(mart: Contract, ds: Dataset, column: str) -> str | None:
+    """The source contract's column a mart column passes through as it is, through a period model's lineage too;
+    None where the mart or the period model works the column out."""
+    prop = next(p for p in _mart_properties(mart) if p["name"] == column)
+    custom = _custom_props(prop)
+    if DERIVED_BY in custom:
+        return None
+    field: str | None = str(custom.get("sourceField") or column)
+    model = mart_input(mart)
+    if model != f"int_{ds.id}":
+        field = period_lineage(ds).get(model, {}).get(str(field))
+    return field if field in ds.contract.column_names else None
+
+
+def _holds_labels(mart: Contract, ds: Dataset, column: str) -> bool:
+    """Whether a mart column holds the source's condition labels, by what the mart, catalog and semantic model
+    declare."""
+    condition = (conformed_dimensions(mart) or {}).get("condition", {})
+    if condition.get("column") == column and condition.get("keyedBy") == "label":
+        return True
+    dimension = ds.entry.conditions.dimension
+    if dimension is None or ds.semantic is None or not ds.entry.conditions.labels:
+        return False
+    return _source_column(mart, ds, column) == ds.semantic.dimension(dimension).column
+
+
+def _declared_values(mart: Contract, ds: Dataset, column: str) -> tuple[tuple[str, ...], str]:
+    """The values a mart column is declared to take, and where that is said: the catalog's condition labels, or the
+    source column's enum. Empty where nothing lists them."""
+    if _holds_labels(mart, ds, column):
+        return tuple(ds.entry.conditions.labels), f"a condition label catalog/{ds.id} lists"
+    source = _source_column(mart, ds, column)
+    listed = tuple(ds.contract.column(source).enum) if source else ()
+    return listed, f"a {column} value {ds.entry.contract} lists"
+
+
+def _check_where_values(
+    contract: Contract, mart: Contract, ds: Dataset, column: str, values: Sequence[str]
+) -> None:
+    """Refuse a where value the column can't hold, where a declared list says what it holds, and a where on a key
+    made from a label (visibleText): no list holds its values, so a misspelt one would build an empty port."""
+    spec = _custom_props(_mart_prop(mart, column) or {}).get(DERIVED_BY)
+    if isinstance(spec, Mapping) and VISIBLE_TEXT in spec:
+        raise ValueError(
+            f"{contract.id}: a {VIEW} where reads the label as printed ({spec[VISIBLE_TEXT]}), not {column}, the "
+            "key made from it"
+        )
+    listed, said = _declared_values(mart, ds, column)
+    unlisted = [v for v in values if v not in listed]
+    if listed and unlisted:
+        raise ValueError(f"{contract.id}: {unlisted[0]!r} is not {said}")
 
 
 def _limitations(contract: Contract) -> str:
@@ -1755,10 +1879,12 @@ def _view_column_differs(view: Mapping[str, Any], mart: Mapping[str, Any], *, de
     """The first part of a mart column's declaration a view's column doesn't carry unchanged, or None. The name,
     the sourceField and the mart's own derivedBy (how the mart made the column) are the view's to differ in."""
     skip = {"name", "customProperties"} | ({"description"} if describe else set())
+    note = _custom_props(view).get(COLUMN_NOTE)
     for key in sorted((set(view) | set(mart)) - skip):
-        if view.get(key) != mart.get(key):
+        carried = _noted(mart.get(key), note) if key == "description" else mart.get(key)
+        if view.get(key) != carried:
             return key
-    own = {"sourceField", DERIVED_BY}
+    own = {"sourceField", DERIVED_BY, COLUMN_NOTE}
     view_custom = {k: v for k, v in _custom_props(view).items() if k not in own}
     mart_custom = {k: v for k, v in _custom_props(mart).items() if k not in own}
     for key in sorted(set(view_custom) | set(mart_custom)):
@@ -1771,14 +1897,16 @@ def _view_column_differs(view: Mapping[str, Any], mart: Mapping[str, Any], *, de
 _VIEW_COLUMNS = re.compile(r"(?ms)^( +)properties:\n.*?(?=^\S|\Z)")
 VIEW_NOTE = (
     "# `make contracts` writes these from the mart's contract, after the view's own columns (derivedBy). By hand: "
-    "those, and\n# the description of the column the view's where reads."
+    "those,\n# the description of the column the view's where reads, and any viewNote, written after the mart's "
+    "description."
 )
 
 
 def view_contract_text(path: str, text: str, contract: Contract, mart: Contract) -> str:
     """A view's contract with every column of its mart carried, as the mart declares it (see VIEW), so a change to a
     mart's column reaches each view of it. The view's own columns (derivedBy) come first; a column keeps the name
-    the view gives it, and the where column keeps the description the view gives it.
+    the view gives it, the where column keeps the description the view gives it, and a column with a viewNote gets
+    it after the mart's description.
 
     A view's column the mart doesn't have is refused, never dropped: its readers would lose it unannounced."""
     custom = _custom_props((contract.raw.get("schema") or [{}])[0])
@@ -1811,8 +1939,13 @@ def view_contract_text(path: str, text: str, contract: Contract, mart: Contract)
             "name": mine.get(field, prop)["name"],
             "customProperties": [*kept, {"property": "sourceField", "value": field}],
         }
+        note = _custom_props(mine.get(field, {})).get(COLUMN_NOTE)
+        if note is not None:
+            column["customProperties"].insert(-1, {"property": COLUMN_NOTE, "value": note})
         if where and field == where[0] and field in mine:
             column["description"] = mine[field].get("description")
+        elif note is not None:
+            column["description"] = _noted(prop.get("description"), note)
         columns.append(column)
     body = VIEW_NOTE + "\n" + yaml.safe_dump(columns, sort_keys=False, allow_unicode=True, width=116)
     out = _VIEW_COLUMNS.sub(lambda m: f"{m[1]}properties:\n" + textwrap.indent(body, m[1]), text, count=1)
@@ -1936,8 +2069,21 @@ def view_sql(contract: Contract, contract_path: str, mart: Contract, ds: Dataset
     )
 
 
+def _left_out_match(mart: Contract, ds: Dataset, column: str, values: Sequence[str]) -> str:
+    """The mart rows whose value matches a declared one once case, outer spaces and zero-width characters are
+    ignored. A value the catalog or the source contract lists is its own, not a respelling, so one the view didn't
+    choose is left out of the match."""
+    folded = [visible_text(v).strip().lower() for v in values]
+    match = f"lower(trim({visible_text_sql(_q(column))})) in ({', '.join(_lit(v) for v in folded)})"
+    listed, _said = _declared_values(mart, ds, column)
+    others = [v for v in listed if v not in values and visible_text(v).strip().lower() in folded]
+    if others:
+        match += f" and {_q(column)} not in ({', '.join(_lit(v) for v in others)})"
+    return match
+
+
 def view_tests(
-    contract: Contract, mart: Contract
+    contract: Contract, mart: Contract, ds: Dataset
 ) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
     """A view's product tests. Errors: its row count equals the mart's rows that its where keeps, and its where
     column holds only the declared values (it can't fail while the where stands; it guards the SQL against a later
@@ -1975,14 +2121,13 @@ def view_tests(
     column_tests: dict[str, list[dict[str, Any]]] = {}
     if where is not None:
         column, values = where
-        folded = f"lower(trim({_q(column)})) in ({', '.join(_lit(v.strip().lower()) for v in values)})"
         tests.append(
             {
                 "dbt_expectations.expect_table_row_count_to_equal_other_table": {
                     "name": f"{contract.id}_no_respelt_{column}_left_out",
                     "arguments": {
                         "compare_model": f"ref('{view['model']}')",
-                        "compare_row_condition": folded,
+                        "compare_row_condition": _left_out_match(mart, ds, column, values),
                     },
                     "config": {"severity": "warn"},
                 }
@@ -2028,7 +2173,8 @@ def _lit(value: str) -> str:
 
 
 def _key_sql(col: str) -> str:
-    """SQL for registry.label_key (the same edge whitespace, case and dots as the read path)."""
+    """SQL for registry.label_key (the same edge whitespace, case, dots and zero-width characters as the read
+    path)."""
     return label_key_sql(_q(col))
 
 
@@ -2620,6 +2766,8 @@ def _columns_read(spec: Any) -> list[str]:
     if isinstance(spec, Mapping):
         if "column" in spec:
             found.append(str(spec["column"]))
+        if VISIBLE_TEXT in spec:
+            found.append(str(spec[VISIBLE_TEXT]))
         found += [str(p) for p in spec.get("concat") or [] if isinstance(p, str)]
         for value in spec.values():
             found += _columns_read(value)
@@ -3052,7 +3200,8 @@ def observed_places_sql(registry: Registry) -> str:
     )
     return (
         f"-- {HEADER.format(src='contracts/ (schema customProperties.conformedDimensions)')}\n"
-        "-- A place label matches dim_place by name (label_key: case, edge spaces and dots ignored) at the levels the\n"
+        "-- A place label matches dim_place by name (label_key: case, edge spaces, dots and zero-width\n"
+        "-- characters ignored) at the levels the\n"
         "-- source reports, or by its contract's conformedDimensions label; FIPS sources build the key (county 000 is\n"
         "-- the Census file's state row). dim_place's label aliases (readIn: labels) are matched too. A label that names\n"
         "-- no place in dim_place, or names more than one, is left out of this observed list; flag_unmapped_places queues it for review.\n"
@@ -4549,7 +4698,7 @@ def generate(registry: Registry) -> dict[Path, str]:
         layer = model_layer(contract)
         if mart_view(contract) is not None:
             mart, ds = view_mart(contract, by_id, registry)
-            tests, column_tests = view_tests(contract, mart)
+            tests, column_tests = view_tests(contract, mart, ds)
             out[MODELS_DIR / layer / f"{contract.id}.sql"] = view_sql(contract, str(path), mart, ds)
             out[MODELS_DIR / layer / f"{contract.id}.yml"] = _model_yml(
                 contract,
