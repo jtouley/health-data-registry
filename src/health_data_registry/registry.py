@@ -706,6 +706,8 @@ IdArea = Literal[
     "vaccine_preventable",
     "enteric",
     "vector_borne",
+    # Diseases on WHO's list of neglected tropical diseases with no closer area above (leprosy, rabies).
+    "neglected_tropical",
 ]
 
 

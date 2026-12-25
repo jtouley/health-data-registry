@@ -8,7 +8,7 @@ country: null
 research_areas:
 - infectious_disease
 id_areas:
-- vector_borne
+- neglected_tropical
 years:
   start: 2010
   end: null

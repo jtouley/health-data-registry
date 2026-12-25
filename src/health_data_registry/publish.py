@@ -111,6 +111,7 @@ AREA_TAGS = {
     "vaccine_preventable": "vaccine-preventable-diseases",
     "enteric": "enteric-infections",
     "vector_borne": "vector-borne-diseases",
+    "neglected_tropical": "neglected-tropical-diseases",
 }
 
 
