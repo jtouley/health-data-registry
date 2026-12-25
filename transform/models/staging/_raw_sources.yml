@@ -13670,7 +13670,7 @@ sources:
       model). Private tier: never in the lake or a release. Read from the source''s own private store on this machine,
       complete partitions only, and only by a build that turns the private tier on (the private_tier var).'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.3.2
       contract: contracts/icid_abstracts.odcs.yaml
       load: snapshot
       load_key: []

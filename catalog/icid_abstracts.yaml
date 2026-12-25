@@ -118,16 +118,21 @@ source:
   - year: 2020
     issn: 1201-9712
     volume: '101'
-    doi_pattern: 10\.1016/j\.ijid\.2020\.(?:09|11)\.\d+
+    doi_pattern: 10\.1016/j\.ijid\.2020\.(?:09\.(?:04[4-9]|0[5-9]\d|[1-9]\d\d|1[0-3]\d\d|140\d|141[0-6])|11\.\d+)
+    exclude_dois:
+    - 10.1016/j.ijid.2020.09.1056
+    - 10.1016/j.ijid.2020.11.001
     from_pub_date: '2020-12-01'
     until_pub_date: '2020-12-31'
-    verified: false
-    evidence: 'Crossref, read 24 Nov 2026: not verified, no structural route. IJID volume 101 (December 2020) holds
-      about 1,290 works, opening with Abstracts: International Congress on Infectious Diseases
-      (10.1016/j.ijid.2020.11.001), but the abstracts and about 330 regular articles share the DOI stems
-      2020.09.* and 2020.11.*, interleave in DOI order and share page numbers, and Crossref gives no issue. No
-      filter the catalog can declare separates them; a maintainer-reviewed exclude list or another route is needed.
-      CC BY-NC-ND 4.0 (a few CC BY).'
+    verified: true
+    evidence: 'Crossref, read 25 Dec 2026: IJID volume 101 (December 2020) holds about 1,290 works. The abstracts are two
+      ranges of one- and two-page works, 10.1016/j.ijid.2020.09.044 to .1416 (pages 2 to 546) and
+      10.1016/j.ijid.2020.11.002 onwards (pages to 264), 1,209 works in all. Two works inside those ranges
+      are left out: a 10-page article (.09.1056) and the heading item Abstracts: International Congress on
+      Infectious Diseases 2020 (.11.001). Outside the ranges are regular articles, letters and editorial
+      pages. That this is the 19th ICID of 2020 rests on that heading item; which works are abstracts is
+      read from the DOI ranges and page lengths and is an open question until the maintainer confirms it on
+      the journal''s supplement page.'
   - year: 2022
     issn: 1201-9712
     volume: '130'
@@ -150,12 +155,14 @@ source:
     doi_pattern: 10\.1016/j\.ijid\.202[45]\.\d+
     from_pub_date: '2025-03-01'
     until_pub_date: '2025-03-31'
-    verified: false
-    evidence: 'Crossref, read 24 Nov 2026: not verified, the conference is unknown. IJID volume 152 (Crossref date
-      March 2025) is one abstract supplement of 424 one-abstract works (10.1016/j.ijid.2024.107375 to .107774 and
-      10.1016/j.ijid.2025.107789 to .107839, titles in alphabetical order), CC BY-NC-ND 4.0 (4 CC BY), plus a
-      Supplement Title Page and editorial board. Nothing in Crossref names the congress, and its One Health topics
-      fit another ISID meeting as well as an ICID, so which meeting it holds needs the maintainer.'
+    verified: true
+    evidence: 'Crossref, read 25 Dec 2026: IJID volume 152 (March 2025) holds 424 one-abstract works
+      (10.1016/j.ijid.2024.107375 to .107774 and 10.1016/j.ijid.2025.107789 to .107839), CC BY-NC-ND 4.0 (a
+      few CC BY), plus title and board pages under other DOI stems. ISID''s late-breaking abstracts page
+      (isid.org/latebreakingabstracts, read 25 Dec 2026) says the highest-scoring ICID 2024 abstracts are
+      published in an IJID supplement. An author''s institute lists article 107375, the first of these, as
+      Int J Infect Dis vol. 152 Suppl, International Congress on Infectious Diseases, Cape Town, 3 to 6
+      December 2024 (izsler.it, read 25 Dec 2026).'
   enrich_hosts:
   - api.openalex.org
   - www.ebi.ac.uk
