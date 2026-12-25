@@ -13,8 +13,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_ryan_white.odcs.yaml
     contract_id: detroit_dhd_ryan_white
-    contract_version: 0.1.0
-    contract_status: draft
+    contract_version: 0.1.1
   data_tests:
   - odcs_check:
       name: detroit_dhd_ryan_white_has_rows

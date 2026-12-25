@@ -231,7 +231,7 @@ def test_a_store_that_cant_be_read_is_named_without_its_dataset_or_the_error(
     release = threading.Event()
 
     def flaky(repo: str, token: str, local_dir: Path) -> str | None:
-        if local_dir.name == f".{first}.new":
+        if local_dir.name.startswith(f".{first}.new-"):
             raise RuntimeError(f"404 for https://huggingface.co/datasets/{repo}")
         release.wait(30)  # a hub that never answers
         return None

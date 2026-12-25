@@ -62,6 +62,7 @@ def datasets(registry: Registry) -> dict[str, set[str]]:
     used["dashboard-scan.yml"] = {index, copies}
     used["document-watch.yml"] = {index}
     used["sitemaps.yml"] = {index, copies}
+    used["golden.yml"] = {naming.ops_dataset("golden", owner)}
     used[REFRESH] = {naming.ops_dataset(job, owner) for job in refresh_ops()}
     # A blocked source's store may never have been created, and no job fails without it.
     used[READS_ONLY] = {

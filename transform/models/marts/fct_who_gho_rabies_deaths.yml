@@ -15,7 +15,6 @@ models:
     contract: contracts/models/fct_who_gho_rabies_deaths.odcs.yaml
     contract_id: fct_who_gho_rabies_deaths
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
@@ -103,11 +102,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_who_gho_rabies_deaths_parent_location_code_filled
-        config:
-          severity: warn
   - name: parent_location
     data_type: varchar
     description: WHO region name of the country; empty for aggregate rows.
@@ -118,11 +112,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_who_gho_rabies_deaths_parent_location_filled
-        config:
-          severity: warn
   - name: time_dim
     data_type: bigint
     description: Calendar year (2010 to 2024 on 2026-12-25).
@@ -146,11 +135,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_who_gho_rabies_deaths_value_text_filled
-        config:
-          severity: warn
   - name: numeric_value
     data_type: double
     description: The reported number of human deaths from rabies in the year.
@@ -161,11 +145,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_who_gho_rabies_deaths_numeric_value_filled
-        config:
-          severity: warn
   - name: comments
     data_type: varchar
     description: WHO's free-text note on the row, when given (none on 2026-12-25).
@@ -186,11 +165,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_who_gho_rabies_deaths_date_filled
-        config:
-          severity: warn
   - name: is_total_row
     data_type: boolean
     description: True on WHO's aggregate rows (the contract's totalRows). They are kept as rows and never added

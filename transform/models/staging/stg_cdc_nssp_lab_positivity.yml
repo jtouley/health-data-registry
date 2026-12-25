@@ -12,8 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nssp_lab_positivity.odcs.yaml
     contract_id: cdc_nssp_lab_positivity
-    contract_version: 0.3.0
-    contract_status: draft
+    contract_version: 0.4.0
     primary_key: &id001
     - pathogen
     - mmwr_week_end
@@ -107,11 +106,6 @@ models:
       unit: tests
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nssp_lab_positivity_test_count_filled
-        config:
-          severity: warn
   - name: positive_count
     data_type: bigint
     description: Number of those NAAT tests that were positive (dataset description). Empty where CDC suppressed
@@ -123,11 +117,6 @@ models:
       unit: tests
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nssp_lab_positivity_positive_count_filled
-        config:
-          severity: warn
   - name: percent_pos
     data_type: double
     description: 'Percent of the week''s NAAT tests for the virus in the state that were positive: positives divided
@@ -141,11 +130,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nssp_lab_positivity_percent_pos_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

@@ -1,0 +1,202 @@
+dataset: nchs_resp_deaths_week_age
+# 0.1.0: first draft. Every figure is one published cell for one jurisdiction of residence, age group and MMWR week.
+# Every row of the table is weekly (the contract's period_group and indicator rules). Nothing is added: not weeks into
+# a year (a year is never built from provisional weeks), not causes, not into All Ages or the US and region rows.
+version: 0.1.0
+dimensions:
+- name: place
+  column: jurisdiction
+  type: categorical
+  non_additive: true
+  non_additive_reason: the United States and the HHS regions hold the states beside them, and New York excludes
+    New York City; read one jurisdiction as published
+  description: 'Where the people who died lived: the United States, a state, the District of Columbia, New York
+    City or an HHS region.'
+- name: age
+  column: age_group
+  type: categorical
+  non_additive: true
+  non_additive_reason: All Ages sits beside its three groups
+  description: All Ages, 0-17 years, 18-64 years or 65 years and over.
+- name: week_ending
+  column: week_ending_date
+  type: time
+  grain: week
+  non_additive: true
+  non_additive_reason: each week is its own count
+  description: The Saturday that ends the week.
+measures:
+- name: covid_deaths
+  column: covid_19_deaths
+  kind: count
+  unit: deaths
+  suppressed:
+    low: 1
+    high: 9
+    flag: footnote
+  description: Deaths involving COVID-19 (U07.1) in the week, jurisdiction and age group, as published; empty where
+    NCHS suppressed a count from 1 to 9.
+- name: influenza_deaths
+  column: influenza_deaths
+  kind: count
+  unit: deaths
+  suppressed:
+    low: 1
+    high: 9
+    flag: footnote
+  description: Deaths involving influenza (J09-J11) in the week, jurisdiction and age group, as published; empty
+    where NCHS suppressed a count from 1 to 9.
+- name: pneumonia_deaths
+  column: pneumonia_deaths
+  kind: count
+  unit: deaths
+  suppressed:
+    low: 1
+    high: 9
+    flag: footnote
+  description: Deaths involving pneumonia (J12.0-J18.9) in the week, jurisdiction and age group, as published; empty
+    where NCHS suppressed a count from 1 to 9.
+- name: pneumonia_or_influenza_deaths
+  column: pneumonia_or_influenza
+  kind: count
+  unit: deaths
+  suppressed:
+    low: 1
+    high: 9
+    flag: footnote
+  description: Deaths involving pneumonia or influenza in the week, jurisdiction and age group, as published; empty
+    where NCHS suppressed a count from 1 to 9.
+- name: pic_deaths
+  column: pneumonia_influenza_or_covid
+  kind: count
+  unit: deaths
+  suppressed:
+    low: 1
+    high: 9
+    flag: footnote
+  description: Deaths involving pneumonia, influenza or COVID-19 in the week, jurisdiction and age group, as published;
+    empty where NCHS suppressed a count from 1 to 9.
+- name: all_cause_deaths
+  column: total_deaths
+  kind: count
+  unit: deaths
+  suppressed:
+    low: 1
+    high: 9
+    flag: footnote
+  description: Deaths from all causes in the week, jurisdiction and age group, as published; empty where NCHS suppressed
+    a count from 1 to 9.
+metrics:
+- name: weekly_covid_deaths
+  description: Deaths involving COVID-19 (U07.1) for one jurisdiction of residence, age group and week, as published
+    (empty where suppressed); never added across causes, jurisdictions or age groups.
+  measure: covid_deaths
+  aggregation: none
+  exclude_total_rows: false
+- name: weekly_influenza_deaths
+  description: Deaths involving influenza (J09-J11) for one jurisdiction of residence, age group and week, as published
+    (empty where suppressed); never added across causes, jurisdictions or age groups.
+  measure: influenza_deaths
+  aggregation: none
+  exclude_total_rows: false
+- name: weekly_pneumonia_deaths
+  description: Deaths involving pneumonia (J12.0-J18.9) for one jurisdiction of residence, age group and week, as
+    published (empty where suppressed); never added across causes, jurisdictions or age groups.
+  measure: pneumonia_deaths
+  aggregation: none
+  exclude_total_rows: false
+- name: weekly_pneumonia_or_influenza_deaths
+  description: Deaths involving pneumonia or influenza for one jurisdiction of residence, age group and week, as
+    published (empty where suppressed); never added across causes, jurisdictions or age groups.
+  measure: pneumonia_or_influenza_deaths
+  aggregation: none
+  exclude_total_rows: false
+- name: weekly_pic_deaths
+  description: Deaths involving pneumonia, influenza or COVID-19 for one jurisdiction of residence, age group and
+    week, as published (empty where suppressed); never added across causes, jurisdictions or age groups.
+  measure: pic_deaths
+  aggregation: none
+  exclude_total_rows: false
+- name: weekly_all_cause_deaths
+  description: Deaths from all causes for one jurisdiction of residence, age group and week, as published (empty
+    where suppressed); never added across causes, jurisdictions or age groups.
+  measure: all_cause_deaths
+  aggregation: none
+  exclude_total_rows: false
+series:
+- condition: COVID-19 deaths
+  label: COVID-19 deaths by week and jurisdiction of residence, all ages (NCHS death certificates, weeks of 2020
+    to October 2023, provisional)
+  metric: weekly_covid_deaths
+  measure: deaths
+  filters:
+    age: All Ages
+  location_dimension: place
+  time_dimension: week_ending
+  asked_with:
+  - death
+  - deaths
+  - died
+  - mortality
+- condition: Influenza deaths
+  label: Influenza deaths by week and jurisdiction of residence, all ages (NCHS death certificates, weeks of 2020
+    to October 2023, provisional)
+  metric: weekly_influenza_deaths
+  measure: deaths
+  filters:
+    age: All Ages
+  location_dimension: place
+  time_dimension: week_ending
+  asked_with:
+  - death
+  - deaths
+  - died
+  - mortality
+- condition: Pneumonia deaths
+  label: Pneumonia deaths by week and jurisdiction of residence, all ages (NCHS death certificates, weeks of 2020
+    to October 2023, provisional)
+  metric: weekly_pneumonia_deaths
+  measure: deaths
+  filters:
+    age: All Ages
+  location_dimension: place
+  time_dimension: week_ending
+  asked_with:
+  - death
+  - deaths
+  - died
+  - mortality
+- condition: Deaths with pneumonia or influenza
+  label: Deaths with pneumonia or influenza by week and jurisdiction of residence, all ages (NCHS death certificates,
+    weeks of 2020 to October 2023, provisional)
+  metric: weekly_pneumonia_or_influenza_deaths
+  measure: deaths
+  filters:
+    age: All Ages
+  location_dimension: place
+  time_dimension: week_ending
+  asked_with:
+  - death
+  - deaths
+  - died
+  - mortality
+- condition: Deaths with pneumonia, influenza or COVID-19
+  label: Deaths with pneumonia, influenza or COVID-19 by week and jurisdiction of residence, all ages (NCHS death
+    certificates, weeks of 2020 to October 2023, provisional)
+  metric: weekly_pic_deaths
+  measure: deaths
+  filters:
+    age: All Ages
+  location_dimension: place
+  time_dimension: week_ending
+  asked_with:
+  - death
+  - deaths
+  - died
+  - mortality
+breakdowns:
+- by: age_group
+  dimension: age
+  label: '{condition} by week and jurisdiction of residence, ages {value} (NCHS death certificates, weeks of 2020
+    to October 2023, provisional)'
+  source: the contract's age_group column (0-17 years, 18-64 years, 65 years and over)

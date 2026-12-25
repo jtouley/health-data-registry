@@ -12,5 +12,6 @@ crawl:                                   # every long crawl saves its place and 
   time_limit_s: 18000                    # stop, save and go on next run, before the job's own 6 h limit
   retry_waits_s: [300, 900]              # a publisher error: try the same crawl again after each of these waits
   listing_max_requests: 140              # one slice of a listing crawl (about 4.7 h at 120 s a page)
+  live_copy_max_age_days: 7              # a saved copy of a source read live is read again at least this often
   state_datasets:                        # keeps the checkpoint the CROI crawl already has
     croi_abstracts_index: croi-crawl

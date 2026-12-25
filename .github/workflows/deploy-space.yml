@@ -15,7 +15,9 @@
 # (docs/dev/automation.md); its secrets live there, so no other ref or workflow can read them. `verify` stays
 # as defence in depth.
 #
-# A failed verify or deploy on a release tag opens, or comments on, the one open "Space deploy failed" issue
+# After a deploy, keep-live starts keep-live.yml on main, which saves the live sources' tables with this release's code.
+#
+# A failed verify, deploy or keep-live start on a release tag opens, or comments on, the one open "Space deploy failed" issue
 # (report-failure, the only job with issues: write).
 #
 # Secrets: HF_TOKEN (HF_SPACE_TOKEN, if set, overrides it with a token limited to the Space), set only on the
@@ -67,6 +69,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: space
+    outputs:
+      deployed: ${{ steps.gate.outputs.go }}
     env:
       HF_HUB_DISABLE_TELEMETRY: "1"
       HDR_HF_OWNER: ${{ vars.HDR_HF_OWNER }}
@@ -121,34 +125,56 @@ jobs:
           uv run --no-sync hf upload "$space_repo" space . --repo-type space --delete "*" \
             --commit-message "Deploy ${TAG} (${GITHUB_SHA})"
 
+  # The saved tables of the sources read live are readable only by the models they were built with, so they are
+  # built again for the release just deployed (keep-live.yml, from main).
+  keep-live:
+    name: Save the live sources' tables for this release
+    needs: deploy
+    if: needs.deploy.outputs.deployed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # start a workflow run; this job reads and writes nothing else
+    steps:
+      - name: Run keep-live.yml on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh workflow run keep-live.yml --repo "$GITHUB_REPOSITORY" --ref main -f release="$TAG" -f due_only=true
+
   # Without this, a refused tag or a failed upload shows only on the Actions tab (#530). refuse is left out: a manual
   # run on another ref fails there for the person who started it, and this job runs on release tags only.
   report-failure:
     name: Open or update the deploy-failure issue
-    needs: [verify, deploy]
+    needs: [verify, deploy, keep-live]
     if: ${{ failure() && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read # the shared alert script
       issues: write # open or comment on the failure issue
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/alert_issue.sh
+          sparse-checkout-cone-mode: false
       - name: Open or comment on the deploy-failure issue
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           TITLE: "Space deploy failed"
           LABELS: "type: ci,area: hosted,priority: p1"
+          KEEP_LIVE: ${{ needs.keep-live.result }}
         run: |
           body="The Space deploy of $GITHUB_REF_NAME failed: $RUN_URL
 
           A tag pushed before CI on main passed for its commit fails at verify: once CI is green, re-run the failed
           jobs of that run. A failed upload or Dockerfile pin is in the run log; the hosted server keeps serving the
           release it had. Close this issue once the Space runs the new release."
-          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
-            --search "\"$TITLE\" in:title" --json number,title \
-            --jq "map(select(.title == \"$TITLE\")) | .[0].number // empty")
-          if [ -n "$number" ]; then
-            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "Failed again on $GITHUB_REF_NAME: $RUN_URL"
-          else
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body" --label "$LABELS"
+          if [ "$KEEP_LIVE" = "failure" ]; then
+            body="The Space has $GITHUB_REF_NAME, but keep-live.yml could not be started: $RUN_URL
+
+          Start it from main (Actions, Keep live tables), or the live sources' saved tables stay the old release's."
           fi
+          scripts/alert_issue.sh "$body" "Failed again on $GITHUB_REF_NAME: $RUN_URL"

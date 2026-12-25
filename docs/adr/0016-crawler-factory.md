@@ -1,7 +1,8 @@
 # 0016. Crawler factory: generic adapter types, per-source config, declared extensions
 
 - **Status:** Accepted (maintainer, 27 Nov 2026); superseded in part by [ADR 0021](0021-declared-post-requests.md)
-  (11 Dec 2026): the shared fetch core may send a declared POST request on `https_file` (sections 2 and 4)
+  (11 Dec 2026): the shared fetch core may send a declared POST request on `https_file` (sections 2 and 4). Corrected on 25 Dec 2026 (#638): a `staging`
+  extension may also read a period from the publisher's own fields, as ILINet's does
 - **Date:** 2026-11-25
 - **Spec:** "Crawling"; the maintainer's direction of 25 Nov 2026
 - **Supersedes in part:** [ADR 0013](0013-browser-fetcher-on-government-hosts.md)'s stop rule for a
@@ -179,7 +180,7 @@ Hook points, each with a fixed signature:
 | `resolve` | before fetching | turn the catalog URL plus the index bytes the core fetched there into the one link to read (a metastore record), matching its arguments exactly, never as a pattern or a "newest" pick | fetch anything itself; return a link the core then reads outside its own entry's hosts and `scope_paths` (section 4: the link and every redirect from it must match `scope_paths` whole) |
 | `locate` | after fetching, before parsing | say where the data sit in the raw bytes (a header row, a sheet, a table) | change a value |
 | `parse` | in place of the type's record reader for one shape | turn bytes into records keyed by the publisher's own labels, every value as the publisher sent it | rename, compute, fill or drop a value; bypass the row guard (its records go through the core's page-level guard like any type's) |
-| `staging` | in staging, never at load | reshape only: pivot wide to long, parse a period header | run before the raw layer is written; flag total rows (a business rule, in the intermediate dbt layer); check or reconcile totals (a contract quality rule or dbt test that fails the load) |
+| `staging` | in staging, never at load | reshape only: pivot wide to long; parse a period into one declared date field, from a header or from the publisher's own period fields (an MMWR year and week) by a cited published rule, keeping those fields as sent and never guessing | run before the raw layer is written; flag total rows (a business rule, in the intermediate dbt layer); check or reconcile totals (a contract quality rule or dbt test that fails the load) |
 
 Rules for every extension:
 
@@ -208,9 +209,9 @@ Each `staging` extension also declares its cardinality: `1:1`, or `1:n` with n t
 equal raw rows times n), beside the one-row-per-key test `transform_gen` already emits, so a reshape that drops or
 duplicates rows stops the load.
 
-The `wide_to_long` pivot shows the ELT boundary. Today `https_csv.wide_to_long` (configured by the catalog's
-`source.reshape`) pivots the Census file before storage, so the raw layer holds our layout (#104 finding 5). As an
-extension it is declared with `hook: staging`: the raw layer keeps the file's own wide columns, and the shared
+The `wide_to_long` pivot shows the ELT boundary. `https_csv` once pivoted the Census files before storage
+(catalog `source.reshape`), so the raw layer held our layout (#104 finding 5); that code is gone (#162). The
+extension is declared with `hook: staging`: the raw layer keeps the file's own wide columns, and the shared
 projection applies the pivot as DuckDB `UNPIVOT` SQL built from the extension's arguments (no new dbt package), with
 the same refusals: ragged stubs, keys other than `expected_keys`.
 
@@ -361,7 +362,7 @@ These come before any migration because new sources should land on them rather t
 | 4 | `doi_harvest` enrichers: `ENRICHERS` (line 58, which also builds `PROVENANCE_COLUMNS`) and the local `enrichers` tuple (lines 323-325); `METADATA_TERMS` | `doi_metadata.enrich` list, driving both; terms text in the catalog | Low |
 | 5 | `sitemaps.SEEDS`, `ADR_0013_HOSTS` | `sitemaps:` lists on the catalog entries for those hosts; the ADR 0013 exception ends when they land | Low |
 | 6 | `sitemaps.Pace`, `BrowserRobots` | The shared core (after the index marks ADR 0013 superseded in part) | Medium: the sitemap job's stop rule changes on government hosts |
-| 7 | `https_csv` and its `wide_to_long` (catalog `source.reshape`) | `https_file` (csv) plus the `wide_to_long` extension at `hook: staging` | Medium: the raw layer of `census_county_pop` changes, so its contract version is bumped and it is re-pulled to a new snapshot (ADR 0015) |
+| 7 | `https_csv` | `https_file` (csv). Its load-time pivot moved to the `wide_to_long` extension at `hook: staging` first (#162) | Medium: ragged lines and large files are handled differently |
 | 8 | `tableau.py` | `dashboard_export` (flavour `tableau`); `source.tableau` moves under it unchanged | Medium: touches the live Detroit dashboards; fixture tests must pass byte for byte |
 | 9 | #27 `wayne_county.py` | `pdf_table` config (index pattern, scope paths, caps, `TableSpec`); extension `period_header_parser` at `hook: staging`; total-row flags in the intermediate dbt layer; reconciliation of totals as a contract quality rule that fails the load; `AREA` and `excludes_detroit` as a maintainer's declaration in the contract | High: values that change how a number is read move layer; best done before #27 merges or in its fix round |
 | 10 | #30 `croi.py`, `croi_index.py`, `polite.py` | `html_table` shape `listing` (selectors, years, completeness against the listing total, checkpoints in the lake as in section 4); `polite.py`'s rules into the core; dataset ids and the 120 s floor into the catalog | High: a 47-hour resumable crawl with crash-safety rules; move last, after the listing shape has its own tests |

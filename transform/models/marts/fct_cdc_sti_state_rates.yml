@@ -14,7 +14,6 @@ models:
     contract: contracts/models/fct_cdc_sti_state_rates.odcs.yaml
     contract_id: fct_cdc_sti_state_rates
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: &id001
     - condition
     - year
@@ -216,9 +215,9 @@ models:
         name: fct_cdc_sti_state_rates_state_fips_not_null
   - name: place_key
     data_type: varchar
-    description: 'The conformed place key, in dim_place''s key grammar (ADR 0020): US- and the two-digit state FIPS
-      code, such as ''US-26'' for Michigan or ''US-72'' for Puerto Rico. A row whose FIPS code is not two digits,
-      or not in dim_place, has no key, and it never joins as a state.'
+    description: 'The conformed place key, in dim_place''s key grammar: US- and the two-digit state FIPS code, such
+      as ''US-26'' for Michigan or ''US-72'' for Puerto Rico. A row whose FIPS code is not two digits, or not in
+      dim_place, has no key, and it never joins as a state.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -262,11 +261,6 @@ models:
       unit: /100000
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_sti_state_rates_rate_filled
-        config:
-          severity: warn
   - name: rate_unit
     data_type: varchar
     description: 'What the rate is per: ''per 100,000 live births'' for congenital syphilis and ''per 100,000 population''

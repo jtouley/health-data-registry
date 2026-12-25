@@ -14,9 +14,10 @@ Nothing in transform/models/staging/ is written by hand. For each catalogued sou
     transform/models/staging/stg_<id>.yml       an enforced dbt model contract: each column's data type, its
                                                 description in clinical words, its meta (logical type, source
                                                 field, unit, codes, missing codes), not_null for required
-                                                columns, a fill-rate test for every other column the contract
-                                                doesn't mark mayBeEmpty and that isn't a flag (flagFor: empty
-                                                where nothing is flagged), the flag code list as an accepted_values
+                                                columns, a fill-rate test for every other column that isn't a
+                                                flag (flagFor: empty where nothing is flagged), isn't marked
+                                                mayBeEmpty and isn't already checked by int_<id>'s fill-rate
+                                                rules, the flag code list as an accepted_values
                                                 test, and a one-row-per-key test when the contract declares a key
 
 For each contract in contracts/models/ (a model computed in dbt, such as the MMWR calendar) it writes
@@ -26,7 +27,7 @@ renamed or derived as its contract declares; see MART_SOURCE) and its tests. A d
 names the mart it reads as its `view`, is generated whole too: the mart's rows its declared labels keep, every column
 passed through (see VIEW), with its product tests. A generated mart or view gives no fill-rate test to a column
 that carries its source's flag or that flag's meaning (mart_flag_columns, view_flag_columns), as staging gives none
-to a flag. Four models' rows come from the registry itself, and their SQL is generated too:
+to a flag, nor to a plain copy of a column int_<source>'s fill-rate rules already check. Four models' rows come from the registry itself, and their SQL is generated too:
 
     marts/dim_place.sql                     one row per place: existing keys from dim_place's contract (geo.py
                                             still reads that list), names and codes from Census ANSI and WHO
@@ -76,6 +77,7 @@ overwrite anything else: hand-written intermediate, flag and mart models and the
 from __future__ import annotations
 
 import argparse
+import hashlib
 import re
 import sys
 import textwrap
@@ -86,16 +88,18 @@ from typing import Any, cast
 import yaml
 
 from health_data_registry import geo
+from health_data_registry.adapters.extensions import mmwr_week_ending
 from health_data_registry.dbt_raw import PROVENANCE, SHA256_COLUMN, SNAPSHOT_COLUMN
 from health_data_registry.dq_checks import dbt_test
 from health_data_registry.period_status import PERIOD_STATUS, period_status_sql
 from health_data_registry.product import product_files
-from health_data_registry.quality import condition_sql, measure_sql, rules_for
+from health_data_registry.quality import condition_sql, fill_rate_rules, measure_sql, rules_for
 from health_data_registry.registry import (
     Column,
     ConformedDimensions,
     Contract,
     Dataset,
+    PrintedUnder,
     Registry,
     RegistryError,
     label_key,
@@ -108,6 +112,7 @@ from health_data_registry.registry import (
     visible_text_sql,
 )
 from health_data_registry.source_config import DOCUMENT_FIELDS, FORMAT_SUFFIX, HttpsFileConfig
+from health_data_registry.sql_quoting import quote_ident as _q
 from health_data_registry.staging import (
     period_mark_sql,
     problem_select,
@@ -115,6 +120,7 @@ from health_data_registry.staging import (
     raw_rows_where,
     silver_schema,
     staged_source,
+    staging_steps_sha256,
     typed_select,
 )
 
@@ -326,7 +332,7 @@ def raw_sources(registry: Registry) -> str:
         ]
         steps = _staging_steps(ds)
         held = (
-            "the file exactly as the publisher laid it out; staging reshapes it ("
+            "the columns staging reads, as the publisher laid them out; staging reshapes them ("
             + ", ".join(ext.name for ext, _a in steps)
             + ")"
             if steps
@@ -515,7 +521,7 @@ def staging_sql(ds: Dataset) -> str:
     sql, _fields, rows_per_row = staged_source(ds.entry, raw, None)
     steps = _staging_steps(ds)
     checked = (
-        " The live read checks\n-- the pages' layout and this row count before it answers (staging.stage_entry).\n"
+        " The live read checks\n-- the pages' layout and this row count before it answers (staging.stage_compiled).\n"
         if is_live_only(ds)
         else " The load checks the\n-- file's layout and this row count before LATEST moves (staging.stage_entry); dbt reads only that load.\n"
     )
@@ -615,13 +621,16 @@ def _columns(
     made: Mapping[str, str] | None = None,
     flags: frozenset[str] = frozenset(),
     may_be_empty: frozenset[str] = frozenset(),
+    int_checked: frozenset[str] = frozenset(),
 ) -> list[dict[str, Any]]:
     """The dbt columns of a model: every type, description, constraint and code list from its contract. ``made``
     names the staging step that makes a source field the publisher never sent (wide_to_long's key). ``flags`` names
     the columns that carry a publisher's flag or its meaning (a mart's, from its source contract), which take no
     fill-rate test: a flag is empty wherever the publisher flags nothing, which is a clean release.
     ``may_be_empty`` names columns a mart passes through from a source column declared mayBeEmpty
-    (mart_may_be_empty), which get no not-all-empty warning, as the source's own fill-rate check gives none."""
+    (mart_may_be_empty), which get no not-all-empty warning, as the source's own fill-rate check gives none.
+    ``int_checked`` names columns whose values int_<source>'s fill-rate rule already checks (int_fill_checked),
+    so the same all-empty column is reported once."""
     columns = []
     derived = {str(p.get("name")): _custom_props(p).get(DERIVED_BY) for p in _mart_properties(contract)}
     for c in silver_schema(contract):
@@ -678,7 +687,11 @@ def _columns(
             # A test, never an enforced constraint: a constraint fails the model's build on one unreadable value,
             # which staging keeps (ADR 0029). The test reports it, and the release build qualifies it.
             tests.append({"not_null": {"name": f"{model}_{c.name}_not_null"}})
-        elif not column.may_be_empty and column.flag_for is None and c.name not in flags | may_be_empty:
+        elif (
+            not column.may_be_empty
+            and column.flag_for is None
+            and c.name not in flags | may_be_empty | int_checked
+        ):
             # An all-empty column passes every value check: a renamed publisher field would load that way.
             # Warn here: a declared field that never appears is reported by the load (staging.stage). Not on a
             # flag column or its meaning, as quality.fill_rate_rules: empty there means nothing was flagged.
@@ -745,6 +758,7 @@ def _model_yml(
     flags: frozenset[str] = frozenset(),
     may_be_empty: frozenset[str] = frozenset(),
     provenance_docs: Mapping[str, str] = PROVENANCE_DOCS,
+    int_checked: frozenset[str] = frozenset(),
 ) -> str:
     schema = (contract.raw.get("schema") or [{}])[0]
     pk = primary_key(contract)
@@ -765,7 +779,6 @@ def _model_yml(
             "contract": contract_path,
             "contract_id": contract.id,
             "contract_version": contract.version,
-            "contract_status": contract.status,
             "primary_key": pk,
         },
     }
@@ -782,7 +795,7 @@ def _model_yml(
     made = {k: s["name"] for s in steps or [] for k in s["adds_to_grain"]}
     column_tests = _with_key_test(contract, model, column_tests)
     entry["columns"] = _with_column_tests(
-        _columns(contract, model, made, flags, may_be_empty),
+        _columns(contract, model, made, flags, may_be_empty, int_checked),
         column_tests,
     )
     _key_fill_checked(contract, entry["columns"])
@@ -811,11 +824,36 @@ def staging_yml(ds: Dataset) -> str:
         ds.entry.contract,
         _tags(ds, "staging"),
         provenance=True,
-        extra_tests=dq_tests(ds, "staging"),
+        extra_tests=dq_tests(ds, "staging") + week_ending_tests(ds),
         column_tests=dq_column_tests(ds, "staging"),
         steps=steps or None,
         provenance_docs=_provenance_docs(ds),
+        int_checked=int_fill_checked(ds),
     )
+
+
+def int_fill_checked(ds: Dataset) -> frozenset[str]:
+    """The source columns int_<source> checks for being empty in every row: its contract's fill-rate rules
+    (quality.fill_rate_rules), which reach answers. Staging and a plain copy in a mart repeat none of them."""
+    return frozenset(str(r.column) for r in fill_rate_rules(ds.contract.columns))
+
+
+def mart_int_checked(contract: Contract, registry: Registry) -> frozenset[str]:
+    """A generated mart's columns that are a plain copy of an int_<source> column int_fill_checked names: every
+    row of int_<source> (the row-count test), so all empty there exactly when all empty here. A derived column, a
+    calendar's, a period model's, the place_key, and a hand-written, stacked or unnested model's keep their own."""
+    source = _pass_through(contract)
+    if source is None:
+        return frozenset()
+    return _reading(contract, int_fill_checked(registry.get(source))) - {PLACE_KEY}
+
+
+def view_int_checked(contract: Contract, mart: Contract, registry: Registry) -> frozenset[str]:
+    """A view's columns int_<source> already checks: those of its mart (mart_int_checked), for a view with no
+    where, which is every row of the mart. A where keeps a subset, which may be all empty on its own."""
+    if (mart_view(contract) or {}).get("where"):
+        return frozenset()
+    return _reading(contract, mart_int_checked(mart, registry))
 
 
 def model_contracts(root: Path) -> list[tuple[Path, Contract]]:
@@ -1264,6 +1302,9 @@ def mart_flag_columns(contract: Contract, registry: Registry) -> frozenset[str]:
     flags = [c for c in registry.get(source).contract.columns if c.flag_for is not None]
     # The intermediate model adds <flag>_meaning only where the contract lists the flag's codes (derived_columns).
     fields = {c.name for c in flags} | {f"{c.name}_meaning" for c in flags if c.flag_codes}
+    # A mart reading a period model names that model's copies of them (period_lineage).
+    lineage = period_lineage(registry.get(source)).get(mart_input(contract), {})
+    fields |= {n for col, read in lineage.items() if read in fields for n in (col, f"{col}_meaning")}
     return _reading(contract, frozenset(fields))
 
 
@@ -1491,6 +1532,145 @@ def _kept_where_dim_place_has_it(body: str) -> str:
             f"left join {_ref(DIM_PLACE_MODEL)} as dim on dim.{key} = facts.{key}",
         ]
     )
+
+
+def unique_tests(contract: Contract) -> list[dict[str, Any]]:
+    """A reference model's columns its contract declares unique, each tested: our own SQL computes them, so a
+    repeat is an error (the one_row_per_key name the release gate holds on). generate refuses one on any
+    other model, where nothing would test it."""
+    unique = [str(p["name"]) for p in _mart_properties(contract) if p.get("unique")]
+    if unique and model_layer(contract) != "reference":
+        raise ValueError(
+            f"{contract.id}: {unique[0]} is declared unique, which is tested only on a reference model; declare "
+            "a candidateKey instead"
+        )
+    return [
+        {
+            "one_row_per_key": {
+                "name": f"{contract.id}_one_row_per_{name}",
+                "arguments": {"columns": [name]},
+            }
+        }
+        for name in unique
+    ]
+
+
+# How a mart's condition column starts the text of a row that names no condition ("none: a blank footer row").
+NO_CONDITION = "none: "
+
+
+def check_condition_literals(contract: Contract, ds: Dataset) -> None:
+    """Refuse a mart keyed to its condition by label whose column is written from the contract or catalog with a
+    text that names no condition of its source: one the catalog's condition labels don't list or, where the catalog
+    lists none, that no series of the semantic model reads. A text starting NO_CONDITION, and a cases column's
+    otherwise, are for rows that name no condition, so they aren't checked. A column that passes the publisher's
+    label through is queued by flag_unmapped_labels instead."""
+    binding = (conformed_dimensions(contract) or {}).get("condition") or {}
+    if binding.get("keyedBy") != "label":
+        return
+    spec = _custom_props(_mart_prop(contract, str(binding["column"])) or {}).get(DERIVED_BY) or {}
+    given = [_resolve(spec["value"], ds)] if "value" in spec else [c["then"] for c in spec.get("cases", [])]
+    listed = ds.condition_labels
+    known = listed or [s.condition for s in ds.semantic.series]
+    for text in given:
+        if isinstance(text, str) and not text.startswith(NO_CONDITION) and text not in known:
+            where = (
+                f"condition label catalog/{ds.id} lists" if listed else f"condition semantic/{ds.id} names"
+            )
+            raise ValueError(
+                f"{contract.id}: its condition column {binding['column']} gives {text!r}, which is not a {where}"
+            )
+
+
+def gbd_scope_tests(contract: Contract) -> list[dict[str, Any]]:
+    """dim_gbd_scope's join, as its contract states it: every (dataset, condition) is a label of that dataset in
+    dim_condition. Both are built from our own declarations, so a miss is an error (a rows_match name)."""
+    if contract.id != DIM_GBD_SCOPE.stem:
+        return []
+    return [
+        {
+            "keys_exist_in": {
+                "name": f"{contract.id}_condition_rows_match_{DIM_CONDITION.stem}",
+                "arguments": {
+                    "to": f"ref('{DIM_CONDITION.stem}')",
+                    "columns": ["dataset", "condition"],
+                    "to_columns": ["dataset", "label"],
+                },
+            }
+        }
+    ]
+
+
+def calendar_tests(contract: Contract, by_id: Mapping[str, Contract], live: bool) -> list[dict[str, Any]]:
+    """For a mart that joins a calendar: refuse a joinOn that could match two of its rows (the reference model's
+    primary key, or a column its contract declares unique, is covered), and warn on the rows whose join columns
+    are filled but that match none, which the left join keeps with empty calendar columns. No test on a live
+    mart, whose tests are the live read's too."""
+    calendar = _schema_props(contract).get(CALENDAR)
+    if not calendar:
+        return []
+    model, join_on = str(calendar["model"]), {str(k): str(v) for k, v in calendar["joinOn"].items()}
+    reference = by_id.get(model)
+    if reference is None:
+        raise ValueError(f"{contract.id}: its {CALENDAR} model {model} has no model contract")
+    key = set(primary_key(reference))
+    unique = {str(p["name"]) for p in _mart_properties(reference) if p.get("unique")}
+    if not ((key and key <= set(join_on)) or unique & set(join_on)):
+        raise ValueError(
+            f"{contract.id}: its {CALENDAR} joinOn covers neither {model}'s primary key "
+            f"({', '.join(sorted(key))}) nor a column it declares unique, so one row could match many"
+        )
+    if live:
+        return []
+    named = _view_names(contract)
+    missing = sorted(set(join_on.values()) - set(named))
+    if missing:
+        raise ValueError(
+            f"{contract.id}: a mart carries the columns it joins its {CALENDAR} on ({missing[0]})"
+        )
+    columns = [named[v] for v in join_on.values()]
+    return [
+        {
+            "keys_exist_in": {
+                "name": f"{contract.id}_weeks_in_{model}",
+                "arguments": {"to": f"ref('{model}')", "columns": columns, "to_columns": list(join_on)},
+                "config": {
+                    "severity": "warn",
+                    "where": " and ".join(f"{_q(c)} is not null" for c in columns),
+                },
+            }
+        }
+    ]
+
+
+def week_ending_tests(ds: Dataset) -> list[dict[str, Any]]:
+    """For a source whose staging computes week-ending dates (mmwr_week_ending): every staged year, week and date
+    is a row of mmwr_calendar. Both are our own SQL's copy of CDC's week rule, so a difference is an error (a
+    rows_match name, which the release gate holds on). Years the calendar doesn't cover are left to the mart's
+    warning."""
+    columns = {c.source_field: c.name for c in ds.contract.columns}
+    tests = []
+    for _ext, args in _staging_steps(ds):
+        if isinstance(args, mmwr_week_ending.Args):
+            year, week, date = (columns[f] for f in (args.year_field, args.week_field, args.into))
+            where = (
+                f"{_q(date)} is not null and {_q(year)} between "
+                "{{ var('mmwr_first_year') }} and {{ var('mmwr_last_year') }}"
+            )
+            tests.append(
+                {
+                    "keys_exist_in": {
+                        "name": f"stg_{ds.id}_{date}_rows_match_mmwr_calendar",
+                        "arguments": {
+                            "to": "ref('mmwr_calendar')",
+                            "columns": [year, week, date],
+                            "to_columns": ["mmwr_year", "mmwr_week", "week_end"],
+                        },
+                        "config": {"where": where},
+                    }
+                }
+            )
+    return tests
 
 
 def mart_tests(contract: Contract) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
@@ -2170,10 +2350,6 @@ def _select(columns: str, source: str, tail: str = "") -> str:
     return _SELECT + columns + _FROM + source + tail
 
 
-def _q(ident: str) -> str:
-    return '"' + ident.replace('"', '""') + '"'
-
-
 def _lit(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
@@ -2293,8 +2469,8 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
                     "source explains it; empty for a whole place.",
                 )
             )
-        if c.printed_under:
-            heading, order_by, within = c.printed_under
+        if under := c.printed_under:
+            heading, order_by, within = under.heading, under.order_by, under.within
             # A row can't be its own heading, a heading is a printed label, and a table split by its own row order
             # would put every row alone, so every heading would silently come out empty (#563's review). The
             # registry has checked each named column exists.
@@ -2317,7 +2493,7 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
                     f"The heading row the publisher printed this {c.name} row under, as a key (the contract's "
                     f"printedUnder): the nearest row at or before it in {order_by} order, within one "
                     f"{', '.join(within)}, whose {heading} is filled; a heading row is under itself. Empty when "
-                    "no heading row comes before it.",
+                    "no heading row comes before it." + _out_of_order_words(under),
                 )
             )
         if c.flag_codes:
@@ -2354,14 +2530,66 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
     return out
 
 
+def _out_of_order_words(under: PrintedUnder | None) -> str:
+    """What a heading column's description adds for a source with tables out of heading order."""
+    if under is None or not under.out_of_order:
+        return ""
+    return (
+        " In a table the contract lists as printed out of heading order (outOfOrder), a row that is no heading "
+        "takes instead the one heading its own label has in the other tables, and none if it has two or more, or "
+        "none, there."
+    )
+
+
+def usual_heading_sql(contract: Contract, rows: str, reach: str) -> str | None:
+    """A SELECT of `rows`, every row and column, with each printedUnder column that declares outOfOrder read from
+    the other tables' headings in `reach`: both relations already carry derived_columns, whose positional heading
+    is a window, so this is a second step over it. None when no column declares outOfOrder. The intermediate model
+    and compare_publications (revisions.py, over the engine's rows) share it."""
+    derived = {n for n, *_ in derived_columns(contract)}
+    swaps: list[str] = []
+    joins: list[str] = []
+    for c in contract.columns:
+        under = c.printed_under
+        if under is None or not under.out_of_order:
+            continue
+        col = _q(f"{c.name}_printed_under")
+        key = _q(f"{c.name}_key") if f"{c.name}_key" in derived else _key_sql(c.name)
+        tables = " or ".join(
+            "("
+            + " and ".join(f"{_q(n)} = {repr(v) if isinstance(v, int) else _lit(v)}" for n, v in table)
+            + ")"
+            for table in under.out_of_order
+        )
+        odd, u = f"coalesce({tables}, false)", f"_usual_{len(joins)}"
+        heading = f"{u}_heading"
+        learned = _select(
+            f"{key} as {u}_key, min({col}) as {heading}",
+            reach,
+            f"\n  where not {odd}\n  group by all\n  having min({col}) = max({col})",
+        )
+        joins.append("\n".join(["left join (", f"  {learned}", f") as {u} on {u}_key = {key}"]))
+        swaps.append(
+            f"case when {odd} and nullif({_key_sql(under.heading)}, '') is null then {u}_heading "
+            f"else {col} end as {col}"
+        )
+    if not joins:
+        return None
+    body = ",\n  ".join(swaps)
+    return _select(f"_rows.* replace (\n  {body}\n)", f"{rows} as _rows", "\n" + "\n".join(joins))
+
+
 def intermediate_sql(ds: Dataset) -> str:
     derived = ",\n  ".join(f"{sql} AS {_q(name)}" for name, _t, sql, _d in derived_columns(ds.contract))
+    select = "\n".join(["select", "  stg.*,", f"  {derived}", f"from {_ref(f'stg_{ds.id}')} as stg", ""])
+    if usual := usual_heading_sql(ds.contract, "printed", "printed"):
+        select = f"with printed as materialized (\n{select})\n{usual}\n"
     return (
         f"-- {HEADER.format(src=ds.entry.contract)}\n"  # noqa: S608 - generated from quoted contract identifiers
         "-- Business rules from the contract only: total rows, renamed labels, partial places, flag meanings.\n"
         "-- Nothing is removed or changed: each rule adds a column beside the published values.\n"
         f"{_live_config(ds)}"
-        f"select\n  stg.*,\n  {derived}\nfrom {{{{ ref('stg_{ds.id}') }}}} as stg\n"
+        f"{select}"
     )
 
 
@@ -2924,13 +3152,14 @@ def _sql_value(v: object, typ: str = "varchar") -> str:
     )
 
 
+def _row(row: Sequence[object], columns: Sequence[tuple[str, str]]) -> str:
+    return "(" + ", ".join(_sql_value(v, t) for v, (_n, t) in zip(row, columns, strict=True)) + ")"
+
+
 def _values(columns: list[tuple[str, str]], rows: list[list[object]]) -> str:
     """A typed VALUES list: every value cast to its column's type, so an empty first value can't set the type."""
     names = ", ".join(n for n, _t in columns)
-    body = ",\n    ".join(
-        "(" + ", ".join(_sql_value(v, t) for v, (_n, t) in zip(row, columns, strict=True)) + ")"
-        for row in rows
-    )
+    body = ",\n    ".join(_row(row, columns) for row in rows)
     return f"(values\n    {body}\n) as t({names})"
 
 
@@ -3156,11 +3385,14 @@ def coverage_declarations_sql(registry: Registry) -> str:
             ("contract_version", "varchar"), ("declared_in_contract_version", "varchar"), ("declared_at", "date"),
             ("dataset_first_year", "bigint"), ("dataset_last_year", "bigint"), ("reported_levels", "varchar"),
             ("national_scope", "varchar")]  # fmt: skip
-    rows: list[list[object]] = []
+    # Each row stands between lines no other source's row touches, and starts with its own comma after a first empty
+    # row, so git merges two pull requests that change or add neighbouring sources.
+    body = ["select *", "from (values", f"    {_row([None] * len(cols), cols)}"]
     for ds in registry:
         cov = ds.contract.coverage
         if cov is None:
             continue
+        rows: list[list[object]] = []
         e = ds.entry
         common = [cov.kind, cov.denominator, cov.time_unit]
         tail = [e.years.start, e.years.end, " ".join(e.geography),
@@ -3172,15 +3404,13 @@ def coverage_declarations_sql(registry: Registry) -> str:
             rows.append([ds.id, pl.place_key, pl.valid_from, pl.valid_to, *common, pl.part,
                          " ".join(pl.counties) if pl.counties else None, pl.basis_url, pl.basis_quote,
                          ds.contract.version, pl.declared_in_version, pl.declared_at, *tail])  # fmt: skip
-    # Each SQL line is its own list item, built only from quoted literals (_lit) and fixed names.
-    empty = ", ".join(f"cast(null as {t}) as {n}" for n, t in cols)
-    body = "\n".join(
-        ["select *", f"from {_values(cols, rows)}", ""] if rows else [f"select {empty}", "where false", ""]
-    )
+        body += [f"    -- {ds.id}", *(f"    , {_row(row, cols)}" for row in rows), f"    -- end of {ds.id}"]
+    body += [f") as t({', '.join(n for n, _t in cols)})", "where dataset_id is not null", ""]
     return (
         f"-- {HEADER.format(src='contracts/ (customProperties.coverage)')}\n"
         "-- One row per declared place and interval; a source that declares no place has one row with no place.\n"
-        + body
+        "-- The first row is empty and left out below, so that every source's row can start with its own comma.\n"
+        + "\n".join(body)
     )
 
 
@@ -3427,7 +3657,6 @@ def intermediate_yml(ds: Dataset) -> str:
             "contract": ds.entry.contract,
             "contract_id": ds.contract.id,
             "contract_version": ds.contract.version,
-            "contract_status": ds.contract.status,
         },
         "data_tests": quality_tests(ds) + dq_tests(ds, "intermediate"),
         "columns": _with_column_tests(columns, dq_column_tests(ds, "intermediate")),
@@ -3543,7 +3772,13 @@ def _period_columns(
             )
         )
         if f"{d.column}_partial_note" in derived:
-            shown.append(f"arg_max({_q(d.column + '_partial_note')}, _ord) as {_q(d.name + '_partial_note')}")
+            # From the row the number is from, as its flag is, or the last row where no week has a number.
+            # arg_max_null: arg_max skips empty values, so a row with no note would take another row's.
+            note, c = _q(d.column + "_partial_note"), _q(meas.column)
+            shown.append(
+                f"case when count({c}) > 0 then arg_max_null({note}, _ord) filter (where {c} is not null)"
+                f" else arg_max_null({note}, _ord) end as {_q(d.name + '_partial_note')}"
+            )
             cols.append(
                 (
                     f"{d.name}_partial_note",
@@ -3564,7 +3799,7 @@ def _period_columns(
                     "varchar",
                     f"The heading row the publisher printed the {d.name} under at the group's last {order_by} "
                     "in the period, as a key (the contract's printedUnder); empty when none comes before it in "
-                    "that table.",
+                    "that table." + _out_of_order_words(contract.column(d.column).printed_under),
                 )
             )
     group = ", ".join(_q(k) + " as " + _q(n) for n, k in keys)
@@ -3617,9 +3852,11 @@ def _period_columns(
             # The flag is read from the same row as the number, so a published number never sits beside a later
             # week's flag; where no week has a number, from the group's last row, which says why.
             def at_value(expr: str) -> str:
+                # arg_max_null, not arg_max, which skips empty values: an unflagged row has no meaning, and must not
+                # take an earlier week's.
                 return (
-                    f"case when count({c}) > 0 then arg_max({expr}, _ord) filter (where {c} is not null)"
-                    f" else arg_max({expr}, _ord) end"
+                    f"case when count({c}) > 0 then arg_max_null({expr}, _ord) filter (where {c} is not null)"
+                    f" else arg_max_null({expr}, _ord) end"
                 )
 
             fq = _q(f.name)
@@ -3956,7 +4193,7 @@ def publication_pairs(
     places = _place_dimensions(ds)
     cats = [d for d in sem.dimensions if d.type == "categorical"]
     headings = [pu for d in cats if (pu := contract.column(d.column).printed_under) is not None]
-    order_col = headings[0][1] if headings else None
+    order_col = headings[0].order_by if headings else None
     # One fixed order of the rows that share a key in one table: by the area as printed, then the publisher's row
     # order, so the chosen row never depends on how the engine breaks a tie.
     order_parts = [f"cast({_q(d.column)} as varchar)" for d in cats if d.name in places]
@@ -3993,7 +4230,8 @@ def publication_pairs(
             ("partial_note", f"Where the {d.name} covers only part of the place of the same name, what it covers "
              "(the contract's partialPlaces), in the chosen row; empty otherwise."),
             ("printed_under", f"The heading row the publisher printed the {d.name} under in the chosen row, as a key "
-             "(the contract's printedUnder); empty when none comes before it."),
+             "(the contract's printedUnder); empty when none comes before it."
+             + _out_of_order_words(contract.column(d.column).printed_under)),
         ):  # fmt: skip
             if f"{d.column}_{extra}" in derived:
                 chosen.append((f"{d.name}_{extra}", _q(f"{d.column}_{extra}")))
@@ -4390,7 +4628,8 @@ def live_models_file(
     registry: Registry, files: Mapping[Path, str], models_read: Sequence[tuple[Path, Contract]] | None = None
 ) -> str:
     """Every live-only source's models, compiled for the in-memory read: written by `make contracts`, read by
-    live.py. Each names its contract version, so a contract changed without regenerating is refused at read. The
+    live.py. Each names its contract version and the sha256 of the exact texts of its source and mart contracts, so a
+    contract changed without regenerating is refused at read. The
     mart carries its dbt tests too (mart_checks), which the live read runs on every read."""
     datasets = {}
     contracts = model_contracts(registry.root) if models_read is None else models_read
@@ -4416,9 +4655,17 @@ def live_models_file(
             if not (generated_key(mart) and c.get("column") == PLACE_KEY)
         ]
         models[-1]["checks"] += _live_key_checks(mart)
+        # The text this run writes, when it rewrites the mart contract: one `make contracts` run is enough.
+        written = files.get(mart_path)
+        mart_text = written.encode() if written is not None else (registry.root / mart_path).read_bytes()
         datasets[ds.id] = {
             "contract": ds.entry.contract,
             "contract_version": ds.contract.version,
+            "contract_sha256": ds.contract_sha256,
+            # The server reads the hash; the path only says which file it is of (registry.mart_contract_path).
+            "mart_contract": mart_path.as_posix(),
+            "mart_contract_sha256": hashlib.sha256(mart_text).hexdigest(),
+            "staging_steps_sha256": staging_steps_sha256(ds.entry),
             "raw_fields": raw_fields(ds.entry, source_fields(ds.contract)),
             "models": models,
         }
@@ -4434,7 +4681,26 @@ def live_models_file(
         allow_unicode=True,
         width=1000,
     )
-    return f"# {HEADER.format(src='contracts/ (the live-only sources)')}\n{body}"
+    return f"# {HEADER.format(src='contracts/ (the live-only sources)')}\n{_set_apart(body, list(datasets))}"
+
+
+def _set_apart(body: str, ids: Sequence[str]) -> str:
+    """Comment lines round each source and after its contract version, which every contract change moves, so git
+    merges two pull requests that change neighbouring sources, or the version and what follows it."""
+    lines: list[str] = []
+    waiting, current = list(ids), ""
+    for line in body.splitlines():
+        if waiting and line == f"  {waiting[0]}:":
+            lines += [f"  # end of {current}"] if current else []
+            current = waiting.pop(0)
+            lines.append(f"  # {current}")
+        elif current and not waiting and line.startswith("derived:"):
+            lines.append(f"  # end of {current}")
+            current = ""
+        lines.append(line)
+        if current and line.startswith("    contract_version: "):
+            lines.append(f"    # what the live read of {current} runs")
+    return "\n".join(lines) + "\n"
 
 
 # A hand-written mart over sources' stored reads declares them (schema customProperties.overStoredReads).
@@ -4666,6 +4932,25 @@ def unnested_sql(contract: Contract, contract_path: str, models: Mapping[str, Co
     return _with_config(sql, PRIVATE_CONFIG) if is_private_model(contract) else sql
 
 
+def reconciliation_tests(registry: Registry, contract: Contract) -> list[dict[str, Any]]:
+    """A stacked or unnested model's row count against what it is made from, as errors (our own SQL): a stack
+    has the sum of its int_ models' rows; an unnest has a row for every non-empty piece of each list."""
+    props = _schema_props(contract)
+    if STACKS in props:
+        parts = [f"ref('int_{ds.id}')" for ds in stacked_datasets(registry, contract)]
+        name = f"{contract.id}_rows_match_stacked_sources"
+        return [{"rows_match_sum": {"name": name, "arguments": {"parts": parts}}}]
+    spec = props[UNNESTS]
+    arguments = {
+        "from_model": f"ref('{spec['from']}')",
+        "key": str(spec["key"]),
+        "separator": str(spec["separator"]),
+        "lists": {str(k): str(v) for k, v in spec["columns"].items()},
+    }
+    name = f"{contract.id}_keeps_every_row_of_each_list"
+    return [{"every_list_piece_has_a_row": {"name": name, "arguments": arguments}}]
+
+
 def private_model_names(registry: Registry) -> set[str]:
     """The dbt models built only when the private tier is on: every private-tier source's staging, intermediate and
     period models, and every model contract that declares tier: private."""
@@ -4714,7 +4999,7 @@ def generate(registry: Registry) -> dict[Path, str]:
     live_names = live_model_names(registry, read)
     out.update(product_files(registry, ports_of(models)))
     for path, contract in models:
-        layer = model_layer(contract)
+        layer, unique = model_layer(contract), unique_tests(contract)
         if mart_view(contract) is not None:
             mart, ds = view_mart(contract, by_id, registry)
             tests, column_tests = view_tests(contract, mart, ds)
@@ -4729,6 +5014,7 @@ def generate(registry: Registry) -> dict[Path, str]:
                 meta={"conformed_dimensions": conformed_dimensions(contract), "view_of": mart.id},
                 flags=view_flag_columns(contract, mart, registry),
                 may_be_empty=frozenset({PLACE_KEY}) & mart_may_be_empty(mart, registry),
+                int_checked=view_int_checked(contract, mart, registry),
             )
             continue
         props = _schema_props(contract)
@@ -4747,6 +5033,7 @@ def generate(registry: Registry) -> dict[Path, str]:
                 contract.id,
                 str(path),
                 [layer, PRIVATE_TAG] if is_private_model(contract) else [layer],
+                extra_tests=reconciliation_tests(registry, contract),
                 meta={"conformed_dimensions": conformed} if conformed else None,
             )
             continue
@@ -4765,6 +5052,7 @@ def generate(registry: Registry) -> dict[Path, str]:
                 str(path),
                 _hand_written_tags(layer, contract.id, live_names),
                 column_tests=derived_by_tests(contract),
+                extra_tests=unique + gbd_scope_tests(contract),
                 meta={"conformed_dimensions": conformed} if conformed else None,
             )
             if contract.id == "dim_place":
@@ -4775,6 +5063,7 @@ def generate(registry: Registry) -> dict[Path, str]:
                 out[MODELS_DIR / layer / "int_observed_places.sql"] = observed_places_sql(registry)
             continue
         tests, column_tests = mart_tests(contract)
+        check_condition_literals(contract, registry.get(str(mart_source(contract))))
         conformed = conformed_dimensions(contract)
         live = mart_source(contract) in live_ids  # off on the lake, run in memory on each live read
         if (
@@ -4787,6 +5076,9 @@ def generate(registry: Registry) -> dict[Path, str]:
                 f"{contract.id}: a mart declares tier: private exactly when its source is a private-tier dataset"
             )
         sql = mart_sql(contract, str(path), registry)
+        tests += calendar_tests(
+            contract, by_id, live
+        )  # after mart_sql, which refuses a half-declared calendar
         out[MODELS_DIR / layer / f"{contract.id}.sql"] = (
             _with_live_config(sql) if live else _with_config(sql, PRIVATE_CONFIG) if private else sql
         )
@@ -4800,6 +5092,7 @@ def generate(registry: Registry) -> dict[Path, str]:
             meta={"conformed_dimensions": conformed} if conformed else None,
             flags=mart_flag_columns(contract, registry),
             may_be_empty=mart_may_be_empty(contract, registry),
+            int_checked=mart_int_checked(contract, registry),
         )
     if live_ids:
         out[LIVE_MODELS_FILE] = live_models_file(registry, out, models)

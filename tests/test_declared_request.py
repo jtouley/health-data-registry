@@ -174,7 +174,7 @@ def test_no_get_catalog_entry_writes_out_a_request() -> None:
         else:
             assert "request" in dumped, ds.id
             posts.add(ds.id)
-    assert posts == {"cdc_fluview_ilinet", "cdc_atlasplus_sti"}
+    assert posts == {"cdc_fluview_ilinet", "cdc_atlasplus_sti", "cdc_atlasplus_tb", "cdc_atlasplus_hepatitis"}
 
 
 def test_a_request_is_refused_on_browser_and_live_sources_and_on_other_types() -> None:
@@ -682,3 +682,21 @@ def test_a_post_snapshot_names_each_request_in_order_and_its_bodies_are_part_of_
     again = build_snapshot(lake, other, _answers(other), [page])
     assert [f.sha256 for f in _answers(other)] == [f.sha256 for f in fetches]
     assert again.snapshot_id != m.snapshot_id
+
+
+NO_ROWS = b"title\nREGION,WEEK,% ILI\n"
+
+
+def test_an_answer_with_no_rows_is_named_in_the_provenance() -> None:
+    """#674: an empty answer to one declared body used to leave no trace beside the other bodies' rows."""
+    first, second = adapters.pages(post_entry(bodies=TWO), BoundFake([CSV, NO_ROWS]))
+    assert first.provenance == {}
+    assert second.provenance == {"empty_answer_body_2": hashlib.sha256(NO_ROWS).hexdigest()}
+    both = adapters.pages(post_entry(bodies=TWO), BoundFake([NO_ROWS, NO_ROWS]))
+    assert [sorted(p.provenance) for p in both] == [["empty_answer_body_1"], ["empty_answer_body_2"]]
+
+
+def test_a_get_source_with_no_rows_records_nothing_new() -> None:
+    get_source = entry("https_file", {"format": "csv", "header_row": 2})
+    (page,) = adapters.pages(get_source, lambda url: fetch_of(url, NO_ROWS))
+    assert page.records == [] and page.provenance == {}

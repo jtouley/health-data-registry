@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_resp_admissions
 name: Hospital admissions for COVID-19, influenza and RSV in Michigan, latest weeks (MDHHS)
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -16,6 +16,8 @@ description:
   - type: canonicalUrl
     url: https://mdhhstableau-public.michigan.gov/views/RespiratoryVirusDashboardV2/DashboardSummary
     description: Dashboard view read (fetched 2026-12-23)
+context:
+  instructions: "Weekly hospital admissions for COVID-19, influenza and RSV in Michigan, as hospitals reported them to MDHHS. The dashboard shows only the latest weeks."
 servers:
 - id: michigan_tableau
   server: mdhhstableau-public.michigan.gov
@@ -30,6 +32,20 @@ schema:
   logicalType: object
   description: One row is one illness's chart and one week, with the hospital admissions it shows.
   dataGranularityDescription: chart x week ending date
+  context:
+    instructions: "Read one illness and week ending date. Each illness has its own chart and its own column."
+    constraints:
+      - id: empty-column-is-not-zero
+        constraint: "Do not read an empty admissions column as 0. A row from one illness's chart carries only that illness."
+      - id: illnesses-not-pooled
+        constraint: "Do not add the three illnesses into one respiratory figure without saying that they are three separate charts."
+      - id: not-every-admission
+        constraint: "Do not call these every admission in Michigan without saying that hospitals report them themselves, the counts rely on their taking part, and they may not represent the whole state population."
+      - id: older-weeks-dropped
+        constraint: "Do not read a week that is not shown as a week with no admissions. Older weeks drop off the page."
+    verifiedStatements:
+      - question: "How many hospital admissions for influenza did Michigan report in the latest week?"
+      - question: "Are RSV admissions in Michigan rising over the weeks shown?"
   customProperties:
   - property: conformedDimensions
     value:

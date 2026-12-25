@@ -38,7 +38,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from health_data_registry.adapters.errors import LayoutError
-from health_data_registry.source_config import TYPE_HOOKS, ExtensionUse, Strict
+from health_data_registry.source_config import TYPE_HOOKS, ExtensionUse, Strict, match_whole
 
 # Hooks a type runs once: a second extension at one of them would be ignored or would read the first one's
 # output as if it were the publisher's, so the catalog may name only one.
@@ -112,6 +112,16 @@ def register(ext: Extension) -> Extension:
     return ext
 
 
+def part_names(extension: str, names: list[str]) -> list[str]:
+    """The names an extension gives the parts it keeps (its ``into``): lower case, each once."""
+    for name in names:
+        if match_whole(r"[a-z][a-z0-9_]{1,40}", name) is None:
+            raise ValueError(f"{extension} field name {name!r} must be lower case letters, digits and _")
+    if len(set(names)) != len(names):
+        raise ValueError(f"{extension} names each field once")
+    return names
+
+
 def check_uses(kind: str, uses: Sequence[ExtensionUse]) -> None:
     """Refuse a source's extension list unless every entry is registered, at its own hook, run by this type, with
     arguments its model accepts. Called when the catalog loads."""
@@ -154,6 +164,7 @@ def _load() -> None:
         block_text,
         codebook_decode,
         column_groups,
+        field_parts,
         header_row_finder,
         inline_markup,
         label_columns,
@@ -171,6 +182,7 @@ def _load() -> None:
         block_text,
         codebook_decode,
         column_groups,
+        field_parts,
         header_row_finder,
         inline_markup,
         label_columns,

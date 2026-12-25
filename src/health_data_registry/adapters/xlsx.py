@@ -7,7 +7,8 @@ contract can declare what a column holds and staging can type dates and percenta
 cached value; one with no cached value (a workbook never recalculated) is refused, never recalculated here.
 
 The workbook is a zip of XML parts: it is opened through ``archive.SafeZip`` (the same size, ratio and entry caps as
-any archive), and every XML part is parsed by defusedxml with DTDs, entities and external references forbidden.
+any archive, its size cap counting the parts read), and every XML part is parsed by defusedxml with DTDs,
+entities and external references forbidden.
 A sheet is chosen by name only; a hidden sheet is refused, as is a merged cell in the header row.
 """
 
@@ -35,7 +36,7 @@ BUILTIN_FORMATS = {
     38: "#,##0 ;[Red](#,##0)", 39: "#,##0.00;(#,##0.00)", 40: "#,##0.00;[Red](#,##0.00)", 45: "mm:ss",
     46: "[h]:mm:ss", 47: "mmss.0", 48: "##0.0E+0", 49: "@",
 }  # fmt: skip
-_CELL_REF = re.compile(r"^([A-Z]{1,3})(\d{1,7})$")
+_CELL_REF = re.compile(r"^([A-Z]{1,3})([1-9]\d{0,6})$")  # rows count from 1
 MAX_COLUMNS = 2_000  # a published table is far narrower; a wider sheet is refused rather than expanded
 # The grid is built dense (rows x columns), so its size is capped, not only its corner: two cells at A1 and
 # BXX1000000 pass both caps above yet would make two billion cells.
@@ -138,7 +139,7 @@ def read_sheet(
 ) -> tuple[list[list[Cell]], list[str], int]:
     """The sheet's rows of cells (stored values with number formats), its merged ranges ("A1:C1"), and the bytes
     inflated from the workbook's container to read them (so a caller reading several workbooks can cap them all)."""
-    zf = SafeZip(content, caps, what="the workbook")
+    zf = SafeZip(content, caps, what="the workbook", container=True)
     part = _sheet_part(zf, sheet)
     shared = (
         [_text(si) for si in _xml(zf, "xl/sharedStrings.xml").iter(f"{NS}si")]

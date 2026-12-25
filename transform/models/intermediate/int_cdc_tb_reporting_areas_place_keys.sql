@@ -29,6 +29,8 @@ left join (
             union select 'FEDERATED STATES OF MICRONESIA', 'FSM'
             union select 'REPUBLIC OF THE MARSHALL ISLANDS', 'MHL'
             union select 'REPUBLIC OF PALAU', 'PLW'
+            union select 'COMMONWEALTH OF NORTHERN MARIANA ISLANDS', 'US-69'
+            union select 'COMMONWEALTH OF THE NORTHERN MARIANA ISLANDS', 'US-69'
             union select 'NATION', 'USA'
             union select 'NATIONAL', 'USA'
             union select 'NEW YORK STATE', 'US-36'

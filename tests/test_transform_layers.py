@@ -152,7 +152,8 @@ def test_every_contract_rule_becomes_a_named_dbt_test_with_its_dimension_and_sev
     assert m["config"]["materialized"] == "view"  # only adds columns: no second copy of the staged table
     # Code tests and constraints live on the staging table under the view; contract rules on the model.
     assert all("data_tests" not in c and "constraints" not in c for c in m["columns"])
-    assert len(m["data_tests"]) == len(tests)
+    assert [t["odcs_check"] for t in m["data_tests"] if "odcs_check" in t] == tests
+    assert [t for t in m["data_tests"] if "odcs_check" not in t] == []
 
 
 MACRO = REPO / "transform" / "macros" / "odcs_check.sql"
@@ -409,3 +410,12 @@ def test_flag_and_intermediate_models_are_contract_backed_and_generated_where_pe
         ValueError, match="declares its layer once, as one of reference, intermediate, flag, marts"
     ):
         tg.model_layer(reg.get("cdc_nndss_weekly").contract)
+
+
+def test_a_sql_rule_that_returns_no_row_is_an_error_in_dbt_too() -> None:
+    """A check that judged nothing must not look like a pass (quality.measure raises for the same query)."""
+    con = duckdb.connect()
+    con.execute("CREATE TABLE t AS SELECT 1 AS cases")
+    arguments = {"measure_sql": "SELECT cases FROM {object} WHERE cases > 5", "condition": "measured = 0"}
+    with pytest.raises(duckdb.Error, match="could not be judged"):
+        con.execute(_macro_sql(arguments, "t")).fetchall()

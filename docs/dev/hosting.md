@@ -11,7 +11,7 @@ refusals), served over Streamable HTTP by `health-data-registry serve --http`, w
 Claude (Anthropic's servers) --HTTPS 443--> <owner>-<space>.hf.space (Hugging Face proxy)
     --> container: uvicorn on 0.0.0.0:7860 --> /mcp (Streamable HTTP, stateless), /healthz, /
         --> hub releases (hf://datasets/jtouley/health-data-registry@release-<date>), cached on disk
-        --> restricted sources (WHO GHO) read live per question, memory only (live.py)
+        --> restricted sources (WHO GHO): privately saved tables, else read live (live.py)
 ```
 
 - **Transport:** Streamable HTTP at `/mcp`, the MCP Python SDK's (2.3) `stateless_http` mode. No session state
@@ -62,19 +62,21 @@ Claude (Anthropic's servers) --HTTPS 443--> <owner>-<space>.hf.space (Hugging Fa
 
 ## Limits
 
-There is no rate limit and no cap on how much an answer holds (the maintainer's decisions of 12 Dec 2026: "I'd
+There is no rate limit and no answer is ever cut (the maintainer's decisions of 12 Dec 2026: "I'd
 prefer the tool, through our validation always give an answer versus all these hard limits", and "Why are we adding
 limits and thresholds unless they're in data quality checks?"). What stays is a deadline, so an answer always comes
 back rather than hanging, and the bounds that keep one question from crashing the server or reaching past the
-catalog.
+catalog. `HDR_QUERY_REPLY_MB` is one such bound, and the only one that declines an answer for its size, so it
+narrows the 12 Dec 2026 "never refused" decision. The maintainer approved it, at 256 MB, on 25 Dec 2026.
 
 | Limit | Setting (default) | Why |
 |---|---|---|
 | One tool call | `HDR_TOOL_TIMEOUT_S` (200 s), plus a 10 s grace | claude.ai waits 240 s per tool call |
 | One page of an answer | `HDR_PAGE_CHARS` (120,000) | keeps a page, both copies counted, under what claude.ai takes per result |
-| A large answer, never refused | `HDR_MAX_RESULT_CHARS` (140,000) | claude.ai takes about 150,000 characters per result; a larger answer is served whole and counted as `very_large` |
+| A large answer, sent whole | `HDR_MAX_RESULT_CHARS` (140,000) | claude.ai takes about 150,000 characters per result; a larger answer is served whole and counted as `very_large` |
 | Request body | 1 MiB | a tool call is a few KB |
 | Memory of one query | `HDR_QUERY_MEMORY_MB` (4,096 MiB of address space, at least 1,024) | DuckDB's 2 GB `memory_limit` doesn't count every allocation |
+| One query's reply | `HDR_QUERY_REPLY_MB` (256 MiB, at least 1) | the server holds several times a reply's size; a larger one is refused, whole, with how to narrow the question |
 | Tools that need no engine, at once | `HDR_ENGINE_FREE_CALLS` (2, at least 1) | `choose_output_format` and `get_publication_outlook` run beside the engine; one more is told the server is busy |
 | Poisoned before the server restarts itself | `HDR_POISONED_EXIT_S` (900 s) | only a restart clears work that never ends |
 
@@ -116,9 +118,10 @@ The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_
   (`HDR_QUERY_MEMORY_MB`), `RLIMIT_FSIZE` 0 and `RLIMIT_CORE` 0, opens DuckDB with 2 threads, and sends one JSON
   reply (never pickle) over a pipe, with every row and two content-free numbers it read from `/proc/self/status`
   after the query, its `VmSize` and `VmPeak` (logged at debug level; issue #93), so the address space a query
-  took on a many-core host is measured, not assumed: the child builds the reply inside its own `RLIMIT_AS`, so no honest reply is larger than
-  `HDR_QUERY_MEMORY_MB`, and the server reads at most that much (a reply over it is an engine fault, never a cut
-  answer). `RLIMIT_FSIZE` 0 stops a file growing, not
+  took on a many-core host is measured, not assumed. The server holds 4 to 12 times a reply's size once it has
+  decoded and paged it, so the child sends none over `HDR_QUERY_REPLY_MB`: it answers with a plain refusal that says
+  how to narrow the question, and the server reads at most that much (a reply over it is an engine fault). No answer
+  is ever cut. `RLIMIT_FSIZE` 0 stops a file growing, not
   being opened, so verified hub files are also made read-only in the cache. Root ignores those modes, and the
   child can't be handed read-only descriptors instead (DuckDB opens each file by its path), so a server running
   as root logs one warning and `/healthz` shows `query_isolation.runs_as_root`; the Space image runs as uid 1000. At the deadline the child is
@@ -127,6 +130,12 @@ The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_
   the server didn't send as needing more memory than one question may use; any other death (a crash) as the
   engine stopping; a reply that can't be decoded, or a child that can't be started, in plain words too. The
   server itself is untouched.
+- **Private stores of rows** (the abstract indexes and the case reports) are built and checked once, written as a
+  Parquet file under `lake/private/.built/` (readable by the server's user only; [built_files.py](../../src/health_data_registry/built_files.py))
+  and dropped from memory. A child opens that file and reads only the columns its query names, so it is not handed
+  every row again. The server builds the stores `find_prior_work` searches when it starts, one at a time, so a first
+  question doesn't wait for them unless it arrives during the build. Measured on 2 cores with 80,000 case-report
+  rows (copies of a sample): about 14 s to build, and 0.7 s an answer after that (8.5 s before).
 - **Live PDF reads** (`adapters/pdf_table.py`, issue #160). A private source's PDF tables are read from the
   publisher when its private store can't be reached, and one page can hold a content stream that expands hugely.
   Each report of a live read is parsed in the same kind of child: the same memory limit
@@ -165,14 +174,15 @@ The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_
   local stdio server keeps running queries in-process: one clinician on their own computer, where a runaway query
   costs only their own session, and where the child would mostly add time without the memory limit.
 - **One engine user at a time:** `query.Engine` holds one DuckDB connection and isn't thread safe, so calls
-  queue; a call that can't start within its budget gets a plain "busy, try again in a minute".
+  queue; a call that can't start within its budget gets a plain "busy, try again in a minute". A call declined
+  before any tool runs (an unknown tool, a bad argument) reads no data and is answered at once.
 - **Result size: pages, not refusals.** Measured as the text block plus the SDK's structured copy of it (the SDK
   sends both). Paging is in the tools layer (`paging.py`), so stdio, HTTP and the CLI page alike: an answer over
   `HDR_PAGE_CHARS` comes back as page 1 with real rows, a `Page 1 of N: rows 1–k of T` header, a Next line with
   the exact call for page 2 (same arguments plus `page` and `pin`), the guidance to fetch every page and save
   the rows to a CSV file or artifact, and provenance on every page. Pages are cut from estimated row sizes, then
   every page is measured and re-cut when one is over, so no page of two or more rows goes over `HDR_PAGE_CHARS`;
-  a single row too long for any page comes whole, on a page of its own. Nothing is refused for its size.
+  a single row too long for any page comes whole, on a page of its own. Paging refuses nothing.
 - **Large answers are served whole** (the maintainer's decision on #780). The hosted server never refuses an answer
   for its length: one over `HDR_MAX_RESULT_CHARS` is sent with its notes (licence, provenance, caveats) moved before
   its rows, so a client that cuts a long result keeps them, and its call is counted with its own outcome like any
@@ -183,8 +193,8 @@ The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_
   `query_sql` and the five analysis tools) send at most `HDR_PAGE_CHARS` per call, with every row on later pages. The other tools
   (`list_sources`, `describe_dataset`, `search_datasets`, `suggest_datasets` and the rest) answer
   from the catalog, so their length grows with what is catalogued, not with what a caller asks. `list_sources` is not
-  paged yet: its fetch times and hashes fill in as the server reads sources, so its pages would not fit together. A query's reply from its engine process is read whole, up to the engine's own memory limit
-  (`HDR_QUERY_MEMORY_MB`). There is no rate limit.
+  paged yet: its fetch times and hashes fill in as the server reads sources, so its pages would not fit together. A query's reply from its engine process is read whole, up to `HDR_QUERY_REPLY_MB`; a query that would return
+  more is refused before any page. There is no rate limit.
 - **Consistent pages across releases.** The pin names each source's snapshot id and, from the hub, its release
   tag, then the whole answer's row count and a hash of its row keys, then an HMAC-SHA256 signature
   (`toy_cases:<snapshot>@release-<date>~<rows>~<hash>~<signature>`). The key is derived from the Space secret

@@ -28,6 +28,7 @@ from sqlglot import exp
 from health_data_registry import live, quality, staging
 from health_data_registry import transform_gen as tg
 from health_data_registry.registry import Column, Dataset, load_registry
+from health_data_registry.sql_quoting import quote_ident
 
 Row = dict[str, str | None]
 
@@ -275,7 +276,7 @@ def problems(ds: Dataset, rows: list[Row]) -> list[str]:
     found += _rule_problems(ds, staged.quality)
     key = tg.primary_key(ds.contract)
     if key:
-        columns = ", ".join(tg._q(k) for k in key)
+        columns = ", ".join(quote_ident(k) for k in key)
         repeated = " ".join(["SELECT 1 FROM t GROUP BY", columns, "HAVING count(*) > 1"])
         if con.execute(repeated).fetchone():
             found.append(

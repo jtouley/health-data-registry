@@ -1,6 +1,7 @@
 dataset: ahead_ehe_indicators
 # 0.3.0: what the publisher advises about comparing or trending these figures (publisher_advice), in its own words.
-version: 0.3.0
+# 0.3.1: says AHEAD doesn't state what the bounds beside the incidence rate are (#597).
+version: 0.3.1
 # 0.2.1: linkage to care says a person is placed by residence at diagnosis (AHEAD notes VII.a, VII.b), as the diagnoses do.
 # 0.2.0 (#817): the diagnoses count declares ages 13 and over (AHEAD note II.a), so a rate computed from it divides
 # by the Census population of those ages where one is loaded.
@@ -17,8 +18,8 @@ measures:
   - {name: incidence_estimate_lower, column: count_lower_95, kind: lower_bound, unit: "persons", description: "Lower 95% bound of estimated new infections."}
   - {name: incidence_estimate_upper, column: count_upper_95, kind: upper_bound, unit: "persons", description: "Upper 95% bound of estimated new infections."}
   - {name: rate_per_100000, column: rate_per_100000, kind: rate, unit: "per 100,000", description: "Diagnoses or estimated new infections per 100,000 people aged 13 and over."}
-  - {name: rate_lower, column: percentage_lower_95, kind: lower_bound, unit: "per 100,000", description: "On incidence rows, the lower 95% bound of the incidence rate (see the contract's openQuestions)."}
-  - {name: rate_upper, column: percentage_upper_95, kind: upper_bound, unit: "per 100,000", description: "On incidence rows, the upper 95% bound of the incidence rate (see the contract's openQuestions)."}
+  - {name: rate_lower, column: percentage_lower_95, kind: lower_bound, unit: "per 100,000", description: "On incidence rows, the lower 95% bound, read as the incidence rate's; AHEAD doesn't state what it bounds."}
+  - {name: rate_upper, column: percentage_upper_95, kind: upper_bound, unit: "per 100,000", description: "On incidence rows, the upper 95% bound, read as the incidence rate's; AHEAD doesn't state what it bounds."}
   - {name: percentage, column: percentage, kind: percent, unit: "%", description: "The indicator as a percentage of its denominator."}
   - {name: percentage_lower, column: percentage_lower_95, kind: lower_bound, unit: "%", description: "Lower 95% bound of the percentage (knowledge of status only)."}
   - {name: percentage_upper, column: percentage_upper_95, kind: upper_bound, unit: "%", description: "Upper 95% bound of the percentage (knowledge of status only)."}
@@ -45,7 +46,7 @@ metrics:
     filters: ["indicator = 'Incidence'"]
     uncertainty: {lower: incidence_estimate_lower, upper: incidence_estimate_upper}
   - name: hiv_incidence_rate
-    description: "Estimated new HIV infections per 100,000 people aged 13 and over, with the 95% interval AHEAD publishes beside it."
+    description: "Estimated new HIV infections per 100,000 people aged 13 and over, with the 95% interval AHEAD publishes beside it. AHEAD doesn't say the interval is the rate's; it is read that way."
     measure: rate_per_100000
     aggregation: none
     exclude_total_rows: false
@@ -86,14 +87,14 @@ series:
   - {condition: HIV, label: "New HIV diagnoses, by state (AHEAD)", metric: hiv_diagnoses, measure: cases, ages: {min: 13}, location_dimension: state, time_dimension: year, case_definition: "Reported HIV infections among people aged 13 and over confirmed by laboratory or clinical evidence during the year (AHEAD note II.a)."}
   - {condition: HIV, label: "HIV diagnosis rate per 100,000, by state (AHEAD)", metric: hiv_diagnosis_rate, measure: rate, location_dimension: state, time_dimension: year}
   - {condition: HIV, label: "Estimated new HIV infections (incidence), by state (AHEAD)", metric: hiv_incidence, measure: estimate, location_dimension: state, time_dimension: year}
-  - {condition: HIV, label: "Estimated HIV incidence rate per 100,000, by state (AHEAD)", metric: hiv_incidence_rate, measure: rate, location_dimension: state, time_dimension: year}
+  - {condition: HIV, label: "Estimated HIV incidence rate per 100,000, by state (AHEAD, which doesn't state that the bounds shown are this rate's)", metric: hiv_incidence_rate, measure: rate, location_dimension: state, time_dimension: year}
   - {condition: HIV, label: "Knowledge of HIV status (%), by state (AHEAD)", metric: knowledge_of_status, measure: percent, location_dimension: state, time_dimension: year}
   - {condition: HIV, label: "Linkage to HIV care within one month (%), by state of residence at diagnosis (AHEAD)", metric: linkage_to_care, measure: percent, location_dimension: state, time_dimension: year}
   - {condition: HIV, label: "HIV viral suppression (%), by state (AHEAD)", metric: viral_suppression, measure: percent, location_dimension: state, time_dimension: year}
   - {condition: HIV, label: "PrEP coverage (%), by state (AHEAD; IQVIA-based estimate, CDC advises against citing specific points)", metric: prep_coverage, measure: percent, location_dimension: state, time_dimension: year}
 publisher_advice:
   - limits: [years, trend]
-    series: ["New HIV diagnoses, by state (AHEAD)", "HIV diagnosis rate per 100,000, by state (AHEAD)", "Estimated new HIV infections (incidence), by state (AHEAD)", "Estimated HIV incidence rate per 100,000, by state (AHEAD)", "Knowledge of HIV status (%), by state (AHEAD)", "Linkage to HIV care within one month (%), by state of residence at diagnosis (AHEAD)", "HIV viral suppression (%), by state (AHEAD)"]
+    series: ["New HIV diagnoses, by state (AHEAD)", "HIV diagnosis rate per 100,000, by state (AHEAD)", "Estimated new HIV infections (incidence), by state (AHEAD)", "Estimated HIV incidence rate per 100,000, by state (AHEAD, which doesn't state that the bounds shown are this rate's)", "Knowledge of HIV status (%), by state (AHEAD)", "Linkage to HIV care within one month (%), by state of residence at diagnosis (AHEAD)", "HIV viral suppression (%), by state (AHEAD)"]
     # The years in the workbook the notes were read from; in any other, the rule itself says which.
     years: [2025, 2026]
     raw_sha256: 8d3383f9331f9dd03bd63b0525ecb42275a0c903ae8c71b591458acf765fa577

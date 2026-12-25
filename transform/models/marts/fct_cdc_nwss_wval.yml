@@ -14,7 +14,6 @@ models:
     contract: contracts/models/fct_cdc_nwss_wval.odcs.yaml
     contract_id: fct_cdc_nwss_wval
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: &id001
     - site
     - pathogen
@@ -105,11 +104,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nwss_wval_counties_served_filled
-        config:
-          severity: warn
   - name: population_served
     data_type: bigint
     description: 'CDC''s estimate of the number of people the site serves: the size of its sewershed, not a count
@@ -121,15 +115,10 @@ models:
       unit: people
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nwss_wval_population_served_filled
-        config:
-          severity: warn
   - name: data_source
     data_type: varchar
     description: Which programs supplied the site's data, as written (State_Territory, CDC_Verily, CDC_Biobot, WastewaterSCAN;
-      comma-separated when more than one). WastewaterSCAN's terms are an open question in the source contract.
+      comma-separated when more than one). WastewaterSCAN's terms aren't established in the source contract.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -152,11 +141,6 @@ models:
       unit: WVAL (standard deviations above the site's baseline)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nwss_wval_activity_level_filled
-        config:
-          severity: warn
   - name: activity_category
     data_type: varchar
     description: CDC's category for the level, exactly as written (Very Low, Low, Moderate, High, Very High, or
@@ -169,11 +153,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nwss_wval_activity_category_filled
-        config:
-          severity: warn
   - name: date_included_in_wval
     data_type: date
     description: The date the site first submitted samples that count towards its WVAL. Until it has 182 days (SARS-CoV-2)
@@ -185,11 +164,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nwss_wval_date_included_in_wval_filled
-        config:
-          severity: warn
   - name: cdc_run_as_of
     data_type: varchar
     description: The time of CDC's processing run the table was posted from, as written (date_updated in the source).

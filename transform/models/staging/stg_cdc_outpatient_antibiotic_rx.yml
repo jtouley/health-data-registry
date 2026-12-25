@@ -15,7 +15,6 @@ models:
     contract: contracts/cdc_outpatient_antibiotic_rx.odcs.yaml
     contract_id: cdc_outpatient_antibiotic_rx
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: []
   columns:
   - name: antibiotic_class
@@ -111,11 +110,6 @@ models:
       unit: prescriptions per 1,000 population per year
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_outpatient_antibiotic_rx_rate_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

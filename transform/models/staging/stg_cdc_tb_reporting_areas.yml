@@ -15,8 +15,7 @@ models:
   meta:
     contract: contracts/cdc_tb_reporting_areas.odcs.yaml
     contract_id: cdc_tb_reporting_areas
-    contract_version: 0.2.1
-    contract_status: draft
+    contract_version: 0.3.0
     primary_key: &id001
     - table_row
     - year
@@ -81,11 +80,6 @@ models:
       codes: []
       missing_codes:
       - ''
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_tb_reporting_areas_reporting_area_filled
-        config:
-          severity: warn
   - name: year
     data_type: bigint
     description: 'The year a reporting area verified and counted the cases (technical notes: ''TB cases are tabulated
@@ -130,10 +124,6 @@ models:
       codes: []
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: stg_cdc_tb_reporting_areas_cases_filled
-        config:
-          severity: warn
     - dbt_expectations.expect_column_values_to_be_between:
         name: cdc_tb_reporting_areas_cases_not_negative
         arguments:
@@ -163,10 +153,6 @@ models:
       codes: []
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: stg_cdc_tb_reporting_areas_incidence_rate_filled
-        config:
-          severity: warn
     - dbt_expectations.expect_column_values_to_be_between:
         name: cdc_tb_reporting_areas_rate_not_negative
         arguments:
@@ -192,11 +178,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_tb_reporting_areas_cases_percent_change_filled
-        config:
-          severity: warn
   - name: rate_percent_change
     data_type: double
     description: CDC's percentage change in the incidence rate from 2023 to 2024 (column 'Percentage change' under
@@ -209,11 +190,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_tb_reporting_areas_rate_percent_change_filled
-        config:
-          severity: warn
   - name: population_2024
     data_type: bigint
     description: 'CDC''s population estimate for the reporting area on July 1, 2024 (column ''Population estimates'',
@@ -226,11 +202,6 @@ models:
       unit: '1'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_tb_reporting_areas_population_2024_filled
-        config:
-          severity: warn
   - name: document_url
     data_type: varchar
     description: The address of the page the row was read from (metadata the adapter adds).

@@ -547,7 +547,7 @@ TOOL_CALLS: dict[str, tuple[dict[str, Any], str]] = {
     "get_aligned_with_gbd": ({"condition": _WNV}, "Michigan,2025"),
     "get_rate": (
         {"condition": _WNV, "year": 2024, "source_id": "cdc_arbonet_wnv", "locations": ["Michigan"]},
-        "4322.0,4321987.0,100.0",
+        "4322,4321987,100.0",
     ),
     "compare_rates": (
         {"condition": _TB, "location": "AAA", "year": 2022, "other_location": "BBB"},

@@ -185,11 +185,6 @@ def dataset_card(entry: dict[str, Any]) -> str:
     years = entry["years"]
     span = f"{years['start']} to {years['end'] or 'the latest published year'}"
     licence = entry["licence"]
-    status = (
-        "Draft: the contract has not been reviewed by a maintainer yet, so say so when you use it."
-        if entry["status"] == "draft"
-        else "Reviewed by a maintainer."
-    )
     lines = [
         f"# Dataset: {entry['title']}",
         "",
@@ -199,7 +194,6 @@ def dataset_card(entry: dict[str, Any]) -> str:
         f"- **One row:** {entry['grain']}",
         f"- **Licence:** {licence['id']} ({licence['terms_url']})",
         f"- **Source:** {entry['source']['landing_url']}; **codebook:** {entry['codebook_url']}",
-        f"- **Status:** {status}",
         "",
         "## How to cite it",
         "",
@@ -315,7 +309,7 @@ INSTALL_START = (
 )
 INSTALL_END = "<!-- install:end -->"
 INSTALL_FILES = ("README.md", "docs/setup.md")
-# Claude's Add custom connector dialog, prefilled from the link: one for a person, one for an organisation's Owner
+# Claude's Add custom connector dialog, prefilled from the link: one for a person, one for an organization's Owner
 # (https://claude.com/docs/connectors/building/directory-vs-custom.md#custom-connector-install-link).
 CONNECTORS_PAGE = "https://claude.ai/customize/connectors"
 OWNER_CONNECTORS_PAGE = "https://claude.ai/admin-settings/connectors"
@@ -341,9 +335,9 @@ def install_steps(s: Settings) -> str:
    You'll see health-data-registry in your list of connectors.
    <!-- screenshot: the Add custom connector window, filled in from the link -->
 
-   On a Team or Enterprise plan where you can't add connectors yourself, send your organisation's Claude owner
-   this page, or this link: [Add health-data-registry for your organisation]({owner_link}).
-   It opens the same window in the organisation's settings. Before clicking **Add**, the owner checks that the
+   On a Team or Enterprise plan where you can't add connectors yourself, send your organization's Claude owner
+   this page, or this link: [Add health-data-registry for your organization]({owner_link}).
+   It opens the same window in the organization's settings. Before clicking **Add**, the owner checks that the
    address is `{url}`. It adds health-data-registry for everyone, and each member then switches it on in their own
    chats.
 2. **If the link didn't work, add it by hand.** Skip this step if health-data-registry is already in your list of

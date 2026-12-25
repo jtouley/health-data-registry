@@ -13,7 +13,6 @@ models:
     contract: contracts/cdc_iis_flu_doses.odcs.yaml
     contract_id: cdc_iis_flu_doses
     contract_version: 0.1.0
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: cdc_iis_flu_doses_has_rows

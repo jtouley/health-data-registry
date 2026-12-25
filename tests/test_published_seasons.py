@@ -40,7 +40,7 @@ def _row(d: date, season: str, value: float | None, *, rate_type: str = "Observe
     row = {
         "surveillance_network": "FluSurv-NET", "season": season, "date_type": "Week Ending Date",
         "date": d.isoformat(), "age_category": "Overall", "race": race, "sex": "All", "state": "Overall",
-        "data_type": data_type, "estimate_type": "Rate", "rate_type": rate_type,
+        "data_type": data_type, "estimate_type": "Rate per 100,000", "rate_type": rate_type,
     }  # fmt: skip
     return row if value is None else {**row, "estimate": str(value)}
 

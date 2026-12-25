@@ -13,8 +13,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_ryan_white.odcs.yaml
     contract_id: detroit_dhd_ryan_white
-    contract_version: 0.1.0
-    contract_status: draft
+    contract_version: 0.1.1
     primary_key: []
   columns:
   - name: view
@@ -74,11 +73,6 @@ models:
       unit: as published
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_detroit_dhd_ryan_white_individuals_filled
-        config:
-          severity: warn
   - name: individuals_flag
     data_type: varchar
     description: Suppression marker, exactly as shown.

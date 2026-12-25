@@ -31,7 +31,7 @@ without looking. Today:
 |---|---|
 | every type | each value is written as text (`store.py`, raw records) |
 | `socrata` | undeclared columns are not fetched unless `socrata: {select: all}` (**set it for a new source**); nested objects re-serialized |
-| `https_csv` | columns the contract doesn't read are dropped; `reshape` pivots |
+| `https_csv` | columns the contract doesn't read are dropped, unless the source has a staging extension |
 | `https_file` | header labels trimmed; header rows joined, footers dropped, section headings filled down |
 | `html_table` | whitespace collapsed; a page that isn't UTF-8 is corrupted |
 | `pdf_table` | cell text rebuilt from page geometry (spacing, joins, filled groups) |
@@ -60,7 +60,7 @@ the contract-version check fails on history it can't see.
 | Terms | Catalog | What happens |
 |---|---|---|
 | Redistribution allowed (most US federal) | `hosting: public` | Weekly refresh publishes it |
-| Forbidden or unclear | `hosting: private`, no `private_store` | Read live per question, never stored |
+| Forbidden or unclear | `hosting: private`, no `private_store` | Saved tables kept privately, else read live; raw never stored |
 | Forbidden, and too slow or fragile to read live | `private_store: records` | Kept in the source's own private store ([Private stores](#private-stores)) |
 
 ## 2. Look at the real source
@@ -145,7 +145,7 @@ people: here the publisher's documentation answers first, and what only a person
   a page. The API or file you loaded from doesn't count: it only shows you read it correctly. Nor does a sibling
   table of the same system: report that comparison in the PR, but as a check of consistency. With no such figure,
   record the question alone. Each
-  `answer` also needs made-up rows and expected results in `STORED_QUERIES` in `tests/test_contract_context.py`.
+  `answer` also needs made-up rows and expected results in `tests/stored_queries/<id>.py` (copy `cdc_nndss_weekly.py`).
 
 `uv run health-data-registry validate` replaces the skills' validator script.
 
@@ -233,9 +233,9 @@ total row if the source has them.
   fixture name fails `make sprawl`.
 - `changelog.d/<short-name>.md` ([format](../../../changelog.d/README.md)).
 
-No question sets come with the PR. After merge, the go-live eval (when enabled) writes and runs them for
-`hosting: public` sources; a private source gets none, so hard rule 3's maintainer review is its review. Never add
-to or read `eval/sealed/`.
+No question sets come with the PR, and none run by themselves. The maintainer may start the optional question tests
+for a `hosting: public` source. Going live needs neither them nor `decide review`. A private source gets no question
+tests, so hard rule 3's maintainer review is its review. Never add to or read `eval/sealed/`.
 
 ## 9. Run, in this order
 
@@ -243,6 +243,7 @@ Don't run the full suite or the full dbt build locally: the PR's CI runs everyth
 
 ```bash
 make source ID=<id>    # ID="a b c" for several
+make source ID=<id> ONLY=answers   # after an edit; the last run before the PR is the full one
 make docs              # only if you changed helper or tool text
 ```
 
@@ -309,13 +310,16 @@ commands):
   compared with; if it was only the API you loaded from, say that (a dashboard drawn by script gives you no figure to
   compare).
 - Don't report that something is missing (a population, a place) before loading the source that would hold it.
-- **Places:** ask for a county, a city and the United States, where the source holds them, and check each answer is
-  for that place.
+- **Places:** `make source` asks up to 200 of the source's place labels one by one, and one of each level beside the
+  other sources. A `CHECK` line is a label to look at. Ask yourself for any place it says it did not match or did not
+  ask, and check the answer for the United States.
+- **Comparisons and trends:** read the `compare_rates` and `get_trend` lines of its output. A refusal is either right
+  for this source, or a fault in its series to fix.
 - **Before and after:** `make source` asks the source's own questions both ways; a `CHANGED` line now reaches your
-  source first. For other questions people ask, take the three most common questions on the topic and run the line below, plus `get-series`
-  where an existing source answers, in a checkout of main and on your branch. Explain every difference in the PR: a
-  new source can outrank an existing one, or add rows nobody asked for (pregnancy figures under a plain "influenza
-  vaccination").
+  source first. For other questions, pass the three most common on the topic as `ASK="one question; another"` to see
+  which source ranks first. To read a whole answer, run the line below, plus `get-series` where an existing source
+  answers, in a checkout of main and on your branch. Explain every difference in the PR: a new source can outrank an
+  existing one, or add rows nobody asked for (pregnancy figures under a plain "influenza vaccination").
 
   ```bash
   uv run python -c "from pathlib import Path; from health_data_registry import tools; \
@@ -362,7 +366,7 @@ After merge, with nothing for you to run:
 
 | What | Who |
 |---|---|
-| Question sets (hard rule 17), `hosting: public` sources only; failures become issues, readiness lands by a bot PR | `golive-eval.yml`, on the push to main, **if the workflow is enabled**; until a source passes, its answers carry a "hasn't yet passed" note |
+| Question sets (hard rule 17), `hosting: public` sources only; failures become issues, readiness lands by a bot PR | `golive-eval.yml`, started by the maintainer; going live doesn't wait for it |
 | First pull and publication (public) | `refresh.yml`, Tuesdays ([automation](../../../docs/dev/automation.md)) |
 | First private fill | `fill-private.yml`, `fill-dashboards.yml` or `crawl-doi.yml`, on schedule or by the maintainer. The source's private dataset must exist: say so in the PR |
 | Server release | the release process ([distribution](../../../docs/dev/distribution.md#releasing)) |

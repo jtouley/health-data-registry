@@ -29,12 +29,12 @@ from sqlglot import exp
 from health_data_registry import coverage, geo
 from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
 from health_data_registry.conditions import Name
+from health_data_registry.data_findings import every_finding, other_notes, said_of
 from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.gbd_relation import RowFacts, relate
-from health_data_registry.golive import CHECKS_PENDING
 from health_data_registry.live import SCOPE_NOTE, asking, asks_places
 from health_data_registry.paging import paged, respond
-from health_data_registry.period_status import PART_YEARS, row_status, year_not_over
+from health_data_registry.period_status import PART_YEARS, not_final, row_status, year_not_over
 from health_data_registry.private import CAVEAT_NOTE
 from health_data_registry.publisher_advice import Figures, Read, advice_notes, same_figure_notes
 from health_data_registry.query import (
@@ -44,7 +44,6 @@ from health_data_registry.query import (
     SQL_NEXT_STEPS,
     Engine,
     QueryRefused,
-    _q,
     breakdown_notes,
     measure_flag,
     next_step_for,
@@ -56,25 +55,29 @@ from health_data_registry.registry import (
     BREAKDOWN_RACE_ETHNICITY,
     BREAKDOWN_SEX,
     COVARIATE,
-    DRAFT_NOTE,
+    INFECTION_ONLY_CAVEAT,
+    AdviceUse,
     Breakdown,
     Column,
+    CombinedBreakdown,
     ConditionMatching,
     Context,
     Dataset,
     GenericSeries,
     Registry,
+    SemanticModel,
     Series,
     UnknownDataset,
+    as_fact,
     breakdown_words,
+    data_notes,
     label_key,
     labelled_caveats,
     norm_label,
     series_covers_ages,
     spelling_key,
-    standing_notes,
-    unconfirmed_notes,
 )
+from health_data_registry.sql_quoting import quote_ident as _q
 
 Fmt = Literal["csv", "json"]
 Out = str | dict[str, Any]
@@ -174,11 +177,11 @@ CSV_HEADERS: dict[str, str] = {
     "period_status": "Final or provisional", "flag": "Publisher's flag", "flags": "Publisher's flags",
     "case_status": "Case status", "case_definition": "Case definition",
     "case_definition_from": "Case definition from", "retrieved_at": "Retrieved", "citation": "Citation",
-    "licence": "Licence", "contract_status": "Reviewed by the maintainer",
+    "licence": "Licence",
     "audit_raw_sha256": "Audit record: raw file", "audit_snapshot_id": "Audit record: copy",
     "audit_contract_version": "Audit record: reading rules", "audit_content_sha256": "Audit record: content",
-    "data_from": "Data held here", "updated": "How often it updates", "review": "Reviewed",
-    "automated_checks": "Automated test questions", "why_it_fits": "Why it fits", "can_answer": "Can it answer?",
+    "data_from": "Data held here", "updated": "How often it updates",
+    "why_it_fits": "Why it fits", "can_answer": "Can it answer?",
     "why": "Why", "what_it_supports": "What it supports", "role": "Role", "cases": "Cases",
     "population": "Population", "population_source": "Population from", "rate_per_100k": "Rate per 100,000",
     "crude_rate_per_100k": "Crude rate per 100,000", "crude_lower_95": "Crude rate 95% interval, lower",
@@ -486,7 +489,7 @@ def _freshness(engine: Engine | None, ds: Dataset) -> str:
 # source_name is how an answer names the source; citation (APA 7, with source_url and retrieved_at) is given only
 # when the doctor asks; the audit_ columns are the registry's record, never quoted (server INSTRUCTIONS).
 PROVENANCE_COLUMNS = [
-    "source_name", "source_url", "retrieved_at", "citation", "licence", "contract_status", "audit_raw_sha256",
+    "source_name", "source_url", "retrieved_at", "citation", "licence", "audit_raw_sha256",
     "audit_snapshot_id", "audit_contract_version",
 ]  # fmt: skip
 
@@ -507,7 +510,6 @@ def provenance_fields(ds: Dataset, engine: Engine | None) -> dict[str, str]:
         "retrieved_at": str(m.retrieved_at)[:19] if m else "not fetched yet",
         "citation": apa_citation(ds, str(m.retrieved_at) if m else ""),
         "licence": f"{ds.entry.licence.plain_name} ({ds.entry.licence.terms_url})",
-        "contract_status": ds.entry.status,
         "audit_raw_sha256": sha if hashes else (_no_hash(m) if m else "not fetched yet"),
         # The copy read and the contract it was read with: two things, neither of them "the version" of the data.
         "audit_snapshot_id": m.snapshot_id if m else "not fetched yet",
@@ -559,6 +561,18 @@ def _without_age_words(text: str, age_words: set[str]) -> str:
     return " ".join(w for w in norm_label(text).split() if w not in age_words)
 
 
+def _without_age_phrase(text: str, age_words: set[str], leads: set[str]) -> str:
+    """_without_age_words, also leaving out a declared question word that introduces the age words ("among
+    adolescents"), so it is never left over as part of a name (#449)."""
+    words = norm_label(text).split()
+    after = [*words[1:], ""]
+    return " ".join(
+        w
+        for w, n in zip(words, after, strict=True)
+        if w not in age_words and not (w in leads and n in age_words)
+    )
+
+
 def _as_vaccination(registry: Registry, text: str) -> str:
     """A question naming an age group and a vaccine no disease shares a name with, with the word for vaccination it
     means: "childhood MMR" as "childhood MMR vaccination". Any other question as it is."""
@@ -602,7 +616,7 @@ def _names_series_of_ages(registry: Registry, ds: Dataset, s: Series, condition:
     if ds.semantic.vaccination_coverage and s.metric not in ds.semantic.vaccination_coverage:
         # A series about vaccination that isn't coverage ("vaccination exemption") is named without that word.
         beside |= set(registry.words.vaccination_words)
-    stripped = _without_age_words(condition, beside)
+    stripped = _without_age_phrase(condition, beside, {norm_label(w) for w in registry.words.question_words})
     if not stripped or stripped == norm_label(condition):
         return False
     said = set(stripped.split())
@@ -691,13 +705,26 @@ def age_mismatch_notes(
 
 
 def _names(
-    registry: Registry, ds: Dataset, s: Series, condition: str, measure: str | None, source_id: str | None
+    registry: Registry,
+    ds: Dataset,
+    s: Series,
+    words: str,
+    condition: str,
+    measure: str | None,
+    source_id: str | None,
 ) -> bool:
-    """Whether a question names a series and may get it, or asks for every vaccine and this is one's coverage."""
-    if _asks_every_vaccine(registry, ds, s, condition):
+    """Whether words (the question's, or the label its synonym reads as) name a series that the question may get, or
+    the question asks for every vaccine and this is one's coverage. Only the question's own words open a gate."""
+    if _asks_every_vaccine(registry, ds, s, words):
         return True
     said = norm_label(condition)
-    return _gate_open(ds, s, said, measure, source_id) and _names_series_of_ages(registry, ds, s, condition)
+    return _gate_open(ds, s, said, measure, source_id) and _names_series_of_ages(registry, ds, s, words)
+
+
+def _synonym_labels(registry: Registry, ds: Dataset, condition: str) -> list[str]:
+    """The publisher's labels source ds reads these words as through a declared synonym; [] when they are none."""
+    labels, syn = registry.conditions.exact(ds.id, condition)
+    return labels if syn is not None and syn.note is not None else []  # a catalog alias carries no note
 
 
 def _pinned_label(ds: Dataset, s: Series, core: set[str]) -> list[str]:
@@ -724,31 +751,121 @@ def series_for(
     or one pinned to its source (_gate_open). A series that declares covers_ages is also named when the question's
     other words name it and the age words are left out, so "childhood Tdap vaccination" still finds the Tdap series,
     and "childhood vaccination" finds every coverage series of children (#204).
+
+    A declared synonym is answered as each label it reads as would be, the question's own words still opening any
+    gate (#781); only where those labels find nothing here is it read by its own words.
     """
     condition = _as_vaccination(registry, condition)
-    want = norm_label(condition)
-    found: list[tuple[Dataset, Series]] = []
-
-    def asked(s: Series) -> bool:
-        return _gate_open(ds, s, want, measure, source_id)
 
     def fits(s: Series) -> bool:
-        s_kind = "weekly" if s.week_dimension else "age" if s.age_dimension else "plain"
-        return s_kind == kind and s.is_of(measure)
+        return _series_kind(s) == kind and s.is_of(measure)
 
-    for ds in registry:
-        if source_id and ds.id != source_id:
-            continue
+    found = [
+        (ds, s)
+        for ds in registry
+        if not source_id or ds.id == source_id
+        for s in _series_named(registry, ds, condition, fits, measure, source_id)
+    ]
+    # The series of the ages the question names come first; the others are still shown, after them (#449).
+    ages = asked_age_groups(registry, condition)
+    return sorted(found, key=lambda x: _of_other_ages(x[0], x[1], ages))
+
+
+def _series_kind(s: Series) -> str:
+    return "weekly" if s.week_dimension else "age" if s.age_dimension else "plain"
+
+
+def _series_named(
+    registry: Registry,
+    ds: Dataset,
+    condition: str,
+    fits: Callable[[Series], bool],
+    measure: str | None,
+    source_id: str | None,
+) -> list[Series]:
+    """The source's series the words name that fit the kind and measure asked."""
+    # A series named by a phrase ("US-born") is the whole answer: its question gets no other series of the source.
+    if by_phrase := _named_by_phrase(registry, ds, condition):
+        return [s for s in by_phrase if fits(s)]
+    want = norm_label(condition)
+
+    def read(words: str) -> list[Series]:
         # A gated series the question doesn't ask for is not counted as named, so the catalog's labels still
         # answer the question below (a plain "MMR" question beside a gated "MMR vaccination coverage" series).
-        matched = [s for s in ds.semantic.series if _names(registry, ds, s, condition, measure, source_id)]
-        if matched:
-            found += [(ds, s) for s in matched if fits(s)]
-            continue
+        # As asked, then in the other declared forms of its words ("hospitalizations", "hospitalisations").
+        said_as = [words, *coverage.other_spellings(norm_label(words))]
+        if matched := [
+            s
+            for s in ds.semantic.series
+            if not s.named_by
+            and any(_names(registry, ds, s, x, condition, measure, source_id) for x in said_as)
+        ]:
+            return [s for s in matched if fits(s)]
         # Any other label the publisher uses (the catalog's vocabulary) reads through the generic series.
-        for label in _generic_labels_asking(registry, ds, condition):
-            found += [(ds, s) for s in ds.condition_series(label) if fits(s) and asked(s)]
-    return found
+        labels = dict.fromkeys(y for x in said_as for y in _generic_labels_asking(registry, ds, x))
+        return [
+            s
+            for label in labels
+            for s in ds.condition_series(label)
+            if fits(s) and _gate_open(ds, s, want, measure, source_id)
+        ]
+
+    by_label = [s for label in _synonym_labels(registry, ds, condition) for s in read(label)]
+    # Two labels can reach one series; a series is answered once.
+    return [x for i, x in enumerate(by_label) if x not in by_label[:i]] or read(condition)
+
+
+def _named_by_phrase(registry: Registry, ds: Dataset, condition: str) -> list[Series]:
+    """The series a question names by one of their named_by phrases (Series.named_by), when what is left of the
+    question names a condition of the source. A phrase after "non" is its opposite ("non-U.S.-born"), not a match."""
+    want = f" {norm_label(condition)} "
+    out = []
+    for s in ds.semantic.series:
+        for phrase in sorted(s.named_by, key=len, reverse=True):
+            said = f" {norm_label(phrase)} "
+            at = want.find(said)
+            if at < 0 or f"{want[:at]} ".split()[-1:] == ["non"]:
+                continue
+            filler = ds.matching.connectors | set(ds.matching.general_words) | {s.measure, "rate", "people"}
+            rest = " ".join(w for w in f"{want[:at]} {want[at + len(said) :]}".split() if w not in filler)
+            if rest and catalogued_labels(registry, ds, rest):
+                out.append(s)
+            break
+    return out
+
+
+def _of_other_ages(ds: Dataset, s: Series, ages: set[str]) -> bool:
+    covers = series_covers_ages(ds.semantic, s)
+    return bool(ages and covers is not None and not ages & set(covers.groups))
+
+
+def _coverage_wording(registry: Registry, named: str) -> str:
+    """The words to ask a vaccine's coverage with: "<vaccine> vaccination coverage" (#449)."""
+    asks, holds = registry.words.vaccination_words, registry.words.coverage_words
+    if not asks or not holds:
+        return named
+    said = {norm_label(w) for w in (*asks, *holds)}
+    vaccine = " ".join(w for w in named.split() if norm_label(w) not in said)
+    return f"{vaccine} {asks[0]} {holds[0]}".strip()
+
+
+def _coverage_ask(registry: Registry, ds: Dataset, hits: Iterable[str]) -> str:
+    """For a source whose vaccination coverage a question named without saying so ("Tdap in Michigan"): the series
+    of the vaccines named, and the words that reach them."""
+    said = set(hits)
+    named = [
+        s
+        for s in ds.semantic.series
+        if s.asked_with
+        and s.metric in ds.semantic.vaccination_coverage
+        # The letter is part of the disease: "hepatitis a" never names the hepatitis B series by the bare word.
+        and coverage.condition_hits(said, frozenset(coverage.words(s.condition)))
+    ]
+    if not named:
+        return ""
+    labels = "; ".join(dict.fromkeys(s.label for s in named))
+    asks = dict.fromkeys(repr(_coverage_wording(registry, s.condition)) for s in named)
+    return f"ask for {' or '.join(asks)}: it holds {labels}"
 
 
 def _names_series(ds: Dataset, s: Series, want: str) -> bool:
@@ -788,7 +905,7 @@ def _gate_open(ds: Dataset, s: Series, want: str, measure: str | None, source_id
     pinned to a source by source_id has chosen what it wants, so its gated series answer it too, but for _offered
     and a series that reads the source's days by week, which never sits beside the days unasked."""
     if source_id is None or ds.semantic.dimension(s.time_dimension).bucket:
-        return asks_for(s, set(want.split()) | _measure_words(measure), ds.matching)
+        return asks_for(s, set(want.split()) | _measure_words(measure), ds.matching, want)
     return not _offered(ds, s, want, measure)
 
 
@@ -828,7 +945,19 @@ def gated_out(
 ) -> list[tuple[Dataset, Series]]:
     """Series the words name that answer only a question using one of their asked_with words (vaccination coverage
     named like a disease, a percent of deaths): left out of the answer, and named in it so the question can be
-    asked again with the word. Never read here."""
+    asked again with the word. Never read here. Read as asked, then in the other declared forms of its words,
+    as series_for reads them (#496)."""
+    found: dict[tuple[str, str], tuple[Dataset, Series]] = {}
+    for said_as in [condition, *coverage.other_spellings(norm_label(condition))]:
+        for ds, s in _gated_out_as(registry, said_as, source_id, measure):
+            found.setdefault((ds.id, s.label), (ds, s))
+    return list(found.values())
+
+
+def _gated_out_as(
+    registry: Registry, condition: str, source_id: str | None, measure: str | None
+) -> list[tuple[Dataset, Series]]:
+    """gated_out for the words in one spelling."""
     condition = _as_vaccination(registry, condition)
     want = norm_label(condition)
     said = set(want.split())
@@ -844,7 +973,7 @@ def gated_out(
         for s in ds.semantic.series:
             if (
                 s.asked_with
-                and not asks_for(s, said, ds.matching)
+                and not asks_for(s, said, ds.matching, want)
                 and not _asks_every_vaccine(registry, ds, s, condition)
                 and _names_match(want, {s.condition, s.label})
             ):
@@ -853,7 +982,7 @@ def gated_out(
             out += [
                 (ds, s)
                 for s in ds.condition_series(label)
-                if s.asked_with and not asks_for(s, said, ds.matching)
+                if s.asked_with and not asks_for(s, said, ds.matching, want)
             ]
     return out
 
@@ -883,6 +1012,7 @@ def gated_hints(
         words = set(norm_label(s.asked_with[0]).split())
         base = s.condition if words <= said else condition
         ask = f"{base} {s.asked_with[0]}"
+        ask = _hint_wording(registry, ds, s, base, ask, measure, source_id)
         # Its own name for a narrower group of the one asked for, and where a pinned source's gate word wouldn't
         # name it (an earlier edition's).
         unnamed = source_id is not None and not _names_series(ds, s, norm_label(ask))
@@ -895,6 +1025,43 @@ def gated_hints(
         more, it = (f" and {len(said_of) - 1} more", "them") if len(said_of) > 1 else ("", "it")
         out.append(f"{said_of[0]}{more}: ask for '{ask}' to see {it}")
     return out
+
+
+def _coverage_asks(registry: Registry, condition: str, own_step: bool = False) -> list[str]:
+    """The wording that reaches the vaccination coverage the words name without asking for it (#449): none where
+    the answer has its own next step."""
+    if own_step:
+        return []
+    worded = _coverage_wording(registry, condition)
+    if any(
+        s.asked_with and s.metric in ds.semantic.vaccination_coverage
+        for ds, s in gated_out(registry, condition)
+    ) and series_for(registry, worded):
+        return [worded]
+    return []
+
+
+def _hint_wording(
+    registry: Registry,
+    ds: Dataset,
+    s: Series,
+    base: str,
+    ask: str,
+    measure: str | None,
+    source_id: str | None,
+) -> str:
+    """A vaccination coverage series is asked as "<vaccine> vaccination coverage" where those words name it."""
+    if s.metric not in ds.semantic.vaccination_coverage:
+        return ask
+    worded = _coverage_wording(registry, base)
+    return worded if _names(registry, ds, s, worded, worded, measure, source_id) else ask
+
+
+def _vaccination_step(asks: Sequence[str], otherwise: str | None) -> str | None:
+    """The next step for a vaccine named without asking for its coverage (_coverage_asks), else `otherwise`."""
+    if asks:
+        return f"For the percent of people vaccinated, ask for {' or '.join(map(repr, asks))}."
+    return otherwise
 
 
 def offered_note(hints: Sequence[str], source_id: str | None) -> list[str]:
@@ -928,7 +1095,8 @@ def meaning_notes(
     for ds, s in answered:
         if (m := ds.meaning(s)) is not None:
             out += [f"{ds.id}: what this figure is: {m[0]}", f"{ds.id}: what it is not: {m[1]}"]
-        if s.asked_with and not asks_for(s, said, ds.matching) and ds.id not in counts_cases:
+        asked = norm_label(condition)
+        if s.asked_with and not asks_for(s, said, ds.matching, asked) and ds.id not in counts_cases:
             out.append(case_count_pointer(registry, ds, condition))
     return list(dict.fromkeys(out))
 
@@ -1047,14 +1215,42 @@ def _gate_words(s: Series) -> set[str]:
     return {x for w in s.asked_with for x in norm_label(w).split()}
 
 
-def asks_for(s: Series, said: set[str], matching: ConditionMatching) -> bool:
+def asks_for(s: Series, said: set[str], matching: ConditionMatching, want: str = "") -> bool:
     """Whether a question (its normalised words) may get series s: always for a series with no asked_with words;
     else only when the question uses one of them whole and also names something beyond them, so a bare
     "vaccination" or "deaths" question never gets every gated series."""
-    if not s.asked_with:
+    if not s.asked_with or _is_bare_label(s, want, matching):
         return True
     uses = any(set(norm_label(w).split()) <= said for w in s.asked_with if w not in s.never_alone)
     return (uses or _narrowed(s, said)) and bool(said - _gate_words(s) - matching.connectors)
+
+
+def _is_bare_label(s: Series, want: str, matching: ConditionMatching) -> bool:
+    """Whether the normalised words asked are the series' label and nothing else, where the series declares that
+    enough (bare_label_asks). The words are compared in order, so "BA.1" never opens "BA.1.1"."""
+    if s.bare_label_asks is None or s.condition in s.bare_label_asks:
+        return False
+    said, label = (
+        [w for w in x.split() if w not in matching.connectors] for x in (want, norm_label(s.condition))
+    )
+    return said == label
+
+
+def _with_label_word(registry: Registry, question: str) -> str:
+    """The question, with the asked_with word it means added when it is one series' label and nothing else: "XFG"
+    asks what "XFG variant" asks, as get_series reads it."""
+    want = norm_label(question)
+    word = next(
+        (
+            s.asked_with[0]
+            for ds in registry
+            for label in catalogued_labels(registry, ds, question)
+            for s in ds.condition_series(label)
+            if _is_bare_label(s, want, ds.matching)
+        ),
+        "",
+    )
+    return f"{question} {word}" if word else question
 
 
 def _narrowed(s: Series, said: set[str]) -> bool:
@@ -1069,11 +1265,15 @@ def _names_match(want: str, names: set[str]) -> bool:
     return bool(want) and any(f" {want} " in f" {norm_label(n)} " for n in names)
 
 
+_STAGES = {"acute", "chronic", "perinatal"}
+
+
 def _only_negated(name_words: str, words: set[str]) -> bool:
-    """Whether a name is of what the words leave out: "HIV-negative" does not name HIV, and a chronic infection is
-    not the "acute" one asked for."""
+    """Whether a name is of what the words leave out: "HIV-negative" does not name HIV, and an acute infection is
+    not the chronic or perinatal one asked for, nor a chronic one the acute one. A question naming both keeps both."""
     said = name_words.split()
-    if "acute" in words and "chronic" not in words and "chronic" in said and "acute" not in said:
+    asked, held = words & _STAGES, set(said) & _STAGES
+    if asked and held and not asked & held:
         return True
     for word in words - {"negative"}:
         after = [said[i + 1] if i + 1 < len(said) else "" for i, w in enumerate(said) if w == word]
@@ -1179,6 +1379,11 @@ def _gated_synonym(registry: Registry, ds: Dataset, condition: str) -> tuple[lis
     return list(dict.fromkeys(n.label for n in rows)), noted
 
 
+def synonym_notes_in(notes: Iterable[str], condition: str) -> list[str]:
+    """The notes among these that synonym_notes wrote for the words asked, for an answer that carries another's."""
+    return [n for n in notes if f": '{condition}' is read as " in n]
+
+
 def synonym_notes(registry: Registry, condition: str, datasets: Sequence[Dataset]) -> list[str]:
     """For each source that read the words through a declared synonym (dim_condition): which of its labels they
     were read as, why (the declaration's note), and the publisher's own words with the page they are on."""
@@ -1187,9 +1392,30 @@ def synonym_notes(registry: Registry, condition: str, datasets: Sequence[Dataset
         shown = "; ".join(f"'{x}'" for x in labels)
         notes.append(
             f"{ds.id}: '{condition}' is read as {ds.entry.agency}'s label {shown}. {syn.note} "
-            f"(Source: '{syn.quote}', {syn.source}.)"
+            f"(Source for how the name is read: '{syn.quote}', {syn.source}.)"
         )
     return notes
+
+
+def named_advice_notes(
+    registry: Registry,
+    engine: Engine,
+    condition: str,
+    reads: Sequence[Read],
+    uses: Collection[AdviceUse],
+    *,
+    shown: Sequence[Dataset] = (),
+    **kw: Any,
+) -> list[str]:
+    """What an answer built on these reads says about them: how each of their sources, and of any other it
+    shows, read the words asked, where that was through a declared synonym (synonym_notes), then
+    advice_notes, which leaves out a constraint such a note already says."""
+    named = sources([*(r.ds for r in reads), *shown])
+    told = {(ds.id, syn.name_key) for ds, _, syn in _synonyms_read(registry, condition, named)}
+    return [
+        *synonym_notes(registry, condition, named),
+        *advice_notes(engine, reads, uses, synonyms_told=told, **kw),
+    ]
 
 
 def linked_labels(registry: Registry, ds: Dataset, labels: Sequence[str]) -> list[str]:
@@ -1475,11 +1701,13 @@ def unknown_condition(
         )
     else:
         step = None
+    # A vaccine named without asking for its coverage, unless the answer has its own next step (one source was
+    # asked, a spelling is offered, or one kind of figure is needed).
+    asks = _coverage_asks(registry, condition, bool(source_id or did_you_mean or what))
+    step = _vaccination_step(asks, step)
     step = _age_step(registry, condition, source_id, step)
     return message(
-        f"{who} '{condition}'"
-        + (f" as {what}" if what else "")
-        + (", but other sources here do, listed below." if elsewhere else "."),
+        _declined(who, condition, what, bool(elsewhere), bool(asks)),
         fmt,
         refused="unknown_condition",
         next_step=step,
@@ -1489,6 +1717,15 @@ def unknown_condition(
         outside_registry=_gbd_causes_named(registry, condition, places, year)
         or (gbd_burden_calls(registry, condition, places, year, "incidence") if gbd_fallback else []),
     )
+
+
+def _declined(who: str, condition: str, what: str, elsewhere: bool, asks: bool) -> str:
+    """The first line of an unknown condition's answer."""
+    if asks:
+        return f"'{condition}' alone doesn't say which figure you want."
+    as_what = f" as {what}" if what else ""
+    tail = ", but other sources here do, listed below." if elsewhere else "."
+    return f"{who} '{condition}'{as_what}{tail}"
 
 
 def _gbd_places(places: Sequence[str]) -> list[str]:
@@ -1675,7 +1912,7 @@ def _gbd_causes_named(
 # get_provenance gives every file, its sha256 and how to cite the source; describe_dataset its conditions, columns
 # and caveats.
 LIST_SOURCES_COLUMNS = [
-    "source_id", "title", "agency", "years", "geography", "updated", "retrieved_at", "review", "automated_checks",
+    "source_id", "title", "agency", "years", "geography", "updated", "retrieved_at",
     "source_url",
     "data_from", "audit_raw_sha256", "audit_snapshot_id", "audit_contract_version",
 ]  # fmt: skip
@@ -1746,16 +1983,11 @@ def list_sources(
         listed.append(ds)
         rows.append(
             [e.id, e.title, e.agency, _years(ds), " ".join(e.geography), e.refresh, _retrieved_at(engine, ds),
-             e.status, ds.golive.summary(), cite_url(ds),
+             cite_url(ds),
              engine.provenance(ds.id)["data_from"] if engine else "", *_audit_short(ds, engine)]
         )  # fmt: skip
     notes = (
         [
-            "Reviewed (review in JSON) = draft means the project's maintainer hasn't yet checked how this source's figures are read from "
-            "the publisher's files.",
-            "Automated test questions (automated_checks in JSON) says whether the source has passed the registry's automated test questions for how "
-            "its figures are read: 'passed', 'not passed yet', or 'not passed yet (served from the copy published "
-            "on <date>)'. Whether it passed never decides whether its figures are given.",
             *_licence_notes(listed),
             "One row per source. get_provenance gives each of a source's files with its sha256, and how to cite it; "
             "describe_dataset its conditions, columns and caveats.",
@@ -1846,6 +2078,17 @@ def _series_context(ds: Dataset, series: Series | GenericSeries) -> dict[str, An
         "case_status": series.case_status,
         "case_definition": series.case_definition,
     }
+
+
+def _breakdown_lines(model: SemanticModel) -> list[str]:
+    """describe_dataset's line for each grouping get_series can read, one kind alone or two together."""
+    lines = [
+        f"- by {b.by.replace('_', ' ')}: get_series with {b.by}= (from {b.source})" for b in model.breakdowns
+    ]
+    for c in model.combined_breakdowns:
+        said = " and ".join(breakdown_words(k) for k in c.kinds)
+        lines.append(f"- by {said} together: get_series with {c.by}= and {c.and_by}= (from {c.source})")
+    return lines
 
 
 def _series_metrics(ds: Dataset) -> dict[str, dict[str, Any]]:
@@ -2001,7 +2244,7 @@ def describe_dataset(
         "columns": [
             {
                 "name": col.name,
-                "means": col.description,
+                "means": as_fact(col.description),
                 "unit": col.unit,
                 "missing_codes": list(col.missing_codes),
                 "flag_codes": dict(col.flag_codes),
@@ -2018,10 +2261,10 @@ def describe_dataset(
         "geography_basis": c.geography_basis,
         "rate_denominator": c.rate_denominator,
         "caveats": (caveats := e.labelled_caveats()),
-        "open_questions": list(c.open_questions),
+        "about_the_figures": data_notes(ds),
+        "found_in_copy": (found := _findings_in_copy(ds, engine)),
         "how_to_cite": e.citation,
         "licence": f"{e.licence.id} ({e.licence.terms_url})",
-        "review": e.status,
         "last_fetched": _freshness(engine, ds),
         "provenance": engine.provenance(ds.id) if engine else None,
         **provenance_fields(ds, engine),
@@ -2068,8 +2311,7 @@ def describe_dataset(
                 )
             )
         )
-    for b in s.breakdowns:
-        lines.append(f"- by {b.by.replace('_', ' ')}: get_series with {b.by}= (from {b.source})")
+    lines += _breakdown_lines(s)
     if e.gbd.causes:
         # The declared crosswalk: what to ask the IHME GBD connector for, never a cause name made up.
         lines += ["", "GBD causes these conditions are modelled under (for the IHME GBD connector):"]
@@ -2095,7 +2337,9 @@ def describe_dataset(
         ]
     lines += ["", "Values you can filter on (dimension_values):"]
     lines += _filter_value_lines(ds, info["dimension_values"])
-    lines += ["", "What each column means:"] + [f"- {col.name}: {col.description}" for col in c.columns]
+    lines += ["", "What each column means:"] + [
+        f"- {col.name}: {as_fact(col.description)}" for col in c.columns
+    ]
     for col in c.columns:
         if col.meaning:
             lines += [f"  What {col.name} is: {col.meaning[0]}", f"  Limits of {col.name}: {col.meaning[1]}"]
@@ -2112,14 +2356,14 @@ def describe_dataset(
     lines += [f"Rate denominator: {c.rate_denominator}"] if c.rate_denominator else []
     if caveats:
         lines += ["", "What this data can't tell you:"] + [f"- {x}" for x in caveats]
-    if c.open_questions:
-        lines += ["", "Not yet confirmed with the publisher:"] + [f"- {x}" for x in c.open_questions]
+    if info["about_the_figures"]:
+        lines += ["", "About these figures:"] + [f"- {x}" for x in info["about_the_figures"]]
+    lines += _finding_lines(found)
     lines += [
         "",
         f"{NAME_LABEL} {info['source_name']} ({ds.id})",
         f"{CITE_LABEL} {info['citation']}",
         f"Licence: {info['licence']}",
-        f"Review status: {e.status}",
     ]
     lines.append(
         f"Provenance for {ds.id}: ({AUDIT_LABEL}) "
@@ -2201,6 +2445,17 @@ def _contract_values(ds: Dataset, column: str) -> tuple[list[Any], str]:
 def row_profile(ds: Dataset, engine: Engine | None) -> dict[str, Any] | None:
     """What the copy on this computer holds, counted (Engine.row_profile), or None when there is none."""
     return engine.row_profile(ds.id) if engine is not None else None
+
+
+def _findings_in_copy(ds: Dataset, engine: Engine | None) -> list[str]:
+    """What the loaded copy holds that differs from how the source describes itself; empty when none is loaded."""
+    m = engine.held_manifest(ds.id) if engine is not None else None
+    return every_finding(ds, m) if m is not None else []
+
+
+def _finding_lines(found: Sequence[str]) -> list[str]:
+    lead = ["", "What the loaded copy holds that differs from how the source describes itself:"]
+    return [*lead, *(f"- {x}" for x in found)] if found else []
 
 
 NO_COPY_YET = "no copy loaded yet; rows are counted once one is."
@@ -2527,6 +2782,8 @@ def _literature_row(
         return "no", f"holds {name} abstracts only, not {_listed(meetings, 'or')}", supports
     if y0 is not None and not coverage.declared_coverage(ds).holds_years(y0, y1):
         return "no", f"holds {name} abstracts for {_years(ds)} only", supports
+    if e.served_by_infection_tag:  # a selection of the meeting, so never a plain "yes"
+        return "unknown", INFECTION_ONLY_CAVEAT, supports
     return "yes", "fits", supports
 
 
@@ -2941,6 +3198,32 @@ def _nearest_held(cov: coverage.Coverage, keys: Sequence[str]) -> str:
     return f"; the nearest place it reports is {_listed(near, 'or')}" if near else ""
 
 
+def _coverage_phrases(ds: Dataset) -> set[str]:
+    """The asked_with phrases of more than one word of a source's vaccination coverage series."""
+    return {
+        w
+        for s in _all_series(ds)
+        if s.metric in ds.semantic.vaccination_coverage
+        for w in s.asked_with
+        if " " in w
+    }
+
+
+def _gate_phrase_words(registry: Registry, low: str) -> set[str]:
+    """The words of each vaccination coverage gate phrase of more than one word the question uses whole ("up to
+    date"): they say what is asked of a condition and never name one (#449)."""
+    phrases = {p for ds in registry for p in _coverage_phrases(ds)}
+    return set().union(*(coverage.words(p) for p in phrases if coverage.phrase_pattern([p]).search(low)))
+
+
+def _figure_kind_words(registry: Registry, asked_ages: set[str]) -> set[str]:
+    """Beside an age group, "coverage" and "vaccination" say what kind of figure is wanted, not which source matches
+    better: the vaccine named does, then the ages (#449)."""
+    if not asked_ages:
+        return set()
+    return {*registry.words.coverage_words, *registry.words.vaccination_words}
+
+
 def _gate_words_answered(registry: Registry, ds: Dataset, hits: set[str], asked: set[str]) -> list[str]:
     """The asked_with words of the gated series, among those of the labels a question names, whose gate the
     question uses ("polio vaccination coverage" opens NIS-Child's "Polio" coverage), else []."""
@@ -2953,7 +3236,8 @@ def _gate_words_answered(registry: Registry, ds: Dataset, hits: set[str], asked:
             for s in _label_series(ds, x)
             if s.asked_with and _gate_used(registry, s, asked)
             for w in s.asked_with
-            if w.lower() in words
+            # "up to date" is one gate phrase, not a single word (#449).
+            if w.lower() in words or (w in _coverage_phrases(ds) and coverage.words(w) <= words)
         }
     )
 
@@ -3029,11 +3313,13 @@ def _gated_why(
     registry: Registry, ds: Dataset, hits: Sequence[str], asked: set[str], topic_words: set[str]
 ) -> list[str]:
     gated = _only_when_asked_with(ds)
-    if gated and topic_words and not any(_gate_used(registry, s, asked) for s in _all_series(ds)):
-        return [f"answers only a question that asks about {' or '.join(repr(w) for w in gated)}"]
-    if hits and (words_asked := _gated_labels(registry, ds, set(hits), asked)):
-        return [f"answers only a question that asks about {' or '.join(repr(w) for w in words_asked)}"]
-    return []
+    if not (gated and topic_words and not any(_gate_used(registry, s, asked) for s in _all_series(ds))):
+        gated = _gated_labels(registry, ds, set(hits), asked) if hits else []
+    if not gated:
+        return []
+    why = f"answers only a question that asks about {' or '.join(repr(w) for w in gated)}"
+    ask = _coverage_ask(registry, ds, hits)
+    return [f"{why}; {ask}" if ask else why]
 
 
 def _apply_beside_gate(ds: Dataset, role: str, gate_asked: Sequence[str], beside: bool) -> tuple[str, str]:
@@ -3368,6 +3654,7 @@ def suggest_datasets(
 
     A question about papers, abstracts or prior work, or one that names a meeting, is routed to the conference
     abstract tables and handed to the PubMed and OpenAlex connectors instead (_suggest_literature)."""
+    question = _with_label_word(registry, question)
     meetings, meeting_words = _meetings_named(registry, question)
     if meetings or _LITERATURE.search(question):
         years_asked = [int(y) for y in re.findall(r"\b(19[5-9]\d|20[0-4]\d)\b", question)]
@@ -3433,6 +3720,7 @@ def suggest_datasets(
     # whose declared labels also hold these words ranks first among sources that fit as well (the sort below).
     described = {w for w in topic_words if w in said}
     specific -= {w.lower() for w in death_words} | said | _age_group_words(registry)
+    specific -= _gate_phrase_words(registry, low)
     if gbd_measure:
         specific -= coverage.words(gbd_measure.group(0))
     asked = coverage.words(low)
@@ -3475,6 +3763,7 @@ def suggest_datasets(
     ]  # fmt: skip
     kinds = _kinds_asked(registry, low)
     asked_ages = asked_age_groups(registry, low)
+    implied |= _figure_kind_words(registry, asked_ages)
     for ds in registry:
         e = ds.entry
         cov = coverage.declared_coverage(ds)
@@ -4375,7 +4664,8 @@ def _place_key(col: Column, within: geo.Place | None = None) -> Callable[[str], 
     """How a place label is compared with a place asked for: the place geo.py knows it as (directly or through the
     contract's renamed labels), else the label's key with the contract's renamed labels mapped back. In a source that
     covers one state (``within``), a place is the same with or without that state after it ("Flint, Michigan",
-    "Flint, MI"), and a name the contract says people ask by (askedAs) is the label it stands for."""
+    "Flint, MI"), and a name the contract says people ask by (askedAs) is the label it stands for.
+    A US territory's declared names are one place, whichever of them the label or the question uses."""
     names = {norm_label(asked): label for asked, label in col.asked_as}
 
     def key(text: str) -> str:
@@ -4385,7 +4675,9 @@ def _place_key(col: Column, within: geo.Place | None = None) -> Callable[[str], 
         head, comma, tail = text.rpartition(",")
         if comma and head.strip() and within is not None and geo.place(tail.strip()) == within:
             text = head
-        return norm_label(col.canonical_label(names.get(norm_label(text), text)))
+        territory = geo.territory_name(text)
+        asked = names.get(norm_label(text)) or names.get(norm_label(territory or ""))
+        return norm_label(col.canonical_label(asked) if asked else territory or col.canonical_label(text))
 
     return key
 
@@ -4861,6 +5153,14 @@ def provenance_notes(ds: Dataset, m: Any) -> list[str]:
     return notes
 
 
+def finding_notes(
+    ds: Dataset, m: Any, *, conditions: Iterable[str] | None = None, series: Sequence[Series] | None = None
+) -> list[str]:
+    """What the publisher's data holds that bears on these figures, as facts, for every answer that works from a
+    source's figures (ADR 0018; data_findings.py)."""
+    return [f"{ds.id}: {n}" for n in said_of(ds, m, conditions=conditions, series=series)]
+
+
 def copy_note(ds: Dataset) -> str:
     """For a source read from another body's copy (catalog copy_of): whose figures they are, whose copy was read and
     why, in every answer, so the copy is never taken for the publisher's own file."""
@@ -4901,25 +5201,29 @@ def provenance_note(ds: Dataset, m: Any) -> str:
     )
     return (
         f"Provenance for {ds.id}: ({AUDIT_LABEL}) {cite_url(ds)}; retrieved_at {str(m.retrieved_at)[:19]}; {sha}; "
-        f"snapshot {m.snapshot_id}; contract version {m.contract_version} (contract_status: {ds.entry.status})"
+        f"snapshot {m.snapshot_id}; contract version {m.contract_version}"
         f"{release}; licence: {ds.entry.licence.plain_name} ({ds.entry.licence.terms_url})"
     )
 
 
 def _dataset_notes(
-    ds: Dataset, m: Any, method: str, got: Sequence[SeriesRow], conditions: Sequence[str] = ()
+    ds: Dataset,
+    m: Any,
+    method: str,
+    got: Sequence[SeriesRow],
+    conditions: Sequence[str] = (),
+    series: Sequence[Series] | None = None,
 ) -> list[str]:
     """The lines every answer from a dataset carries: method, provenance, caveats, review state, flags."""
     notes = [f"{ds.id}: {method}"] if method else []
     notes += provenance_notes(ds, m)
-    # The copy's own notes: a failed or warning data check, a code the contract doesn't list, the access policy.
     # A live read's first note (WHO's terms and attribution) is already in the method.
-    notes += [f"{ds.id}: {n}" for n in getattr(m, "notes", None) or () if n not in method]
+    notes += [f"{ds.id}: {n}" for n in other_notes(m) if n not in method]
+    notes += finding_notes(ds, m, conditions=conditions, series=series)
     # Every general caveat, and those of the conditions these rows are about, beside the rows they qualify.
     said = {str(n).removeprefix(CAVEAT_NOTE) for n in getattr(m, "notes", None) or ()}
     notes += [f"{ds.id}: {c}" for c in ds.entry.caveats_for(conditions) if c not in said]
-    notes += [f"{ds.id}: {n}" for n in unconfirmed_notes(ds, conditions)]
-    notes += [f"{ds.id}: {n}" for n in standing_notes(ds)]
+    notes += [f"{ds.id}: {n}" for n in data_notes(ds, conditions)]
     if m.partial:
         notes.append(f"{ds.id}: the local copy is a partial sample, not the full dataset.")
     if any(r.observation_type == "subsequent_year_restatement" for r in got):
@@ -4944,7 +5248,7 @@ def _dataset_notes(
             + "."
             + (
                 f" '{zero}' is {who}'s 'no reported cases': the area did not submit any cases. It is read as not "
-                f"reported (the maintainer's declaration in the contract), so a count flagged '{zero}' has no number "
+                f"reported, so a count flagged '{zero}' has no number "
                 "and is never counted as 0: a sum leaves it out and says how many had no number, and no rate or "
                 "trend point is worked out from it."
                 if zero
@@ -5183,6 +5487,141 @@ def subgroups_asked(
     }
 
 
+def _group_values(engine: Engine, ds: Dataset, s: Series, b: Breakdown, metric: str) -> list[str]:
+    """The groups breakdown b holds for series s: the series' own rows, those of the metric the breakdown reads it
+    with (Breakdown.bind swaps in its own, which keeps the subgroup rows; with a second subgroup asked, the metric
+    the first already bound), so a label only another series of the table has (a diagnoses row's 'Transgender
+    woman' beside a survey that publishes only 'Transgender') is never offered for it (#818)."""
+    dim = ds.semantic.dimension
+    own = {d: str(v) for d, v in s.filters.items() if not isinstance(v, list) and d != b.dimension}
+    where = {dim(d).column: v for d, v in {**own, **b.filters}.items()}
+    reads_with = b.metrics.get(metric, metric)
+    everyone = _all_groups_labels(ds, b)
+    values = engine.distinct_values(ds.id, dim(b.dimension).column, where, metric=reads_with)
+    return [str(v) for v in values if str(v) not in everyone]  # the all-groups row is never one group
+
+
+def _combined_for(ds: Dataset, s: Series, kinds: Collection[str]) -> CombinedBreakdown | None:
+    """The grouping of two of these kinds at once that splits series s, if the publisher prints one."""
+    return next(
+        (c for c in ds.semantic.combined_breakdowns if set(c.kinds) <= set(kinds) and c.applies_to(s)), None
+    )
+
+
+def _combined_hits(
+    registry: Registry, c: CombinedBreakdown, values: Sequence[str], asked: Mapping[str, str]
+) -> list[str]:
+    """The combined labels whose two parts each name the group asked of its kind."""
+    wanted = [_subgroup_keys(registry, kind, asked[kind]) for kind in c.kinds]
+    return [
+        v
+        for v in values
+        if (parts := c.parts(v)) is not None
+        and all(
+            _label_keys(registry, k, c, part) & keys
+            for k, part, keys in zip(c.kinds, parts, wanted, strict=True)
+        )
+    ]
+
+
+# Series for the subgroups asked, the notes on those left out, and the labels that exist.
+_Split = tuple[list[tuple[Dataset, Series]], list[str], dict[str, str]]
+
+
+def _read_key(ds: Dataset, s: Series) -> tuple[str, str, str]:
+    """What a series reads, so two names for the same rows are read once."""
+    return ds.id, s.metric, repr(sorted(s.filters.items()))
+
+
+def _add_once(
+    out: list[tuple[Dataset, Series]], seen: set[tuple[str, str, str]], ds: Dataset, found: Iterable[Series]
+) -> None:
+    for x in found:
+        if (key := _read_key(ds, x)) not in seen:
+            seen.add(key)
+            out.append((ds, x))
+
+
+def with_groups(
+    registry: Registry,
+    engine: Engine,
+    matches: Sequence[tuple[Dataset, Series]],
+    asked: Mapping[str, str],
+    tool: str = "get_series",
+) -> _Split:
+    """with_breakdowns, except that a series whose publisher prints two of the kinds asked in one grouping (sex and
+    age group) is read from that grouping. A third kind asked is never crossed with those rows: the series is left
+    out, with a note saying which to ask together."""
+    single: list[tuple[Dataset, Series]] = []
+    out: list[tuple[Dataset, Series]] = []
+    notes: list[str] = []
+    available: dict[str, str] = {}
+    for ds, s in matches:
+        c = _combined_for(ds, s, asked)
+        if c is None:
+            single.append((ds, s))
+            continue
+        if set(asked) - set(c.kinds):
+            notes.append(_three_kinds(ds, s, c, asked, tool))
+            continue
+        bound, said, held = _read_together(registry, engine, ds, s, c, asked)
+        out += bound
+        notes += [n for n in said if n not in notes]
+        available |= held
+    got, more, others = with_breakdowns(registry, engine, single, asked, tool)
+    return [*out, *got], [*notes, *more], available | others
+
+
+def _three_kinds(ds: Dataset, s: Series, c: CombinedBreakdown, asked: Mapping[str, str], tool: str) -> str:
+    """A kind asked beyond the two a combined grouping names: nothing reads the three together."""
+    pair = " and ".join(breakdown_words(k) for k in c.kinds)
+    third = " and ".join(breakdown_words(k) for k in asked if k not in c.kinds)
+    return (
+        f"{ds.id}: {tool} can't read {s.label} by {pair} and by {third} together, so it isn't shown. What to do "
+        f"next: Ask for {pair} together, or {third} alone."
+    )
+
+
+def _read_together(
+    registry: Registry,
+    engine: Engine,
+    ds: Dataset,
+    s: Series,
+    c: CombinedBreakdown,
+    asked: Mapping[str, str],
+) -> _Split:
+    """Series s bound to the combined labels that name the groups asked: (series, notes, labels that exist)."""
+    said = " and ".join(breakdown_words(k) for k in c.kinds)
+    try:
+        values = _group_values(engine, ds, s, c, s.metric)
+    except (QueryRefused, duckdb.Error, OSError) as e:
+        return [], [_failure_note(ds, e)], {}
+    hits = _combined_hits(registry, c, values, asked)
+    if hits:
+        return [(ds, c.bind(s, v)) for v in hits], [f"{ds.id}: {c.note}"] if c.note else [], {}
+    if not values:
+        note = (
+            f"{ds.id}: the loaded copy of {ds.entry.title} has no rows by {said} for {s.label}. What to do next: "
+            "Ask for one of them at a time."
+        )
+        return [], [note], {}
+    note = (
+        f"{ds.id}: {ds.entry.title} publishes figures by {said} under its own labels ({_listed_labels(values)}). "
+        f"None of them names the groups asked, so its rows for {s.label} aren't shown. What to do next: "
+        f"{_pair_example(c, values)}"
+    )
+    return [], [note], _labels_held(ds, said, values)
+
+
+def _pair_example(c: CombinedBreakdown, values: Sequence[str]) -> str:
+    """How to ask for one of the pairs listed, with the first one split into the two arguments."""
+    first = next((parts for v in values if (parts := c.parts(v)) is not None), None)
+    step = f"Ask again with {c.by} and {c.and_by} set to one of the pairs listed"
+    if first is None:
+        return f"{step}."
+    return f"{step}, for example {c.by} '{first[0]}' and {c.and_by} '{first[1]}'."
+
+
 def with_breakdowns(
     registry: Registry,
     engine: Engine,
@@ -5257,21 +5696,8 @@ def with_breakdowns(
             taken |= {b.dimension: (kind, None)} | {d: (kind, v) for d, v in b.filters.items()}
             if b.metrics.get(s.metric, s.metric) != s.metric:
                 remapped = kind
-            dim = ds.semantic.dimension
-            own = {d: str(v) for d, v in s.filters.items() if not isinstance(v, list) and d != b.dimension}
-            where = {dim(d).column: v for d, v in {**own, **b.filters}.items()}
             try:
-                # The series' own rows: those of the metric this breakdown reads it with (Breakdown.bind swaps in
-                # its own, which keeps the subgroup rows; with a second subgroup asked, the metric the first already
-                # bound), so a label only another series of the table has (a diagnoses row's 'Transgender woman'
-                # beside a survey that publishes only 'Transgender') is never offered for it (#818).
-                reads_with = b.metrics.get(bound[0].metric, bound[0].metric)
-                everyone = _all_groups_labels(ds, b)
-                values = [
-                    str(v)
-                    for v in engine.distinct_values(ds.id, dim(b.dimension).column, where, metric=reads_with)
-                    if str(v) not in everyone  # the all-groups row ('Total cases') is never one group
-                ]
+                values = _group_values(engine, ds, s, b, bound[0].metric)
             except (
                 QueryRefused,
                 duckdb.Error,
@@ -5304,13 +5730,184 @@ def with_breakdowns(
                 said_notes.append(f"{ds.id}: {b.note}")
         if bound:
             notes += [n for n in said_notes if n not in notes]
-        for x in bound:
-            key = (ds.id, x.metric, repr(sorted(x.filters.items())))
-            if key not in seen:
-                seen.add(key)
-                out.append((ds, x))
+        _add_once(out, seen, ds, bound)
     notes += own_groups.notes(registry, engine, asked, tool)
     return out, notes, available
+
+
+def _grouping_pattern(registry: Registry, kind: str) -> str:
+    """The words that name a grouping itself ("sex", "race"), never one of its groups ("women", "Hispanic"):
+    the kind's subgroup_question_words less every group's words (_question_words.yaml)."""
+    groups = registry.words.subgroup_words.get(kind, {})
+    one_group = {norm_label(w) for g, ws in groups.items() for w in [g, *ws]}
+    words = registry.words.subgroup_question_words.get(kind, [])
+    named = [w for w in words if norm_label(w) not in one_group]
+    return "|".join(re.escape(w) for w in sorted(named, key=len, reverse=True))
+
+
+def groupings_named(registry: Registry, condition: str) -> tuple[list[str], str]:
+    """The breakdown kinds a question names as groupings ("tuberculosis by race", "by sex and age group", "across
+    age groups"), and the question's words without them. A grouping word counts only said as one (after "by", "per",
+    "across", "each" or "every", or before "groups"): "sex with men" and "ages 65 and older" name no grouping, and
+    neither does "age-adjusted"."""
+    patterns = {k: p for k in BREAKDOWN_KIND.values() if (p := _grouping_pattern(registry, k))}
+    word = rf"\b(?:{'|'.join(patterns.values())})\b(?![-\s]+(?:adjusted|standardi[sz]ed))"
+    chain = rf"{word}(?:\s*(?:,\s*(?:and\b|&)|and\b|,|&|/)\s*{word})*"
+    lead = r"\b(?:(?:in|for)\s+(?=each|every))?(?:by|per|across|each|every)\s+(?:each\s+)?"
+    tail = r"(?:[-\s]+(?:groups?|identity)\b)?(?:\s+at\s+diagnosis\b)?"
+    phrase = rf"{lead}{chain}{tail}|{chain}[-\s]+groups\b"
+    said = " ".join(m.group() for m in re.finditer(phrase, condition, re.IGNORECASE))
+    named = [k for k, p in patterns.items() if re.search(rf"\b(?:{p})\b", said, re.IGNORECASE)]
+    core = " ".join(re.sub(phrase, " ", condition, flags=re.IGNORECASE).split())
+    return named, core
+
+
+def every_group(
+    registry: Registry, engine: Engine, matches: Sequence[tuple[Dataset, Series]], kinds: Sequence[str]
+) -> tuple[list[tuple[Dataset, Series]], list[str], set[str]]:
+    """Each matched series followed by every group the publisher prints for it, for the groupings a question names
+    with no one group asked: (series, notes, the labels of the groups added). Two groupings are read apart, and also
+    from the publisher's combined rows where it prints them; groups are never crossed or added here. A series with
+    no such split keeps its own figure, and a note says so."""
+    out: list[tuple[Dataset, Series]] = []
+    notes: list[str] = []
+    unsplit: dict[tuple[str, str], list[str]] = {}
+    groups: set[str] = set()
+    seen = {_read_key(ds, s) for ds, s in matches}
+    for ds, s in matches:
+        out.append((ds, s))
+        for kind in kinds:
+            found, said, split = _groups_of(registry, engine, ds, s, kind, kinds)
+            notes += said
+            if not split:
+                unsplit.setdefault((ds.id, kind), []).append(s.label)
+            before = len(out)
+            _add_once(out, seen, ds, found)
+            groups.update(x.label for _, x in out[before:])
+        _add_once(out, seen, ds, _combined_groups(engine, ds, s, kinds, groups, notes))
+    notes += [_unsplit_note(source, kind, labels) for (source, kind), labels in unsplit.items()]
+    return out, list(dict.fromkeys(notes)), groups
+
+
+def _groups_of(
+    registry: Registry,
+    engine: Engine,
+    ds: Dataset,
+    s: Series,
+    kind: str,
+    kinds: Sequence[str],
+) -> tuple[list[Series], list[str], bool]:
+    """Series s bound to each group the publisher prints of this kind: (series, notes, whether s is read by this
+    kind at all, as a split or as one group's own figure)."""
+    b = _split_by(ds, s, kind)
+    if b is None:
+        return [], [], _own_group(ds, s, kind) is not None
+    note = [f"{ds.id}: {b.note}"] if b.note else []
+    if b.printed_within is not None:
+        # printed only inside another grouping (MDHHS's sex rows are one race group's each): that grouping's own
+        # rows carry it, when the question names it too
+        return [], note, True
+    try:
+        values = _group_values(engine, ds, s, b, s.metric)
+    except (QueryRefused, duckdb.Error, OSError) as e:
+        return [], [_failure_note(ds, e)], True
+    everyone = NO_SUBGROUP | {norm_label(w) for w in registry.words.no_subgroup_words.get(kind, [])}
+    found = [b.bind(s, v) for v in values if norm_label(v) not in everyone]  # "All" is never one group
+    return found, note if found else [], bool(found)
+
+
+def _combined_groups(
+    engine: Engine, ds: Dataset, s: Series, kinds: Sequence[str], groups: set[str], notes: list[str]
+) -> list[Series]:
+    """The publisher's combined rows for two of these kinds, bound, their labels added to groups."""
+    c = _combined_for(ds, s, kinds)
+    if c is None:
+        return []
+    try:
+        values = _group_values(engine, ds, s, c, s.metric)
+    except (QueryRefused, duckdb.Error, OSError) as e:
+        notes.append(_failure_note(ds, e))
+        return []
+    found = [c.bind(s, v) for v in values]
+    groups.update(x.label for x in found)
+    return found
+
+
+def _unsplit_note(source: str, kind: str, labels: Sequence[str]) -> str:
+    """A source's series shown as published beside the groups, because they aren't split this way."""
+    said = breakdown_words(kind)
+    more = f" and {len(labels) - 6} more" if len(labels) > 6 else ""
+    return (
+        f"{source}: not split by {said} here, so shown as published: {'; '.join(labels[:6])}{more}. Each label says "
+        "whom it covers. What to do next: For other sources or other splits, use describe_dataset."
+    )
+
+
+def _group_notes(kinds: Sequence[str], groups: set[str], labels: Sequence[str]) -> list[str]:
+    """How the group rows relate to the rest, so nothing is counted twice."""
+    if not groups & set(labels):
+        return []
+    said = (
+        "Rows for a group (see the condition column) are part of the figure for everyone, where one is shown: don't "
+        "add them to it."
+    )
+    if len(kinds) > 1:
+        said += (
+            f" Rows by {' and by '.join(breakdown_words(k) for k in kinds)} count the same people again; only a row "
+            "whose label names both is for both together."
+        )
+    return [said]
+
+
+def _series_asked(
+    registry: Registry, condition: str, asked: Mapping[str, str], measure: str | None, source_id: str | None
+) -> tuple[list[tuple[Dataset, Series]], list[str], list[str], str]:
+    """The series a condition's words match, read without the groupings they name: (series, the groupings to show
+    every group of, notes, the words the series were found by). A grouping is only expanded when no one group is
+    asked: figures are never crossed."""
+    named, core = groupings_named(registry, condition)
+    matches = series_for(registry, core, measure, source_id) if named and core else []
+    if matches:
+        matches = matches + _groups_named(registry, matches, condition, named, measure, source_id)
+        condition = core
+    else:
+        matches = series_for(registry, condition, measure, source_id)
+    if not asked:
+        return matches, named, [], condition
+    return matches, [], _not_also_split(named, asked), condition
+
+
+def _groups_named(
+    registry: Registry,
+    matches: Sequence[tuple[Dataset, Series]],
+    condition: str,
+    named: Sequence[str],
+    measure: str | None,
+    source_id: str | None,
+) -> list[tuple[Dataset, Series]]:
+    """One group's own series that only the grouping's words reach (CDC's TB rate for one race group, asked "by
+    race"). A count of a narrower group (men who have sex with men) is not a group of the split, so never added."""
+    have = {(ds.id, s.label) for ds, s in matches}
+    return [
+        (ds, s)
+        for ds, s in series_for(registry, condition, measure, source_id)
+        if (ds.id, s.label) not in have
+        and s.count_of_group is None
+        and any(_own_group(ds, s, kind) for kind in named)
+    ]
+
+
+def _not_also_split(named: Sequence[str], asked: Mapping[str, str]) -> list[str]:
+    """A grouping named beside one group of another kind: the rows are that group's, not split again."""
+    others = " and ".join(breakdown_words(k) for k in named if k not in asked)
+    if not others:
+        return []
+    group = " and ".join(_subgroup_phrase(k, v) for k, v in asked.items())
+    drop = " and ".join(asked)
+    return [
+        f"These rows are for {group} and aren't also split by {others}. What to do next: Ask again without {drop} to "
+        f"see every {others} group side by side."
+    ]
 
 
 def condition_groups(matches: Sequence[tuple[Dataset, Series]]) -> list[int]:
@@ -5573,18 +6170,22 @@ def get_series(
         return gbd_handoff(registry, condition, locations, year_end or year_start, modelled, fmt)
     if source_id and (no_series := source_without_series(registry, source_id, fmt)) is not None:
         return no_series
-    matches = series_for(registry, condition, measure, source_id)
+    asked = subgroups_asked(registry, sex, age_group, race_ethnicity)
+    # A question naming a grouping and no one group ("by race") gets every group side by side. From here on
+    # condition is the words without the grouping, so synonyms, gates and notes read as for the plain question.
+    matches, named, unsplit, condition = _series_asked(registry, condition, asked, measure, source_id)
     if not matches:
         return unknown_condition(
             registry, condition, fmt, measure or "", source_id, places=locations, year=year_end
         )
     matches = with_linked(registry, matches, measure)
     hints = gated_hints(registry, condition, source_id, measure)
-    notes: list[str] = _conditions_named(condition, matches, hints)
+    notes: list[str] = _conditions_named(condition, matches, hints) + unsplit
     notes += age_mismatch_notes(registry, condition, matches)
-    asked = subgroups_asked(registry, sex, age_group, race_ethnicity)
+    matches, grouped, groups = every_group(registry, engine, matches, named)
+    notes += grouped
     if asked:
-        matches, split_notes, available = with_breakdowns(registry, engine, matches, asked)
+        matches, split_notes, available = with_groups(registry, engine, matches, asked)
         if not matches:
             said = " and ".join(_subgroup_phrase(k, v) for k, v in asked.items())
             return message(
@@ -5617,6 +6218,7 @@ def get_series(
     failed: set[str] = set()
     refused = False  # any series refused, its own source's other series included
     not_read: dict[str, str] = {}
+    years_read: list[tuple[Dataset, Series, str, object]] = []
     # The live sources this question will read, read from their publishers at the same time first (bounded).
     with engine.prefetched_live([ds for ds, s in matches if _reads_for(ds, s, locations)]):
         for ds, s in matches:
@@ -5642,6 +6244,7 @@ def get_series(
                     failed.add(ds.id)
                 continue
             ran.append((ds, s, unmatched))
+            years_read += [(ds, s, r.place, r.year) for r in got]
             if got:
                 answered.append((ds, s))
                 figures[(ds.id, s.label)] = _figure_values(got)
@@ -5657,9 +6260,14 @@ def get_series(
             if got:
                 notes += percent_note(ds, s, got)
                 notes += case_status_change_notes(ds, s, got)
-                notes += _dataset_notes(ds, m, method, got, [s.condition])
+                notes += _dataset_notes(ds, m, method, got, [s.condition], [s])
     notes += not_read.values()
+    notes += _silent_region_notes(engine, ran, answered)
     notes += same_figure_notes(matches, figures)
+    no_rows = {(ds.id, place) for ds, _, unmatched in ran for place in unmatched}
+    notes += missing_year_notes(
+        engine, years_read, locations, year_start, year_end, unmatched=no_rows, group=bool(asked)
+    )
     if placeless and not rows and not ran and not refused and not not_read:
         # A place the figure may be for but whose publisher doesn't say it is (place_unconfirmed) is never told
         # "nothing is shown for" it, as if the figure were known not to be its.
@@ -5713,7 +6321,10 @@ def get_series(
             "number, so a sum or comparison across them is not a count, rate or estimate of anything.",
         )
     labels = sorted({r[columns.index("condition")] for r in rows})
-    notes[0:0] = condition_label_notes(answered, labels)
+    notes[0:0] = [
+        *_group_notes(named, groups, labels),
+        *condition_label_notes(answered, [x for x in labels if x not in groups]),
+    ]
     notes[0:0] = [
         *synonym_notes(registry, condition, [ds for ds, _ in matches]),
         *spelling_notes(labels),
@@ -5913,6 +6524,97 @@ def span_notes(
     ]
 
 
+def _plain_year(ds: Dataset, s: Series, value: object) -> int | None:
+    """The year a period is, read as published.period reads a year. None when the semantic model declares another
+    grain for the series' time dimension (weeks, seasons, school years, cycles); with no grain declared, as on the
+    count tables' year columns, only a plain four-digit value is one, never a date or "All Time"."""
+    from health_data_registry.published import period  # published imports this module
+
+    dim = ds.semantic.dimension(s.time_dimension)
+    column = ds.contract.column(dim.column)
+    if dim.grain not in (None, "year"):
+        return None
+    return period(column.period_value(value) if column.period_marks else value, "year").calendar_year
+
+
+def _years_held(engine: Engine, ds: Dataset, s: Series) -> set[int]:
+    """The years the file holds for this series anywhere; none when its periods aren't single years, or when the
+    file can't be read for them just now (the figures already read are still answered)."""
+    column = ds.semantic.dimension(s.time_dimension).column
+    fixed = {k: v for k, v in s.filters.items() if isinstance(v, str)}
+    try:
+        values = engine.distinct_values(ds.id, column, fixed, metric=s.metric)
+    except QueryRefused:
+        return set()
+    return {y for v in values if v is not None and (y := _plain_year(ds, s, v)) is not None}
+
+
+def _without_any_row(
+    have: dict[tuple[str, str, str], set[int]],
+    locations: Sequence[str],
+    unmatched: Collection[tuple[str, str]],
+) -> None:
+    """Add each asked state a series has rows for elsewhere but none for, in the years asked. A place the answer
+    already says it has no rows for (`unmatched`) is left to that note."""
+    states = {p.name: asked for asked in locations if (p := geo.place(asked)) and p.level == "state"}
+    for sid, label in {(sid, label) for sid, label, _ in have}:
+        for name, asked in states.items():
+            if (sid, asked) not in unmatched:
+                have.setdefault((sid, label, name), set())
+
+
+def _gap(in_file: set[int], years: set[int], start: int | None, end: int | None) -> list[int]:
+    """The years asked (else the place's own first to last) that the file holds and the place has no row for."""
+    if not in_file:
+        return []
+    first = max(min(in_file), start if start is not None else min(years, default=0))
+    last = min(max(in_file), end if end is not None else max(years, default=0))
+    return sorted(set(range(first, last + 1)) - years)
+
+
+def missing_year_notes(
+    engine: Engine,
+    got: Iterable[tuple[Dataset, Series, str, object]],
+    locations: Sequence[str],
+    year_start: int | None,
+    year_end: int | None,
+    *,
+    unmatched: Collection[tuple[str, str]] = (),
+    group: bool = False,
+) -> list[str]:
+    """Years a series' file has no row for, for a place asked (#223), said as a fact about the file. `got` is every
+    row read, as (source, series, place, period); nothing is said unless places were asked. The years looked at are
+    those asked (else the place's own first to last), inside the first and last year the file holds for the series.
+    `group`: only one group's rows were read, and the note says so."""
+    have: dict[tuple[str, str, str], set[int]] = {}
+    read: dict[tuple[str, str], tuple[Dataset, Series]] = {}
+    for ds, s, place, period in got if locations else ():
+        if (year := _plain_year(ds, s, period)) is not None:
+            have.setdefault((ds.id, s.label, place), set()).add(year)
+            read[(ds.id, s.label)] = (ds, s)
+    if year_start is not None and year_end is not None:
+        _without_any_row(have, locations, unmatched)
+    held = {key: _years_held(engine, ds, s) for key, (ds, s) in read.items()}
+    missing: dict[tuple[str, str, str], list[str]] = {}  # (source, place, years) -> the series
+    for (sid, label, place), years in sorted(have.items()):
+        if gap := _gap(held[(sid, label)], years, year_start, year_end):
+            missing.setdefault((sid, place, _year_runs(gap)), []).append(label)
+    agencies = {ds.id: ds.entry.agency for ds, _ in read.values()}
+    for_group = ", for the group asked" if group else ""
+    return [
+        f"{agencies[sid]}'s file ({sid}) has no figure for {place} for {years} ({'; '.join(labels)}{for_group})."
+        for (sid, place, years), labels in missing.items()
+    ]
+
+
+def years_fitted_note(ds: Dataset, label: str, place: str, years: Iterable[int | None]) -> list[str]:
+    """Which years a fit used, when it skips one inside its own span."""
+    used = sorted({y for y in years if y is not None})
+    if not used or len(used) == used[-1] - used[0] + 1:
+        return []
+    return [f"{ds.id}: the trend for '{label}' in {place} uses the years {', '.join(map(str, used))}."]
+
+
 def near_hospitals(engine: Engine, ds: Dataset, s: Series, asked: str) -> list[str]:
     """For a source that reports single hospitals: the ones in the city asked, else the ones whose name holds
     every word asked ("Sinai-Grace"), named so the doctor can choose. Never served in place of what was asked: a like name
@@ -6053,6 +6755,24 @@ def _held_in(engine: Engine, ds: Dataset, column: str, asked: str) -> list[_Held
     return out
 
 
+def region_note(engine: Engine, ds: Dataset, s: Series, asked: str) -> list[str]:
+    """For a source whose regions are HHS regions (catalog region_scheme), which region to ask for when it has no
+    figure for a state or territory: never the region's figure in the state's place."""
+    member = geo.hhs_region(asked) if ds.entry.region_scheme == "hhs" and s.location_dimension else None
+    if member is None or member.name in ds.entry.region_left_out:
+        return []
+    others = [m for m in member.others if m not in ds.entry.region_left_out]
+    places = {str(p).casefold() for p in _series_places(engine, ds, s).values()}
+    region = f"Region {member.region}"
+    if region.casefold() not in places or places & member.spellings:
+        return []
+    return [
+        f"{ds.id}: {ds.entry.agency} gives this by HHS region, and has no figure here for {member.name} on its own. "
+        f"{member.name} is in HHS {region}, with {_listed(others, 'and')}. What to ask next: "
+        f'"{s.condition} in {region}" from {ds.id}. That figure is for the whole region, not for {member.name}.'
+    ]
+
+
 def held_below(engine: Engine, ds: Dataset, asked: str) -> list[str]:
     """Where a source's table holds rows for a county or city asked for that this answer didn't read, so it is never
     said not to report one it does (by county, city or local area)."""
@@ -6105,6 +6825,26 @@ def _placed_beside(matches: Sequence[tuple[Dataset, Series]], ds: Dataset, s: Se
     )
 
 
+def _silent_region_notes(
+    engine: Engine,
+    ran: Sequence[tuple[Dataset, Series, Sequence[str]]],
+    answered: Sequence[tuple[Dataset, Series]],
+) -> list[str]:
+    """For each source that answered nothing beside others that did, which region to ask it for. With no answer at
+    all, the decline says it."""
+    if not answered:
+        return []
+    silent = [(ds, s, unmatched) for ds, s, unmatched in ran if (ds, s) not in answered]
+    return list(
+        dict.fromkeys(
+            note
+            for ds, s, unmatched in silent
+            for asked in unmatched
+            for note in region_note(engine, ds, s, asked)
+        )
+    )
+
+
 def no_rows_note(engine: Engine, ds: Dataset, s: Series, unmatched: Sequence[str]) -> str:
     """The places asked that this answer has no rows for, with the hospitals each may have meant."""
     near = [n for asked in unmatched for n in near_hospitals(engine, ds, s, asked)]
@@ -6113,6 +6853,7 @@ def no_rows_note(engine: Engine, ds: Dataset, s: Series, unmatched: Sequence[str
             f"{ds.id} has no rows for: {', '.join(unmatched)}."
             + (f" It has {'; '.join(near)}." if near else ""),
             *held_for(engine, [ds], unmatched),
+            *(note for asked in unmatched for note in region_note(engine, ds, s, asked)),
         ]
     )
 
@@ -6179,6 +6920,7 @@ def matched_nothing(
         for loc in unmatched:
             nearest += near_hospitals(engine, ds, s, loc)
             nearest += held_below(engine, ds, loc)
+            nearest += region_note(engine, ds, s, loc)
             st = geo.containing_state(loc)
             if st is not None and st.name in places and st.name not in partial:
                 nearest.append(f"{st.name}: the state's own rows of {ds.entry.title}, not {loc}")
@@ -6209,7 +6951,13 @@ ETIOLOGY_MEASURES = ("deaths", "dalys", "ylds", "ylls")
 # get_aligned_with_gbd's columns for client code only: the CSV a clinician reads shows each row's plain note instead.
 JSON_ONLY_COLUMNS = ("gbd_relationship", "gbd_reasons")
 BACKGROUND_REASONS = frozenset(
-    {"year_outside_coverage", "broader_pathogen_scope", "narrower_pathogen_scope", "scope_undeclared"}
+    {
+        "year_outside_coverage",
+        "period_incomplete",
+        "broader_pathogen_scope",
+        "narrower_pathogen_scope",
+        "scope_undeclared",
+    }
 )
 
 
@@ -6360,6 +7108,7 @@ def get_aligned_with_gbd(
                         condition=s.label,
                         measure=s.measure,
                         year=row_year,
+                        period_incomplete=not_final(r.status, r.observation_type),
                         mapped=xw is not None,
                         no_cause=ds.entry.gbd.no_cause,
                         cause=xw.cause if xw else None,
@@ -6408,8 +7157,7 @@ def get_aligned_with_gbd(
             elif got and blocked:
                 notes.append(
                     f"{ds.id}: no row is keyed to a GBD location, because it isn't settled whether places here are by "
-                    "facility location or patient residence (GBD is by residence). Comparison is blocked until a "
-                    "maintainer resolves it."
+                    "facility location or patient residence (GBD is by residence), so they aren't compared."
                 )
             elif got and not s.location_dimension:
                 notes.append(
@@ -6439,7 +7187,7 @@ def get_aligned_with_gbd(
             notes += span_notes(ds, s, [r.year for r in got], year_start, year_end)
             if got:
                 answered.append(Read(ds, s, frozenset()))
-                notes += _dataset_notes(ds, m, method, got, [s.condition])
+                notes += _dataset_notes(ds, m, method, got, [s.condition], [s])
     extra: dict[str, list[str]] = {}
     nothing = not rows and failed_any and not read_any  # every source failed: nothing observed to read beside
     if not any(r[-1] for r in rows):
@@ -6533,7 +7281,7 @@ def get_aligned_with_gbd(
                     "measures, to read beside these rows, not against them."
                 )
     # The contract constraints declared to travel with these series, as in get_series.
-    notes[0:0] = advice_notes(engine, answered, (), caveats_told=True)
+    notes[0:0] = named_advice_notes(registry, engine, condition, answered, (), caveats_told=True)
     if context:
         extra["gbd_context"] = [
             f"Background only, not a counterpart to {_listed(list(dict.fromkeys(beside)))}. "
@@ -6582,8 +7330,7 @@ def get_rate(
 # Said when a snapshot's manifest names declared requests that can't be matched to its files (ADR 0021).
 REQUESTS_UNPAIRED = (
     "The publisher serves this download only to a request with a body (POST), but the request behind each file "
-    "couldn't be matched to it from this snapshot's record, so the rows don't name them. A maintainer can check the "
-    "snapshot's manifest."
+    "couldn't be matched to it from this snapshot's record, so the rows don't name them."
 )
 
 
@@ -6689,14 +7436,6 @@ def get_provenance(
     return Result(cols, rows, notes)
 
 
-def _release_checks_pending(engine: Engine | None, ds: Dataset) -> bool:
-    """On the hosted server, whether this source's data answers carry CHECKS_PENDING for the hub release's sake
-    (hub.release_checks_note), from the release manifest the server already read: nothing is fetched."""
-    if engine is None or not engine.hosted or engine.hub is None:
-        return False
-    return bool(engine.hub.held_checks_note(ds))
-
-
 @paged("list_caveats")
 def list_caveats(
     registry: Registry,
@@ -6709,7 +7448,6 @@ def list_caveats(
     """Every caveat row, in catalog order. No row is read from any source, so a page's pin names no version and
     holds the rows themselves. Without an engine, the whole answer."""
     rows: list[list[Any]] = []
-    pending: list[str] = []
     # Each serving source's conditions the question matched, from its yearly, weekly and age-group series alike: a
     # question about one condition gets that condition's caveats and the general ones, never another condition's
     # (#811). Pinned only when the question names a source (source_id), as get_series is: else a gated series'
@@ -6726,13 +7464,7 @@ def list_caveats(
             continue
         rows += _catalog_caveat_rows(ds, serving[ds.id] if condition else None)
         rows += _standing_caveat_rows(ds)
-        if ds.golive.ready and _release_checks_pending(engine, ds):
-            pending.append(ds.id)
-    # A note, not a row: it is known only once the server has read the release, which can happen between two pages,
-    # and a page's pin holds the rows.
-    each = ", each" if len(pending) > 1 else ""
-    notes = [f"{', '.join(pending)}{each}: {CHECKS_PENDING}"] if pending else []
-    return Result(["source_id", "kind", "caveat"], rows, notes)
+    return Result(["source_id", "kind", "caveat"], rows)
 
 
 def _catalog_caveat_rows(ds: Dataset, matched: set[str] | None) -> list[list[Any]]:
@@ -6758,23 +7490,9 @@ def _catalog_caveat_rows(ds: Dataset, matched: set[str] | None) -> list[list[Any
 
 
 def _standing_caveat_rows(ds: Dataset) -> list[list[Any]]:
-    """The rows from the contract and the source's standing: open questions, unreliable values, checks, review."""
-    rows = [[ds.id, "not yet confirmed", q] for q in ds.contract.open_questions]
+    """The rows from the contract: facts about how its figures read, and unreliable values."""
+    rows = [[ds.id, "about the figures", n] for n in data_notes(ds)]
     rows.append([ds.id, "unreliable values", ds.contract.unreliable_rule])
-    if not ds.contract.quality:
-        rows.append(
-            [
-                ds.id,
-                "data checks",
-                "No checks written for this source run on these numbers. Only the general checks "
-                "run: that the table has rows, and a warning when an optional column is empty in every row. "
-                "Compare with the publisher's page before relying on them.",
-            ]
-        )
-    if ds.entry.status != "reviewed":
-        rows.append([ds.id, "review", DRAFT_NOTE])
-    if not ds.golive.ready:
-        rows.append([ds.id, "automated checks", CHECKS_PENDING])
     return rows
 
 
@@ -6853,9 +7571,8 @@ def find_unloaded_data(registry: Registry, engine: Engine | None = None, *, topi
     elif not one:
         count += ", most relevant first"
     notes = [
-        f"{count}. The tools here can't answer from them yet: adding one takes a review by the registry's "
-        "maintainer.",
-        f"The automated screen's ratings are suggestions, {discovered.NOT_REVIEWED}. How current each source is "
+        f"{count}. The tools here can't answer from them yet: each would have to be loaded first.",
+        "The automated screen's ratings are suggestions only. How current each source is "
         "comes from the publisher's own dates.",
         "A source that may hold one row per person is listed by name and columns only, with no description or "
         "link, and is never loaded.",
@@ -6991,9 +7708,10 @@ def _key_sql(ds: Dataset) -> str:
 
 def _searched(text: str, extra: Sequence[str] = (), *, store: bool = False) -> str:
     """The SQL of what a search reads for one row: the title (a text store has none), the text, and the source's own
-    extra columns (research_columns.search, a paper's subject headings)."""
+    extra columns (research_columns.search, a paper's subject headings), each on its own line and the last one ended
+    too, as tagging reads them (research_tags.words_read)."""
     cols = [*([] if store else ["title"]), text, *(_q(c) for c in extra)]
-    return " || ' ' || ".join(f"coalesce({c}, '')" for c in cols) or "''"
+    return " || ".join(f"coalesce({c}, '') || '\n'" for c in cols)
 
 
 # The most words a condition is loosened into: a longer one is matched as written only, so a huge value can't make
@@ -7004,17 +7722,29 @@ MAX_LOOSE_WORDS = 12
 _WORD = re.compile(r"\w+(?:-+\w+)*")
 
 
+def _general(term: str) -> tuple[tuple[str, ...], str] | None:
+    """(the condition tags, the kinds in words) a general word covers; None for any other term."""
+    asked = " ".join(term.casefold().split())
+    return next(((tags, kinds) for names, tags, kinds in _VOCAB.general_words if asked in names), None)
+
+
 def _words_of(term: str) -> list[str]:
     """The words of a search term that each have to be found when the term itself isn't: filler and connecting words
     ("due to") are left out. Fewer than two words leaves nothing to loosen, and too many are not loosened."""
     text = term.casefold()
     names = sorted(
-        {n.casefold() for group, _, _ in _VOCAB.search_names for n in group}, key=len, reverse=True
+        {n.casefold() for group, _, _ in _VOCAB.search_names for n in group}
+        | {n for group, _, _ in _VOCAB.general_words for n in group},
+        key=len,
+        reverse=True,
     )
-    units = rf"(?<!\w)(?:{'|'.join(map(re.escape, names))}|[a-z]\. ?\w+)(?!\w)"
+    # Not after a hyphen either: "non-viral infection" is not "viral infection".
+    units = rf"(?<![\w-])(?:{'|'.join(map(re.escape, names))}|[a-z]\. ?\w+)(?!\w)"
     found = re.findall(rf"{units}|{_WORD.pattern}", text)
     kept = list(dict.fromkeys(w for w in found if w not in _VOCAB.search_filler))
-    return kept if 1 < len(kept) <= MAX_LOOSE_WORDS else []
+    # One name alone still has something to loosen when its words may be found apart (words_between).
+    fewest = 1 if kept and (kept[0] in _VOCAB.spread_names or _general(kept[0])) else 2
+    return kept if fewest <= len(kept) <= MAX_LOOSE_WORDS else []
 
 
 # The most renamed names in one condition that are each searched under their others: a fixed safety limit, like
@@ -7024,20 +7754,21 @@ MAX_RENAMED = 2
 
 def _renamed_spans(term: str) -> list[tuple[int, int, tuple[str, ...], str]]:
     """Where the term holds a name of a search_names group: (start, end, the group's names, how they relate). Groups
-    are read in order and the longest name first, and a stretch already taken is not taken again."""
+    are read in order and the longest name first, and a stretch already taken is not taken again. A plural is
+    the name too."""
     spans: list[tuple[int, int, tuple[str, ...], str]] = []
     for names, relation, source in _VOCAB.search_names:
         for name in sorted(names, key=len, reverse=True):
-            found = re.search(rf"(?i)(?<!\w){re.escape(name)}(?!\w)", term)
+            found = re.search(rf"(?i)(?<!\w){re.escape(name)}s?(?!\w)", term)
             if found and all(found.end() <= s or found.start() >= e for s, e, _, _ in spans):
                 spans.append((found.start(), found.end(), names, f"{relation}; {source}"))
                 break
-    return sorted(spans)[:MAX_RENAMED]
+    return sorted(spans)
 
 
 def _renamed(term: str) -> tuple[list[str], str]:
     """The term under every other combination of its names, with how the names relate and the sources."""
-    spans = _renamed_spans(term)
+    spans = _renamed_spans(term)[:MAX_RENAMED]
     variants = [term]
     for start, end, names, _ in reversed(spans):  # from the end, so earlier positions stay true
         variants = [v[:start] + n + v[end:] for v in variants for n in (v[start:end], *names)]
@@ -7050,8 +7781,12 @@ def _all_names(term: str) -> list[str]:
 
 
 def _word_pattern(word: str) -> str:
-    """One word, whole, in any case, also in the plural."""
-    return rf"(?i)\b{re.escape(word)}(?:e?s)?\b"
+    """One word, or one name kept whole, in any case, also in the plural. A name with words_between is also found
+    with its words hyphenated or with that many words between them, never across punctuation."""
+    pattern = re.escape(word)
+    if between := _VOCAB.spread_names.get(word):
+        pattern = rf"(?:[-\s]+\w+){{0,{between}}}[-\s]+".join(map(re.escape, word.split()))
+    return rf"(?i)\b{pattern}(?:e?s)?\b"
 
 
 def _term_sql(
@@ -7061,19 +7796,27 @@ def _term_sql(
     read over the title and the text we hold, ``text``: its column, or NULL where the table holds none), or else the
     words themselves. Returns (predicate, params, whether a word rule named it). ``store``: the table is a text
     store, which holds the text and no title or tags."""
-    from health_data_registry.research_tags import rules_for
+    from health_data_registry.research_tags import rules_for, title_only
 
     words = _searched(text, extra, store=store)
     parts: list[str] = []
     params: list[Any] = []
     named = rules_for(term)
+    if general := _general(term):
+        named = [rule for tag in general[0] for rule in rules_for(tag) if rule[1] == tag]
     for column, tag, patterns, sensitive in named:
         if column is not None and not store:
             parts.append(f"list_contains(string_split(coalesce({_q(column)}, ''), '; '), ?)")
             params.append(tag)
-        parts.append(f"regexp_matches({words}, ?)")
-        params.append(("" if sensitive else "(?i)") + "|".join(f"(?:{p})" for p in patterns))
+        # A text store holds no title, so a title-only rule would read the start of the abstract instead.
+        if read := [p for p in patterns if not (store and title_only(p))]:
+            parts.append(f"regexp_matches({words}, ?)")
+            params.append(("" if sensitive else "(?i)") + "|".join(f"(?:{p})" for p in read))
     text = term.strip()
+    if general:  # the kinds only add: the general word's own words, apart, still count
+        apart = text.split()
+        parts.append(" AND ".join([f"regexp_matches({words}, ?)"] * len(apart)).join("()"))
+        params += [_word_pattern(word.casefold()) for word in apart]
     lead = r"\b" if text[:1].isalnum() else ""
     tail = r"\b" if text[-1:].isalnum() else ""
     parts.append(f"regexp_matches({words}, ?)")
@@ -7137,8 +7880,10 @@ def _store_text(
         matched.append(list(dict.fromkeys(under)))
     by_word: dict[str, list[str]] = {}
     for word in words:
-        sql = _sql("SELECT", key, "FROM", table, "WHERE regexp_matches(coalesce(", text, ", ''), ?)")
-        _, hits = engine.select(store.id, sql, [_word_pattern(word)])
+        pred, ps = f"regexp_matches(coalesce({text}, ''), ?)", [_word_pattern(word)]
+        if _general(word):  # any of its kinds counts, as in the index's own text
+            pred, ps, _ = _term_sql(word, text, store=True)
+        _, hits = engine.select(store.id, _sql("SELECT", key, "FROM", table, "WHERE", pred), ps)
         by_word[word] = [str(r[0]) for r in hits]
     return {str(k): str(v) for k, v in got if v}, matched, by_word
 
@@ -7282,7 +8027,11 @@ def _all_words_sql(
     params: list[Any] = []
     for word in words:
         one = f"regexp_matches({_searched(held_text, extra)}, ?)"
-        params.append(_word_pattern(word))
+        if _general(word):
+            one, general_params, _ = _term_sql(word, held_text, extra=extra)
+            params += general_params
+        else:
+            params.append(_word_pattern(word))
         if store is not None:
             one = f"({one} OR list_contains(?, {store}))"
             params.append(word_keys[word])
@@ -7290,13 +8039,27 @@ def _all_words_sql(
     return " AND ".join(found), params
 
 
+def _selection_note(ds: Dataset, name: str) -> list[str]:
+    """For a meeting served by infection tag: the answer lists and counts a selection, never the whole meeting."""
+    return [f"{name}: {INFECTION_ONLY_CAVEAT}"] if ds.entry.served_by_infection_tag else []
+
+
+def _counted_over(ds: Dataset) -> str:
+    """What a coverage line's count is over, where that is not every abstract of the meeting."""
+    return (
+        " among those our word rules read as about an infection (the only ones searched)"
+        if ds.entry.served_by_infection_tag
+        else ""
+    )
+
+
 def _held_years(engine: Engine, ds: Dataset, got: Sequence[Sequence[Any]]) -> list[int]:
-    """The years a source's store holds. For published papers a year read in full that holds nothing is held too:
-    it was searched, and had no record."""
+    """The years a source's store holds. For published papers, and for a meeting served by infection tag, a year read
+    in full that serves nothing is held too: it was searched, and had no record."""
     from health_data_registry.private import partition_year
 
     held = {int(r[1]) for r in got if r[1] is not None}
-    if _record_type(ds) == "published_paper":
+    if _record_type(ds) == "published_paper" or ds.entry.served_by_infection_tag:
         partitions = engine.private_partitions(ds.id).items()
         held |= {y for p, whole in partitions if whole and (y := partition_year(p))}
     return sorted(held)
@@ -7324,22 +8087,42 @@ def _match_notes(
         for term, is_ruled in ruled.items()
     ]
     for kind, term in asked:
+        notes += _general_notes(term, ruled.get(term, False)) if kind == "condition" else []
         others, relation = _renamed(term) if kind == "condition" else ([], "")
         if others:
             names = _listed([f"'{n}'" for n in others])
             notes.append(f"'{term}' was also searched as {names} ({relation}).")
+        if kind == "condition" and (left := _renamed_spans(term)[MAX_RENAMED:]):
+            kept = _listed([f"'{term[start:end]}'" for start, end, _, _ in left])
+            notes.append(
+                f"In '{term}', {kept} was searched only as written: at most {MAX_RENAMED} names in one question "
+                "are also searched under their others. Ask about it on its own to search its other names."
+            )
         if kind == "condition" and not ruled.get(term, True) and (words := _words_of(term)):
             notes += _loose_note(term, words, bool(others), exact, counting=counting)
     return notes
+
+
+def _general_notes(term: str, ruled: bool) -> list[str]:
+    """Say which general words in a condition were also matched by their kinds: the condition itself, or a word of
+    it that the words-apart match reads."""
+    if _general(term):
+        found = [term.strip()]
+    else:
+        found = [] if ruled else [w for one in _all_names(term) for w in _words_of(one)]
+    return [
+        f"'{word}' also matched records that name only a kind of it ({general[1]})."
+        for word in dict.fromkeys(found)
+        if (general := _general(word))
+    ]
 
 
 def _loose_note(
     term: str, words: Sequence[str], renamed: bool, exact: Sequence[bool], *, counting: bool
 ) -> list[str]:
     """How many rows hold a condition as written and how many only its words apart, under any of its names."""
-    said = (
-        "all the words of one of these names" if renamed else f"all of {_listed([f"'{w}'" for w in words])}"
-    )
+    named = [f"'{w}' (or a kind of it)" if _general(w) else f"'{w}'" for w in words]
+    said = "all the words of one of these names" if renamed else f"all of {_listed(named)}"
     held = f"'{term}' or one of those names" if renamed else f"'{term}'"
     whole, loose = sum(exact), len(exact) - sum(exact)
     if counting:
@@ -7403,29 +8186,72 @@ def _paper_notes(
     return notes
 
 
+def _follow_up_note(sources: Sequence[Dataset], rows: Sequence[Sequence[Any]]) -> list[str]:
+    """The hand-off for "did this abstract become a paper?" (#119), when a listed row is a meeting abstract."""
+    meetings = {ds.id for ds in sources if _record_type(ds) != "published_paper"}
+    if not any(row[0] in meetings for row in rows):
+        return []
+    return [
+        f"To see whether an abstract became a paper, {SEARCH_PUBMED} for its title and first author, from the "
+        "conference year on; papers are often retitled, so try the authors and topic words too. A result with the "
+        "abstract's own DOI, or in a meeting supplement, is the abstract itself, not a later paper. Finding none "
+        "doesn't show it was never published."
+    ]
+
+
 def _reports_missing(
     sources: Sequence[Dataset],
     scope: Mapping[str, dict[str, Any]],
     asked: Sequence[tuple[str, str]],
     span: tuple[int, int] | None,
 ) -> list[str]:
-    """What an answer says first when published case reports aren't loaded, or only some years are: that it can't
-    say whether any exist, and the PubMed search that can. Never read as "none found"."""
+    """What an answer says first when published case reports aren't loaded, or only some years are, and the PubMed
+    search that covers the rest. With matches: how many, and that more may exist in the years it names. With none:
+    that the answer can't say whether any exist. Never read as "none found"."""
     query = _pubmed_query(asked, span) or "Case Reports[pt] AND Infections[mh]"
+    search = f"Search PubMed for '{query}'."
     for ds in sources:
         if _record_type(ds) != "published_paper":
             continue
         seen = scope[_conference_name(ds)]
+        gap = seen["asked"] - seen["held"]
         if not seen["read"]:
             said = "aren't loaded here yet, so none were searched"
-        elif gap := sorted(seen["asked"] - seen["held"]):
-            said = f"are only partly loaded here ({_year_runs(gap)} not yet), so not all were searched"
-        else:
+        elif not gap and not seen["narrower"]:
             continue
-        return [
-            f"Published case reports {said}. This answer can't say whether any exist. Search PubMed for '{query}'."
-        ]
+        elif found := len(seen["hit"]):
+            return [
+                f"{found} matching {_noun(ds, found)} found. More may exist: {_short_years(seen, gap)}. {search}"
+            ]
+        elif gap:
+            said = (
+                f"are only partly loaded here ({_year_runs(sorted(gap))} not yet), so not all were searched"
+            )
+        else:
+            said = (
+                f"are only partly loaded here ({_narrower_words(seen['narrower'])}), so not all were searched"
+            )
+        return [f"Published case reports {said}. This answer can't say whether any exist. {search}"]
     return []
+
+
+def _short_years(seen: Mapping[str, Any], gap: set[int]) -> str:
+    """Every year of a case-report search that wasn't searched in full, each with why."""
+    narrower = seen["narrower"]
+    reasons = (
+        (gap, "is not loaded yet", "are not loaded yet"),
+        (
+            narrower,
+            "was read before this collection was widened",
+            "were read before this collection was widened",
+        ),
+        (seen["part"] - narrower - gap, "is only partly loaded", "are only partly loaded"),
+    )
+    return "; ".join(
+        f"{_year_runs(sorted(years))} {one if len(years) == 1 else many}"
+        for years, one, many in reasons
+        if years
+    )
 
 
 def _nothing_read(
@@ -7557,6 +8383,7 @@ def find_prior_work(
         seen = scope.setdefault(
             name,
             {
+                "of": _counted_over(ds),
                 "read": False,
                 "asked": set(),
                 "held": set(),
@@ -7564,6 +8391,7 @@ def find_prior_work(
                 "part": set(),
                 "gone": set(),
                 "so_far": set(),
+                "narrower": set(),
                 "hit": set(),
             },
         )
@@ -7575,6 +8403,7 @@ def find_prior_work(
             unread.append((ds, err))
             seen["empty"] = err.code == "private_store_empty"
             continue
+        notes += _selection_note(ds, name)
         held = _held_years(engine, ds, got)
         held_by[ds.id] = held
         lo, hi = span if span is not None else (min(held, default=0), max(held, default=0))
@@ -7587,6 +8416,7 @@ def find_prior_work(
         cover = _year_coverage(ds, engine, held, span)
         years_status += [{"source_id": ds.id, "conference": name, "year": y, "status": st} for y, st in cover]
         _note_shortfall(seen, cover, engine.private_missing(ds.id), engine.private_so_far(ds.id))
+        seen["narrower"] |= {y for y, _ in cover} & engine.private_narrower(ds.id)
         # A year asked that the catalog says the index covers, but the store holds only in part or not at all: the
         # index is incomplete there (a year the catalog doesn't list is only named as not in the index).
         declared = set(_declared_years(ds))
@@ -7729,6 +8559,7 @@ def find_prior_work(
         "findings in your own words. record_type says which is which: meeting abstracts are usually preliminary and "
         "not peer-reviewed; a published case report describes one or a few patients."
     )
+    notes += _follow_up_note(sources, rows)
     none_matched = (
         "No abstract in the index matched in the years searched. That doesn't show the topic is unstudied: only the "
         "conferences and years this answer lists were searched, and only in each abstract's title, the text we hold "
@@ -7858,7 +8689,18 @@ def _note_shortfall(
 
 
 def _unfinished(scope: dict[str, dict[str, Any]]) -> set[tuple[str, int]]:
-    return {(name, y) for name, c in scope.items() for y, _, _ in c["so_far"]}
+    """The conference years that never count 0: still being read, or read before the collection was widened."""
+    return {(name, y) for name, c in scope.items() for y, _, _ in c["so_far"]} | {
+        (name, y) for name, c in scope.items() for y in c["narrower"]
+    }
+
+
+def _narrower_words(years: Iterable[int]) -> str:
+    runs = _year_runs(sorted(years))
+    return (
+        f"{runs} {'was' if len(set(years)) == 1 else 'were'} read before this collection was widened, so a report "
+        "only the wider selection covers may be missing there"
+    )
 
 
 def _read_so_far(year: int, n: int, total: int | None) -> str:
@@ -7867,11 +8709,13 @@ def _read_so_far(year: int, n: int, total: int | None) -> str:
 
 def _counts_incomplete(scope: dict[str, dict[str, Any]]) -> list[str]:
     said = [f"{name}: {_read_so_far(*year)}" for name, c in scope.items() for year in sorted(c["so_far"])]
-    if not said:
-        return []
-    return [
-        f"These counts are not complete. A year still being read counts only what is in: {'; '.join(said)}."
-    ]
+    narrower = [f"{name}: {_narrower_words(c['narrower'])}" for name, c in scope.items() if c["narrower"]]
+    out = []
+    if said:
+        out.append(f"A year still being read counts only what is in: {'; '.join(said)}.")
+    if narrower:
+        out.append(f"{'; '.join(narrower)}, and its count is a lower bound.")
+    return ["These counts are not complete. " + " ".join(out)] if out else []
 
 
 def _gone_words(gone: Iterable[tuple[int, int]]) -> str:
@@ -7889,6 +8733,22 @@ def _so_far_words(years: Iterable[tuple[int, int, int | None]]) -> str:
     )
 
 
+def _lacks(c: Mapping[str, Any]) -> tuple[list[int], str]:
+    """The years asked that the index doesn't hold, and the words for everything it lacks of one conference."""
+    gap = sorted(c["asked"] - c["held"])
+    narrower = c.get("narrower", set()) & c["searched"]
+    part = sorted((c.get("part", set()) - narrower) & c["searched"])
+    lacks = (
+        f"; only part of {_year_runs(part)} is in the index (a sample, not every abstract of the year), so an "
+        "abstract not listed there may still have been presented"
+        if part
+        else ""
+    ) + (f"; {_narrower_words(narrower)}" if narrower else "")
+    lacks += f"; {_year_runs(gap)} {'is' if len(gap) == 1 else 'are'} not in the index" if gap else ""
+    lacks += _gone_words(c.get("gone", ())) + _so_far_words(c.get("so_far", ()))
+    return gap, lacks
+
+
 def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]:
     """One plain sentence per conference saying what was searched and what matched, and whether any part of what
     was asked for went unsearched (a store that couldn't be read, or a year the index doesn't hold, or holds only in
@@ -7896,15 +8756,7 @@ def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]
     lines: list[str] = []
     partial = False
     for name, c in scope.items():
-        gap = sorted(c["asked"] - c["held"])
-        part = sorted(c.get("part", set()) & c["searched"])
-        lacks = (
-            f"; only part of {_year_runs(part)} is in the index (a sample, not every abstract of the year), so an "
-            "abstract not listed there may still have been presented"
-            if part
-            else ""
-        ) + (f"; {_year_runs(gap)} {'is' if len(gap) == 1 else 'are'} not in the index" if gap else "")
-        lacks += _gone_words(c.get("gone", ())) + _so_far_words(c.get("so_far", ()))
+        gap, lacks = _lacks(c)
         if not c["read"]:
             why = "nothing is stored for it yet" if c.get("empty") else "its store could not be read now"
             lines.append(f"{name}: not searched, because {why}.")
@@ -7913,9 +8765,10 @@ def _search_coverage(scope: dict[str, dict[str, Any]]) -> tuple[list[str], bool]
         else:
             n = len(c["hit"])
             lines.append(
-                f"{name}: {n} matching {c.get('noun', _abstracts)(n)} in {_year_runs(sorted(c['searched']))}{lacks}."
+                f"{name}: {n} matching {c.get('noun', _abstracts)(n)}{c.get('of', '')} in "
+                f"{_year_runs(sorted(c['searched']))}{lacks}."
             )
-        short = any(c.get(k) for k in ("part", "gone", "so_far"))
+        short = any(c.get(k) for k in ("part", "gone", "so_far", "narrower", "of"))  # "of": only a selection
         partial = partial or not c["read"] or not c["searched"] or bool(gap) or bool(short)
     return lines, partial
 
@@ -8024,14 +8877,12 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
             "private_store_refused",
             "private_store_token_refused",
         ):
-            # No other tool reads the private abstract stores yet (#106), so none is offered as a way round.
-            names = _listed([ds.id for ds in private])
+            # A store that can't be read here can't be read by another tool either, so none is offered as a way round.
             return message(
-                f"That query can't run: {e} No other tool reads {names} yet. A tool for searching conference "
-                "abstracts is planned.",
+                f"That query can't run: {e}",
                 fmt,
                 refused=code,
-                next_step="For now, browse the abstracts at "
+                next_step="Browse the abstracts at "
                 + _listed([ds.entry.source.landing_url for ds in private], "or")
                 + f". For published papers, {SEARCH_PUBMED}.",
             )

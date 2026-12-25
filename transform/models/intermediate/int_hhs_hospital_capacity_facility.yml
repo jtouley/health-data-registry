@@ -16,7 +16,6 @@ models:
     contract: contracts/hhs_hospital_capacity_facility.odcs.yaml
     contract_id: hhs_hospital_capacity_facility
     contract_version: 0.4.0
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: hhs_hospital_capacity_facility_has_rows
@@ -1334,7 +1333,7 @@ models:
     data_type: date
     description: The first day of the seven-day reporting week (collection_week). Every week in this release starts
       on a Sunday, although HHS's description says weeks run Friday to Thursday; an earlier release of the same
-      figures does start on Fridays (see openQuestions). Written YYYYMMDD in the copy.
+      figures does start on Fridays. Written YYYYMMDD in the copy.
     meta:
       logical_type: date
       physical_type: DATE

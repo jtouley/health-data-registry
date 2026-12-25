@@ -21,7 +21,10 @@ left join (
             union select 'N MARIANA ISLANDS', 'US-69'
             union select 'REPUBLIC OF PALAU', 'PLW'
             union select 'FEDERATED STATES OF MICRONESIA', 'FSM'
+            union select 'COMMONWEALTH OF NORTHERN MARIANA ISLANDS', 'US-69'
+            union select 'COMMONWEALTH OF THE NORTHERN MARIANA ISLANDS', 'US-69'
             union select 'NEW YORK STATE', 'US-36'
+            union select 'US VIRGIN ISLANDS', 'US-78'
         ) as named
         group by label_key
         having count(distinct place_key) = 1

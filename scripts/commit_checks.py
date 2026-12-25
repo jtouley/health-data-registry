@@ -69,6 +69,7 @@ GENERATED: dict[str, tuple[re.Pattern[str], list[str]]] = {
     "make docs would change nothing": (
         re.compile(
             rf"^({PACKAGE}|catalog/|scripts/write_template\.py$|docs/(helpers|tools|data-conventions|setup)\.md$"
+            r"|docs/site\.yaml$|site/"
             r"|README\.md$|CLAUDE\.md$|template/|plugin/|\.claude-plugin/|pyproject\.toml$)"
         ),
         ["scripts/write_template.py", "--check"],
@@ -151,7 +152,8 @@ def against_merge_base(what: str, cmd: list[str]) -> int:
     if commit is None:
         print(
             f"{what}: no merge base with {BASE}, so what changed is unknown. "
-            "Fetch it (git fetch origin main) and commit again.",
+            "Fetch it (git fetch origin +main:refs/remotes/origin/main, or git fetch --unshallow origin "
+            "+main:refs/remotes/origin/main in a shallow clone) and commit again.",
             file=sys.stderr,
         )
         return 1

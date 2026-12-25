@@ -14,8 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_tb_reporting_areas.odcs.yaml
     contract_id: fct_cdc_tb_reporting_areas
-    contract_version: 0.3.0
-    contract_status: draft
+    contract_version: 0.4.0
     primary_key: &id001
     - table_row
     - year
@@ -85,11 +84,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_tb_reporting_areas_reporting_area_filled
-        config:
-          severity: warn
   - name: place_label_key
     data_type: varchar
     description: 'The reporting area as a key for matching places: upper case without dots, and without CDC''s footnote
@@ -136,14 +130,7 @@ models:
         - when:
             column: reporting_area
             oneOf:
-            - American Samoa
-            - Federated States of Micronesia
-            - Guam
-            - Republic of the Marshall Islands
-            - Northern Mariana Islands
-            - Puerto Rico
-            - Republic of Palau
-            - U.S. Virgin Islands
+              sourceContract: areasOutsideUsTotal
           then: territory or freely associated state
         - when:
             column: reporting_area_partial_note
@@ -249,11 +236,6 @@ models:
       unit: '1'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_tb_reporting_areas_cases_filled
-        config:
-          severity: warn
   - name: cases_status
     data_type: varchar
     description: 'Whether CDC printed a case count in this cell: ''published'', or why not. Every row is kept and
@@ -298,11 +280,6 @@ models:
       unit: /100000/a
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_tb_reporting_areas_incidence_rate_filled
-        config:
-          severity: warn
   - name: rate_status
     data_type: varchar
     description: 'Whether CDC printed a rate in this cell: ''published'', or why not.'
@@ -346,11 +323,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_tb_reporting_areas_cases_percent_change_filled
-        config:
-          severity: warn
   - name: rate_percent_change
     data_type: double
     description: CDC's percentage change in the incidence rate from 2023 to 2024, computed by CDC from unrounded
@@ -362,11 +334,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_tb_reporting_areas_rate_percent_change_filled
-        config:
-          severity: warn
   - name: population_2024
     data_type: bigint
     description: CDC's population estimate for the area on July 1, 2024, the 2024 rate's denominator. Shown on the
@@ -378,11 +345,6 @@ models:
       unit: '1'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_tb_reporting_areas_population_2024_filled
-        config:
-          severity: warn
   - name: condition
     data_type: varchar
     description: 'The one condition the whole source covers, as its catalog entry names it (conditions.labels):

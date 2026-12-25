@@ -1,0 +1,207 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: mdhhs_resp_ed_overall
+name: Michigan emergency-visit share for COVID-19, influenza, RSV and combined, by week (MDHHS)
+version: 0.1.1
+status: draft
+domain: infectious_disease
+description:
+  purpose: Weekly emergency-visit shares for COVID-19, influenza, RSV and combined.
+  usage: Read one illness and one week. Never add shares. The figure and the percent text are both kept.
+  limitations: 'A dashboard, not a dataset: the layout hash stops the load if columns change. Read live; never
+    stored.'
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://mdhhstableau-public.michigan.gov/views/RespiratoryVirusDashboardV2/SOverall
+    description: Dashboard view read (fetched 2026-12-23)
+servers:
+- id: mdhhs_tableau
+  server: mdhhstableau-public.michigan.gov
+  type: api
+  location: https://mdhhstableau-public.michigan.gov/views/RespiratoryVirusDashboardV2
+  description: Tableau Server guest view, read in a browser; the data come from the view's bootstrapSession
+    answer (adapters/tableau.py).
+schema:
+- name: mdhhs_resp_ed_overall
+  physicalName: mdhhs_resp_ed_overall
+  physicalType: table
+  logicalType: object
+  description: One row is one illness and one week on one overall chart.
+  dataGranularityDescription: One row is one illness and one week on one overall chart.
+  customProperties:
+  - property: conformedDimensions
+    value:
+      place:
+        match: fixed
+        fixed:
+          key: US-26
+          level: state
+    description: How a row is keyed to dim_place.
+  - property: totalRows
+    value: none
+    description: No total row on the charts read here on 2026-12-23.
+  - property: tableShape
+    value: surveillance_series
+  - property: idDimensions
+    value:
+      condition: illness
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: week_ending
+      provisionalFlag: null
+    description: Measure Names names the illness. The week includes a year.
+  properties:
+  - name: view
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard tab the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: view
+  - name: worksheet
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The chart the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: worksheet
+  - name: illness
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The illness the row is for: COVID-19, Influenza, RSV or Combined.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Measure Names (alias)
+  - name: week_ending
+    physicalType: TIMESTAMP
+    logicalType: timestamp
+    required: false
+    description: The week-ending time on the first overall chart. Empty on the second chart.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: DAY(Week Ending)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+  - name: share
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: The emergency-visit figure as the chart's data carry it.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: Measure Values
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: unit
+      value: percent (0 to 100), as the dashboard shows it
+    - property: measureMeaning
+      value:
+        is: The emergency-visit figure as the chart's data carry it.
+        isNot: 'Not a case count: it is the emergency-visit figure the chart publishes, and it is never added
+          across illnesses or weeks.'
+      description: From this column's description and the catalog caveats. Shown with every answer that reads
+        it.
+  - name: share_flag
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The mark the dashboard shows in place of share, exactly as shown.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: Measure Values flag
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+    - property: flagFor
+      value: share
+  - name: share_shown
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The percent text the chart shows, as published.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: Measure Values (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Not every worksheet of this source carries this field; a row from another chart leaves
+        it empty.
+  quality:
+  - id: one_row_per_grain
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: 'Grain: one row per worksheet, illness, week_ending.'
+    query: SELECT COUNT(*) FROM (SELECT worksheet, illness, week_ending FROM {object} GROUP BY worksheet,
+      illness, week_ending HAVING COUNT(*) > 1)
+    mustBe: 0
+  - id: some_figures_present
+    dimension: completeness
+    severity: error
+    type: sql
+    description: 'Fill rate: an all-empty figure column would pass every value check, so at least one row
+      must carry a figure.'
+    query: SELECT COUNT(*) FROM {object} WHERE share IS NOT NULL
+    mustBeGreaterThan: 0
+  - id: empty_figure_only_where_flagged
+    dimension: consistency
+    severity: error
+    type: sql
+    description: A figure is empty only where the dashboard shows a suppression marker, or where this chart
+      does not carry that figure.
+    query: SELECT COUNT(*) FROM {object} WHERE share IS NULL AND share_flag IS NULL
+    mustBe: 0
+  - id: no_figure_beside_its_mark
+    dimension: consistency
+    severity: error
+    type: sql
+    description: 'A marked figure is stored empty: no row holds both a figure and a mark for it.'
+    query: SELECT COUNT(*) FROM {object} WHERE (share IS NOT NULL AND share_flag IS NOT NULL)
+    mustBe: 0
+customProperties:
+- property: licence
+  value: michigan-gov-policies
+- property: redistribution
+  value: false
+- property: citation
+  value: Michigan Department of Health and Human Services. Michigan emergency-visit share by week. https://mdhhstableau-public.michigan.gov/views/RespiratoryVirusDashboardV2/SOverall
+- property: refresh
+  value: weekly
+- property: geographyBasis
+  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place named'
+- property: unreliableRule
+  value:
+    kind: none
+    description: None stated in a codebook. Flag columns are read so a marker the dashboard shows is kept
+      as shown.
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-23'
+    url: https://mdhhstableau-public.michigan.gov/views/RespiratoryVirusDashboardV2/SOverall?:embed=y&:showVizHome=no
+    read: 'S Sum: illness names, week dates with a year, the chart figure, and the percent text. The season
+      title chart is not a figure and is not read.'
+- property: openQuestions
+  value: []

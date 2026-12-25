@@ -49,6 +49,7 @@ caveats:
   read 2026-11-25) allow use for public health purposes with attribution, forbid use in promoting a commercial enterprise,
   and allow only minimal changes without WHO's written authorization. The terms are shown with every result.
 - GHO WHO regions differ from GBD regions.
+- WHO's data don't state the level of the Low-High range (for example 95%).
 gbd:
   location_column: spatial_dim
   causes:

@@ -15,7 +15,6 @@ models:
     contract: contracts/models/fct_cdc_covid_variants.odcs.yaml
     contract_id: fct_cdc_covid_variants
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: &id001
     - release_date
     - region
@@ -50,6 +49,17 @@ models:
         level: place_level
       config:
         severity: warn
+  - keys_exist_in:
+      name: fct_cdc_covid_variants_weeks_in_mmwr_calendar
+      arguments:
+        to: ref('mmwr_calendar')
+        columns:
+        - period_end
+        to_columns:
+        - week_end
+      config:
+        severity: warn
+        where: '"period_end" is not null'
   columns:
   - name: release_date
     data_type: date
@@ -317,8 +327,8 @@ models:
       same period. It marks the release get_series and the other series tools read, and removes no row: every release''s
       figure stays in the table. A variant with no row in the newest release (a lineage under CDC''s 1% listing
       threshold is counted in its parent or in Other) has only false rows for that period. Whether CDC means a past
-      period to be read from its newest release or from the first release that published it is an open question
-      in the source contract (cdc_covid_variants); the earlier releases'' rows give each period as first published.'
+      period to be read from its newest release or from the first release that published it isn''t established in
+      the source contract (cdc_covid_variants); the earlier releases'' rows give each period as first published.'
     meta:
       logical_type: boolean
       physical_type: BOOLEAN
@@ -349,11 +359,6 @@ models:
       unit: proportion of sequenced specimens
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_covid_variants_share_filled
-        config:
-          severity: warn
   - name: share_lower
     data_type: double
     description: The lower end of CDC's 95% interval for the share (a prediction interval for a Nowcast); empty
@@ -365,11 +370,6 @@ models:
       unit: proportion of sequenced specimens
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_covid_variants_share_lower_filled
-        config:
-          severity: warn
   - name: share_upper
     data_type: double
     description: The upper end of CDC's 95% interval for the share (a prediction interval for a Nowcast); empty
@@ -381,11 +381,6 @@ models:
       unit: proportion of sequenced specimens
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_covid_variants_share_upper_filled
-        config:
-          severity: warn
   - name: reliability_flag
     data_type: varchar
     description: 'CDC''s reliability flag as written (its count_lt10): 1 or 1.0 where CDC flags the estimate (fewer

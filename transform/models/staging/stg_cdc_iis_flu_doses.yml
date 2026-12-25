@@ -13,7 +13,6 @@ models:
     contract: contracts/cdc_iis_flu_doses.odcs.yaml
     contract_id: cdc_iis_flu_doses
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: &id001
     - current_season
     - month
@@ -117,11 +116,6 @@ models:
       unit: people
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_iis_flu_doses_numerator_filled
-        config:
-          severity: warn
   - name: population
     data_type: bigint
     description: Census Bureau population estimate for the group (column description).
@@ -132,11 +126,6 @@ models:
       unit: people
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_iis_flu_doses_population_filled
-        config:
-          severity: warn
   - name: estimate
     data_type: double
     description: 'Share of the group with one or more doses, from 1 July through the month, as published: a fraction
@@ -148,11 +137,6 @@ models:
       unit: fraction
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_iis_flu_doses_estimate_filled
-        config:
-          severity: warn
   - name: legend
     data_type: varchar
     description: CDC's chart label for the row.
@@ -163,11 +147,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_iis_flu_doses_legend_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

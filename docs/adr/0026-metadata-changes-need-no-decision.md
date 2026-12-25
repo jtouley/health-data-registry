@@ -47,7 +47,7 @@ already computed from the two texts, and only one class is ever accepted.
    once per process and dataset, that it read an earlier text without a decision, with the dataset id and both
    versions only, never a request's content.
 5. **Unchanged.** The go-live checks (hard rule 17) are keyed to the exact contract text, so a metadata-only change
-   still asks for new question sets, and answers carry the one CHECKS_PENDING note until they pass; that qualifies
+   still asks for new question sets (no answer says so, ADR 0024's amendment of 25 Dec 2026); that qualifies
    an answer and blocks nothing (ADR 0024). The release gate, validate and dbt's reading of the owner-decision
    export compare no contract texts and are unchanged. Review decisions (`decide review`) are unchanged.
 

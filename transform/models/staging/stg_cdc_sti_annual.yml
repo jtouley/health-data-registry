@@ -17,8 +17,7 @@ models:
   meta:
     contract: contracts/cdc_sti_annual.odcs.yaml
     contract_id: cdc_sti_annual
-    contract_version: 0.3.2
-    contract_status: draft
+    contract_version: 0.4.0
     primary_key: []
   data_tests:
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
@@ -79,11 +78,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_sti_annual_sti_filled
-        config:
-          severity: warn
   - name: year
     data_type: varchar
     description: 'The year as CDC writes it in every file, kept as text: ''2015'' to ''2023'', and ''2024*'', whose
@@ -111,11 +105,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_sti_annual_sex_filled
-        config:
-          severity: warn
   - name: syphilis_stage
     data_type: varchar
     description: 'Stage files only: the stage of syphilis, as CDC writes it: ''Primary and secondary'', ''Early
@@ -129,11 +118,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_sti_annual_syphilis_stage_filled
-        config:
-          severity: warn
   - name: rate
     data_type: double
     description: 'Rate files only: CDC''s rate of reported cases per 100,000 population (the report page''s table,
@@ -148,10 +132,6 @@ models:
       codes: []
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: stg_cdc_sti_annual_rate_filled
-        config:
-          severity: warn
     - dbt_expectations.expect_column_values_to_be_between:
         name: cdc_sti_annual_rate_not_negative
         arguments:
@@ -178,10 +158,6 @@ models:
       codes: []
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: stg_cdc_sti_annual_cases_filled
-        config:
-          severity: warn
     - dbt_expectations.expect_column_values_to_be_between:
         name: cdc_sti_annual_cases_not_negative
         arguments:

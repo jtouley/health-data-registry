@@ -36,12 +36,13 @@ caveats:
   - "NCHS suppresses death counts from 1 to 9 for confidentiality; the deaths and percent are then empty, never zero, and the row keeps NCHS's suppression note."
   - "Provisional: counts are not final and later loads can revise any recent week; NCHS marks the provisional years in the row."
   - "Combined is a separate cause row for the three viruses together; what it counts (any of the three, each death once) is not stated, and it is never added to the single-virus rows."
+  - "NCHS doesn't say whether years not marked provisional are final."
 gbd:
   # No GBD keys: a percent of all deaths is not a GBD measure, and the cause mapping waits for a maintainer
   # (contract openQuestions, hard rules 1 and 3).
   location_column: null
   causes: []
-  no_cause: "a percent of all deaths is not a GBD measure, and the cause mapping waits for a maintainer's review"
+  no_cause: "a percent of all deaths is not a GBD measure"
 conditions:
   dimension: cause
   # Provenance: the column description of pathogen lists [COVID-19, Flu, RSV, Combined]; the table writes

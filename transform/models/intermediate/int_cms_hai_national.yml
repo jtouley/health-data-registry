@@ -14,7 +14,6 @@ models:
     contract: contracts/cms_hai_national.odcs.yaml
     contract_id: cms_hai_national
     contract_version: 0.3.0
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: cms_hai_national_has_rows

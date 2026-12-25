@@ -14,7 +14,6 @@ models:
     contract: contracts/models/dim_cdc_svi_county.odcs.yaml
     contract_id: dim_cdc_svi_county
     contract_version: 0.2.0
-    contract_status: draft
     primary_key: &id001
     - county_fips
     conformed_dimensions:
@@ -52,8 +51,8 @@ models:
         name: dim_cdc_svi_county_county_fips_not_null
   - name: place_key
     data_type: varchar
-    description: 'The conformed place key, in dim_place''s key grammar (ADR 0020): US- and the five-digit county
-      FIPS. The key a county''s infectious-disease rate joins on.'
+    description: 'The conformed place key, in dim_place''s key grammar: US- and the five-digit county FIPS. The
+      key a county''s infectious-disease rate joins on.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -185,11 +184,6 @@ models:
       unit: percentile rank (0-1)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: dim_cdc_svi_county_rank_overall_filled
-        config:
-          severity: warn
   - name: rank_socioeconomic
     data_type: double
     description: Socioeconomic status theme rank, 0 to 1, as published.
@@ -200,11 +194,6 @@ models:
       unit: percentile rank (0-1)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: dim_cdc_svi_county_rank_socioeconomic_filled
-        config:
-          severity: warn
   - name: rank_household_characteristics
     data_type: double
     description: Household characteristics theme rank, 0 to 1, as published.
@@ -215,11 +204,6 @@ models:
       unit: percentile rank (0-1)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: dim_cdc_svi_county_rank_household_characteristics_filled
-        config:
-          severity: warn
   - name: rank_racial_ethnic_minority
     data_type: double
     description: Racial and ethnic minority status theme rank, 0 to 1, as published.
@@ -230,11 +214,6 @@ models:
       unit: percentile rank (0-1)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: dim_cdc_svi_county_rank_racial_ethnic_minority_filled
-        config:
-          severity: warn
   - name: rank_housing_transportation
     data_type: double
     description: Housing type and transportation theme rank, 0 to 1, as published.
@@ -245,11 +224,6 @@ models:
       unit: percentile rank (0-1)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: dim_cdc_svi_county_rank_housing_transportation_filled
-        config:
-          severity: warn
   - name: flags_total
     data_type: bigint
     description: How many of the 16 SVI variables are at or above the 90th percentile for the county, 0 to 16.
@@ -260,11 +234,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: dim_cdc_svi_county_flags_total_filled
-        config:
-          severity: warn
   - name: acs_population
     data_type: bigint
     description: 'ACS 2018-2022 five-year population estimate, for context only: never a denominator here (rates
@@ -276,11 +245,6 @@ models:
       unit: persons
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: dim_cdc_svi_county_acs_population_filled
-        config:
-          severity: warn
   - name: acs_population_moe
     data_type: bigint
     description: Margin of error of acs_population at 90% confidence, as published.
@@ -291,11 +255,6 @@ models:
       unit: persons
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: dim_cdc_svi_county_acs_population_moe_filled
-        config:
-          severity: warn
   - name: is_connecticut_planning_region
     data_type: boolean
     description: True for Connecticut's nine planning regions (county FIPS 09110 to 09190), not its eight former

@@ -29,16 +29,13 @@ Layout of a release (the same in a directory and on the Hub):
 
 Only sources whose catalog entry says `hosting: public` get data files (and `hosting: public` needs a licence
 that allows redistribution). The rest are listed, not hosted: a card saying where the data live, their terms
-and citation, and that the MCP server reads them live from the publisher for each question and keeps no copy
+and citation, and how the MCP server answers about them without publishing a copy
 (share-alike terms would attach to anything derived). check_release refuses data files staged for any source
 that isn't `hosting: public`.
 
 Every `hosting: public` source gets data files, whether or not it has passed the go-live checks (golive.py, hard
 rule 17; ADR 0024 made them a qualification, not a gate). Its manifest is stamped (`golive`) with whether it passed
-and, if not, what it still needs. A source a maintainer kept until it passes (control_plane/golive.yaml,
-`grandfathered`) is carried forward byte for byte from the release it was kept from: the same data file, card,
-licence text and source manifest, with its old contract version, so every server that read it before reads it
-still.
+and, if not, what it still needs.
 
 The weekly job fetches into an empty lake, so a publisher serving a cut-off table is noticed here: a hosted
 source with far fewer rows than in the last published release says so in that release's snapshot notes, which
@@ -60,7 +57,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Any
 
 import duckdb
@@ -80,7 +77,8 @@ from health_data_registry.build_manifest import (
 )
 from health_data_registry.product import Port, load_ports
 from health_data_registry.quality import blocked_message, expected_ids
-from health_data_registry.registry import Dataset, Registry, load_yaml, standing_notes
+from health_data_registry.registry import Dataset, Registry, as_fact, data_notes, load_yaml
+from health_data_registry.sql_quoting import quote_ident
 from health_data_registry.store import (
     SNAPSHOT_FILES,
     Manifest,
@@ -127,8 +125,6 @@ class Release:
     local: Path
     hosted: list[str] = field(default_factory=list)
     listed: list[str] = field(default_factory=list)
-    # Hosted sources carried forward unchanged from an earlier release (kept until they pass the go-live checks).
-    carried: list[str] = field(default_factory=list)
     # Hosted sources that haven't passed the go-live checks yet, with what each still needs (served all the same).
     pending: dict[str, list[str]] = field(default_factory=dict)
     # Sources that haven't passed and had no usable lake copy this week: listed, with why (unpublishable).
@@ -138,8 +134,7 @@ class Release:
 
     def summary(self) -> list[str]:
         out = [f"release {self.release_id} (run {self.run_date}) written to {self.dest}"]
-        out += [f"hosted {s}" + (" (carried forward unchanged; not yet passed the gate)" if s in self.carried else "")
-                for s in self.hosted]  # fmt: skip
+        out += [f"hosted {s}" for s in self.hosted]
         out += [f"checks not passed yet {s}: {'; '.join(why)}" for s, why in self.pending.items()]
         out += [f"not published this week {s}: {why}" for s, why in self.not_published.items()]
         out += [f"listed {s} (no data files; read live from the publisher)" for s in self.listed]
@@ -255,8 +250,7 @@ def _suppression(ds: Dataset) -> list[str]:
 
 def _caveats(ds: Dataset) -> list[str]:
     out = [f"- {c}" for c in ds.entry.labelled_caveats()]
-    out += [f"- {n}" for n in standing_notes(ds)]
-    out += [f"- Not yet confirmed: {q}" for q in ds.contract.open_questions]
+    out += [f"- {n}" for n in data_notes(ds)]
     return out
 
 
@@ -277,15 +271,43 @@ def not_hosted_reason(ds: Dataset, *, skipped: bool = False) -> str:
     return "it stays private until a maintainer's reviewed catalog change makes it public"
 
 
+def _server_answers(ds: Dataset, *, skipped: bool) -> str:
+    """How the MCP server answers about a source the open release holds no data for (ADR 0009's note)."""
+    server = "The health-data-registry MCP server"
+    if skipped:
+        return (
+            f"{server} can't answer from this release, because it holds no data for this source. It can again once "
+            "a release includes it."
+        )
+    if ds.entry.tier == "live":
+        return (
+            f"{server} answers from the registry's private saved copy where there is one, and otherwise reads it "
+            "live from the publisher. Each answer says when the data was read. It keeps no raw file from the "
+            "publisher and publishes no copy."
+        )
+    if ds.entry.models_in_memory:
+        return (
+            f"{server} answers from the project's private copy of it; where that copy can't answer, it may read "
+            "the publisher instead. It publishes no copy."
+        )
+    return f"{server} answers only from the project's private copy of it, and publishes no copy."
+
+
 def add_to_claude(
-    ds: Dataset, *, hub_url: str | None, tag: str | None, size_bytes: int | None = None
+    ds: Dataset, *, hub_url: str | None, tag: str | None, size_bytes: int | None = None, skipped: bool = False
 ) -> list[str]:
     """Plain-words routes for adding a source to a Claude project: plugin, MCP server, or a file by hand."""
-    if not ds.entry.hosted:
+    if skipped or not ds.entry.hosted:
+        server = (
+            "- MCP server: this release has no data for this source, so a server reading it can't answer until a "
+            "release includes it."
+            if skipped
+            else "- MCP server: add health-data-registry to Claude and ask about this source. Every answer carries "
+            "the publisher's terms."
+        )
         return [
-            f"This source is listed, not hosted: {not_hosted_reason(ds)}.",
-            "- MCP server: add health-data-registry to Claude; each time you ask about this source, the server "
-            "reads it live from the publisher and keeps no copy. Every answer carries the publisher's terms.",
+            f"This source is listed, not hosted: {not_hosted_reason(ds, skipped=skipped)}.",
+            server,
             f"- By hand: download it from the publisher ({ds.entry.source.landing_url}) and attach it to your "
             "Claude project, following the publisher's terms. " + CLAUDE_FILE_LIMIT_NOTE,
         ]
@@ -347,7 +369,7 @@ def hosted_card(
     }
     where = f"hf://datasets/{repo}/{path}" if repo else path
     cols = ["| Column | What it means | Unit |", "|---|---|---|"]
-    cols += [f"| `{c.name}` | {c.description} | {c.unit or ''} |" for c in ds.contract.columns]
+    cols += [f"| `{c.name}` | {as_fact(c.description)} | {c.unit or ''} |" for c in ds.contract.columns]
     body = [
         f"# {e.title}",
         "",
@@ -443,13 +465,11 @@ def listed_card(ds: Dataset, *, release: str, run_date: str, skipped: bool = Fal
         "",
         "## How to get the data",
         "",
-        "The health-data-registry MCP server reads it live from the publisher each time you ask about it, and "
-        "keeps no copy: no file, snapshot or cache of the table is written anywhere. Nothing is downloaded from "
-        "this hub.",
+        f"{_server_answers(ds, skipped=skipped)} Nothing is downloaded from this hub.",
         "",
         "## Add it to a Claude project",
         "",
-        *add_to_claude(ds, hub_url=None, tag=None),
+        *add_to_claude(ds, hub_url=None, tag=None, skipped=skipped),
         "",
         "## What one row is",
         "",
@@ -574,8 +594,8 @@ def hub_card(registry: Registry, release: dict[str, Any], repo: str | None) -> s
         *rows,
         "",
         "Listed sources have a card but no data files: either their terms do not allow redistribution, so the "
-        "MCP server reads them live from the publisher for each question and keeps no copy, or a maintainer "
-        "has not yet made them public.",
+        "project publishes no copy of them, or a maintainer has not yet made them public. Each source's card says "
+        "how the MCP server answers questions about that source.",
         "",
         "Empty cells are suppressed or missing as the publisher published them; they are never zeros.",
         "",
@@ -829,12 +849,8 @@ def public_sources(registry: Registry) -> list[Dataset]:
 
 
 def golive_plan(registry: Registry) -> dict[str, golive.GoLive]:
-    """Each `hosting: public` source's readiness as this release judges it (golive.at_release). Grandfathered ones
-    that haven't passed are carried forward; every other one is published from the lake (ADR 0024).
-
-    Unreadable go-live records stop the export: they would drop the grandfathered entries, and the kept sources
-    would be rebuilt from the lake under their current contracts, which only a config change of its own may do
-    (hard rule 16)."""
+    """Each `hosting: public` source's readiness as this release judges it (golive.at_release); every one is
+    published from the lake (ADR 0024). Unreadable go-live records stop the export."""
     if registry.golive_problems:  # the config or the run export (golive.load_state)
         raise PublishCheckFailed(
             "the go-live records can't be read, so nothing was published: "
@@ -860,6 +876,23 @@ def unpublishable(registry: Registry, ds: Dataset, lake: Path) -> str | None:
     if snap.row_count <= 0:
         return f"{ds.id}: the snapshot has no rows"
     return None
+
+
+def release_snapshots(
+    registry: Registry, lake: Path, golive_by_id: Mapping[str, golive.GoLive]
+) -> tuple[dict[str, tuple[Path, Manifest]], dict[str, str]]:
+    """The snapshots a release publishes, and why each source without one has none. One list for the release id and
+    the files, so the id the plan compares with the published tags is the id the release carries."""
+    snaps = lake_snapshots(registry, lake, only=[k for k, v in golive_by_id.items() if v.ready])
+    skipped: dict[str, str] = {}
+    for k, v in golive_by_id.items():
+        if v.ready:
+            continue
+        if why := unpublishable(registry, registry.get(k), lake):
+            skipped[k] = why
+        else:
+            snaps[k] = lake_snapshots(registry, lake, only=[k])[k]
+    return snaps, skipped
 
 
 def lake_snapshots(
@@ -893,62 +926,6 @@ def lake_snapshots(
     return snaps
 
 
-HubFactory = Callable[[str], Any]
-
-
-def _default_hub_factory(url: str) -> Any:
-    from health_data_registry.hub import Hub, cache_root
-
-    return Hub(url=url, cache=cache_root())
-
-
-@dataclass(frozen=True)
-class Carried:
-    """A grandfathered source as the release it was kept from holds it, every file checked against that release."""
-
-    source_manifest: dict[str, Any]
-    files: dict[str, Path]  # path inside the source folder -> the downloaded file
-
-
-def carry_forward(ds: Dataset, ready: golive.GoLive, hub_factory: HubFactory) -> Carried:
-    """Read a grandfathered source from the release it was kept from, and check it is exactly what the maintainer
-    kept (contract version, snapshot, data sha256) and that every file matches that release's manifest."""
-    from health_data_registry.hub import HubError  # hub imports this module
-
-    gf, url = ready.grandfathered, ready.grandfathered_from
-    if gf is None or url is None:
-        raise PublishCheckFailed(f"{ds.id}: it is not kept from an earlier release")
-    try:
-        hub = hub_factory(url)
-        rel = hub.release()
-    except (HubError, OSError, ValueError) as e:  # any failure to read the earlier release stops the export
-        raise PublishCheckFailed(f"{ds.id}: the release it is kept from ({url}) can't be read: {e}") from e
-    sm = (rel.get("sources") or {}).get(ds.id)
-    if (
-        not isinstance(sm, dict)
-        or not sm.get("hosted")
-        or not golive.grandfathered_match(ds, sm, rel.get("files") or {})
-    ):
-        raise PublishCheckFailed(
-            f"{ds.id}: {url} doesn't hold the contract version, snapshot and data file control_plane/golive.yaml "
-            "keeps live; nothing was published"
-        )
-    files: dict[str, Path] = {}
-    for name, meta in (sm.get("files") or {}).items():
-        if not _carried_name_ok(name):
-            raise PublishCheckFailed(
-                f"{ds.id}: {url} lists a file named {name!r}, which is not a plain path inside the source's folder; "
-                "nothing was published"
-            )
-        local = hub.fetch(f"{ds.id}/{name}")
-        if sha256_file(local) != (rel.get("files") or {}).get(f"{ds.id}/{name}", {}).get(
-            "sha256"
-        ) or sha256_file(local) != meta.get("sha256"):
-            raise PublishCheckFailed(f"{ds.id}: {name} from {url} doesn't match that release's sha256")
-        files[name] = local
-    return Carried(dict(sm), files)
-
-
 def prepare_staging(out: Path) -> None:
     """Make `out` an empty staging directory, deleting only what an earlier export staged there.
 
@@ -978,7 +955,6 @@ def stage(
     plan: ReleasePlan | None = None,
     quality: Mapping[str, Iterable[Mapping[str, Any]]] | None = None,
     build: Path | None = None,
-    hub_factory: HubFactory | None = None,
     last: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Write the release into `out` (cards, licence texts, data files, manifests). Returns the release manifest.
@@ -989,27 +965,8 @@ def stage(
     """
     ports = load_ports(registry.root)
     golive_by_id = golive_plan(registry)
-    carried = {
-        k: carry_forward(registry.get(k), v, hub_factory or _default_hub_factory)
-        for k, v in golive_by_id.items()
-        if v.status == "grandfathered"
-    }
-    snaps = lake_snapshots(
-        registry, lake, only=[k for k, v in golive_by_id.items() if k not in carried and v.ready]
-    )
-    skipped: dict[str, str] = {}
-    for k, v in golive_by_id.items():
-        if k in carried or v.ready:
-            continue
-        if why := unpublishable(registry, registry.get(k), lake):
-            skipped[k] = why
-        else:
-            snaps[k] = lake_snapshots(registry, lake, only=[k])[k]
-    rid = release_id(
-        run_date,
-        [m.snapshot_id for _, m in snaps.values()]
-        + [str(c.source_manifest["snapshot"]["snapshot_id"]) for c in carried.values()],
-    )
+    snaps, skipped = release_snapshots(registry, lake, golive_by_id)
+    rid = release_id(run_date, [m.snapshot_id for _, m in snaps.values()])
     plan = plan or ReleasePlan(tag=release_tag(run_date))
     prepare_staging(out)
     build_ref = None
@@ -1040,12 +997,6 @@ def stage(
         folder = out / ds.id
         folder.mkdir()
         ready = golive_by_id.get(ds.id)
-        if ds.id in carried and ready is not None:
-            sm = _carry(carried[ds.id], ds, ready, folder, release=rid, run_date=run_date)
-            release["sources"][ds.id] = sm
-            for name, meta in sm["files"].items():
-                release["files"][f"{ds.id}/{name}"] = meta
-            continue
         hosted = ds.entry.hosted and ds.id not in skipped
         snap = snaps[ds.id][1] if hosted else None
         sm = _source_manifest(
@@ -1106,43 +1057,6 @@ def stage(
     return release
 
 
-def _carried_name_ok(name: object) -> bool:
-    """A carried file's name, taken from a downloaded manifest, stays inside the source's folder and never stands
-    for the source manifest this release writes itself."""
-    if not isinstance(name, str) or not name or "\\" in name:
-        return False
-    p = PurePosixPath(name)
-    return (
-        p.as_posix() == name
-        and not p.is_absolute()
-        and all(part not in (".", "..") for part in p.parts)
-        and name != "manifest.json"
-    )
-
-
-def _carry(
-    c: Carried, ds: Dataset, ready: golive.GoLive, folder: Path, *, release: str, run_date: str
-) -> dict[str, Any]:
-    """Write a grandfathered source exactly as the earlier release held it: its files byte for byte, its source
-    manifest as it was (old contract version and snapshot, so a server of that time still reads it), with this
-    release's id and run date and the go-live stamp saying it is kept, not passed."""
-    for name, local in c.files.items():
-        target = folder / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(local, target)
-    sm: dict[str, Any] = json.loads(json.dumps(c.source_manifest))
-    sm["release_id"] = release
-    sm["run_date"] = run_date
-    # The carried snapshot was not read by this release's build, so the source names no build (hub.release_build
-    # reads that as "built before build manifests"); the earlier release's build is kept as a record only.
-    if sm.get("build") is not None:
-        sm["carried_build"] = sm["build"]
-    sm["build"] = None
-    sm[golive.STAMP_KEY] = golive.stamp(ds, ready)
-    (folder / "manifest.json").write_text(json.dumps(sm, indent=1) + "\n", encoding="utf-8")
-    return sm
-
-
 # ------------------------------------------------------------------------------------------------ checks
 
 
@@ -1151,7 +1065,7 @@ def suppression_problems(snapshot_db: Path, table: str, exported: Path) -> list[
     con = duckdb.connect(":memory:")
     try:
         con.execute("ATTACH ? AS snap (READ_ONLY)", [str(snapshot_db)])
-        q = '"' + table.replace('"', '""') + '"'
+        q = quote_ident(table)
         con.execute(f"CREATE VIEW a AS SELECT * FROM snap.{q}")  # noqa: S608 - quoted catalog identifier
         con.execute(f"CREATE VIEW b AS SELECT * FROM read_parquet({_lit(str(exported))})")  # noqa: S608 - quoted path
         cols_a = [r[0] for r in con.execute("DESCRIBE a").fetchall()]
@@ -1160,7 +1074,7 @@ def suppression_problems(snapshot_db: Path, table: str, exported: Path) -> list[
             return [f"{table}: the published columns differ from the snapshot's ({cols_b} vs {cols_a})"]
         out = []
         for c in cols_a:
-            qc = '"' + c.replace('"', '""') + '"'
+            qc = quote_ident(c)
             na, nb = (
                 int((con.execute(f"SELECT count(*) - count({qc}) FROM {v}").fetchone() or (0,))[0])  # noqa: S608 - quoted column names
                 for v in ("a", "b")
@@ -1192,13 +1106,10 @@ def _lit(value: str) -> str:
 
 
 def _contract_text_problems(ds: Dataset, sm: Mapping[str, Any]) -> list[str]:
-    """A hosted source carries the contract text its entry names by sha256. One carried forward from a release made
-    before releases held the text has none."""
+    """A hosted source carries the contract text its entry names by sha256."""
     if not sm["hosted"]:
         return []
     meta = sm["files"].get(CONTRACT_FILE)
-    if meta is None and (sm.get(golive.STAMP_KEY) or {}).get("status") == "grandfathered":
-        return []
     if meta is None or meta["sha256"] != (sm.get("contract") or {}).get("sha256"):
         return [f"{ds.id}: {CONTRACT_FILE} is not the contract text manifest.json names by its sha256"]
     return []
@@ -1219,18 +1130,6 @@ def check_release(registry: Registry, lake: Path, out: Path) -> list[str]:
         sm = release["sources"][ds.id]
         problems += _contract_text_problems(ds, sm)
         stamp = sm.get(golive.STAMP_KEY) or {}
-        if stamp.get("status") == "grandfathered":
-            # Carried forward from the release it was kept from: every file must be that release's, unchanged.
-            gf = ds.golive.grandfathered
-            if gf is None or not golive.grandfathered_match(ds, sm, release["files"]):
-                problems.append(
-                    f"{ds.id}: it was carried forward, but isn't what control_plane/golive.yaml keeps live"
-                )
-            for name, meta in sm["files"].items():
-                p = folder / name
-                if not p.is_file() or sha256_file(p) != meta["sha256"]:
-                    problems.append(f"{ds.id}: {name} does not match its sha256 in manifest.json")
-            continue
         # The card carries the publisher's citation.
         if sm["citation"] not in card_text or not e.citation.strip():
             problems.append(f"{ds.id}: the card does not carry the publisher's citation")
@@ -1574,7 +1473,6 @@ def export_public(
     api: Any = None,
     quality: Mapping[str, Iterable[Mapping[str, Any]]] | None = None,
     build: str | None = None,
-    hub_factory: HubFactory | None = None,
 ) -> Release:
     """Stage, check and (for hf://) upload one release. Raises PublishCheckFailed before any upload.
 
@@ -1600,21 +1498,8 @@ def export_public(
             from huggingface_hub import HfApi
 
             api = HfApi(token=os.environ.get("HF_TOKEN"))
-        plan_ids = golive_plan(registry)
-        rid = release_id(
-            run_date,
-            [
-                m.snapshot_id
-                for _, m in lake_snapshots(
-                    registry, lake, only=[k for k, v in plan_ids.items() if v.ready]
-                ).values()
-            ]
-            + [
-                v.grandfathered.snapshot_id
-                for v in plan_ids.values()
-                if v.status == "grandfathered" and v.grandfathered
-            ],
-        )
+        held, _ = release_snapshots(registry, lake, golive_plan(registry))
+        rid = release_id(run_date, [m.snapshot_id for _, m in held.values()])
         published, changelog = published_releases(api, repo)
         plan = plan_release(run_date, rid, published, changelog)
         last = last_release(api, repo, published)
@@ -1628,7 +1513,6 @@ def export_public(
         plan=plan,
         quality=quality,
         build=build_path,
-        hub_factory=hub_factory,
         last=last,
     )
     problems = check_release(registry, lake, out)
@@ -1642,11 +1526,6 @@ def export_public(
         local=out,
         hosted=[s for s, v in release["sources"].items() if v["hosted"]],
         listed=[s for s, v in release["sources"].items() if not v["hosted"]],
-        carried=[
-            s
-            for s, v in release["sources"].items()
-            if (v.get(golive.STAMP_KEY) or {}).get("status") == "grandfathered"
-        ],
         pending={
             s: list((v.get(golive.STAMP_KEY) or {}).get("missing") or [])
             for s, v in release["sources"].items()
