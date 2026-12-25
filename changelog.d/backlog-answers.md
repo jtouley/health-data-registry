@@ -11,3 +11,5 @@
   things (#234).
 - A rate or comparison row for a figure published once for an area says what it covers (for example "the ABCs
   surveillance areas or the United States (CDC does not say which)"), not only "as published" (#771).
+- A hand-off to the IHME GBD connector for a year after 2023 says the call is for 2023, and a by-pathogen call for a
+  measure GBD doesn't have says it returns another measure (#915).

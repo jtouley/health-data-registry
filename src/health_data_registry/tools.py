@@ -1476,6 +1476,13 @@ def _burden_call(cause: str, places: Sequence[str], year: int | None, measure: s
     return f"get_cause_burden(cause_name={cause!r}, {locs}year={end}, measure={measure!r}, fmt='csv', language='en')"
 
 
+def _year_capped(year: int | None) -> str:
+    """What a GBD hand-off says when the year asked is after GBD's last, so its call is read as that year's (#915)."""
+    if year is None or year <= GBD_LAST_YEAR:
+        return ""
+    return f" GBD's estimates end in {GBD_LAST_YEAR}, so the call below is for {GBD_LAST_YEAR}, not {year}."
+
+
 def gbd_handoff(
     registry: Registry, condition: str, places: Sequence[str], year: int | None, measure: str, fmt: Fmt
 ) -> Out:
@@ -1495,7 +1502,8 @@ def gbd_handoff(
         else f"{measure.upper()} for {topic} are modelled estimates from the Global Burden of Disease study"
     )
     return message(
-        f"{said}, not observed figures, so no source here reports them, and this server never fetches GBD.",
+        f"{said}, not observed figures, so no source here reports them, and this server never fetches GBD."
+        + _year_capped(year),
         fmt,
         refused="modelled_measure",
         outside_registry=calls,
@@ -5606,9 +5614,15 @@ def gbd_call(
     if pathogen:
         where = f"locations={locs}, " if places else ""
         how = f"measure={measure!r}, " if measure in ETIOLOGY_MEASURES else ""
+        # GBD's pathogen figures have no such measure: the connector's own default stands in, and is said to (#915).
+        instead = (
+            ""
+            if how
+            else f" (GBD has no {measure} by pathogen, so this returns another measure, not {measure})"
+        )
         return (
             f"get_etiology(pathogen_name={pathogen!r}, cause_name={cause!r}, {where}"
-            f"year={end}, {how}fmt='csv', language='en')"
+            f"year={end}, {how}fmt='csv', language='en'){instead}"
         )
     start = max(min(y0 or 1990, end), 1990)
     return (

@@ -221,7 +221,7 @@ def test_suggest_datasets_exact(registry: Registry) -> None:
         "outside_registry": [
             "For modelled burden of Lower respiratory infections (Legionella spp), ask the IHME GBD connector: "
             "get_etiology(pathogen_name='Legionella spp', cause_name='Lower respiratory infections', "
-            "locations=['Michigan'], year=2021, fmt='csv', language='en')"
+            "locations=['Michigan'], year=2021, fmt='csv', language='en') (GBD has no incidence by pathogen, so this returns another measure, not incidence)"
         ],
         "feasibility": [
             {"part": "condition", "status": "listed",
@@ -382,3 +382,13 @@ def test_plain_and_refusal_shapes(registry: Registry, tmp_path: Path) -> None:
         "refused": "index_not_built",
         "next_step": "Search PubMed for 'C. auris' in Michigan.",
     }
+
+
+def test_a_gbd_hand_off_for_a_later_year_says_which_year_the_call_is_for() -> None:
+    # #915: "Legionellosis DALYs" to 2025 gave a 2023 call with no word about it.
+    reg = load_registry(Path(__file__).resolve().parents[1])
+    out = tools.get_aligned_with_gbd(
+        reg, Engine(registry=reg, lake=Path("no-lake")), condition="Legionellosis DALYs", year_end=2025, fmt="json",
+    )  # fmt: skip
+    assert isinstance(out, dict), out
+    assert "GBD's estimates end in 2023, so the call below is for 2023, not 2025." in out["message"]
