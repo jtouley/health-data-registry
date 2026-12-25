@@ -747,7 +747,42 @@ def series_for(
         # Any other label the publisher uses (the catalog's vocabulary) reads through the generic series.
         for label in _generic_labels_asking(registry, ds, condition):
             found += [(ds, s) for s in ds.condition_series(label) if fits(s) and asked(s)]
-    return found
+    # The series of the ages the question names come first; the others are still shown, after them (#449).
+    ages = asked_age_groups(registry, condition)
+    return sorted(found, key=lambda x: _of_other_ages(x[0], x[1], ages))
+
+
+def _of_other_ages(ds: Dataset, s: Series, ages: set[str]) -> bool:
+    covers = series_covers_ages(ds.semantic, s)
+    return bool(ages and covers is not None and not ages & set(covers.groups))
+
+
+def _coverage_wording(registry: Registry, named: str) -> str:
+    """The words to ask a vaccine's coverage with: "<vaccine> vaccination coverage" (#449)."""
+    asks, holds = registry.words.vaccination_words, registry.words.coverage_words
+    if not asks or not holds:
+        return named
+    said = {norm_label(w) for w in (*asks, *holds)}
+    vaccine = " ".join(w for w in named.split() if norm_label(w) not in said)
+    return f"{vaccine} {asks[0]} {holds[0]}".strip()
+
+
+def _coverage_ask(registry: Registry, ds: Dataset, hits: Iterable[str]) -> str:
+    """For a source whose vaccination coverage a question named without saying so ("Tdap in Michigan"): the series
+    of the vaccines named, and the words that reach them."""
+    said = set(hits)
+    named = [
+        s
+        for s in ds.semantic.series
+        if s.asked_with
+        and s.metric in ds.semantic.vaccination_coverage
+        and coverage.words(s.condition) & said
+    ]
+    if not named:
+        return ""
+    labels = "; ".join(dict.fromkeys(s.label for s in named))
+    asks = dict.fromkeys(repr(_coverage_wording(registry, s.condition)) for s in named)
+    return f"it holds {labels}: ask for {' or '.join(asks)}"
 
 
 def _names_series(ds: Dataset, s: Series, want: str) -> bool:
@@ -876,6 +911,7 @@ def gated_hints(
         words = set(norm_label(s.asked_with[0]).split())
         base = s.condition if words <= said else condition
         ask = f"{base} {s.asked_with[0]}"
+        ask = _hint_wording(registry, ds, s, base, ask, measure, source_id)
         # Its own name for a narrower group of the one asked for, and where a pinned source's gate word wouldn't
         # name it (an earlier edition's).
         unnamed = source_id is not None and not _names_series(ds, s, norm_label(ask))
@@ -888,6 +924,46 @@ def gated_hints(
         more, it = (f" and {len(said_of) - 1} more", "them") if len(said_of) > 1 else ("", "it")
         out.append(f"{said_of[0]}{more}: ask for '{ask}' to see {it}")
     return out
+
+
+def _coverage_asks(registry: Registry, condition: str) -> list[str]:
+    """The wording that reaches the vaccination coverage the words name without asking for it (#449)."""
+    worded = _coverage_wording(registry, condition)
+    if any(
+        s.asked_with and s.metric in ds.semantic.vaccination_coverage
+        for ds, s in gated_out(registry, condition)
+    ) and series_for(registry, worded):
+        return [worded]
+    return []
+
+
+def _hint_wording(
+    registry: Registry,
+    ds: Dataset,
+    s: Series,
+    base: str,
+    ask: str,
+    measure: str | None,
+    source_id: str | None,
+) -> str:
+    """A vaccination coverage series is asked as "<vaccine> vaccination coverage" where those words name it."""
+    if s.metric not in ds.semantic.vaccination_coverage:
+        return ask
+    worded = _coverage_wording(registry, base)
+    return worded if _names(registry, ds, s, worded, measure, source_id) else ask
+
+
+def _vaccination_step(
+    registry: Registry, condition: str, otherwise: str | None, source_id: str | None, spellings: Sequence[str]
+) -> str | None:
+    """The next step for a vaccine named without asking for its coverage, else `otherwise`; unless the answer has
+    its own (one source was asked, or a spelling is offered)."""
+    if not source_id and not spellings and (asks := _coverage_asks(registry, condition)):
+        return (
+            f"For vaccination figures, ask for {' or '.join(map(repr, asks))}. The series that answer are "
+            "listed below."
+        )
+    return otherwise
 
 
 def offered_note(hints: Sequence[str], source_id: str | None) -> list[str]:
@@ -1441,6 +1517,7 @@ def unknown_condition(
         )
     else:
         step = None
+    step = _vaccination_step(registry, condition, step, source_id, did_you_mean)
     step = _age_step(registry, condition, source_id, step)
     return message(
         f"{who} '{condition}'"
@@ -2906,6 +2983,32 @@ def _nearest_held(cov: coverage.Coverage, keys: Sequence[str]) -> str:
     return f"; the nearest place it reports is {_listed(near, 'or')}" if near else ""
 
 
+def _coverage_phrases(ds: Dataset) -> set[str]:
+    """The asked_with phrases of more than one word of a source's vaccination coverage series."""
+    return {
+        w
+        for s in _all_series(ds)
+        if s.metric in ds.semantic.vaccination_coverage
+        for w in s.asked_with
+        if " " in w
+    }
+
+
+def _gate_phrase_words(registry: Registry, low: str) -> set[str]:
+    """The words of each vaccination coverage gate phrase of more than one word the question uses whole ("up to
+    date"): they say what is asked of a condition and never name one (#449)."""
+    phrases = {p for ds in registry for p in _coverage_phrases(ds)}
+    return set().union(*(coverage.words(p) for p in phrases if coverage.phrase_pattern([p]).search(low)))
+
+
+def _figure_kind_words(registry: Registry, asked_ages: set[str]) -> set[str]:
+    """Beside an age group, "coverage" and "vaccination" say what kind of figure is wanted, not which source matches
+    better: the vaccine named does, then the ages (#449)."""
+    if not asked_ages:
+        return set()
+    return {*registry.words.coverage_words, *registry.words.vaccination_words}
+
+
 def _gate_words_answered(registry: Registry, ds: Dataset, hits: set[str], asked: set[str]) -> list[str]:
     """The asked_with words of the gated series, among those of the labels a question names, whose gate the
     question uses ("polio vaccination coverage" opens NIS-Child's "Polio" coverage), else []."""
@@ -2918,7 +3021,8 @@ def _gate_words_answered(registry: Registry, ds: Dataset, hits: set[str], asked:
             for s in _label_series(ds, x)
             if s.asked_with and _gate_used(registry, s, asked)
             for w in s.asked_with
-            if w.lower() in words
+            # "up to date" is one gate phrase, not a single word (#449).
+            if w.lower() in words or (w in _coverage_phrases(ds) and coverage.words(w) <= words)
         }
     )
 
@@ -2994,11 +3098,13 @@ def _gated_why(
     registry: Registry, ds: Dataset, hits: Sequence[str], asked: set[str], topic_words: set[str]
 ) -> list[str]:
     gated = _only_when_asked_with(ds)
-    if gated and topic_words and not any(_gate_used(registry, s, asked) for s in _all_series(ds)):
-        return [f"answers only a question that asks about {' or '.join(repr(w) for w in gated)}"]
-    if hits and (words_asked := _gated_labels(registry, ds, set(hits), asked)):
-        return [f"answers only a question that asks about {' or '.join(repr(w) for w in words_asked)}"]
-    return []
+    if not (gated and topic_words and not any(_gate_used(registry, s, asked) for s in _all_series(ds))):
+        gated = _gated_labels(registry, ds, set(hits), asked) if hits else []
+    if not gated:
+        return []
+    why = f"answers only a question that asks about {' or '.join(repr(w) for w in gated)}"
+    ask = _coverage_ask(registry, ds, hits)
+    return [f"{why}; {ask}" if ask else why]
 
 
 def _apply_beside_gate(ds: Dataset, role: str, gate_asked: Sequence[str], beside: bool) -> tuple[str, str]:
@@ -3398,6 +3504,7 @@ def suggest_datasets(
     # whose declared labels also hold these words ranks first among sources that fit as well (the sort below).
     described = {w for w in topic_words if w in said}
     specific -= {w.lower() for w in death_words} | said | _age_group_words(registry)
+    specific -= _gate_phrase_words(registry, low)
     if gbd_measure:
         specific -= coverage.words(gbd_measure.group(0))
     asked = coverage.words(low)
@@ -3440,6 +3547,7 @@ def suggest_datasets(
     ]  # fmt: skip
     kinds = _kinds_asked(registry, low)
     asked_ages = asked_age_groups(registry, low)
+    implied |= _figure_kind_words(registry, asked_ages)
     for ds in registry:
         e = ds.entry
         cov = coverage.declared_coverage(ds)

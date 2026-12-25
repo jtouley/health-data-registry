@@ -210,3 +210,55 @@ def test_every_not_people_word_is_a_declared_gate_word(reg: Registry) -> None:
         for w in s.asked_with
     }
     assert set(reg.words.not_people_words) <= gates, set(reg.words.not_people_words) - gates
+
+
+# A vaccine named with a population and coverage, or alone (#449).
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["Tdap coverage among adolescents", "Tdap coverage among teens", "Tdap coverage in adolescents"],
+)
+def test_a_population_word_does_not_stop_the_series_being_named(reg: Registry, question: str) -> None:
+    found = tools.series_for(reg, question)
+    # The teens' series first; the adults' is still shown, after it.
+    assert [ds.id for ds, _ in found] == ["cdc_nis_teen_coverage", "cdc_adult_vax_coverage"]
+    assert all(s.label.startswith("Tdap") for _, s in found)
+
+
+@pytest.mark.parametrize(
+    ("question", "first"),
+    [
+        ("Tdap coverage among adolescents in Michigan", "cdc_nis_teen_coverage"),
+        ("Tdap coverage among adults in Michigan", "cdc_adult_vax_coverage"),
+        ("MMR coverage among kindergartners in Ohio", "cdc_schoolvaxview_kindergarten"),
+        ("MMR vaccination coverage in children", "cdc_nis_child_coverage"),
+    ],
+)
+def test_the_source_for_the_population_ranks_first(reg: Registry, question: str, first: str) -> None:
+    assert next(iter(_answer(reg, question)[0])) == first
+
+
+def test_a_bare_vaccine_name_is_declined_with_the_wording_to_ask(reg: Registry) -> None:
+    assert tools.series_for(reg, "Tdap") == []
+    said = str(tools.unknown_condition(reg, "Tdap", "csv"))
+    assert "For vaccination figures, ask for 'Tdap vaccination coverage'" in said
+    rows = _answer(reg, "Tdap in Michigan")[0]
+    why = rows["cdc_nis_teen_coverage"]["why"]
+    assert "Tdap vaccination, at least one dose, teens 13-17" in why
+    assert "ask for 'Tdap vaccination coverage'" in why
+
+
+@pytest.mark.parametrize("vaccine", ["Tdap", "HPV", "MenACWY", "Varicella", "Shingles"])
+def test_the_suggested_wording_reads_only_vaccination_coverage(reg: Registry, vaccine: str) -> None:
+    found = tools.series_for(reg, f"{vaccine} vaccination coverage")
+    assert found
+    assert all(s.metric in ds.semantic.vaccination_coverage for ds, s in found)
+
+
+def test_up_to_date_is_read_as_one_phrase_and_names_no_condition(reg: Registry) -> None:
+    rows, notes = _answer(reg, "COVID up to date adults")
+    assert notes[0].startswith("Read as: condition words covid,")
+    assert next(iter(rows)) == "cdc_covid_adult_coverage"
+    # Case and death counts are never offered as the answer to a vaccination question.
+    assert rows["cdc_nndss_weekly"]["role"] == "context"
