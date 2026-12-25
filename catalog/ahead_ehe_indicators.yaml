@@ -52,9 +52,6 @@ source:
     # data (read 2026-12-11). If the notes grow, a note row has no year and the load is refused; if they shrink,
     # the contract's every_indicator_year_has_every_place rule fails on the rows that would be lost.
     skip_footer_rows: 58
-    # The workbook's parts expand to 488,002,038 bytes (2026-12-11; the strata sheets are most of it), over the
-    # 200,000,000-byte default, so the cap is raised to its ceiling. Little headroom: see the contract's openQuestions.
-    max_uncompressed_bytes: 500000000
   # A US federal host (HHS), read under the owner's government-host access policy (ADR 0013): honest user agent,
   # at least 10 s between requests. robots.txt was 404 (no rules) on ahead-files.hiv.gov and "Allow: /" on
   # ahead.hiv.gov on 2026-12-11, so nothing is overridden.

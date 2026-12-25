@@ -771,7 +771,7 @@ def test_xlsx_zip_members_share_one_inflate_budget(member_field: dict[str, str])
     )
     assert [r["A"] for r in published(list(pages(one, Site({URL: content})))[0])] == ["x" * 20_000]
     both = entry("https_file", {**block, "max_uncompressed_bytes": 30_000})
-    with pytest.raises(ArchiveRefused, match="the workbook expands to"):
+    with pytest.raises(ArchiveRefused, match="the workbook: .* expands past its cap"):
         list(pages(both, Site({URL: content})))
     roomy = entry("https_file", {**block, "max_uncompressed_bytes": 60_000})
     assert len(published(list(pages(roomy, Site({URL: content})))[0])) == 2
@@ -1101,3 +1101,23 @@ def test_a_one_file_sources_config_is_dumped_as_before() -> None:
     assert piped["delimiter"] == "|"
     many = entry("https_file", MEMBERS_BLOCK).source.config().model_dump()
     assert many["zip_members"] == ["cases.csv", "rates.csv"] and many["member_field"] == "data_file"
+
+
+def _with_unread_sheet(size: int) -> bytes:
+    """WB with one more sheet part that no read opens, ``size`` bytes uncompressed."""
+    buf = io.BytesIO(WB)
+    with zipfile.ZipFile(buf, "a", zipfile.ZIP_STORED) as z:
+        z.writestr("xl/worksheets/sheet9.xml", b" " * size)
+    return buf.getvalue()
+
+
+def test_a_workbooks_size_cap_counts_only_the_parts_read() -> None:
+    """#600: an unread sheet over the cap used to refuse the whole workbook."""
+    block = {"format": "xlsx", "sheet": "Table 1", "max_uncompressed_bytes": 20_000}
+    e = entry("https_file", block)
+    assert published(list(pages(e, Site({URL: _with_unread_sheet(100_000)})))[0])
+    tight = entry("https_file", {**block, "max_uncompressed_bytes": 300})
+    with pytest.raises(ArchiveRefused, match="expands past its cap"):
+        list(pages(tight, Site({URL: _with_unread_sheet(100_000)})))
+    with pytest.raises(ArchiveRefused, match="expands to"):  # a plain archive still counts every entry
+        SafeZip(_with_unread_sheet(100_000), Caps(20_000, 1_000, 50))
