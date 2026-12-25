@@ -8,7 +8,7 @@ select
   CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
   "Aggregate Metric1" AS "cascade_step",
   "Race/Gender1 (alias)" AS "group_label",
-  TRY_CAST(NULLIF(trim("SUM(Number of Individuals) (alias)"), '') AS DOUBLE) AS "individuals",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("SUM(Number of Individuals) (alias)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("SUM(Number of Individuals) (alias)") END AS DOUBLE), 'inf'), '-inf') AS "individuals",
   "SUM(Number of Individuals) flag" AS "individuals_flag",
   "_snapshot_id",
   "_raw_sha256"

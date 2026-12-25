@@ -14,17 +14,25 @@ these rules. They follow fetch.py's where a browser allows it; where it doesn't,
   refuse more.
 - Public addresses only: each host is resolved with ``fetch.public_addresses`` before the page is opened and
   before any request to it goes out, and a host that resolves to a private, loopback, link-local or metadata
-  address is refused. Without an egress proxy the page's own host is pinned to the address checked here
-  (Chromium's ``--host-resolver-rules``). Chromium resolves the other hosts again itself, so unlike fetch.py a
-  host whose DNS answer changes between the check and the connection is not caught; the operator's egress proxy
+  address is refused. Without an egress proxy only the page's own host is pinned to the address checked here
+  (Chromium's ``--host-resolver-rules``). For every other catalogued host the controls are the allowlist and the
+  public-address check before the request; Chromium then resolves the name again itself, so unlike fetch.py a
+  host whose DNS answer changes between the check and the connection is not caught. The operator's egress proxy
   is the backstop for that.
 - Redirects are checked after the load. A redirect does not pass through the request handler again, so every
   response the page receives, and each step of its redirect chain, is checked against the allowlist and the
   address check once the page has loaded; one that fails refuses the whole fetch (``redirect_refused``) and
   names the stray host(s).
-- A block is final. A 401/403/429 answer, or an edge challenge page (Akamai "Access Denied", Cloudflare "Just a
-  moment"), raises ``FetchRefused("blocked")``: it is recorded by the caller and the fetch stops; it is never
-  retried another way.
+- A block is final. A 401/403/407/429 answer, or an edge challenge page (Akamai "Access Denied", Cloudflare
+  "Just a moment") whatever its status, to the page or to a data answer named in ``capture``, raises
+  ``FetchRefused("blocked")`` and nothing from the load is kept: it is recorded by the caller and the fetch stops;
+  it is never retried another way. The challenge text is matched in data answers as in pages: data quoting one of
+  those edge-network strings would be refused too, which is taken over storing a challenge as data.
+- Size caps: ``max_bytes`` for each kept body, and twice that for all of one load's together. Bytes are counted as
+  they arrive (a DevTools session, decompressed sizes), and over either cap the page is closed, which ends the
+  load, and the whole load is ``too_large``. The count covers documents (a frame's too) and data answers of the
+  page's own process; one Chromium serves from another process (a cross-site frame, a worker) is only measured
+  once it has been read.
 - Pacing is the caller's (crawl.Robots): one page load per turn. The page's own scripts and its data request
   follow the page within the same load, so the pace is between page loads, not between every request.
 - A file the host starts as a download (a PDF Chromium will not show as a page) is kept under the same rules:
@@ -51,8 +59,8 @@ import mimetypes
 import os
 import re
 import time
-from collections.abc import Callable, Sequence
-from contextlib import AbstractContextManager
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Final
@@ -64,6 +72,7 @@ from health_data_registry.fetch import (
     FetchRefused,
     FetchResult,
     _proxy_from_env,
+    require_installed,
     validate_url,
 )
 
@@ -75,8 +84,9 @@ CAPTURE_WAIT_S: Final = 30.0
 # apart: a dashboard can keep asking its server for things and never go quiet, and its data were then lost.
 LOADED_AT: Final = {False: "networkidle", True: "domcontentloaded"}
 BROWSER_ENV: Final = ("HOME", "PATH", "TMPDIR", "LANG", "LC_ALL", "TZ", "FONTCONFIG_PATH", "LD_LIBRARY_PATH")
+TOTAL_BODY_CAPS: Final = 2  # all of one load's kept bodies together, in multiples of the cap on each
 BLOCK_STATUSES: Final = frozenset({401, 403, 407, 429})
-# Text an edge network serves instead of the page when it refuses a client. Matched on the main document only.
+# Text an edge network serves instead of the page or its data when it refuses a client.
 _CHALLENGE: Final = re.compile(
     rb"(?i)(<title>\s*Access Denied\s*</title>|Reference&#32;&#35;|errors\.edgesuite\.net|"
     rb"<title>\s*Just a moment\.\.\.\s*</title>|cf-chl-|challenges\.cloudflare\.com|<title>\s*Attention Required)"
@@ -202,6 +212,57 @@ class _LargeBodies:
         (request_id,) = self._ids[url]
         got = self._session.send("Network.getResponseBody", {"requestId": request_id})
         return base64.b64decode(got["body"]) if got["base64Encoded"] else got["body"].encode("utf-8")
+
+
+class _ByteCap:
+    """Ends a load once a kept answer, or all of them together, is over its cap, without waiting for the rest.
+
+    Playwright hands a body over only when it is whole, so a DevTools session of its own counts each chunk as it
+    arrives. ``stop`` closes the page, which ends a request part way, and records why in ``oversized``.
+    """
+
+    def __init__(
+        self, context: Any, page: Any, capture: Sequence[str], max_bytes: int, oversized: list[str]
+    ) -> None:
+        self._page = page
+        self._capture = capture
+        self._max = max_bytes
+        self._oversized = oversized
+        self._urls: dict[str, str] = {}  # request id -> address, of the answers that may be kept
+        self._sizes: dict[str, int] = {}
+        session = context.new_cdp_session(page)
+        session.on("Network.responseReceived", self._seen)
+        session.on("Network.dataReceived", self._arrived)
+        session.send("Network.enable")
+
+    def _seen(self, event: Any) -> None:
+        url = str(event["response"]["url"])
+        if event.get("type") == "Document" or _is_data(url, self._capture):
+            self._urls[event["requestId"]] = url
+
+    def _arrived(self, event: Any) -> None:
+        request = event["requestId"]
+        if request not in self._urls:
+            return
+        self._sizes[request] = self._sizes.get(request, 0) + int(event["dataLength"])
+        if self._sizes[request] > self._max or sum(self._sizes.values()) > TOTAL_BODY_CAPS * self._max:
+            self.stop(self._urls[request])
+
+    def stop(self, url: str) -> None:
+        first = not self._oversized
+        self._oversized.append(url)
+        if first:
+            self._page.close()
+
+
+@contextmanager
+def _unless_stopped(oversized: Sequence[str]) -> Iterator[None]:
+    """A load stopped at a size cap fails wherever it happened to be; the cap is the reason, reported after."""
+    try:
+        yield
+    except Exception:  # Playwright's own error types for a closed page, and the refusals made from them
+        if not oversized:
+            raise
 
 
 def _read_response_body(resp: Any, max_bytes: int, host: str, large: _LargeBodies | None) -> bytes | None:
@@ -461,11 +522,13 @@ def _names_a_file(url: str) -> bool:
     return kind is not None and kind not in ("text/html", "application/xhtml+xml")
 
 
-def _check_answer(documents: Sequence[FetchResult], host: str, *, file: bool) -> None:
+def _check_answer(
+    documents: Sequence[FetchResult], host: str, *, file: bool, data: Sequence[int] = ()
+) -> None:
     """Refuse what the host answered with, unless it is the page or the file. The answers are read before anything
     is made of a missing page: Chromium starts no download for a file the host refuses, so its status is all there
-    is. A refusal of a ``file`` is never asked again."""
-    refused = [d.status for d in documents if is_blocked(d.status, d.content)]
+    is. A refusal of a ``file`` is never asked again. ``data``: the statuses of captured answers that were blocks."""
+    refused = [*data, *(d.status for d in documents if is_blocked(d.status, d.content))]
     if refused:
         raise FetchRefused(
             "blocked",
@@ -477,6 +540,35 @@ def _check_answer(documents: Sequence[FetchResult], host: str, *, file: bool) ->
     if documents and documents[-1].status != 200:
         status = documents[-1].status
         raise FetchRefused("http_error", f"The publisher answered with status {status}.", status=status)
+
+
+def _check_load(
+    host: str,
+    strays: Sequence[str],
+    oversized: Sequence[str],
+    refusals: Sequence[int],
+    documents: Sequence[FetchResult],
+    captured: Sequence[FetchResult],
+    *,
+    file: bool,
+) -> None:
+    """What refuses a whole load once the browser is closed: a stray address, a block in any answer (``refusals``:
+    those told by their status, whatever their size), a size cap, then the page's own status."""
+    if strays:
+        bad_hosts = _stray_hosts(strays)
+        logger.warning("browser fetch: %s redirected to disallowed host(s): %s", host, bad_hosts)
+        raise FetchRefused(
+            "redirect_refused",
+            f"The page at {host} sent the browser to an address outside the catalogued publisher hosts "
+            f"({bad_hosts}), so nothing from this load was kept.",
+        )
+    blocked = [
+        *refusals,
+        *(r.status for r in (*captured, *documents) if is_blocked(r.status, r.content)),
+    ]
+    if oversized and not blocked:  # a block is the stronger answer: it stops the host
+        raise FetchRefused("too_large", f"A response from {host} is larger than the limit; it was not kept.")
+    _check_answer(documents, host, file=file, data=blocked)
 
 
 def _finish_load(
@@ -538,6 +630,18 @@ def _launch_options(host: str, address: str, only_host: bool) -> dict[str, Any]:
     return {"args": [f"--host-resolver-rules={rules}"]}
 
 
+def _launch(pw: Any, options: dict[str, Any]) -> Any:
+    try:
+        return pw.chromium.launch(**options)
+    except Exception as e:  # Playwright's own error advises a download from outside the lockfile
+        raise FetchRefused(
+            "browser_unavailable",
+            "This source needs a browser to read, and the browser installed here could not be started, so "
+            "nothing was fetched. Ask whoever maintains this installation to run it in the project's pinned "
+            "Playwright image, which carries the matching browser.",
+        ) from e
+
+
 def browser_fetch(
     url: str,
     *,
@@ -561,7 +665,7 @@ def browser_fetch(
         rendered: return the document after its scripts ran, not the bytes the host sent for it.
         timeout: the budget, in seconds, for loading the page and waiting for its data, both together; a file the
             page starts as a download gets as long again.
-        max_bytes: cap on each kept body.
+        max_bytes: cap on each kept body; all of one load's together may be twice this.
         capture_wait: how long to wait, after the page settles, for the page to ask for its data; once it has, the
             answer gets what is left of ``timeout``.
         allow: a further check on each request the page makes (crawl.py: robots.txt); False aborts it.
@@ -575,11 +679,12 @@ def browser_fetch(
     Raises:
         FetchRefused: "blocked" when the host refuses the client, "http_error" for another failed answer,
             "redirect_refused" when the page or its data ended up somewhere the rules don't allow, "too_large",
-            "timeout", "blocked_address", or the link checks of fetch.validate_url.
+            "timeout", "blocked_address", "browser_unavailable" when Chromium can't be started, or the link checks of fetch.validate_url.
     """
     if max_bytes < 1 or not timeout > 0:
         raise ValueError("max_bytes and timeout must be positive")
     validate_url(url, allowed_hosts)
+    require_installed()
     host = _host(url)
     check_addresses = resolve or _fetch.public_addresses
     resolved: dict[str, Sequence[str] | None] = {}
@@ -606,6 +711,9 @@ def browser_fetch(
     downloads: list[Any] = []
     kept_file = False
     dom: bytes | None = None
+    refusals: list[int] = []  # the blocks among the answers that would be kept
+    response: Any = None
+    started_download = False
 
     def on_download(
         download: Any,
@@ -650,9 +758,12 @@ def browser_fetch(
         )
         if not is_document and not _is_data(resp.url, capture):
             return
-        body = _read_response_body(resp, max_bytes, host, large)
+        if int(resp.status) in BLOCK_STATUSES:
+            refusals.append(int(resp.status))  # before its body is read: a block is one at any size
+        room = TOTAL_BODY_CAPS * max_bytes - sum(len(r.content) for r in (*documents, *captured))
+        body = _read_response_body(resp, min(max_bytes, room), host, large)
         if body is None:
-            oversized.append(resp.url)  # raised after the load: an event handler can't stop the page
+            cap.stop(resp.url)  # the refusal is raised once the browser is closed
             return
         result = _result(url if is_document else resp.url, resp.url, int(resp.status), body,
                          resp.headers.get("content-type"))  # fmt: skip
@@ -670,7 +781,7 @@ def browser_fetch(
             p.close()
 
     with playwright() as pw:
-        browser = pw.chromium.launch(**launch)
+        browser = _launch(pw, launch)
         try:
             context = browser.new_context(
                 user_agent=USER_AGENT, accept_downloads=True, service_workers="block", locale="en-US"
@@ -681,51 +792,44 @@ def browser_fetch(
             context.on("page", on_page)
             page = context.new_page()
             large = _LargeBodies(context, page, capture, max_bytes) if capture else None
+            cap = _ByteCap(context, page, capture, max_bytes, oversized)
             page.on("response", on_response)
             page.on("requestfailed", lambda request: failed.append(request.url))
             page.on("download", on_download)
             progress = _DownloadProgress(context, page)
             until = time.monotonic() + timeout
-            response, started_download = _open_page(page, url, capture, timeout, host, downloads)
-            kept_file = _finish_load(
-                page,
-                started_download=started_download,
-                downloads=downloads,
-                timeout=timeout,
-                asked=url,
-                host=host,
-                allowed_hosts=allowed_hosts,
-                reached=reached,
-                allow=allow,
-                max_bytes=max_bytes,
-                documents=documents,
-                strays=strays,
-                capture=capture,
-                sent=sent,
-                failed=failed,
-                captured=captured,
-                oversized=oversized,
-                capture_wait=capture_wait,
-                until=until,
-                progress=progress,
-            )
-            if not kept_file:
-                _await_page_body(page, response, documents, oversized, until - time.monotonic())
-                dom = _document(page, host, rendered)
+            with _unless_stopped(oversized):
+                response, started_download = _open_page(page, url, capture, timeout, host, downloads)
+                kept_file = _finish_load(
+                    page,
+                    started_download=started_download,
+                    downloads=downloads,
+                    timeout=timeout,
+                    asked=url,
+                    host=host,
+                    allowed_hosts=allowed_hosts,
+                    reached=reached,
+                    allow=allow,
+                    max_bytes=max_bytes,
+                    documents=documents,
+                    strays=strays,
+                    capture=capture,
+                    sent=sent,
+                    failed=failed,
+                    captured=captured,
+                    oversized=oversized,
+                    capture_wait=capture_wait,
+                    until=until,
+                    progress=progress,
+                )
+                if not kept_file:
+                    _await_page_body(page, response, documents, oversized, until - time.monotonic())
+                    dom = _document(page, host, rendered)
         finally:
             browser.close()
-    if strays:
-        bad_hosts = _stray_hosts(strays)
-        logger.warning("browser fetch: %s redirected to disallowed host(s): %s", host, bad_hosts)
-        raise FetchRefused(
-            "redirect_refused",
-            f"The page at {host} sent the browser to an address outside the catalogued publisher hosts "
-            f"({bad_hosts}), so nothing from this load was kept.",
-        )
-    if oversized:
-        raise FetchRefused("too_large", f"A response from {host} is larger than the limit; it was not kept.")
     asked_for_file = any(_names_a_file(u) for u in (url, *(d.final_url for d in documents)))
-    _check_answer(documents, host, file=started_download or kept_file or asked_for_file)
+    file = started_download or kept_file or asked_for_file
+    _check_load(host, strays, oversized, refusals, documents, captured, file=file)
     if (response is None and not kept_file) or not documents:  # nothing reached the page
         raise FetchRefused("connect_failed", f"The browser got no answer from {host}.")
     main = documents[-1]  # after any redirect, the page that was shown, or the file it went to

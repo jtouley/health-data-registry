@@ -31,18 +31,25 @@ The index page is kept as a fetch of the snapshot with no records of its own (it
 sha256 in the snapshot's identity and manifest), so a snapshot shows which index chose its reports. Every field a
 report gives is handed on, not only the ones the contract reads (hard rule 15).
 
+A live read parses each report in a child process (_read_live), so one report can't exhaust the server's memory
+or hold it past its time; a stored load parses in this process.
+
 A live read takes at most ``live.max_documents`` reports (newest first by the year in the file name, when the
 catalog says so), and never more than the hosted deadline leaves time for (access.clamp_live).
 """
 
 from __future__ import annotations
 
+import contextlib
+import functools
+import math
 import re
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 from urllib.parse import unquote, urlsplit
 
+from health_data_registry import deadline
 from health_data_registry.access import ScopeRefused, clamp_live, in_scope, normalise
 from health_data_registry.adapters import (
     DOCUMENT_FIELDS,
@@ -57,7 +64,9 @@ from health_data_registry.adapters import (
 from health_data_registry.adapters.extensions import resolved
 from health_data_registry.adapters.pdf_lines import LineSpec, parse_lines
 from health_data_registry.adapters.pdf_tables import (
+    MAX_PARSE_S,
     PageGeometry,
+    PdfLayoutError,
     TableSpec,
     lines,
     parse_ruled,
@@ -65,6 +74,17 @@ from health_data_registry.adapters.pdf_tables import (
     read_pdf,
 )
 from health_data_registry.adapters.reconcile import FAILED_CHECKS, Row, as_text, failed_cells
+from health_data_registry.isolation import (
+    KILL_MARGIN_S,
+    Isolation,
+    IsolationRefused,
+    Job,
+    encode,
+    limit_arenas,
+    limit_child,
+    quiet_output,
+    scrub_environment,
+)
 from health_data_registry.registry import CatalogEntry
 from health_data_registry.source_config import (
     LINE_FIELDS,
@@ -332,6 +352,77 @@ def records_of(
     return read_document(cfg, content, uses=uses, url=url).records
 
 
+def _out_of_memory(e: BaseException | None) -> bool:
+    """Whether a MemoryError is behind this refusal; the PDF library wraps one in an exception of its own."""
+    while e is not None and not isinstance(e, MemoryError):
+        inner = e.args[0] if e.args else None
+        e = inner if isinstance(inner, BaseException) else e.__cause__ or e.__context__
+    return e is not None
+
+
+def _report_child(job: Job, conn: Any, memory_bytes: int | None) -> None:
+    """What isolation.py's killable child runs to parse one report instead of a query: its limits and a CPU limit,
+    one report read, one reply (JSON, never pickle). A page with a huge content stream runs inside one PDF library
+    call, which read_pdf's own time limit can't stop and nothing there bounds in memory."""
+    scrub_environment()
+    quiet_output()
+    limit_arenas()
+    enforced = limit_child(memory_bytes)
+    with contextlib.suppress(ImportError, ValueError, OSError):  # Windows has no resource module
+        import resource
+
+        cpu = math.ceil(job.timeout_s + KILL_MARGIN_S)  # a backstop: the parent's kill comes first
+        resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu + 1))
+    cfg, content, uses, url = job.params
+    try:
+        doc = read_document(cfg, content, uses=uses, url=url)
+        reply: tuple[str, Any, Any] = (
+            "ok",
+            list(doc.table.fields),
+            [doc.records, doc.table.name, list(doc.table.rows)],
+        )
+    except MemoryError:
+        reply = ("refused", "too_much_memory", "")
+    except LayoutError as e:  # read_pdf makes a LayoutError of whatever the PDF library raised
+        code = "too_much_memory" if _out_of_memory(e) else "layout"
+        reply = ("refused", code, str(e))
+    conn.send_bytes(encode(reply, enforced))
+    conn.close()
+
+
+@functools.cache
+def reports() -> Isolation:
+    """One per process, so a child that won't die is remembered and no further report is started beside it; the
+    hosted server's health and restart look at it too (hosted.CallGuard.poison_reasons)."""
+    return Isolation(child=_report_child)
+
+
+_REFUSALS = {
+    "too_slow": "the PDF took too long to read",
+    "busy": "an earlier PDF is still being stopped",
+    "too_much_memory": "the PDF needed more memory to read than one report may use",
+}
+
+
+def _read_live(cfg: PdfTableConfig, content: bytes, *, uses: Sequence[ExtensionUse], url: str) -> Document:
+    """``read_document`` for a live read, in a child process with a memory limit (HDR_QUERY_MEMORY_MB, enforced on
+    Linux), MAX_PARSE_S of CPU and a kill at MAX_PARSE_S or the call's deadline, whichever comes first."""
+    job = Job((), params=(cfg, content, tuple(uses), url), timeout_s=MAX_PARSE_S)
+    try:
+        fields, body = reports().run(job, deadline.remaining())
+    except IsolationRefused as e:
+        deadline.check()  # the call's own time ran out: its own message
+        why = e.message if e.code == "layout" else _REFUSALS.get(e.code, "the PDF could not be read")
+        raise PdfLayoutError(why) from e
+    records, name, rows = cast(tuple[list[dict[str, str | None]], str, list[dict[str, str | None]]], body)
+    return Document(records=records, table=GuardTable(name, fields, rows))
+
+
+def _reader(live: bool) -> Callable[..., Document]:
+    """A stored load parses in this process (ADR 0029: it was saved first); a live read, in a child."""
+    return _read_live if live else read_document
+
+
 def pages(read: Read) -> Iterator[Page]:
     cfg: PdfTableConfig = read.config
     if cfg.item_pages:
@@ -358,9 +449,10 @@ def pages(read: Read) -> Iterator[Page]:
         ordered = _newest_first(urls) if cfg.live.order_by == "year_in_filename" else urls
         urls = ordered[: clamp_live(cfg.live.max_documents, LIVE_SECONDS_PER_DOCUMENT)]
     left = read.max_rows
+    reader = _reader(read.live)
     for url in urls:
         raw = read.get(url)
-        doc = read_document(cfg, raw.content, uses=read.entry.source.extensions, url=raw.url)
+        doc = reader(cfg, raw.content, uses=read.entry.source.extensions, url=raw.url)
         recs: list[dict[str, Any]] = list(doc.records)
         if left is not None:
             recs, left = recs[: max(0, left)], max(0, left - len(recs))

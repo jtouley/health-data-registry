@@ -71,6 +71,7 @@ from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from health_data_registry import __version__, private, tools
+from health_data_registry.adapters.pdf_table import reports
 from health_data_registry.analysis import SOURCE_UNAVAILABLE
 from health_data_registry.deadline import (
     BUSY,
@@ -672,6 +673,8 @@ class CallGuard:
             reasons.append("a hub download is still running after its call gave up")
         if isolation is not None and bool(isolation.poisoned()):
             reasons.append("a query process did not stop when it was killed")
+        if reports().poisoned():
+            reasons.append("a process reading a publisher's PDF did not stop when it was killed")
         return reasons
 
     def _check_free_stuck(self, now: float) -> tuple[int, bool]:

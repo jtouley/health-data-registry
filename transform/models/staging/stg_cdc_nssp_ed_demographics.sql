@@ -7,7 +7,7 @@ select
   CASE WHEN trim("pathogen") <> '' THEN "pathogen" END AS "pathogen",
   CASE WHEN trim("demographics_type") <> '' THEN "demographics_type" END AS "demographics_type",
   CASE WHEN trim("demographics_values") <> '' THEN "demographics_values" END AS "demographics_values",
-  TRY_CAST(NULLIF(trim("percent_visits"), '') AS DOUBLE) AS "percent_visits",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("percent_visits"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("percent_visits") END AS DOUBLE), 'inf'), '-inf') AS "percent_visits",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'cdc_nssp_ed_demographics') }}
