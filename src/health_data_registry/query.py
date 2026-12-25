@@ -36,6 +36,7 @@ from health_data_registry.registry import (
     Contract,
     Dataset,
     Dimension,
+    Measure,
     Metric,
     Registry,
     Uncertainty,
@@ -68,12 +69,14 @@ FilterValue = str | int | float | bool | Sequence[str | int | float | bool]
 # What one tool call read, for the hosted server's content-free counters (hosted.Metrics; the maintainer's decision
 # of 12 Dec 2026: "if we need to give 5000 rows to give an answer then we need to optimize"). No row cap stops an
 # answer: every read returns every row, and a large one is counted so its mart can be aggregated further. Each read
-# is (the catalog source_ids it read, the rows it returned). Only a source_id the registry resolved is noted, never
-# an argument, a value or SQL text. Nothing is noted outside reads_in_call (stdio, the CLI).
+# is (the catalog source_ids it read, the rows it returned). It is noted before it runs, with no rows yet, so one
+# that times out, runs out of memory or is refused by the engine is still counted against its source (#815). Only a
+# source_id the registry resolved is noted, never an argument, a value or SQL text. Nothing is noted outside
+# reads_in_call (stdio, the CLI).
 @dataclass(frozen=True)
 class Read:
     sources: tuple[str, ...]
-    rows: int
+    rows: int | None  # None: it didn't finish
 
 
 _READS: ContextVar[list[Read] | None] = ContextVar("reads", default=None)
@@ -90,10 +93,22 @@ def reads_in_call() -> Iterator[list[Read]]:
         _READS.reset(token)
 
 
-def _note_read(sources: Collection[str], rows: int) -> None:
+def _note_read(sources: Collection[str]) -> Callable[[int | None], None]:
+    """Note a read that is about to run, and return what to call once it has: with its row count, or with None for a
+    lookup of a column's values, which is counted only when it doesn't finish."""
     reads = _READS.get()
-    if reads is not None:
-        reads.append(Read(tuple(sorted(sources)), rows))
+    if reads is None:
+        return lambda rows: None
+    noted = Read(tuple(sorted(sources)), None)
+    reads.append(noted)
+
+    def finished(rows: int | None) -> None:
+        if rows is None:
+            reads.remove(noted)
+        else:
+            reads[reads.index(noted)] = replace(noted, rows=rows)
+
+    return finished
 
 
 # What to do next after each kind of decline, in plain words. Every refusal carries one (DEFAULT_NEXT_STEP when
@@ -200,6 +215,7 @@ SQL_NEXT_STEPS: dict[str, str] = {
     "too_large": "Ask for fewer values joined together, or split the question into smaller ones that return the "
     "parts as separate rows or columns.",
     "slow_function": "Compare the values with =, LIKE or ILIKE instead.",
+    "no_table": "Use search_datasets to find the source_id, add FROM and that source_id, and ask again.",
 }
 SQL_NEXT_STEP = "Use get_series, get_rate or describe_dataset, which answer most questions without SQL."
 
@@ -306,6 +322,44 @@ def _beside(ds: Dataset, column: str) -> tuple[Column | None, Column | None, *tu
     return c.display_column(column), c.margin_column(column), *c.note_columns(column)
 
 
+def measure_flag(ds: Dataset, measure: Measure) -> Column | None:
+    """The publisher's flag column for a measure: the one the contract ties to its column, else the row's own flag
+    the semantic model names (row_flag)."""
+    own = ds.contract.flag_column(measure.column)
+    return own if own is not None or measure.row_flag is None else ds.contract.column(measure.row_flag)
+
+
+def no_number_columns(ds: Dataset, measure: Measure) -> tuple[list[Column], Column | None]:
+    """Where a publisher's code for "no number" is kept for a measure column: the text columns holding what was
+    written in the number's own place (read from the same publisher field, or declared as its printed text), the
+    flag first; and a text flag with declared codes kept in another field, if that is where the contract has it."""
+    c, column = ds.contract, measure.column
+    field = c.column(column).source_field
+    flag, shown = measure_flag(ds, measure), c.display_column(column)
+    texts = [
+        x
+        for x in c.columns
+        if x.name != column and x.physical_type == "VARCHAR" and (x.source_field == field or x == shown)
+    ]
+    texts.sort(key=lambda x: x != flag)
+    apart = (
+        flag is not None and flag not in texts and flag.physical_type == "VARCHAR" and bool(flag.flag_codes)
+    )
+    return texts, flag if apart else None
+
+
+def _select_no_number(sel: list[str], out_cols: list[str], ds: Dataset, measure: Measure, m_col: str) -> None:
+    """Add what the publisher wrote where there is no number (printed, marked), so a printed code is never called an
+    empty cell."""
+    texts, mark = no_number_columns(ds, measure)
+    for name, columns in (("printed", texts), ("marked", [mark] if mark else [])):
+        if columns:
+            text = ", ".join(f"nullif(trim({_q(c.name)}), '')" for c in columns)
+            text = f"coalesce({text})" if len(columns) > 1 else text
+            sel.append(f"CASE WHEN {m_col} IS NULL THEN {text} END AS {name}")
+            out_cols.append(name)
+
+
 def _cell_flag_sql(
     m_col: str,
     flag: Column | None,
@@ -390,6 +444,24 @@ def _week_words(weeks: Sequence[str]) -> str:
     return words if weeks else ""
 
 
+def _dimension_words(dim: Dimension) -> str:
+    """A dimension in clinical words for a refusal: its description and, where the model gives one, the reason its
+    values are never added (hard rule 12); never its internal name."""
+    what = dim.description.rstrip(".") or "one of the source's groupings"
+    return f"{what} ({dim.non_additive_reason})" if dim.non_additive_reason else what
+
+
+def _dimensions_words(dims: Mapping[str, Dimension], names: Sequence[str]) -> str:
+    return "; ".join(_dimension_words(dims[n]) for n in names)
+
+
+def _never_added(unit: str | None, dim: Dimension) -> str:
+    return (
+        f"These {unit or 'figures'} are never added up across groups that overlap or count different things: "
+        f"{_dimension_words(dim)}. Ask for one of them, or ask to see each one on its own row."
+    )
+
+
 def compile_metric(
     ds: Dataset,
     metric_name: str,
@@ -433,11 +505,11 @@ def compile_metric(
         # A count whose values of d overlap (Michigan includes Detroit) or are different things (conditions): each
         # answer row holds one value of d, by a filter to one value or by grouping by it; never added across them.
         elif not held(d):
+            # Plain words only (hard rule 12): the dimension's clinical description and the reason its values can't
+            # be added, never the metric's or the dimension's internal name.
             raise QueryRefused(
                 "needs_single_value",
-                f"{metric.name} is never added up across {d}s: they overlap or count different things (for example "
-                f"a state's count already includes its cities). Filter {d} to one value, or group by {d} to get one "
-                "row each.",
+                _never_added(measure.unit, dims[d]),
             )
     # Weeks and the running total's own dimensions are handled above, each with its note: the week is let through
     # the non-additive check only when the query holds it or the sum across weeks above is worked out with its note.
@@ -579,7 +651,7 @@ def compile_metric(
     table = multi_valued_from(
         _q(ds.id), [(_multi_alias(g), dim(g), str(dims[g].separator)) for g in multi_grouped]
     )
-    flag = ds.contract.flag_column(measure.column)
+    flag = measure_flag(ds, measure)
     # A row-level note that says some count on the row was suppressed (NCHS's footnote, the semantic model's
     # suppressed.flag) names no cell, so it is this measure's flag only where this measure's own cell is empty.
     note = (
@@ -595,16 +667,18 @@ def compile_metric(
             # The running-total path reads raw columns; it can't read a row once per value it holds.
             raise QueryRefused(
                 "multi_valued_running_total",
-                f"{metric.name} is a running total, which is read at one value a row, and {', '.join(multi_grouped)} "
-                "holds several values a row. Ask without grouping by it, or filter it to the values you want.",
+                "This figure is a running total, which is read at one value a row, and "
+                f"{_dimensions_words(dims, multi_grouped)} holds several values a row. Ask "
+                "without grouping by it, or filter it to the values you want.",
             )
         banded = [d for d in [*group_by, *(filters or {})] if ds.contract.column(dim(d)).value_bands]
         if banded:
             # The running-total path reads raw columns; grouping a banded one there would answer in single values.
             raise QueryRefused(
                 "banded_running_total",
-                f"{metric.name} is a running total, which can't be grouped into the declared groups of "
-                f"{', '.join(banded)}. Ask without grouping or filtering by {', '.join(banded)}.",
+                "This figure is a running total, which can't be grouped into the declared groups of "
+                f"{_dimensions_words(dims, banded)}. Ask without grouping or filtering by "
+                "those groups.",
             )
         return _compile_cumulative(
             ds, metric, where, params, period_where, period_params, period_col, group_by, filters or {}
@@ -732,6 +806,7 @@ def compile_metric(
         # row, beside the publisher's flag where the contract has one.
         sel.append(f"{m_col} IS NULL AS not_published")
         out_cols = [*out_cols, "not_published"]
+        _select_no_number(sel, out_cols, ds, measure, m_col)
         if mark_sel:
             sel += mark_sel
             out_cols = [*out_cols, "period_mark"]
@@ -770,7 +845,7 @@ def compile_metric(
             sql += " ORDER BY ALL"
         method = (
             (
-                f"{measure.name} as published ({measure.kind}); not summed. A row whose published cell is empty says "
+                f"{measure.name} as published ({measure.kind}); not summed. A row with no published number says "
                 "so in not_published (suppressed or not published), never a blank read as a value."
             )
             + (
@@ -1237,11 +1312,13 @@ def _compile_cumulative(
     if tname is None:
         raise QueryRefused(
             "needs_period",
-            f"{metric.name} is a running total read once per period, and this source has no period to read it by.",
+            "This figure is a running total read once per period, and this source has no period to read it by.",
         )
     if tname == metric.order_by:
         raise QueryRefused(
-            "needs_period", f"{metric.name} can't be grouped by {tname}, the within-period order."
+            "needs_period",
+            f"This running total can't be grouped by {_dimension_words(sem.dimension(tname))}: it is the order the "
+            "total runs along within each period. Ask for one period at a time.",
         )
     # A running total is read once per group (place, condition, period). Asked for several at once, each group's
     # figure is read on its own, then they are added up, with a note (ADR 0018).
@@ -1531,6 +1608,21 @@ def _dashboard_live(ds: Dataset, refused: QueryRefused) -> str:
     return (
         f"This answer read {e.publisher}'s dashboard live, in memory only: it shows what the dashboard showed "
         "today, without earlier reads, and nothing was kept."
+    )
+
+
+def _unusable_words(ds: Dataset, why: Exception) -> str:
+    """Why an answer the publisher did send was not used: it isn't as the catalog describes it (a changed page, a
+    page of another place, a report too large to read), or it reads as one row per person (hard rule 4)."""
+    from health_data_registry.adapters.row_guard import RowLevelRefused
+
+    said = f"{ds.entry.title}: {ds.entry.publisher} answered, but "
+    if isinstance(why, RowLevelRefused):
+        return said + "what it sent reads as one row per person, and only population counts are shown here."
+    return (
+        said
+        + "what it sent could not be read the way this registry expects (a page or file may have changed), so "
+        "no numbers are shown. Trying again won't help until a maintainer has looked at it."
     )
 
 
@@ -2059,7 +2151,8 @@ class Engine:
         """One live read of a source from its publisher, in memory (live.LiveTable); every failure but the call's
         own deadline becomes a plain refusal (QueryRefused). `fallback` says why a private store's source is read
         live instead."""
-        from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
+        from health_data_registry.adapters.errors import LayoutError, LiveReadTooLarge, PageScopeRefused
+        from health_data_registry.adapters.row_guard import RowLevelRefused
         from health_data_registry.crawl import fetcher, shared_robots
         from health_data_registry.deadline import DeadlineExceeded
         from health_data_registry.live import asked_places, fetch_live, page_scope
@@ -2101,6 +2194,9 @@ class Engine:
                 f"{ds.entry.title} from {ds.entry.publisher} could not be read here: how this server reads it needs "
                 "a maintainer's fix, so no numbers are shown.",
             ) from e
+        except (LayoutError, RowLevelRefused) as e:
+            # The publisher answered; asking again gives the same answer until a maintainer looks.
+            raise QueryRefused("publisher_layout_changed", _unusable_words(ds, e)) from e
         except Exception as e:  # noqa: BLE001 - any publisher failure becomes one plain refusal
             why = _unreached_words(ds, fallback)
             raise QueryRefused("publisher_unreachable", f"{why} Try again in a few minutes.") from e
@@ -2590,8 +2686,9 @@ class Engine:
         ds = self.registry.get(dataset_id)
         manifest = self.manifest(dataset_id)
         cm = compile_metric(ds, metric, filters=filters, group_by=group_by, period=period)
+        finished = _note_read((ds.id,))
         _, rows = self._run(cm.sql, cm.params, tables=(dataset_id,))
-        _note_read((ds.id,), len(rows))
+        finished(len(rows))
         m = ds.semantic.metric(metric)
         cm_method = cm.method
         keys = [tuple(r[: len(group_by)]) for r in rows]
@@ -2617,8 +2714,9 @@ class Engine:
         source first (its hub release, live read or private store) and recording that the call read it."""
         ds = self.registry.get(dataset_id)
         self.manifest(dataset_id)
+        finished = _note_read((ds.id,))
         cols, rows = self._run(sql, params, tables=(dataset_id,))
-        _note_read((ds.id,), len(rows))
+        finished(len(rows))
         return cols, rows
 
     def distinct_values(
@@ -2660,7 +2758,9 @@ class Engine:
         conditions = [f"{_q(c)} = ?" for c, _ in pinned] + predicates
         if conditions:
             sql = sql.replace(" ORDER BY", " WHERE " + " AND ".join(conditions) + " ORDER BY")
+        finished = _note_read((ds.id,))
         _, rows = self._run(sql, [v for _, v in pinned], tables=(dataset_id,))
+        finished(None)
         values = [r[0] for r in rows if r[0] is not None]
         self._distinct[key] = tuple(values)  # in memory only, and dropped with the table (_reconnect)
         return values
@@ -2801,12 +2901,13 @@ class Engine:
                 self.manifest(t)  # brings a hub or run-time source onto this computer on first use
         if read_marts and not set(read_marts) <= {s.dataset_id for s in self._sources}:
             self._reconnect()  # its sources were already loaded, so the view is not set up yet
+        finished = _note_read(
+            [t for t in q.tables if t in self.registry.datasets]
+        )  # every catalogued table read
         result = self.run_guarded(q)
+        finished(len(result.rows))
         cols, rows, guard_notes = result.columns, result.rows, result.notes
         ids = sorted(t for t in q.tables if t in self.manifests)
-        _note_read(
-            [t for t in q.tables if t in self.registry.datasets], len(rows)
-        )  # every catalogued table read
         if len(ids) == 1:
             ds = self.registry.get(ids[0])
             out = envelope(

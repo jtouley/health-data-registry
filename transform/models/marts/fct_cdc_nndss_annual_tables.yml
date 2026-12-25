@@ -3,10 +3,12 @@ version: 2
 models:
 - name: fct_cdc_nndss_annual_tables
   description: 'One row per printed cell of the annual tables: every row of int_cdc_nndss_annual_tables, none removed,
-    none added. Grain: place_label_key x condition_key x table_year, the source contract''s primary key (place_label_key
-    is the reporting area''s key). It is keyed like fct_cdc_nndss_annual (place_label_key, condition_key and a year)
-    so a model contract can later put this finalized figure beside that fact''s restated_* columns, once a reviewed
-    crosswalk maps these printed headers to the weekly labels.'
+    none added. Grain: place_label_key x condition_key x table_year: the source contract''s primary key, with the
+    reporting area and the condition as keys made from the printed text. Two headers that differed only by an invisible
+    character would share a key, and the primary-key test would fail on them. Its key columns are named like fct_cdc_nndss_annual''s
+    (place_label_key, condition_key and a year); that fact''s condition_key is the weekly label as CDC wrote it,
+    which holds no invisible character. A model contract can later put this finalized figure beside that fact''s
+    restated_* columns, once a reviewed crosswalk maps these printed headers to the weekly labels.'
   config:
     materialized: table
     contract:
@@ -16,7 +18,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_nndss_annual_tables.odcs.yaml
     contract_id: fct_cdc_nndss_annual_tables
-    contract_version: 0.4.0
+    contract_version: 0.5.0
     contract_status: draft
     primary_key: &id001
     - place_label_key
@@ -27,7 +29,7 @@ models:
         column: place_key
         keyedBy: key
       condition:
-        column: condition_key
+        column: condition
         keyedBy: label
       time:
         column: table_year
@@ -44,9 +46,9 @@ models:
   columns:
   - name: place_label_key
     data_type: varchar
-    description: 'The reporting area as the key it is matched on: upper case, edge whitespace and dots removed (the
-      read path''s label key), the same key fct_cdc_nndss_annual uses for its place_label_key, so ''Michigan'' here
-      and ''MICHIGAN'' in the weekly tables match. Join to dim_place on place_key.'
+    description: 'The reporting area as the key it is matched on: upper case, edge whitespace, dots and zero-width
+      characters removed (the read path''s label key), the same key fct_cdc_nndss_annual uses for its place_label_key,
+      so ''Michigan'' here and ''MICHIGAN'' in the weekly tables match. Join to dim_place on place_key.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -98,11 +100,11 @@ models:
     data_tests:
     - not_null:
         name: fct_cdc_nndss_annual_tables_is_total_row_not_null
-  - name: condition_key
+  - name: condition
     data_type: varchar
-    description: 'The condition as printed in the column header, footnote marks kept: the key dim_condition and
-      a label crosswalk to the weekly tables join on once they land. Each printed header is its own series until
-      a reviewed crosswalk says otherwise.'
+    description: 'The condition as printed in the column header, footnote marks and CDC''s zero-width spaces kept:
+      the label the catalog and dim_condition list. Each printed header is its own series until a reviewed crosswalk
+      says otherwise.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -110,6 +112,23 @@ models:
       unit: null
       codes: []
       missing_codes: []
+    data_tests:
+    - not_null:
+        name: fct_cdc_nndss_annual_tables_condition_not_null
+  - name: condition_key
+    data_type: varchar
+    description: 'The condition as a key: the printed column header without zero-width characters, which nobody
+      can see, and otherwise unchanged (case and footnote marks kept), for a label crosswalk to the weekly tables
+      to join on once it lands. dim_condition lists the printed header: join it on condition.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        visibleText: condition
     data_tests:
     - not_null:
         name: fct_cdc_nndss_annual_tables_condition_key_not_null
@@ -128,7 +147,7 @@ models:
       derived_by:
         cases:
         - when:
-            column: condition_key
+            column: condition
             oneOf:
             - Influenza-​associated pediatric mortality
             - Varicella mortality

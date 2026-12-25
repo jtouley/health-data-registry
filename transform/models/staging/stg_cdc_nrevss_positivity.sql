@@ -4,7 +4,7 @@
 select
   TRY_CAST(TRY_CAST(NULLIF(trim("week_end"), '') AS TIMESTAMP) AS DATE) AS "week_end",
   CASE WHEN trim("pathogen") <> '' THEN "pathogen" END AS "pathogen",
-  TRY_CAST(NULLIF(trim("percent_test_positivity"), '') AS DOUBLE) AS "percent_test_positivity",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("percent_test_positivity"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("percent_test_positivity") END AS DOUBLE), 'inf'), '-inf') AS "percent_test_positivity",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'cdc_nrevss_positivity') }}

@@ -17,6 +17,8 @@ import httpx2
 import pytest
 from mcp.client.session import ClientSession
 from mcp.client.streamable_http import streamable_http_client
+from mcp.server.streamable_http import StreamableHTTPServerTransport
+from starlette.requests import ClientDisconnect
 
 from health_data_registry import cli, crawl, deadline, hosted, tools
 from health_data_registry.deadline import DeadlineExceeded, call_deadline
@@ -95,7 +97,7 @@ def test_http_round_trip_with_the_sdk_client_and_no_logging(
         health = httpx2.get(srv.url + "/healthz").json()
         state.metrics.flush()
     assert {"get_series", "query_sql", "list_sources"} <= names
-    assert series.startswith("location,year,value")  # numbers from the hub release, over HTTP
+    assert series.startswith("Place,Year,Reported value")  # numbers from the hub release, over HTTP
     assert "Traceback" not in series and "Traceback" not in refused and refused.strip()
     assert health["status"] == "ok"
     logged = log_stream.getvalue()
@@ -176,13 +178,20 @@ async def _marked_reads(url: str) -> None:
         )
         await s.call_tool("query_sql", {"sql": "SELECT year, cases FROM toy_cases WHERE year = 1987"})
         await s.call_tool("describe_dataset", {"source_id": SECRET})
+        # A read the engine refuses: its own message would quote a cell value.
+        await s.call_tool(
+            "query_sql",
+            {
+                "sql": f"SELECT CAST(reporting_area AS INTEGER) FROM toy_cases WHERE reporting_area <> '{SECRET}'"
+            },
+        )
 
 
 def test_no_argument_question_or_value_reaches_the_answer_shapes(
     tmp_path: Path, reg: Registry, hub_engine: Engine, log_stream: io.StringIO
 ) -> None:
-    """The maintainer's decision of 12 Dec 2026 counts rows, answer size and the catalog source_id a call read. Every tool with marked arguments, then calls that read a source with marks in them: no mark, no
-    argument value and no result value reaches the shapes or the log; every label is from an enumeration."""
+    """The maintainer's decision of 12 Dec 2026 counts rows, answer size and the catalog source_id a call read. Every tool with marked arguments, then calls that read a source with marks in them, some of whose reads fail: no
+    mark, no argument value and no result value reaches the shapes or the log; every label is from an enumeration."""
     app, state = build_hosted(cfg(tmp_path), reg, hub_engine)
     with Running(app) as srv:
         answers = asyncio.run(_sentinel_calls(srv.url))
@@ -205,7 +214,7 @@ def test_no_argument_question_or_value_reaches_the_answer_shapes(
             "310",
         ):
             assert mark not in text, mark
-    rows = {"0", "1-50", "51-500", f"501-{hosted.MANY_ROWS - 1}", hosted.MANY}
+    rows = {"0", "1-50", "51-500", f"501-{hosted.MANY_ROWS - 1}", hosted.MANY, hosted.FAILED_READ}
     sizes = {"<1k", "1k-10k", "10k-50k", "50k+", hosted.VERY_LARGE}
     for key in shapes:
         tool, source, row, size = key.split("|")
@@ -213,6 +222,7 @@ def test_no_argument_question_or_value_reaches_the_answer_shapes(
         assert source in set(reg.datasets) | {hosted.NO_SOURCE, hosted.OTHER_SOURCE}, key
         assert row in rows and size in sizes, key
     assert any(k.startswith("get_series|toy_cases|1-50|") for k in shapes)  # the source a real answer read
+    assert any(k.startswith("query_sql|toy_cases|failed|") for k in shapes)  # and the one a failed read named
     assert any(k.startswith("query_sql|toy_cases|0|") for k in shapes)  # a read that matched no row
     assert any(
         k.startswith("describe_dataset|(none)|") for k in shapes
@@ -232,7 +242,7 @@ def test_hosted_queries_run_in_a_child_and_a_poisoned_engine_shows_on_health(
         state.guard._stuck.append(threading.Thread())  # stand-in for a worker that outlived its call
         state.guard._stuck[0].is_alive = lambda: True  # type: ignore[method-assign]
         sick = httpx2.get(srv.url + "/healthz")
-    assert series.startswith("location,year,value")  # the same numbers, from a child process
+    assert series.startswith("Place,Year,Reported value")  # the same numbers, from a child process
     assert health.status_code == 200 and health.json()["poisoned"] is False
     iso = health.json()["query_isolation"]
     assert iso["memory_limit_mb"] == 4096 and iso["poisoned"] is False
@@ -948,3 +958,99 @@ def test_cli_serve_http_prints_a_bad_limit_plainly_and_exits_2(
     err = capsys.readouterr().err
     assert err.startswith("The hosted server did not start: HDR_PAGE_CHARS must be a whole number")
     assert "Traceback" not in err
+
+
+# ------------------------------------------------- #716: no generic error from the middleware or the SDK's handler
+
+_POST = {"type": "http", "path": "/mcp", "method": "POST", "headers": []}
+
+
+def _through(app: Any) -> tuple[list[dict[str, Any]], BaseException | None]:
+    """One POST to /mcp through HostedMiddleware around `app`: what was sent, and what was raised."""
+    sent: list[dict[str, Any]] = []
+
+    async def receive() -> dict[str, Any]:
+        return {"type": "http.request", "body": b"{}", "more_body": False}
+
+    async def send(message: dict[str, Any]) -> None:
+        sent.append(message)
+
+    try:
+        asyncio.run(hosted.HostedMiddleware(app)(dict(_POST), receive, send))
+    except BaseException as e:  # what the server underneath would see
+        return sent, e
+    return sent, None
+
+
+def _sends(messages: list[dict[str, Any]], then: BaseException | None = None) -> Any:
+    async def app(scope: Any, receive: Any, send: Any) -> None:
+        for m in messages:
+            await send(m)
+        if then is not None:
+            raise then
+
+    return app
+
+
+def test_a_failure_before_any_answer_is_worded_and_only_its_type_is_logged(log_stream: io.StringIO) -> None:
+    sent, raised = _through(_sends([], RuntimeError(f"failed while reading {SECRET}")))
+    assert raised is None and [m["type"] for m in sent] == ["http.response.start", "http.response.body"]
+    assert sent[0]["status"] == 500
+    assert json.loads(sent[1]["body"]) == {
+        "jsonrpc": "2.0",
+        "id": None,
+        "error": {"code": -32603, "message": hosted.UNEXPECTED_FAILURE},
+    }
+    assert "RuntimeError" in log_stream.getvalue() and SECRET not in log_stream.getvalue()
+
+
+def test_a_started_answer_and_a_streamed_one_are_left_as_they_are() -> None:
+    stream = [
+        {"type": "http.response.start", "status": 200, "headers": []},
+        {"type": "http.response.body", "body": b"one", "more_body": True},
+        {"type": "http.response.body", "body": b"two", "more_body": False},
+    ]
+    assert _through(_sends(stream)) == (stream, None)
+    boom = RuntimeError("late")
+    assert _through(_sends(stream[:2], boom)) == (stream[:2], boom)
+    other = [
+        {"type": "http.response.start", "status": 500, "headers": []},
+        {
+            "type": "http.response.body",
+            "body": b'{"error": {"message": "Error handling POST request, and more"}}',
+        },
+    ]
+    assert _through(_sends(other)) == (other, None)  # only the SDK's exact message is replaced
+
+
+@pytest.mark.parametrize(
+    "gone",
+    [ClientDisconnect(), BaseExceptionGroup("g", [ClientDisconnect()]), asyncio.CancelledError()],
+    ids=["disconnect", "grouped", "cancelled"],
+)
+def test_a_cancelled_call_or_a_client_that_left_is_not_swallowed(gone: BaseException) -> None:
+    sent, raised = _through(_sends([], gone))
+    assert sent == [] and raised is gone
+
+
+def test_the_sdks_own_post_500_is_worded(
+    tmp_path: Path, reg: Registry, hub_engine: Engine, log_stream: io.StringIO,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """The SDK's handler answers its own failure; this also fails if the SDK changes that answer's message."""
+
+    async def boom(*_: object) -> bool:
+        raise RuntimeError(f"failed while reading {SECRET}")
+
+    monkeypatch.setattr(StreamableHTTPServerTransport, "_validate_accept_header", boom)
+    app, _ = build_hosted(cfg(tmp_path), reg, hub_engine)
+    headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
+    with Running(app) as srv:
+        r = httpx2.post(srv.url + "/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "ping"}, headers=headers)
+    assert r.status_code == 500 and r.json() == {
+        "jsonrpc": "2.0",
+        "id": None,
+        "error": {"code": -32603, "message": hosted.UNEXPECTED_FAILURE},
+    }
+    assert int(r.headers["content-length"]) == len(r.content)
+    assert SECRET not in r.text and SECRET not in log_stream.getvalue()
