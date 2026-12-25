@@ -93,6 +93,7 @@ class Workflow:
     args: tuple[str, ...] = ()
     surfaces: frozenset[Surface] = field(default_factory=lambda: frozenset({"prompt", "doc", "skill"}))
     rules: bool = True
+    gives: str = ""  # one line on what it gives a doctor, for the start page (webpages.py); "" leaves it off
 
     def __post_init__(self) -> None:
         if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", self.name) or len(self.name) > 64:
@@ -139,6 +140,7 @@ class Workflow:
 WORKFLOWS: tuple[Workflow, ...] = (
     Workflow(
         name="start-here",
+        gives="Which of your research tools work in this chat, one line each.",
         title="Start here: check my tools work",
         description=(
             "Tests each connected research tool and says in plain words which work and which are missing. "
@@ -163,6 +165,7 @@ WORKFLOWS: tuple[Workflow, ...] = (
     ),
     Workflow(
         name="research-story",
+        gives="Takes you from an idea to a piece you can write up, one step at a time.",
         title="Build my research story",
         description=(
             "The entry point for a research project: asks whether you already have an area or want one found, "
@@ -188,6 +191,7 @@ WORKFLOWS: tuple[Workflow, ...] = (
     ),
     Workflow(
         name="scope-an-area",
+        gives="The data that fits your question, what it can't answer, and questions worth asking.",
         title="Scope my area",
         description=(
             "Path A: takes an area or question in your own words and returns the datasets that fit, what each "
@@ -227,6 +231,7 @@ WORKFLOWS: tuple[Workflow, ...] = (
     ),
     Workflow(
         name="find-opportunities",
+        gives="A short list of questions in the public data that could be worth a study.",
         title="Find research opportunities",
         description=(
             "Path B: for a fellow without an area yet, looks for signals in the public data worth a study and "
@@ -256,6 +261,7 @@ WORKFLOWS: tuple[Workflow, ...] = (
     ),
     Workflow(
         name="refine-hypothesis",
+        gives="Your idea as a testable sentence, checked against the data and what is already published.",
         title="Refine my hypothesis",
         description=(
             "The refining loop: states the hypothesis, checks the data and whether it's new, sets the closest "
@@ -343,6 +349,7 @@ WORKFLOWS: tuple[Workflow, ...] = (
     ),
     Workflow(
         name="build-story",
+        gives="A one-page pitch, or the population paragraph for a case report, with every number sourced.",
         title="Write my pitch or abstract",
         description=(
             "Turns a refined hypothesis into a one-page pitch, an IDWeek abstract or a poster outline; for a case "
@@ -376,6 +383,7 @@ WORKFLOWS: tuple[Workflow, ...] = (
     ),
     Workflow(
         name="choose-format",
+        gives="Whether to aim for an abstract, a letter, a full paper or a viewpoint.",
         title="Which format should I aim for?",
         description=(
             "Asks a few short questions about your project and returns which output fits now (conference abstract "
@@ -490,6 +498,7 @@ WORKFLOWS: tuple[Workflow, ...] = (
     ),
     Workflow(
         name="set-up-my-project",
+        gives="Instructions to paste into a Claude Project so each tool does its own job.",
         title="Set up my Claude Project",
         description="Writes the Project instructions to paste, with the guardrails, and says where to paste them.",
         argument_hint="",

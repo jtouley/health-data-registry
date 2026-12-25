@@ -321,9 +321,9 @@ def test_the_rate_tools_read_only_the_all_groups_count() -> None:
     assert {k: counts[0].filters[k] for k in ("age", "race", "gender")} == {"age": A, "race": R, "gender": G}
 
 
-# A synthetic all-ages Census denominator (census_county_pop): one state row a year.
+# A synthetic all-ages Census denominator (census_county_pop): one state row, every year the same.
 POP = [{"SUMLEV": "040", "REGION": "1", "DIVISION": "2", "STATE": "26", "COUNTY": "000", "STNAME": "Michigan",
-        "CTYNAME": "Michigan", "YEAR": str(y), "POPESTIMATE": "1000000"} for y in range(2020, 2025)]  # fmt: skip
+        "CTYNAME": "Michigan", **{f"POPESTIMATE{y}": "1000000" for y in range(2020, 2026)}}]  # fmt: skip
 
 
 def test_get_rate_divides_the_national_count_by_the_real_census_population_aged_13_and_over(

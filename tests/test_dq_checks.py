@@ -64,6 +64,16 @@ def test_a_table_check_becomes_its_dbt_expectations_test() -> None:
     }
 
 
+def test_a_row_count_times_check_keeps_its_factor() -> None:
+    """For a staging pivot: staged rows are the raw rows times the number of columns pivoted (#162)."""
+    (check,) = dq.parse_checks(
+        _doc([_rule(check="row_count_times", model="staging", compare="raw", factor=6)]), "toy"
+    )
+    ((test, spec),) = dq.dbt_test(check, "toy", "c").items()
+    assert test == "dbt_expectations.expect_table_row_count_to_equal_other_table_times_factor"
+    assert spec["arguments"] == {"compare_model": "source('raw', 'toy')", "factor": 6}
+
+
 def test_a_column_check_keeps_number_types_drops_an_unset_bound_and_runs_under_its_column() -> None:
     (check,) = dq.parse_checks(_doc(column=[_rule(check="values_between", model="staging", min=1)]), "toy")
     assert check.model == "staging" and check.on_column

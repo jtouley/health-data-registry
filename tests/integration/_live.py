@@ -67,6 +67,18 @@ def with_query(base: str, params: Mapping[str, str]) -> str:
     return base + "?" + urllib.parse.urlencode(params, quote_via=urllib.parse.quote)
 
 
+def soql(cat: Mapping[str, Any], query: str) -> Any:
+    """The rows one SoQL query of a Socrata source returns."""
+    return get_json(cat, with_query(cat["source"]["api_url"], {"$query": query}))
+
+
+def load_socrata(dataset_id: str, query: str) -> tuple[Any, Any, Any, Any, Any]:
+    """load(), the rows of one SoQL query, and the dataset's Socrata metadata."""
+    cat, con, sem = load(dataset_id)
+    meta = get_json(cat, f"https://{cat['source']['host']}/api/views/{cat['source']['dataset']}.json")
+    return cat, con, sem, soql(cat, query), meta
+
+
 def schema(con: Mapping[str, Any]) -> dict[str, Any]:
     return con["schema"][0]
 

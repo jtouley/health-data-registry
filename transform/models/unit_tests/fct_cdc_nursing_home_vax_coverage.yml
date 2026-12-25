@@ -1,0 +1,33 @@
+# Hand-written dbt unit test of the generated fct_cdc_nursing_home_vax_coverage: every row is kept, and value_status
+# says why an estimate is missing or why one above 100 can't be read as a percent. place_key comes from
+# int_..._place_keys by the place's label, empty for an HHS region.
+version: 2
+unit_tests:
+- name: fct_cdc_nursing_home_vax_coverage_states_each_estimate_and_keeps_every_row
+  model: fct_cdc_nursing_home_vax_coverage
+  given:
+  - input: ref('int_cdc_nursing_home_vax_coverage')
+    rows:
+    - {dimension: a, geography: Michigan, coverage_estimate: 68.5, estimate_flag: null}
+    - {dimension: b, geography: United States, coverage_estimate: 100.0, estimate_flag: null}
+    - {dimension: c, geography: Region 5, coverage_estimate: 101.0, estimate_flag: null}
+    - {dimension: d, coverage_estimate: null, estimate_flag: NA}
+    - {dimension: e, coverage_estimate: null, estimate_flag: NR}
+    - {dimension: f, coverage_estimate: null, estimate_flag: "."}
+    - {dimension: g, coverage_estimate: null, estimate_flag: null}
+    - {dimension: h, coverage_estimate: null, estimate_flag: "??"}
+  - input: ref('int_cdc_nursing_home_vax_coverage_place_keys')
+    rows:
+    - {geography: Michigan, place_key: US-26}
+    - {geography: United States, place_key: USA}
+    - {geography: Region 5, place_key: null}
+  expect:
+    rows:
+    - {population_group: a, place_key: US-26, estimate_percent: 68.5, value_status: published}
+    - {population_group: b, place_key: USA, estimate_percent: 100.0, value_status: published}
+    - {population_group: c, place_key: null, estimate_percent: 101.0, value_status: "published: above 100, which no percent of residents can be (see the source contract)"}
+    - {population_group: d, place_key: null, estimate_percent: null, value_status: "not published: CDC wrote NA or NR (not applicable or not reported)"}
+    - {population_group: e, place_key: null, estimate_percent: null, value_status: "not published: CDC wrote NA or NR (not applicable or not reported)"}
+    - {population_group: f, place_key: null, estimate_percent: null, value_status: "not published: CDC wrote a full stop, which its dataset notes do not define"}
+    - {population_group: g, place_key: null, estimate_percent: null, value_status: "not published: the publisher's cell is empty"}
+    - {population_group: h, place_key: null, estimate_percent: null, value_status: "not published: CDC wrote text its dataset notes do not list (see estimate_flag)"}

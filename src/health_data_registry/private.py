@@ -36,6 +36,7 @@ import os
 import re
 import shutil
 import sys
+import tempfile
 import threading
 import time
 import warnings
@@ -485,6 +486,8 @@ def write_mart(
 ) -> bool:
     """Save a mart built from a source's stored reads under its private area (marts/, which no read of the store
     opens), with a manifest naming those reads. Left as it is when nothing but the build time would change."""
+    if not _PARTITION.fullmatch(name):
+        raise PrivateRefused("bad_partition", f"{name!r} is not a valid mart name")
     folder = _private_dir(_private_dir(area(lake, dataset_id)) / "marts")
     rows, record = folder / f"{name}.jsonl", folder / f"{name}{MANIFEST_SUFFIX}"
     if record.is_file() and rows.is_file():
@@ -928,29 +931,39 @@ def _replace_dir(fresh: Path, cache: Path) -> None:
         _remove_dir_logged(old)
 
 
+# Held only for local work (renames, and reading a cache's files), never across a download, so a wait for it is short.
+_swap_lock = threading.Lock()
+_downloading: set[Path] = set()  # fresh folders a download in this process is still writing
+
+
 def swap_in(cache: Path, owner_only_from: Path, repo: str, token: str, downloader: Downloader) -> str | None:
     """Download a private hub dataset into a fresh folder beside `cache` and swap it in whole, so a file removed
     upstream is gone here too. Every folder from `owner_only_from` down to `cache`, and every file downloaded, is
-    readable by its owner only. Returns the revision read. Callers that may run at the same time hold their own
-    lock: the fresh folder's name is fixed."""
+    readable by its owner only. Returns the revision read. Each download has a fresh folder of its own, so two at
+    once never share one and neither waits for the other."""
     for folder in reversed([cache.parent, *cache.parent.parents]):
         if folder == owner_only_from or owner_only_from in folder.parents:
             _private_dir(folder)
     old = cache.with_name(f".{cache.name}.old")
-    if not cache.exists() and old.exists():
-        old.rename(cache)
-    fresh = cache.with_name(f".{cache.name}.new")
-    if fresh.exists():
-        shutil.rmtree(fresh)
-    _private_dir(fresh)
+    with _swap_lock:
+        if not cache.exists() and old.exists():
+            old.rename(cache)
+        for left in cache.parent.glob(f".{cache.name}.new*"):  # a download that was stopped part-way
+            if left not in _downloading:
+                shutil.rmtree(left)
+        fresh = Path(tempfile.mkdtemp(prefix=f".{cache.name}.new-", dir=cache.parent))
+        _downloading.add(fresh)
     try:
         revision = downloader(repo, token, fresh)
         for f in fresh.rglob("*"):
             f.chmod(0o700 if f.is_dir() else 0o600)
+        with _swap_lock:
+            _replace_dir(fresh, cache)
     except BaseException:
         shutil.rmtree(fresh, ignore_errors=True)
         raise
-    _replace_dir(fresh, cache)
+    finally:
+        _downloading.discard(fresh)
     return revision
 
 
@@ -1063,7 +1076,8 @@ def read_rows(lake: Path, ds: Dataset, *, downloader: Downloader | None = None) 
             )
             return None
         _hub_read_at[repo] = time.monotonic()
-    got = _usable(ds, _rows_in(cache, ds, "hub", _hub_revision.get(repo)) if cache.is_dir() else None)
+    with _swap_lock:  # never read between a swap's two renames
+        got = _usable(ds, _rows_in(cache, ds, "hub", _hub_revision.get(repo)) if cache.is_dir() else None)
     return None if got is None or _holds_nothing(ds, got) else got
 
 
@@ -1079,7 +1093,10 @@ def reached_and_empty(lake: Path, ds: Dataset) -> bool:
     """Whether the source's hub dataset was read and holds no partition: the store is reachable and nothing has been
     stored in it yet, which is not the same as a store that can't be reached."""
     repo = hf_repo(ds.id)
-    return repo is not None and repo in _hub_read_at and not any(hub_cache(lake, ds.id).glob("*.jsonl"))
+    if repo is None or repo not in _hub_read_at:
+        return False
+    with _swap_lock:
+        return not any(hub_cache(lake, ds.id).glob("*.jsonl"))
 
 
 # What the start-up check found for one private store's hub dataset (#812): a state, never a token or a reply.
@@ -1237,7 +1254,7 @@ def purge(lake: Path, source_id: str, *, api: Any = None, owner: str | None = No
         (built_folder(lake, source_id), "server's built copy"),
         (hub, "hub cache"),
         (hub.with_name(f".{hub.name}.old"), "previous hub cache"),
-        (hub.with_name(f".{hub.name}.new"), "staging hub cache"),
+        *((left, "staging hub cache") for left in hub.parent.glob(f".{hub.name}.new*")),
     ):
         if folder.exists():
             shutil.rmtree(folder)

@@ -781,46 +781,83 @@ def series_for(
     gate (#781); only where those labels find nothing here is it read by its own words.
     """
     condition = _as_vaccination(registry, condition)
-    want = norm_label(condition)
-    found: list[tuple[Dataset, Series]] = []
-
-    def asked(s: Series) -> bool:
-        return _gate_open(ds, s, want, measure, source_id)
 
     def fits(s: Series) -> bool:
-        s_kind = "weekly" if s.week_dimension else "age" if s.age_dimension else "plain"
-        return s_kind == kind and (measure is None or s.measure == measure)
+        return _series_kind(s) == kind and (measure is None or s.measure == measure)
 
-    def read(ds: Dataset, words: str) -> list[Series]:
+    found = [
+        (ds, s)
+        for ds in registry
+        if not source_id or ds.id == source_id
+        for s in _series_named(registry, ds, condition, fits, measure, source_id)
+    ]
+    # The series of the ages the question names come first; the others are still shown, after them (#449).
+    ages = asked_age_groups(registry, condition)
+    kept = _without_unasked_groups(registry, found, norm_label(condition), source_id)
+    return sorted(kept, key=lambda x: _of_other_ages(x[0], x[1], ages))
+
+
+def _series_kind(s: Series) -> str:
+    return "weekly" if s.week_dimension else "age" if s.age_dimension else "plain"
+
+
+def _series_named(
+    registry: Registry,
+    ds: Dataset,
+    condition: str,
+    fits: Callable[[Series], bool],
+    measure: str | None,
+    source_id: str | None,
+) -> list[Series]:
+    """The source's series the words name that fit the kind and measure asked."""
+    # A series named by a phrase ("US-born") is the whole answer: its question gets no other series of the source.
+    if by_phrase := _named_by_phrase(registry, ds, condition):
+        return [s for s in by_phrase if fits(s)]
+    want = norm_label(condition)
+
+    def read(words: str) -> list[Series]:
         # A gated series the question doesn't ask for is not counted as named, so the catalog's labels still
         # answer the question below (a plain "MMR" question beside a gated "MMR vaccination coverage" series).
         # As asked, then in the other declared forms of its words ("hospitalizations", "hospitalisations").
         said_as = [words, *coverage.other_spellings(norm_label(words))]
-        matched = [
+        if matched := [
             s
             for s in ds.semantic.series
-            if any(_names(registry, ds, s, x, condition, measure, source_id) for x in said_as)
-        ]
-        if matched:
+            if not s.named_by
+            and any(_names(registry, ds, s, x, condition, measure, source_id) for x in said_as)
+        ]:
             return [s for s in matched if fits(s)]
         # Any other label the publisher uses (the catalog's vocabulary) reads through the generic series.
         labels = dict.fromkeys(y for x in said_as for y in _generic_labels_asking(registry, ds, x))
-        return [s for label in labels for s in ds.condition_series(label) if fits(s) and asked(s)]
-
-    for ds in registry:
-        if source_id and ds.id != source_id:
-            continue
-
-        by_label = [s for label in _synonym_labels(registry, ds, condition) for s in read(ds, label)]
-        # Two labels can reach one series; a series is answered once.
-        found += [
-            (ds, s)
-            for s in ([x for i, x in enumerate(by_label) if x not in by_label[:i]] or read(ds, condition))
+        return [
+            s
+            for label in labels
+            for s in ds.condition_series(label)
+            if fits(s) and _gate_open(ds, s, want, measure, source_id)
         ]
-    # The series of the ages the question names come first; the others are still shown, after them (#449).
-    ages = asked_age_groups(registry, condition)
-    kept = _without_unasked_groups(registry, found, want, source_id)
-    return sorted(kept, key=lambda x: _of_other_ages(x[0], x[1], ages))
+
+    by_label = [s for label in _synonym_labels(registry, ds, condition) for s in read(label)]
+    # Two labels can reach one series; a series is answered once.
+    return [x for i, x in enumerate(by_label) if x not in by_label[:i]] or read(condition)
+
+
+def _named_by_phrase(registry: Registry, ds: Dataset, condition: str) -> list[Series]:
+    """The series a question names by one of their named_by phrases (Series.named_by), when what is left of the
+    question names a condition of the source. A phrase after "non" is its opposite ("non-U.S.-born"), not a match."""
+    want = f" {norm_label(condition)} "
+    out = []
+    for s in ds.semantic.series:
+        for phrase in sorted(s.named_by, key=len, reverse=True):
+            said = f" {norm_label(phrase)} "
+            at = want.find(said)
+            if at < 0 or f"{want[:at]} ".split()[-1:] == ["non"]:
+                continue
+            filler = ds.matching.connectors | set(ds.matching.general_words) | {s.measure, "rate", "people"}
+            rest = " ".join(w for w in f"{want[:at]} {want[at + len(said) :]}".split() if w not in filler)
+            if rest and catalogued_labels(registry, ds, rest):
+                out.append(s)
+            break
+    return out
 
 
 def _of_other_ages(ds: Dataset, s: Series, ages: set[str]) -> bool:
@@ -1258,11 +1295,15 @@ def _names_match(want: str, names: set[str]) -> bool:
     return bool(want) and any(f" {want} " in f" {norm_label(n)} " for n in names)
 
 
+_STAGES = {"acute", "chronic", "perinatal"}
+
+
 def _only_negated(name_words: str, words: set[str]) -> bool:
-    """Whether a name is of what the words leave out: "HIV-negative" does not name HIV, and a chronic infection is
-    not the "acute" one asked for."""
+    """Whether a name is of what the words leave out: "HIV-negative" does not name HIV, and an acute infection is
+    not the chronic or perinatal one asked for, nor a chronic one the acute one. A question naming both keeps both."""
     said = name_words.split()
-    if "acute" in words and "chronic" in said and "acute" not in said:
+    asked, held = words & _STAGES, set(said) & _STAGES
+    if asked and held and not asked & held:
         return True
     for word in words - {"negative"}:
         after = [said[i + 1] if i + 1 < len(said) else "" for i, w in enumerate(said) if w == word]
@@ -8190,27 +8231,53 @@ def _reports_missing(
     asked: Sequence[tuple[str, str]],
     span: tuple[int, int] | None,
 ) -> list[str]:
-    """What an answer says first when published case reports aren't loaded, or only some years are: that it can't
-    say whether any exist, and the PubMed search that can. Never read as "none found"."""
+    """What an answer says first when published case reports aren't loaded, or only some years are, and the PubMed
+    search that covers the rest. With matches: how many, and that more may exist in the years it names. With none:
+    that the answer can't say whether any exist. Never read as "none found"."""
     query = _pubmed_query(asked, span) or "Case Reports[pt] AND Infections[mh]"
+    search = f"Search PubMed for '{query}'."
     for ds in sources:
         if _record_type(ds) != "published_paper":
             continue
         seen = scope[_conference_name(ds)]
+        gap = seen["asked"] - seen["held"]
         if not seen["read"]:
             said = "aren't loaded here yet, so none were searched"
-        elif gap := sorted(seen["asked"] - seen["held"]):
-            said = f"are only partly loaded here ({_year_runs(gap)} not yet), so not all were searched"
-        elif seen["narrower"]:
+        elif not gap and not seen["narrower"]:
+            continue
+        elif found := len(seen["hit"]):
+            return [
+                f"{found} matching {_noun(ds, found)} found. More may exist: {_short_years(seen, gap)}. {search}"
+            ]
+        elif gap:
+            said = (
+                f"are only partly loaded here ({_year_runs(sorted(gap))} not yet), so not all were searched"
+            )
+        else:
             said = (
                 f"are only partly loaded here ({_narrower_words(seen['narrower'])}), so not all were searched"
             )
-        else:
-            continue
-        return [
-            f"Published case reports {said}. This answer can't say whether any exist. Search PubMed for '{query}'."
-        ]
+        return [f"Published case reports {said}. This answer can't say whether any exist. {search}"]
     return []
+
+
+def _short_years(seen: Mapping[str, Any], gap: set[int]) -> str:
+    """Every year of a case-report search that wasn't searched in full, each with why."""
+    narrower = seen["narrower"]
+    reasons = (
+        (gap, "is not loaded yet", "are not loaded yet"),
+        (
+            narrower,
+            "was read before this collection was widened",
+            "were read before this collection was widened",
+        ),
+        (seen["part"] - narrower - gap, "is only partly loaded", "are only partly loaded"),
+    )
+    return "; ".join(
+        f"{_year_runs(sorted(years))} {one if len(years) == 1 else many}"
+        for years, one, many in reasons
+        if years
+    )
 
 
 def _nothing_read(

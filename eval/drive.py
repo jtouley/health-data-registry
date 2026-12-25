@@ -100,6 +100,7 @@ SERVER_SETTINGS = frozenset(
         "HDR_CACHE_DIR",
         "HDR_CACHE_MAX_GB",
         "HDR_QUERY_MEMORY_MB",
+        "HDR_QUERY_REPLY_MB",
         "HDR_QUERY_RESULT_MB",
         "HDR_PAGE_CHARS",
         "HDR_MAX_RESULT_CHARS",
