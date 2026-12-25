@@ -23,8 +23,8 @@ contribution is licensed under the [Apache License 2.0](LICENSE).
 
 ```bash
 make install   # uv sync
-make hooks     # once per checkout: the pre-commit hooks
-make check     # lint, type check and tests (make mutate: mutation tests, optional; make precheck: the full CI run, optional)
+make hooks     # once per checkout: the commit hooks, which run the tests your change affects
+# Optional: make check (lint, types, all tests), make precheck (the full CI run), make mutate (mutation tests)
 make help      # every target
 ```
 
@@ -42,7 +42,8 @@ The hooks block what CI's Checks job would fail on, each only when what it reads
   every changed contract carries its version bump and owner decision
   (`make contract-versions`); the files `make contracts` and `make docs` generate are current (run the target and
   stage what it wrote, and leave no untracked file where they read); `health-data-registry validate`; and every
-  catalogued source has its dbt models (`tests/test_model_completeness.py`).
+  catalogued source has its dbt models (`tests/test_model_completeness.py`); and the tests the staged files affect
+  (`scripts/impacted_tests.py`).
 - **In CI only:** the rest of the tests, the dbt build on the fixtures and the Projects kit. There is no push hook.
   Mutation tests block no commit or merge: they are an optional manual run.
 
@@ -51,7 +52,8 @@ stays CI-only.
 
 ## Requirements for every pull request
 
-- `make check` passes: ruff lint and format, mypy (strict) and pytest with at least 85% coverage.
+- Commit through the hooks: they run ruff, mypy and the tests your change affects. The PR's CI is the one full run
+  (every test, at least 85% coverage). `make check` and `make precheck` are optional.
 - Mutation tests are an optional manual run that gates nothing (hard rule 13): `make mutate` locally, on the
   functions you changed (floor 70%), or [`mutation.yml`](.github/workflows/mutation.yml) by hand (Actions,
   Mutation, Run workflow), which has no schedule. A run's survivors open an issue named after the pull request
@@ -108,8 +110,8 @@ new ones for `hosting: public` datasets ([go-live eval](docs/dev/automation.md#g
 
 Each fact about a dataset is written in one of these three files, once. `make contracts` writes everything that
 repeats it: the staging and intermediate models, the condition lists and the dataset's port in the hub's data product.
-A mart's columns need one more file, its model contract
-([docs/dev/README.md](docs/dev/README.md#adding-a-dataset)).
+`make contracts` also writes a plain mart for the dataset. Write its model contract by hand only for a mart that
+renames or derives columns ([docs/dev/README.md](docs/dev/README.md#adding-a-dataset)).
 
 `make check-contracts` must pass against the live source. The contract stays `status: draft`. For a
 `hosting: public` dataset the passing question sets are its review (hard rule 17); any other dataset gets none, so

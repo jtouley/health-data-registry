@@ -3813,7 +3813,8 @@ class Breakdown(_Strict):
 
         The subgroup keeps s's `ages` unchanged: that band names the ages of the all-groups row s reads, not the
         subgroup's own ages or population (one age group, one sex or one race and ethnicity group), and nothing
-        that reads a bound subgroup (get_series) reads `ages`. The rate tools read only unbound series. Its
+        that reads a bound subgroup reads `ages`: get_series, and get_rate and compare_rates, which read only the
+        publisher's own figures for one. No rate is computed from a bound count. Its
         `covers_ages` is dropped where the subgroup's rows come from another grouping of the table (an age series
         read for a race and ethnicity group), since those ages are not theirs."""
         fields = s.model_dump()

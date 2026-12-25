@@ -1190,6 +1190,8 @@ class Hosted:
         if self.registry is None:
             return {}
         served = [d.id for d in self.registry if d.entry.private_store]
+        if any(getattr(d.entry, "tier", None) == "live" for d in self.registry):
+            served.append("saved_live_tables")  # the live sources' saved tables (kept_live)
         return private.hub_visibility(served, timeout_s=self.cfg.tool_timeout_s)
 
 

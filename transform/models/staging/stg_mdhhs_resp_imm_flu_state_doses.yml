@@ -2,8 +2,8 @@
 version: 2
 models:
 - name: stg_mdhhs_resp_imm_flu_state_doses
-  description: One row is one week of statewide Influenza doses, on the current-season chart or the earlier-seasons
-    chart.
+  description: One row is one week of statewide Influenza doses; a week belongs to the season MDHHS labels it with,
+    and one chart holds every season shown.
   config:
     materialized: table
     contract:
@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/mdhhs_resp_imm_flu_state_doses.odcs.yaml
     contract_id: mdhhs_resp_imm_flu_state_doses
-    contract_version: 0.1.1
+    contract_version: 0.1.2
     contract_status: draft
     primary_key: []
   columns:

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_research_abstracts
 name: Fact - conference abstracts (private tier)
-version: 0.2.2
+version: 0.2.3
 status: draft
 domain: research_landscape
 description:
@@ -72,7 +72,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The abstract's title as Crossref gives it, markup removed."
+        description: "The abstract's title as Crossref gives it, markup removed; a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1 (ordinals and trademark signs have no ^). A title read before each source's latest contract version shows a raised figure after a space (10 5) until its year is read again."
         customProperties: [{property: role, value: attribute}]
       - name: authors
         physicalType: VARCHAR
