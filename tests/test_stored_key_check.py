@@ -76,7 +76,10 @@ def test_two_reports_printing_one_row_qualify_the_summed_answer(
     values, notes = michigan_answer(tmp_path)
     assert values == [1000]
     (note,) = [n for n in notes if REPEATED in n]
-    assert note.startswith(f"{ANNUAL}: A data check on this source failed")
+    assert note.startswith(f"{ANNUAL}: More than one row has the same") and note.endswith(
+        "Rows: 6."
+    )  # all three places, twice
+    assert "data check" not in note and "failed" not in note
     assert "_" not in note.removeprefix(f"{ANNUAL}: ")  # no column name or code
 
 

@@ -104,12 +104,12 @@ sources:
       data_type: varchar
       description: Publisher field percentage_lower_confidence_bound, as text; read into percentage_lower_95 (Lower
         bound of the published 95% interval. On knowledge of status rows it bounds the percentage. On incidence
-        rows, where no percentage is published, it bounds the incidence rate per 100,000 (see openQuestions).)
+        rows, where no percentage is published, it bounds the incidence rate per 100,000.)
     - name: percentage_upper_confidence_bound
       data_type: varchar
       description: 'Publisher field percentage_upper_confidence_bound, as text; read into percentage_upper_95 (Upper
         bound of the published 95% interval: of the percentage on knowledge of status rows, of the incidence rate
-        per 100,000 on incidence rows (see openQuestions).)'
+        per 100,000 on incidence rows.)'
     - name: population
       data_type: varchar
       description: 'Publisher field population, as text; read into denominator (The number of people the rate or
@@ -277,7 +277,7 @@ sources:
         names it: a county (''Wayne County''), with the state in brackets where the name repeats in other states
         (''Orange County (CA)''), the District of Columbia, or San Juan Municipio. The 50 names on the sheet on
         2026-12-11 are listed below, each in one state (county_names_one_place). Whether AHEAD''s Wayne County includes
-        the City of Detroit is not stated (openQuestions).)'
+        the City of Detroit is not stated.)'
     - name: document_retrieved_at
       data_type: varchar
       description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
@@ -314,15 +314,14 @@ sources:
       data_type: varchar
       description: Publisher field percentage_lower_confidence_bound, as text; read into percentage_lower_95 (Lower
         bound of the published 95% interval. On knowledge of status rows it bounds the percentage. On incidence
-        rows, where no percentage is published, it bounds the incidence rate per 100,000 (see openQuestions).)
+        rows, where no percentage is published, it bounds the incidence rate per 100,000.)
     - name: percentage_upper_confidence_bound
       data_type: varchar
       description: 'Publisher field percentage_upper_confidence_bound, as text; read into percentage_upper_95 (Upper
         bound of the published 95% interval: of the percentage on knowledge of status rows, of the incidence rate
-        per 100,000 on incidence rows (see openQuestions). On incidence rows it can pass 100, as a rate per 100,000
-        can (DeKalb County 2022: 114.1, and Fulton County 2021: 100.3, on 2026-12-11); that is not a share above
-        100%. No knowledge-of-status bound passed 100 on 2026-12-11; bounds are not held to 0-100 and are kept as
-        published.)'
+        per 100,000 on incidence rows. On incidence rows it can pass 100, as a rate per 100,000 can (DeKalb County
+        2022: 114.1, and Fulton County 2021: 100.3, on 2026-12-11); that is not a share above 100%. No knowledge-of-status
+        bound passed 100 on 2026-12-11; bounds are not held to 0-100 and are kept as published.)'
     - name: population
       data_type: varchar
       description: 'Publisher field population, as text; read into denominator (The number of people the rate or
@@ -456,11 +455,11 @@ sources:
         rates or Syndromes (rates per 100,000), Number of cases and deaths (counts), an emm type (emm 1 to emm 92)
         or Other (the share of typed isolates of that emm type, or of all other types), or Antibiotic resistance
         (the share of isolates not susceptible to an antibiotic as CDC reports it, resistant or nonsusceptible not
-        yet confirmed; or the number of isolates).)'
+        established; or the number of isolates).)'
     - name: units
       data_type: varchar
       description: 'Publisher field units, as text; read into units (The unit of the figure as CDC labels it: Per
-        100,000 population, Percent (whose values here lie between 0 and 1, see openQuestions), or Counts.)'
+        100,000 population, Percent (whose values here lie between 0 and 1), or Counts.)'
     - name: value
       data_type: varchar
       description: 'Publisher field value, as text; read into value (The published figure, in the row''s unit, never
@@ -473,7 +472,7 @@ sources:
         topic: Overall, Age, Race or Sex for case rates (Overall or Age for death rates); ALL for counts; the syndrome
         for Syndromes; the antibiotic (as CDC writes it, e.g. Clindamycin**, with a footnote mark whose meaning
         is not in the data) or Number of isolates for Antibiotic resistance; and for an emm type or Other, a whole
-        number whose meaning is not stated (see openQuestions).)'
+        number whose meaning is not stated.)'
     - name: viewby2
       data_type: varchar
       description: 'Publisher field viewby2, as text; read into viewby2 (The second breakdown: the age group, race
@@ -528,7 +527,7 @@ sources:
     - name: units
       data_type: varchar
       description: 'Publisher field units, as text; read into units (The unit of the figure as CDC labels it: Per
-        100,000 population, Percent, or Counts. Every Percent figure lies between 0 and 1 (see openQuestions).)'
+        100,000 population, Percent, or Counts. Every Percent figure lies between 0 and 1.)'
     - name: value
       data_type: varchar
       description: 'Publisher field value, as text; read into value (The published figure, in the row''s unit as
@@ -667,7 +666,7 @@ sources:
       data_type: varchar
       description: 'Publisher field value, as text; read into value (The published figure, in the row''s unit: a
         rate per 100,000 population, a count, or a Syndromes share labelled Percent (between 0.05 and 0.58 on 2026-12-11,
-        so whether it is a fraction or a percent is an open question; never rescaled). Every one of the 756 rows
+        so whether it is a fraction or a percent isn''t established; never rescaled). Every one of the 756 rows
         had a value on 2026-12-11; an empty one would be kept empty, never read as zero.)'
     - name: viewby
       data_type: varchar
@@ -725,7 +724,7 @@ sources:
       description: 'Publisher field topic, as text; read into topic (What the figure measures: Case Rates, Death
         Rates or Serotypes (rates per 100,000), Number of Cases and Deaths (counts), Syndromes (percent of cases),
         or Antibiotic resistance (percent of isolates not susceptible to an antibiotic as CDC reports it, resistant
-        or nonsusceptible not yet confirmed; or the number of isolates).)'
+        or nonsusceptible not established; or the number of isolates).)'
     - name: units
       data_type: varchar
       description: 'Publisher field units, as text; read into units (The unit of the figure: Per 100,000 population,
@@ -733,9 +732,9 @@ sources:
     - name: value
       data_type: varchar
       description: 'Publisher field value, as text; read into value (The published figure, in the row''s unit: a
-        rate per 100,000 population, a figure CDC labels Percent (published from 0 to 1; see openQuestions), or
-        a count. Empty in 5 of the 216 antibiotic resistance percents on 2026-11-25 (Tetracycline3, 1998 to 2002),
-        which are never read as zero.)'
+        rate per 100,000 population, a figure CDC labels Percent (published from 0 to 1), or a count. Empty in 5
+        of the 216 antibiotic resistance percents on 2026-11-25 (Tetracycline3, 1998 to 2002), which are never read
+        as zero.)'
     - name: viewby
       data_type: varchar
       description: 'Publisher field viewby, as text; read into viewby (The first breakdown, which depends on the
@@ -817,7 +816,7 @@ sources:
       value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them
       (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/cdc_adult_vax_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -841,7 +840,7 @@ sources:
       data_type: varchar
       description: 'Publisher field _95_ci, as text; read into ci_95 (The estimate''s 95% confidence interval, exactly
         as published (''59.5 to 71.7'', column ''95% CI (%)''). Kept as text: it is two numbers packed in one field,
-        and splitting it waits for a declared staging extension (#172). Empty where the estimate is a symbol.)'
+        and splitting it waits for a declared staging extension. Empty where the estimate is a symbol.)'
     - name: coverage_estimate
       data_type: varchar
       description: 'Publisher field coverage_estimate, as text; read into coverage_estimate (Percent of adults in
@@ -861,13 +860,13 @@ sources:
       description: 'Publisher field dimension_type, as text; read into dimension_type (The age group the estimate
         is for, as published: ''>=18 Years'', ''>=65 Years'', ''18-64 Years at Increased Risk'', ''>=60 Years''
         and others. CDC''s column description calls it the sociodemographic category (Age or Race/ethnicity), but
-        the published values are age groups (open question ''Dimensions'').)'
+        the published values are age groups.)'
     - name: dose
       data_type: varchar
       description: 'Publisher field dose, as text; read into dose (The kind of tetanus shot counted, as published:
         ''Td or Tdap'' or ''Tdap'' (column description: ''The type of Tetanus shot''); an empty text ('''') for
         pneumococcal and zoster rows, as Socrata serves it (a row that left the field out would read as NULL, not
-        '''', open question ''Dose'').)'
+        '''').)'
     - name: fips
       data_type: varchar
       description: 'Publisher field fips, as text; read into fips (The place''s code, as published: two digits for
@@ -953,8 +952,8 @@ sources:
     - name: Year
       data_type: varchar
       description: 'Publisher field Year, as text; read into year (The year as CDC writes it, kept as text, probably
-        the year of illness onset (the page''s charts are by onset; not stated for this file, see openQuestions):
-        ''2003'' to ''2025'', or ''2003-2025'' on CDC''s cumulative rows for the whole period (totalRows).)'
+        the year of illness onset (the page''s charts are by onset; not stated for this file): ''2003'' to ''2025'',
+        or ''2003-2025'' on CDC''s cumulative rows for the whole period (totalRows).)'
     - name: document_retrieved_at
       data_type: varchar
       description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
@@ -1024,8 +1023,8 @@ sources:
     - name: Year
       data_type: varchar
       description: 'Publisher field Year, as text; read into year (The year as CDC writes it, kept as text, probably
-        the year of illness onset (the page''s charts are by onset; not stated for this file, see openQuestions):
-        ''2011'' to ''2025'', or ''2011-2025'' on CDC''s cumulative rows for the whole period (totalRows).)'
+        the year of illness onset (the page''s charts are by onset; not stated for this file): ''2011'' to ''2025'',
+        or ''2011-2025'' on CDC''s cumulative rows for the whole period (totalRows).)'
     - name: document_retrieved_at
       data_type: varchar
       description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
@@ -1095,8 +1094,8 @@ sources:
     - name: Year
       data_type: varchar
       description: 'Publisher field Year, as text; read into year (The year as CDC writes it, kept as text, probably
-        the year of illness onset (the page''s charts are by onset; not stated for this file, see openQuestions):
-        ''2003'' to ''2025'', or ''2003-2025'' on CDC''s cumulative rows for the whole period (totalRows).)'
+        the year of illness onset (the page''s charts are by onset; not stated for this file): ''2003'' to ''2025'',
+        or ''2003-2025'' on CDC''s cumulative rows for the whole period (totalRows).)'
     - name: document_retrieved_at
       data_type: varchar
       description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
@@ -1166,8 +1165,8 @@ sources:
     - name: Year
       data_type: varchar
       description: 'Publisher field Year, as text; read into year (The year as CDC writes it, kept as text, probably
-        the year of illness onset (the page''s charts are by onset; not stated for this file, see openQuestions):
-        ''2004'' to ''2025'', or ''2004-2025'' on CDC''s cumulative rows for the whole period (totalRows).)'
+        the year of illness onset (the page''s charts are by onset; not stated for this file): ''2004'' to ''2025'',
+        or ''2004-2025'' on CDC''s cumulative rows for the whole period (totalRows).)'
     - name: document_retrieved_at
       data_type: varchar
       description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
@@ -1237,8 +1236,8 @@ sources:
     - name: Year
       data_type: varchar
       description: 'Publisher field Year, as text; read into year (The year as CDC writes it, kept as text, probably
-        the year of illness onset (the page''s charts are by onset; not stated for this file, see openQuestions):
-        ''2003'' to ''2025'', or ''2003-2025'' on CDC''s cumulative rows for the whole period (totalRows).)'
+        the year of illness onset (the page''s charts are by onset; not stated for this file): ''2003'' to ''2025'',
+        or ''2003-2025'' on CDC''s cumulative rows for the whole period (totalRows).)'
     - name: document_retrieved_at
       data_type: varchar
       description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
@@ -1308,8 +1307,8 @@ sources:
     - name: Year
       data_type: varchar
       description: 'Publisher field Year, as text; read into year (The year as CDC writes it, kept as text, probably
-        the year of illness onset (the page''s charts are by onset; not stated for this file, see openQuestions):
-        ''1999'' to ''2025'', or ''1999-2025'' on CDC''s cumulative rows for the whole period (totalRows).)'
+        the year of illness onset (the page''s charts are by onset; not stated for this file): ''1999'' to ''2025'',
+        or ''1999-2025'' on CDC''s cumulative rows for the whole period (totalRows).)'
     - name: document_retrieved_at
       data_type: varchar
       description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
@@ -1678,27 +1677,27 @@ sources:
       data_type: varchar
       description: Publisher field p11, as text; read into interval_field_11 (Position 11 of each row, as sent.
         AtlasPlus's page script reads positions 11 to 15 as interval fields for estimated indicators; their meaning
-        is not yet confirmed with CDC (an open question). Empty on every STI row on 2026-12-12.)
+        isn't established. Empty on every STI row on 2026-12-12.)
     - name: p12
       data_type: varchar
       description: Publisher field p12, as text; read into interval_field_12 (Position 12 of each row, as sent.
         AtlasPlus's page script reads positions 11 to 15 as interval fields for estimated indicators; their meaning
-        is not yet confirmed with CDC (an open question). Empty on every STI row on 2026-12-12.)
+        isn't established. Empty on every STI row on 2026-12-12.)
     - name: p13
       data_type: varchar
       description: Publisher field p13, as text; read into interval_field_13 (Position 13 of each row, as sent.
         AtlasPlus's page script reads positions 11 to 15 as interval fields for estimated indicators; their meaning
-        is not yet confirmed with CDC (an open question). Empty on every STI row on 2026-12-12.)
+        isn't established. Empty on every STI row on 2026-12-12.)
     - name: p14
       data_type: varchar
       description: Publisher field p14, as text; read into interval_field_14 (Position 14 of each row, as sent.
         AtlasPlus's page script reads positions 11 to 15 as interval fields for estimated indicators; their meaning
-        is not yet confirmed with CDC (an open question). Empty on every STI row on 2026-12-12.)
+        isn't established. Empty on every STI row on 2026-12-12.)
     - name: p15
       data_type: varchar
       description: Publisher field p15, as text; read into interval_field_15 (Position 15 of each row, as sent.
         AtlasPlus's page script reads positions 11 to 15 as interval fields for estimated indicators; their meaning
-        is not yet confirmed with CDC (an open question). Empty on every STI row on 2026-12-12.)
+        isn't established. Empty on every STI row on 2026-12-12.)
     - name: record_kind
       data_type: varchar
       description: 'Publisher field record_kind, as text; read into record_kind (Added by the adapter, not by CDC:
@@ -1752,8 +1751,8 @@ sources:
         associated with the state (column description 'Number of new multistate outbreaks associated with each state').
         A multistate outbreak counts in every state it touches, so state figures are never added into a national
         one. One state, month and pathogen can carry it on more than one row, and CDC doesn't say whether those
-        rows count the same outbreak (open question), so it is read only on its own row and never added. Empty in
-        most rows; never shown as 0.)
+        rows count the same outbreak, so it is read only on its own row and never added. Empty in most rows; never
+        shown as 0.)
     - name: new_outbreaks_us
       data_type: varchar
       description: Publisher field new_outbreaks_us, as text; read into new_outbreaks_us (Number of unique new multistate
@@ -1790,7 +1789,7 @@ sources:
         under the label ''% Isolates with clinically important antimicrobial resistance'' (column description ''%
         Outbreak-associated isolates with clinically important antimicrobial resistance''). Every value on 2026-12-02
         was a whole number no larger than the row''s outbreak-associated isolates, and two were above 100, so whether
-        it is a percent or a count of isolates is an open question: it is shown exactly as published and never read
+        it is a percent or a count of isolates isn''t established: it is shown exactly as published and never read
         as a percent. Empty in most rows; never shown as 0.)'
     - name: serotype_species
       data_type: varchar
@@ -1919,8 +1918,8 @@ sources:
       data_type: varchar
       description: 'Publisher field suppression_flag, as text; read into suppression_flag (CDC''s suppression flag,
         exactly as published: ''1'' on rows whose estimate is empty, ''0'' otherwise (on 2026-11-25). The column
-        has no description; the footnotes give the suppression rule (open question ''Suppression flag''). Not required:
-        a column with no documented meaning never fails the load when empty; the fill-rate check warns instead.)'
+        has no description; the footnotes give the suppression rule. Not required: a column with no documented meaning
+        never fails the load when empty; the fill-rate check warns instead.)'
     - name: unweighted_sample_size
       data_type: varchar
       description: Publisher field unweighted_sample_size, as text; read into unweighted_sample_size (Number of
@@ -2003,8 +2002,7 @@ sources:
       description: 'Publisher field share_lo, as text; read into share_lower (The lower end of CDC''s 95% interval
         for the share (column share_lo: ''The lower bound of the 95% confidence interval for the estimated variant
         share (prediction intervals for smoothed estimates)''): a confidence interval for empiric and weighted estimates,
-        a prediction interval for a Nowcast. Empty where CDC published none (mostly flagged estimates; open question
-        ''Missing intervals'').)'
+        a prediction interval for a Nowcast. Empty where CDC published none (mostly flagged estimates).)'
     - name: time_interval
       data_type: varchar
       description: 'Publisher field time_interval, as text; read into time_interval (The length of the period (column
@@ -2022,8 +2020,8 @@ sources:
         for, by CDC''s name (column description: ''The name of the variant that the estimate is for. (Note that
         some variants are aggregates of all that variant''s subvariants.)''), such as XFG or JN.1, or ''Other''.
         Some Nowcast rows (34 on 2026-12-20) carry the label NA, kept exactly as CDC writes it; CDC doesn''t say
-        what it means (open question ''NA variant''). A lineage is listed on its own once it crosses 1% and has
-        spike changes of concern (CDC''s variants page), so a parent''s share falls when a child is split out.)'
+        what it means. A lineage is listed on its own once it crosses 1% and has spike changes of concern (CDC''s
+        variants page), so a parent''s share falls when a child is split out.)'
     - name: week_ending
       data_type: varchar
       description: Publisher field week_ending, as text; read into week_ending (The last day (Saturday) of the period
@@ -2043,7 +2041,7 @@ sources:
       wide table the adapter''s structural reshaping of them (see the staging model). Only the full load the dataset''s
       LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/cdc_covidnet_clinical.odcs.yaml
       load: snapshot
       load_key: []
@@ -2145,7 +2143,7 @@ sources:
         in percent, exactly as CDC writes it (column ''95% CI (%)''): the lower and upper ends in one text field,
         ''lower to upper'', sometimes followed by footnote mark ‡ (''10.0 to 35.0 ‡'': the estimate might not be
         reliable because the interval''s half-width is >10), or CDC''s code (NR *, NR †) where no estimate was published.
-        Kept as sent: splitting it into two numbers waits for a staging extension (#172); the dbt fact fct_cdc_fluvaxview_coverage
+        Kept as sent: splitting it into two numbers waits for a staging extension; the dbt fact fct_cdc_fluvaxview_coverage
         carries the two ends. Empty where CDC gives no interval.)'
     - name: coverage_estimate
       data_type: varchar
@@ -2337,7 +2335,7 @@ sources:
         (''Region 1'' to ''Region 10''), or a state or jurisdiction by name (the 50 states, District of Columbia,
         New York City, Puerto Rico, Virgin Islands, Commonwealth of the Northern Mariana Islands). On national rows
         CDC writes X here; the row is the United States (region_type National). New York City is its own row; whether
-        the New York row includes it is not stated (open question ''New York'').)'
+        the New York row includes it is not stated.)'
     - name: REGION TYPE
       data_type: varchar
       description: 'Publisher field REGION TYPE, as text; read into region_type (The kind of place (column ''REGION
@@ -2466,7 +2464,7 @@ sources:
       data_type: varchar
       description: 'Publisher field Population, as text; read into population (The population CDC divides by for
         the row''s incidence: the persons living in the row''s FoodNet sites (or one site, or one age group there)
-        in the year, as published. The source of CDC''s population estimates is not stated in the summaries (openQuestions).)'
+        in the year, as published. The source of CDC''s population estimates is not stated in the summaries.)'
     - name: StateFipsCode
       data_type: varchar
       description: 'Publisher field StateFipsCode, as text; read into site_fips (Site rows only: the state FIPS
@@ -2543,14 +2541,14 @@ sources:
       data_type: varchar
       description: 'Publisher field topic, as text; read into topic (What the value measures, as CDC labels it:
         Incidence (cases per 100,000 population, CDC''s candidemia page), Mortality, Species (the species mix) or
-        Drug resistance. The unit of the last three is not stated (openQuestions).)'
+        Drug resistance. The unit of the last three is not stated.)'
     - name: value
       data_type: varchar
       description: 'Publisher field value, as text; read into value (The published figure, as CDC sent it, never
         rescaled. Incidence: candidemia cases per 100,000 population (CDC''s candidemia data page; 6.78 for all
         cases in 2019 matches the page''s ''approximately 7 cases per 100,000''). Mortality, Species and Drug resistance:
-        CDC states no unit (openQuestions); the species values for one site and year add to about 1 (0.98 to 1.08
-        on 2026-12-11), an observation, not a stated unit.)'
+        CDC states no unit; the species values for one site and year add to about 1 (0.98 to 1.08 on 2026-12-11),
+        an observation, not a stated unit.)'
     - name: viewby
       data_type: varchar
       description: 'Publisher field viewby, as text; read into viewby (The breakdown, as CDC labels it. Incidence:
@@ -2609,7 +2607,7 @@ sources:
     - name: value
       data_type: varchar
       description: 'Publisher field value, as text; read into value (The published number: a case count when topic
-        is number of cases, cases per 100,000 population when topic is case rates, unconfirmed for strain type.)'
+        is number of cases, cases per 100,000 population when topic is case rates, not established for strain type.)'
     - name: viewby
       data_type: varchar
       description: 'Publisher field viewby, as text; read into viewby (Which breakdown the row belongs to: Total,
@@ -2827,7 +2825,7 @@ sources:
         year and case or death (structural, from the table''s key), and each covers the same reported cases again
         (the dataset description gives them as breakdowns of the same cases and deaths: by state, age group, sex,
         race and ethnicity, HHS region and risk exposure), so groupings are never added to each other or to the
-        Total row. Whether one grouping''s groups add up to the Total is an open question.)'
+        Total row. Whether one grouping''s groups add up to the Total isn''t established.)'
     - name: count
       data_type: varchar
       description: Publisher field count, as text; read into reported_count (Number of cases or deaths as CDC published
@@ -3982,7 +3980,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/cdc_nhsn_hrd.odcs.yaml
       load: snapshot
       load_key: []
@@ -4359,7 +4357,7 @@ sources:
       description: 'Publisher field numconfc19newadmadult18to49per100k, as text; read into numconfc19newadmadult18to49per100k
         (CDC: "Number of new hospital admissions of adult patients ages 18 to 49 years with confirmed COVID-19 captured
         during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population: see openQuestions). Empty in 338 of 22,043 rows on 2026-12-02, never a zero.)'
+        or added (population). Empty in 338 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: numconfc19newadmadult50to64
       data_type: varchar
       description: 'Publisher field numconfc19newadmadult50to64, as text; read into numconfc19newadmadult50to64
@@ -4377,7 +4375,7 @@ sources:
       description: 'Publisher field numconfc19newadmadult50to64per100k, as text; read into numconfc19newadmadult50to64per100k
         (CDC: "Number of new hospital admissions of adult patients ages 50 to 64 years with confirmed COVID-19 captured
         during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population: see openQuestions). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
+        or added (population). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: numconfc19newadmadult65to74
       data_type: varchar
       description: 'Publisher field numconfc19newadmadult65to74, as text; read into numconfc19newadmadult65to74
@@ -4395,7 +4393,7 @@ sources:
       description: 'Publisher field numconfc19newadmadult65to74per100k, as text; read into numconfc19newadmadult65to74per100k
         (CDC: "Number of new hospital admissions of adult patients ages 65 to 74 years with confirmed COVID-19 captured
         during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population: see openQuestions). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
+        or added (population). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: numconfc19newadmadult75plus
       data_type: varchar
       description: 'Publisher field numconfc19newadmadult75plus, as text; read into numconfc19newadmadult75plus
@@ -4414,7 +4412,7 @@ sources:
       description: 'Publisher field numconfc19newadmadult75plusper100k, as text; read into numconfc19newadmadult75plusper100k
         (CDC: "Number of new hospital admissions of adult patients ages 75 years and above with confirmed COVID-19
         captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population: see openQuestions). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
+        or added (population). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: numconfc19newadmped0to4
       data_type: varchar
       description: 'Publisher field numconfc19newadmped0to4, as text; read into numconfc19newadmped0to4 (CDC: "Number
@@ -4432,7 +4430,7 @@ sources:
       description: 'Publisher field numconfc19newadmped0to4per100k, as text; read into numconfc19newadmped0to4per100k
         (CDC: "Number of new hospital admissions of pediatric patients ages 0 to 4 years with confirmed COVID-19
         captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population: see openQuestions). Empty in 5,309 of 22,043 rows on 2026-12-02, never a zero.)'
+        or added (population). Empty in 5,309 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: numconfc19newadmped5to17
       data_type: varchar
       description: 'Publisher field numconfc19newadmped5to17, as text; read into numconfc19newadmped5to17 (CDC:
@@ -4450,7 +4448,7 @@ sources:
       description: 'Publisher field numconfc19newadmped5to17per100k, as text; read into numconfc19newadmped5to17per100k
         (CDC: "Number of new hospital admissions of pediatric patients ages 5 to 17 years with confirmed COVID-19
         captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population: see openQuestions). Empty in 5,376 of 22,043 rows on 2026-12-02, never a zero.)'
+        or added (population). Empty in 5,376 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: numconfc19newadmunk
       data_type: varchar
       description: 'Publisher field numconfc19newadmunk, as text; read into numconfc19newadmunk (CDC: "Number of
@@ -4498,7 +4496,7 @@ sources:
       description: 'Publisher field numconfflunewadmadult18to49per100k, as text; read into numconfflunewadmadult18to49per100k
         (CDC: "Number of new hospital admissions of adult patients ages 18 to 49 years with confirmed Influenza
         captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population: see openQuestions). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
+        or added (population). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: numconfflunewadmadult50to64
       data_type: varchar
       description: 'Publisher field numconfflunewadmadult50to64, as text; read into numconfflunewadmadult50to64
@@ -4517,7 +4515,7 @@ sources:
       description: 'Publisher field numconfflunewadmadult50to64per100k, as text; read into numconfflunewadmadult50to64per100k
         (CDC: "Number of new hospital admissions of adult patients ages 50 to 64 years with confirmed Influenza
         captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population: see openQuestions). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
+        or added (population). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: numconfflunewadmadult65to74
       data_type: varchar
       description: 'Publisher field numconfflunewadmadult65to74, as text; read into numconfflunewadmadult65to74
@@ -4536,7 +4534,7 @@ sources:
       description: 'Publisher field numconfflunewadmadult65to74per100k, as text; read into numconfflunewadmadult65to74per100k
         (CDC: "Number of new hospital admissions of adult patients ages 65 to 74 years with confirmed Influenza
         captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population: see openQuestions). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
+        or added (population). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: numconfflunewadmadult75plus
       data_type: varchar
       description: 'Publisher field numconfflunewadmadult75plus, as text; read into numconfflunewadmadult75plus
@@ -4555,7 +4553,7 @@ sources:
       description: 'Publisher field numconfflunewadmadult75plusper100k, as text; read into numconfflunewadmadult75plusper100k
         (CDC: "Number of new hospital admissions of adult patients ages 75 years and above with confirmed Influenza
         captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population: see openQuestions). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
+        or added (population). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: numconfflunewadmped0to4
       data_type: varchar
       description: 'Publisher field numconfflunewadmped0to4, as text; read into numconfflunewadmped0to4 (CDC: "Number
@@ -4573,7 +4571,7 @@ sources:
       description: 'Publisher field numconfflunewadmped0to4per100k, as text; read into numconfflunewadmped0to4per100k
         (CDC: "Number of new hospital admissions of pediatric patients ages 0 to 4 years with confirmed Influenza
         captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population: see openQuestions). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
+        or added (population). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: numconfflunewadmped5to17
       data_type: varchar
       description: 'Publisher field numconfflunewadmped5to17, as text; read into numconfflunewadmped5to17 (CDC:
@@ -4591,7 +4589,7 @@ sources:
       description: 'Publisher field numconfflunewadmped5to17per100k, as text; read into numconfflunewadmped5to17per100k
         (CDC: "Number of new hospital admissions of pediatric patients ages 5 to 17 years with confirmed Influenza
         captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population: see openQuestions). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
+        or added (population). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: numconfflunewadmunk
       data_type: varchar
       description: 'Publisher field numconfflunewadmunk, as text; read into numconfflunewadmunk (CDC: "Number of
@@ -4641,8 +4639,8 @@ sources:
       description: 'Publisher field numconfrsvnewadmadult18to49per100k, as text; read into numconfrsvnewadmadult18to49per100k
         (CDC: "Number of new hospital admissions of adult patients ages 18 to 49 years with confirmed RSV captured
         during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population: see openQuestions). RSV was voluntary until 2024-11-01 (see the table description).
-        Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
+        or added (population). RSV was voluntary until 2024-11-01 (see the table description). Empty in 14,700 of
+        22,043 rows on 2026-12-02, never a zero.)'
     - name: numconfrsvnewadmadult50to64
       data_type: varchar
       description: 'Publisher field numconfrsvnewadmadult50to64, as text; read into numconfrsvnewadmadult50to64
@@ -4662,8 +4660,8 @@ sources:
       description: 'Publisher field numconfrsvnewadmadult50to64per100k, as text; read into numconfrsvnewadmadult50to64per100k
         (CDC: "Number of new hospital admissions of adult patients ages 50 to 64 years with confirmed RSV captured
         during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population: see openQuestions). RSV was voluntary until 2024-11-01 (see the table description).
-        Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
+        or added (population). RSV was voluntary until 2024-11-01 (see the table description). Empty in 14,700 of
+        22,043 rows on 2026-12-02, never a zero.)'
     - name: numconfrsvnewadmadult65to74
       data_type: varchar
       description: 'Publisher field numconfrsvnewadmadult65to74, as text; read into numconfrsvnewadmadult65to74
@@ -4683,8 +4681,8 @@ sources:
       description: 'Publisher field numconfrsvnewadmadult65to74per100k, as text; read into numconfrsvnewadmadult65to74per100k
         (CDC: "Number of new hospital admissions of adult patients ages 65 to 74 years with confirmed RSV captured
         during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population: see openQuestions). RSV was voluntary until 2024-11-01 (see the table description).
-        Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
+        or added (population). RSV was voluntary until 2024-11-01 (see the table description). Empty in 14,700 of
+        22,043 rows on 2026-12-02, never a zero.)'
     - name: numconfrsvnewadmadult75plus
       data_type: varchar
       description: 'Publisher field numconfrsvnewadmadult75plus, as text; read into numconfrsvnewadmadult75plus
@@ -4704,8 +4702,8 @@ sources:
       description: 'Publisher field numconfrsvnewadmadult75plusper100k, as text; read into numconfrsvnewadmadult75plusper100k
         (CDC: "Number of new hospital admissions of adult patients ages 75 years and above with confirmed RSV captured
         during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population: see openQuestions). RSV was voluntary until 2024-11-01 (see the table description).
-        Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
+        or added (population). RSV was voluntary until 2024-11-01 (see the table description). Empty in 14,700 of
+        22,043 rows on 2026-12-02, never a zero.)'
     - name: numconfrsvnewadmped0to4
       data_type: varchar
       description: 'Publisher field numconfrsvnewadmped0to4, as text; read into numconfrsvnewadmped0to4 (CDC: "Number
@@ -4725,8 +4723,8 @@ sources:
       description: 'Publisher field numconfrsvnewadmped0to4per100k, as text; read into numconfrsvnewadmped0to4per100k
         (CDC: "Number of new hospital admissions of pediatric patients ages 0 to 4 years with confirmed RSV captured
         during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population: see openQuestions). RSV was voluntary until 2024-11-01 (see the table description).
-        Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
+        or added (population). RSV was voluntary until 2024-11-01 (see the table description). Empty in 14,700 of
+        22,043 rows on 2026-12-02, never a zero.)'
     - name: numconfrsvnewadmped5to17
       data_type: varchar
       description: 'Publisher field numconfrsvnewadmped5to17, as text; read into numconfrsvnewadmped5to17 (CDC:
@@ -4746,8 +4744,8 @@ sources:
       description: 'Publisher field numconfrsvnewadmped5to17per100k, as text; read into numconfrsvnewadmped5to17per100k
         (CDC: "Number of new hospital admissions of pediatric patients ages 5 to 17 years with confirmed RSV captured
         during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population: see openQuestions). RSV was voluntary until 2024-11-01 (see the table description).
-        Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
+        or added (population). RSV was voluntary until 2024-11-01 (see the table description). Empty in 14,700 of
+        22,043 rows on 2026-12-02, never a zero.)'
     - name: numconfrsvnewadmunk
       data_type: varchar
       description: 'Publisher field numconfrsvnewadmunk, as text; read into numconfrsvnewadmunk (CDC: "Number of
@@ -5797,8 +5795,8 @@ sources:
       data_type: varchar
       description: 'Publisher field totalconfc19newadmadultper100k, as text; read into totalconfc19newadmadultper100k
         (CDC: "Number of new hospital admissions of adult patients with confirmed COVID-19 captured during the reporting
-        week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
-        see openQuestions). Empty in 338 of 22,043 rows on 2026-12-02, never a zero.)'
+        week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population).
+        Empty in 338 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: totalconfc19newadmcumulativeseasonalsum
       data_type: varchar
       description: 'Publisher field totalconfc19newadmcumulativeseasonalsum, as text; read into totalconfc19newadmcumulativeseasonalsum
@@ -5845,8 +5843,8 @@ sources:
       data_type: varchar
       description: 'Publisher field totalconfc19newadmpedper100k, as text; read into totalconfc19newadmpedper100k
         (CDC: "Number of new hospital admissions of pediatric patients with confirmed COVID-19 captured during the
-        reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
-        see openQuestions). Empty in 356 of 22,043 rows on 2026-12-02, never a zero.)'
+        reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population).
+        Empty in 356 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: totalconfc19newadmpedper_1
       data_type: varchar
       description: 'Publisher field totalconfc19newadmpedper_1, as text; read into totalconfc19newadmpedper_1 (CDC:
@@ -5857,8 +5855,8 @@ sources:
       data_type: varchar
       description: 'Publisher field totalconfc19newadmper100k, as text; read into totalconfc19newadmper100k (CDC:
         "Number of new hospital admissions of patients with confirmed COVID-19 captured during the reporting week
-        (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population: see
-        openQuestions). Empty in 338 of 22,043 rows on 2026-12-02, never a zero.)'
+        (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population). Empty
+        in 338 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: totalconfc19newadmpercho
       data_type: varchar
       description: 'Publisher field totalconfc19newadmpercho, as text; read into totalconfc19newadmpercho (CDC:
@@ -5876,13 +5874,13 @@ sources:
       description: 'Publisher field totalconfc19newadmperchosprepabove80pct, as text; read into totalconfc19newadmperchosprepabove80pct
         (CDC: "Binary indicator of jurisdictions with greater than 80% of total hospitals reporting new admissions
         of patients with confirmed COVID-19 for Sunday through Saturday of the reporting week". CDC''s binary indicator,
-        0 or 1; which value means above is an open question. Empty in 0 of 22,043 rows on 2026-12-02, never a zero.)'
+        0 or 1; which value means above isn''t established. Empty in 0 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: totalconfc19newadmperchosprepabove90pct
       data_type: varchar
       description: 'Publisher field totalconfc19newadmperchosprepabove90pct, as text; read into totalconfc19newadmperchosprepabove90pct
         (CDC: "Binary indicator of jurisdictions with greater than 90% of total hospitals reporting new admissions
         of patients with confirmed COVID-19 for Sunday through Saturday of the reporting week". CDC''s binary indicator,
-        0 or 1; which value means above is an open question. Empty in 0 of 22,043 rows on 2026-12-02, never a zero.)'
+        0 or 1; which value means above isn''t established. Empty in 0 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: totalconffluhosppats
       data_type: varchar
       description: 'Publisher field totalconffluhosppats, as text; read into totalconffluhosppats (CDC: "Total number
@@ -5970,8 +5968,8 @@ sources:
       data_type: varchar
       description: 'Publisher field totalconfflunewadmadultper100k, as text; read into totalconfflunewadmadultper100k
         (CDC: "Number of new hospital admissions of adult patients with confirmed Influenza captured during the
-        reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
-        see openQuestions). Empty in 12,553 of 22,043 rows on 2026-12-02, never a zero.)'
+        reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population).
+        Empty in 12,553 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: totalconfflunewadmcumulativeseasonalsum
       data_type: varchar
       description: 'Publisher field totalconfflunewadmcumulativeseasonalsum, as text; read into totalconfflunewadmcumulativeseasonalsum
@@ -6019,7 +6017,7 @@ sources:
       description: 'Publisher field totalconfflunewadmpedper100k, as text; read into totalconfflunewadmpedper100k
         (CDC: "Number of new hospital admissions of pediatric patients with confirmed Influenza captured during
         the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added
-        (population: see openQuestions). Empty in 12,559 of 22,043 rows on 2026-12-02, never a zero.)'
+        (population). Empty in 12,559 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: totalconfflunewadmpedper_1
       data_type: varchar
       description: 'Publisher field totalconfflunewadmpedper_1, as text; read into totalconfflunewadmpedper_1 (CDC:
@@ -6030,8 +6028,8 @@ sources:
       data_type: varchar
       description: 'Publisher field totalconfflunewadmper100k, as text; read into totalconfflunewadmper100k (CDC:
         "Number of new hospital admissions of patients with confirmed Influenza captured during the reporting week
-        (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population: see
-        openQuestions). Empty in 893 of 22,043 rows on 2026-12-02, never a zero.)'
+        (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population). Empty
+        in 893 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: totalconfflunewadmpercho
       data_type: varchar
       description: 'Publisher field totalconfflunewadmpercho, as text; read into totalconfflunewadmpercho (CDC:
@@ -6049,13 +6047,13 @@ sources:
       description: 'Publisher field totalconfflunewadmperchosprepabove80pct, as text; read into totalconfflunewadmperchosprepabove80pct
         (CDC: "Binary indicator of jurisdictions with greater than 80% of total hospitals reporting new admissions
         of patients with confirmed influenza for Sunday through Saturday of the reporting week". CDC''s binary indicator,
-        0 or 1; which value means above is an open question. Empty in 0 of 22,043 rows on 2026-12-02, never a zero.)'
+        0 or 1; which value means above isn''t established. Empty in 0 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: totalconfflunewadmperchosprepabove90pct
       data_type: varchar
       description: 'Publisher field totalconfflunewadmperchosprepabove90pct, as text; read into totalconfflunewadmperchosprepabove90pct
         (CDC: "Binary indicator of jurisdictions with greater than 90% of total hospitals reporting new admissions
         of patients with confirmed influenza for Sunday through Saturday of the reporting week". CDC''s binary indicator,
-        0 or 1; which value means above is an open question. Empty in 0 of 22,043 rows on 2026-12-02, never a zero.)'
+        0 or 1; which value means above isn''t established. Empty in 0 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: totalconfnewadmcumulativeseasonalsum
       data_type: varchar
       description: 'Publisher field totalconfnewadmcumulativeseasonalsum, as text; read into totalconfnewadmcumulativeseasonalsum
@@ -6153,9 +6151,9 @@ sources:
       data_type: varchar
       description: 'Publisher field totalconfrsvnewadmadultper100k, as text; read into totalconfrsvnewadmadultper100k
         (CDC: "Number of new hospital admissions of adult patients with confirmed RSV captured during the reporting
-        week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
-        see openQuestions). RSV was voluntary until 2024-11-01 (see the table description). Empty in 12,461 of 22,043
-        rows on 2026-12-02, never a zero.)'
+        week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population).
+        RSV was voluntary until 2024-11-01 (see the table description). Empty in 12,461 of 22,043 rows on 2026-12-02,
+        never a zero.)'
     - name: totalconfrsvnewadmcumulativeseasonalsum
       data_type: varchar
       description: 'Publisher field totalconfrsvnewadmcumulativeseasonalsum, as text; read into totalconfrsvnewadmcumulativeseasonalsum
@@ -6205,9 +6203,9 @@ sources:
       data_type: varchar
       description: 'Publisher field totalconfrsvnewadmpedper100k, as text; read into totalconfrsvnewadmpedper100k
         (CDC: "Number of new hospital admissions of pediatric patients with confirmed RSV captured during the reporting
-        week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
-        see openQuestions). RSV was voluntary until 2024-11-01 (see the table description). Empty in 12,461 of 22,043
-        rows on 2026-12-02, never a zero.)'
+        week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population).
+        RSV was voluntary until 2024-11-01 (see the table description). Empty in 12,461 of 22,043 rows on 2026-12-02,
+        never a zero.)'
     - name: totalconfrsvnewadmpedper_1
       data_type: varchar
       description: 'Publisher field totalconfrsvnewadmpedper_1, as text; read into totalconfrsvnewadmpedper_1 (CDC:
@@ -6218,9 +6216,8 @@ sources:
       data_type: varchar
       description: 'Publisher field totalconfrsvnewadmper100k, as text; read into totalconfrsvnewadmper100k (CDC:
         "Number of new hospital admissions of patients with confirmed RSV captured during the reporting week (Sunday
-        - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population: see openQuestions).
-        RSV was voluntary until 2024-11-01 (see the table description). Empty in 12,458 of 22,043 rows on 2026-12-02,
-        never a zero.)'
+        - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population). RSV was voluntary
+        until 2024-11-01 (see the table description). Empty in 12,458 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: totalconfrsvnewadmpercho
       data_type: varchar
       description: 'Publisher field totalconfrsvnewadmpercho, as text; read into totalconfrsvnewadmpercho (CDC:
@@ -6238,13 +6235,13 @@ sources:
       description: 'Publisher field totalconfrsvnewadmperchosprepabove80pct, as text; read into totalconfrsvnewadmperchosprepabove80pct
         (CDC: "Binary indicator of jurisdictions with greater than 80% of total hospitals reporting new admissions
         of patients with confirmed RSV for Sunday through Saturday of the reporting week". CDC''s binary indicator,
-        0 or 1; which value means above is an open question. Empty in 0 of 22,043 rows on 2026-12-02, never a zero.)'
+        0 or 1; which value means above isn''t established. Empty in 0 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: totalconfrsvnewadmperchosprepabove90pct
       data_type: varchar
       description: 'Publisher field totalconfrsvnewadmperchosprepabove90pct, as text; read into totalconfrsvnewadmperchosprepabove90pct
         (CDC: "Binary indicator of jurisdictions with greater than 90% of total hospitals reporting new admissions
         of patients with confirmed RSV for Sunday through Saturday of the reporting week". CDC''s binary indicator,
-        0 or 1; which value means above is an open question. Empty in 0 of 22,043 rows on 2026-12-02, never a zero.)'
+        0 or 1; which value means above isn''t established. Empty in 0 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: weekendingdate
       data_type: varchar
       description: 'Publisher field weekendingdate, as text; read into week_end (CDC: "MMWR week end date" (Week
@@ -6264,7 +6261,7 @@ sources:
       for a wide table the adapter''s structural reshaping of them (see the staging model). Only the full load the
       dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/cdc_nhsn_nursing_home_resp.odcs.yaml
       load: snapshot
       load_key: []
@@ -6420,18 +6417,17 @@ sources:
       description: 'Publisher field _95_ci, as text; read into ci_95 (CDC''s 95% confidence interval for the coverage
         estimate, in percent, exactly as CDC writes it: the lower and upper ends in one text field, ''lower to upper''
         (column ''95% CI (%)''). An example is ''92.2 to 96.1''. Kept as sent: splitting it into two numbers changes
-        the value, so it waits for a staging extension (#172). No value when CDC gives no interval.)'
+        the value, so it waits for a staging extension. No value when CDC gives no interval.)'
     - name: coverage_estimate
       data_type: varchar
       description: 'Publisher field coverage_estimate, as text; read into coverage_estimate (Estimated percent of
         children in the group vaccinated with the vaccine and dose by the given age (a weighted survey estimate;
         column ''Estimate (%)'', description ''The estimated percent of children vaccinated''). NA is stored as
-        no value, never as zero; CDC doesn''t define NA for this table (an open question in the contract).); estimate_as_published
-        (The estimate exactly as CDC published it, a number or NA (column ''Estimate (%)''). Kept so NA is never
-        lost when coverage_estimate is empty. Required because no row left the estimate out on 2026-12-11 (SoQL
-        count of rows where coverage_estimate is null: 0; the only non-numeric value published was NA, 2,114 rows),
-        so a vanished or renamed estimate field fails the load rather than passing the percent range check over
-        an empty column.)'
+        no value, never as zero; CDC doesn''t define NA for this table.); estimate_as_published (The estimate exactly
+        as CDC published it, a number or NA (column ''Estimate (%)''). Kept so NA is never lost when coverage_estimate
+        is empty. Required because no row left the estimate out on 2026-12-11 (SoQL count of rows where coverage_estimate
+        is null: 0; the only non-numeric value published was NA, 2,114 rows), so a vanished or renamed estimate
+        field fails the load rather than passing the percent range check over an empty column.)'
     - name: dimension
       data_type: varchar
       description: 'Publisher field dimension, as text; read into dimension (The age by which the dose was given
@@ -6450,7 +6446,7 @@ sources:
         description: the dose of vaccine, ≥1 to ≥4). Examples are ''≥3 Doses'', ''≥4 Doses'', ''Full Series'' or
         ''Primary Series'' for Hib, and ''≥1 Dose, 3 Day (Birth Dose)'' for hepatitis B. No value when the vaccine
         name carries it (MMR, varicella) or for the Combined 7 Series, influenza and rotavirus. What each series
-        counts is an open question until the codebook is read.)'
+        counts isn''t established.)'
     - name: geography
       data_type: varchar
       description: 'Publisher field geography, as text; read into geography (The place the estimate is for: United
@@ -6472,7 +6468,7 @@ sources:
       description: 'Publisher field vaccine, as text; read into vaccine (The vaccine the coverage is for, as CDC
         names it (column description: ''The name of the vaccine for which estimates are calculated''); for MMR and
         varicella the dose is part of the name (''≥1 Dose MMR''). What the Combined 7 Series counts is not yet read
-        from CDC''s codebook (an open question in the contract).)'
+        from CDC''s codebook.)'
     - name: year_season
       data_type: varchar
       description: 'Publisher field year_season, as text; read into year_season (The birth year, two-year birth
@@ -6542,7 +6538,7 @@ sources:
       description: Publisher field dose, as text; read into dose (The dose or definition the coverage counts, for
         vaccines whose name doesn't carry it, for example '≥1 Dose Tdap', 'Up-to-Date, Males and Females' for HPV,
         '≥2 Doses or history of disease' for varicella. Empty when the dose is in the vaccine name. What up to date
-        means for each vaccine and year is an open question (up_to_date_definition).)
+        means for each vaccine and year isn't established (up_to_date_definition).)
     - name: geography
       data_type: varchar
       description: 'Publisher field geography, as text; read into geography (The place the estimate is for: United
@@ -6698,8 +6694,7 @@ sources:
       description: 'Publisher field label, as text; read into label (Notifiable condition as named in the NNDSS
         tables (for example Legionellosis, Candida auris, clinical; Syphilis, Primary and secondary). Some labels
         name a case status ('', Confirmed'', '', Probable'') or a total ('', Total'' or '', total''); each is its
-        own series, and which labels sit beside which is in the table''s idDimensions description and openQuestions.
-        Case definitions: https://ndc.services.cdc.gov/.)'
+        own series. Case definitions: https://ndc.services.cdc.gov/.)'
     - name: location1
       data_type: varchar
       description: Publisher field location1, as text; read into location1 (Name of a single jurisdiction (state,
@@ -6712,9 +6707,9 @@ sources:
       data_type: varchar
       description: 'Publisher field m1, as text; read into m1 (Cases reported for this condition and area in this
         MMWR week (publisher column ''Current week''). Empty only where the flag column m1_flag holds a code; a
-        count flagged ''-'' (no reported cases) means not reported (maintainer''s declaration, see noCasesCode):
-        it has no number and is never counted as 0. Under COVID-19-associated pediatric mortality and influenza-associated
-        pediatric mortality, this counts deaths of children under 18, not cases.)'
+        count flagged ''-'' (no reported cases) means not reported: it has no number and is never counted as 0.
+        Under COVID-19-associated pediatric mortality and influenza-associated pediatric mortality, this counts
+        deaths of children under 18, not cases.)'
     - name: m1_flag
       data_type: varchar
       description: 'Publisher field m1_flag, as text; read into m1_flag (Why the current-week count is empty. Codes
@@ -6737,9 +6732,9 @@ sources:
       description: 'Publisher field m3, as text; read into m3 (Cumulative cases so far in this MMWR year up to and
         including this week (year to date). Cumulative: take the latest week, never sum across weeks. Can be incomplete
         if the condition was reportable for only part of the year (publisher footnote). Empty only where the flag
-        column m3_flag holds a code; a count flagged ''-'' (no reported cases) means not reported (maintainer''s
-        declaration, see noCasesCode): it has no number and is never counted as 0. Under COVID-19-associated pediatric
-        mortality and influenza-associated pediatric mortality, this counts deaths of children under 18, not cases.)'
+        column m3_flag holds a code; a count flagged ''-'' (no reported cases) means not reported: it has no number
+        and is never counted as 0. Under COVID-19-associated pediatric mortality and influenza-associated pediatric
+        mortality, this counts deaths of children under 18, not cases.)'
     - name: m3_flag
       data_type: varchar
       description: 'Publisher field m3_flag, as text; read into m3_flag (Why the current-year year-to-date count
@@ -6748,11 +6743,11 @@ sources:
       data_type: varchar
       description: 'Publisher field m4, as text; read into m4 (Cumulative cases in the previous MMWR year up to
         the same week, as published in this week''s table. The codebook doesn''t say whether it counts the same
-        thing as that year''s own year-to-date (m3); for some conditions the two differ widely (see openQuestions),
-        so it is shown beside m3, never in its place. Empty only where the flag column m4_flag holds a code; a count
-        flagged ''-'' (no reported cases) means not reported (maintainer''s declaration, see noCasesCode): it has
-        no number and is never counted as 0. Under COVID-19-associated pediatric mortality and influenza-associated
-        pediatric mortality, this counts deaths of children under 18, not cases.)'
+        thing as that year''s own year-to-date (m3); for some conditions the two differ widely, so it is shown beside
+        m3, never in its place. Empty only where the flag column m4_flag holds a code; a count flagged ''-'' (no
+        reported cases) means not reported: it has no number and is never counted as 0. Under COVID-19-associated
+        pediatric mortality and influenza-associated pediatric mortality, this counts deaths of children under 18,
+        not cases.)'
     - name: m4_flag
       data_type: varchar
       description: 'Publisher field m4_flag, as text; read into m4_flag (Why the previous-year year-to-date count
@@ -6856,7 +6851,7 @@ sources:
       description: Publisher field ifsac_category, as text; read into ifsac_category (For foodborne outbreaks only,
         the IFSAC (Interagency Food Safety Analytics Collaboration) food category of the contaminated ingredient,
         or 'Multiple' when the ingredients fall in more than one category (column description). 'N/A' is also published,
-        with no meaning stated (open question). Empty when not categorised.)
+        with no meaning stated. Empty when not categorised.)
     - name: illnesses
       data_type: varchar
       description: Publisher field illnesses, as text; read into illnesses (Estimated total number of primary cases
@@ -7070,7 +7065,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/cdc_nrevss_positivity.odcs.yaml
       load: snapshot
       load_key: []
@@ -7091,13 +7086,13 @@ sources:
       description: 'Publisher field percent_test_positivity, as text; read into percent_test_positivity (Percent
         of laboratory tests for the virus that were positive in the week, nationally: positive tests divided by
         all tests, times 100 (dataset description). Counts tests, not people (dataset description). An empty value
-        is kept empty, never read as zero; what CDC means by an empty value is not stated (see openQuestions).)'
+        is kept empty, never read as zero; what CDC means by an empty value is not stated.)'
     - name: week_end
       data_type: varchar
       description: 'Publisher field week_end, as text; read into week_end (The Saturday that ends the MMWR week
         (column description: ''Date of Saturday of the MMWR week''). For COVID-19 and RSV, the week the tests were
         performed (dataset description: laboratories report ''the total number of SARS-CoV-2 and RSV tests performed
-        that week''); which date puts an influenza test in a week is not stated (see openQuestions).)'
+        that week''); which date puts an influenza test in a week is not stated.)'
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
@@ -7112,7 +7107,7 @@ sources:
       the adapter''s structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST
       pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/cdc_nssp_ed_demographics.odcs.yaml
       load: snapshot
       load_key: []
@@ -7225,20 +7220,19 @@ sources:
       data_type: varchar
       description: 'Publisher field ed_trends_covid, as text; read into ed_trends_covid (CDC''s trend for COVID-19
         emergency department visits in the week, exactly as written: Increasing, Decreasing, No Change, Sparse,
-        Limited Data or Data Unavailable, or empty (see openQuestions). For Health Service Area (county) rows, the
-        dataset description says a week is increasing or decreasing when the 95% interval of the smoothed slope
-        excludes zero, stable (written No Change) when it includes zero, and sparse when too many weeks are 0% to
-        fit a model. How the state and national trends are set is not stated (see openQuestions).)'
+        Limited Data or Data Unavailable, or empty. For Health Service Area (county) rows, the dataset description
+        says a week is increasing or decreasing when the 95% interval of the smoothed slope excludes zero, stable
+        (written No Change) when it includes zero, and sparse when too many weeks are 0% to fit a model. How the
+        state and national trends are set is not stated.)'
     - name: ed_trends_influenza
       data_type: varchar
       description: Publisher field ed_trends_influenza, as text; read into ed_trends_influenza (CDC's trend for
         influenza emergency department visits in the week, exactly as written (same categories as the COVID-19 trend),
-        or empty (see openQuestions).)
+        or empty.)
     - name: ed_trends_rsv
       data_type: varchar
       description: Publisher field ed_trends_rsv, as text; read into ed_trends_rsv (CDC's trend for RSV emergency
-        department visits in the week, exactly as written (same categories as the COVID-19 trend), or empty (see
-        openQuestions).)
+        department visits in the week, exactly as written (same categories as the COVID-19 trend), or empty.)
     - name: fips
       data_type: varchar
       description: 'Publisher field fips, as text; read into fips (The county''s FIPS code, as CDC publishes it:
@@ -7267,9 +7261,9 @@ sources:
       data_type: varchar
       description: 'Publisher field percent_visits_combined, as text; read into percent_visits_combined (Percent
         of all emergency department visits in the week that were for COVID-19, influenza or RSV combined: CDC''s
-        published combined figure. How CDC builds it is in the NSSP Companion Guide, not in the data (see openQuestions);
-        it is never computed here by adding the three virus columns. Empty in more rows than the single-virus columns
-        (245,165 of 692,881 rows filled on 2026-11-25; see openQuestions).)'
+        published combined figure. How CDC builds it is in the NSSP Companion Guide, not in the data; it is never
+        computed here by adding the three virus columns. Empty in more rows than the single-virus columns (245,165
+        of 692,881 rows filled on 2026-11-25).)'
     - name: percent_visits_covid
       data_type: varchar
       description: Publisher field percent_visits_covid, as text; read into percent_visits_covid (Percent of all
@@ -7289,24 +7283,23 @@ sources:
       data_type: varchar
       description: Publisher field percent_visits_smoothed, as text; read into percent_visits_smoothed_combined
         (The smoothed percent of emergency department visits for COVID-19, influenza and RSV combined. What the
-        smoothing averages over is not in the data (see openQuestions). Published under the field name percent_visits_smoothed;
-        CDC's column label is percent_visits_smoothed_combined.)
+        smoothing averages over is not in the data. Published under the field name percent_visits_smoothed; CDC's
+        column label is percent_visits_smoothed_combined.)
     - name: percent_visits_smoothed_1
       data_type: varchar
       description: Publisher field percent_visits_smoothed_1, as text; read into percent_visits_smoothed_influenza
         (The smoothed percent of emergency department visits for influenza. What the smoothing averages over is
-        not in the data (see openQuestions). Published under the field name percent_visits_smoothed_1; CDC's column
-        label is percent_visits_smoothed_influenza.)
+        not in the data. Published under the field name percent_visits_smoothed_1; CDC's column label is percent_visits_smoothed_influenza.)
     - name: percent_visits_smoothed_covid
       data_type: varchar
       description: Publisher field percent_visits_smoothed_covid, as text; read into percent_visits_smoothed_covid
         (The smoothed percent of emergency department visits for COVID-19. What the smoothing averages over is not
-        in the data (see openQuestions).)
+        in the data.)
     - name: percent_visits_smoothed_rsv
       data_type: varchar
       description: Publisher field percent_visits_smoothed_rsv, as text; read into percent_visits_smoothed_rsv (The
         smoothed percent of emergency department visits for RSV. What the smoothing averages over is not in the
-        data (see openQuestions).)
+        data.)
     - name: trend_source
       data_type: varchar
       description: 'Publisher field trend_source, as text; read into trend_source (Which area the row''s figures
@@ -7960,7 +7953,7 @@ sources:
       description: 'Publisher field site_wval_category, as text; read into site_wval_category (CDC''s category for
         the site''s WVAL in the week, exactly as written: Very Low, Low, Moderate, High or Very High, ordinal, on
         cut-offs of its own for each virus; the column description adds a ''limited/no data'' category for weeks
-        with too little data to calculate a WVAL (not seen on 2026-12-02; its exact wording is an open question).
+        with too little data to calculate a WVAL (not seen on 2026-12-02; its exact wording isn''t established).
         Cut-offs on CDC''s WVAL methods page (read 2026-12-02), each category up to and including its upper value.
         SARS-CoV-2 (COVID-19): Very Low up to 2.6, Low up to 4.9, Moderate up to 7.9, High up to 11.6, Very High
         above 11.6. Influenza A: up to 2.4, 5.5, 10.2, 15.6, Very High above 15.6. RSV: up to 1.7, 3.4, 5.4, 8.1,
@@ -7979,7 +7972,7 @@ sources:
       description: Publisher field state_territory, as text; read into state_territory (The state, District of Columbia,
         US territory or Freely Associated State the treatment plant is in, by full name as published (such as Michigan,
         District of Columbia, Guam). The column description says a 2-letter abbreviation, but every row had the
-        full name on 2026-12-02 (see openQuestions).)
+        full name on 2026-12-02.)
     - name: week_end
       data_type: varchar
       description: Publisher field week_end, as text; read into week_end (The last day of the CDC/MMWR reporting
@@ -8257,7 +8250,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/cdc_rsv_adult_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -8290,7 +8283,7 @@ sources:
       description: Publisher field ci_half_width_95pct, as text; read into ci_half_width_95pct (Half the width of
         the estimate's 95% confidence interval (column '95% Confidence Interval Half Width'). Its values (up to
         62 on 2026-11-25) read as percentage points while the estimate reads as a proportion, so the two are on
-        different scales (open question 'Scale'); kept as published.)
+        different scales; kept as published.)
     - name: demographic_level
       data_type: varchar
       description: 'Publisher field demographic_level, as text; read into demographic_level (The kind of group the
@@ -8306,13 +8299,13 @@ sources:
       description: Publisher field estimate, as text; read into estimate (Share of adults in the age group ever
         vaccinated against RSV (Up-to-date rows), or in the vaccination and intent category, weighted to the population
         (column 'Estimate (%)'); cumulative through the week. Every value published on 2026-11-25 lay between 0
-        and 0.72, so it reads as a proportion although the column says % (open question 'Scale'); it is kept exactly
-        as published, never rescaled. Empty where CDC suppressed it, never zero.)
+        and 0.72, so it reads as a proportion although the column says %; it is kept exactly as published, never
+        rescaled. Empty where CDC suppressed it, never zero.)
     - name: geography_level
       data_type: varchar
       description: 'Publisher field geography_level, as text; read into geography_level (The kind of place, as published:
         National or Region (HHS region). The column description also lists State, but no state row was published
-        on 2026-11-25 (open question ''States'').)'
+        on 2026-11-25.)'
     - name: geography_name
       data_type: varchar
       description: 'Publisher field geography_name, as text; read into geography_name (The place, as CDC names it:
@@ -8334,8 +8327,8 @@ sources:
       data_type: varchar
       description: 'Publisher field suppression_flag, as text; read into suppression_flag (CDC''s suppression flag,
         exactly as published: ''1'' on rows whose estimate is empty, ''0'' otherwise (on 2026-11-25). The column
-        has no description; the footnotes give the suppression rule (open question ''Suppression flag''). Not required:
-        a column with no documented meaning never fails the load when empty; the fill-rate check warns instead.)'
+        has no description; the footnotes give the suppression rule. Not required: a column with no documented meaning
+        never fails the load when empty; the fill-rate check warns instead.)'
     - name: unweighted_sample_size
       data_type: varchar
       description: Publisher field unweighted_sample_size, as text; read into unweighted_sample_size (Number of
@@ -8364,7 +8357,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/cdc_rsvnet_clinical.odcs.yaml
       load: snapshot
       load_key: []
@@ -8481,9 +8474,9 @@ sources:
         had all doses of all required vaccines: Alabama, Delaware, Florida, Georgia, Iowa, Mississippi, New Hampshire
         and New Jersey, and in Kentucky most private schools (public schools there reported each vaccine). In those
         states a 2023-24 MMR, DTaP or polio percent is an all-required-vaccines percent, so it is not the same measure
-        as another state''s. Hepatitis B and other school years are open question ''Empty dose''. CDC''s column
-        description says this column holds the dose (≥1 to ≥4) and applies only to coverage rows; what is published
-        differs (no ≥n values, exemption types here), so the description follows what is published.)'
+        as another state''s. Hepatitis B and other school years aren''t established. CDC''s column description says
+        this column holds the dose (≥1 to ≥4) and applies only to coverage rows; what is published differs (no ≥n
+        values, exemption types here), so the description follows what is published.)'
     - name: foot_notes
       data_type: varchar
       description: Publisher field foot_notes, as text; read into foot_notes (CDC's footnote symbols for the row,
@@ -8495,12 +8488,11 @@ sources:
       description: 'Publisher field geography, as text; read into geography (The place: a state or DC; a city or
         part of a state that reports separately (''NY-City of New York'', ''NY-Rest of state'', ''TX-City of Houston''),
         published beside its state''s own row and never added to it (for 2023-24 the MMWR says Houston''s and New
-        York City''s data ''were also included in data submitted by their state''; other years are open question
-        ''Places''); ''United States'' (for the 2023-24 school year the MMWR: ''National estimates measure coverage
-        and exemptions among all kindergartners'', from 49 states and DC); or ''U.S. Median'', a median as CDC labels
-        it, never a national estimate (for 2023-24 the MMWR: medians ''indicate the midpoint of state-level estimates'',
-        from 49 states and DC). Other school years are open question ''National row''. No territory was published
-        on 2026-11-25.)'
+        York City''s data ''were also included in data submitted by their state''; other years aren''t established);
+        ''United States'' (for the 2023-24 school year the MMWR: ''National estimates measure coverage and exemptions
+        among all kindergartners'', from 49 states and DC); or ''U.S. Median'', a median as CDC labels it, never
+        a national estimate (for 2023-24 the MMWR: medians ''indicate the midpoint of state-level estimates'', from
+        49 states and DC). Other school years aren''t established. No territory was published on 2026-11-25.)'
     - name: geography_type
       data_type: varchar
       description: 'Publisher field geography_type, as text; read into geography_type (The kind of place: ''National''
@@ -8511,8 +8503,8 @@ sources:
       data_type: varchar
       description: Publisher field number_of_exemptions, as text; read into number_of_exemptions (Number of vaccine
         exemptions among kindergartners, as CDC labels it (column 'Number of Exemptions'); published only on exemption
-        rows. Whether it counts children or exemptions is open question 'Exemption count'; footnote § says some
-        states reported exemptions per vaccine.)
+        rows. Whether it counts children or exemptions isn't established; footnote § says some states reported exemptions
+        per vaccine.)
     - name: percent_surveyed
       data_type: varchar
       description: 'Publisher field percent_surveyed, as text; read into percent_surveyed (Percent of enrolled kindergartners
@@ -8534,7 +8526,7 @@ sources:
       data_type: varchar
       description: Publisher field vaccine, as text; read into vaccine (The vaccine the row is for, as CDC names
         it, or 'Exemption' for exemption rows (column 'Vaccine/Exemption'). 'MMR (PAC)' is a separate MMR measure
-        whose meaning is an open question ('MMR (PAC)').)
+        whose meaning isn't established ('MMR (PAC)').)
     - name: year_season
       data_type: varchar
       description: Publisher field year_season, as text; read into year_season (The school year, as CDC writes it
@@ -8735,7 +8727,7 @@ sources:
       data_type: varchar
       description: Publisher field Year, as text; read into year (The year (column 'Year'). For congenital syphilis
         it is the infant's year of birth (report page 310); for the other three, which date sets the year is not
-        stated in the pages read (open question 'Year').)
+        stated in the pages read.)
     - name: document_retrieved_at
       data_type: varchar
       description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
@@ -8792,7 +8784,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.2.2
       contract: contracts/cdc_svi_county.odcs.yaml
       load: snapshot
       load_key: []
@@ -8849,7 +8841,7 @@ sources:
       description: 'Publisher field M_TOTPOP, as text; read into acs_population_moe (Margin of error of the ACS
         population estimate at 90% confidence (M_TOTPOP; documentation: the estimate minus and plus the MOE gives
         the 90% interval). It reads 0 in 3,019 of the 3,144 counties (2026-11-27); the documentation does not say
-        why (see openQuestions).)'
+        why.)'
     - name: RPL_THEME1
       data_type: varchar
       description: 'Publisher field RPL_THEME1, as text; read into rank_socioeconomic (Theme 1, socioeconomic status:
@@ -8924,7 +8916,7 @@ sources:
       publisher laid it out; staging reshapes it (column_groups). Only the full load the dataset''s LATEST pointer
       names is read.'
     meta:
-      raw_contract_version: 0.2.2
+      raw_contract_version: 0.2.3
       contract: contracts/cdc_tb_age_group.odcs.yaml
       load: snapshot
       load_key: []
@@ -9575,7 +9567,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/census_ansi_county.odcs.yaml
       load: snapshot
       load_key: []
@@ -9648,7 +9640,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/census_ansi_place.odcs.yaml
       load: snapshot
       load_key: []
@@ -9732,7 +9724,7 @@ sources:
       the adapter''s structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST
       pointer names is read.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/census_ansi_state.odcs.yaml
       load: snapshot
       load_key: []
@@ -9793,7 +9785,7 @@ sources:
       or for a wide table the adapter''s structural reshaping of them (see the staging model). Only the full load
       the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.2
+      raw_contract_version: 0.3.3
       contract: contracts/census_county_pop.odcs.yaml
       load: snapshot
       load_key: []
@@ -9863,7 +9855,7 @@ sources:
       text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the
       staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.2
+      raw_contract_version: 0.2.3
       contract: contracts/census_state_pop_age.odcs.yaml
       load: snapshot
       load_key: []
@@ -10075,7 +10067,7 @@ sources:
       data_type: varchar
       description: Publisher field State, as text; read into state (The state, DC or territory, by its two-letter
         postal code as CMS writes it (PR, GU, VI, AS and MP are territories). The figure pools that place's reporting
-        hospitals; whose state a hospital is counted in is an open question.)
+        hospitals; whose state a hospital is counted in isn't established.)
     - name: document_retrieved_at
       data_type: varchar
       description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
@@ -10326,22 +10318,22 @@ sources:
       data_type: varchar
       description: Publisher field AVG(Cumulative case rate race) (alias), as text; read into case_rate_race (The
         dashboard's cumulative case rate for the race group, as published. What it is a rate per, and the population
-        behind it, are not stated (see openQuestions), so no answer uses it yet.)
+        behind it, are not stated, so no answer uses it yet.)
     - name: AVG(Cumulative case rate sex (Sheet 121)) (alias)
       data_type: varchar
       description: Publisher field AVG(Cumulative case rate sex (Sheet 121)) (alias), as text; read into case_rate_sex
         (The dashboard's cumulative case rate for the sex group, as published. What it is a rate per, and the population
-        behind it, are not stated (see openQuestions), so no answer uses it yet.)
+        behind it, are not stated, so no answer uses it yet.)
     - name: AVG(Cumulative death rate race) (alias)
       data_type: varchar
       description: Publisher field AVG(Cumulative death rate race) (alias), as text; read into death_rate_race (The
         dashboard's cumulative death rate for the race group, as published. What it is a rate per, and the population
-        behind it, are not stated (see openQuestions), so no answer uses it yet.)
+        behind it, are not stated, so no answer uses it yet.)
     - name: AVG(Cumulative death rate sex (Sheet 121)) (alias)
       data_type: varchar
       description: Publisher field AVG(Cumulative death rate sex (Sheet 121)) (alias), as text; read into death_rate_sex
         (The dashboard's cumulative death rate for the sex group, as published. What it is a rate per, and the population
-        behind it, are not stated (see openQuestions), so no answer uses it yet.)
+        behind it, are not stated, so no answer uses it yet.)
     - name: Age Group 1 (alias)
       data_type: varchar
       description: Publisher field Age Group 1 (alias), as text; read into age_group (The age group in years, as
@@ -10399,7 +10391,7 @@ sources:
       in the lake. The server reads it from the publisher on each question and runs these models in memory; dbt
       reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/detroit_dhd_covid_hospital.odcs.yaml
       load: snapshot
       load_key: []
@@ -10452,7 +10444,7 @@ sources:
       The server reads it from the publisher on each question and runs these models in memory; dbt reads it only
       from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/detroit_dhd_covid_vax_age.odcs.yaml
       load: snapshot
       load_key: []
@@ -10503,7 +10495,7 @@ sources:
       in the lake. The server reads it from the publisher on each question and runs these models in memory; dbt
       reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/detroit_dhd_covid_vax_michigan.odcs.yaml
       load: snapshot
       load_key: []
@@ -10591,7 +10583,7 @@ sources:
       (ADR 0009): never in the lake. The server reads it from the publisher on each question and runs these models
       in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.2.0
       contract: contracts/detroit_dhd_covid_vax_places.odcs.yaml
       load: snapshot
       load_key: []
@@ -10699,7 +10691,7 @@ sources:
       in the lake. The server reads it from the publisher on each question and runs these models in memory; dbt
       reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/detroit_dhd_covid_vax_sex.odcs.yaml
       load: snapshot
       load_key: []
@@ -10757,7 +10749,7 @@ sources:
       The server reads it from the publisher on each question and runs these models in memory; dbt reads it only
       from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/detroit_dhd_covid_zip.odcs.yaml
       load: snapshot
       load_key: []
@@ -10814,7 +10806,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/detroit_dhd_ehe.odcs.yaml
       load: snapshot
       load_key: []
@@ -10905,8 +10897,7 @@ sources:
     - name: SUM(Rate)
       data_type: varchar
       description: Publisher field SUM(Rate), as text; read into rate (The case rate the chart plots for the place
-        and year. The dashboard does not state its denominator in the data (see openQuestions), so it is shown as
-        published, never recomputed.)
+        and year. The dashboard does not state its denominator in the data, so it is shown as published, never recomputed.)
     - name: YEAR(Year)
       data_type: varchar
       description: Publisher field YEAR(Year), as text; read into year (Calendar year the cases are counted in.)
@@ -10944,7 +10935,7 @@ sources:
       The server reads it from the publisher on each question and runs these models in memory; dbt reads it only
       from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/detroit_dhd_measles_cases.odcs.yaml
       load: snapshot
       load_key: []
@@ -11019,7 +11010,7 @@ sources:
       in the lake. The server reads it from the publisher on each question and runs these models in memory; dbt
       reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
       load: snapshot
       load_key: []
@@ -11073,7 +11064,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/detroit_dhd_resp_ed_demographics.odcs.yaml
       load: snapshot
       load_key: []
@@ -11129,7 +11120,7 @@ sources:
       lake, with the var live_only_models set (the var and the live_only tag cover every source whose models run
       in memory).'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.4.1
       contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
       load: snapshot
       load_key: []
@@ -11268,7 +11259,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/detroit_dhd_ryan_white.odcs.yaml
       load: snapshot
       load_key: []
@@ -11380,8 +11371,8 @@ sources:
       data_type: varchar
       description: Publisher field collection_week, as text; read into week_start (The first day of the seven-day
         reporting week (collection_week). Every week in this release starts on a Sunday, although HHS's description
-        says weeks run Friday to Thursday; an earlier release of the same figures does start on Fridays (see openQuestions).
-        Written YYYYMMDD in the copy.)
+        says weeks run Friday to Thursday; an earlier release of the same figures does start on Fridays. Written
+        YYYYMMDD in the copy.)
     - name: fips_code
       data_type: varchar
       description: Publisher field fips_code, as text; read into county_fips (The five-digit FIPS code of the county
@@ -11663,7 +11654,7 @@ sources:
       The server reads it from the publisher on each question and runs these models in memory; dbt reads it only
       from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/mdhhs_hiv_causes_of_death.odcs.yaml
       load: snapshot
       load_key: []
@@ -11720,7 +11711,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/mdhhs_hiv_deaths_by_year.odcs.yaml
       load: snapshot
       load_key: []
@@ -11775,7 +11766,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/mdhhs_hiv_mortality_demographics.odcs.yaml
       load: snapshot
       load_key: []
@@ -11840,7 +11831,7 @@ sources:
       lake, with the var live_only_models set (the var and the live_only tag cover every source whose models run
       in memory).'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/mdhhs_hiv_trends.odcs.yaml
       load: snapshot
       load_key: []
@@ -11948,7 +11939,7 @@ sources:
       CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag cover every
       source whose models run in memory).'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/mdhhs_hiv_trends_2015_2024.odcs.yaml
       load: snapshot
       load_key: []
@@ -12134,7 +12125,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/mdhhs_resp_admissions.odcs.yaml
       load: snapshot
       load_key: []
@@ -12187,7 +12178,7 @@ sources:
       The server reads it from the publisher on each question and runs these models in memory; dbt reads it only
       from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/mdhhs_resp_ed_overall.odcs.yaml
       load: snapshot
       load_key: []
@@ -12245,7 +12236,7 @@ sources:
       the publisher on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture
       lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.3
+      raw_contract_version: 0.1.4
       contract: contracts/mdhhs_resp_imm_covid_state_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -12329,7 +12320,7 @@ sources:
       the publisher on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture
       lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.2
+      raw_contract_version: 0.1.3
       contract: contracts/mdhhs_resp_imm_covid_state_doses.odcs.yaml
       load: snapshot
       load_key: []
@@ -12393,7 +12384,7 @@ sources:
       the publisher on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture
       lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.3
+      raw_contract_version: 0.1.4
       contract: contracts/mdhhs_resp_imm_flu_state_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -12477,7 +12468,7 @@ sources:
       the publisher on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture
       lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.2
+      raw_contract_version: 0.1.3
       contract: contracts/mdhhs_resp_imm_flu_state_doses.odcs.yaml
       load: snapshot
       load_key: []
@@ -12541,7 +12532,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.2
+      raw_contract_version: 0.1.3
       contract: contracts/mdhhs_resp_imm_rsv_infant.odcs.yaml
       load: snapshot
       load_key: []
@@ -12641,7 +12632,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/mdhhs_resp_imm_rsv_older.odcs.yaml
       load: snapshot
       load_key: []
@@ -12742,7 +12733,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/mdhhs_resp_imm_state_age.odcs.yaml
       load: snapshot
       load_key: []
@@ -12822,7 +12813,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/mdhhs_resp_imm_summary.odcs.yaml
       load: snapshot
       load_key: []
@@ -12890,7 +12881,7 @@ sources:
       the lake. The server reads it from the publisher on each question and runs these models in memory; dbt reads
       it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/mdhhs_resp_imm_summary_places.odcs.yaml
       load: snapshot
       load_key: []
@@ -13322,7 +13313,7 @@ sources:
       doesn''t hold, and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set (the var and the live_only tag cover every source whose models run in memory).'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/mdhhs_sti_trends.odcs.yaml
       load: snapshot
       load_key: []
@@ -13434,7 +13425,7 @@ sources:
       CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag cover every
       source whose models run in memory).'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/mdhhs_sti_trends_2015_2024.odcs.yaml
       load: snapshot
       load_key: []
@@ -13543,7 +13534,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/nchs_covid_deaths_age_state.odcs.yaml
       load: snapshot
       load_key: []
@@ -13663,7 +13654,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/nchs_covid_deaths_week_state.odcs.yaml
       load: snapshot
       load_key: []
@@ -14257,7 +14248,7 @@ sources:
       the lake. The server reads it from the publisher on each question and runs these models in memory; dbt reads
       it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_country.odcs.yaml
       load: snapshot
       load_key: []
@@ -16056,7 +16047,7 @@ sources:
       tier: never in the lake or a release. Read from the source''s own private store on this machine, complete
       partitions only, and only by a build that turns the private tier on (the private_tier var).'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.4.1
       contract: contracts/apic_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -16120,8 +16111,7 @@ sources:
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
         removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
-        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's decision of 23
-        Dec 2026); empty when no API gives one.)
+        signs have no ^), kept whenever an API returns it, whatever its licence; empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -16354,8 +16344,7 @@ sources:
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
         removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
-        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's decision of 23
-        Dec 2026); empty when no API gives one.)
+        signs have no ^), kept whenever an API returns it, whatever its licence; empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -16506,9 +16495,9 @@ sources:
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
     - name: year
       data_type: varchar
-      description: 'Publisher field year, as text; read into year (Conference year the abstract was presented in,
-        from the catalog''s supplement for that year (not the journal''s publication year). Which supplement holds
-        which year is inferred for 2012, 2015 and 2017: see the open questions.)'
+      description: Publisher field year, as text; read into year (Conference year the abstract was presented in,
+        from the catalog's supplement for that year (not the journal's publication year). Which supplement holds
+        which year is inferred for 2012, 2015 and 2017.)
     - name: _snapshot_id
       data_type: varchar
       description: 'The version of the source''s private store this row was read from: ''private-'' and a digest
@@ -16524,7 +16513,7 @@ sources:
       store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
       var).'
     meta:
-      raw_contract_version: 0.3.2
+      raw_contract_version: 0.3.3
       contract: contracts/croi_abstracts_index.odcs.yaml
       load: snapshot
       load_key: []
@@ -16654,7 +16643,7 @@ sources:
       private store on this machine, complete partitions only, and only by a build that turns the private tier on
       (the private_tier var).'
     meta:
-      raw_contract_version: 0.4.2
+      raw_contract_version: 0.4.3
       contract: contracts/croi_abstracts_text.odcs.yaml
       load: snapshot
       load_key: []
@@ -16686,8 +16675,7 @@ sources:
         (Background, Methods, Results, Conclusions), one paragraph a line, no word changed; a number raised after
         a number is written with ^ (10^5), since plain text would read 105. A raised reference mark after a number
         is written the same way (123^1), so ^ is not always a power. © CROI Foundation; kept in its private store,
-        never in a public release. Given in full with its citation and link (the maintainer's decision of 23 Dec
-        2026).)
+        never in a public release. Given in full with its citation and link.)
     - name: document_retrieved_at
       data_type: varchar
       description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into retrieved_at
@@ -16785,9 +16773,8 @@ sources:
       data_type: varchar
       description: 'Publisher field abstract_text, as text; read into abstract_text (The abstract''s text, markup
         removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
-        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer''s decision of 23
-        Dec 2026); empty when no API gives one. For 2010 it is the congress line (name and dates), not the abstract:
-        read that year''s abstracts at their links.)'
+        signs have no ^), kept whenever an API returns it, whatever its licence; empty when no API gives one. For
+        2010 it is the congress line (name and dates), not the abstract: read that year''s abstracts at their links.)'
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -16939,9 +16926,9 @@ sources:
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
     - name: year
       data_type: varchar
-      description: 'Publisher field year, as text; read into year (Conference year the abstract was presented in,
-        from the catalog''s supplement for that year (not the journal''s publication year). Which supplement holds
-        which year is inferred for 2012: see the open questions.)'
+      description: Publisher field year, as text; read into year (Conference year the abstract was presented in,
+        from the catalog's supplement for that year (not the journal's publication year). Which supplement holds
+        which year is inferred for 2012.)
     - name: _snapshot_id
       data_type: varchar
       description: 'The version of the source''s private store this row was read from: ''private-'' and a digest
@@ -16956,7 +16943,7 @@ sources:
       the lake or a release. Read from the source''s own private store on this machine, complete partitions only,
       and only by a build that turns the private tier on (the private_tier var).'
     meta:
-      raw_contract_version: 0.5.0
+      raw_contract_version: 0.5.1
       contract: contracts/icid_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -17020,8 +17007,7 @@ sources:
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
         removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
-        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's decision of 23
-        Dec 2026); empty when no API gives one.)
+        signs have no ^), kept whenever an API returns it, whatever its licence; empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -17188,7 +17174,7 @@ sources:
       Private tier: never in the lake or a release. Read from the source''s own private store on this machine, complete
       partitions only, and only by a build that turns the private tier on (the private_tier var).'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.4.1
       contract: contracts/idweek_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -17252,8 +17238,7 @@ sources:
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
         removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
-        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's decision of 23
-        Dec 2026); empty when no API gives one.)
+        signs have no ^), kept whenever an API returns it, whatever its licence; empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -17486,8 +17471,7 @@ sources:
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
         removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
-        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's decision of 23
-        Dec 2026); empty when no API gives one.)
+        signs have no ^), kept whenever an API returns it, whatever its licence; empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -17649,13 +17633,13 @@ sources:
       description: The sha256 fingerprint of the private partition file this row was read from, checked against
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: pubmed_case_reports
-    description: 'Raw records of PubMed case reports: infections of the heart, large vessels and their devices as
-      its harvester stored them, every value as text: the file exactly as the publisher laid it out; staging reshapes
-      it (pubmed_record). Private tier: never in the lake or a release. Read from the source''s own private store
-      on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
-      var).'
+    description: 'Raw records of PubMed case reports: heart and vessel infections, and infections in transplant,
+      pregnancy, travel and immunosuppression as its harvester stored them, every value as text: the file exactly
+      as the publisher laid it out; staging reshapes it (pubmed_record). Private tier: never in the lake or a release.
+      Read from the source''s own private store on this machine, complete partitions only, and only by a build that
+      turns the private tier on (the private_tier var).'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/pubmed_case_reports.odcs.yaml
       load: snapshot
       load_key: []
@@ -17829,7 +17813,7 @@ sources:
       tier: never in the lake or a release. Read from the source''s own private store on this machine, complete
       partitions only, and only by a build that turns the private tier on (the private_tier var).'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.4.1
       contract: contracts/shea_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -17893,8 +17877,7 @@ sources:
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
         removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
-        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's decision of 23
-        Dec 2026); empty when no API gives one.)
+        signs have no ^), kept whenever an API returns it, whatever its licence; empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -18127,8 +18110,7 @@ sources:
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
         removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
-        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's decision of 23
-        Dec 2026); empty when no API gives one.)
+        signs have no ^), kept whenever an API returns it, whatever its licence; empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -18279,9 +18261,9 @@ sources:
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
     - name: year
       data_type: varchar
-      description: 'Publisher field year, as text; read into year (Conference year the abstract was presented in,
-        from the catalog''s supplement for that year (not the journal''s publication year). Which supplement holds
-        which year is inferred for all three congresses: see the open questions.)'
+      description: Publisher field year, as text; read into year (Conference year the abstract was presented in,
+        from the catalog's supplement for that year (not the journal's publication year). Which supplement holds
+        which year is inferred for all three congresses.)
     - name: _snapshot_id
       data_type: varchar
       description: 'The version of the source''s private store this row was read from: ''private-'' and a digest
@@ -18362,8 +18344,7 @@ sources:
       data_type: varchar
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
         removed (a superscript is written after ^, as in 10^5, or a footnote mark as in Smith^1; ordinals and trademark
-        signs have no ^), kept whenever an API returns it, whatever its licence (the maintainer's decision of 23
-        Dec 2026); empty when no API gives one.)
+        signs have no ^), kept whenever an API returns it, whatever its licence; empty when no API gives one.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (What the abstract''s licence
@@ -18514,9 +18495,9 @@ sources:
       description: Publisher field volume, as text; read into volume (Journal volume, as Crossref gives it.)
     - name: year
       data_type: varchar
-      description: 'Publisher field year, as text; read into year (Conference year the abstract was presented in,
-        from the catalog''s supplement for that year (not the journal''s publication year). Which supplement holds
-        which year is inferred for 2020 to 2022: see the open questions.)'
+      description: Publisher field year, as text; read into year (Conference year the abstract was presented in,
+        from the catalog's supplement for that year (not the journal's publication year). Which supplement holds
+        which year is inferred for 2020 to 2022.)
     - name: _snapshot_id
       data_type: varchar
       description: 'The version of the source''s private store this row was read from: ''private-'' and a digest

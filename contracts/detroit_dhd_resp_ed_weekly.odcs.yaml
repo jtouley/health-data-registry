@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_resp_ed_weekly
 name: Share of Detroit emergency department visits for COVID-19, influenza and RSV, by week (Detroit Health Department Respiratory Virus Dashboard)
-version: 0.4.0
+version: 0.4.1
 status: draft
 domain: infectious_disease
 description:
@@ -11,6 +11,8 @@ description:
   limitations: "A dashboard, not a dataset: only the most recent weeks are shown, the ED network and the diagnosis codes are not in the data (visits are classified by their discharge diagnoses, the dashboard's Notes say), and the layout can change without notice (the worksheet layout hash stops the load when it does)."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness", description: "Dashboard view read (fetched 2026-11-24)"}
+context:
+  instructions: "The weekly share of emergency department visits diagnosed as COVID-19, influenza or RSV, from the city's respiratory virus dashboard. It is a share of visits, not a count of cases."
 servers:
   - id: detroit_tableau
     server: codtableau.detroitmi.gov
@@ -24,6 +26,24 @@ schema:
     logicalType: object
     description: "One row per diagnosis and week."
     dataGranularityDescription: "diagnosis (COVID-19, influenza, RSV) x week ending date"
+    context:
+      instructions: "Read one illness in one week, or follow one illness over the weeks held."
+      constraints:
+        - id: scale-unconfirmed
+          constraint: "Do not turn a share into a percent without saying that the Detroit Health Department has not confirmed its scale."
+        - id: not-cases
+          constraint: "Do not call a share a number of cases or an incidence. It also moves with how many people come to the emergency department for anything else."
+        - id: shares-not-added
+          constraint: "Do not add shares across illnesses or weeks without saying that the sum is not a share of visits."
+        - id: peak-so-far
+          constraint: "Do not call the highest week shown the season's peak while the season is under way."
+        - id: whose-visits
+          constraint: "Do not say that these are visits by Detroit residents, or to Detroit hospitals. The dashboard does not say which."
+        - id: not-mmwr
+          constraint: "Do not match these weeks to MMWR weeks without saying that the dashboard does not say they are."
+      verifiedStatements:
+        - question: "Is the share of Detroit emergency department visits for influenza rising in recent weeks?"
+        - question: "How does the latest week's share of emergency department visits compare between COVID-19, influenza and RSV in Detroit?"
     customProperties:
       - property: conformedDimensions
         value:

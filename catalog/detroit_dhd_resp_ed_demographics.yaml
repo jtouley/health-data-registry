@@ -46,11 +46,11 @@ source:
         Diagnoses by RaceEth: dfb583f6b13b70b8201fff34fae1819146c193dd768be2330991042c0e4fc8e8
 codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness
 caveats:
-- Each figure is the share the chart's data carry (a fraction), not a case count. Whether that fraction
-  is a share of the diagnosis's own visits or of all emergency department visits is not yet confirmed.
+- "Each figure is the share the chart's data carry (a fraction), not a case count. The dashboard doesn't say whether it is a share of the diagnosis's own visits or of all emergency department visits."
 - The dashboard shows only its most recent period; older splits drop off and are not kept here.
 - Shares are never added across diagnoses, age bands or race and ethnicity groups.
 - The Detroit Health Department states no terms for reuse.
+- "The charts give no week or date for the period they cover."
 gbd:
   location_column: null
   causes:

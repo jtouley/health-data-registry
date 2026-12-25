@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/census_county_pop.odcs.yaml
     contract_id: census_county_pop
-    contract_version: 0.3.2
+    contract_version: 0.3.3
   data_tests:
   - odcs_check:
       name: census_county_pop_has_rows

@@ -24,7 +24,7 @@ licence:
   # permission; the maintainer's decision of 11 Dec 2026 (#549) keeps MDHHS's tables in a private store of their own.
   id: michigan-gov-policies
   name: "michigan.gov's terms, which forbid copying without the State's written permission; kept only in a private store,\
-    \ by the maintainer's decision, and never published"
+    \ and never published"
   redistribution: false
   terms_url: https://www.michigan.gov/som/footer/policies
 citation: "Michigan Department of Health and Human Services, Bureau of HIV and STI Programs. HIV Trends Report, New diagnoses\
@@ -478,9 +478,10 @@ caveats:
 - "People of unknown race are in the totals but in no race group. Black/AA, Latino, White and Multi/other don't overlap;\
   \ Latino people may be of any race."
 - "Transgender people are also counted in the sex-at-birth rows."
-- "michigan.gov's terms forbid copying its content without the State's written permission. The maintainer decided on 11\
-  \ Dec 2026, knowing this, to keep MDHHS's tables in a private copy used only to answer questions here: never published,\
-  \ never in a public release, and the terms are shown with every answer."
+- "michigan.gov's terms forbid copying its content without the State's written permission. MDHHS's tables are kept in a private copy used only to answer questions here: never published, never in a public release, and the terms are shown with every answer."
+- "MDHHS doesn't state which census vintage its populations use, or how the race populations treat Latino ethnicity."
+- "Some printed figures don't fit: the Michigan White rate for 2016 is zero although the count isn't; Detroit metro White rates are rounded to whole numbers (2023's in the wrong direction); and Michigan's race groups are one short of the total in 2024."
+- "In most years the Detroit Health Department jurisdiction's sex, race, age and transmission counts add to a few more people than its total."
 gbd:
   location_column: place
   causes:

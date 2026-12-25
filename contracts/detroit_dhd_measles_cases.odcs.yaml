@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_measles_cases
 name: Measles cases in Detroit by age, year and ZIP code
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -14,6 +14,8 @@ description:
   - type: canonicalUrl
     url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Cases
     description: Dashboard view read (fetched 2026-12-23)
+context:
+  instructions: "Measles case counts in Detroit by age group, by year and by ZIP code, from the Cases tab of the city's measles dashboard. The case definition is not given."
 servers:
 - id: detroit_tableau
   server: codtableau.detroitmi.gov
@@ -28,6 +30,23 @@ schema:
   logicalType: object
   description: One row per chart and age band, year, or ZIP code.
   dataGranularityDescription: worksheet x age band, year or ZIP
+  context:
+    instructions: "Read one age group, one year or one ZIP code."
+    constraints:
+      - id: charts-not-added
+        constraint: "Do not add a ZIP code's count to a yearly count without saying that they come from different charts."
+      - id: year-only-on-yearly
+        constraint: "Do not say which year an age group's or ZIP code's count is for. Only the yearly chart carries a year."
+      - id: case-status
+        constraint: "Do not call these confirmed or probable cases. The case definition and status are not in the data."
+      - id: zip-residence
+        constraint: "Do not say that a ZIP code's cases are people who live there without saying that the dashboard does not state this."
+      - id: empty-is-not-zero
+        constraint: "Do not count a ZIP code with no number as zero cases."
+    verifiedStatements:
+      - question: "How many measles cases has Detroit had in each year?"
+      - question: "What age groups are Detroit's measles cases in?"
+      - question: "Which Detroit ZIP codes have measles cases on the city's dashboard?"
   customProperties:
   - property: conformedDimensions
     value:

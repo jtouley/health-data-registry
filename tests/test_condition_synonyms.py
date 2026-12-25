@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import tools, transform_gen
+from health_data_registry import analysis, tools, transform_gen
 from health_data_registry.query import Engine
 from health_data_registry.registry import (
     ConditionAlias,
@@ -25,6 +25,7 @@ from health_data_registry.registry import (
 )
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import CATALOG, SEMANTIC, raw_fetch, write_registry
+from tests.fixture_lake_helpers import fixture_records
 from tests.source_cdc_atlasplus_hiv_historic_helpers import RECORDS as HISTORIC_RECORDS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -372,6 +373,7 @@ def test_label_crosswalk_is_strict(tmp_path: Path, earlier: str, relation: str, 
 # Each still reads the series and rows it read as a catalog alias, and now brings its note, only when it is asked.
 
 STI, HIV, ILI = "cdc_sti_state_rates", "cdc_hiv_diagnoses_characteristics", "cdc_fluview_ilinet"
+ATLAS = "cdc_atlasplus_sti"
 PREVALENCE, HISTORIC, ADULT = (
     "cdc_hiv_prevalence_characteristics",
     "cdc_atlasplus_hiv_historic",
@@ -415,6 +417,8 @@ MOVED = [
     (ILI, "ILI", "Influenza-like illness"),
     (STI, "P&S syphilis", "Primary and secondary syphilis"),
     (STI, "CS", "Congenital syphilis"),
+    (ATLAS, "P&S syphilis", "Primary and Secondary Syphilis"),
+    (ATLAS, "CS", "Congenital Syphilis"),
     (HIV, "HIV infection", "HIV"),
     (PREVALENCE, "HIV infection", "HIV"),
     (HISTORIC, "HIV infection", "HIV"),
@@ -427,6 +431,11 @@ IDS = [f"{ds}-{name}" for ds, name, _ in MOVED]
 def _records(ds: str) -> list[dict[str, str]]:
     doc = {"document_url": "https://www.cdc.gov/x.csv", "document_sha256": "1" * 64,
            "document_retrieved_at": "2026-12-11T00:00:00+00:00"}  # fmt: skip
+    if ds == ATLAS:
+        # The fixture load and, for Michigan in 2023, an all-groups row of each of the two STIs (CDC's codes).
+        rows = fixture_records(ds)
+        first = rows[[r["record_kind"] for r in rows].index("sourcedata")]
+        return [*rows, first | {"p00": "208"}, first | {"p00": "214"}]
     if ds == ILI:
         cols = ["REGION TYPE", "REGION", "YEAR", "WEEK", "% WEIGHTED ILI", "%UNWEIGHTED ILI", "AGE 0-4",
                 "AGE 25-49", "AGE 25-64", "AGE 5-24", "AGE 50-64", "AGE 65", "ILITOTAL", "NUM. OF PROVIDERS",
@@ -551,7 +560,15 @@ def test_a_moved_name_is_still_found_by_search_and_suggest(
 ) -> None:
     """suggest_datasets answers as before. search_datasets now reads the name's own words too (its word list holds
     synonyms, never catalog aliases), so it may rank more sources; the name's source is found whenever it was."""
-    assert _find(tools.suggest_datasets, catalogue, name) == _find(tools.suggest_datasets, as_aliases, name)
+    new, old = (_find(tools.suggest_datasets, r, name) for r in (catalogue, as_aliases))
+    at = new["columns"].index("what_it_supports")
+    assert [row[0] for row in new["rows"]] == [row[0] for row in old["rows"]]
+    for row, before in zip(new["rows"], old["rows"], strict=True):
+        if row != before and _series(as_aliases, name, row[0]) != _series(catalogue, name, row[0]):
+            # The old catalog alias didn't find all its label did: the name now supports what the label does (#781).
+            assert all(series in row[at] for _, series in _series(catalogue, label, row[0]))
+            row, before = row[:at] + row[at + 1 :], before[:at] + before[at + 1 :]
+        assert row == before
     found = _find(tools.search_datasets, catalogue, name)
     assert ds in [row[0] for row in found["rows"]] or ds not in str(
         _find(tools.search_datasets, as_aliases, name)
@@ -573,6 +590,23 @@ def test_a_moved_cms_name_beside_a_gate_word_reads_the_same_series_with_its_note
     assert not tools.synonym_notes(catalogue, f"{label} SIR", [catalogue.get(ds)])
     onset = "hospital-onset, laboratory-identified" in declared.note
     assert onset == (label in (CDI, "MRSA Bacteremia"))
+
+
+def test_a_rate_worked_out_for_cs_says_it_is_not_the_live_birth_rate(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    out = analysis.get_rate(
+        catalogue,
+        _engine(catalogue, tmp_path, ATLAS),
+        condition="CS",
+        year=2023,
+        locations=["Michigan"],
+        source_id=ATLAS,
+        fmt="json",
+    )
+    assert isinstance(out, dict) and out["rows"], out
+    (note,) = [n for n in out["notes"] if "read here as congenital syphilis" in n]
+    assert "worked out from case counts is per 100,000 people, not per live births" in note
 
 
 def test_an_sir_answer_carries_its_note_once(catalogue: Registry, tmp_path: Path) -> None:

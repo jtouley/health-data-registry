@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_ehe
 name: Ending the HIV Epidemic cascade, Detroit
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -13,6 +13,8 @@ description:
   - type: canonicalUrl
     url: https://codtableau.detroitmi.gov/t/DHD/views/HIVSTIDashboard_1/EHEDashboard
     description: Dashboard view read (fetched 2026-12-23)
+context:
+  instructions: "Ending the HIV Epidemic figures from the city's HIV dashboard: care cascade steps, headline counts, and splits by gender and by race and ethnicity."
 servers:
 - id: detroit_tableau
   server: codtableau.detroitmi.gov
@@ -27,6 +29,20 @@ schema:
   logicalType: object
   description: One row per chart and step or group.
   dataGranularityDescription: worksheet x cascade step or group
+  context:
+    instructions: "Read one chart's figure. Cascade and headline charts count people; gender and race and ethnicity charts carry fractions."
+    constraints:
+      - id: fraction-not-count
+        constraint: "Do not treat a figure on the gender or race and ethnicity chart as a count of people. It is a fraction."
+      - id: fraction-base
+        constraint: "Do not give a gender or race and ethnicity fraction as a share of clients in care without saying that this is not confirmed."
+      - id: no-made-up-total
+        constraint: "Do not add groups or charts together without saying that the dashboard shows no such total."
+      - id: no-period
+        constraint: "Do not say which year or period a figure covers. The dashboard puts no period on these rows."
+    verifiedStatements:
+      - question: "What does Detroit's Ending the HIV Epidemic care cascade show at each step?"
+      - question: "How are the Detroit Ending the HIV Epidemic figures split by gender and by race and ethnicity?"
   customProperties:
   - property: conformedDimensions
     value:

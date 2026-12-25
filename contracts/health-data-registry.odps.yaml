@@ -134,7 +134,7 @@ inputPorts:
 # BEGIN generated ports (make contracts writes them: change the catalog or the contracts, never here)
 outputPorts:
   - name: ahead_ehe_indicators
-    description: AHEAD's six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage) by state and year. Listed, not hosted (until the maintainer confirms the terms of its IQVIA-derived PrEP counts).
+    description: AHEAD's six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage) by state and year. Listed, not hosted (its IQVIA-derived PrEP counts have their own terms).
     type: tables
     version: 0.3.3
     contractId: ahead_ehe_indicators
@@ -144,7 +144,7 @@ outputPorts:
     - property: tier
       value: live
   - name: ahead_ehe_jurisdictions
-    description: AHEAD's six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage) for the EHE counties and jurisdictions (including Wayne County, Michigan) by year. Listed, not hosted (until the maintainer confirms the terms of its IQVIA-derived PrEP counts).
+    description: AHEAD's six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage) for the EHE counties and jurisdictions (including Wayne County, Michigan) by year. Listed, not hosted (its IQVIA-derived PrEP counts have their own terms).
     type: tables
     version: 0.3.3
     contractId: ahead_ehe_jurisdictions
@@ -204,7 +204,7 @@ outputPorts:
   - name: cdc_adult_vax_coverage
     description: AdultVaxView (BRFSS) pneumococcal, tetanus and zoster vaccination coverage among adults, by place, survey year, age group and race and Hispanic origin.
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: cdc_adult_vax_coverage
     customProperties:
     - property: hosted
@@ -308,7 +308,7 @@ outputPorts:
   - name: cdc_covidnet_clinical
     description: COVID-NET clinical percents for hospitalized patients (underlying conditions, demographics) and monthly rates; the weekly and cumulative rates and outcomes are in cdc_respnet.
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_covidnet_clinical
     customProperties:
     - property: hosted
@@ -460,7 +460,7 @@ outputPorts:
   - name: cdc_nhsn_hrd
     description: NHSN weekly hospital respiratory data by jurisdiction (final release) - new hospital admissions, patients and bed use for COVID-19, influenza and RSV, with the percent of hospitals reporting each figure.
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: cdc_nhsn_hrd
     customProperties:
     - property: hosted
@@ -468,7 +468,7 @@ outputPorts:
   - name: cdc_nhsn_nursing_home_resp
     description: NHSN weekly COVID-19, influenza and RSV infections, hospitalizations and vaccination among nursing home residents, by state and nation.
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_nhsn_nursing_home_resp
     customProperties:
     - property: hosted
@@ -532,7 +532,7 @@ outputPorts:
   - name: cdc_nrevss_positivity
     description: NREVSS weekly national percent of laboratory tests positive for COVID-19, influenza and RSV.
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_nrevss_positivity
     customProperties:
     - property: hosted
@@ -540,7 +540,7 @@ outputPorts:
   - name: cdc_nssp_ed_demographics
     description: NSSP weekly percent of US emergency department visits for COVID-19, influenza, RSV and combined, by age group, sex and race and ethnicity.
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_nssp_ed_demographics
     customProperties:
     - property: hosted
@@ -652,7 +652,7 @@ outputPorts:
   - name: cdc_rsv_adult_coverage
     description: NIS-FRVM weekly cumulative RSV vaccination coverage and intent among adults 75 and older and 50-74 with high-risk conditions, national and by HHS region.
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_rsv_adult_coverage
     customProperties:
     - property: hosted
@@ -660,7 +660,7 @@ outputPorts:
   - name: cdc_rsvnet_clinical
     description: RSV-NET clinical percents for hospitalized patients (underlying conditions, demographics) and monthly rates; the weekly and cumulative rates and outcomes are in cdc_respnet.
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_rsvnet_clinical
     customProperties:
     - property: hosted
@@ -692,7 +692,7 @@ outputPorts:
   - name: cdc_svi_county
     description: CDC/ATSDR Social Vulnerability Index 2022 for US counties, a covariate read beside an infectious-disease rate for the same places (never a denominator).
     type: tables
-    version: 0.2.1
+    version: 0.2.2
     contractId: cdc_svi_county
     customProperties:
     - property: hosted
@@ -700,7 +700,7 @@ outputPorts:
   - name: cdc_tb_age_group
     description: CDC tuberculosis cases, percentages and incidence rates by age group, United States, 1993-2024 (Reported Tuberculosis in the United States, 2024).
     type: tables
-    version: 0.2.2
+    version: 0.2.3
     contractId: cdc_tb_age_group
     customProperties:
     - property: hosted
@@ -724,7 +724,7 @@ outputPorts:
   - name: census_ansi_county
     description: 2020 Census codes for counties and county equivalents
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: census_ansi_county
     customProperties:
     - property: hosted
@@ -732,7 +732,7 @@ outputPorts:
   - name: census_ansi_place
     description: 2020 Census codes for incorporated places and census designated places
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: census_ansi_place
     customProperties:
     - property: hosted
@@ -740,7 +740,7 @@ outputPorts:
   - name: census_ansi_state
     description: 2020 Census codes for states, the District of Columbia, Puerto Rico and the Island Areas
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: census_ansi_state
     customProperties:
     - property: hosted
@@ -748,7 +748,7 @@ outputPorts:
   - name: census_county_pop
     description: Census Bureau county and state resident population estimates, the denominator for rates.
     type: tables
-    version: 0.3.2
+    version: 0.3.3
     contractId: census_county_pop
     customProperties:
     - property: hosted
@@ -756,7 +756,7 @@ outputPorts:
   - name: census_state_pop_age
     description: Census Bureau state resident population estimates by single year of age, sex, race and Hispanic origin, the denominator for age-specific and age-adjusted rates.
     type: tables
-    version: 0.2.2
+    version: 0.2.3
     contractId: census_state_pop_age
     customProperties:
     - property: hosted
@@ -780,7 +780,7 @@ outputPorts:
   - name: detroit_dhd_covid_hospital
     description: Hospital inpatient bed occupancy, and occupancy with COVID-19 (Detroit Health Department COVID-19 Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: detroit_dhd_covid_hospital
     customProperties:
     - property: hosted
@@ -790,7 +790,7 @@ outputPorts:
   - name: detroit_dhd_covid_vax_age
     description: COVID-19 vaccination coverage by age group (Detroit Health Department COVID-19 Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: detroit_dhd_covid_vax_age
     customProperties:
     - property: hosted
@@ -800,7 +800,7 @@ outputPorts:
   - name: detroit_dhd_covid_vax_michigan
     description: COVID-19 vaccination initiation and completion for Michigan, as the Detroit citywide stats tab shows them. Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: detroit_dhd_covid_vax_michigan
     customProperties:
     - property: hosted
@@ -810,7 +810,7 @@ outputPorts:
   - name: detroit_dhd_covid_vax_places
     description: COVID-19 vaccination initiation and completion for Detroit and nearby counties (Detroit Health Department COVID-19 Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: detroit_dhd_covid_vax_places
     customProperties:
     - property: hosted
@@ -820,7 +820,7 @@ outputPorts:
   - name: detroit_dhd_covid_vax_sex
     description: COVID-19 vaccination initiation and completion by sex (Detroit Health Department COVID-19 Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: detroit_dhd_covid_vax_sex
     customProperties:
     - property: hosted
@@ -830,7 +830,7 @@ outputPorts:
   - name: detroit_dhd_covid_zip
     description: COVID-19 cases and rates by Detroit ZIP code (Detroit Health Department COVID-19 Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: detroit_dhd_covid_zip
     customProperties:
     - property: hosted
@@ -840,7 +840,7 @@ outputPorts:
   - name: detroit_dhd_ehe
     description: Ending the HIV Epidemic cascade, Detroit (Detroit Health Department HIV dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: detroit_dhd_ehe
     customProperties:
     - property: hosted
@@ -850,7 +850,7 @@ outputPorts:
   - name: detroit_dhd_measles_cases
     description: Measles cases in Detroit by age, year and ZIP code (Detroit Health Department Measles Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: detroit_dhd_measles_cases
     customProperties:
     - property: hosted
@@ -860,7 +860,7 @@ outputPorts:
   - name: detroit_dhd_measles_vaccination
     description: MMR and childhood-series coverage in Detroit by age and year (Detroit Health Department Measles Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: detroit_dhd_measles_vaccination
     customProperties:
     - property: hosted
@@ -870,7 +870,7 @@ outputPorts:
   - name: detroit_dhd_resp_ed_demographics
     description: Share of Detroit emergency department visits for COVID-19, influenza or RSV, by age and by race and ethnicity (Detroit Health Department Respiratory Virus Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: detroit_dhd_resp_ed_demographics
     customProperties:
     - property: hosted
@@ -890,7 +890,7 @@ outputPorts:
   - name: detroit_dhd_ryan_white
     description: Ryan White Part A clients, Detroit (Detroit Health Department HIV dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: detroit_dhd_ryan_white
     customProperties:
     - property: hosted
@@ -908,7 +908,7 @@ outputPorts:
   - name: mdhhs_hiv_causes_of_death
     description: Leading causes of death among persons with HIV in Michigan (MDHHS HIV Mortality Dashboard). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: mdhhs_hiv_causes_of_death
     customProperties:
     - property: hosted
@@ -918,7 +918,7 @@ outputPorts:
   - name: mdhhs_hiv_deaths_by_year
     description: Deaths among persons with HIV in Michigan by year (MDHHS HIV Mortality Dashboard). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: mdhhs_hiv_deaths_by_year
     customProperties:
     - property: hosted
@@ -928,7 +928,7 @@ outputPorts:
   - name: mdhhs_hiv_mortality_demographics
     description: Mortality among persons with HIV in Michigan by sex (MDHHS HIV Mortality Dashboard). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: mdhhs_hiv_mortality_demographics
     customProperties:
     - property: hosted
@@ -938,7 +938,7 @@ outputPorts:
   - name: mdhhs_resp_admissions
     description: Hospital admissions for COVID-19, influenza and RSV in Michigan, latest weeks (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: mdhhs_resp_admissions
     customProperties:
     - property: hosted
@@ -948,7 +948,7 @@ outputPorts:
   - name: mdhhs_resp_ed_overall
     description: Michigan emergency-visit share for COVID-19, influenza, RSV and combined, by week (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: mdhhs_resp_ed_overall
     customProperties:
     - property: hosted
@@ -958,7 +958,7 @@ outputPorts:
   - name: mdhhs_resp_imm_covid_state_coverage
     description: Michigan COVID-19 immunization coverage by week, statewide (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.3
+    version: 0.1.4
     contractId: mdhhs_resp_imm_covid_state_coverage
     customProperties:
     - property: hosted
@@ -968,7 +968,7 @@ outputPorts:
   - name: mdhhs_resp_imm_covid_state_doses
     description: Michigan COVID-19 immunization doses by week, statewide (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.2
+    version: 0.1.3
     contractId: mdhhs_resp_imm_covid_state_doses
     customProperties:
     - property: hosted
@@ -978,7 +978,7 @@ outputPorts:
   - name: mdhhs_resp_imm_flu_state_coverage
     description: Michigan Influenza immunization coverage by week, statewide (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.3
+    version: 0.1.4
     contractId: mdhhs_resp_imm_flu_state_coverage
     customProperties:
     - property: hosted
@@ -988,7 +988,7 @@ outputPorts:
   - name: mdhhs_resp_imm_flu_state_doses
     description: Michigan Influenza immunization doses by week, statewide (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.2
+    version: 0.1.3
     contractId: mdhhs_resp_imm_flu_state_doses
     customProperties:
     - property: hosted
@@ -998,7 +998,7 @@ outputPorts:
   - name: mdhhs_resp_imm_rsv_infant
     description: RSV antibody coverage for infants in Michigan, statewide and by county (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.2
+    version: 0.1.3
     contractId: mdhhs_resp_imm_rsv_infant
     customProperties:
     - property: hosted
@@ -1008,7 +1008,7 @@ outputPorts:
   - name: mdhhs_resp_imm_rsv_older
     description: RSV vaccine coverage for older adults in Michigan, statewide and by county (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: mdhhs_resp_imm_rsv_older
     customProperties:
     - property: hosted
@@ -1018,7 +1018,7 @@ outputPorts:
   - name: mdhhs_resp_imm_state_age
     description: Michigan respiratory virus immunization coverage by age, statewide (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.1
+    version: 0.1.2
     contractId: mdhhs_resp_imm_state_age
     customProperties:
     - property: hosted
@@ -1028,7 +1028,7 @@ outputPorts:
   - name: mdhhs_resp_imm_summary
     description: Michigan respiratory virus immunization coverage and doses, statewide summary (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: mdhhs_resp_imm_summary
     customProperties:
     - property: hosted
@@ -1038,7 +1038,7 @@ outputPorts:
   - name: mdhhs_resp_imm_summary_places
     description: Michigan respiratory virus immunization coverage by county and Detroit, Summary maps (MDHHS). Listed, not hosted (michigan.gov's terms forbid copying).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: mdhhs_resp_imm_summary_places
     customProperties:
     - property: hosted
@@ -1048,7 +1048,7 @@ outputPorts:
   - name: nchs_covid_deaths_age_state
     description: NCHS provisional counts of deaths involving COVID-19, pneumonia and influenza by state, sex and age group, January 2020 to September 2023 (NCHS stopped updating the table on 27 September 2023).
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: nchs_covid_deaths_age_state
     customProperties:
     - property: hosted
@@ -1056,7 +1056,7 @@ outputPorts:
   - name: nchs_covid_deaths_week_state
     description: NCHS provisional counts of deaths involving COVID-19, pneumonia and influenza, and deaths from all causes, by state, New York City and the United States, by week, month and year since 2020.
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: nchs_covid_deaths_week_state
     customProperties:
     - property: hosted
@@ -1110,7 +1110,7 @@ outputPorts:
   - name: who_gho_country
     description: 'WHO Global Health Observatory COUNTRY dimension: country and area codes, names and WHO region'
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: who_gho_country
     customProperties:
     - property: hosted

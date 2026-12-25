@@ -45,9 +45,10 @@ metadata (SILVER_METADATA_KEY), so the hub copy carries them too.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from typing import Any
 
@@ -55,6 +56,7 @@ import duckdb
 
 from health_data_registry.quality import QualityReport, Rule, rules_for, run_rules
 from health_data_registry.registry import CatalogEntry, Column, Contract
+from health_data_registry.sql_quoting import quote_ident as _q
 
 SILVER_METADATA_KEY = "health_data_registry.silver"
 SILVER_LAYOUT_VERSION = "1"
@@ -105,9 +107,8 @@ class StagingReport:
             for col, reason, rows in self.problems
         ]
         codes_outside = [
-            f"The publisher's {col} column holds the code{'s' if len(codes) > 1 else ''} "
-            f"{', '.join(repr(c) for c in codes)}, which the reviewed contract doesn't list, so what "
-            f"{'they mean' if len(codes) > 1 else 'it means'} is not known here."
+            f"The publisher's file shows {', '.join(repr(c) for c in codes)} in its {col} column for some rows; "
+            f"see the publisher's own codebook for what {'they mean' if len(codes) > 1 else 'it means'}."
             for col, codes in sorted(self.unlisted_codes.items())
         ]
         return [*missing, *unread, *codes_outside]
@@ -120,10 +121,6 @@ class StagingReport:
             **({"problems": [list(p) for p in self.problems]} if self.problems else {}),
             **({"absent": list(self.absent)} if self.absent else {}),
         }
-
-
-def _q(ident: str) -> str:
-    return '"' + ident.replace('"', '""') + '"'
 
 
 def _lit(value: str) -> str:
@@ -349,24 +346,38 @@ def stage(
     table: str,
     temp: bool = False,
     present: set[str] | None = None,
-    query: str | None = None,
 ) -> StagingReport:
-    """Build the typed table `table` from `source` (a relation of text fields) and check it against the contract.
-
-    `query`, when given, is the whole SELECT that builds the table instead of the contract's typed projection over
-    `source`: the live read (live.py) passes the generated dbt staging model's SQL from live_models.yml, which is that same
-    projection with each row's provenance beside it. Every check below runs on its result all the same.
+    """Build the typed table `table` from `source` (a relation of text fields) with the contract's typed projection,
+    and check it against the contract. The projection is always the contract's (typed_select): no caller can hand
+    in other SQL. The live read's compiled dbt staging model goes through stage_compiled instead.
 
     `present` is every field name seen in the load's records, when the caller knows them: a declared field that
     never appears is reported (StagingReport.absent). A value that can't be read as its type, or an empty required
-    one, leaves the row in with that cell empty and is reported (problems). A flag code the contract doesn't list is kept as published and reported. Nothing here refuses.
+    one, leaves the row in with that cell empty and is reported (problems). A flag code the contract doesn't list is
+    kept as published and reported. Nothing here refuses.
     """
-    absent = () if present is None else tuple(absent_fields(contract, present))
     kind = "TEMP TABLE" if temp else "TABLE"
-    if query is not None:
-        con.execute(f"CREATE {kind} {_q(table)} AS {query}")
-    else:
+
+    def build() -> None:
         con.execute(f"CREATE {kind} {_q(table)} AS SELECT\n  {typed_select(contract)}\nFROM {source}")  # noqa: S608 - quoted contract identifiers
+
+    return _checked(con, contract, source, build, table=table, temp=temp, present=present)
+
+
+def _checked(
+    con: duckdb.DuckDBPyConnection,
+    contract: Contract,
+    source: str,
+    build: Callable[[], None],
+    *,
+    table: str,
+    temp: bool,
+    present: set[str] | None,
+) -> StagingReport:
+    """The staging checks every entry point shares: `build` creates `table` from `source`, then the review queue,
+    the absent fields, the unlisted codes and the row count are reported."""
+    absent = () if present is None else tuple(absent_fields(contract, present))
+    build()
     problems = _problems(con, contract, source)
     unlisted: dict[str, tuple[str, ...]] = {}
     for c in contract.columns:
@@ -544,6 +555,13 @@ def staged_source(
     return sql, fields, rows_per_row
 
 
+def staging_steps_sha256(entry: CatalogEntry) -> str:
+    """The sha256 of the SQL the source's staging extensions make of a relation: what its catalog entry's steps and
+    their arguments add to the compiled staging model, recorded with it (live.models_for)."""
+    sql, _fields, _rows = staged_source(entry, "raw", None)
+    return hashlib.sha256(sql.encode()).hexdigest()
+
+
 def made_fields(entry: CatalogEntry) -> set[str]:
     """The fields the source's staging steps make from the fields they declare they read: known without a load,
     so the row guard on what an extension makes runs on every load, a partial sample included."""
@@ -575,19 +593,12 @@ def _refuse_unpicked_raw_rows(
 
 
 def _stage_refusing_codebook(
-    con: duckdb.DuckDBPyConnection,
-    contract: Contract,
-    source: str,
-    *,
-    table: str,
-    temp: bool,
-    present: set[str] | None,
-    query: str | None,
+    con: duckdb.DuckDBPyConnection, contract: Contract, build: Callable[[], StagingReport], *, table: str
 ) -> StagingReport:
-    """``stage``, turning codebook_decode's DuckDB error into a layout refusal and dropping the table it was
+    """``build``, turning codebook_decode's DuckDB error into a layout refusal and dropping the table it was
     building."""
     try:
-        return stage(con, contract, source, table=table, temp=temp, present=present, query=query)
+        return build()
     except duckdb.InvalidInputException as e:
         if "codebook_decode:" not in str(e):
             raise
@@ -625,17 +636,66 @@ def stage_entry(
     table: str,
     temp: bool = False,
     present: set[str] | None = None,
-    query: str | None = None,
 ) -> StagingReport:
     """``stage`` after the entry's staging extensions, with the row guard on what they make and their declared
     cardinality checked (staged rows = raw rows x rows_per_row), so a step that drops or repeats rows is refused.
-    ``query`` is as for ``stage``: a SELECT that already applies the extensions to ``source``. With
-    ``flag_person_level`` (a load being stored) the guard's finding comes back on the report, not as a refusal."""
+    With ``flag_person_level`` (a load being stored) the guard's finding comes back on the report, not as a
+    refusal."""
+
+    def run(relation: str, fields: set[str] | None) -> StagingReport:
+        return stage(con, contract, relation, table=table, temp=temp, present=fields)
+
+    return _after_steps(
+        con, entry, contract, source, run, table=table, present=present, flag_person_level=flag_person_level
+    )
+
+
+def stage_compiled(
+    con: duckdb.DuckDBPyConnection,
+    entry: CatalogEntry,
+    contract: Contract,
+    source: str,
+    compiled: str,
+    *,
+    table: str,
+    temp: bool = False,
+    present: set[str] | None = None,
+) -> StagingReport:
+    """The live read's staging: `compiled` is the source's generated dbt staging model (live_models.yml), which is
+    the contract's projection over `source`, extensions applied, with each row's provenance beside it. Its only
+    caller is live.run_models, with SQL whose recorded contract texts and staging steps live.models_for has checked
+    against the installed ones (tests/test_staging_compiled.py keeps it so); the SQL text itself is not compared. Every check stage_entry runs, runs here on its result all the same."""
+    kind = "TEMP TABLE" if temp else "TABLE"
+
+    def build() -> None:
+        con.execute(f"CREATE {kind} {_q(table)} AS {compiled}")
+
+    def run(relation: str, fields: set[str] | None) -> StagingReport:
+        return _checked(con, contract, relation, build, table=table, temp=temp, present=fields)
+
+    return _after_steps(
+        con, entry, contract, source, run, table=table, present=present, flag_person_level=False
+    )
+
+
+def _after_steps(
+    con: duckdb.DuckDBPyConnection,
+    entry: CatalogEntry,
+    contract: Contract,
+    source: str,
+    run: Callable[[str, set[str] | None], StagingReport],
+    *,
+    table: str,
+    present: set[str] | None,
+    flag_person_level: bool,
+) -> StagingReport:
+    """`run` on the relation the entry's staging extensions make of `source` (on `source` itself when it has none),
+    with the row guard and the steps' declared cardinality around it."""
     from health_data_registry.adapters.extensions import ExtensionRefused
     from health_data_registry.adapters.row_guard import RowLevelRefused, check_grain
 
     if not _steps(entry):
-        return stage(con, contract, source, table=table, temp=temp, present=present, query=query)
+        return run(source, present)
     try:
         sql, fields, rows_per_row = staged_source(entry, source, present)
     except ExtensionRefused as e:
@@ -652,7 +712,7 @@ def stage_entry(
         source = _refuse_unpicked_raw_rows(con, contract, source, split)
     row = con.execute(f"SELECT count(*) FROM {source}").fetchone()  # noqa: S608 - a relation built by the caller
     raw_rows = int(row[0]) if row else 0
-    report = _stage_refusing_codebook(con, contract, sql, table=table, temp=temp, present=fields, query=query)
+    report = _stage_refusing_codebook(con, contract, lambda: run(sql, fields), table=table)
     _refuse_wrong_cardinality(
         con,
         contract,
