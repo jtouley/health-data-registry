@@ -13,11 +13,11 @@ root.
 git clone https://github.com/jtouley/health-data-registry.git
 cd health-data-registry
 make install            # uv sync, dev tools included
-make check              # what CI runs
 make hooks              # once: uv run pre-commit install (the commit hooks)
 ```
 
-Every commit, by people and agents, goes through these hooks; `--no-verify` is never used. Unfinished
+Every commit, by people and agents, goes through these hooks, which run the tests your change affects;
+the pull request's CI is the one full run, and `make check` and `make precheck` are optional. `--no-verify` is never used. Unfinished
 work is not committed to the PR branch: it stays uncommitted or goes on a separate WIP branch until it passes the hooks.
 
 The outside skills the review round and the builders use (CLAUDE.md's skills table) are installed per session,
@@ -214,6 +214,7 @@ At commit (`.pre-commit-config.yaml`):
 | `uv-lock` (`uv lock --check`) | `pyproject.toml`, `uv.lock` | Install dependencies (locked) |
 | `contract-versions` (`contract_check`) | every commit; checks only when the branch changes `contracts/` (with `_change_classes.yaml`), `catalog/` or `control_plane/` | Contract versions bumped |
 | `model-completeness` (`commit_checks.py model-completeness`: `pytest tests/test_model_completeness.py`, about 4 seconds) | `catalog/`, `contracts/`, `semantic/`, `control_plane/`, `transform/models/`, the package | Tests: every catalogued source has staging, intermediate and a keyed mart |
+| `impacted-tests` (`commit_checks.py impacted-tests`; [below](#what-blocks-at-commit-and-what-in-ci)) | every commit; stands aside in GitHub Actions | none: the Tests jobs run every test |
 | `generated-current` (`commit_checks.py generated`: `transform_gen --check`, `write_template.py --check` and `health-data-registry validate` on an empty lake, side by side) | each check when the files it reads change: `contracts/`, `catalog/`, `semantic/`, `control_plane/`, `transform/models/`, the package, README, CLAUDE.md, the generated docs, `template/`, `plugin/`, the marketplace, `pyproject.toml` | Hooks and kit, where CI runs this same hook (the separate "Generated files are current" step was a duplicate and is gone); validate has no CI step of its own (the tests reach it) |
 | `complexipy` (`complexipy --diff` against the merge base of `origin/main`, or of the pull request's base in CI; limit 15 in `[tool.complexipy]`; under a second on the whole repo) | Python | Hooks |
 
@@ -230,11 +231,25 @@ so `git fetch origin main` when main has moved. When `generated-current` fails, 
 of its checks reads: stage it if the commit needs it, or move it aside; `model-completeness` refuses the same way. Its three checks each load the whole registry, so they run at once: a commit that touches
 Python source waits for the slowest (about 3 seconds), not the sum.
 
+`impacted-tests` works out which test files the staged files affect, from their imports and names
+(`scripts/impacted_tests.py`), and runs them in parallel:
+
+- a changed test file;
+- for a changed Python module, the tests that import it directly and the tests named for it;
+- for a source's catalog, contract, semantic model or fixture, the tests named for the source, or else the tests
+  that quote its id; for another fixture, the tests that quote its name;
+- for any other file, such as a workflow or the ratchet allowlist, the tests that quote its name.
+
+A change that reaches more than a twentieth of the test files (`broad-share` in `[tool.impacted-tests]`), such as
+`registry.py`, runs only the tests named for it, and a `conftest.py` runs none; the hook says so. Tests that run dbt
+and the live checks are left to CI. It has no time limit. A merge commit runs no hooks; a conflicted merge
+committed by hand runs the tests of the files that differ from both sides.
+
 In CI only (too slow for a commit): the rest of the tests, the dbt build on the fixtures (`make transform`) and the
 Projects kit (`make kit`). Mutation tests block no commit or merge: they are an optional manual run
 ([Manual mutation tests](#manual-mutation-tests)).
 
-Not checked by the hooks: CodeQL (CI only) and the test suite with its coverage floor (`make precheck` runs it).
+Not checked by the hooks: CodeQL (CI only), the tests a commit doesn't affect and the coverage floor.
 
 The actionlint and shellcheck hooks need `uv sync` first: both tools come from the locked dev environment
 (`actionlint-py` and `shellcheck-py`, pinned in `uv.lock`), and the `shellcheck-present` hook fails if shellcheck
@@ -702,7 +717,6 @@ Then:
 uv run health-data-registry validate
 make check-contracts
 uv run health-data-registry refresh <id> --max-rows 500
-make check
 ```
 
 What repeats those files is generated or read from them, never written again: `make contracts` writes the dataset's

@@ -23,7 +23,8 @@ contribution is licensed under the [Apache License 2.0](LICENSE).
 ```bash
 make install   # uv sync
 make hooks     # once per checkout: the pre-commit hooks
-make check     # lint, type check and tests (make mutate: mutation tests, optional; make precheck: the full CI run, optional)
+make hooks     # once: the commit hooks, which run the tests your change affects
+# Optional: make check (lint, types, all tests), make precheck (the full CI run), make mutate (mutation tests)
 make help      # every target
 ```
 
@@ -41,7 +42,8 @@ The hooks block what CI's Checks job would fail on, each only when what it reads
   every changed contract carries its version bump and owner decision
   (`make contract-versions`); the files `make contracts` and `make docs` generate are current (run the target and
   stage what it wrote, and leave no untracked file where they read); `health-data-registry validate`; and every
-  catalogued source has its dbt models (`tests/test_model_completeness.py`).
+  catalogued source has its dbt models (`tests/test_model_completeness.py`); and the tests the staged files affect
+  (`scripts/impacted_tests.py`).
 - **In CI only:** the rest of the tests, the dbt build on the fixtures and the Projects kit. There is no push hook.
   Mutation tests block no commit or merge: they are an optional manual run.
 
@@ -50,7 +52,8 @@ stays CI-only.
 
 ## Requirements for every pull request
 
-- `make check` passes: ruff lint and format, mypy (strict) and pytest with at least 85% coverage.
+- Commit through the hooks: they run ruff, mypy and the tests your change affects. The PR's CI is the one full run
+  (every test, at least 85% coverage). `make check` and `make precheck` are optional.
 - Mutation tests are an optional manual run that gates nothing (hard rule 13): `make mutate` locally, on the
   functions you changed (floor 70%), or [`mutation.yml`](.github/workflows/mutation.yml) by hand (Actions,
   Mutation, Run workflow), which has no schedule. A run's survivors open an issue named after the pull request

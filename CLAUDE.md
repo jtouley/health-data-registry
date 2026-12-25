@@ -15,9 +15,9 @@ Run from the repo root. Python 3.13, managed with [uv](https://docs.astral.sh/uv
 | Command | What it does |
 |---|---|
 | `make install` | `uv sync` |
-| `make check` | lint, typecheck, test: the quick local loop, not all of CI |
+| `make check` | Optional: lint, typecheck, every test; not all of CI |
 | `make precheck` | Optional: the full CI run locally (the CI checks plus a generated-files drift check, stopping at the first failure) |
-| `make hooks` | Install the pre-commit hooks (`uv run pre-commit install`); once per checkout |
+| `make hooks` | Install the pre-commit hooks (`uv run pre-commit install`); once per checkout. They run the tests a commit affects |
 | `make test` | Offline tests with coverage, one worker per core (pytest-xdist; floor 85%) |
 | `make test-network` | Live publisher checks in `tests/integration` (marker `network`) |
 | `make smoke` | The C. auris in Michigan journey through the MCP server on a synthetic lake, scored with `eval/scorer.py` (marker `smoke`; [docs/dev/README.md](docs/dev/README.md#smoke-journey)) |
@@ -73,8 +73,9 @@ agent that built a PR or ran its fix round never approves or merges it: someone 
 checks that they were answered.
 
 The pre-commit hooks run the fast steps of CI's Checks job at commit (ruff, mypy, the lock file, contract versions
-and generated files), refuse a commit on main, and run the quick test that new sources most often
-failed in CI (model completeness). There is no push hook. The rest
+and generated files), refuse a commit on main, and run the tests the staged files affect
+(`scripts/impacted_tests.py`; model completeness has its own hook). There is no push hook, and nobody needs to run the
+full suite before a PR: the PR's CI is the one full run. The rest
 of the tests, dbt (`make transform`) and the Projects kit (`make kit`) run only in CI, so a clean commit can still go
 red there. A merge commit runs no commit hooks, so after merging main, `make docs`, `make contracts` and
 `make contract-versions` save a red run. `make precheck`, the full CI run locally, is optional and slow on a 4-core
