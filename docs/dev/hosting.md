@@ -67,7 +67,7 @@ prefer the tool, through our validation always give an answer versus all these h
 limits and thresholds unless they're in data quality checks?"). What stays is a deadline, so an answer always comes
 back rather than hanging, and the bounds that keep one question from crashing the server or reaching past the
 catalog. `HDR_QUERY_REPLY_MB` is one such bound, and the only one that declines an answer for its size, so it
-narrows the 12 Dec 2026 "never refused" decision: the maintainer has yet to confirm it and its default.
+narrows the 12 Dec 2026 "never refused" decision. The maintainer approved it, at 256 MB, on 25 Dec 2026.
 
 | Limit | Setting (default) | Why |
 |---|---|---|
