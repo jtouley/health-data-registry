@@ -204,16 +204,26 @@ def reviewed_synthetic_labels(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(scorer, "REAUDITED_TEST", {"0f" * 32: hashlib.sha256(labels_bytes()).hexdigest()})
 
 
+# eval/drive.py opens both files with the same header, on line 1 (#170).
+HEAD = {scorer.DRIVE_HEADER_KEY: {"run_id": "r" * 32, "model": "synthetic-model", "protocol": "A"}}
+
+
+def headed(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [HEAD, *rows]
+
+
 def scored_inputs(tmp_path: Path) -> tuple[Path, Path, Path, str]:
     labels = tmp_path / "labels.jsonl"
     labels.write_bytes(labels_bytes())
-    transcript = write_jsonl(tmp_path / "transcript.jsonl", [])
+    transcript = write_jsonl(tmp_path / "transcript.jsonl", headed([]))
     answers = write_jsonl(
         tmp_path / "answers.jsonl",
-        [
-            {"id": "syn-a", "answer": "No catalogued source covers that."},
-            {"id": "syn-b", "answer": "Ask the IHME GBD connector for Toyland."},
-        ],
+        headed(
+            [
+                {"id": "syn-a", "answer": "No catalogued source covers that."},
+                {"id": "syn-b", "answer": "Ask the IHME GBD connector for Toyland."},
+            ]
+        ),
     )
     return labels, transcript, answers, hashlib.sha256(labels_bytes()).hexdigest()
 
@@ -235,7 +245,7 @@ def test_score_run_scores_every_label_and_keeps_rows_private(tmp_path: Path) -> 
 def test_score_run_skips_the_drivers_header_records(tmp_path: Path) -> None:
     # Arrange: driver output as eval/drive.py writes it, each file opening with its header record
     labels, transcript, answers, digest = scored_inputs(tmp_path)
-    header = {scorer.DRIVE_HEADER_KEY: {"model": "synthetic-model", "prompt_version": "0", "protocol": "A"}}
+    header = HEAD
     write_jsonl(
         transcript,
         [header, {"id": "syn-c", "tool": "list_sources", "args": {}, "result": "synthetic result"}],
@@ -261,19 +271,40 @@ def test_score_run_skips_the_drivers_header_records(tmp_path: Path) -> None:
 
 def test_score_run_refuses_ids_that_are_not_labels(tmp_path: Path) -> None:
     labels, transcript, answers, digest = scored_inputs(tmp_path)
-    write_jsonl(answers, [{"id": "stray-1", "answer": "x"}])
+    write_jsonl(answers, headed([{"id": "stray-1", "answer": "x"}]))
     with pytest.raises(SealedRunError, match="1 question id"):
         score_run(labels, transcript, answers, tmp_path / "r.jsonl", expect_sha=digest)
-    write_jsonl(transcript, [{"id": "stray-2", "tool": "list_sources", "args": {}, "result": ""}])
-    write_jsonl(answers, [])
+    write_jsonl(transcript, headed([{"id": "stray-2", "tool": "list_sources", "args": {}, "result": ""}]))
+    write_jsonl(answers, headed([]))
     with pytest.raises(SealedRunError, match="1 question id"):
         score_run(labels, transcript, answers, tmp_path / "r.jsonl", expect_sha=digest)
 
 
 def test_score_run_refuses_a_question_answered_twice(tmp_path: Path) -> None:
     labels, transcript, answers, digest = scored_inputs(tmp_path)
-    write_jsonl(answers, [{"id": "syn-a", "answer": "x"}, {"id": "syn-a", "answer": "y"}])
+    write_jsonl(answers, headed([{"id": "syn-a", "answer": "x"}, {"id": "syn-a", "answer": "y"}]))
     with pytest.raises(SealedRunError, match="more than once"):
+        score_run(labels, transcript, answers, tmp_path / "r.jsonl", expect_sha=digest)
+
+
+@pytest.mark.parametrize(
+    ("transcript_rows", "answer_rows", "says"),
+    [
+        ([], [HEAD], "transcript file must start with the driver's header"),
+        ([HEAD], [], "answers file must start with the driver's header"),
+        ([HEAD, HEAD], [HEAD], "found on lines 1, 2"),  # two runs joined
+        ([HEAD], [{scorer.DRIVE_HEADER_KEY: {"model": "m"}}], "no run_id"),
+        ([{scorer.DRIVE_HEADER_KEY: {"run_id": "x" * 32}}], [HEAD], "two different runs"),
+    ],
+)
+def test_score_run_needs_one_header_each_from_the_same_run(
+    tmp_path: Path, transcript_rows: list[dict[str, Any]], answer_rows: list[dict[str, Any]], says: str
+) -> None:
+    """#170: each file holds the driver's header once, on line 1, and both carry the same run_id."""
+    labels, transcript, answers, digest = scored_inputs(tmp_path)
+    write_jsonl(transcript, transcript_rows)
+    write_jsonl(answers, answer_rows)
+    with pytest.raises(SealedRunError, match=says):
         score_run(labels, transcript, answers, tmp_path / "r.jsonl", expect_sha=digest)
 
 

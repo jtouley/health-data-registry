@@ -1,0 +1,444 @@
+"""PubMed case reports (ADR 0031): the E-utilities type, its harvest into the private store, and how find_prior_work
+and suggest_datasets use it. Synthetic records only."""
+
+from __future__ import annotations
+
+import json
+import time
+from datetime import date
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+
+import duckdb
+import pytest
+
+from health_data_registry import eutils_harvest, ingest, private, tools
+from health_data_registry.adapters import eutils
+from health_data_registry.landing import ingestion
+from health_data_registry.query import Engine
+from health_data_registry.registry import Registry
+from health_data_registry.source_config import EutilsConfig
+from tests.private_store_helpers import a_row
+from tests.pubmed_helpers import SOURCE, FakePubmed, article, article_set, fetched, search_answer
+
+QUESTION = "Are there published case reports of Bartonella endocarditis in a 45-year-old man?"
+
+
+def _harvest(catalogue: Registry, lake: Path, records: dict[str, tuple[int, str]], year: int = 2024) -> Any:
+    fake = FakePubmed(records)
+    return eutils_harvest.harvest(catalogue, lake, catalogue.get(SOURCE), year, get=fake), fake
+
+
+def _engine(catalogue: Registry, lake: Path) -> Engine:
+    return Engine(registry=catalogue, lake=lake, hub=None, fetch_at_run_time=False)
+
+
+def _named(out: Any) -> list[dict[str, Any]]:
+    """An answer's rows by column name."""
+    columns = out["columns"]
+    return [{name: row[i] for i, name in enumerate(columns)} for row in out["rows"]]
+
+
+def test_a_record_is_kept_as_pubmed_sends_it() -> None:
+    [r] = eutils.parse_records(article_set(article("1")))
+    assert r["article_title"] == "A synthetic <i>Bartonella</i> case."
+    assert json.loads(r["abstract_parts"] or "") == [
+        {"Label": "CASE", "text": "A synthetic patient."},
+        {"text": "Plain part."},
+    ]
+    assert json.loads(r["author_list"] or "") == [
+        {"LastName": "Doe", "ForeName": "Ann"},
+        {"CollectiveName": "Synthetic Group"},
+    ]
+    # Nothing is made at load: no joined names, no plain title, no year.
+    assert not {"title", "authors", "year", "doi"} & set(r)
+
+
+def test_the_staging_step_makes_the_readable_columns(catalogue: Registry, tmp_path: Path) -> None:
+    _harvest(catalogue, tmp_path, {"1": (2024, article("1", title="A <i>Bartonella</i> &amp; valve case."))})
+    [held] = private.stored_rows(tmp_path, catalogue.get(SOURCE), "year=2024").values()
+    assert held["article_title"] == "A <i>Bartonella</i> &amp; valve case." and "title" not in held
+    got = _engine(catalogue, tmp_path).query_sql(f"SELECT * FROM {SOURCE}")
+    [r] = [dict(zip(got["columns"], row, strict=True)) for row in got["rows"]]
+    assert r["title"] == "A Bartonella & valve case."
+    assert r["abstract_text"] == "CASE: A synthetic patient.\nPlain part."
+    assert r["authors"] == "Ann Doe; Synthetic Group"
+    assert (r["year"], r["published"], r["doi"]) == (2024, "2024 Jan", "10.5555/synthetic.1")
+    assert r["mesh_headings"] == "Endocarditis, Bacterial / microbiology"
+    assert r["corrections"] == "ErratumIn: Synth J. 2025"
+    assert r["copyright_notice"] == "Synthetic notice." and r["retracted"] is False
+    assert r["page_url"] == "https://pubmed.ncbi.nlm.nih.gov/1/"
+
+
+def test_markup_in_a_name_or_a_superscript_is_neither_lost_nor_changes_a_number(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    record = article("1", abstract=[(None, "Grew 10<sup>5</sup> CFU/mL of CO<sub>2</sub>-loving bacteria.")])
+    record = record.replace("Synthetic Group", "<i>Bartonella</i> Study Group").replace(
+        "<ForeName>Ann</ForeName>", "<ForeName>Ann</ForeName><Suffix>2<sup>nd</sup></Suffix>"
+    )
+    _harvest(catalogue, tmp_path, {"1": (2024, record)})
+    got = _engine(catalogue, tmp_path).query_sql(f"SELECT authors, abstract_text FROM {SOURCE}")
+    assert got["rows"] == [
+        ["Ann Doe 2^nd; Bartonella Study Group", "Grew 10^5 CFU/mL of CO2-loving bacteria."]
+    ]
+
+
+def test_a_retracted_and_republished_notice_is_a_retraction(catalogue: Registry, tmp_path: Path) -> None:
+    record = article("1").replace('RefType="ErratumIn"', 'RefType="RetractedandRepublishedIn"')
+    _harvest(catalogue, tmp_path, {"1": (2024, record)})
+    got = _engine(catalogue, tmp_path).query_sql(f"SELECT retracted FROM {SOURCE}")
+    assert got["rows"] == [[True]]
+
+
+def test_a_free_text_date_is_filed_by_its_first_year(catalogue: Registry) -> None:
+    [a, b] = eutils.parse_records(
+        article_set(article("1", medline_date="1998 Dec-1999 Jan"), article("2", year=None))
+    )
+    assert eutils.publication_year(a) == 1998
+    assert eutils.publication_year(b) is None
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"<html>busy</html>",
+        b"not xml",
+        b'<!DOCTYPE x [<!ENTITY a "b">]><PubmedArticleSet>&a;</PubmedArticleSet>',
+    ],
+)
+def test_an_answer_that_is_not_pubmed_xml_is_refused(content: bytes) -> None:
+    with pytest.raises(eutils.EutilsLayoutError):
+        eutils.parse_records(content)
+
+
+def test_a_search_error_is_refused() -> None:
+    with pytest.raises(eutils.EutilsLayoutError):
+        eutils.parse_search(b'{"esearchresult": {"ERROR": "Search Backend failed"}}')
+    assert eutils.parse_search(search_answer(["1"], 9)) == (9, ["1"])
+
+
+def test_a_selection_too_large_for_one_search_is_split_by_creation_date() -> None:
+    created = {str(n): date(1990 + n, 1, 1) for n in range(10)}
+
+    def search(term: str, limit: int) -> tuple[int, list[str]]:
+        found = list(created)
+        if "[crdt]" in term:
+            first, last = (date.fromisoformat(p.replace("/", "-")) for p in term.split('"')[1:4:2])
+            found = [i for i, d in created.items() if first <= d <= last]
+        return len(found), found[:limit]
+
+    assert sorted(eutils.all_ids(search, "x", 3)) == sorted(created)
+    assert eutils.all_ids(search, "x", 10) == list(created)
+
+
+def test_a_part_that_cannot_be_split_stops_the_read() -> None:
+    def search(term: str, limit: int) -> tuple[int, list[str]]:
+        return 5, ["1", "2"]
+
+    with pytest.raises(eutils.EutilsLayoutError):
+        eutils.all_ids(search, "x", 2)
+
+
+def test_no_request_names_a_person(catalogue: Registry, tmp_path: Path) -> None:
+    _, fake = _harvest(catalogue, tmp_path, {"1": (2024, article("1"))})
+    for url in fake.asked:
+        assert urlsplit(url).hostname == "eutils.ncbi.nlm.nih.gov"
+        assert not {"email", "tool", "api_key"} & set(parse_qs(urlsplit(url).query))
+
+
+def test_a_year_is_stored_and_a_record_stays_in_one_year(catalogue: Registry, tmp_path: Path) -> None:
+    ds = catalogue.get(SOURCE)
+    records = {"1": (2024, article("1")), "2": (2024, article("2", year="2025"))}
+    summary, _ = _harvest(catalogue, tmp_path, records)
+    assert (summary.selected, summary.rows, summary.other_year, summary.complete) == (2, 1, 1, True)
+    assert [k for k in private.stored_rows(tmp_path, ds, "year=2024")] == [("1",)]
+    # PubMed changes record 1's journal date: it moves, and is never held twice.
+    _harvest(catalogue, tmp_path, {"1": (2025, article("1", year="2025"))}, 2025)
+    assert private.stored_rows(tmp_path, ds, "year=2024") == {}
+    assert private.is_complete(tmp_path, ds, "year=2024")
+
+
+def test_a_year_with_an_id_that_gives_no_record_is_not_complete(catalogue: Registry, tmp_path: Path) -> None:
+    class Missing(FakePubmed):
+        def __call__(self, url: str, *args: Any, **kwargs: Any) -> Any:
+            if "esearch" in url:
+                self.records.setdefault("9", (2024, ""))
+            return super().__call__(url)
+
+    fake = Missing({"1": (2024, article("1"))})
+    summary = eutils_harvest.harvest(catalogue, tmp_path, catalogue.get(SOURCE), 2024, get=fake)
+    assert summary.missing == 1 and not summary.complete
+    assert any("not marked as read in full" in line for line in summary.lines())
+
+
+def test_the_years_a_run_reads(catalogue: Registry) -> None:
+    ds = catalogue.get(SOURCE)
+    today = date(2026, 12, 25)
+    assert eutils_harvest.years(ds, None, today=today) == [2025, 2026, 2027]
+    assert eutils_harvest.years(ds, "all", today=today)[0] == ds.entry.source.config().first_year  # type: ignore[attr-defined]
+    assert eutils_harvest.years(ds, "2001", today=today) == [2001]
+    assert eutils_harvest.years(ds, "1800", today=today) == []
+    with pytest.raises(eutils_harvest.HarvestRefused):
+        eutils_harvest.years(ds, "soon")
+
+
+def test_a_published_report_is_found_beside_the_conference_abstracts_and_said_to_be_one(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    _harvest(catalogue, tmp_path, {"1": (2024, article("1", title="Endocarditis due to Bartonella."))})
+    idweek = catalogue.get("idweek_abstracts")
+    doi = "10.1093/ofid/ofad500.001"
+    private.write_rows(
+        tmp_path, idweek, "year=2024",
+        [a_row(doi, year=2024, title="Bartonella endocarditis cluster")], complete=True,
+    )  # fmt: skip
+    out = tools.find_prior_work(
+        catalogue, _engine(catalogue, tmp_path), condition="Bartonella endocarditis", fmt="json"
+    )
+    rows = _named(out)
+    # The abstract holds the words as written, so it comes first; the report holds them apart.
+    assert [(r["record_type"], r["pmid"]) for r in rows] == [
+        ("meeting abstract", None),
+        ("published case report", "1"),
+    ]
+    assert rows[1]["link"] == "https://pubmed.ncbi.nlm.nih.gov/1/"
+    assert rows[1]["abstract_licence"] == "Synthetic notice."
+    notes = " ".join(out["notes"])  # type: ignore[index]
+    assert "1 listed here hold 'Bartonella endocarditis' as written; 1 more hold all of" in notes
+    assert "Courtesy of the U.S. National Library of Medicine" in notes
+    assert "PubMed case reports: 1 matching case report in 2024" in notes
+
+
+def test_subject_headings_are_searched(catalogue: Registry, tmp_path: Path) -> None:
+    _harvest(catalogue, tmp_path, {"1": (2024, article("1", title="A case.", abstract=[]))})
+    out = tools.find_prior_work(
+        catalogue,
+        _engine(catalogue, tmp_path),
+        condition="bacterial endocarditis",
+        conference="PubMed",
+        fmt="json",
+    )
+    assert [r["pmid"] for r in _named(out)] == ["1"]
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        article("1", types=["Case Reports", "Retracted Publication"]),
+        # The notice is linked before PubMed changes the publication type.
+        article("1").replace('RefType="ErratumIn"', 'RefType="RetractionIn"'),
+    ],
+)
+def test_a_retracted_report_is_never_shown_without_saying_so(
+    catalogue: Registry, tmp_path: Path, record: str
+) -> None:
+    _harvest(catalogue, tmp_path, {"1": (2024, record)})
+    engine = _engine(catalogue, tmp_path)
+    out = tools.find_prior_work(catalogue, engine, conference="PubMed", fmt="json")
+    assert [r["record_type"] for r in _named(out)] == ["RETRACTED published case report"]
+    assert any("RETRACTED" in n for n in out["notes"])  # type: ignore[index]
+    # A query that keeps only the title is told too.
+    got = tools.query_sql(engine, f"SELECT title FROM {SOURCE}", fmt="json")
+    assert any("RETRACTED in this result: PMID 1" in n for n in got["notes"])  # type: ignore[index]
+
+
+def _failing(catalogue: Registry, row: dict[str, Any]) -> set[str]:
+    """The contract's rules that one row, otherwise good, breaks."""
+    good: dict[str, Any] = {
+        "pmid": "1", "doi": "10.5555/a", "publication_types": "Case Reports", "corrections": None,
+        "retracted": False, "year": 2024, "title": "T", "journal": "J", "authors": "A",
+    }  # fmt: skip
+    rows = [good, {**good, "pmid": "2", "doi": "10.5555/b", **row}]
+    con = duckdb.connect()
+    con.execute(
+        "CREATE TABLE t (pmid VARCHAR, doi VARCHAR, publication_types VARCHAR, corrections VARCHAR, "
+        "retracted BOOLEAN, year INTEGER, title VARCHAR, journal VARCHAR, authors VARCHAR, retrieved_at VARCHAR)"
+    )
+    for r in rows:
+        con.execute("INSERT INTO t VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)", [r[k] for k in good])
+    contract = catalogue.get(SOURCE).contract.raw
+    broken = set()
+    for rule in contract["schema"][0]["quality"]:
+        found = con.execute(rule["query"].replace("{object}", "t")).fetchone()
+        assert found is not None
+        if found[0] != rule["mustBe"]:
+            broken.add(rule["id"])
+    return broken
+
+
+@pytest.mark.parametrize(
+    ("bad", "rule"),
+    [
+        ({"pmid": "1"}, "one_row_per_pmid"),
+        ({"doi": "10.5555/A"}, "one_record_per_doi"),
+        ({"publication_types": "Journal Article"}, "case_reports_only"),
+        ({"publication_types": "Case Reports; Retracted Publication"}, "retraction_is_marked"),
+        ({"corrections": "RetractionIn: Synth J."}, "retraction_is_marked"),
+        ({"corrections": "RetractedandRepublishedIn: Synth J."}, "retraction_is_marked"),
+        ({"year": None}, "year_is_plausible"),
+        ({"title": None}, "title_filled"),
+        ({"journal": None}, "journal_filled"),
+    ],
+)
+def test_each_quality_rule_can_fail(catalogue: Registry, bad: dict[str, Any], rule: str) -> None:
+    assert _failing(catalogue, {}) == set()
+    assert _failing(catalogue, bad) == {rule}
+
+
+def test_a_year_read_with_no_report_counts_as_searched(catalogue: Registry, tmp_path: Path) -> None:
+    _harvest(catalogue, tmp_path, {"1": (2024, article("1"))})
+    _harvest(catalogue, tmp_path, {}, 2023)
+    out = tools.find_prior_work(
+        catalogue,
+        _engine(catalogue, tmp_path),
+        conference="PubMed",
+        years="2023",
+        condition="Bartonella",
+        fmt="json",
+    )
+    assert _named(out) == []
+    assert any("0 matching case reports in 2023" in n for n in out["notes"])  # type: ignore[index]
+
+
+def test_a_literature_question_is_handed_on_with_clinical_words_only(catalogue: Registry) -> None:
+    out = tools.suggest_datasets(catalogue, QUESTION, fmt="json")
+    notes = " ".join(out["notes"])  # type: ignore[index]
+    assert "Run find_prior_work(condition='Bartonella endocarditis')" in notes
+    assert "for 'Bartonella endocarditis AND Case Reports[pt]'" in notes
+    assert "query_sql" not in notes
+    got = {r["source_id"]: r for r in _named(out)}
+    assert got[SOURCE]["can_answer"] == "unknown" and "heart" in got[SOURCE]["why"]
+
+
+def test_a_reachable_store_with_nothing_in_it_is_not_called_unreachable(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(private.HF_TOKEN_ENV, "synthetic")
+    monkeypatch.setenv("HDR_PRIVATE_HF_OWNER", "synthetic-owner")
+    monkeypatch.setattr(private, "_swap_in", lambda *args, **kwargs: None)
+    _harvest(catalogue, tmp_path, {"1": (2024, article("1"))})
+    out = tools.find_prior_work(catalogue, _engine(catalogue, tmp_path), condition="Bartonella", fmt="json")
+    notes = " ".join(out["notes"])  # type: ignore[index]
+    assert "nothing is stored for it yet" in notes and "could not be read now" not in notes
+
+
+def test_a_line_separator_inside_a_value_never_splits_a_stored_row(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    """PubMed's text holds U+2028 and U+0085, which str.splitlines cuts at; a stored row is one line."""
+    title = "A case\u2028of\u0085something."
+    _harvest(catalogue, tmp_path, {"1": (2024, article("1", title=title))})
+    _harvest(catalogue, tmp_path, {"2": (2023, article("2", year="2023"))}, 2023)
+    [held] = private.stored_rows(tmp_path, catalogue.get(SOURCE), "year=2024").values()
+    assert held["article_title"] == title
+    out = tools.find_prior_work(catalogue, _engine(catalogue, tmp_path), conference="PubMed", fmt="json")
+    assert sorted(r["pmid"] for r in _named(out)) == ["1", "2"]
+
+
+def test_before_the_first_fill_the_answer_says_reports_are_not_loaded(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    idweek = catalogue.get("idweek_abstracts")
+    row = a_row("10.1093/ofid/ofad500.001", year=2024, title="Unrelated")
+    private.write_rows(tmp_path, idweek, "year=2024", [row], complete=True)
+    engine = _engine(catalogue, tmp_path)
+    asked = {"condition": "Bartonella endocarditis", "fmt": "json"}
+    out = tools.find_prior_work(catalogue, engine, **asked)  # type: ignore[arg-type]
+    first = out["notes"][0]  # type: ignore[index]
+    assert first.startswith("Published case reports aren't loaded here yet")
+    assert "Search PubMed for 'Bartonella endocarditis AND Case Reports[pt]'" in first
+    alone = tools.find_prior_work(catalogue, engine, conference="PubMed", **asked)  # type: ignore[arg-type]
+    assert alone["message"].startswith("Published case reports aren't loaded here yet")  # type: ignore[index]
+    assert "conference abstracts" not in alone["message"]  # type: ignore[index]
+
+
+def test_a_partly_filled_store_says_so(catalogue: Registry, tmp_path: Path) -> None:
+    _harvest(catalogue, tmp_path, {"1": (2024, article("1"))})
+    out = tools.find_prior_work(catalogue, _engine(catalogue, tmp_path), conference="PubMed", fmt="json")
+    assert out["notes"][0].startswith("Published case reports are only partly loaded")  # type: ignore[index]
+
+
+def test_a_long_run_of_hyphens_is_read_at_once_and_a_huge_condition_is_not_loosened() -> None:
+    started = time.monotonic()
+    assert tools._words_of("a" + "-" * 200_000) == []
+    assert tools._words_of(" ".join(f"w{n}" for n in range(tools.MAX_LOOSE_WORDS + 1))) == []
+    assert time.monotonic() - started < 2
+    assert tools._words_of("non-typhoidal Salmonella aortitis") == ["non-typhoidal", "salmonella", "aortitis"]
+
+
+@pytest.mark.parametrize(
+    "warning",
+    [
+        {"warninglist": {"quotedphrasesnotfound": ['"Unknown Heading"[mh]'], "outputmessages": []}},
+        {"errorlist": {"phrasesnotfound": ["nothing"], "fieldsnotfound": []}},
+    ],
+)
+def test_a_search_term_pubmed_could_not_read_whole_is_refused(warning: dict[str, Any]) -> None:
+    got = {"count": "0", "idlist": [], **warning}
+    with pytest.raises(eutils.EutilsLayoutError):
+        eutils.parse_search(json.dumps({"esearchresult": got}).encode())
+
+
+def test_an_empty_year_is_not_a_warning() -> None:
+    got = {"count": "0", "idlist": [], "warninglist": {"outputmessages": ["No items found."]}}
+    assert eutils.parse_search(json.dumps({"esearchresult": got}).encode()) == (0, [])
+
+
+def test_a_failed_write_never_loses_a_record_that_changed_year(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ds = catalogue.get(SOURCE)
+    _harvest(catalogue, tmp_path, {"1": (2024, article("1"))})
+
+    def full(*args: Any, **kwargs: Any) -> int:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(private, "write_rows", full)
+    with pytest.raises(OSError, match="disk full"):
+        _harvest(catalogue, tmp_path, {"1": (2025, article("1", year="2025"))}, 2025)
+    assert list(private.stored_rows(tmp_path, ds, "year=2024")) == [("1",)]
+
+
+def test_a_later_retraction_reaches_an_old_stored_year(catalogue: Registry, tmp_path: Path) -> None:
+    _harvest(catalogue, tmp_path, {"1": (2001, article("1", year="2001"))}, 2001)
+    retracted = article("1", year="2001", types=["Case Reports", "Retracted Publication"])
+
+    class Sweep(FakePubmed):
+        def __call__(self, url: str, *args: Any, **kwargs: Any) -> Any:
+            if "esearch" in url:
+                assert "hasretractionin" in url
+                return fetched(url, search_answer(["1", "2"]))
+            return super().__call__(url)
+
+    lines = eutils_harvest.sweep_retractions(
+        catalogue, tmp_path, catalogue.get(SOURCE), get=Sweep({"1": (2001, retracted)})
+    )
+    assert "2 retracted records on PubMed, 1 of them held" in lines[0]
+    got = _engine(catalogue, tmp_path).query_sql(f"SELECT retracted, search_year FROM {SOURCE}")
+    assert got["rows"] == [[True, 2001]]
+    assert private.is_complete(tmp_path, catalogue.get(SOURCE), "year=2001")
+
+
+@pytest.mark.parametrize("term", ["  ", "(a[mh] OR b[mh]", "a[mh]) OR (b[mh]", '"a[mh]'])
+def test_an_unfinished_search_term_is_refused(term: str) -> None:
+    with pytest.raises(ValueError, match="term"):
+        EutilsConfig(database="pubmed", term=term, first_year=2000)
+
+
+def test_a_run_that_could_not_read_an_answer_does_not_replay_it(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ds = catalogue.get(SOURCE)
+
+    def bad(url: str, *args: Any, **kwargs: Any) -> Any:
+        return fetched(url, b'{"esearchresult": {"ERROR": "Search Backend failed"}}')
+
+    config = ingestion(catalogue.root)
+    assert config is not None
+    job = ingest.Job(catalogue, tmp_path, ds, config.crawl, years="2024", get=bad)
+    assert ingest.ingest(job, sleep=lambda s: None) == 1
+    job.get = FakePubmed({"1": (2024, article("1"))})
+    assert ingest.ingest(job, sleep=lambda s: None) == 0
+    assert list(private.stored_rows(tmp_path, ds, "year=2024")) == [("1",)]

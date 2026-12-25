@@ -45,6 +45,9 @@ from .scorer import TEST_SHA256, answers_by_question, load_expected, score_quest
 
 # Runs of a label set before the workflow kept a use log, by plaintext sha256 (TEST v1 was run once).
 PRIOR_USES: Mapping[str, int] = MappingProxyType({TEST_SHA256: 1})
+# The "Sealed TEST use log" issue's number (#145), pinned once the workflow's first run has created it, and changed
+# only by a reviewed pull request. eval/use_log_issue.sh reads this line, so keep its form: `= <number>` or `= None`.
+USE_LOG_ISSUE: int | None = None
 
 SHA256_RE = re.compile(r"[0-9a-f]{64}")
 AGE_IDENTITY_RE = re.compile(r"AGE-SECRET-KEY-1[0-9A-Z]+")
@@ -206,11 +209,14 @@ def score_run(labels: Path, transcript: Path, answers: Path, results: Path, *, e
     """
     expected = load_expected(labels, "test", sha256=expect_sha)
     ids = {e.id for e in expected}
-    calls = transcript_by_question(_jsonl(transcript))
+    t_rows, a_rows = _jsonl(transcript), _jsonl(answers)
     try:
-        given = answers_by_question(_jsonl(answers))
+        scorer.check_same_run(t_rows, a_rows)  # #170: one header each, on line 1, with the same run_id
+        calls = transcript_by_question(t_rows)
+        given = answers_by_question(a_rows)
     except scorer.ScorerError as exc:
-        raise SealedRunError(f"{answers.name} answers a question more than once.") from exc
+        # The scorer's messages name files and line numbers only, never a question.
+        raise SealedRunError(str(exc)) from exc
     strays = (calls.keys() | given.keys()) - ids
     if strays:
         raise SealedRunError(
