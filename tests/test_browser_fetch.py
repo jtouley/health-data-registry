@@ -1218,6 +1218,23 @@ def test_a_block_outranks_the_size_cap() -> None:
     assert e.value.code == "blocked"
 
 
+@pytest.mark.parametrize("status", [403, 429])
+@pytest.mark.parametrize("case", ["page over", "page length", "page beside big data", "data over"])
+def test_a_block_is_a_block_at_any_size(status: int, case: str) -> None:
+    """Told as too large, the host would be asked again."""
+    page, data = Resp(VIEW), Resp(DATA.url, content=b"x" * 50, request=DATA.request)
+    if case == "data over":
+        data.status = status
+    else:
+        page.status = status
+        page.content = b"x" * 50 if case == "page over" else b"no"
+    if case == "page length":
+        page.headers = {"content-type": "text/html", "content-length": "999"}
+    with pytest.raises(FetchRefused) as e:
+        run(Script(responses=[page, data]), capture=CAPTURE, max_bytes=40)
+    assert (e.value.code, e.value.status) == ("blocked", status)
+
+
 def test_an_uninstalled_run_opens_no_page(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("health_data_registry.fetch.__version__", "0+unknown")
     rec: dict[str, Any] = {}

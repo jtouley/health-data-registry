@@ -37,7 +37,7 @@ Aggregate tables pass: "Age Group, Sex, Cases" has grouped ages and real counts,
 or "All ages" is a group of ages too; "Year, Rate" has no person-level field; and a population estimate ("Age,
 Sex, Race, POPESTIMATE", Census's people per single year of age) is a count, whose values the last rule still
 reads. A population counts only when the field's whole name is one ("Population", "POPESTIMATE", "POPESTIMATE2021")
-and it holds numbers on the rows read (a field named exactly "estimate" counts the same way, as a rate): "Population
+and it holds numbers on the rows read (so does a field named exactly "estimate", whose values the last rule reads too): "Population
 Type" or a text "Population" column (Staff, Resident) is a category of people, not a count, and a population field
 with no rows to read never silences the "no count" rule.
 The check reads field names (and, for the last two rules, the values), and a refusal names fields only, never a
@@ -123,8 +123,7 @@ _MEASURE: Final = re.compile(
 _POPULATION: Final = re.compile(r"^(population|pop_?estimate)(_?\d{4})?$")
 # The value column of the PDF reader's long records, as printed.
 _PRINTED_VALUE: Final = LONG_FIELDS[1]
-# A measure that is a rate or share, not a count of people: its values are never read for "mostly ones" (nor are
-# those of a field named exactly "estimate").
+# A measure that is a rate or share, not a count of people: its values are never read for "mostly ones".
 _NOT_A_COUNT: Final = re.compile(
     r"(^|_)(rate|rates|percent|pct|proportion|incidence|prevalence|share|ratio|per|avg|average|mean)($|_)"
 )
@@ -225,7 +224,7 @@ def check_grain(name: str, fields: Sequence[str], rows: Sequence[Mapping[str, An
             f"{name} gives a person's date ({', '.join(dates)}) next to their {', '.join(traits)}, which is close "
             "to one row per person, so its rows aren't served: this registry serves population counts only."
         )
-    counts = [m for m in measures if not _NOT_A_COUNT.search(_norm(m)) and _norm(m) != "estimate"]
+    counts = [m for m in measures if not _NOT_A_COUNT.search(_norm(m))]
     ones = seen = 0
     for m in counts:
         o, n = _ones_share(r.get(m) for r in rows)

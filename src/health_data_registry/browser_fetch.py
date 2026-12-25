@@ -546,13 +546,14 @@ def _check_load(
     host: str,
     strays: Sequence[str],
     oversized: Sequence[str],
+    refusals: Sequence[int],
     documents: Sequence[FetchResult],
     captured: Sequence[FetchResult],
     *,
     file: bool,
 ) -> None:
-    """What refuses a whole load once the browser is closed: a stray address, a block in any kept answer, a size
-    cap, then the page's own status."""
+    """What refuses a whole load once the browser is closed: a stray address, a block in any answer (``refusals``:
+    those told by their status, whatever their size), a size cap, then the page's own status."""
     if strays:
         bad_hosts = _stray_hosts(strays)
         logger.warning("browser fetch: %s redirected to disallowed host(s): %s", host, bad_hosts)
@@ -561,7 +562,10 @@ def _check_load(
             f"The page at {host} sent the browser to an address outside the catalogued publisher hosts "
             f"({bad_hosts}), so nothing from this load was kept.",
         )
-    blocked = [c.status for c in captured if is_blocked(c.status, c.content)]
+    blocked = [
+        *refusals,
+        *(r.status for r in (*captured, *documents) if is_blocked(r.status, r.content)),
+    ]
     if oversized and not blocked:  # a block is the stronger answer: it stops the host
         raise FetchRefused("too_large", f"A response from {host} is larger than the limit; it was not kept.")
     _check_answer(documents, host, file=file, data=blocked)
@@ -707,6 +711,7 @@ def browser_fetch(
     downloads: list[Any] = []
     kept_file = False
     dom: bytes | None = None
+    refusals: list[int] = []  # the blocks among the answers that would be kept
     response: Any = None
     started_download = False
 
@@ -753,6 +758,8 @@ def browser_fetch(
         )
         if not is_document and not _is_data(resp.url, capture):
             return
+        if int(resp.status) in BLOCK_STATUSES:
+            refusals.append(int(resp.status))  # before its body is read: a block is one at any size
         room = TOTAL_BODY_CAPS * max_bytes - sum(len(r.content) for r in (*documents, *captured))
         body = _read_response_body(resp, min(max_bytes, room), host, large)
         if body is None:
@@ -822,7 +829,7 @@ def browser_fetch(
             browser.close()
     asked_for_file = any(_names_a_file(u) for u in (url, *(d.final_url for d in documents)))
     file = started_download or kept_file or asked_for_file
-    _check_load(host, strays, oversized, documents, captured, file=file)
+    _check_load(host, strays, oversized, refusals, documents, captured, file=file)
     if (response is None and not kept_file) or not documents:  # nothing reached the page
         raise FetchRefused("connect_failed", f"The browser got no answer from {host}.")
     main = documents[-1]  # after any redirect, the page that was shown, or the file it went to

@@ -466,8 +466,11 @@ def test_a_count_column_of_zeros_is_a_count(zero: object) -> None:
     check_grain("t", ["Sex", "Race", "Cases"], [{"Sex": "F", "Race": "A", "Cases": zero}])
 
 
-def test_an_estimate_of_one_is_a_rate_not_one_case() -> None:
-    check_grain("t", ["sex", "race", "estimate"], [{"sex": "F", "race": "A", "estimate": "1"}] * 3)
+def test_a_case_list_with_an_estimate_of_one_on_every_row_is_refused() -> None:
+    row = {"Age": "34", "Sex": "F", "City": "Toy", "estimate": "1"}
+    with pytest.raises(RowLevelRefused, match="counts 1 on most rows"):
+        check_grain("t", list(row), [row] * 10)
+    check_grain("t", list(row), [{**row, "estimate": str(1.5 + n)} for n in range(10)])
 
 
 @pytest.mark.parametrize("mark", ["*", "-", "\u2020", "Suppressed", "Data suppressed", "<5"])
