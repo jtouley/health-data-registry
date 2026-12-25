@@ -783,13 +783,13 @@ class CallGuard:
         owner = object()
         if self.poisoned() or not self._acquire(owner, self.cfg.tool_timeout_s):
             return
-        failed: list[Exception] = []
+        failed: list[BaseException] = []
 
         def run() -> None:
             try:
                 with call_deadline(self.cfg.tool_timeout_s):
                     work()
-            except Exception as e:  # noqa: BLE001 - handed back to the caller
+            except built_files.LOAD_FAILURES as e:  # handed back to the caller
                 failed.append(e)
 
         try:

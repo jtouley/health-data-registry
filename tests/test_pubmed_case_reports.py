@@ -705,9 +705,9 @@ def test_a_store_whose_file_cannot_hold_its_types_stays_in_memory(
     reads = built_files.columns
     seen: list[str] = []
 
-    def other_on_read_back(con: Any, relation: str) -> list[tuple[str, str]]:
-        seen.append(relation)
-        return reads(con, relation) if len(seen) == 1 else []
+    def other_on_read_back(relation: Any) -> list[tuple[str, str]]:
+        seen.append("read")
+        return reads(relation) if len(seen) == 1 else []
 
     monkeypatch.setattr(built_files, "columns", other_on_read_back)
     engine = _engine(catalogue, tmp_path)

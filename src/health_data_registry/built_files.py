@@ -15,11 +15,20 @@ import os
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
+
+import duckdb
 
 from health_data_registry import private
+from health_data_registry.deadline import DeadlineExceeded
 
 log = logging.getLogger("health_data_registry.ops")  # its lines pass the hosted privacy filter
+
+
+# What reading, building or writing a store raises when it can't: anything else is a bug and is left to show.
+LOAD_FAILURES: Final = (
+    DeadlineExceeded, duckdb.Error, OSError, ValueError, LookupError, AttributeError, RuntimeError,
+)  # fmt: skip
 
 
 def load_search_stores(engine: Any, run: Callable[[Callable[[], object]], None]) -> None:
@@ -28,14 +37,14 @@ def load_search_stores(engine: Any, run: Callable[[Callable[[], object]], None])
     lock and one call's deadline). A store that can't be read now is read, and says why, when asked."""
     try:
         stores = engine.search_stores()
-    except Exception as e:  # noqa: BLE001 - a start never fails on this
+    except LOAD_FAILURES as e:
         log.warning("search stores not loaded at start-up: %s", e.__class__.__name__)
         return
     for dataset_id in stores:
         try:
             run(functools.partial(engine.load_store, dataset_id))
-        except Exception as e:  # noqa: BLE001 - the question that needs it says why, in plain words
-            log.info(
+        except LOAD_FAILURES as e:
+            log.warning(
                 "a search store was not loaded at start-up: %s", getattr(e, "code", e.__class__.__name__)
             )
 
@@ -69,24 +78,22 @@ def write(con: Any, lake: Path, source_id: str) -> Path:
 
 def view(con: Any, source_id: str, path: Path) -> None:
     """`source_id` on `con` as a view over its file."""
-    literal = str(path).replace("'", "''")
-    con.execute(f"CREATE TEMP VIEW {_q(source_id)} AS SELECT * FROM read_parquet('{literal}')")  # noqa: S608 - quoted identifier, our own file
+    con.read_parquet(str(path)).create_view(source_id)
 
 
-def columns(con: Any, relation: str) -> list[tuple[str, str]]:
-    """The (name, type) of each column of `relation`: a quoted table name or a bracketed query."""
-    return [(str(r[0]), str(r[1])) for r in con.execute(f"DESCRIBE {relation}").fetchall()]
+def columns(relation: Any) -> list[tuple[str, str]]:
+    """The (name, type) of each column of a DuckDB relation."""
+    return [(str(n), str(t)) for n, t in zip(relation.columns, relation.types, strict=True)]
 
 
 def replace_table(con: Any, lake: Path, source_id: str) -> Path | None:
     """Swap the built table on `con` for a view over its file. None, leaving the table as it was, when the file
     wouldn't give the same column names and types back."""
-    declared = columns(con, _q(source_id))
+    declared = columns(con.table(source_id))
     path = write(con, lake, source_id)
-    literal = str(path).replace("'", "''")
     swapped = False
     try:
-        if columns(con, f"SELECT * FROM read_parquet('{literal}')") == declared:  # noqa: S608 - our own file
+        if columns(con.read_parquet(str(path))) == declared:
             con.execute(f"DROP TABLE {_q(source_id)}")
             view(con, source_id, path)
             swapped = True
