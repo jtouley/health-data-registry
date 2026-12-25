@@ -13,7 +13,7 @@ sources:
       never in the lake. The server reads it from the publisher on each question and runs these models in memory;
       dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.3.2
       contract: contracts/ahead_ehe_indicators.odcs.yaml
       load: snapshot
       load_key: []
@@ -37,6 +37,20 @@ sources:
       - relative_standard_error
       - state
       - year
+      - count (number format)
+      - count_lower_confidence_bound (number format)
+      - count_upper_confidence_bound (number format)
+      - indicator (number format)
+      - metric (number format)
+      - percentage (number format)
+      - percentage_lower_confidence_bound (number format)
+      - percentage_upper_confidence_bound (number format)
+      - population (number format)
+      - population_description (number format)
+      - rate_per_100000 (number format)
+      - relative_standard_error (number format)
+      - state (number format)
+      - year (number format)
       live_only: true
     columns:
     - name: count
@@ -128,6 +142,62 @@ sources:
       description: Publisher field year, as text; read into year (Calendar year of the figures, 2017 on. 2025 and
         2026 are preliminary; 2026 runs through June 2026 for diagnoses and through March 2026 for linkage to care,
         and PrEP coverage data run through June 2023 (note I.a).)
+    - name: count (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell count was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: count_lower_confidence_bound (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell count_lower_confidence_bound was
+        read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: count_upper_confidence_bound (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell count_upper_confidence_bound was
+        read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: indicator (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell indicator was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: metric (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell metric was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: percentage (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell percentage was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: percentage_lower_confidence_bound (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell percentage_lower_confidence_bound
+        was read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: percentage_upper_confidence_bound (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell percentage_upper_confidence_bound
+        was read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: population (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell population was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: population_description (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell population_description was read from
+        (for example 'General', '0.0%'); metadata, never read into a column
+    - name: rate_per_100000 (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell rate_per_100000 was read from (for
+        example 'General', '0.0%'); metadata, never read into a column
+    - name: relative_standard_error (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell relative_standard_error was read
+        from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: state (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell state was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: year (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell year was read from (for example 'General',
+        '0.0%'); metadata, never read into a column
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
@@ -144,7 +214,7 @@ sources:
       question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var
       live_only_models set.'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.3.2
       contract: contracts/ahead_ehe_jurisdictions.odcs.yaml
       load: snapshot
       load_key: []
@@ -169,6 +239,21 @@ sources:
       - relative_standard_error
       - state
       - year
+      - count (number format)
+      - count_lower_confidence_bound (number format)
+      - count_upper_confidence_bound (number format)
+      - county (number format)
+      - indicator (number format)
+      - metric (number format)
+      - percentage (number format)
+      - percentage_lower_confidence_bound (number format)
+      - percentage_upper_confidence_bound (number format)
+      - population (number format)
+      - population_description (number format)
+      - rate_per_100000 (number format)
+      - relative_standard_error (number format)
+      - state (number format)
+      - year (number format)
       live_only: true
     columns:
     - name: count
@@ -271,6 +356,66 @@ sources:
       description: Publisher field year, as text; read into year (Calendar year of the figures, 2017 on. 2025 and
         2026 are preliminary; 2026 runs through June 2026 for diagnoses and through March 2026 for linkage to care,
         and PrEP coverage data run through June 2023 (note I.a).)
+    - name: count (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell count was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: count_lower_confidence_bound (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell count_lower_confidence_bound was
+        read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: count_upper_confidence_bound (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell count_upper_confidence_bound was
+        read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: county (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell county was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: indicator (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell indicator was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: metric (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell metric was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: percentage (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell percentage was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: percentage_lower_confidence_bound (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell percentage_lower_confidence_bound
+        was read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: percentage_upper_confidence_bound (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell percentage_upper_confidence_bound
+        was read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: population (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell population was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: population_description (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell population_description was read from
+        (for example 'General', '0.0%'); metadata, never read into a column
+    - name: rate_per_100000 (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell rate_per_100000 was read from (for
+        example 'General', '0.0%'); metadata, never read into a column
+    - name: relative_standard_error (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell relative_standard_error was read
+        from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: state (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell state was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: year (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell year was read from (for example 'General',
+        '0.0%'); metadata, never read into a column
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
@@ -284,7 +429,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_abcs_group_a_strep.odcs.yaml
       load: snapshot
       load_key: []
@@ -351,7 +496,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_abcs_group_b_strep.odcs.yaml
       load: snapshot
       load_key: []
@@ -426,7 +571,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_abcs_haemophilus_influenzae.odcs.yaml
       load: snapshot
       load_key: []
@@ -489,7 +634,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_abcs_meningococcal.odcs.yaml
       load: snapshot
       load_key: []
@@ -555,7 +700,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_abcs_pneumococcal.odcs.yaml
       load: snapshot
       load_key: []
@@ -2778,7 +2923,7 @@ sources:
       as text: the file exactly as the publisher laid it out; staging reshapes it (wide_to_long). Only the full
       load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.2.2
       contract: contracts/cdc_hiv_diagnoses_characteristics.odcs.yaml
       load: snapshot
       load_key: []
@@ -2803,6 +2948,17 @@ sources:
       - document_url
       - sheet_row
       - transmission_group
+      - 2020 (COVID-19 pandemic)a | No. (number format)
+      - 2020 (COVID-19 pandemic)a | Rateb (number format)
+      - 2021 | No. (number format)
+      - 2021 | Rateb (number format)
+      - 2022 | No. (number format)
+      - 2022 | Rateb (number format)
+      - 2023 | No. (number format)
+      - 2023 | Rateb (number format)
+      - 2024 | No. (number format)
+      - 2024 | Rateb (number format)
+      - characteristic (number format)
       live_only: false
     columns:
     - name: 2020 (COVID-19 pandemic)a | No.
@@ -2904,6 +3060,50 @@ sources:
         from CDC's sex and age heading inside the transmission section, as printed ('Male (≥ 13 yrs at diagnosis)'
         and the female and child headings); empty on every row outside that section. Transmission categories depend
         on sex (footnote d), so a category is read under its heading.)
+    - name: 2020 (COVID-19 pandemic)a | No. (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell 2020 (COVID-19 pandemic)a | No. was
+        read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: 2020 (COVID-19 pandemic)a | Rateb (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell 2020 (COVID-19 pandemic)a | Rateb
+        was read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: 2021 | No. (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell 2021 | No. was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: 2021 | Rateb (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell 2021 | Rateb was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: 2022 | No. (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell 2022 | No. was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: 2022 | Rateb (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell 2022 | Rateb was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: 2023 | No. (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell 2023 | No. was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: 2023 | Rateb (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell 2023 | Rateb was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: 2024 | No. (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell 2024 | No. was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: 2024 | Rateb (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell 2024 | Rateb was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: characteristic (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell characteristic was read from (for
+        example 'General', '0.0%'); metadata, never read into a column
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
@@ -2918,7 +3118,7 @@ sources:
       them on, every value as text: the file exactly as the publisher laid it out; staging reshapes it (wide_to_long).
       Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.2.2
       contract: contracts/cdc_hiv_prevalence_characteristics.odcs.yaml
       load: snapshot
       load_key: []
@@ -2943,6 +3143,17 @@ sources:
       - document_url
       - sheet_row
       - transmission_group
+      - 2020 (COVID-19 pandemic)a | No. (number format)
+      - 2020 (COVID-19 pandemic)a | Rateb (number format)
+      - 2021 | No. (number format)
+      - 2021 | Rateb (number format)
+      - 2022 | No. (number format)
+      - 2022 | Rateb (number format)
+      - 2023 | No. (number format)
+      - 2023 | Rateb (number format)
+      - 2024 | No. (number format)
+      - 2024 | Rateb (number format)
+      - characteristic (number format)
       live_only: false
     columns:
     - name: 2020 (COVID-19 pandemic)a | No.
@@ -3043,6 +3254,50 @@ sources:
         from CDC's sex and age heading inside the transmission section, as printed ('     Male (≥ 13 yrs at end
         of year)', indented as printed and the female and child headings); empty on every row outside that section.
         Transmission categories depend on sex (footnote d), so a category is read under its heading.)
+    - name: 2020 (COVID-19 pandemic)a | No. (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell 2020 (COVID-19 pandemic)a | No. was
+        read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: 2020 (COVID-19 pandemic)a | Rateb (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell 2020 (COVID-19 pandemic)a | Rateb
+        was read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: 2021 | No. (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell 2021 | No. was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: 2021 | Rateb (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell 2021 | Rateb was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: 2022 | No. (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell 2022 | No. was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: 2022 | Rateb (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell 2022 | Rateb was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: 2023 | No. (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell 2023 | No. was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: 2023 | Rateb (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell 2023 | Rateb was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: 2024 | No. (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell 2024 | No. was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: 2024 | Rateb (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell 2024 | Rateb was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: characteristic (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell characteristic was read from (for
+        example 'General', '0.0%'); metadata, never read into a column
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
@@ -3057,7 +3312,7 @@ sources:
       publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.2.2
       contract: contracts/cdc_hiv_surveillance_report.odcs.yaml
       load: snapshot
       load_key: []
@@ -3083,6 +3338,19 @@ sources:
       - document_url
       - prevalence_year_end
       - sheet_row
+      - Area of residence (number format)
+      - Diagnosis, 2024a | Children (< 13 years) | No. (number format)
+      - Diagnosis, 2024a | Children (< 13 years) | Rateb (number format)
+      - Diagnosis, 2024a | Persons aged ≥ 13 years | No. (number format)
+      - Diagnosis, 2024a | Persons aged ≥ 13 years | Rateb (number format)
+      - Diagnosis, 2024a | Total | No. (number format)
+      - Diagnosis, 2024a | Total | Rateb (number format)
+      - Prevalence of diagnosed HIV, year-end 2024 | Children (< 13 years) | No. (number format)
+      - Prevalence of diagnosed HIV, year-end 2024 | Children (< 13 years) | Rateb (number format)
+      - Prevalence of diagnosed HIV, year-end 2024 | Persons aged ≥ 13 years | No. (number format)
+      - Prevalence of diagnosed HIV, year-end 2024 | Persons aged ≥ 13 years | Rateb (number format)
+      - Prevalence of diagnosed HIV, year-end 2024 | Total | No. (number format)
+      - Prevalence of diagnosed HIV, year-end 2024 | Total | Rateb (number format)
       live_only: false
     columns:
     - name: Area of residence
@@ -3181,6 +3449,62 @@ sources:
       data_type: varchar
       description: 'Publisher field sheet_row, as text; read into sheet_row (Added by the adapter, not by CDC: the
         row''s 1-based row in the sheet. It keeps apart the two rows CDC prints as ''Subtotal''.)'
+    - name: Area of residence (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Area of residence was read from (for
+        example 'General', '0.0%'); metadata, never read into a column
+    - name: Diagnosis, 2024a | Children (< 13 years) | No. (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Diagnosis, 2024a | Children (< 13
+        years) | No. was read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: Diagnosis, 2024a | Children (< 13 years) | Rateb (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Diagnosis, 2024a | Children (< 13
+        years) | Rateb was read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: Diagnosis, 2024a | Persons aged ≥ 13 years | No. (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Diagnosis, 2024a | Persons aged ≥ 13
+        years | No. was read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: Diagnosis, 2024a | Persons aged ≥ 13 years | Rateb (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Diagnosis, 2024a | Persons aged ≥ 13
+        years | Rateb was read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: Diagnosis, 2024a | Total | No. (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Diagnosis, 2024a | Total | No. was
+        read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: Diagnosis, 2024a | Total | Rateb (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Diagnosis, 2024a | Total | Rateb
+        was read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: Prevalence of diagnosed HIV, year-end 2024 | Children (< 13 years) | No. (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Prevalence of diagnosed HIV, year-end
+        2024 | Children (< 13 years) | No. was read from (for example 'General', '0.0%'); metadata, never read into
+        a column
+    - name: Prevalence of diagnosed HIV, year-end 2024 | Children (< 13 years) | Rateb (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Prevalence of diagnosed HIV, year-end
+        2024 | Children (< 13 years) | Rateb was read from (for example 'General', '0.0%'); metadata, never read
+        into a column
+    - name: Prevalence of diagnosed HIV, year-end 2024 | Persons aged ≥ 13 years | No. (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Prevalence of diagnosed HIV, year-end
+        2024 | Persons aged ≥ 13 years | No. was read from (for example 'General', '0.0%'); metadata, never read
+        into a column
+    - name: Prevalence of diagnosed HIV, year-end 2024 | Persons aged ≥ 13 years | Rateb (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Prevalence of diagnosed HIV, year-end
+        2024 | Persons aged ≥ 13 years | Rateb was read from (for example 'General', '0.0%'); metadata, never read
+        into a column
+    - name: Prevalence of diagnosed HIV, year-end 2024 | Total | No. (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Prevalence of diagnosed HIV, year-end
+        2024 | Total | No. was read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: Prevalence of diagnosed HIV, year-end 2024 | Total | Rateb (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Prevalence of diagnosed HIV, year-end
+        2024 | Total | Rateb was read from (for example 'General', '0.0%'); metadata, never read into a column
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
@@ -8155,7 +8479,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.3.2
       contract: contracts/cdc_sti_annual.odcs.yaml
       load: snapshot
       load_key: []
@@ -8172,6 +8496,12 @@ sources:
       - document_retrieved_at
       - document_sha256
       - document_url
+      - Cases (number format)
+      - Rate (number format)
+      - STI (number format)
+      - Sex (number format)
+      - Syphilis Stage (number format)
+      - Year (number format)
       live_only: false
     columns:
     - name: Cases
@@ -8230,6 +8560,30 @@ sources:
       description: 'Added by the adapter: the address of the document this row was read from, with any access key
         removed.; read into document_url (Added by the adapter, not by CDC: the address of the file this row was
         read from.)'
+    - name: Cases (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Cases was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Rate (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Rate was read from (for example 'General',
+        '0.0%'); metadata, never read into a column
+    - name: STI (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell STI was read from (for example 'General',
+        '0.0%'); metadata, never read into a column
+    - name: Sex (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Sex was read from (for example 'General',
+        '0.0%'); metadata, never read into a column
+    - name: Syphilis Stage (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Syphilis Stage was read from (for
+        example 'General', '0.0%'); metadata, never read into a column
+    - name: Year (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Year was read from (for example 'General',
+        '0.0%'); metadata, never read into a column
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
@@ -8243,7 +8597,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/cdc_sti_state_rates.odcs.yaml
       load: snapshot
       load_key: []
@@ -8260,6 +8614,13 @@ sources:
       - document_retrieved_at
       - document_sha256
       - document_url
+      - Rate (number format)
+      - Rate Category (number format)
+      - STI (number format)
+      - State FIPS (number format)
+      - State Name (number format)
+      - State USPS (number format)
+      - Year (number format)
       live_only: false
     columns:
     - name: Rate
@@ -8315,6 +8676,34 @@ sources:
       description: 'Added by the adapter: the address of the document this row was read from, with any access key
         removed.; read into document_url (The address of the data package the row was read from (added by the adapter,
         never a publisher value; hard rule 8).)'
+    - name: Rate (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Rate was read from (for example 'General',
+        '0.0%'); metadata, never read into a column
+    - name: Rate Category (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Rate Category was read from (for
+        example 'General', '0.0%'); metadata, never read into a column
+    - name: STI (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell STI was read from (for example 'General',
+        '0.0%'); metadata, never read into a column
+    - name: State FIPS (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell State FIPS was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: State Name (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell State Name was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: State USPS (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell State USPS was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Year (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Year was read from (for example 'General',
+        '0.0%'); metadata, never read into a column
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
@@ -9644,7 +10033,7 @@ sources:
       hold, and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set (the var and the live_only tag cover every source whose models run in memory).'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.5.0
       contract: contracts/detroit_dhd_covid_archive_daily.odcs.yaml
       load: snapshot
       load_key: []
@@ -10406,7 +10795,7 @@ sources:
       copy doesn''t hold, and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake,
       with the var live_only_models set (the var and the live_only tag cover every source whose models run in memory).'
     meta:
-      raw_contract_version: 0.4.1
+      raw_contract_version: 0.5.0
       contract: contracts/detroit_dhd_epi_annual.odcs.yaml
       load: snapshot
       load_key: []
@@ -10666,7 +11055,7 @@ sources:
       lake, with the var live_only_models set (the var and the live_only tag cover every source whose models run
       in memory).'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.4.0
       contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
       load: snapshot
       load_key: []
@@ -11593,7 +11982,7 @@ sources:
       it only from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag
       cover every source whose models run in memory).'
     meta:
-      raw_contract_version: 0.5.0
+      raw_contract_version: 0.6.0
       contract: contracts/mdhhs_measles_county.odcs.yaml
       load: snapshot
       load_key: []
@@ -13324,7 +13713,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.4.0
       contract: contracts/nchs_resp_deaths_pct.odcs.yaml
       load: snapshot
       load_key: []
@@ -13604,7 +13993,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.4.0
       contract: contracts/who_gho_hiv_incidence.odcs.yaml
       load: snapshot
       load_key: []
@@ -13700,7 +14089,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/who_gho_tb_incidence.odcs.yaml
       load: snapshot
       load_key: []
