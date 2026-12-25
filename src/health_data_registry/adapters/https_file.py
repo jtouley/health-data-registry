@@ -8,7 +8,7 @@ a ``locate`` extension such as header_row_finder), every value as stored: CSV te
 value with its number format beside it under ``<label> (number format)``, never the display string (xlsx.py).
 A header printed over several rows reads as one label per column (``header_rows_above``: the cells above the
 header row joined to it, a merged cell's text in every column it spans, and a column with no header-row cell
-refused). Footer rows the config names (``skip_footer_rows``) are left out, and the number left out is recorded
+refused); ``join_header_line_breaks`` reads a line break inside a label as a space. Footer rows the config names (``skip_footer_rows``) are left out, and the number left out is recorded
 with the file's provenance (``skipped_footer_rows``); ``footer_first_row`` checks that the first one left out is
 the row the publisher's footer starts with. Two opt-in metadata fields: ``row_field``, each record's
 1-based row number (a csv's record number as parsed), and ``printed_fields``, a value the file prints above its
@@ -70,6 +70,7 @@ import dataclasses
 import hashlib
 import io
 import json
+import re
 from collections.abc import Iterator
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -190,6 +191,11 @@ def _header_index(entry: CatalogEntry, cfg: HttpsFileConfig, grid: list[list[str
     return h
 
 
+def _one_line(run: re.Match[str]) -> str:
+    """One run of white space in a header label: one space when it holds a line break, else as it is."""
+    return " " if "\n" in run[0] or "\r" in run[0] else run[0]
+
+
 def _labels(
     entry: CatalogEntry, cfg: HttpsFileConfig, grid: list[list[str | None]], merged: list[str], h: int
 ) -> list[str]:
@@ -209,7 +215,8 @@ def _labels(
         if r0 != r:  # a lower row of a merged range, or a range begun above the rows the config names
             return ""
         row = grid[r]
-        return (row[c0] or "").strip() if c0 < len(row) else ""
+        text = (row[c0] or "").strip() if c0 < len(row) else ""
+        return re.sub(r"\s+", _one_line, text) if cfg.join_header_line_breaks else text
 
     labels = []
     for j in range(width):

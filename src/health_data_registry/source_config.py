@@ -744,6 +744,10 @@ class HttpsFileConfig(Strict):
     header_rows_above: int = Field(default=0, ge=0, le=5)
     # Printable ASCII only: it becomes part of column names and dbt identifiers.
     header_separator: str = Field(default=" | ", pattern=r"^[ -~]{1,10}$")
+    # Opt-in: in a header label, in the header row and the header_rows_above rows, a run of white space holding a line
+    # break becomes one space, so a heading printed over two lines in one cell can be named as a sourceField. Cell
+    # values are never touched, and the saved file keeps the header as sent.
+    join_header_line_breaks: Annotated[bool, LATER] = False
     # Opt-in metadata: each record's 1-based row number in the sheet (in a csv, its record number as parsed, the
     # header's records counted: a quoted value over two lines is one record) under this field name, for a file that
     # prints two rows alike (two 'Subtotal' rows), which only their position tells apart.
@@ -867,10 +871,12 @@ class HttpsFileConfig(Strict):
                 "zip_member": None,
                 "zip_members": None,
                 "encoding": "utf-8",
+                "join_header_line_breaks": False,
             }
             if any(getattr(self, k) != v for k, v in grid.items()):
                 raise ValueError(
-                    "header_row, skip_footer_rows, zip_member, zip_members and encoding apply to csv and xlsx only"
+                    "header_row, skip_footer_rows, zip_member, zip_members, encoding and join_header_line_breaks apply "
+                    "to csv and xlsx only"
                 )
             if self.section_rows or self.label_column is not None:
                 raise ValueError("section_rows and label_column apply to csv and xlsx only")

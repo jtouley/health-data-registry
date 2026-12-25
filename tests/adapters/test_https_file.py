@@ -1189,3 +1189,44 @@ def test_white_space_past_the_last_labelled_column_is_blank(
     assert (got["A"], got["B"]) == ("1", "2")
     with pytest.raises(LayoutError, match="has a value past the last labelled column"):
         list(pages(e, Site({URL: with_text})))
+
+
+@pytest.mark.parametrize(
+    ("block", "content"),
+    [
+        ({"format": "csv", "header_row": 2}, b'"Year \n 1",\r\n"95%  \r\n CI",B  C\n"1\n2",3\n'),
+        (
+            {"format": "xlsx", "sheet": "Table 1", "header_row": 2},
+            xlsx_bytes(
+                [
+                    [("str", "Year \n 1", 0)],
+                    [("str", "95%  \r\n CI", 0), ("str", "B  C", 0)],
+                    [("str", "1\n2", 0), ("n", "3", 0)],
+                ]
+            ),
+        ),
+    ],
+    ids=["csv", "xlsx"],
+)
+def test_a_header_line_break_joins_to_one_space_only_when_asked(
+    block: dict[str, Any], content: bytes
+) -> None:
+    def read(**more: Any) -> dict[str, Any]:
+        e = entry("https_file", {**block, "header_rows_above": 1, **more})
+        (got,) = published(list(pages(e, Site({URL: content})))[0])
+        fields = publisher_fields(e, Site({URL: content}))
+        assert set(got) <= fields
+        return got
+
+    joined = read(join_header_line_breaks=True)
+    labels = [k for k in joined if not k.endswith("(number format)")]
+    assert labels == ["Year 1 | 95% CI", "B  C"]  # only a run with a line break is changed
+    assert joined["Year 1 | 95% CI"].replace("\r", "") == "1\n2"  # a cell's value is as sent
+    as_sent = [k.replace("\r\n", "\n") for k in read()]  # XML reads \r\n as \n
+    assert as_sent[:2] == ["Year \n 1 | 95%  \n CI", "B  C"]
+
+
+def test_two_labels_that_join_to_the_same_text_are_refused() -> None:
+    e = entry("https_file", {"format": "csv", "join_header_line_breaks": True})
+    with pytest.raises(LayoutError, match="repeats a label"):
+        list(pages(e, Site({URL: b'"A\nB",A B\n1,2\n'})))
