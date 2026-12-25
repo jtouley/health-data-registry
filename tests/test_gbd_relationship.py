@@ -18,6 +18,7 @@ import yaml
 
 from health_data_registry import tools
 from health_data_registry.gbd_relation import REASONS, RowFacts, relate
+from health_data_registry.period_status import not_final
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, RegistryError, load_registry
 from health_data_registry.server import build_server
@@ -67,6 +68,8 @@ def test_a_same_scope_same_measure_in_period_row_is_a_comparable_candidate() -> 
     ("kw", "relationship", "reason", "words"),
     [
         ({"year": 2025}, "context_only", "year_outside_coverage", "GBD's estimates end in 2023, so GBD has no figure for 2025"),
+        ({"period_incomplete": True}, "context_only", "period_incomplete",
+         "this figure is provisional or covers only part of 2023, and GBD's is for the whole year"),
         ({"pathogen": "Candida spp.", "scope": "broader", "condition": "C. auris (clinical cases)",
           "gbd_measure": "deaths"}, "context_only", "broader_pathogen_scope",
          "GBD's Candida spp. covers more than C. auris (clinical cases)"),
@@ -107,6 +110,25 @@ def test_a_known_mismatch_outranks_an_unknown_and_reasons_keep_one_order() -> No
     assert r.reasons == ("year_outside_coverage", "scope_undeclared", "measure_unsupported")
     assert r.codes == "year_outside_coverage;scope_undeclared;measure_unsupported"
     assert list(r.reasons) == [c for c in REASONS if c in r.reasons]
+
+
+@pytest.mark.parametrize(
+    ("status", "final"),
+    [
+        ("provisional: the publisher marks this row", False),
+        ("provisional: covers only through June 2023", False),
+        ("incomplete: running total last published at week 30", False),
+        ("2023*; provisional: the publisher calls 2023 data preliminary", False),
+        ("not marked provisional: the publisher marks its provisional rows, and doesn't say an unmarked row is final", True),
+        ("the publisher marks no provisional or final status for this row", True),
+    ],
+)  # fmt: skip
+def test_a_row_status_says_whether_its_figure_is_provisional_or_part(status: str, final: bool) -> None:
+    assert not_final(status) is not final
+
+
+def test_a_part_year_past_gbds_last_year_is_said_once() -> None:
+    assert relate(facts(year=2025, period_incomplete=True)).reasons == ("year_outside_coverage",)
 
 
 # ------------------------------------------------------------------------------------------ C. auris, real registry
@@ -172,6 +194,8 @@ def test_a_mixed_year_request_keeps_each_year_with_its_own_relationship(
     assert same_year["gbd_relationship"] == "context_only"
     assert "year_outside_coverage" not in same_year["gbd_reasons"]
     assert "broader_pathogen_scope" in same_year["gbd_reasons"].split(";")
+    # A year-end running total is provisional, so it is never set against GBD's figure for the whole year (#917).
+    assert "period_incomplete" in same_year["gbd_reasons"].split(";")
     assert (
         "GBD's Candida spp. covers more than C. auris (clinical cases)" in same_year["gbd_relationship_note"]
     )

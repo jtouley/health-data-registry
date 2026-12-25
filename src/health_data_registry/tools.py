@@ -33,7 +33,7 @@ from health_data_registry.gbd_relation import RowFacts, relate
 from health_data_registry.golive import CHECKS_PENDING
 from health_data_registry.live import SCOPE_NOTE, asking, asks_places
 from health_data_registry.paging import paged, respond
-from health_data_registry.period_status import PART_YEARS, row_status, year_not_over
+from health_data_registry.period_status import PART_YEARS, not_final, row_status, year_not_over
 from health_data_registry.private import CAVEAT_NOTE
 from health_data_registry.publisher_advice import Read, advice_notes
 from health_data_registry.query import (
@@ -6262,7 +6262,13 @@ ETIOLOGY_MEASURES = ("deaths", "dalys", "ylds", "ylls")
 # get_aligned_with_gbd's columns for client code only: the CSV a clinician reads shows each row's plain note instead.
 JSON_ONLY_COLUMNS = ("gbd_relationship", "gbd_reasons")
 BACKGROUND_REASONS = frozenset(
-    {"year_outside_coverage", "broader_pathogen_scope", "narrower_pathogen_scope", "scope_undeclared"}
+    {
+        "year_outside_coverage",
+        "period_incomplete",
+        "broader_pathogen_scope",
+        "narrower_pathogen_scope",
+        "scope_undeclared",
+    }
 )
 
 
@@ -6413,6 +6419,7 @@ def get_aligned_with_gbd(
                         condition=s.label,
                         measure=s.measure,
                         year=row_year,
+                        period_incomplete=not_final(r.status, r.observation_type),
                         mapped=xw is not None,
                         no_cause=ds.entry.gbd.no_cause,
                         cause=xw.cause if xw else None,

@@ -46,6 +46,15 @@ def year_not_over(status: str, year: int | None, retrieved_at: str) -> str:
     return row_status(YEAR_NOT_OVER, status)
 
 
+def not_final(status: str, observation_type: str = "") -> bool:
+    """Whether a row's status, one mark or several joined by "; ", says its figure is provisional or not the whole
+    period (still running, or a total that stops part way). A later year's table restating a year's figure is a
+    revised provisional one."""
+    if observation_type == "subsequent_year_restatement":
+        return True
+    return any(said.startswith(("provisional", "incomplete")) for said in status.lower().split("; "))
+
+
 def _complete_from(year: int, months: int) -> str:
     """The first day a year counts as complete, `months` after it ended (ISO date)."""
     return f"{year + 1 + months // 12:04d}-{months % 12 + 1:02d}-01"
