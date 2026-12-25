@@ -776,7 +776,11 @@ infection_tags: [hiv, tuberculosis, sepsis]
   rule change applies without a new harvest, and the served row carries those tags.
 - The registry adds the caveat that the selection is by fixed words and can miss some, and refuses a tag the rules
   don't have. `entry.served_by_infection_tag` tells a surface that what it lists isn't the whole meeting.
-- If the rules can't be read, nothing of the source is served.
+- `find_prior_work` and `suggest_datasets` say the same, and a year read in full with no infection abstract counts
+  as searched.
+- The version an answer cites (`private-...`) covers the tags and the rules as well as the stored bytes, and a
+  private-tier build pins them.
+- If the rules can't be read, nothing of this source is served; the other sources load, and `validate` fails.
 
 ## Contract versions and owner decisions
 

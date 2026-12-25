@@ -974,7 +974,7 @@ class CatalogEntry(_Strict):
     # control_plane/research_tags.yaml that count as an infection. When set, only abstracts that carry one are served;
     # the private store keeps them all. The selection is made on each read, by the rules of that day, over each
     # abstract's title and text (private.served_rows), and INFECTION_ONLY_CAVEAT joins the caveats.
-    infection_tags: list[str] | None = Field(default=None, min_length=1)
+    infection_tags: list[str] | None = Field(default=None, min_length=1, exclude_if=lambda v: v is None)
     # Set only when the source lacks a staging, intermediate or mart model (DbtModels); unset means it has all three.
     dbt_models: DbtModels | None = None
     # Where a private-store source's models run. Unset, they run in memory over its rows on each read
@@ -1013,6 +1013,17 @@ class CatalogEntry(_Strict):
         """Its models are built only in a private-tier dbt build, over its own private store (`models:
         private_tier`), and never run on a read."""
         return self.models == "private_tier"
+
+    @field_validator("infection_tags", mode="before")
+    @classmethod
+    def _infection_tags_left_blank(cls, v: Any) -> Any:
+        # A key with nothing after it must not read as "serve everything". Not run when the key is absent.
+        if v is None:
+            raise ValueError(
+                "infection_tags is blank: list the condition tags that count as an infection, or take the key out "
+                "for a meeting that is only about infection"
+            )
+        return v
 
     @field_validator("private_store", mode="before")
     @classmethod
@@ -4555,7 +4566,9 @@ def load_dataset(root: Path, entry_path: Path) -> Dataset:
 
 def _check_infection_tags(root: Path, entry: CatalogEntry, contract: Contract) -> None:
     """Each tag of infection_tags is a condition tag the word rules have, so a misspelled one can't silently drop
-    abstracts, and the contract has the title the rules are read over."""
+    abstracts, and the contract has the title the rules are read over. A rules file that can't be used doesn't stop
+    the registry loading every other source: `validate` reports it, and reading this source refuses
+    (private.served_rows)."""
     if entry.infection_tags is None:
         return
     from health_data_registry import research_tags  # reads its config through this module's load_yaml
@@ -4564,7 +4577,10 @@ def _check_infection_tags(root: Path, entry: CatalogEntry, contract: Contract) -
         raise RegistryError(
             f"{entry.id}: infection_tags reads each abstract's title, which the contract lacks"
         )
-    known = research_tags.load(root)["condition_tags"]
+    try:
+        known = research_tags.load(root)["condition_tags"]
+    except research_tags.ResearchTagsError:
+        return
     if unknown := sorted(set(entry.infection_tags) - set(known)):
         raise RegistryError(
             f"{entry.id}: infection_tags names {', '.join(map(repr, unknown))}, which is no condition tag in "

@@ -39,7 +39,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final, Literal
 
-from health_data_registry import __version__, history, naming, research_tags
+from health_data_registry import __version__, deadline, history, naming, research_tags
 from health_data_registry.history import METADATA, Read
 from health_data_registry.registry import CatalogEntry, Dataset
 from health_data_registry.store import RawFetch, sha256_file
@@ -87,6 +87,7 @@ class PrivateRows:
     # For a source with `history`: what the answer says about the dates of the reads served (history.notes).
     history_notes: list[str] = field(default_factory=list)
     overdue: str | None = None  # history.overdue, for get_provenance only
+    selection: str | None = None  # selection_digest, for a source served by infection tag
 
     @property
     def complete(self) -> bool:
@@ -95,9 +96,10 @@ class PrivateRows:
 
     @property
     def version(self) -> str:
-        """The rows' version: a digest of every partition's sha256, in partition order."""
+        """The rows' version: a digest of every partition's sha256, in partition order, and of the selection where
+        one is made (selected_version)."""
         joined = "".join(str(m.get("sha256")) for m in self.manifests)
-        return hashlib.sha256(joined.encode()).hexdigest()[:12]
+        return selected_version(hashlib.sha256(joined.encode()).hexdigest()[:12], self.selection)
 
 
 Downloader = Callable[[str, str, Path], "str | None"]  # (repo_id, token, local_dir) -> the revision read
@@ -699,6 +701,44 @@ def _rows_kept(ds: Dataset) -> Keep:
     return keep
 
 
+def _rules_in_use(entry: CatalogEntry) -> dict[str, Any]:
+    """The word rules that select a source's served rows. Refused (ResearchTagsError) when they can't be read, or
+    lack a tag the entry asks for: they may be another root's than the ones the entry was checked against, and a
+    missing tag would silently serve nothing."""
+    tables = research_tags.tables()
+    if unknown := sorted(set(entry.infection_tags or []) - set(tables["CONDITION_RULES"])):
+        raise research_tags.ResearchTagsError(
+            f"{research_tags.CONFIG_PATH.as_posix()} has no condition tag {', '.join(map(repr, unknown))}, which "
+            f"{entry.id}'s infection_tags names"
+        )
+    return tables
+
+
+def selection_digest(entry: CatalogEntry) -> str | None:
+    """A digest of what decides which stored rows are served and how they are tagged: the entry's infection_tags and
+    the word rules in use. None for a source served whole."""
+    if entry.infection_tags is None:
+        return None
+    t = _rules_in_use(entry)
+    what = [
+        sorted(entry.infection_tags),
+        t["CONDITION_RULES"],
+        t["DESIGN_RULES"],
+        t["DATA_SOURCE_RULES"],
+        t["GEOGRAPHY_RULES"],
+        sorted(t["_CASE_SENSITIVE_PLACES"]),
+    ]
+    return hashlib.sha256(json.dumps(what, sort_keys=True).encode()).hexdigest()
+
+
+def selected_version(version: str, selection: str | None) -> str:
+    """A store's version as answers cite it: the stored bytes' digest, mixed with the selection's where one is made,
+    so two different selections of the same bytes never share a version (hard rule 8)."""
+    if selection is None:
+        return version
+    return hashlib.sha256(f"{version}:{selection}".encode()).hexdigest()[:12]
+
+
 def served_rows(entry: CatalogEntry, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The stored rows of a source that are served: all of them, unless its catalog entry names infection_tags; then
     only the abstracts that carry one (hard rule 11). Every reader of a store of rows goes through here (read_rows,
@@ -707,16 +747,19 @@ def served_rows(entry: CatalogEntry, rows: list[dict[str, Any]]) -> list[dict[st
     The tags are worked out again from each row's title and text, by today's word rules, not taken from the tag
     columns stored at harvest: a rule added since reaches the abstracts already held without a new harvest, and a
     rule tightened since stops serving what it no longer matches. The served row carries those tags, so what an
-    answer shows is why the row is there. The stored files are never changed."""
+    answer shows is why the row is there. The stored files are never changed. Only the wanted rules are run on a row
+    that is left out, and the call's deadline is checked on every row."""
     if entry.infection_tags is None:
         return rows
-    wanted = set(entry.infection_tags)
+    conditions = _rules_in_use(entry)["CONDITION_RULES"]
+    wanted = {tag: conditions[tag] for tag in entry.infection_tags}
     text = entry.research_columns.text if entry.research_columns else ""
     out = []
     for r in rows:
-        tagged = research_tags.tag_record(str(r.get("title") or ""), str(r.get(text) or ""))
-        if wanted & set(tagged["condition_tags"].split("; ")):
-            out.append({**r, **tagged})
+        deadline.check()
+        title, body = str(r.get("title") or ""), str(r.get(text) or "")
+        if research_tags.tags(wanted, research_tags.words_read(title, body)):
+            out.append({**r, **research_tags.tag_record(title, body)})
     return out
 
 
@@ -889,7 +932,14 @@ def _rows_in(folder: Path, ds: Dataset, origin: str, revision: str | None = None
     if ds.entry.history is None:
         keep = _records_kept(ds) if ds.entry.models_in_memory else _rows_kept(ds)
         rows, manifests, skipped = _read_folder(folder, keep)
-        return PrivateRows(served_rows(ds.entry, rows), origin, manifests, revision, skipped)
+        return PrivateRows(
+            served_rows(ds.entry, rows),
+            origin,
+            manifests,
+            revision,
+            skipped,
+            selection=selection_digest(ds.entry),
+        )
     reads, manifests, skipped = history_reads(folder, ds)
     served = history.serve(ds.entry.history, reads)
     said = history.notes(ds.entry.history, reads, served, publisher=ds.entry.publisher)
@@ -951,9 +1001,15 @@ def read_rows(lake: Path, ds: Dataset, *, downloader: Downloader | None = None) 
             return None
         _hub_read_at[repo] = time.monotonic()
     got = _usable(ds, _rows_in(cache, ds, "hub", _hub_revision.get(repo)) if cache.is_dir() else None)
-    if got is None or (not got.rows and not got.skipped):
-        return None
-    return got
+    return None if got is None or _holds_nothing(ds, got) else got
+
+
+def _holds_nothing(ds: Dataset, got: PrivateRows) -> bool:
+    """Whether a hub copy gave nothing at all. A store served by infection tag whose partitions were read but hold
+    nothing served is reached, not missing."""
+    if ds.entry.infection_tags is not None and got.manifests:
+        return False
+    return not got.rows and not got.skipped
 
 
 def reached_and_empty(lake: Path, ds: Dataset) -> bool:
