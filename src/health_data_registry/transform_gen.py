@@ -3181,6 +3181,7 @@ def coverage_declarations_sql(registry: Registry) -> str:
     return (
         f"-- {HEADER.format(src='contracts/ (customProperties.coverage)')}\n"
         "-- One row per declared place and interval; a source that declares no place has one row with no place.\n"
+        "-- The first row is empty and left out below, so that every source's row can start with its own comma.\n"
         + "\n".join(body)
     )
 
