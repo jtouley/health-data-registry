@@ -85,7 +85,9 @@ class _Drafter:
         kinds += [
             ("flag", c, code) for c in self.contract.columns for code, _meaning in c.flag_codes[:FLAG_ROWS]
         ]
-        return [self._row(i, *kind) for i, kind in enumerate(kinds)]
+        # An xlsx load also carries each cell's number format; General is the one a plain cell has.
+        formats = dict.fromkeys(tg.number_format_fields(self.ds), "General")
+        return [{**self._row(i, *kind), **formats} for i, kind in enumerate(kinds)]
 
     def _row(self, i: int, kind: str, flag: Column | None, code: str) -> Row:
         row: Row = {}

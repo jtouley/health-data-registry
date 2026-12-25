@@ -24,7 +24,7 @@ def test_a_draft_reads_by_the_contracts_types_with_unique_keys(dataset_id: str) 
     key repeats, every declared flag code (the first few) has a row, and nothing but text is written."""
     ds = REGISTRY.get(dataset_id)
     rows = draft_fixture.draft(ds)
-    fields = {c.source_field for c in ds.contract.columns}
+    fields = {c.source_field for c in ds.contract.columns} | set(tg.number_format_fields(ds))
     assert all(set(r) == fields and all(isinstance(v, str) for v in r.values()) for r in rows)
     key = [ds.contract.column(name).source_field for name in tg.primary_key(ds.contract)]
     if key:
