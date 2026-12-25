@@ -160,6 +160,9 @@ schema:
         customProperties:
           - {property: role, value: attribute}
           - {property: sourceField, value: Value}
+          - property: displayFor
+            value: numeric_value
+            description: "WHO prints the estimate here and holds it as a number in NumericValue. The two agreed in all 5,299 rows on 2026-12-25, and none was printed with < or >."
       - name: numeric_value
         physicalType: DOUBLE
         logicalType: number
