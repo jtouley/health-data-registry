@@ -13,7 +13,6 @@ models:
     contract: contracts/models/int_observed_places.odcs.yaml
     contract_id: int_observed_places
     contract_version: 0.1.2
-    contract_status: draft
     primary_key: &id001
     - dataset_id
     - place_key

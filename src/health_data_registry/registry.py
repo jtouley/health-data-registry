@@ -663,7 +663,8 @@ Shape = Literal[
 # Where a source's rows may live (ADR 0009, licences decide mirroring); CatalogEntry.tier. Whether the open data
 # release carries a public-tier source's files is a separate, reviewed choice (CatalogEntry.hosting).
 #   public   redistribution allowed: snapshotted in the lake (published only when `hosting: public`)
-#   live     redistribution forbidden: read from the publisher per question, in memory only, never stored
+#   live     redistribution forbidden: read from the publisher; raw data never stored, the project's own
+#            tables saved privately (kept_live.py)
 #   private  redistribution forbidden, `private_store` set: kept only in that source's own private store
 #            (lake/private/<id>/ locally, one private Hugging Face dataset per source for the hosted server)
 Tier = Literal["public", "live", "private"]
@@ -828,8 +829,8 @@ class CopyOf(_Strict):
         """Whose figures these are, whose copy was read and why, as answers and the hub's cards say it."""
         return (
             f"they are {agency}'s, from its data set \"{self.title}\" ({self.url}), read from {self.holder}'s copy "
-            f"because {self.why}. They have not been checked against {agency}'s own file, which will replace the copy "
-            "once it can be read."
+            f"because {self.why}. A copy can differ from {agency}'s own file, which will replace it once it can be "
+            "read."
         )
 
 
@@ -2383,6 +2384,12 @@ def _label_ages(value: Any, where: str) -> tuple[tuple[str, AgeBand], ...]:
         raise RegistryError(f"{where}: {e.errors()[0]['msg']}") from e
 
 
+def _longest_first(marks: tuple[tuple[str, str], ...]) -> tuple[tuple[str, str], ...]:
+    """periodMarks in the order both readers try them (Column.period_mark, query.period_mark_sql): the longest first,
+    so '2023-24***' ends with '***', never with '*' and a stray '**' left on the season."""
+    return tuple(sorted(marks, key=lambda pair: -len(pair[0])))
+
+
 def _pairs(value: Any, where: str) -> tuple[tuple[str, str], ...]:
     if value is None:
         return ()
@@ -2743,7 +2750,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 inline_codes=inline,
                 enum=tuple(str(v["value"] if isinstance(v, Mapping) else v) for v in enum),
                 meaning=_meaning(cp.get("measureMeaning"), role, f"{expected_id}.{name}"),
-                period_marks=marks,
+                period_marks=_longest_first(marks),
                 period_spans=spans,
                 value_bands=bands,
                 date_format=date_format,

@@ -4,6 +4,8 @@ and the live read refuse a clashing page as it arrives."""
 
 from __future__ import annotations
 
+import copy
+import json
 from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
@@ -11,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from health_data_registry.adapters import method_digest
+from health_data_registry.adapters import merge_provenance, method_digest
 from health_data_registry.registry import Registry
 from health_data_registry.store import (
     METHOD_KEYS,
@@ -121,3 +123,50 @@ def test_a_refresh_refuses_a_clashing_page_before_its_bytes_land(
     with pytest.raises(ProvenanceClash, match="names digest"):
         _refresh(registry.get("toy_cases"), lake, lambda _u: None, max_rows=None)
     assert taken == [0] and not (lake / "raw").exists() and not (lake / "datasets").exists()
+
+
+def test_two_pages_values_for_one_key_are_both_kept(registry: Registry, monkeypatch: Any) -> None:
+    """#737: a later page's value used to replace an earlier page's without a word."""
+    from health_data_registry.live import fetch_live
+
+    provs = [{"member": "a.csv", "same": "s"}, {"member": "b.csv", "same": "s"}, {"member": "a.csv"}]
+    monkeypatch.setattr("health_data_registry.adapters.pages", _pages_with(provs, []))
+    method = fetch_live(registry.get("toy_cases"), lambda _u: None).manifest.method
+    assert method["member"] == '["a.csv", "b.csv"]' and method["same"] == "s"
+
+
+def test_a_merged_value_is_a_list_only_when_pages_differ() -> None:
+    read: dict[str, str] = {}
+    merge_provenance(read, {"k": '["x"]'})  # a value that is itself JSON text stays as given
+    merge_provenance(read, {"k": '["x"]'})
+    assert read == {"k": '["x"]'}
+    for value in ('["y"]', '["y"]', '["x"]', "z"):
+        merge_provenance(read, {"k": value})
+    assert json.loads(read["k"]) == ['["x"]', '["y"]', "z"]
+    assert copy.deepcopy(read) == read  # a manifest's method is copied (dataclasses.asdict)
+
+
+def test_a_refresh_keeps_both_values_two_pages_give_one_key(
+    registry: Registry, tmp_path: Path, monkeypatch: Any
+) -> None:
+    """#737, for a stored load: the manifest names every member, not the last page's alone."""
+    from health_data_registry.crawl import _Read
+
+    ds = registry.get("toy_cases")
+    pages = _pages_with([{"member": "a.csv"}, {"member": "b.csv"}], [])()
+    read = _Read()
+    read.take(
+        ds, tmp_path, [SimpleNamespace(person_level="", rejected=(), **vars(p)) for p in pages], tmp_path
+    )
+    assert read.provenance == {"member": '["a.csv", "b.csv"]'}
+
+
+def test_two_reads_of_several_pages_join_into_one_flat_list() -> None:
+    """A live read extended with more pages (live.extend_live): each value once, in page order, never a list in a list."""
+    first: dict[str, str] = {}
+    second: dict[str, str] = {}
+    for read, values in ((first, ("a", "b")), (second, ("b", "c"))):
+        for value in values:
+            merge_provenance(read, {"k": value})
+    merge_provenance(first, second)
+    assert first["k"] == '["a", "b", "c"]'

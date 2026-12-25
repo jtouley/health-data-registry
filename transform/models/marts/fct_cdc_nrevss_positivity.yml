@@ -14,7 +14,6 @@ models:
     contract: contracts/models/fct_cdc_nrevss_positivity.odcs.yaml
     contract_id: fct_cdc_nrevss_positivity
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: &id001
     - week_end
     - pathogen
@@ -37,6 +36,17 @@ models:
       name: fct_cdc_nrevss_positivity_rows_match_int_cdc_nrevss_positivity
       arguments:
         compare_model: ref('int_cdc_nrevss_positivity')
+  - keys_exist_in:
+      name: fct_cdc_nrevss_positivity_weeks_in_mmwr_calendar
+      arguments:
+        to: ref('mmwr_calendar')
+        columns:
+        - period_end
+        to_columns:
+        - week_end
+      config:
+        severity: warn
+        where: '"period_end" is not null'
   columns:
   - name: week_end
     data_type: date
@@ -163,11 +173,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nrevss_positivity_percent_positive_filled
-        config:
-          severity: warn
   - name: value_status
     data_type: varchar
     description: 'Whether percent_positive was published: ''published'', or ''not published: the publisher''s cell

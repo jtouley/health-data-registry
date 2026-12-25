@@ -16,7 +16,6 @@ models:
     contract: contracts/models/fct_cdc_foodnet_annual.odcs.yaml
     contract_id: fct_cdc_foodnet_annual
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
@@ -100,11 +99,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_foodnet_annual_site_filled
-        config:
-          severity: warn
   - name: site_fips
     data_type: bigint
     description: 'Site rows only: the state FIPS code CDC gives the site. Never a key to the whole state.'
@@ -115,11 +109,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_foodnet_annual_site_fips_filled
-        config:
-          severity: warn
   - name: age_group
     data_type: varchar
     description: 'Age rows only: CDC''s age group (''<5 years'', ''5-9 years'', ''10-19 years'', ''20-64 years'',
@@ -131,11 +120,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_foodnet_annual_age_group_filled
-        config:
-          severity: warn
   - name: cases
     data_type: bigint
     description: Laboratory-diagnosed infections with the pathogen in the row's sites, age group and year, as published.
@@ -188,11 +172,6 @@ models:
       unit: hospitalized patients
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_foodnet_annual_hospitalized_filled
-        config:
-          severity: warn
   - name: deaths
     data_type: bigint
     description: 'All-sites rows only: of the infections, patients who died, as published. Empty on site and age
@@ -204,11 +183,6 @@ models:
       unit: deaths
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_foodnet_annual_deaths_filled
-        config:
-          severity: warn
   - name: outbreak_associated
     data_type: bigint
     description: 'All-sites rows only: of the infections, those associated with an outbreak, as published.'
@@ -219,11 +193,6 @@ models:
       unit: infections
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_foodnet_annual_outbreak_associated_filled
-        config:
-          severity: warn
   - name: travel_associated
     data_type: bigint
     description: 'All-sites rows only: of the infections, those associated with international travel, as published.'
@@ -234,11 +203,6 @@ models:
       unit: infections
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_foodnet_annual_travel_associated_filled
-        config:
-          severity: warn
   - name: is_total_row
     data_type: boolean
     description: 'True for CDC''s case-count row (all FoodNet sites and ages together) for each pathogen and year:

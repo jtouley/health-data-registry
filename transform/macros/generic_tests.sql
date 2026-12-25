@@ -45,17 +45,57 @@ having count(distinct {{ lvl }}) > 1
 {% endtest %}
 
 {#
-  keys_exist_in: every key of a mart (its columns) exists in another mart (to, its to_columns, in the same order).
-  Generated from the semantic models' shared entities (a foreign entity naming another source's primary entity,
-  transform_gen.entity_tests), as a warning: two private stores may hold different years, so a key with no partner
-  is a finding for a maintainer, never a row removed. Returns each such key.
+  keys_exist_in: every key of a model (its columns) exists in another model (to, its to_columns, in the same order).
+  Returns each key that doesn't. transform_gen generates it for four things:
+  - entity_tests, a warning: a semantic model's foreign entity against the source it names. Two private stores may
+    hold different years, so a key with no partner is a finding for a maintainer, never a row removed.
+  - calendar_tests, a warning: the weeks of a mart that joins the calendar.
+  - week_ending_tests, an error: staging's computed week-ending dates against the calendar.
+  - gbd_scope_tests, an error: dim_gbd_scope's conditions against dim_condition.
+  A `where` config makes dbt pass the model as a filtered subquery, which "from <model> as m" would alias twice;
+  the inner select keeps m the one name the columns are read by.
 #}
 {% test keys_exist_in(model, to, columns, to_columns) %}
 select {% for c in columns %}m.{{ adapter.quote(c) }}{% if not loop.last %}, {% endif %}{% endfor %}
-from {{ model }} as m
+from (select * from {{ model }}) as m
 where not exists (
   select 1
   from {{ to }} as t
   where {% for c in columns %}t.{{ adapter.quote(to_columns[loop.index0]) }} = m.{{ adapter.quote(c) }}{% if not loop.last %} and {% endif %}{% endfor %}
 )
+{% endtest %}
+
+{#
+  rows_match_sum: a stacked model has exactly the rows of the models it stacks, added up (the generated stacks
+  declaration). Returns the two counts where they differ.
+#}
+{% test rows_match_sum(model, parts) %}
+select rows_in_model, rows_in_parts
+from (
+  select
+    (select count(*) from {{ model }}) as rows_in_model,
+    {% for p in parts %}(select count(*) from {{ p }}){% if not loop.last %} + {% endif %}{% endfor %} as rows_in_parts
+) as counted
+where rows_in_model <> rows_in_parts
+{% endtest %}
+
+{#
+  every_list_piece_has_a_row: an unnested model has, under each list's key, one row for every piece of that list
+  that is not empty once trimmed, as the model's generated SQL splits it. Returns each list whose counts differ.
+#}
+{% test every_list_piece_has_a_row(model, from_model, key, separator, lists) %}
+{% for code, column in lists.items() %}
+select list, pieces, rows_in_model
+from (
+  select
+    '{{ code }}' as list,
+    (select count(*) from (
+       select unnest(string_split({{ adapter.quote(column) }}, '{{ separator | replace("'", "''") }}')) as piece
+       from {{ from_model }}
+     ) as split where trim(piece) <> '') as pieces,
+    (select count(*) from {{ model }} where {{ adapter.quote(key) }} = '{{ code }}') as rows_in_model
+) as counted
+where pieces <> rows_in_model
+{% if not loop.last %}union all{% endif %}
+{% endfor %}
 {% endtest %}

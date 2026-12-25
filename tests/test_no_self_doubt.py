@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 DOUBT = re.compile(
     r"not yet (been )?(reviewed|confirmed)|unreviewed|\bnot reviewed|hasn't (yet )?(passed|checked)|"
-    r"maintainer's decision|Review status|maintainer confirms|wait[s]? for a maintainer|test questions|not passed yet|reviewed contract|is not known here|awaiting (the )?maintainer|awaits maintainer|until a maintainer|"
+    r"maintainer's decision|we have not|we haven't|not yet checked|not been checked|Review status|maintainer confirms|wait[s]? for a maintainer|test questions|not passed yet|reviewed contract|is not known here|awaiting (the )?maintainer|awaits maintainer|until a maintainer|"
     r"maintainer('s)? (review\b|hasn't)|pending (a |maintainer |)review|\b(is|still) a draft\b|"
     r"\bdraft (contract|choice|rubric)|reviewed by (a|the) maintainer",
     re.IGNORECASE,

@@ -23,7 +23,7 @@ licence:
   # or description) nor CDC's methods PDF states terms for these data (checked 2026-12-11, rechecked 2026-12-25). The data come from
   # IQVIA's Xponent database, a commercial dataset, and CDC's "Use of Agency Materials" page says material
   # "licensed by a third party" is restricted in its use, an exception to CDC's public domain. With no terms that
-  # allow a copy, nothing is mirrored: read live, never stored or published (ADR 0009). A maintainer confirms
+  # allow a copy, nothing is mirrored: raw data never stored, nothing published (ADR 0009). A maintainer confirms
   # (contract openQuestions).
   id: cdc-third-party-licensed
   name: "CDC figures built from IQVIA's commercial prescription data, with no reuse terms stated"

@@ -34,7 +34,7 @@ import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urlsplit
 
 import duckdb
 
@@ -241,12 +241,30 @@ def crossref_url(sup: Supplement, cursor: str = "*", rows: int = CROSSREF_ROWS) 
     return f"https://{CROSSREF_HOST}/journals/{sup.issn}/works?{query}"
 
 
+def still_in_supplement(row: Mapping[str, Any], sup: Supplement) -> bool:
+    """Does a stored row (contract columns) still belong to the supplement as the catalog declares it now? The
+    filters Crossref items pass (in_supplement), plus the two that only shape the request: the row was listed under
+    the supplement's ISSN (its source_url), and its publication date isn't wholly outside the window (a date known
+    to the year or month is kept unless that whole year or month is outside)."""
+    item = {
+        "DOI": row.get("doi"),
+        "volume": row.get("volume"),
+        "issue": row.get("issue"),
+        "page": row.get("pages"),
+    }
+    listed_under = urlsplit(str(row.get("source_url") or "")).path
+    when = str(row.get("published") or "")
+    outside = when != "" and not sup.from_pub_date[: len(when)] <= when <= sup.until_pub_date[: len(when)]
+    return in_supplement(item, sup) and listed_under == f"/journals/{sup.issn}/works" and not outside
+
+
 @dataclass(frozen=True)
 class CrossrefPage:
     records: list[ApiRecord]
     next_cursor: str | None
     total: int
     items: int  # items on the page before the supplement filters
+    rejected: frozenset[str] = frozenset()  # DOIs the page listed that a supplement filter turned away
 
 
 def in_supplement(item: Mapping[str, Any], sup: Supplement) -> bool:
@@ -319,6 +337,12 @@ def crossref_licence(licences: Any) -> str | None:
     return None
 
 
+def _turned_away(items: Sequence[Any], sup: Supplement) -> frozenset[str]:
+    """The DOIs among a page's items that a supplement filter turns away."""
+    out = (normalize_doi(i.get("DOI")) for i in items if isinstance(i, Mapping) and not in_supplement(i, sup))
+    return frozenset(d for d in out if d)
+
+
 def parse_crossref(content: bytes, sup: Supplement) -> CrossrefPage:
     try:
         body = json.loads(content)
@@ -358,6 +382,7 @@ def parse_crossref(content: bytes, sup: Supplement) -> CrossrefPage:
         next_cursor=str(cursor) if cursor and items else None,
         total=total,
         items=len(items),
+        rejected=_turned_away(items, sup),
     )
 
 

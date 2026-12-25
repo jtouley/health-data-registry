@@ -14,7 +14,7 @@ import pytest
 from health_data_registry import cli
 from health_data_registry import release_gate as rg
 from health_data_registry.build_manifest import build_id_of
-from tests.release_gate_helpers import GOOD, TOY, target
+from tests.release_gate_helpers import GOOD, TOY, edit_json, target
 
 T0 = datetime(2026, 11, 25, 12, 0, tzinfo=UTC)
 T1 = datetime(2026, 11, 25, 13, 0, tzinfo=UTC)
@@ -687,12 +687,14 @@ OFF = {"config": {"enabled": False}, "attached_node": "model.p.live_m"}
 
 
 @pytest.mark.parametrize("tag", ["live_only", "private"])
+@pytest.mark.parametrize("where", ["config", "node"])
 def test_a_disabled_test_of_a_disabled_live_only_or_private_model_is_not_a_missing_result(
-    tmp_path: Path, tag: str
+    tmp_path: Path, tag: str, where: str
 ) -> None:
     """dbt keeps a test of a disabled model in `nodes`, disabled. A lake build leaves the live-only and private-tier
     models out, so their tests have no result and are not a check left out of the run (refresh run 51075042552)."""
-    disabled = {"model.p.live_m": [{"name": "live_m", "resource_type": "model", "config": {"tags": [tag]}}]}
+    tags: dict[str, Any] = {"config": {"tags": [tag]}} if where == "config" else {"tags": [tag]}
+    disabled = {"model.p.live_m": [{"name": "live_m", "resource_type": "model", **tags}]}
     build = rg.read_build(_with_unreached_test(target(tmp_path, GOOD), OFF, disabled), expected=TOY)
     assert build.servable, build.reason()
 
@@ -713,6 +715,7 @@ def test_a_disabled_test_of_a_disabled_live_only_or_private_model_is_not_a_missi
             "enabled model",
         ),
         (OFF, {}, "model not disabled"),
+        (OFF, {"model.p.live_m": []}, "no disabled version"),
     ],
 )
 def test_any_other_test_without_a_result_still_holds_the_build(
@@ -770,3 +773,175 @@ def test_the_serving_log_names_the_data_failures_a_release_carries(tmp_path: Pat
     build = rg.read_build(target(tmp_path, [*GOOD, ("test.p.rows_b.2", "fail", "error")]))
     row = rg.decide(tmp_path / "ops", build, now=T0, run_date="2026-11-25")
     assert row["action"] == "pass" and row["data_failures"] == ["rows_b"]
+
+
+# What holds a build, each on its own -------------------------------------------------------------------------
+
+HOLDING = ("model_errors", "skipped", "rule_errors", "not_evaluated", "data_failures", "incomplete")
+
+
+@pytest.mark.parametrize(
+    ("result", "lands_in"),
+    [
+        (("model.p.m2", "error", None), "model_errors"),
+        (("operation.p.o", "error", None), "model_errors"),
+        (("model.p.m2", "skipped", None), "skipped"),
+        (("test.p.t.9", "skipped", "error"), "skipped"),
+        (("test.p.t.9", "error", "error"), "rule_errors"),
+        (("test.p.t.9", "runtime error", "warn"), "rule_errors"),
+        (("unit_test.p.q.u2", "fail", None), "data_failures"),
+        (("unit_test.p.q.u2", "warn", None), "data_failures"),
+        (("test.p.stg_rows_match.9", "fail", "error"), "data_failures"),
+    ],
+)
+def test_each_holding_result_holds_the_build_by_itself(
+    tmp_path: Path, result: tuple[str, str, Any], lands_in: str
+) -> None:
+    build = rg.read_build(target(tmp_path, [*GOOD, result]), expected=TOY)
+    assert not build.servable
+    assert [name for name in HOLDING if getattr(build, name)] == [lands_in]
+
+
+def test_a_failed_generic_test_of_our_own_sql_holds_whatever_it_is_named(tmp_path: Path) -> None:
+    t = target(tmp_path, [*GOOD, ("test.p.custom.9", "fail", "error")])
+    assert rg.read_build(t, expected=TOY).servable  # a failed data check qualifies, it does not hold
+    edit_json(
+        t / "manifest.json",
+        lambda d: d["nodes"]["test.p.custom.9"].update(test_metadata={"name": "rows_match"}),
+    )
+    assert not rg.read_build(t, expected=TOY).servable
+
+
+@pytest.mark.parametrize(
+    ("result", "tested"),
+    [
+        (("test.p.t.9", "warn", "warn"), True),
+        (("test.p.t.9", "fail", "error"), True),
+        (("test.p.t.9", "error", "error"), True),
+        (("test.p.t.9", "skipped", "error"), True),
+        (("model.p.m2", "skipped", None), False),
+        (("model.p.m2", "success", None), False),
+    ],
+)
+def test_a_run_counts_as_tested_only_if_a_test_was_reached(
+    tmp_path: Path, result: tuple[str, str, Any], tested: bool
+) -> None:
+    build = rg.read_build(target(tmp_path, [GOOD[0], result]))
+    assert (build.incomplete == []) is tested
+
+
+def test_a_check_with_nothing_to_judge_holds_without_expected_contracts_too(tmp_path: Path) -> None:
+    ran = [GOOD[0], ("test.p.codes_a.1", "error", "error")]
+    build = rg.read_build(_not_evaluated(tmp_path, ran, 1, "n"))
+    assert not build.servable
+    assert [(n["test"], n["node"], n["type"]) for n in build.not_evaluated] == [
+        ("codes_a", "test.p.codes_a.1", "test")
+    ]
+
+
+def test_a_result_the_manifest_has_no_node_for_is_read_from_its_id(tmp_path: Path) -> None:
+    t = target(tmp_path, [*GOOD, ("model.p.lost", "error", None)])
+    edit_json(t / "manifest.json", lambda d: d["nodes"].pop("model.p.lost"))
+    build = rg.read_build(t, expected=TOY)
+    assert [(e["model"], e["type"]) for e in build.model_errors] == [("lost", "model")]
+    # An expected model's result still counts for it when the manifest lost its node.
+    t = target(tmp_path, GOOD, invocation="no-node")
+    edit_json(t / "manifest.json", lambda d: d["nodes"].pop("model.p.stg_a"))
+    assert rg.read_build(t, expected=TOY).model_errors == []
+
+
+def test_a_node_of_another_package_does_not_stand_in_for_an_expected_one(tmp_path: Path) -> None:
+    t = target(tmp_path, GOOD)
+    edit_json(t / "manifest.json", lambda d: d["nodes"]["model.p.stg_a"].update(package_name="other"))
+    assert [e["model"] for e in rg.read_build(t, expected=TOY).model_errors] == ["stg_a"]
+
+
+def test_a_model_or_test_declared_without_a_result_is_recorded_as_what_it_is(tmp_path: Path) -> None:
+    """Only a disabled *test* is ever exempt, never a model the run did not build."""
+    disabled = {"model.p.live_m": [{"config": {"tags": ["live_only"]}}]}
+    t = _with_unreached_test(target(tmp_path, GOOD), OFF, disabled)
+    edit_json(
+        t / "manifest.json",
+        lambda d: d["nodes"].update(
+            {"model.p.left": {"name": "left", "resource_type": "model", **OFF}, "test.p.bare.1": {}}
+        ),
+    )
+    build = rg.read_build(t)
+    assert [(e["model"], e["type"]) for e in build.model_errors] == [("left", "model")]
+    assert [(n["node"], n["type"]) for n in build.not_evaluated] == [("test.p.bare.1", "test")]
+
+
+@pytest.mark.parametrize("tag", ["live_only", "private"])
+@pytest.mark.parametrize("where", ["config", "node"])
+def test_a_manifest_declaring_a_model_that_is_never_released_is_held(
+    tmp_path: Path, tag: str, where: str
+) -> None:
+    t = target(tmp_path, GOOD)
+    tags: dict[str, Any] = {"config": {"tags": [tag]}} if where == "config" else {"tags": [tag]}
+    edit_json(t / "manifest.json", lambda d: d["nodes"]["model.p.stg_a"].update(tags))
+    build = rg.read_build(t, expected=TOY)
+    assert not build.servable and len(build.input_problems) == 1
+
+
+@pytest.mark.parametrize(
+    ("var", "value", "held"),
+    [
+        (rg.LIVE_VAR, False, False),
+        (rg.LIVE_VAR, "false", False),
+        (rg.PRIVATE_VAR, "False", False),
+        (rg.PRIVATE_VAR, 0, False),
+        (rg.PRIVATE_VAR, True, True),
+    ],
+)
+def test_a_pin_that_turns_on_unreleasable_models_is_held(
+    tmp_path: Path, var: str, value: object, held: bool
+) -> None:
+    pinned = {"engines": {"dbt-core": "1.12.7"}, "vars": {var: value}}
+    build = rg.read_build(target(tmp_path, GOOD, pinned=pinned), expected=TOY, inputs=pinned)
+    assert build.servable is not held
+
+
+def test_a_run_record_with_no_environment_is_held_not_an_error(tmp_path: Path) -> None:
+    pinned = {"engines": {"dbt-core": "1.12.7"}}
+    t = target(tmp_path, GOOD, pinned=pinned)
+    edit_json(t / "run_results.json", lambda d: d["metadata"].pop("env"))
+    assert not rg.read_build(t, expected=TOY, inputs=pinned).servable
+
+
+def test_the_build_records_what_passed_and_what_ran(tmp_path: Path) -> None:
+    """Passed checks keep their rule, from the test's config or its node, so an answer can cite them."""
+    ran = [*GOOD, ("model.p.m2", "success", None), ("operation.p.o", "success", None)]
+    t = target(tmp_path, ran, args={"threads": 8})
+
+    def rules(doc: dict[str, Any]) -> None:
+        doc["nodes"]["test.p.codes_a.1"]["config"]["meta"]["rule"] = "from_config"
+        doc["nodes"]["test.p.codes_a.1"]["config"]["severity"] = "ERROR"
+        del doc["nodes"]["test.p.fill_a.2"]["config"]["meta"]
+        doc["nodes"]["test.p.fill_a.2"]["meta"] = {"rule": "from_node"}
+        doc["nodes"]["test.p.fill_a.2"]["config"]["severity"] = "error"
+
+    edit_json(t / "manifest.json", rules)
+    edit_json(t / "run_results.json", lambda d: d["results"][2].update(status="pass"))
+    build = rg.read_build(t, expected=TOY)
+    assert build.servable and build.models_built == 2 and build.tests_passed == 3
+    assert {p["test"]: (p.get("rule"), p["severity"]) for p in build.passed} == {
+        "codes_a": ("from_config", "error"),
+        "fill_a": ("from_node", "error"),
+        "queue_a": (None, "error"),
+    }
+    assert build.generated_at == "2026-11-25T11:59:00Z" and build.threads == 8
+    # With no pin, the id tells apart two records of one invocation.
+    edit_json(t / "run_results.json", lambda d: d["metadata"].update(generated_at="2026-11-26T00:00:00Z"))
+    assert rg.read_build(t).build_id != build.build_id
+    for threads in (True, "8"):
+        edit_json(t / "run_results.json", lambda d, n=threads: d["args"].update(threads=n))
+        assert rg.read_build(t).threads is None
+
+
+def test_a_skip_and_a_downgraded_rule_say_which_node_and_severity(tmp_path: Path) -> None:
+    ran = [GOOD[0], ("test.p.codes_a.1", "warn", "warn"), ("model.p.m2", "skipped", None)]
+    build = rg.read_build(target(tmp_path, ran), expected=rg.Expected(TOY.models, {"codes_a": "error"}))
+    assert build.skipped == [{"node": "m2", "type": "model"}]
+    assert [(f["test"], f["type"], f["severity"]) for f in build.data_failures] == [
+        ("codes_a", "test", "error")
+    ]

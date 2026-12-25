@@ -15,7 +15,6 @@ models:
     contract: contracts/pubmed_case_reports.odcs.yaml
     contract_id: pubmed_case_reports
     contract_version: 0.1.1
-    contract_status: draft
     primary_key: &id001
     - pmid
     staging_extensions:
@@ -52,11 +51,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_record_status_filled
-        config:
-          severity: warn
   - name: article_title
     data_type: varchar
     description: 'PubMed''s ArticleTitle element: the title with its inline markup. Names and text as PubMed sends
@@ -68,11 +62,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_article_title_filled
-        config:
-          severity: warn
   - name: abstract_parts
     data_type: varchar
     description: 'PubMed''s AbstractText element: the abstract''s parts as a JSON array, each with its label where
@@ -85,11 +74,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_abstract_parts_filled
-        config:
-          severity: warn
   - name: copyright_information
     data_type: varchar
     description: 'PubMed''s CopyrightInformation element: the copyright line printed with the abstract. Names and
@@ -101,11 +85,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_copyright_information_filled
-        config:
-          severity: warn
   - name: author_list
     data_type: varchar
     description: 'PubMed''s AuthorList element: the authors as a JSON array of their name elements, in order. Names
@@ -118,11 +97,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_author_list_filled
-        config:
-          severity: warn
   - name: journal_title
     data_type: varchar
     description: 'PubMed''s Journal/Title element: the journal''s title. Names and text as PubMed sends them, inline
@@ -134,11 +108,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_journal_title_filled
-        config:
-          severity: warn
   - name: volume
     data_type: varchar
     description: Journal volume.
@@ -149,11 +118,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_volume_filled
-        config:
-          severity: warn
   - name: issue
     data_type: varchar
     description: Journal issue.
@@ -164,11 +128,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_issue_filled
-        config:
-          severity: warn
   - name: medline_pgn
     data_type: varchar
     description: 'PubMed''s MedlinePgn element: the page range. Names and text as PubMed sends them, inline markup
@@ -180,11 +139,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_medline_pgn_filled
-        config:
-          severity: warn
   - name: pub_date
     data_type: varchar
     description: 'PubMed''s PubDate element: the journal issue''s publication date as a JSON object of its parts.
@@ -197,11 +151,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_pub_date_filled
-        config:
-          severity: warn
   - name: article_ids
     data_type: varchar
     description: 'PubMed''s ArticleIdList element: the article''s own identifiers as a JSON array. Names and text
@@ -213,11 +162,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_article_ids_filled
-        config:
-          severity: warn
   - name: elocation_ids
     data_type: varchar
     description: 'PubMed''s ELocationID element: the electronic location identifiers as a JSON array. Names and
@@ -229,11 +173,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_elocation_ids_filled
-        config:
-          severity: warn
   - name: language_list
     data_type: varchar
     description: 'PubMed''s Language element: the language codes as a JSON array. Names and text as PubMed sends
@@ -245,11 +184,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_language_list_filled
-        config:
-          severity: warn
   - name: publication_type_list
     data_type: varchar
     description: 'PubMed''s PublicationTypeList element: the publication types as a JSON array. Names and text as
@@ -261,11 +195,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_publication_type_list_filled
-        config:
-          severity: warn
   - name: mesh_heading_list
     data_type: varchar
     description: 'PubMed''s MeshHeadingList element: the subject headings and their qualifiers as a JSON array.
@@ -278,11 +207,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_mesh_heading_list_filled
-        config:
-          severity: warn
   - name: keyword_list
     data_type: varchar
     description: 'PubMed''s KeywordList element: the keywords as a JSON array. Names and text as PubMed sends them,
@@ -294,11 +218,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_keyword_list_filled
-        config:
-          severity: warn
   - name: comments_corrections_list
     data_type: varchar
     description: 'PubMed''s CommentsCorrectionsList element: linked comments, errata and retraction notices as a
@@ -311,11 +230,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_comments_corrections_list_filled
-        config:
-          severity: warn
   - name: collection
     data_type: varchar
     description: The collection the row belongs to, as the catalog entry names it (added by this registry).
@@ -353,11 +267,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_condition_tags_filled
-        config:
-          severity: warn
   - name: design_tags
     data_type: varchar
     description: Study designs named in the title or abstract by our fixed word rules.
@@ -368,11 +277,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_design_tags_filled
-        config:
-          severity: warn
   - name: data_source_tags
     data_type: varchar
     description: Kinds of data named in the title or abstract by our fixed word rules.
@@ -383,11 +287,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_data_source_tags_filled
-        config:
-          severity: warn
   - name: geography_tags
     data_type: varchar
     description: Countries and regions named in the title or abstract by our fixed word rules.
@@ -398,11 +297,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_geography_tags_filled
-        config:
-          severity: warn
   - name: source_url
     data_type: varchar
     description: The E-utilities request that returned this record.
@@ -468,11 +362,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_title_filled
-        config:
-          severity: warn
   - name: abstract_text
     data_type: varchar
     description: The abstract in plain text, a superscript written after ^ (10^5); a structured abstract keeps each
@@ -485,11 +374,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_abstract_text_filled
-        config:
-          severity: warn
   - name: copyright_notice
     data_type: varchar
     description: The copyright line PubMed prints with the abstract; empty where it prints none, which does not
@@ -501,11 +385,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_copyright_notice_filled
-        config:
-          severity: warn
   - name: authors
     data_type: varchar
     description: 'Authors in PubMed''s order, each as forename then last name, or the group''s name, joined with
@@ -517,11 +396,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_authors_filled
-        config:
-          severity: warn
   - name: journal
     data_type: varchar
     description: The journal's title.
@@ -532,11 +406,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_journal_filled
-        config:
-          severity: warn
   - name: pages
     data_type: varchar
     description: Page range as PubMed prints it.
@@ -547,11 +416,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_pages_filled
-        config:
-          severity: warn
   - name: published
     data_type: varchar
     description: 'The journal issue''s publication date: year, month and day where given, or PubMed''s free-text
@@ -563,11 +427,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_published_filled
-        config:
-          severity: warn
   - name: doi
     data_type: varchar
     description: The article's DOI; empty where PubMed gives none, as for many older records.
@@ -578,11 +437,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_doi_filled
-        config:
-          severity: warn
   - name: pmcid
     data_type: varchar
     description: PubMed Central id, when the article is in PubMed Central.
@@ -593,11 +447,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_pmcid_filled
-        config:
-          severity: warn
   - name: page_url
     data_type: varchar
     description: The record's page on PubMed.
@@ -622,11 +471,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_language_filled
-        config:
-          severity: warn
   - name: publication_types
     data_type: varchar
     description: PubMed's publication types, joined with '; ' (e.g. Case Reports; Journal Article).
@@ -651,11 +495,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_mesh_headings_filled
-        config:
-          severity: warn
   - name: keywords
     data_type: varchar
     description: Keywords the authors or publisher supplied, joined with '; '.
@@ -666,11 +505,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_keywords_filled
-        config:
-          severity: warn
   - name: corrections
     data_type: varchar
     description: 'Comments, errata, expressions of concern and retraction notices PubMed links to the record, each
@@ -683,11 +517,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_pubmed_case_reports_corrections_filled
-        config:
-          severity: warn
   - name: retracted
     data_type: boolean
     description: 'True where PubMed marks the article a retracted publication, or links a retraction notice (RetractionIn

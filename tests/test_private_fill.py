@@ -441,6 +441,69 @@ def test_a_store_of_records_records_its_kind_and_leaves_out_an_old_rows_partitio
     assert any("(c-82) was not used" in n and "stored as rows by contract column" in n for n in got.notes)
 
 
+class Saved:
+    """A getter like a crawl's: it says which requests it already holds, binds to a source and keeps a log."""
+
+    log = "its log"
+
+    def __init__(self, held: tuple[Any, ...] = ()) -> None:
+        self.held = held
+        self.asked: list[tuple[str, tuple[Any, ...], dict[str, Any]]] = []
+
+    def has(self, url: str, *args: Any, **kwargs: Any) -> bool:
+        return (url, args, kwargs) == self.held
+
+    def __call__(self, url: str, *args: Any, **kwargs: Any) -> Any:
+        self.asked.append((url, args, kwargs))
+        return fetch_of(url, b"x")
+
+
+def test_a_request_already_saved_waits_for_nothing_and_every_other_one_is_passed_on_whole(
+    tmp_path: Path,
+) -> None:
+    url, clock = "https://data.example.gov/a", Clock()
+    get = Saved(held=(url, (1,), {"page": 2}))
+    paced = PersistedPace(get, tmp_path, 10.0, clock=clock, sleep=clock.sleep)
+    paced(url)  # sent: the pace starts here
+    paced(url, 1, page=2)  # saved: nothing to wait for
+    assert clock.slept == []
+    paced(url, 3, page=4)
+    assert clock.slept == [10.0]
+    assert get.asked == [(url, (), {}), (url, (1,), {"page": 2}), (url, (3,), {"page": 4})]
+    assert paced.log == "its log"
+
+
+def test_the_pace_is_saved_for_the_host_before_the_request_is_sent(tmp_path: Path) -> None:
+    clock, saved = Clock(), []
+
+    def get(url: str) -> Any:
+        saved.append(json.loads((tmp_path / "crawl_state" / "pace" / "data.example.gov.json").read_text()))
+        return fetch_of(url, b"x")
+
+    PersistedPace(get, tmp_path, 10.0, clock=clock, sleep=clock.sleep)("https://Data.Example.gov/a")
+    assert saved == [{"host": "data.example.gov", "last_request_at": clock.now, "pace_s": 10.0}]
+    with pytest.raises(ValueError, match="names no host"):
+        PersistedPace(get, tmp_path, 10.0)("no-address")
+    assert len(saved) == 1
+
+
+def test_a_getter_bound_to_a_source_keeps_the_same_pace(tmp_path: Path) -> None:
+    url, clock = "https://data.example.gov/a", Clock()
+    bound = Saved()
+
+    class Binds(Saved):
+        def for_source(self, source: Any) -> Saved:
+            assert source == "a source"
+            return bound
+
+    paced = PersistedPace(Binds(), tmp_path, 10.0, clock=clock, sleep=clock.sleep)
+    paced(url)
+    paced.for_source("a source")(url)
+    assert clock.slept == [10.0] and bound.asked == [(url, (), {})]
+    unbound = PersistedPace(Saved(), tmp_path, 10.0, clock=clock, sleep=clock.sleep)
+    assert unbound.for_source("a source") is unbound
+
+
 def test_a_place_whose_page_names_another_place_is_not_stored_and_its_pages_are_saved(
     reg: Registry, tmp_path: Path
 ) -> None:
