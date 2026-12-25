@@ -140,7 +140,27 @@ conferences:
     abstract_to_paper: unknown
   - name: STI & HIV World Congress
     full_name: STI & HIV World Congress
-    aliases: [sti & hiv, sti and hiv world congress, sti hiv world congress]
+    aliases: [sti & hiv, sti and hiv world congress, sti hiv world congress, stihiv, isstdr]
+    acceptance_rate: unknown
+    abstract_to_paper: unknown
+  - name: St. Jude/PIDS
+    full_name: St. Jude/PIDS Pediatric Infectious Diseases Conference
+    aliases: [stjude, st. jude, st jude, st. jude/pids]
+    acceptance_rate: unknown
+    abstract_to_paper: unknown
+  - name: Pediatric Antimicrobial Stewardship
+    full_name: International Pediatric Antimicrobial Stewardship Conference
+    aliases: [ipasc, pediatric antimicrobial stewardship, pediatric antimicrobial stewardship conference]
+    acceptance_rate: unknown
+    abstract_to_paper: unknown
+  - name: BASHH
+    full_name: BASHH Annual Conference
+    aliases: [bashh]
+    acceptance_rate: unknown
+    abstract_to_paper: unknown
+  - name: HIV Glasgow
+    full_name: HIV Glasgow Congress on Drug Therapy in HIV Infection
+    aliases: [hivglasgow, hiv glasgow]
     acceptance_rate: unknown
     abstract_to_paper: unknown
   - name: ASM Microbe

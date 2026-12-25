@@ -1,0 +1,110 @@
+id: stihiv_abstracts
+title: STI and HIV World Congress abstracts (Sexually Transmitted Infections supplements)
+agency: International Society for Sexually Transmitted Diseases Research (ISSTDR)
+publisher: STI & HIV World Congress abstracts as published by BMJ in Sexually Transmitted Infections supplements
+level: international
+country: null
+research_areas:
+- infectious_disease
+- research_landscape
+id_areas:
+- stis
+- hiv
+- hepatitis
+- vaccine_preventable
+years:
+  start: 2011
+  end: 2015
+geography:
+- world
+shape: registry
+grain: 'One row is one STI & HIV World Congress abstract (one DOI) in one conference year: title, authors as
+  published, journal, the DOI link, its licence, our own rule-based tags and, where an API returns it, its
+  text.'
+refresh: irregular
+licence:
+  id: doi-abstracts-mixed
+  redistribution: false
+  terms_url: https://www.crossref.org/documentation/retrieve-metadata/rest-api/
+hosting: private
+private_store: rows
+# The column roles the harvester and the publish checks read (registry.ResearchColumns, #1066): the abstract text with
+# its tier and licence, the PubMed ids, the attribution a public abstract carries, each enriching API's provenance
+# and the columns every conference's rows share in the research index.
+research_columns:
+  text: abstract_text
+  text_tier: abstract_tier
+  text_licence: abstract_licence
+  ids: [pubmed_pmid, pmcid]
+  attribution: {authors: authors, title: title, journal: journal, doi_url: doi_url, licence: abstract_licence}
+  provenance:
+    openalex: {source_url: openalex_source_url, raw_sha256: openalex_raw_sha256, retrieved_at: openalex_retrieved_at}
+    europepmc: {source_url: europepmc_source_url, raw_sha256: europepmc_raw_sha256,
+                retrieved_at: europepmc_retrieved_at}
+  index: [abstract_number, year, title, authors, session_type, session_title, category, page_url, poster_url,
+          condition_tags, design_tags, data_source_tags, geography_tags, pubmed_pmid, retrieved_at]
+# Its dbt models run only in a private-tier build, never on a read: the tools read its rows themselves.
+models: private_tier
+citation: <authors>. <title>. Sexually Transmitted Infections <volume>(<issue>):<pages>. https://doi.org/<doi>
+  (abstract, STI & HIV World Congress <year>; metadata via Crossref, accessed <retrieved_at>).
+apa:
+  author: "International Society for Sexually Transmitted Diseases Research"
+  publisher: "BMJ"
+source:
+  portal: doi
+  host: api.crossref.org
+  dataset: journals/1368-4973
+  landing_url: https://sti.bmj.com/
+  api_url: https://api.crossref.org/journals/1368-4973/works
+  conference: stihiv
+  conference_name: STI & HIV World Congress
+  supplements:
+  - year: 2011
+    issn: 1368-4973
+    volume: '87'
+    issue: 'Suppl 1'
+    from_pub_date: '2011-07-01'
+    until_pub_date: '2011-07-31'
+    verified: true
+    evidence: 'Crossref, read 25 Dec 2026: Sexually Transmitted Infections volume 87, Suppl 1 (July 2011) holds 858
+      works, one DOI per abstract, coded by session (S1.1, P1-S1.10, LBO-1.1), with abstract text. That this
+      is the ISSTDR congress of July 2011 (Quebec City) is inferred from its month and contents and is an
+      open question until the maintainer confirms it.'
+  - year: 2013
+    issn: 1368-4973
+    volume: '89'
+    issue: 'Suppl 1'
+    from_pub_date: '2013-07-01'
+    until_pub_date: '2013-07-31'
+    verified: true
+    evidence: 'Crossref, read 25 Dec 2026: volume 89, Suppl 1 (July 2013) holds 1,229 works, one DOI per abstract
+      (10.1136/sextrans-2013-051184.*), coded KL, PL, YI and P; abstract text for some. That this is the STI
+      & AIDS World Congress of July 2013 (Vienna) is inferred and is an open question until the maintainer
+      confirms it.'
+  - year: 2015
+    issn: 1368-4973
+    volume: '91'
+    issue: 'Suppl 2'
+    from_pub_date: '2015-09-01'
+    until_pub_date: '2015-09-30'
+    verified: true
+    evidence: 'Crossref, read 25 Dec 2026: volume 91, Suppl 2 (September 2015) holds 633 works, one DOI per abstract
+      (10.1136/sextrans-2015-052270.*); Crossref gives no abstract text. That this is the World STI & HIV
+      Congress of September 2015 (Brisbane) is inferred and is an open question until the maintainer
+      confirms it.'
+  enrich_hosts:
+  - api.openalex.org
+  - www.ebi.ac.uk
+codebook_url: https://www.crossref.org/documentation/retrieve-metadata/rest-api/
+caveats:
+- An abstract is not a peer-reviewed paper; many are never published in full.
+- 'Metadata comes from Crossref, OpenAlex and Europe PMC, not the conference: a year holds the abstracts the journal
+  supplement published under one DOI each.'
+- Abstract text is kept whenever an open bibliographic API returns it, whatever its licence; where none does, read the abstract at its DOI link.
+- Condition, design, data-source and geography tags come from fixed word rules over the title and text, not from
+  a model; a missing tag doesn't mean the topic is absent.
+- Kept in this source's private store only for now. CC BY and CC0 abstracts may be shared publicly, always with
+  their authors, title, journal, DOI link and licence; other licences never are.
+contract: contracts/stihiv_abstracts.odcs.yaml
+semantic_model: semantic/stihiv_abstracts.yaml
+status: draft

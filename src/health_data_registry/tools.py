@@ -6433,6 +6433,11 @@ def _conference_names(ds: Dataset) -> set[str]:
     names |= {re.sub(r"\s+(annual\s+)?conference$", "", n, flags=re.I) for n in (name, bare)}
     names |= set(re.findall(r"\(([^)]*)\)", name))
     names |= set(getattr(ds.entry.source.config(), "also_known_as", []))
+    if meeting := _meeting_of(ds):  # the publication outlook's names for this meeting
+        from health_data_registry.publication import find_conference  # publication imports this module
+
+        if found := find_conference(meeting):
+            names |= {found.name, found.full_name, *found.aliases}
     return {_norm_words(n) for n in names if _norm_words(n)}
 
 
