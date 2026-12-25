@@ -28,6 +28,8 @@ We load first and transform later (ELT, not ETL).
 - Metadata we add to a dataset has its type declared up front in the dataset's contract, and is written in that
   type. Otherwise the load step (`crawl.py` and `store.py`) records it in the snapshot's `manifest.json`, and the
   dataset is left unchanged.
+- A load's own fetch record, `raw_records/<id>/<snapshot_id>.meta.json` (each address, time and sha256, and how it was
+  loaded), is load metadata too: it sits beside the records, is written once and changes no value.
 - Existing snapshots are never rewritten or migrated.
 - A change to what the raw layer holds is a contract change: we bump the contract version and re-pull to a new
   snapshot.
