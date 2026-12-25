@@ -3346,6 +3346,69 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_iis_flu_doses
+    description: 'Raw records of Flu vaccine doses recorded by immunization registries, by month, age and jurisdiction
+      as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s
+      structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
+      is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_iis_flu_doses.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - age_group_label
+      - current_season
+      - estimate
+      - jurisdiction
+      - legend
+      - month
+      - numerator
+      - population
+      live_only: false
+    columns:
+    - name: age_group_label
+      data_type: varchar
+      description: 'Publisher field age_group_label, as text; read into age_group_label (The age group as CDC labels
+        it. Groups overlap: the child and adult totals contain the narrower ones.)'
+    - name: current_season
+      data_type: varchar
+      description: Publisher field current_season, as text; read into current_season (The flu season, such as 2025-26
+        (column 'current_season').)
+    - name: estimate
+      data_type: varchar
+      description: 'Publisher field estimate, as text; read into estimate (Share of the group with one or more doses,
+        from 1 July through the month, as published: a fraction from 0 to 1, though the column description says
+        percent.)'
+    - name: jurisdiction
+      data_type: varchar
+      description: 'Publisher field jurisdiction, as text; read into jurisdiction (The reporting jurisdiction: a
+        state, DC, a territory or freely associated state, or a city that reports separately.)'
+    - name: legend
+      data_type: varchar
+      description: Publisher field legend, as text; read into legend (CDC's chart label for the row.)
+    - name: month
+      data_type: varchar
+      description: Publisher field month, as text; read into month (The month of data, three capital letters; the
+        figure counts from 1 July through this month (column and dataset descriptions).)
+    - name: numerator
+      data_type: varchar
+      description: Publisher field numerator, as text; read into numerator (Number of people who received one or
+        more influenza doses (column description), as reported to CDC.)
+    - name: population
+      data_type: varchar
+      description: Publisher field population, as text; read into population (Census Bureau population estimate
+        for the group (column description).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_lyme_county
     description: 'Raw records of Lyme disease public use aggregated data with geography, 2022 onward as the adapter
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural

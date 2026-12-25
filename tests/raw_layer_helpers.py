@@ -36,6 +36,7 @@ STORED = (
     "cdc_fluview_ilinet",
     "cdc_foodnet_annual",
     "cdc_haicviz_candidemia",
+    "cdc_iis_flu_doses",
     "cdc_haicviz_cdi",
     "cdc_haicviz_isa",
     "cdc_haicviz_mugsi",

@@ -393,6 +393,14 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cdc_iis_flu_doses
+    description: Children and adults with at least one flu vaccine dose in state and local immunization registries, by season, month, age group and jurisdiction, 2022-23 onward.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_iis_flu_doses
+    customProperties:
+    - property: hosted
+      value: true
   - name: cdc_lyme_county
     description: CDC Lyme disease cases by county of residence, case status, sex and age group, 2022 onward (2022 case definition).
     type: tables

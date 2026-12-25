@@ -1,0 +1,121 @@
+dataset: cdc_iis_flu_doses
+version: 0.1.0
+vaccination_coverage:
+- registry_flu_dose_share
+dimensions:
+- name: place
+  column: jurisdiction
+  type: categorical
+  non_additive: true
+  non_additive_reason: cities may sit inside their states
+  description: State, territory or separately reporting city.
+- name: season
+  column: current_season
+  type: time
+  grain: season
+  non_additive: false
+  description: Flu season, e.g. 2025-26.
+- name: through_month
+  column: month
+  type: categorical
+  non_additive: true
+  non_additive_reason: each month includes the months before it
+  description: The month through which doses are counted, from 1 July.
+- name: age_group
+  column: age_group_label
+  type: categorical
+  non_additive: true
+  non_additive_reason: the groups contain each other
+  description: CDC's age group.
+measures:
+- name: dose_share
+  column: estimate
+  kind: estimate
+  unit: fraction of the age group (0 to 1) as published
+  description: Share with one or more doses, 0 to 1.
+- name: people_vaccinated
+  column: numerator
+  kind: count
+  unit: people
+  description: People with one or more doses, cumulative through the month.
+metrics:
+- name: registry_flu_dose_share
+  description: Share (0 to 1) of an age group with one or more flu doses recorded by a jurisdiction's immunization
+    registry, from 1 July through the month, as published.
+  measure: dose_share
+  aggregation: none
+  exclude_total_rows: false
+  uncertainty: none
+  uncertainty_reason: CDC publishes no interval.
+- name: registry_flu_people_vaccinated
+  description: People of an age group with one or more flu doses recorded, cumulative through the month, as published.
+  measure: people_vaccinated
+  aggregation: none
+  exclude_total_rows: false
+series:
+- condition: Influenza vaccine doses
+  label: 'Flu vaccine doses in immunization registries: share of children 6 months to 17 years with a dose by May
+    (0 to 1 as CDC publishes it)'
+  metric: registry_flu_dose_share
+  measure: estimate
+  filters:
+    through_month: MAY
+    age_group: 6 months to 17 years
+  location_dimension: place
+  time_dimension: season
+  asked_with:
+  - dose
+  - doses
+  - registry
+  - registries
+  - IIS
+  covers_ages:
+    groups:
+    - childhood
+    - teen
+    said: children 6 months to 17 years
+- condition: Influenza vaccine doses
+  label: 'Flu vaccine doses in immunization registries: share of adults 18 years and older with a dose by May (0
+    to 1 as CDC publishes it)'
+  metric: registry_flu_dose_share
+  measure: estimate
+  filters:
+    through_month: MAY
+    age_group: 18+ years
+  location_dimension: place
+  time_dimension: season
+  asked_with:
+  - dose
+  - doses
+  - registry
+  - registries
+  - IIS
+  covers_ages:
+    groups:
+    - adult
+    said: adults 18 years and older
+- condition: Influenza vaccine doses
+  label: 'Flu vaccine doses in immunization registries: share of adults 65 years and older with a dose by May (0
+    to 1 as CDC publishes it)'
+  metric: registry_flu_dose_share
+  measure: estimate
+  filters:
+    through_month: MAY
+    age_group: 65+ years
+  location_dimension: place
+  time_dimension: season
+  asked_with:
+  - dose
+  - doses
+  - registry
+  - registries
+  - IIS
+  covers_ages:
+    groups:
+    - adult
+    said: adults 65 years and older
+breakdowns:
+- by: age_group
+  dimension: age_group
+  own_groups: true
+  source: the contract's age_group_label column
