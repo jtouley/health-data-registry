@@ -14,7 +14,6 @@ models:
     contract: contracts/cdc_schoolvaxview_kindergarten.odcs.yaml
     contract_id: cdc_schoolvaxview_kindergarten
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: []
   data_tests:
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
@@ -80,11 +79,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_schoolvaxview_kindergarten_dose_filled
-        config:
-          severity: warn
   - name: geography_type
     data_type: varchar
     description: 'The kind of place: ''National'' (the United States row and the U.S. Median row) or ''States''
@@ -149,11 +143,6 @@ models:
       - NReq
       - Nreq
       - NR
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_schoolvaxview_kindergarten_coverage_estimate_filled
-        config:
-          severity: warn
   - name: estimate_as_published
     data_type: varchar
     description: 'The estimate exactly as CDC published it, number or code: NA (not applicable) and NReq (not required
@@ -184,11 +173,6 @@ models:
       unit: '1'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_schoolvaxview_kindergarten_population_sample_size_filled
-        config:
-          severity: warn
   - name: percent_surveyed
     data_type: double
     description: 'Percent of enrolled kindergartners the state surveyed that year (column ''Percent Surveyed'').
@@ -200,11 +184,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_schoolvaxview_kindergarten_percent_surveyed_filled
-        config:
-          severity: warn
   - name: foot_notes
     data_type: varchar
     description: CDC's footnote symbols for the row, exactly as published, such as '†' or '<'. Several symbols in
@@ -217,11 +196,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_schoolvaxview_kindergarten_foot_notes_filled
-        config:
-          severity: warn
   - name: number_of_exemptions
     data_type: bigint
     description: Number of vaccine exemptions among kindergartners, as CDC labels it (column 'Number of Exemptions');
@@ -234,11 +208,6 @@ models:
       unit: '1'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_schoolvaxview_kindergarten_number_of_exemptions_filled
-        config:
-          severity: warn
   - name: survey_type
     data_type: varchar
     description: How the state or local area collected the data that year, as published, such as 'Census', 'Stratified
@@ -251,11 +220,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_schoolvaxview_kindergarten_survey_type_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

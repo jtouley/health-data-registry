@@ -15,7 +15,6 @@ models:
     contract: contracts/models/fct_nchs_resp_deaths_pct.odcs.yaml
     contract_id: fct_nchs_resp_deaths_pct
     contract_version: 0.4.0
-    contract_status: draft
     primary_key: &id001
     - week_end
     - cause
@@ -151,11 +150,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_nchs_resp_deaths_pct_deaths_involving_filled
-        config:
-          severity: warn
   - name: all_cause_deaths
     data_type: bigint
     description: Deaths from all causes in the week and group, as published.
@@ -180,11 +174,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_nchs_resp_deaths_pct_percent_of_deaths_filled
-        config:
-          severity: warn
   - name: provisional
     data_type: varchar
     description: NCHS's provisional mark, exactly as published ('(provisional)' or empty).
@@ -195,11 +184,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_nchs_resp_deaths_pct_provisional_filled
-        config:
-          severity: warn
   - name: period_status
     data_type: varchar
     description: 'How final NCHS says the row is: ''provisional'' with its own mark quoted where the row carries

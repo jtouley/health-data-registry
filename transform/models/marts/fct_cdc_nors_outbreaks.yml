@@ -15,7 +15,6 @@ models:
     contract: contracts/models/fct_cdc_nors_outbreaks.odcs.yaml
     contract_id: fct_cdc_nors_outbreaks
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
@@ -100,11 +99,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nors_outbreaks_etiology_filled
-        config:
-          severity: warn
   - name: serotype_or_genotype
     data_type: varchar
     description: Serotype or genotype of the etiology (e.g. Enteritidis, O157:H7, GII.4 Sydney), several separated
@@ -116,11 +110,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nors_outbreaks_serotype_or_genotype_filled
-        config:
-          severity: warn
   - name: etiology_status
     data_type: varchar
     description: Whether each etiology was laboratory 'Confirmed' or 'Suspected', in the same order as etiology.
@@ -132,11 +121,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nors_outbreaks_etiology_status_filled
-        config:
-          severity: warn
   - name: setting
     data_type: varchar
     description: Setting where exposure occurred (for foodborne outbreaks, where the food was prepared), as published;
@@ -148,11 +132,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nors_outbreaks_setting_filled
-        config:
-          severity: warn
   - name: illnesses
     data_type: bigint
     description: Estimated total primary cases in the outbreak, laboratory-confirmed and probable, by the outbreak's
@@ -178,11 +157,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nors_outbreaks_hospitalized_filled
-        config:
-          severity: warn
   - name: cases_with_hospital_information
     data_type: bigint
     description: 'Primary cases for whom information on hospitalization is available: the number hospitalized is
@@ -194,11 +168,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nors_outbreaks_cases_with_hospital_information_filled
-        config:
-          severity: warn
   - name: deaths
     data_type: bigint
     description: Primary cases who died, among those with information on survival; empty when not reported, never
@@ -210,11 +179,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nors_outbreaks_deaths_filled
-        config:
-          severity: warn
   - name: cases_with_survival_information
     data_type: bigint
     description: 'Primary cases for whom information on survival is available: the number of deaths is counted among.
@@ -226,11 +190,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nors_outbreaks_cases_with_survival_information_filled
-        config:
-          severity: warn
   - name: food_vehicle
     data_type: varchar
     description: 'Foodborne outbreaks only: the implicated food, free text as the health department wrote it.'
@@ -241,11 +200,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nors_outbreaks_food_vehicle_filled
-        config:
-          severity: warn
   - name: food_contaminated_ingredient
     data_type: varchar
     description: 'Foodborne outbreaks only: the contaminated ingredient.'
@@ -256,11 +210,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nors_outbreaks_food_contaminated_ingredient_filled
-        config:
-          severity: warn
   - name: ifsac_category
     data_type: varchar
     description: 'Foodborne outbreaks only: the IFSAC food category of the contaminated ingredient, or ''Multiple'';
@@ -272,11 +221,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nors_outbreaks_ifsac_category_filled
-        config:
-          severity: warn
   - name: water_exposure
     data_type: varchar
     description: 'Waterborne outbreaks only: the type of water exposure (drinking, treated or untreated recreational,
@@ -288,11 +232,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nors_outbreaks_water_exposure_filled
-        config:
-          severity: warn
   - name: water_type
     data_type: varchar
     description: 'Waterborne outbreaks only: the venue, water system or device that carried the exposure.'
@@ -303,11 +242,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nors_outbreaks_water_type_filled
-        config:
-          severity: warn
   - name: animal_type
     data_type: varchar
     description: 'Animal contact outbreaks only: the type of animal involved.'
@@ -318,11 +252,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nors_outbreaks_animal_type_filled
-        config:
-          severity: warn
   - name: hospitalized_status
     data_type: varchar
     description: 'Why hospitalized is or isn''t there: ''published'', or ''not reported'' where the count is empty

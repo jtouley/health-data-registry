@@ -15,7 +15,6 @@ models:
     contract: contracts/mdhhs_resp_imm_covid_state_coverage.odcs.yaml
     contract_id: mdhhs_resp_imm_covid_state_coverage
     contract_version: 0.1.3
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: mdhhs_resp_imm_covid_state_coverage_has_rows

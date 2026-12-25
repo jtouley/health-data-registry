@@ -15,7 +15,6 @@ models:
     contract: contracts/cdc_arbonet_pow.odcs.yaml
     contract_id: cdc_arbonet_pow
     contract_version: 0.2.1
-    contract_status: draft
     primary_key: []
   data_tests:
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
@@ -131,11 +130,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_arbonet_pow_legend_categories_filled
-        config:
-          severity: warn
   - name: document_url
     data_type: varchar
     description: 'Added by the adapter, not by CDC: the address of the file this row was read from.'
