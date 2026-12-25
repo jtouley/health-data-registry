@@ -17,6 +17,7 @@ html_table's records say so.
 
 from __future__ import annotations
 
+import codecs
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -198,8 +199,43 @@ class _Builder(HTMLParser):
         self.open[-1].children.append(data)
 
 
+_BOMS: Final = (
+    (codecs.BOM_UTF8, "utf-8-sig"),
+    (codecs.BOM_UTF16_LE, "utf-16"),
+    (codecs.BOM_UTF16_BE, "utf-16"),
+)
+# <meta charset=x>, or <meta http-equiv=Content-Type content="text/html; charset=x">
+_META_CHARSET: Final = re.compile(rb"<meta\b[^>]*?charset\s*=\s*[\"']?\s*([A-Za-z0-9._:-]+)", re.IGNORECASE)
+
+
+def _decode(content: bytes) -> str:
+    """The page's text: by its byte-order mark, else as UTF-8 when it is valid UTF-8, else by the character set its
+    own <meta> in the first 1024 bytes declares (Latin-1 and ASCII read as Windows-1252, as browsers read them),
+    else as UTF-8 with the unreadable bytes replaced."""
+    for bom, name in _BOMS:
+        if content.startswith(bom):
+            return content.decode(name, "replace")
+    try:
+        return content.decode("utf-8")
+    except UnicodeDecodeError:
+        pass
+    declared = _META_CHARSET.search(content[:1024])
+    if declared is not None:
+        try:
+            name = codecs.lookup(declared[1].decode("ascii")).name
+            if name in ("iso8859-1", "ascii"):
+                name = "cp1252"
+            # a UTF-16 or 32 label on bytes with no mark is wrong (the <meta> was read as ASCII), and Python's
+            # escape codecs are not character sets
+            if not name.startswith("utf") and "escape" not in name:
+                return content.decode(name, "replace")
+        except (LookupError, UnicodeError):  # unknown, or a codec that is no text encoding
+            pass
+    return content.decode("utf-8", "replace")
+
+
 def parse_html(content: bytes | str) -> Element:
-    text = content.decode("utf-8", "replace") if isinstance(content, bytes) else content
+    text = _decode(content) if isinstance(content, bytes) else content
     b = _Builder()
     b.feed(text)
     b.close()

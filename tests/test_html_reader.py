@@ -39,3 +39,44 @@ def test_a_number_raised_against_a_number_never_runs_into_it(markup: str, shown:
     (cell,) = select(parse_html(f"<table><tr><td>{markup}</td></tr></table>"), "td")
     assert cell.text() == shown
     assert lines(cell).replace("\n", " ") == shown
+
+
+def _paragraph(content: bytes) -> str:
+    (p,) = select(parse_html(content), "p")
+    return p.text()
+
+
+WORDS = "Caf\u00e9 \u2013 5 \u00b5g"
+PAGE = f"<p>{WORDS}</p>"
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b'<meta charset="windows-1252">' + PAGE.encode("cp1252"),
+        b"<META CHARSET=ISO-8859-1>" + PAGE.encode("cp1252"),  # as browsers read it: \x96 is a dash
+        b'<meta http-equiv="Content-Type" content="text/html; charset=windows-1252">' + PAGE.encode("cp1252"),
+        b'<meta charset="us-ascii">' + PAGE.encode("cp1252"),
+        b'<meta charset="windows-1252">' + PAGE.encode("utf-8"),  # valid UTF-8 wins over what it declares
+        PAGE.encode("utf-8-sig"),
+        PAGE.encode("utf-16"),
+    ],
+)
+def test_a_page_is_decoded_as_it_is_written(content: bytes) -> None:
+    assert _paragraph(content) == WORDS
+
+
+@pytest.mark.parametrize(
+    "head",
+    [
+        b"",
+        b'<meta charset="no-such-set">',
+        b'<meta charset="rot13">',
+        b'<meta charset="idna">',
+        b'<meta charset="unicode_escape">',
+        b'<meta charset="utf-16">',
+        b" " * 1024 + b'<meta charset="windows-1252">',
+    ],
+)
+def test_a_page_with_no_usable_declaration_reads_as_utf8_with_replacements(head: bytes) -> None:
+    assert _paragraph(head + b"<p>Caf\xe9</p>") == "Caf\ufffd"
