@@ -66,6 +66,7 @@ on:
       - "src/health_data_registry/publish.py"
       - "src/health_data_registry/quality.py"
       - "src/health_data_registry/registry.py"
+      - "src/health_data_registry/research_tags.py"
       - "src/health_data_registry/retries.py"
       - "src/health_data_registry/sitemaps.py"
       - "src/health_data_registry/source_config.py"
