@@ -3,13 +3,15 @@ one label binds only the templates that can answer it, never one whose metric fi
 
 from __future__ import annotations
 
+import contextlib
 import shutil
 from pathlib import Path
 
+import duckdb
 import pytest
 import yaml
 
-from health_data_registry.registry import GenericSeries, RegistryError, load_registry
+from health_data_registry.registry import Dataset, GenericSeries, RegistryError, load_registry
 
 ROOT = Path(__file__).resolve().parents[1]
 DS = "cdc_sti_state_rates"
@@ -63,3 +65,31 @@ def test_the_registry_refuses_a_label_no_catalog_lists_or_nothing_serves(tmp_pat
     # With no template and no series named for it, the label is served by nothing: the load fails, naming it.
     with pytest.raises(RegistryError, match="no generic series serves 'Chlamydia', and no series of its own"):
         load_registry(_with_templates(tmp_path / "c", unserved, unnamed="Chlamydia"))
+
+
+def _labels_its_metric_reads(ds: Dataset, g: GenericSeries) -> set[str]:
+    """The catalogued labels left by the metric's filters on the condition column alone (a filter that also reads
+    another column can't say a label is never there)."""
+    dimension = ds.entry.conditions.dimension
+    assert dimension is not None
+    column = ds.semantic.dimension(dimension).column
+    con = duckdb.connect()
+    con.execute(f'CREATE TABLE labels ("{column}" VARCHAR)')
+    con.executemany("INSERT INTO labels VALUES (?)", [[x] for x in ds.entry.conditions.labels])
+    left = set(ds.entry.conditions.labels)
+    for f in ds.semantic.metric(g.metric).filters:
+        with contextlib.suppress(duckdb.BinderException):
+            left &= {str(r[0]) for r in con.execute(f"SELECT * FROM labels WHERE {f}").fetchall()}
+    return left
+
+
+TEMPLATES = [(ds, g) for ds in load_registry(ROOT) for g in ds.semantic.generic_series]
+
+
+@pytest.mark.parametrize(("ds", "g"), TEMPLATES, ids=lambda x: getattr(x, "id", getattr(x, "metric", None)))
+def test_a_template_offers_no_label_its_metric_filters_out(ds: Dataset, g: GenericSeries) -> None:
+    served = {x for x in ds.entry.conditions.labels if g.serves(x)}
+    reads = _labels_its_metric_reads(ds, g)
+    assert served <= reads
+    if g.except_labels:  # and leaves out no label its metric does read
+        assert served == reads

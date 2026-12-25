@@ -51,10 +51,10 @@ def status(source_id: str, column: str, **said: str | None) -> str:
          "Rate column shares)"),
         # A code the contract doesn't list: shown, no meaning invented.
         ("cdc_heptracker", "rate", {"printed": "??"},
-         'not published as a number: the publisher printed "??"; what it means isn\'t given here'),
+         'not published as a number: the publisher printed "??"; this source\'s notes say what its codes mean, where the publisher does'),
         # A flag the publisher keeps in another field.
         ("detroit_dhd_covid_demographics", "deaths", {"marked": "<16"},
-         'suppressed or not published: no number for this row; the publisher marks it "<16"; meaning: the '
+         'no number is published for this row; the publisher marks it "<16"; meaning: the '
          "dashboard shows '<16' in place of the count (its published suppression marker); the count is suppressed and left empty"),
         # A free note in another field is no code: it stays in the flag column, and the cell was empty.
         ("nchs_resp_deaths_pct", "percent_deaths", {"marked": "Counts 1-9 are suppressed."},

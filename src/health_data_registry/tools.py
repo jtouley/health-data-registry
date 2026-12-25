@@ -4352,6 +4352,9 @@ def _count_as_whole(ds: Dataset, s: Series) -> Callable[[Any], Any]:
     return lambda v: int(v) if isinstance(v, float) and v.is_integer() else v
 
 
+UNLISTED_CODE = "this source's notes say what its codes mean, where the publisher does"
+
+
 def _no_number_words(ds: Dataset, metric: str, printed: str | None, marked: str | None) -> str:
     """Why a published figure has no number, as far as the registry's copy shows (hard rules 1 and 2): the code the
     publisher wrote, with its meaning only where the contract's flag codes give one; else that the cell is empty, or,
@@ -4360,14 +4363,14 @@ def _no_number_words(ds: Dataset, metric: str, printed: str | None, marked: str 
     flag = ds.contract.flag_column(column)
     meanings = dict(flag.flag_codes) if flag else {}
     meaning = meanings.get(printed or marked or "")
-    means = f"meaning: {meaning.rstrip('. ')}" if meaning else "what it means isn't given here"
+    # A meaning the contract or catalog gives only in prose is in the answer's notes, so none is denied here.
+    means = f"meaning: {meaning.rstrip('. ')}" if meaning else UNLISTED_CODE
     if printed:
         return f'not published as a number: the publisher printed "{printed}"; {means}'
     if marked and meaning:
-        # A flag kept in another field: only a declared code is read as one (a free note stays in the flag column).
-        return (
-            f'suppressed or not published: no number for this row; the publisher marks it "{marked}"; {means}'
-        )
+        # A flag kept in another field: only a declared code is read as one (a free note stays in the flag column). It
+        # is given as the publisher's mark, never as the reason: some declared codes don't mean "no number".
+        return f'no number is published for this row; the publisher marks it "{marked}"; {means}'
     codes = [c for c in ds.contract.column(column).missing_codes if c.strip()]
     if codes and not no_number_columns(ds, column)[0]:
         listed = ", ".join(f'"{c}"' for c in codes)
@@ -6301,6 +6304,7 @@ def list_caveats(
     """Every caveat row, in catalog order. No row is read from any source, so a page's pin names no version and
     holds the rows themselves. Without an engine, the whole answer."""
     rows: list[list[Any]] = []
+    pending: list[str] = []
     # Each serving source's conditions the question matched, from its yearly, weekly and age-group series alike: a
     # question about one condition gets that condition's caveats and the general ones, never another condition's
     # (#811). Pinned only when the question names a source (source_id), as get_series is: else a gated series'
@@ -6316,8 +6320,14 @@ def list_caveats(
         if condition and ds.id not in serving:
             continue
         rows += _catalog_caveat_rows(ds, serving[ds.id] if condition else None)
-        rows += _standing_caveat_rows(engine, ds)
-    return Result(["source_id", "kind", "caveat"], rows)
+        rows += _standing_caveat_rows(ds)
+        if ds.golive.ready and _release_checks_pending(engine, ds):
+            pending.append(ds.id)
+    # A note, not a row: it is known only once the server has read the release, which can happen between two pages,
+    # and a page's pin holds the rows.
+    each = ", each" if len(pending) > 1 else ""
+    notes = [f"{', '.join(pending)}{each}: {CHECKS_PENDING}"] if pending else []
+    return Result(["source_id", "kind", "caveat"], rows, notes)
 
 
 def _catalog_caveat_rows(ds: Dataset, matched: set[str] | None) -> list[list[Any]]:
@@ -6342,7 +6352,7 @@ def _catalog_caveat_rows(ds: Dataset, matched: set[str] | None) -> list[list[Any
     return rows
 
 
-def _standing_caveat_rows(engine: Engine | None, ds: Dataset) -> list[list[Any]]:
+def _standing_caveat_rows(ds: Dataset) -> list[list[Any]]:
     """The rows from the contract and the source's standing: open questions, unreliable values, checks, review."""
     rows = [[ds.id, "not yet confirmed", q] for q in ds.contract.open_questions]
     rows.append([ds.id, "unreliable values", ds.contract.unreliable_rule])
@@ -6358,7 +6368,7 @@ def _standing_caveat_rows(engine: Engine | None, ds: Dataset) -> list[list[Any]]
         )
     if ds.entry.status != "reviewed":
         rows.append([ds.id, "review", DRAFT_NOTE])
-    if not ds.golive.ready or _release_checks_pending(engine, ds):
+    if not ds.golive.ready:
         rows.append([ds.id, "automated checks", CHECKS_PENDING])
     return rows
 

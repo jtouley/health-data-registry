@@ -128,26 +128,29 @@ def test_get_series_reads_coverage_and_exemptions_apart(built: tuple[Registry, E
 
 
 def test_get_series_shows_the_code_cdc_printed(tmp_path: Path) -> None:
-    """A printed code is shown as printed, never called an empty cell; its meaning isn't declared per code here, so
-    none is given. A cell that was empty still says so."""
+    """A printed code is shown as printed, never called an empty cell; its meaning is in the source's notes here
+    (CDC defines NReq, not NR), so the row points to them and denies none. A cell that was empty still says so."""
     reg = load_registry(ROOT)
     lake = tmp_path / "lake"
     lake.mkdir()
-    rows = [*ROWS, row("Michigan", "2021-22", "MMR", "")]
+    rows = [*ROWS, row("Michigan", "2021-22", "MMR", ""), row("Michigan", "2020-21", "MMR", "NReq")]
     f = tmp_path / "rows.ndjson"
     write_ndjson(f, rows)
     build_snapshot(lake, reg.get(DS), [raw_fetch("https://data.cdc.gov/resource/ijqb-a7ye.json", rows)], [f])
     eng = Engine(registry=reg, lake=lake, hub=None, fetch_at_run_time=False)
-    out = _rows(tools.get_series(reg, eng, condition="MMR", locations=["Michigan"], fmt="json"))
+    answer = tools.get_series(reg, eng, condition="MMR", locations=["Michigan"], fmt="json")
+    out = _rows(answer)
     said = {r["year"]: (r["value"], r["period_status"]) for r in out}
     assert said["2022-23"] == (
         None,
-        'not published as a number: the publisher printed "NR"; what it means isn\'t given here',
+        'not published as a number: the publisher printed "NR"; this source\'s notes say what its codes mean, where the publisher does',
     )
     assert said["2021-22"] == (
         None,
         "suppressed or not published: the publisher's cell for this row is empty",
     )
+    assert 'the publisher printed "NReq"; this source\'s notes say' in said["2020-21"][1]
+    assert isinstance(answer, dict) and any("NReq" in n and "not required" in n for n in answer["notes"])
     assert said["2023-24"][0] == 92.1 and "printed" not in said["2023-24"][1]
 
 

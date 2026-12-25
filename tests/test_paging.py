@@ -1156,14 +1156,19 @@ def test_list_caveats_says_the_hub_releases_own_check_from_what_is_already_read(
     ready = dataclasses.replace(ds, golive=golive.GoLive(True))
     reg = dataclasses.replace(releases[0], datasets={**releases[0].datasets, "toy_cases": ready})
     e = hub_engine(reg, tmp_path, f"release-{RUN}", hosted=True)
-    row = ["toy_cases", "automated checks", golive.CHECKS_PENDING]
+    note = f"toy_cases: {golive.CHECKS_PENDING}"
+    many = many_caveats(reg)
+    monkeypatch.setenv("HDR_PAGE_CHARS", "8000")
 
-    def rows() -> Any:
-        return tools.list_caveats(reg, e, source_id="toy_cases", fmt="json")["rows"]
+    def notes(**kw: Any) -> Any:
+        return tools.list_caveats(many, e, fmt="json", **kw)["notes"]
 
-    assert row not in rows() and e.hub._release is None  # listing caveats reads no release
+    first = tools.list_caveats(many, e, fmt="json")
+    assert note not in first["notes"] and e.hub._release is None  # listing caveats reads no release
     release = e.hub.release()
-    assert row not in rows()  # built with the text that passed
+    assert note not in notes()  # built with the text that passed
     release["sources"]["toy_cases"]["contract"]["sha256"] = "0" * 64
     monkeypatch.setattr(hub, "contract_compatible", lambda *a: True)  # as by a decision in force
-    assert rows()[-1] == row
+    assert note in notes()
+    # Known only now, between two pages: page 2 is still served, and says it.
+    assert note in notes(page=2, pin=first["page"]["pin"])
