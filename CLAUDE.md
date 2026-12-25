@@ -19,6 +19,7 @@ Run from the repo root. Python 3.13, managed with [uv](https://docs.astral.sh/uv
 | `make precheck` | Optional: the full CI run locally (the CI checks plus a generated-files drift check, stopping at the first failure) |
 | `make hooks` | Install the pre-commit hooks (`uv run pre-commit install`); once per checkout |
 | `make test` | Offline tests with coverage, one worker per core (pytest-xdist; floor 85%) |
+| `make source ID=<id>` | Check one new source before its PR (`ID="a b c"` for several): generate, validate, fixture draft, its tests, its dbt models on the fixtures, a live read into a scratch lake, answers and routing before and after ([docs/dev/README.md](docs/dev/README.md#the-short-path)). Gates nothing; CI runs everything |
 | `make test-network` | Live publisher checks in `tests/integration` (marker `network`) |
 | `make smoke` | The C. auris in Michigan journey through the MCP server on a synthetic lake, scored with `eval/scorer.py` (marker `smoke`; [docs/dev/README.md](docs/dev/README.md#smoke-journey)) |
 | `make sprawl` | No new test-to-test imports, duplicate fixture names, dead code, dead fixtures or copy-paste, against `.sprawl-baseline.json` and `.jscpd-baseline.json`; hooks and CI run the same checks. Shared test setup goes in a `tests/*_helpers.py` module, not a `test_*.py`. After fixing a finding, `make sprawl-update` (only drops entries); adding debt or changing the checks' settings takes `make sprawl-accept-new`, said why in the PR |

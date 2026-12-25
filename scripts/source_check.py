@@ -1,0 +1,744 @@
+"""Check one new source (or several) before its pull request: `make source ID=<id>` (`ID="a b c"`).
+
+It runs what a person adding a config-only source needs to know, side by side where the steps don't depend on each
+other, and prints one PASS or FAIL line with its seconds per step. It gates nothing and CI doesn't run it: CI runs
+everything. It only calls what exists (make contracts, validate, the fixture draft, pytest, refresh, dbt, the tools,
+the routing check), so it holds no query, rule or statistics logic of its own.
+
+dbt builds the source's own models and tests on the synthetic fixtures. The live read, and the answers, use a
+scratch lake under lake/source-check/ (git ignores it, and it is kept between runs), never your own lake. Answers are
+asked twice, of the registry without the new sources and with them, with the open data hub and run-time fetching off.
+
+`--part` is how the script runs its own Python steps in a process of their own.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from dataclasses import dataclass, field, replace
+from functools import cached_property, partial
+from pathlib import Path
+from typing import Any
+
+from health_data_registry import context_pack, geo, tools
+from health_data_registry import transform_gen as tg
+from health_data_registry.query import Engine
+from health_data_registry.registry import Dataset, Registry, Series, load_registry
+from health_data_registry.store import latest_snapshot
+
+ROOT = Path(__file__).resolve().parents[1]
+LAKE = Path("lake") / "source-check"
+FIXTURE_LAKE = Path("tests") / "fixtures" / "transform"
+# The source's own cases of the per-source tests: each file is parametrized over the catalog's ids.
+PER_SOURCE_TESTS = (
+    "tests/test_every_source_read.py",
+    "tests/test_raw_layer.py",
+    "tests/test_rules_seen_failing.py",
+    "tests/test_model_completeness.py",
+)
+# Whole-catalog tests, chosen by trial: with three new sources added, the full suite's one failure outside them was
+# the xlsx number-format test in test_transform_gen.py; test_core.py and test_publish.py read every catalogued and
+# publishable source (docs/dev/README.md, "The PR gate", step 4). CI runs everything else.
+CATALOG_TESTS: tuple[str, ...] = ("tests/test_core.py", "tests/test_publish.py")
+CATALOG_CASES: tuple[str, ...] = ("tests/test_transform_gen.py::xlsx_adapters_number_format",)
+# Settings of yours that would change what a step reads. Without a pin, dbt reads the load LATEST names, and its
+# settings stay the same between runs, so it parses only what changed.
+IGNORED_ENV = ("HDR_SOURCES_OFF", "HDR_CONTROL_PLANE", "HDR_BUILD_PIN", "DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID")
+PLACE_LEVELS = ("state", "county", "city")
+TIMEOUT_S = 900
+MAX_PAGES = 20
+TAIL = 15
+
+Runner = Callable[[Sequence[str], Mapping[str, str], Path], tuple[int, str]]
+
+
+@dataclass
+class Step:
+    name: str
+    status: str  # PASS | FAIL | SKIP
+    seconds: float
+    lines: list[str] = field(default_factory=list)
+
+
+def run_command(cmd: Sequence[str], env: Mapping[str, str], cwd: Path) -> tuple[int, str]:
+    """A command's exit code and its output, errors included."""
+    try:
+        done = subprocess.run(
+            list(cmd), cwd=cwd, env=dict(env), check=False, capture_output=True, text=True, timeout=TIMEOUT_S
+        )
+    except subprocess.TimeoutExpired:
+        return 1, f"gave up after {TIMEOUT_S} seconds"
+    except OSError as e:
+        return 1, f"could not start: {e}"
+    return done.returncode, done.stdout + done.stderr
+
+
+def tail(text: str, lines: int = TAIL) -> list[str]:
+    kept = [x for x in text.splitlines() if x.strip() and "UV_NATIVE_TLS" not in x]
+    return kept[-lines:]
+
+
+def files_of(dataset_id: str) -> tuple[str, str, str]:
+    """The three files a person writes."""
+    return (
+        f"catalog/{dataset_id}.yaml",
+        f"contracts/{dataset_id}.odcs.yaml",
+        f"semantic/{dataset_id}.yaml",
+    )
+
+
+def missing_files(root: Path, dataset_id: str) -> list[str]:
+    return [p for p in files_of(dataset_id) if not (root / p).is_file()]
+
+
+# ------------------------------------------------------------------------------------------- the orchestrator
+
+
+class Check:
+    """One run over `ids`. `run` starts each command, so a test can stand in for every subprocess and fetch."""
+
+    def __init__(self, root: Path, ids: Sequence[str], run: Runner = run_command) -> None:
+        self.root, self.ids, self.run = root, list(ids), run
+        self.lake = root / LAKE
+        self.steps: list[Step] = []
+        self._say = threading.Lock()
+
+    @cached_property
+    def registry(self) -> Registry:
+        """Loaded once, after the files are generated; no step changes what it reads."""
+        return load_registry(self.root)
+
+    def env(self, **more: str) -> dict[str, str]:
+        env = {k: v for k, v in os.environ.items() if k not in IGNORED_ENV}
+        env.update(HDR_HUB="off", DBT_SEND_ANONYMOUS_USAGE_STATS="false", **more)
+        return env
+
+    def command(
+        self, cmd: Sequence[str], env: Mapping[str, str] | None = None, cwd: Path | None = None
+    ) -> tuple[int, str]:
+        return self.run(cmd, self.env(**(env or {})), cwd or self.root)
+
+    def python(self, *args: str, **env: str) -> tuple[int, str]:
+        return self.command([sys.executable, *args], env)
+
+    def part(self, part: str, ids: Sequence[str]) -> tuple[int, str]:
+        args = ["-m", "scripts.source_check", "--part", part, *ids]
+        return self.python(*args, HDR_LAKE=str(self.lake))
+
+    def cli(self, *args: str, lake: Path | None = None) -> tuple[int, str]:
+        return self.python("-m", "health_data_registry.cli", *args, HDR_LAKE=str(lake or self.lake))
+
+    def done(
+        self, name: str, start: float, code: int, lines: Sequence[str] = (), fix: str = "", skip: str = ""
+    ) -> Step:
+        """Record a step and print it at once, so lines from steps run side by side never mix."""
+        status = "SKIP" if skip else "PASS" if code == 0 else "FAIL"
+        step = Step(name, status, time.monotonic() - start, [*lines, *([skip] if skip else [])])
+        if status == "FAIL" and fix:
+            step.lines.append(f"fix: {fix}")
+        with self._say:
+            self.steps.append(step)
+            print(f"{step.status} {step.name} ({step.seconds:.1f}s)")
+            for line in step.lines:
+                print(f"     {line}")
+            sys.stdout.flush()
+        return step
+
+    # steps ---------------------------------------------------------------------------------------------
+
+    def check_files(self) -> None:
+        for dataset_id in list(self.ids):
+            if missing := missing_files(self.root, dataset_id):
+                self.done(
+                    f"files {dataset_id}",
+                    time.monotonic(),
+                    1,
+                    [f"missing: {', '.join(missing)}"],
+                    fix="write the missing file(s): " + ", ".join(files_of(dataset_id)),
+                )
+                self.ids.remove(dataset_id)
+
+    def generate(self) -> None:
+        start = time.monotonic()
+        code, out = self.python("-m", "health_data_registry.transform_gen")
+        wrote = sum(line.startswith("wrote ") for line in out.splitlines())
+        lines = [f"{wrote} file(s) written (make contracts)"] if code == 0 else tail(out)
+        self.done(
+            "generate", start, code, lines, fix="the file named above, among catalog/, contracts/, semantic/"
+        )
+
+    def validate(self) -> None:
+        start = time.monotonic()
+        with tempfile.TemporaryDirectory() as empty:  # no snapshot of yours can pass or fail it
+            code, out = self.cli("validate", lake=Path(empty))
+        lines = [] if code == 0 else [x for x in tail(out, 40) if not x.startswith("ok ")]
+        self.done("validate", start, code, lines, fix="the catalog, contract or semantic file named above")
+
+    def versions(self) -> None:
+        start = time.monotonic()
+        code, out = self.command(["make", "--no-print-directory", "contract-versions"])
+        self.done(
+            "contract versions",
+            start,
+            code,
+            [] if code == 0 else tail(out),
+            fix="the contract's version (contracts/_change_classes.yaml says which bump)",
+        )
+
+    def fixture(self, dataset_id: str) -> None:
+        start = time.monotonic()
+        folder = self.root / "tests" / "fixtures" / "transform" / "raw_records" / dataset_id
+        ds = self.registry.datasets.get(dataset_id)
+        if ds is not None and ds not in tg.stored(self.registry):
+            self.done(
+                f"fixture {dataset_id}", start, 0, skip="read live or private only: no fixture to draft"
+            )
+            return
+        if folder.is_dir():
+            self.done(f"fixture {dataset_id}", start, 0, ["already there; left as it is"])
+            return
+        code, out = self.python("-m", "scripts.draft_fixture", dataset_id)
+        rows = [r for f in sorted(folder.glob("*.ndjson")) for r in f.read_text("utf-8").splitlines()]
+        notes = [x for x in tail(out, 40) if x.startswith("- ")]
+        lines = [f"DRAFTED {folder.relative_to(self.root)}: read every row and correct it", *rows, *notes]
+        self.done(
+            f"fixture {dataset_id}",
+            start,
+            code or int(bool(notes)),
+            lines if rows else tail(out),
+            fix=f"contracts/{dataset_id}.odcs.yaml (`examples`) or the drafted fixture",
+        )
+
+    def tests(self) -> None:
+        start = time.monotonic()
+        cases = [c.split("::")[0] for c in CATALOG_CASES]
+        files = list(dict.fromkeys((*PER_SOURCE_TESTS, *CATALOG_TESTS, *cases)))
+        cmd = ["-m", "pytest", "-q", "-p", "no:cacheprovider", "-n", "4", "--dist", "worksteal", "-rf"]
+        code, out = self.python(*cmd, *files, "-k", test_expression(self.ids))
+        shown = [x for x in out.splitlines() if x.startswith(("FAILED", "ERROR"))][:TAIL]
+        lines = [*shown, *tail(out, 1)] if code else tail(out, 1)
+        self.done(
+            "tests",
+            start,
+            code,
+            lines,
+            fix="the source's contract, fixture or semantic model, as the failure says",
+        )
+
+    def live(self, dataset_id: str) -> Step:
+        """Refresh into the scratch lake, check the publisher's fields, then report on what was read."""
+        start = time.monotonic()
+        name = f"live read {dataset_id}"
+        ds = self.registry.datasets.get(dataset_id)
+        if ds is None:
+            return self.done(name, start, 1, ["the catalog entry does not load"], fix=files_of(dataset_id)[0])
+        if ds.entry.tier == "private":
+            return self.done(
+                name, start, 0, skip="kept in its private store only: never read into a lake here"
+            )
+        lines: list[str] = []
+        code = 0
+        stored = ds.entry.licence.redistribution
+        if stored:
+            code, out = self.cli("refresh", dataset_id)
+            if code:
+                lines = tail(out, 4)
+                if latest_snapshot(self.lake, dataset_id) is None:
+                    return self.done(
+                        name, start, code, lines, fix=f"{files_of(dataset_id)[0]}, or your network"
+                    )
+                lines.append("the report below is of an earlier read kept in the scratch lake")
+        else:
+            lines = ["read live only (no copy may be kept): read into memory, nothing stored"]
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            report = pool.submit(self.part, "live", [dataset_id])
+            if stored and not code:
+                code, out = self.cli("check-contracts", "--source", dataset_id)
+                lines += tail(out, 4) if code else []
+            found, out = report.result()
+        return self.done(
+            name,
+            start,
+            code or found,
+            [*lines, *tail(out, 200)],
+            fix=f"contracts/{dataset_id}.odcs.yaml or catalog/{dataset_id}.yaml",
+        )
+
+    def dbt(self) -> None:
+        """This source's own models and tests, and what they read, on the synthetic fixtures."""
+        start = time.monotonic()
+        selected = dbt_selection(self.registry, self.ids)
+        if not selected:
+            self.done("dbt", start, 0, skip="no stored source: nothing to build on the fixtures")
+            return
+        code, out = self._build(selected)
+        lines = tail(out, 6) if code else []
+        read, report = self.part("dbt-report", self.ids)
+        self.done(
+            "dbt",
+            start,
+            code or read,
+            [f"selected, on the fixtures: {' '.join(selected)}", *lines, *tail(report, 40)],
+            fix="the contract, mart contract or fixture of the model named above",
+        )
+
+    def _build(self, selected: Sequence[str]) -> tuple[int, str]:
+        transform = self.root / "transform"
+        target = transform / "target" / "source-check"
+        target.mkdir(parents=True, exist_ok=True)
+        (target / "run_results.json").unlink(missing_ok=True)
+        dbt = str(Path(sys.executable).parent / "dbt")
+        project = ["--profiles-dir", ".", "--project-dir", "."]
+        installed, _ = self.python("scripts/dbt_packages.py", "--installed")
+        if installed:
+            code, out = self.command([dbt, "deps", *project], cwd=transform)
+            if code:
+                return code, out
+        code, out = self.python("scripts/dbt_packages.py")
+        if code:
+            return code, out
+        build = [dbt, "build", *project, "--target-path", str(target), "--log-path", str(target / "logs")]
+        env = {"HDR_LAKE": str(self.root / FIXTURE_LAKE), "HDR_TRANSFORM_DB": str(target / "dq.duckdb")}
+        return self.command(
+            [*build, "--select", *selected, "--indirect-selection", "cautious"], env, transform
+        )
+
+    def answers(self) -> None:
+        start = time.monotonic()
+        code, out = self.part("answers", self.ids)
+        self.done(
+            "answers, before and after", start, code, tail(out, 400), fix="the semantic model or catalog"
+        )
+
+    def routing(self) -> None:
+        start = time.monotonic()
+        code, out = self.part("routing", self.ids)
+        self.done(
+            "routing questions (DEV)",
+            start,
+            code,
+            tail(out, 30),
+            fix="the new source's title, summary, conditions or aliases in catalog/",
+        )
+
+    # the whole run -------------------------------------------------------------------------------------
+
+    def all(self) -> int:
+        start = time.monotonic()
+        self.check_files()
+        if not self.ids:
+            return self.summary(start)
+        self.generate()
+        try:
+            _ = self.registry
+        except ValueError as e:  # a catalog, contract or semantic file the registry refuses
+            self.done("registry", time.monotonic(), 1, str(e).splitlines()[:8], fix="the file named above")
+            return self.summary(start)
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            chains = [
+                pool.submit(self.validate),
+                pool.submit(self.versions),
+                pool.submit(self._fixtures_then_tests),
+                pool.submit(self._read_then_answers),
+                pool.submit(self.routing),
+            ]
+            for chain in chains:
+                chain.result()
+        return self.summary(start)
+
+    def _fixtures_then_tests(self) -> None:
+        for dataset_id in self.ids:
+            self.fixture(dataset_id)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            for done in [pool.submit(self.tests), pool.submit(self.dbt)]:
+                done.result()
+
+    def _read_then_answers(self) -> None:
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            list(pool.map(self.live, self.ids))
+        self.answers()
+
+    def summary(self, start: float) -> int:
+        failed = [s.name for s in self.steps if s.status == "FAIL"]
+        print(f"\n{'FAIL' if failed else 'PASS'} {len(self.steps) - len(failed)}/{len(self.steps)} steps "
+              f"in {time.monotonic() - start:.0f}s" + (f"; failed: {', '.join(failed)}" if failed else ""))  # fmt: skip
+        if self.ids:
+            for line in commit_list(self.changed(), self.ids, self.root):
+                print(line)
+            print(
+                "Left: read the fixture rows, add a changelog.d/ note, commit, open the PR (CI runs the full suite)."
+            )
+        return 1 if failed else 0
+
+    def changed(self) -> list[str]:
+        code, out = self.command(["git", "status", "--porcelain", "--untracked-files=all"])
+        return [] if code else [line[3:] for line in out.splitlines() if len(line) > 3]
+
+
+def test_expression(ids: Sequence[str]) -> str:
+    """pytest's -k: these sources' cases, each whole-catalog file (a module name selects all its tests) and each
+    whole-catalog case named alone."""
+    modules = [Path(f).stem for f in CATALOG_TESTS]
+    return " or ".join([*ids, *modules, *(c.split("::")[1] for c in CATALOG_CASES)])
+
+
+def commit_list(changed: Sequence[str], ids: Sequence[str], root: Path) -> list[str]:
+    """What to commit, apart into written by hand, fixtures to read and generated."""
+    by_hand = {p for i in ids for p in files_of(i)}
+    groups: dict[str, list[str]] = {
+        "written by you": [],
+        "fixtures to read": [],
+        "generated": [],
+        "other": [],
+    }
+    for path in sorted(changed):
+        if path in by_hand:
+            groups["written by you"].append(path)
+        elif path.startswith("tests/fixtures/"):
+            groups["fixtures to read"].append(path)
+        elif tg.is_generated(root / path) or path.endswith(".odps.yaml"):
+            groups["generated"].append(path)
+        else:
+            groups["other"].append(path)
+    return ["Files to commit:"] + [f"  {name}: {', '.join(paths)}" for name, paths in groups.items() if paths]
+
+
+def dbt_selection(registry: Registry, ids: Sequence[str]) -> list[str]:
+    """`+<mart>` for each mart of these stored sources; `+int_<id>` where a source has no generated mart."""
+    stored = {ds.id for ds in tg.stored(registry)}
+    models = tg.model_contracts(registry.root)
+    selected: list[str] = []
+    for dataset_id in ids:
+        if dataset_id not in stored:
+            continue
+        marts = [c.id for _p, c in models if tg.mart_source(c) == dataset_id]
+        selected += [f"+{m}" for m in marts or [f"int_{dataset_id}"]]
+    return selected
+
+
+# ------------------------------------------------------------------------------------- parts run on their own
+
+
+def live_report(registry: Registry, lake: Path, dataset_id: str) -> int:
+    """What the read of one source holds, from its snapshot (or, read live only, from memory)."""
+    ds = registry.get(dataset_id)
+    one = replace(registry, datasets={dataset_id: ds})
+    live = not ds.entry.licence.redistribution
+    engine = Engine(registry=one, lake=lake, hub=None, fetch_at_run_time=live)
+    manifest = engine.manifest(dataset_id)
+    profile = engine.row_profile(dataset_id) or {}
+    partial = " (partial)" if manifest.partial else ""
+    print(f"rows: {manifest.row_count}{partial}, read {manifest.retrieved_at[:19]}")
+    for name, span in (profile.get("periods") or {}).items():
+        print(f"period ({name}): {span['first']} to {span['last']}, {span['count']} distinct")
+    if (found := latest_snapshot(lake, dataset_id)) is not None:
+        print("fill: " + fill_rates(context_pack.profile(found[0] / "data.duckdb")))
+    for column, reason, rows in manifest.silver.get("problems") or []:
+        print(f"unusable: {column}: {rows} row(s), {reason}")
+    failed = print_rules(manifest.quality)
+    unlisted = tools.unlisted_condition_labels(one, engine).get(dataset_id)
+    if unlisted:
+        print(f"labels not in the catalog: {unlisted}")
+    return int(failed or bool(unlisted))
+
+
+def fill_rates(profile: Mapping[str, Any]) -> str:
+    """Each column's share of rows with a value, from context_pack's profile."""
+    rows = profile.get("rows") or 0
+    return ", ".join(
+        f"{name} {100 * (rows - col['empty']) / rows:.0f}%"
+        for name, col in (profile.get("columns") or {}).items()
+        if rows and not name.startswith("_")
+    )
+
+
+def print_rules(report: Mapping[str, Any]) -> bool:
+    """Each quality rule with its severity; True when an error rule didn't pass or a rule couldn't run."""
+    failed = False
+    for result in report.get("results") or []:
+        passed = result.get("status") == "pass"
+        print(f"rule {result.get('test')}: {result.get('status')} (severity {result.get('severity')})"
+              + ("" if passed else f", found {result.get('observed')}"))  # fmt: skip
+        failed = failed or (not passed and result.get("severity") != "warn")
+    for error in report.get("rule_errors") or []:
+        print(f"rule {error.get('test')} could not run: {error.get('error')}")
+        failed = True
+    return failed
+
+
+def dbt_report(registry: Registry) -> int:
+    """The models and tests that didn't pass."""
+    results = registry.root / "transform" / "target" / "source-check" / "run_results.json"
+    if not results.is_file():
+        print("dbt wrote no run results")
+        return 1
+    ran = json.loads(results.read_text(encoding="utf-8"))["results"]
+    print(f"{len(ran)} models and tests ran")
+    for r in ran:
+        if r["status"] not in ("success", "pass"):
+            print(f"{r['status']}: {r['unique_id']}: {str(r.get('message') or '')[:300]}")
+    return 0
+
+
+def place_key(ds: Dataset, label: str) -> str | None:
+    """The key of a place an answer names: the one the contract's places map declares, else geo's."""
+    declared = {p.label: p.key for p in ds.contract.conformed_places if p.label and p.key}
+    return declared.get(label) or geo.key_for(label)
+
+
+def held_places(keys: Sequence[tuple[str, str]]) -> dict[str, str]:
+    """One label to ask by for each level of place held, from (label, key): Michigan's where there is one."""
+    held: dict[str, str] = {}
+    for label, key in sorted(keys, key=lambda x: (not x[1].startswith("US-26"), x[0])):
+        level = geo.level_of(key)
+        if level in ("nation", *PLACE_LEVELS):
+            held.setdefault(level, label)
+    return held
+
+
+def place_questions(conditions: Sequence[str], held: Mapping[str, str]) -> list[tuple[str, list[str]]]:
+    """(condition, places) for each condition, after the question with no place: the United States, then one place of
+    each level held."""
+    places = ["United States", *(held[level] for level in PLACE_LEVELS if level in held)]
+    return [(condition, [place]) for condition in dict.fromkeys(conditions) for place in places]
+
+
+def asked_conditions(series: Sequence[Series]) -> list[str]:
+    """Each series' condition, and, where the series answers only a question that uses one of its asked_with words,
+    the condition with the first of them too."""
+    plain = [s.condition for s in series]
+    worded = [
+        f"{s.condition} {s.asked_with[0]}"
+        for s in series
+        if s.asked_with and not any(w.lower() in s.condition.lower().split() for w in s.asked_with)
+    ]
+    return list(dict.fromkeys(plain + worded))
+
+
+def declared_questions(ds: Dataset) -> list[str]:
+    """The questions the contract declares in context.verifiedStatements."""
+    holders = [ds.contract.raw, *(ds.contract.raw.get("schema") or [])]
+    found = [s for h in holders for s in (h.get("context") or {}).get("verifiedStatements") or []]
+    return [str(s["question"]) for s in found if s.get("question")]
+
+
+def summarise(out: Any, new: Sequence[str]) -> dict[str, Any]:
+    """A get_series answer as rows of (source, place, period, value), its sources in order, and one note."""
+    if not isinstance(out, Mapping):
+        return {"rows": [], "sources": [], "note": str(out)[:300], "refused": None}
+    at = {c: i for i, c in enumerate(out.get("columns") or [])}
+    rows = [
+        [r[at["source_id"]], r[at["location"]], r[at["year"]], r[at["value"]]] for r in out.get("rows") or []
+    ]
+    notes = [str(n) for n in out.get("notes") or []]
+    own = [n for n in notes if n.startswith(tuple(f"{i}:" for i in new))]
+    note = next(iter(own or notes), str(out.get("message") or ""))
+    refused = out.get("refused")
+    return {
+        "rows": rows,
+        "sources": list(dict.fromkeys(r[0] for r in rows)),
+        "note": note[:300],
+        "refused": refused[0] if isinstance(refused, list) else refused,
+    }
+
+
+def show_answer(answer: Mapping[str, Any]) -> list[str]:
+    """Each source's row count and latest row, then the note."""
+    lines = []
+    for source in answer["sources"]:
+        rows = [r for r in answer["rows"] if r[0] == source]
+        _s, place, period, value = max(rows, key=lambda r: str(r[2]))
+        lines.append(f"  {source}: {len(rows)} row(s); latest {place}, {period}: {value}")
+    if not answer["sources"]:
+        lines.append(f"  no rows ({answer['refused'] or 'nothing matched'})")
+    if answer["note"]:
+        lines.append(f"  note: {answer['note']}")
+    return lines
+
+
+def held_but_not_returned(
+    places: Sequence[str], held: Mapping[str, str], answer: Mapping[str, Any], source: str
+) -> list[str]:
+    """A line when the source's rows hold the place asked, under the publisher's label, and the answer has none of
+    this source's rows for it."""
+    if not places or source in answer["sources"] or answer["refused"] == "unknown_condition":
+        return []
+    label = (
+        held.get("nation")
+        if places[0] == "United States"
+        else places[0]
+        if places[0] in held.values()
+        else None
+    )
+    if label is None:
+        return []
+    return [f"CHECK: the data holds {places[0]!r} (as {label!r}) but get_series returns none of it"]
+
+
+def answer_changes(before: Mapping[str, Any], after: Mapping[str, Any], new: Sequence[str]) -> list[str]:
+    """What the new sources changed beside their own rows."""
+    changes = []
+    if (old := before["rows"]) != [r for r in after["rows"] if r[0] not in new]:
+        changes.append(f"CHANGED: another source's rows differ (was {len(old)} row(s))")
+    was, now = before["sources"][:1], after["sources"][:1]
+    if was and was != now:
+        changes.append(f"CHANGED: now reaches {now[0] if now else 'nothing'} first (was {was[0]})")
+    return changes
+
+
+def ranking_lines(question: str, before: Sequence[str], after: Sequence[str], tool: str) -> str:
+    first = f"{after[0] if after else 'nothing'}"
+    moved = before[:1] != after[:1]
+    was = f" CHANGED (was {before[0] if before else 'nothing'})" if moved else ""
+    return f"  {tool}({question!r}): first {first}{was}"
+
+
+def answers(registry: Registry, lake: Path, ids: Sequence[str]) -> int:
+    """The new sources' questions, asked of the registry without them and with them."""
+    from eval.routing_rank import SEARCH, SUGGEST, ranked_ids
+
+    after = registry.served()
+    before = replace(after, datasets={k: v for k, v in after.datasets.items() if k not in ids})
+    pair = [(r, Engine(registry=r, lake=lake, hub=None, fetch_at_run_time=False)) for r in (before, after)]
+    for dataset_id in ids:
+        ds = registry.get(dataset_id)
+        series: Sequence[Series] = ds.semantic.series
+        conditions = asked_conditions(series)
+        asked = declared_questions(ds) + (conditions or ds.condition_labels or [ds.entry.title])
+        print(f"{dataset_id}: ranking")
+        for question in dict.fromkeys(asked):
+            for tool, call in ((SUGGEST, suggest), (SEARCH, search)):
+                was, now = (ranked_ids(call(r, e, question), tool, r.datasets) for r, e in pair)
+                print(ranking_lines(question, was, now, tool))
+        if not series:
+            print(f"{dataset_id}: its semantic model declares no series, so get_series has nothing to ask")
+        _ask_series(pair, ds, conditions, ids)
+    return 0
+
+
+def suggest(registry: Registry, engine: Engine, question: str) -> Any:
+    return tools.suggest_datasets(registry, question, engine=engine, fmt="json")
+
+
+def search(registry: Registry, engine: Engine, question: str) -> Any:
+    return tools.search_datasets(registry, topic=question, engine=engine, fmt="json")
+
+
+def every_page(registry: Registry, engine: Engine, condition: str, places: Sequence[str]) -> Any:
+    """get_series' answer with the rows of every page, so the latest row and a change are never a page's."""
+    ask = partial(tools.get_series, registry, engine, condition=condition, locations=places, fmt="json")
+    out: Any = ask()
+    if isinstance(out, dict) and (pages := out.get("page")):
+        for number in range(2, min(pages["pages"], MAX_PAGES) + 1):
+            more: Any = ask(page=number, pin=pages["pin"])
+            out["rows"] += more["rows"]
+    return out
+
+
+def _ask(
+    pair: Sequence[tuple[Registry, Engine]],
+    ds: Dataset,
+    condition: str,
+    places: Sequence[str],
+    ids: Sequence[str],
+) -> dict[str, Any]:
+    """One get_series question, without the new sources and with them, printed."""
+    was, now = (summarise(every_page(r, e, condition, places), ids) for r, e in pair)
+    print(f"{ds.id}: get_series({condition!r}, {', '.join(places) or 'no place'})")
+    print("\n".join([*show_answer(now), *(f"  {c}" for c in answer_changes(was, now, ids))]))
+    return now
+
+
+def _ask_series(
+    pair: Sequence[tuple[Registry, Engine]], ds: Dataset, conditions: Sequence[str], ids: Sequence[str]
+) -> None:
+    """Each condition with no place first: the places its rows name are the ones asked about next."""
+    named: set[str] = set()
+    for condition in conditions:
+        answer = _ask(pair, ds, condition, [], ids)
+        named.update(str(r[1]) for r in answer["rows"] if r[0] == ds.id)
+    held = held_places([(label, key) for label in named if (key := place_key(ds, label))])
+    for condition, places in place_questions(conditions, held):
+        if places:
+            now = _ask(pair, ds, condition, places, ids)
+            for line in held_but_not_returned(places, held, now, ds.id):
+                print(f"  {line}")
+    missing = [level for level in PLACE_LEVELS if level not in held]
+    if conditions and missing:
+        print(f"{ds.id}: not held: {', '.join(missing)}")
+
+
+def rank_side(root: Path, questions: Sequence[tuple[str, str]], without: Sequence[str]) -> bytes:
+    """One side's rankings, as eval/routing_rank.py writes them."""
+    from eval.routing_rank import rank
+
+    registry = load_registry(root)
+    side = replace(registry, datasets={k: v for k, v in registry.datasets.items() if k not in without})
+    return json.dumps(rank(questions, ranking_calls(side), sorted(side.datasets))).encode()
+
+
+def ranking_calls(registry: Registry) -> dict[str, Callable[[str], Any]]:
+    """Both tools as eval/routing_rank.py asks them: the whole question, no data."""
+    return {
+        "search_datasets": lambda q: tools.search_datasets(registry, topic=q, limit=20, fmt="json"),
+        "suggest_datasets": lambda q: tools.suggest_datasets(registry, q, fmt="json"),
+    }
+
+
+def routing(registry: Registry, ids: Sequence[str]) -> int:
+    """The DEV routing questions CI asks, without the new sources and with them. Never the sealed set."""
+    from eval import routing as check
+
+    labels = check.load_labels(check.DEV_LABELS, "dev")
+    questions = [(x.id, x.question) for x in labels]
+    # Both sides at once, each in a process of its own: the ranking is the slow part, and pure Python.
+    with ProcessPoolExecutor(max_workers=2) as pool:
+        sides = pool.map(rank_side, [registry.root] * 2, [questions] * 2, [ids, []])
+        runs = [check.parse_run(data) for data in sides]
+    result = check.compare(labels, runs[0], runs[1])
+    text = {x.id: x.question for x in labels}
+    for r in result.results:
+        if r.verdict == "worse":
+            print(
+                f"WORSE {r.tool}: {text[r.id]!r}: expected source was rank {r.base_rank}, now {r.head_rank}"
+            )
+    ahead = sorted({f"{t}: {text[q]!r}" for q, row in runs[1].rankings.items() for t, ranked in row.items()
+                    if ranked[:1] and ranked[0] in ids})  # fmt: skip
+    for line in ahead:
+        print(f"a new source ranks first for {line}")
+    print(f"{result.scored} questions: {result.worse} worse, {result.head_errors} errors")
+    return 0 if result.passed else 1
+
+
+def run_part(part: str, ids: Sequence[str], root: Path, lake: Path) -> int:
+    registry = load_registry(root)
+    if part == "live":
+        return live_report(registry, lake, ids[0])
+    if part == "dbt-report":
+        return dbt_report(registry)
+    if part == "answers":
+        return answers(registry, lake, ids)
+    return routing(registry, ids)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="source_check", description=(__doc__ or "").splitlines()[0])
+    ap.add_argument("ids", nargs="+", help="dataset ids, as in catalog/<id>.yaml")
+    ap.add_argument("--part", choices=("live", "dbt-report", "answers", "routing"), help=argparse.SUPPRESS)
+    a = ap.parse_args(argv)
+    if a.part:
+        return run_part(a.part, a.ids, ROOT, ROOT / LAKE)
+    return Check(ROOT, a.ids).all()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

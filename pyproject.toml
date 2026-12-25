@@ -132,7 +132,7 @@ ignore = ["E501"]
 
 [tool.mypy]
 python_version = "3.13"
-files = ["src", "eval", "tools", "scripts/branch_hygiene.py", "scripts/draft_fixture.py"]
+files = ["src", "eval", "tools", "scripts/branch_hygiene.py", "scripts/draft_fixture.py", "scripts/source_check.py"]
 exclude = ["^eval/sealed/"]
 strict = true
 ignore_missing_imports = true

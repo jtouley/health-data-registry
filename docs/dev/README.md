@@ -36,6 +36,7 @@ The README's images (`assets/readme/*.svg`, light and dark) come from one token 
 | `make install` | `uv sync` |
 | `make check` | `lint`, `typecheck` and `test`: the quick local loop, not all of CI |
 | `make precheck` | Optional: the full CI run locally, plus a generated-files drift check, stopping at the first failure ([below](#the-pr-gate)) |
+| `make source ID=<id>` | Check one new source before its PR, or several (`ID="a b c"`) ([The short path](#the-short-path)); gates nothing |
 | `make ratchet` | The Trusted gate's ratchet on `HEAD` against `BASE` (default `origin/main`), as the PR check will run it, without the required-check rule ([below](#the-trusted-gate)) |
 | `make lint` / `make fmt` | Ruff lint and format check / fix |
 | `make typecheck` | mypy, strict |
@@ -638,6 +639,28 @@ Every table's provenance line must be complete and carry the sha256 of the raw b
   remove the mark in the same pull request.
 
 ## Adding a dataset
+
+### The short path
+
+A source that only needs configuration takes three files, written by hand: `catalog/<id>.yaml`,
+`contracts/<id>.odcs.yaml` and `semantic/<id>.yaml`. `make contracts` writes a plain mart for it (below).
+
+1. Write the files.
+2. Run `make source ID=<id>`. It generates what follows from them and prints PASS or FAIL for each step: validate,
+   contract versions, the fixture, the tests about this source, its dbt models and their tests on the fixtures, a
+   live read into a scratch lake under `lake/source-check/` (where the contract's rules run on the real data), what
+   the tools answer with and without the source, and the DEV routing questions.
+3. Read the fixture rows it drafted, and correct them. It never overwrites a fixture.
+4. Add a `changelog.d/` note, commit and open the PR.
+
+The PR's CI is the one full run. `make source` gates nothing and CI doesn't run it. It doesn't list place labels on
+the real data that reach no `dim_place` key; only the dbt build does. A source whose terms forbid keeping a copy is
+read into memory only, and dbt is skipped for it.
+
+For several sources in one PR, name them all (`make source ID="a b c"`), make one commit per source, and let the PR
+have one CI run and one review round.
+
+### The parts
 
 One pull request, four parts. Scope is infectious disease, the population denominators of its rates,
 area-level covariates that explain its rates, such as social vulnerability
