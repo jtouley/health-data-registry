@@ -1759,6 +1759,9 @@ class Engine:
     _con: duckdb.DuckDBPyConnection | None = None
     _hub_files: dict[str, tuple[Path, Manifest]] = field(default_factory=dict)
     _live: dict[str, Any] = field(default_factory=dict)  # dataset id -> live.LiveTable (memory only)
+    # dataset id -> a fresh live read set aside because a question named places it lacks: the next read of the source
+    # reads only those places' pages and keeps both (live.extend_live), within the catalog's live_max_pages
+    _live_partial: dict[str, Any] = field(default_factory=dict)
     _live_failed: set[str] = field(default_factory=set)  # live tables that could not be loaded (refused once)
     _live_layout: set[str] = field(default_factory=set)  # ...of which the publisher's fields no longer match
     # Reads (a private store or a live publisher) that failed in this question's prefetched_live (dataset id -> its failure): raised when the source is read.
@@ -2292,14 +2295,19 @@ class Engine:
         from health_data_registry.adapters.row_guard import RowLevelRefused
         from health_data_registry.crawl import fetcher, shared_robots
         from health_data_registry.deadline import DeadlineExceeded
-        from health_data_registry.live import asked_places, fetch_live, page_scope
+        from health_data_registry.live import asked_places, extend_live, fetch_live, page_scope
 
         # One access policy per server process: two live sources on one host keep its pace between them.
         get = self.getter or fetcher(self.registry, None, robots=shared_robots(self.registry))
         # Only the pages the question's places need, where the source declares a page per place.
         scope = page_scope(ds, asked_places(), place_match_key)
+        # A fresh read of other places of this source (set aside by manifest, or still held when the question's
+        # sources are read together): only the pages it lacks are read, while the two stay within live_max_pages.
+        held = self._live_partial.pop(ds.id, None) or self._live.get(ds.id)
         try:
-            table = fetch_live(ds, get, scope=scope)
+            table = extend_live(ds, get, held, scope) if held is not None and scope is not None else None
+            if table is None:
+                table = fetch_live(ds, get, scope=scope)
             if fallback is not None:  # the answer says why it read the publisher rather than the private copy
                 table = replace(
                     table, manifest=replace(table.manifest, notes=[fallback, *table.manifest.notes])
@@ -2320,7 +2328,7 @@ class Engine:
                 ) from e
             raise QueryRefused(
                 e.code, str(e), e.next_step
-            ) from e  # refused before any request: its own words
+            ) from e  # refused before any page is read: its own words
         except PageScopeRefused as e:
             # Refused before any request, for a reason the question can change: its own words and next step.
             raise QueryRefused(e.code, str(e), e.next_step) from e
@@ -2666,7 +2674,9 @@ class Engine:
             del self._live[dataset_id]  # past the in-memory limit: read the publisher again
             self._reconnect()
         elif ds is not None and live is not None and not self._live_covers(ds, live):
-            del self._live[dataset_id]  # the read in memory holds other places' pages: read this question's
+            # The read in memory lacks this question's places: set it aside, so the read below fetches only the
+            # missing pages and keeps both (Engine._fetch_live).
+            self._live_partial[dataset_id] = self._live.pop(dataset_id)
             self._reconnect()
         elif ds is not None and live is not None and self._store_answers_now(ds):
             del self._live[

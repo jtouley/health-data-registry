@@ -85,6 +85,9 @@ class Read:
     pace_for: Callable[[str], float] | None = (
         None  # the access policy's pace for a host, when the getter has one
     )
+    # Reads a host's robots.txt now through the getter's access policy (a request of its own, unless a copy under a
+    # day old is held), so pace_for counts its Crawl-delay; True when its rules are known. None: no policy to ask.
+    read_robots: Callable[[str], bool] | None = None
     # A read scoped to some of the pages a type declares (html_table's page parameters): field -> values asked for.
     # None reads every declared page. A type that declares no page parameters refuses any scope.
     scope: Mapping[str, frozenset[str]] | None = None
@@ -384,6 +387,7 @@ def pages(
         live=live,
         lake=lake,
         pace_for=getattr(fetcher, "pace_for", None),
+        read_robots=getattr(fetcher, "read_robots", None),
         scope=scope,
         requests=requests,
     )
