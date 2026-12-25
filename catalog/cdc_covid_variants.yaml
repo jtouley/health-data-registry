@@ -13,6 +13,8 @@ years: {start: 2021, end: null}
 # National ("USA") and HHS regions 1 to 10 only (column description of usa_or_hhsregion; metadata "Geographic Unit of
 # Analysis: National (USA); HHS Region"). No state rows.
 geography: [nation, region]
+# HHS regions, as the publisher says (the usa_or_hhsregion column description: 'either national ("USA"), or HHS regions 1 - 10').
+region_scheme: hhs
 shape: estimate_table
 grain: "One row is one CDC release (the date CDC published the set), one place (the United States or one HHS region, 1 to 10), one period (1, 2 or 4 weeks ending on a Saturday), one SARS-CoV-2 variant and one kind of estimate (unweighted empiric, weighted, or a Nowcast model projection), giving the variant's share of sequenced specimens with CDC's 95% interval where published and CDC's reliability flag. Each release publishes earlier periods again, so one period can have a figure in each release that covers it."
 refresh: monthly

@@ -9,6 +9,8 @@ research_areas: [infectious_disease]
 id_areas: [vaccine_preventable]
 years: {start: 2011, end: null}
 geography: [nation, region, state, city, county]
+# HHS regions, as the publisher says (the column names them 'HHS Regions/National').
+region_scheme: hhs
 shape: estimate_table
 grain: "One row is one vaccine and dose, place (United States, HHS region, state, territory or selected local area), birth year or birth cohort, and population group (the age by which the dose was given, or a group by insurance, poverty, race and ethnicity or urbanicity), giving the survey's estimated childhood vaccination coverage with its published 95% confidence interval and the number of children sampled."
 refresh: annual

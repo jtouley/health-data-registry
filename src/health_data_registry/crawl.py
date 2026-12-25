@@ -34,6 +34,7 @@ if TYPE_CHECKING:
 
 from health_data_registry.quality import PersonLevelFlagged
 from health_data_registry.store import (
+    PAGES_SCRATCH,
     FetchLog,
     Manifest,
     RawFetch,
@@ -1326,7 +1327,8 @@ def _refresh(
 
     # A rebuild (rebuilt_from) or a parse (land=False) reads bytes already saved, so it lands nothing.
     landing = Landing(lake, ds.entry) if land and rebuilt_from is None else None
-    with tempfile.TemporaryDirectory() as tmp:
+    lake.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=f"{PAGES_SCRATCH}{ds.id}-", dir=lake) as tmp:
         fields = sorted({c.source_field for c in ds.contract.columns})
 
         def take() -> _Read:

@@ -176,13 +176,13 @@ def test_step5_rates_use_the_census_denominator_and_are_never_summed(journey: Jo
     # Hard rule 2: published and computed uncertainty ranges always come back; here the 95% interval of every rate. Pinned to the exact Poisson (Garwood) bounds for
     # 21 cases in 1,000,000, so a change of interval method fails here too.
     r = rows[CLINICAL]
-    assert (r["cases"], r["population"], r["rate_per_100k"]) == ("21.0", "1000000.0", "2.1")
+    assert (r["cases"], r["population"], r["rate_per_100k"]) == ("21", "1000000", "2.1")
     assert (r["lower_95"], r["upper_95"]) == ("1.3", "3.21"), r
     assert float(r["lower_95"]) <= float(r["rate_per_100k"]) <= float(r["upper_95"])
     # Screening counts colonisation found by screening, not new cases of disease (the contract's notIncidence):
     # its rate is worked out and labelled so (ADR 0018, issue #226; #186 had given it no rate).
     s = rows[SCREENING]
-    assert (s["cases"], s["rate_per_100k"]) == ("57.0", "5.7"), s
+    assert (s["cases"], s["rate_per_100k"]) == ("57", "5.7"), s
     assert s["flags"].startswith("screening detections, not incidence: ") and "notIncidence" in s["flags"]
     for r in rows.values():
         assert (r["case_source"], r["population_source"]) == (NNDSS, CENSUS)
