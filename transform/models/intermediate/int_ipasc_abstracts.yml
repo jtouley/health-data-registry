@@ -58,8 +58,8 @@ models:
       name: ipasc_abstracts_title_is_not_front_matter
       arguments:
         measure_sql: SELECT COUNT(*) FROM {object} WHERE regexp_full_match(lower(trim(title)), '(introduction|author
-          index|editorial board|supplement title page|abstract withdrawn|withdrawn|welcome|contents|table of contents|foreword)[.]?')
-          OR regexp_full_match(lower(title), 'abstracts?\b.*(congress|conference).*')
+          index|editorial board|supplement title page|(this )?abstract (has been |was )?withdrawn|withdrawn|welcome|contents|table
+          of contents|foreword)[.]?') OR regexp_full_match(lower(title), 'abstracts?\b.*(congress|conference).*')
         condition: measured = 0
       config:
         severity: warn

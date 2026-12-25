@@ -179,6 +179,12 @@ def taggable(sup: Supplement | None, text: str | None) -> str | None:
     return None if re.fullmatch(sup.placeholder_pattern, text) else text
 
 
+def _tier(sup: Supplement, a: doi.Abstract, held: str | None) -> doi.Tier:
+    """The licence's tier, but link_only for a link-only supplement and for a placeholder that isn't an abstract."""
+    placeholder = a.abstract is not None and held is None
+    return "link_only" if sup.text_policy == "link_only" or placeholder else a.tier
+
+
 def row(
     a: doi.Abstract,
     *,
@@ -196,7 +202,8 @@ def row(
     A CC BY or CC0 abstract is public only with full attribution (registry.require_attribution); one that lacks
     any attribution field is refused the public tier and its text stays private.
     """
-    tier: doi.Tier = "link_only" if sup.text_policy == "link_only" else a.tier
+    held = taggable(sup, a.abstract)  # None for a declared placeholder: kept as sent, but no abstract
+    tier = _tier(sup, a, held)
     link = f"https://doi.org/{a.doi}"
     out = {
         "doi": a.doi,
@@ -218,7 +225,7 @@ def row(
         "pages": a.pages,
         "published": a.published,
         "doi_url": link,
-        **research_tags.tag_record(a.title, taggable(sup, a.abstract)),
+        **research_tags.tag_record(a.title, held),
         cols.text: a.abstract,
         str(cols.text_tier): tier,
         str(cols.text_licence): a.licence,

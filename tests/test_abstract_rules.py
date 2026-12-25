@@ -8,7 +8,7 @@ from typing import Any
 import duckdb
 import pytest
 
-from health_data_registry import doi_harvest
+from health_data_registry import doi_harvest, tools
 from health_data_registry.registry import load_registry
 
 REGISTRY = load_registry()
@@ -45,6 +45,7 @@ def _good(source: str) -> dict[str, Any]:
         ("year_is_catalogued", "year", 1999),
         ("title_is_not_front_matter", "title", "Introduction"),
         ("title_is_not_front_matter", "title", "Abstracts of the 9th Congress"),
+        ("title_is_not_front_matter", "title", "This abstract has been withdrawn"),
         ("abstract_text_is_an_abstract", "text", "This article has been retracted."),
     ],
 )
@@ -87,3 +88,17 @@ def test_icid_rules_can_fail(rule: str) -> None:
     row = {"conference": "x", "year": 2020, "title": "A study", "text": GOOD}
     assert _count(query, row) == 0
     assert _count(query, {**row, "title": "Author Index", "text": "Cut short."}) == 1
+
+
+@pytest.mark.parametrize(
+    ("asked", "source"),
+    [
+        ("St. Jude/PIDS", "stjude"), ("pediatric antimicrobial stewardship", "ipasc"), ("ISSTDR", "stihiv"),
+        ("BASHH", "bashh"), ("HIV Glasgow", "hivglasgow"),
+    ],
+)  # fmt: skip
+def test_a_meeting_is_found_by_the_name_people_use(asked: str, source: str) -> None:
+    meetings, _ = tools._meetings_named(REGISTRY, f"{asked} abstracts on RSV")
+    ds = REGISTRY.get(f"{source}_abstracts")
+    assert meetings == [tools._meeting_of(ds)]
+    assert tools._norm_words(asked) in tools._conference_names(ds)
