@@ -720,7 +720,7 @@ live-only sources included, whose models run in memory on each live read:
   that other models join to, such as `dim_census_county_pop`. Write its model contract in `contracts/models/`
   (starting at 0.1.0) with `{property: source, value: <id>}`, and `make contracts` generates its SQL and tests:
   each column is the intermediate column its `sourceField` names, or is built from its `derivedBy` declaration
-  (`concat`, or `cases` with `otherwise`, whose conditions test `filled`, `blank`, `equals` or `below`, and whose
+  (`concat`, or `cases` with `otherwise`, whose conditions test `filled`, `blank`, `equals`, `below` or `at_most`, and whose
   values can name a fact of the source contract as `{sourceContract: unreliableRule.threshold}`, or of its catalog
   entry as `{catalog: conditions.labels}`). A `cases` whose `otherwise` is a fallback the publisher's labels should
   never reach declares `otherwiseWarns: true`; every case and the `otherwise` must then be literal text, no case

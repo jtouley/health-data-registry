@@ -842,7 +842,7 @@ def model_layer(contract: Contract) -> str:
 #                                                         stored source's mart that reads int_<source>
 # A condition is {column: c, <test>: <value>}, one test of: filled (true: c is not null; false: c is null), blank
 # (true: c is null or only spaces), equals (c, edge spaces trimmed, is the value), oneOf (c, edge spaces trimmed, is
-# one of a list of text values), below (c < value), matches (c,
+# one of a list of text values), below (c < value), at_most (c <= value), matches (c,
 # exactly as sent and untrimmed, matches the whole regular expression: stricter than equals, so a value that passes
 # can go into a concat as it is), or {all: [<condition>, ...]} (every one holds). A value is a
 # literal from the contract, a {concat: ...}, {sourceContract: <property>.<key>} for a fact the source's own
@@ -972,6 +972,10 @@ def _value_sql(value: Any, ds: Dataset, known: frozenset[str] = frozenset()) -> 
     )
 
 
+# The numeric tests: below leaves the cut point itself out, at_most takes it in.
+_CUT_POINTS = {"below": "<", "at_most": "<="}
+
+
 def _condition_sql(cond: Mapping[str, Any], ds: Dataset) -> str:
     if "all" in cond:
         if set(cond) != {"all"}:
@@ -998,13 +1002,15 @@ def _condition_sql(cond: Mapping[str, Any], ds: Dataset) -> str:
         if not isinstance(value, list) or not value or not all(isinstance(v, str) for v in value):
             raise ValueError(f"a derivedBy oneOf lists the text values it matches: {dict(cond)!r}")
         return f"trim(cast({col} as varchar)) in ({', '.join(_lit(v) for v in value)})"
-    if test == "below":
-        return f"{col} < {_value_sql(value, ds)}"
+    if test in _CUT_POINTS:
+        return f"{col} {_CUT_POINTS[test]} {_value_sql(value, ds)}"
     if test == "matches":
         if not isinstance(value, str):
             raise ValueError(f"a derivedBy matches gives its regular expression as text: {dict(cond)!r}")
         return f"regexp_full_match(cast({col} as varchar), {_lit(value)})"
-    raise ValueError(f"unknown derivedBy test {test!r} (filled, blank, equals, oneOf, below, matches, all)")
+    raise ValueError(
+        f"unknown derivedBy test {test!r} (filled, blank, equals, oneOf, below, at_most, matches, all)"
+    )
 
 
 def _part_sql(part: Any, ds: Dataset, known: frozenset[str] = frozenset()) -> str:

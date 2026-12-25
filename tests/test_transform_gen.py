@@ -1034,6 +1034,15 @@ def test_a_concat_reads_a_column_an_all_or_matches_branch_has_shown_is_filled(
     assert "then 'n=' || \"cases\"" in sql
 
 
+@pytest.mark.parametrize(("test", "sign"), [("below", "<"), ("at_most", "<=")])
+def test_a_cut_point_is_compiled_strict_for_below_and_inclusive_for_at_most(
+    tmp_path: Path, test: str, sign: str
+) -> None:
+    text = TOY_MART.replace("below: {sourceContract: unreliableRule.threshold}", f"{test}: 50")
+    sql = tg.generate(load_registry(_toy_mart(tmp_path, text)))[tg.MODELS_DIR / "marts" / "fct_toy.sql"]
+    assert f"when \"rate_per_100k\" {sign} 50 then 'small'" in sql
+
+
 def test_cases_whose_branches_all_give_one_value_compile_to_that_value(tmp_path: Path) -> None:
     # A constant written as cases reads the column for nothing (#346's review): it compiles to the value alone.
     text = TOY_MART.replace(
