@@ -16,7 +16,6 @@ models:
     contract: contracts/ahead_ehe_jurisdictions.odcs.yaml
     contract_id: ahead_ehe_jurisdictions
     contract_version: 0.3.2
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: ahead_ehe_jurisdictions_has_rows

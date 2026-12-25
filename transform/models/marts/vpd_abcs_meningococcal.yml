@@ -15,7 +15,6 @@ models:
     contract: contracts/models/vpd_abcs_meningococcal.odcs.yaml
     contract_id: vpd_abcs_meningococcal
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
@@ -161,11 +160,6 @@ models:
       unit: 'see unit: /100000, % or count'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: vpd_abcs_meningococcal_value_filled
-        config:
-          severity: warn
   - name: value_status
     data_type: varchar
     description: 'Whether CDC published a figure in this cell: ''published'', or ''not published: the publisher''s

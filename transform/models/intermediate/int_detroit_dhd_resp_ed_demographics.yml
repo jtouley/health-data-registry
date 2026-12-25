@@ -14,7 +14,6 @@ models:
     contract: contracts/detroit_dhd_resp_ed_demographics.odcs.yaml
     contract_id: detroit_dhd_resp_ed_demographics
     contract_version: 0.1.0
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: detroit_dhd_resp_ed_demographics_has_rows

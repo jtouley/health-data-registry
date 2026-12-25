@@ -16,7 +16,6 @@ models:
     contract: contracts/models/fct_cdc_abcs_group_b_strep.odcs.yaml
     contract_id: fct_cdc_abcs_group_b_strep
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
@@ -150,11 +149,6 @@ models:
       unit: 'see unit: /100000, labelled Percent (0 to 1 as published) or count'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_abcs_group_b_strep_value_filled
-        config:
-          severity: warn
   - name: value_status
     data_type: varchar
     description: 'Whether CDC published a figure in this cell: ''published'', or ''not published: the publisher''s

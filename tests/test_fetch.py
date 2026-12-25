@@ -784,6 +784,27 @@ def test_fetch_readTimeout_appliesAtBothWaits(
     assert capped.value.code == "timeout"
 
 
+def test_fetch_timeout_saysWhetherTheRequestWasSent(
+    source: LocalHttpsSource, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source.routes["/slow.json"] = Canned(body=CSV, delay_before_headers_s=1.0)
+    with pytest.raises(FetchRefused) as sent:
+        _get(source.url("/slow.json"), read_timeout=0.2)
+    assert sent.value.code == "timeout" and sent.value.sent
+
+    with socket.create_server(("127.0.0.1", 0)) as silent:  # takes the connection, never shakes hands
+        monkeypatch.setattr(
+            fetch_mod, "_open_tcp",
+            lambda _a, _p, timeout: socket.create_connection(silent.getsockname(), timeout=timeout),
+        )  # fmt: skip
+        for limit in ({"timeout": 0.2}, {}):  # the whole fetch's deadline, then the connect timeout alone
+            if not limit:
+                monkeypatch.setattr(fetch_mod, "CONNECT_TIMEOUT_S", 0.2)
+            with pytest.raises(FetchRefused) as unsent:
+                _get(source.url("/slow.json"), **limit)
+            assert unsent.value.code == "timeout" and not unsent.value.sent
+
+
 def test_fetch_readTimeout_mustBePositive() -> None:
     with pytest.raises(ValueError, match="read_timeout"):
         _get("https://localhost/x.csv", read_timeout=0)

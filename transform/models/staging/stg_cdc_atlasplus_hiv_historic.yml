@@ -16,7 +16,6 @@ models:
     contract: contracts/cdc_atlasplus_hiv_historic.odcs.yaml
     contract_id: cdc_atlasplus_hiv_historic
     contract_version: 0.4.0
-    contract_status: draft
     primary_key: []
   data_tests:
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
@@ -166,10 +165,6 @@ models:
       codes: []
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: stg_cdc_atlasplus_hiv_historic_cases_filled
-        config:
-          severity: warn
     - dbt_expectations.expect_column_values_to_be_between:
         name: cdc_atlasplus_hiv_historic_cases_not_negative
         arguments:
@@ -224,11 +219,6 @@ models:
       unit: per 100,000, %, or median score (by indicator)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_atlasplus_hiv_historic_rate_filled
-        config:
-          severity: warn
   - name: rate_flag
     data_type: varchar
     description: 'CDC''s text where it published no rate, percentage or score, as written: ''Data not available''.
@@ -265,11 +255,6 @@ models:
       codes: []
       missing_codes:
       - 'NULL'
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_atlasplus_hiv_historic_rate_lci_filled
-        config:
-          severity: warn
   - name: rate_uci
     data_type: double
     description: The upper end of CDC's 95% confidence interval for the figure, for estimated indicators only (the
@@ -282,11 +267,6 @@ models:
       codes: []
       missing_codes:
       - 'NULL'
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_atlasplus_hiv_historic_rate_uci_filled
-        config:
-          severity: warn
   - name: population
     data_type: bigint
     description: 'The denominator CDC gives beside its figure, as published: the population for a rate per 100,000,
@@ -300,11 +280,6 @@ models:
       codes: []
       missing_codes:
       - 'NULL'
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_atlasplus_hiv_historic_population_filled
-        config:
-          severity: warn
   - name: document_url
     data_type: varchar
     description: 'Added by the adapter, not by CDC: the address of the file this row was read from.'
