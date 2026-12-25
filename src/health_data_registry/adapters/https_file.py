@@ -113,7 +113,8 @@ def _file_bytes(
             return files, {}
         return files, {
             "zip_members": json.dumps(cfg.zip_members),
-            # Its own key: member_sha256 is always one 64-hex digest (zip_member), never a JSON map.
+            # Its own key: member_sha256 is one 64-hex digest a read (zip_member), never a JSON map; where several
+            # declared answers differ, the manifest lists each one (adapters.merge_provenance).
             "member_sha256s": json.dumps(
                 {m: hashlib.sha256(d).hexdigest() for m, d in zip(cfg.zip_members, datas, strict=True)}
             ),
