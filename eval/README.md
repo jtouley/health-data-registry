@@ -407,6 +407,15 @@ done, this is why we have eval, why would I review these"); `decide review` is a
 `health_data_registry.golive` reads them, and `health-data-registry readiness status` shows what each dataset still
 needs.
 
+With `accepted_versions` in the config (`rubric_sha256`, `prompts_sha256` and `scorer_version`, each a list), a run
+counts only when all three of its own values are named there; without the block every recorded run counts, whatever
+judged it. A run that stops counting stays in the log, but its dataset is no longer passed, its answers carry the
+note below, and the next plans run it again (`ci.cooldown` doesn't hold those runs against it). To change the rubric,
+a prompt (`drive_prompt.md`, which CI's answerer uses, included) or the scorer: first add the new value beside the old one in a config pull request (compute it with
+`golive_run.rubric_sha256()` or `golive_run.prompts_sha256()` on the changed files, or read `score.SCORER_VERSION`),
+then merge the change, then drop the old value in another config pull request, which is when earlier passes stop
+counting. A test fails when the config doesn't accept the current three.
+
 Passing qualifies answers; it no longer gates them (ADR 0024). Every `hosting: public` dataset is in the hub release
 and served by the hosted server either way, and so is every restricted source, live or from its private store
 (ADR 0027). An answer from a dataset whose contract text hasn't passed carries one
@@ -462,9 +471,12 @@ that block every step refuses.
 ### By hand: three agents
 
 The same pipeline can be run as three Claude Code subagents, with the harness below in place of `eval/drive.py`. Each role's
-prompt is in `golive/prompts/`; the three together have one sha256 (`golive_run.prompts_sha256`), and the rubric
+prompt is in `golive/prompts/`; the three and `drive_prompt.md`, the prompt CI's answerer uses instead of
+`answerer.md`, together have one sha256 (`golive_run.prompts_sha256`; `record` refuses a set sealed under other
+prompts), and the rubric
 and output schema another (`rubric_sha256`). Both are pinned in `tests/test_golive_run.py`: change a file, bump
-`PROMPTS_VERSION` or `RUBRIC_VERSION`, and pin the new hash. Every run records both.
+`PROMPTS_VERSION` or `RUBRIC_VERSION`, and pin the new hash. Every run records both, and `accepted_versions`
+(above) decides which ones still count.
 
 1. **Question writer** (Sonnet, `prompts/writer.md`). It is given the dataset's context pack and nothing else:
 
@@ -491,7 +503,9 @@ and output schema another (`rubric_sha256`). Both are pinned in `tests/test_goli
    at least `min_answer_share` of them expecting numbers. Then it is encrypted with age and its sha256 is registered
    in `control_plane/readiness_runs/sets.jsonl`. Without `--recipient` and `--ciphertext` only the sha256 is
    registered (`ciphertext_sha256` null): no copy exists, so the set can't be unsealed, and the evaluator has to read
-   the plaintext before it is deleted (CI passes `--keep-plaintext` and deletes its temporary directory itself). That file is committed and holds no question. The questions alone go to
+   the plaintext before it is deleted (CI passes `--keep-plaintext` and deletes its temporary directory itself). The
+   registration names the recipient; the file is committed and holds no question. With `seal_recipient` in the
+   config (the maintainer's public key), `seal` refuses to encrypt to any other key. The questions alone go to
    `questions.jsonl` for the answerer. Upload the ciphertext to the private ops dataset
    `<owner>/health-data-registry-ops-eval` under `golive/<dataset>/<set sha256>.age`, then delete the plaintext.
    Builders never read a set (hard rule 14). A set is used once, pass or fail; a new contract text needs new sets.
@@ -553,6 +567,8 @@ class), as JSON against `golive/evaluation.schema.json`. [`score.py`](score.py) 
 criteria, with the weights and pass rules in `control_plane/golive.yaml`: a correct question counts 1, a partly
 correct one 0.5, and a run passes at 80% with every question answered. A question whose key the judge finds wrong
 (`key_error`) is not scored, and becomes a fix item against the writer prompt; the judge never overrides the key.
+With `question_sets.max_not_scored_share` in the config, a run that left a larger share of its questions unscored
+doesn't count; `ci.cooldown` ignores a run that fails only for that, because key errors are the writer's.
 
 There is one scorer for go-live runs: `score.py`. `scorer.py` stays the behaviour scorer of the DEV and TEST sets
 above; for go-live it runs only its rule-based fabrication check, as a cheap pre-check that never disagrees silently.

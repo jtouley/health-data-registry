@@ -131,10 +131,6 @@ conditions:
   labels:
     - "Influenza-like illness"
   aliases:
-    - alias: "ILI"
-      label: "Influenza-like illness"
-      source: "https://www.cdc.gov/fluview/overview/index.html (CDC's FluView surveillance methods abbreviate influenza-like illness as ILI throughout; read 2026-12-11)"
-      review: publisher_codebook
     - alias: "flu-like illness"
       label: "Influenza-like illness"
       source: "A plain-words form of CDC's term, not CDC's own wording; proposed for a maintainer's review"

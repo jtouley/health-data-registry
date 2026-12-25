@@ -14,7 +14,6 @@ models:
     contract: contracts/cdc_fluview_ilinet.odcs.yaml
     contract_id: cdc_fluview_ilinet
     contract_version: 0.5.0
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: cdc_fluview_ilinet_has_rows

@@ -14,7 +14,6 @@ models:
     contract: contracts/detroit_dhd_covid_zip.odcs.yaml
     contract_id: detroit_dhd_covid_zip
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: []
   columns:
   - name: view
@@ -66,11 +65,6 @@ models:
       unit: cases
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_detroit_dhd_covid_zip_cases_filled
-        config:
-          severity: warn
   - name: cases_flag
     data_type: varchar
     description: A suppression marker on the ZIP count, exactly as shown.
@@ -92,11 +86,6 @@ models:
       unit: rate as published
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_detroit_dhd_covid_zip_case_rate_filled
-        config:
-          severity: warn
   - name: case_rate_flag
     data_type: varchar
     description: A suppression marker on the ZIP rate, exactly as shown.

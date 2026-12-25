@@ -1,4 +1,5 @@
 dataset: cdc_arbonet_eee
+# 0.4.0: condition_synonyms (Eastern equine encephalitis virus, Eastern equine encephalitis), moved here from the catalog's aliases (#781).
 # 0.2.0: what the publisher advises about comparing or trending these figures (publisher_advice), in its own words.
 # 0.1.0: first draft, the pattern of cdc_arbonet_wnv. Every count is read from its one published cell, never added.
 # The two types of case are two series: neuroinvasive disease (CDC's advice is to compare places and years with
@@ -7,14 +8,7 @@ dataset: cdc_arbonet_eee
 # not a year; they stay in the mart and in query_sql. Each state is read by its postal code, and a rate is the
 # count over the Census population of the state of residence (CDC publishes no state incidence in this file).
 # 0.3.0: EEE is read as CDC's label.
-version: 0.3.0
-condition_synonyms:
-  - synonym: "EEE"
-    labels: ["Eastern equine encephalitis virus disease"]
-    kind: abbreviation
-    source: "https://www.cdc.gov/eastern-equine-encephalitis/php/surveillance-and-control-guidelines/"
-    quote: "eastern equine encephalitis (EEE), La Crosse encephalitis (LAC)"
-    note: "EEE is CDC's abbreviation for eastern equine encephalitis."
+version: 0.4.0
 dimensions:
   - {name: type_of_case, column: type, type: categorical, non_additive: true, non_additive_reason: "all disease cases include the neuroinvasive cases of the same state and year", description: "All disease cases, or Neuroinvasive disease cases."}
   - {name: place, column: state, type: categorical, non_additive: false, description: "The patient's state of residence by postal code."}
@@ -50,3 +44,25 @@ publisher_advice:
     beside: "Neuroinvasive Eastern equine encephalitis virus disease (Eastern equine encephalitis virus neuroinvasive disease), reported cases by state of residence (CDC ArboNET)"
     quote: "Surveillance data for non-neuroinvasive disease should not be used to make comparisons of disease activity between different locations or over time."
     source: https://www.cdc.gov/eastern-equine-encephalitis/data-maps/historic-data.html
+
+# Other names physicians use for the publisher's labels, each with the publisher's own page and words
+# (registry.ConditionSynonym; `kind` codes are the condition_synonyms model contract's codeList).
+condition_synonyms:
+  - synonym: "EEE"
+    labels: ["Eastern equine encephalitis virus disease"]
+    kind: abbreviation
+    source: "https://www.cdc.gov/eastern-equine-encephalitis/php/surveillance-and-control-guidelines/"
+    quote: "eastern equine encephalitis (EEE), La Crosse encephalitis (LAC)"
+    note: "EEE is CDC's abbreviation for eastern equine encephalitis."
+  - synonym: "Eastern equine encephalitis virus"
+    labels: ["Eastern equine encephalitis virus disease"]
+    kind: organism
+    source: "https://www.cdc.gov/eastern-equine-encephalitis/data-maps/historic-data.html"
+    quote: "Eastern equine encephalitis virus disease cases reported by state of residence"
+    note: "The figures count reported cases of disease in people caused by this virus, not every infection and not the virus in mosquitoes or other animals. Cases without neuroinvasive disease are more likely to be missed."
+  - synonym: "Eastern equine encephalitis"
+    labels: ["Eastern equine encephalitis virus disease"]
+    kind: other_name
+    source: "https://www.cdc.gov/eastern-equine-encephalitis/data-maps/historic-data.html"
+    quote: "The visuals on this dashboard display eastern equine encephalitis data from 2003–2025."
+    note: "The figures count reported Eastern equine encephalitis virus disease cases in people: one series counts all of them, another only the neuroinvasive ones among them, so they are not only cases of encephalitis. Cases without neuroinvasive disease are more likely to be missed."

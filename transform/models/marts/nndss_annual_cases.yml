@@ -15,7 +15,6 @@ models:
     contract: contracts/models/nndss_annual_cases.odcs.yaml
     contract_id: nndss_annual_cases
     contract_version: 0.4.2
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:

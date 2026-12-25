@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from health_data_registry.adapters import Page
     from health_data_registry.browser_fetch import BrowserResult
     from health_data_registry.fetch import FetchRefused, FetchResult
+    from health_data_registry.landing import Landing
 
 from health_data_registry.quality import PersonLevelFlagged
 from health_data_registry.store import (
@@ -84,6 +85,81 @@ def _keep_unsure_post(refusal: FetchRefused, request: int | None) -> None:
     """A declared POST the publisher may have received is final, so nothing sends its body again (retries.py)."""
     if request is not None and refusal.code == "http_error" and refusal.status in POST_UNSURE:
         refusal.final = True
+
+
+def _log_code(refusal: Exception) -> str:
+    """The code a fetch-log row carries: a refusal's own, and ``timeout`` for a call that ran out of time."""
+    from health_data_registry import deadline
+
+    if isinstance(refusal, deadline.DeadlineExceeded):
+        return "timeout"
+    return str(getattr(refusal, "code", ""))
+
+
+def _after_failure(
+    e: FetchRefused, *, limited: int, slow: int, floor: float, plain: bool, jitter: Callable[[float], float],
+    longest: float, busy: Callable[[float], str], host: str,
+) -> float | FetchRefused | TimeoutError:  # fmt: skip
+    """What follows a failed attempt: the seconds to wait before asking again, or the refusal that ends the fetch.
+    ``limited`` and ``slow`` count the attempts so far that got a 429, and that failed any other way.
+
+    Owner decision, 25 Nov 2026: a 429 is backed off and asked again on every host; the host is blocked for the run
+    only after RATE_LIMIT_TRIES of them. A slow, busy or briefly unreachable publisher is retried, never sooner
+    than the pace allows; a refused URL or host, and a block, never are.
+    """
+    from health_data_registry import deadline
+    from health_data_registry.fetch import FetchRefused
+
+    if not _backed_off(e):
+        wait = _retry_wait(e, slow, floor=floor, plain=plain)
+    elif limited < RATE_LIMIT_TRIES:
+        wait = backoff(limited - 1, e.retry_after, floor=floor, jitter=jitter)
+    else:
+        return FetchRefused(
+            "blocked",
+            f"{host} kept answering that it had too many requests (status 429) after {RATE_LIMIT_TRIES} tries "
+            "with back-off, so nothing more is fetched from it in this run. This is recorded and not worked "
+            "around.",
+            status=e.status,
+        )
+    left = deadline.remaining()
+    if wait is None:
+        return deadline.DeadlineExceeded() if e.code == "timeout" and left is not None and left <= 0 else e
+    if wait > longest:
+        return FetchRefused("rate_limited", busy(wait), status=e.status, retry_after=wait)
+    if left is not None and left <= wait:
+        return deadline.DeadlineExceeded()
+    return float(wait)
+
+
+def _retry_wait(e: FetchRefused, slow: int, *, floor: float, plain: bool) -> float | None:
+    """The seconds to wait before asking again after a failure that isn't a 429; None when it isn't asked again."""
+    again = e.code == "http_error" and e.status in BUSY[plain]
+    if e.final or not (again or e.code in AGAIN) or slow >= AGAIN.get(e.code, RETRIES):
+        return None
+    wait = float(floor * 2 ** (slow - 1)) if floor else 2.0**slow
+    return max(wait, e.retry_after) if again and e.retry_after is not None else wait
+
+
+def _keep_timed_out_post(refusal: FetchRefused, request: int | None, source: Source | None) -> None:
+    """A declared POST our own read timeout cut off is final when its type never sends one again (the publisher may
+    still be working on it), so nothing sends its body again, retries.py included. One that timed out while
+    connecting never reached the publisher, so it is retried like any other."""
+    from health_data_registry.adapters import TYPES
+
+    if request is None or source is None or refusal.code != "timeout" or not refusal.sent:
+        return
+    if not TYPES[source.kind].resends_timed_out_request:
+        refusal.final = True
+
+
+def _too_slow(refusal: FetchRefused, request: int | None) -> bool:
+    """A declared request that was given up on: by the publisher's own gateway (504), or by our read timeout on a
+    type that never sends it again."""
+    if request is None:
+        return False
+    gateway = refusal.code == "http_error" and refusal.status == GATEWAY_TIMEOUT
+    return gateway or (refusal.code == "timeout" and refusal.final)
 
 
 def _refuse_challenge(got: FetchResult, host: str) -> None:
@@ -331,6 +407,14 @@ class Robots:
         """The wait between two requests to ``host`` this policy enforces, from what it has read so far."""
         return self._delays(host, self.rules.get(host))[1]
 
+    def read_robots(self, host: str) -> bool:
+        """Read ``host``'s robots.txt now, as the next request to it would (one request, after which the next page
+        waits its turn), unless a copy under a day old is held, so ``pace_for`` counts its Crawl-delay before a
+        live read is budgeted. True when its rules are known; False when it can't be read now (it is asked for again
+        before the next page). A blocked host, or one whose robots.txt refuses this client, is refused here."""
+        self._refuse_if_blocked(host)
+        return self._rules(host) is not None
+
     def allowed(self, url: str) -> bool:
         """May the browser make this request? A blocked host never; a government host yes; else its robots.txt."""
         from health_data_registry.fetch import FetchRefused
@@ -486,6 +570,11 @@ class PoliteGetter:
         """The wait this getter's access policy keeps between two requests to ``host``."""
         return self.policy.pace_for(host) if self.policy is not None else MIN_INTERVAL_S
 
+    def read_robots(self, host: str) -> bool:
+        """Read ``host``'s robots.txt through this getter's access policy (Robots.read_robots); True with no
+        policy, which reads none."""
+        return self.policy.read_robots(host) if self.policy is not None else True
+
     def new_try(self) -> None:
         """Before the same load is tried again: its crawl-delay waits start from nothing; pace and blocks hold."""
         if self.policy is not None:
@@ -529,7 +618,7 @@ def fetcher(
     deadline.DeadlineExceeded instead of retrying past it.
     """
     from health_data_registry import deadline
-    from health_data_registry.access import redact_url
+    from health_data_registry.access import charge_retry, redact_url
     from health_data_registry.fetch import FetchRefused, fetch
 
     limits = _ingesting(registry, log)
@@ -613,8 +702,8 @@ def fetcher(
             r = _get(url, bound, request)
         except FetchRefused as e:
             _keep_unsure_post(e, request)
-            if request is not None and e.code == "http_error" and e.status == GATEWAY_TIMEOUT:
-                # The publisher's own gateway gave up on a declared request (ADR 0023 section 6): not retried, since
+            if _too_slow(e, request):
+                # The publisher's own gateway, or our own read timeout on a type that never re-sends one, gave up on a declared request (ADR 0023 section 6): not retried, since
                 # the same body would take as long again; the source keeps its last snapshot, if it has one.
                 raise FetchRefused(e.code, POST_TOO_SLOW, status=e.status, location=e.location,
                                    retry_after=e.retry_after, final=e.final) from None  # fmt: skip
@@ -665,16 +754,29 @@ def fetcher(
                     log.record(
                         f"https://{host}/robots.txt", ok=False, when=datetime.now(UTC), error=new, note=note
                     )
-        except FetchRefused as e:
-            record(shown, ok=False, when=datetime.now(UTC), http_status=e.status, error=str(e), code=e.code)
+        except (FetchRefused, deadline.DeadlineExceeded) as e:
+            status = getattr(e, "status", None)
+            record(
+                shown, ok=False, when=datetime.now(UTC), http_status=status, error=str(e), code=_log_code(e)
+            )
             raise
         slow = limited = 0  # failed attempts so far: slow or unreachable (RETRIES), too many requests (429s)
         while True:
             when = datetime.now(UTC)
-            budget = deadline.cap(FETCH_TIMEOUT_S)  # raises DeadlineExceeded when nothing is left
+            sent = False
             try:
+                budget = deadline.cap(FETCH_TIMEOUT_S)  # raises DeadlineExceeded when nothing is left
+                sent = True
+                if slow or limited:
+                    charge_retry()  # a slice's request budget counts every attempt (access.RequestBudget)
                 r = one(url, budget, bound, request)
                 _refuse_challenge(r, host)
+            except deadline.DeadlineExceeded as e:
+                if sent or not (
+                    slow or limited
+                ):  # otherwise the last attempt's row already says what happened
+                    record(shown, ok=False, when=when, error=str(e), note=note, code=_log_code(e))
+                raise
             except FetchRefused as e:
                 if (
                     e.code == "too_many_redirects"
@@ -702,52 +804,27 @@ def fetcher(
                 # A 429, even one called a block (browser_fetch), is backed off below.
                 if e.code == "blocked" and not _backed_off(e):
                     block(host, e.status)
-                record(shown, ok=False, when=when, http_status=e.status, error=str(e), note=note, code=e.code)
                 if _backed_off(e):
-                    # Owner decision, 25 Nov 2026: a 429 is backed off and asked again on every host; the host is
-                    # blocked for the run only after RATE_LIMIT_TRIES of them, with its status recorded.
                     limited += 1
-                    if limited >= RATE_LIMIT_TRIES:
-                        block(host, e.status)
-                        raise FetchRefused(
-                            "blocked",
-                            f"{host} kept answering that it had too many requests (status 429) after "
-                            f"{RATE_LIMIT_TRIES} tries with back-off, so nothing more is fetched from it in this run. "
-                            "This is recorded and not worked around.",
-                            status=e.status,
-                        ) from None
-                    floor = MIN_INTERVAL_S if host in paced else 0.0
-                    wait = backoff(limited - 1, e.retry_after, floor=floor, jitter=jitter)
-                    if wait > max_retry_after_s:
-                        raise FetchRefused(
-                            "rate_limited", _busy(registry, url, wait), status=e.status, retry_after=wait
-                        ) from None
-                    left = deadline.remaining()
-                    if left is not None and left <= wait:
-                        raise deadline.DeadlineExceeded() from e
-                    sleep(wait)
+                else:
+                    slow += 1
+                _keep_timed_out_post(e, request, bound)
+                floor = MIN_INTERVAL_S if host in paced else 0.0
+                after = _after_failure(
+                    e, limited=limited, slow=slow, floor=floor, plain=request is None, jitter=jitter,
+                    longest=max_retry_after_s, busy=functools.partial(_busy, registry, url), host=host,
+                )  # fmt: skip
+                # One row per attempt (the access audit counts rows): an attempt that ends the fetch carries the
+                # code and words of the refusal that ends it.
+                ended = e if isinstance(after, float) else after
+                record(shown, ok=False, when=when, http_status=e.status, error=str(ended), note=note,
+                       code=_log_code(ended))  # fmt: skip
+                if isinstance(after, float):
+                    sleep(after)
                     continue
-                # A slow, busy or briefly unreachable publisher is retried, never sooner than the pace allows; a
-                # refused URL or host, and a block, never are.
-                busy = e.code == "http_error" and e.status in BUSY[request is None]
-                slow += 1
-                if not (busy or e.code in AGAIN) or slow >= AGAIN.get(e.code, RETRIES):
-                    left = deadline.remaining()
-                    if e.code == "timeout" and left is not None and left <= 0:
-                        raise deadline.DeadlineExceeded() from e
-                    raise e from None
-                wait = MIN_INTERVAL_S * 2 ** (slow - 1) if host in paced else 2.0**slow
-                if busy and e.retry_after is not None:
-                    wait = max(wait, e.retry_after)
-                if wait > max_retry_after_s:
-                    raise FetchRefused(
-                        "rate_limited", _busy(registry, url, wait), status=e.status, retry_after=wait
-                    ) from None
-                left = deadline.remaining()
-                if left is not None and left <= wait:
-                    raise deadline.DeadlineExceeded() from e
-                sleep(wait)
-                continue
+                if _backed_off(e) and _log_code(after) == "blocked":
+                    block(host, e.status)
+                raise after from (e if isinstance(after, deadline.DeadlineExceeded) else None)
             if r.status != 200:
                 msg = f"the publisher answered with status {r.status} instead of the data"
                 record(shown, ok=False, when=when, http_status=r.status, size=len(r.content), error=msg,
@@ -1081,7 +1158,75 @@ def parse_landed(ds: Dataset, lake: Path) -> Manifest:
         raise CantRebuild(f"{ds.id}: nothing has been saved to read")
     saved = [f["sha256"] for f in landed["fetches"]]
     verify_raw(lake, saved)
-    return _refresh(ds, lake, _replay(ds, lake, landed, ()), max_rows=None, land=False)
+    replay = _replay(ds, lake, landed, ())
+    return _refresh(ds, lake, replay, max_rows=None, land=False, count_note=landed.get("count_note", ""))
+
+
+# How the note on a load that didn't match the publisher's row count begins, so a rebuild of that load keeps it.
+COUNT_NOTE = "The publisher counted"
+
+
+def _publisher_state(ds: Dataset, get: Getter) -> tuple[int, int] | None:
+    """The publisher's (rows last changed, row count) for a source whose type can ask, or None. A failed read is
+    logged and never stops the load (ADR 0029). Its answers are not data the rows are read from, so they are
+    neither saved with the load nor listed in its raw_sha256; the fetch log records the requests."""
+    from health_data_registry.adapters import adapter_type, scoped
+
+    read = adapter_type(ds.entry).load_state
+    if read is None:
+        return None
+    try:
+        return read(ds.entry, scoped(ds.entry, get))
+    except Exception as e:
+        logger.warning("%s: the publisher's row count and last change couldn't be read: %s", ds.id, e)
+        return None
+
+
+def _differs(state: tuple[int, int], started: int, rows: int) -> bool:
+    """Whether the table changed after the read ``started``, or the rows read differ from the publisher's count."""
+    return state[0] >= started or rows != state[1]
+
+
+def _count_note(state: tuple[int, int], started: int, rows: int) -> str:
+    changed = " The table changed while it was being read." if state[0] >= started else ""
+    return (
+        f"{COUNT_NOTE} {state[1]:,} rows for this source, and {rows:,} were read.{changed} Some rows may be missing "
+        "or counted twice."
+    )
+
+
+def _read_checked(ds: Dataset, get: Getter, landing: Landing, take: Callable[[], _Read]) -> tuple[_Read, str]:
+    """``take``'s read, taken once more when it doesn't match the publisher's row count and last change, and the
+    note for a load that still doesn't ("" when it does, or when the two couldn't be read). The publisher is asked
+    only once the pages are in, so a refusal, which blocks its host for the run, can't stop the load. When it can't
+    be asked again after the second read, the count it gave before is compared. A second read that fails never
+    costs the first one: that is kept, with its note."""
+    started = int(time.time())
+    read = take()
+    state = _publisher_state(ds, get)
+    landing.doc["count_checked"] = state is not None  # so a check that has stopped working can be seen
+    if state is None or not _differs(state, started, read.rows):
+        return read, ""
+    logger.warning("%s: the publisher's table and the rows read don't match; reading it once more", ds.id)
+    first, note = landing.doc["fetches"], _count_note(state, started, read.rows)
+    landing.start_over()  # the second read is listed on its own, so a parse reads only its pages
+    started = int(time.time())
+    try:
+        read = take()
+    except Exception as e:
+        logger.warning("%s: the second read failed, so the first is kept: %s", ds.id, e)
+        landing.go_back(first, f"{type(e).__name__}: {str(e)[:300]}")
+        return read, _noted(ds, landing, note)
+    state = _publisher_state(ds, get) or state
+    if not _differs(state, started, read.rows):
+        return read, ""
+    return read, _noted(ds, landing, _count_note(state, started, read.rows))
+
+
+def _noted(ds: Dataset, landing: Landing, note: str) -> str:
+    logger.warning("%s: %s", ds.id, note)
+    landing.doc["count_note"] = note  # so reading the saved responses again says it too
+    return note
 
 
 class CantRebuild(ValueError):
@@ -1115,7 +1260,9 @@ def rebuild_dataset(ds: Dataset, kept: Path, out: Path) -> Manifest:
     if [f["sha256"] for f in meta["fetches"]] != old.raw_sha256:
         raise CantRebuild(f"{ds.id}: the kept load's records of its fetches don't match its snapshot")
     verify_raw(kept, old.raw_sha256)
-    new = _refresh(ds, out, _replay(ds, kept, meta, old.notes), max_rows=None, rebuilt_from=old.snapshot_id)
+    said = next((n for n in old.notes if n.startswith(COUNT_NOTE)), "")
+    replay = _replay(ds, kept, meta, old.notes)
+    new = _refresh(ds, out, replay, max_rows=None, rebuilt_from=old.snapshot_id, count_note=said)
     if new.raw_sha256 != old.raw_sha256:
         raise CantRebuild(f"{ds.id}: reading it again does not use the same saved files as the kept load did")
     if absent := new.silver.get("absent"):  # a field the contract now reads: only a new pull can have it
@@ -1171,18 +1318,29 @@ def _refresh(
     max_rows: int | None,
     rebuilt_from: str | None = None,
     land: bool = True,
+    count_note: str = "",
 ) -> Manifest:
-    from health_data_registry.adapters import pages
+    from health_data_registry.adapters import adapter_type, pages
     from health_data_registry.landing import Landing
 
     # A rebuild (rebuilt_from) or a parse (land=False) reads bytes already saved, so it lands nothing.
     landing = Landing(lake, ds.entry) if land and rebuilt_from is None else None
-    get = get if landing is None else landing.wrap(get)
-    read = _Read()
     with tempfile.TemporaryDirectory() as tmp:
         fields = sorted({c.source_field for c in ds.contract.columns})
+
+        def take() -> _Read:
+            got = _Read()
+            saving = get if landing is None else landing.wrap(get)
+            found = pages(ds.entry, saving, max_rows=max_rows, fields=fields, lake=lake)
+            got.take(ds, lake, found, Path(tempfile.mkdtemp(dir=tmp)))
+            return got
+
         try:
-            read.take(ds, lake, pages(ds.entry, get, max_rows=max_rows, fields=fields, lake=lake), Path(tmp))
+            # Only a full load that asks the publisher is compared with its count: never a sample or saved bytes.
+            if landing is None or max_rows is not None or adapter_type(ds.entry).load_state is None:
+                read = take()
+            else:
+                read, count_note = _read_checked(ds, get, landing, take)
             if landing is not None:
                 landing.save(fetched_all=True)
             return build_snapshot(
@@ -1192,7 +1350,7 @@ def _refresh(
                 read.files,
                 partial=max_rows is not None,
                 layouts=read.layouts,
-                notes=override_notes(get),
+                notes=[*override_notes(get), *([count_note] if count_note else [])],
                 provenance=read.provenance,
                 robots_overrides=list(getattr(get, "overridden", []) or []),
                 rejected=read.rejected,
@@ -1215,6 +1373,7 @@ class _Read:
     files: list[Path] = field(default_factory=list)
     rejected: list[dict[str, str]] = field(default_factory=list)
     unread: int = 0  # every rejected record, the ones past the kept list too
+    rows: int = 0  # every row the publisher sent, the rejected ones too
     layouts: dict[str, str] = field(default_factory=dict)
     provenance: dict[str, str] = field(default_factory=dict)
     person_level: str = ""  # the first page's reason the row guard read it as one row per person
@@ -1231,6 +1390,7 @@ class _Read:
             self.person_level = self.person_level or page.person_level
             self.layouts.update(page.layout)
             self.unread += len(page.rejected)
+            self.rows += len(page.records) + len(page.rejected)
             room = None if config is None else max(0, config.rejected_kept - len(self.rejected))
             self.rejected.extend(page.rejected[:room])
             self.provenance.update(page.provenance)

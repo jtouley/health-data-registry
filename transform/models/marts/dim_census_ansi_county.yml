@@ -14,7 +14,6 @@ models:
     contract: contracts/models/dim_census_ansi_county.odcs.yaml
     contract_id: dim_census_ansi_county
     contract_version: 0.2.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:

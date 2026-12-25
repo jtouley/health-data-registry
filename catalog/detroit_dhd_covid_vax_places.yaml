@@ -23,7 +23,7 @@ grain: 'One row is one place chart on the Citywide Stats tab: initiation or comp
 refresh: irregular
 licence:
   id: no-terms-stated
-  name: no reuse terms stated by the publisher, so it is read live and never copied
+  name: no reuse terms stated by the publisher
   redistribution: false
   terms_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
 citation: City of Detroit Health Department. COVID-19 vaccination initiation and completion for Detroit
@@ -63,8 +63,7 @@ caveats:
   includes Detroit is not stated.
 - Michigan's own initiation and completion charts use different field names and are detroit_dhd_covid_vax_michigan.
 - Percentages are never added across places.
-- The Detroit Health Department states no terms for reuse, so this source is read live from the city and
-  never stored or published.
+- The Detroit Health Department states no terms for reuse.
 gbd:
   location_column: null
   causes:
