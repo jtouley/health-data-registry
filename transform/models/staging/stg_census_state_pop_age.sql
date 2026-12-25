@@ -10,9 +10,9 @@ select
   CASE WHEN trim("SEX") <> '' THEN "SEX" END AS "sex",
   CASE WHEN trim("ORIGIN") <> '' THEN "ORIGIN" END AS "origin",
   CASE WHEN trim("RACE") <> '' THEN "RACE" END AS "race",
-  CASE WHEN TRY_CAST(NULLIF(trim("AGE"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("AGE"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("AGE"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "age",
-  CASE WHEN TRY_CAST(NULLIF(trim("YEAR"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("YEAR"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("YEAR"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "year",
-  CASE WHEN TRY_CAST(NULLIF(trim("POPESTIMATE"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("POPESTIMATE"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("POPESTIMATE"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "population",
+  CASE WHEN regexp_full_match(trim("AGE"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("AGE") AS BIGINT) WHEN regexp_full_match(trim("AGE"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("AGE") AS DOUBLE) = trunc(TRY_CAST(trim("AGE") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("AGE") AS DOUBLE) AS BIGINT) END END AS "age",
+  CASE WHEN regexp_full_match(trim("YEAR"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("YEAR") AS BIGINT) WHEN regexp_full_match(trim("YEAR"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("YEAR") AS DOUBLE) = trunc(TRY_CAST(trim("YEAR") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("YEAR") AS DOUBLE) AS BIGINT) END END AS "year",
+  CASE WHEN regexp_full_match(trim("POPESTIMATE"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("POPESTIMATE") AS BIGINT) WHEN regexp_full_match(trim("POPESTIMATE"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("POPESTIMATE") AS DOUBLE) = trunc(TRY_CAST(trim("POPESTIMATE") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("POPESTIMATE") AS DOUBLE) AS BIGINT) END END AS "population",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'census_state_pop_age') }}

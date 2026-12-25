@@ -8,7 +8,7 @@ select
   CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
   TRY_CAST(TRY_CAST(NULLIF(trim("Confirmed & Probably Disease Date"), '') AS TIMESTAMP) AS DATE) AS "disease_date",
   "Case Status (alias)" AS "case_status",
-  CASE WHEN TRY_CAST(NULLIF(trim("AGG(Confirmed & Probable Case Count)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("AGG(Confirmed & Probable Case Count)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("AGG(Confirmed & Probable Case Count)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "cases",
+  CASE WHEN regexp_full_match(trim("AGG(Confirmed & Probable Case Count)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("AGG(Confirmed & Probable Case Count)") AS BIGINT) WHEN regexp_full_match(trim("AGG(Confirmed & Probable Case Count)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("AGG(Confirmed & Probable Case Count)") AS DOUBLE) = trunc(TRY_CAST(trim("AGG(Confirmed & Probable Case Count)") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("AGG(Confirmed & Probable Case Count)") AS DOUBLE) AS BIGINT) END END AS "cases",
   "AGG(Confirmed & Probable Case Count) flag" AS "cases_flag",
   TRY_CAST(TRY_CAST(NULLIF(trim("hdr_read_date"), '') AS TIMESTAMP) AS DATE) AS "read_date",
   TRY_CAST(TRY_CAST(NULLIF(trim("hdr_revised_after"), '') AS TIMESTAMP) AS DATE) AS "revised_after",
