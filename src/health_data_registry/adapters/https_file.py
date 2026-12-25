@@ -135,6 +135,21 @@ class _TooManyRows(LayoutError):
     """A file holds more body rows than the reader was allowed (``max_rows``, or what is left of it)."""
 
 
+def _csv_rows(where: str, cfg: HttpsFileConfig, text: str, limit: int) -> list[list[str | None]]:
+    rows: list[list[str | None]] = []
+    try:
+        for row in csv.reader(io.StringIO(text, newline=""), delimiter=cfg.delimiter):
+            rows.append(list(row))
+            if len(rows) > limit + cfg.header_row + cfg.skip_footer_rows:
+                raise _TooManyRows(f"{where}: the file has more than {limit:,} rows")
+    except csv.Error as e:  # a value past the csv module's size limit, as an unclosed quote makes one
+        raise LayoutError(
+            f"{where}: line {len(rows) + 1} can't be read as csv (a value may be too long, or a quote left open), "
+            "so nothing was read; a maintainer checks the publisher's file"
+        ) from e
+    return rows
+
+
 def _grid(
     where: str, cfg: HttpsFileConfig, data: bytes, caps: Caps, limit: int
 ) -> tuple[list[list[str | None]], list[list[str]], list[str], int]:
@@ -146,12 +161,7 @@ def _grid(
             text = data.decode(cfg.encoding)
         except UnicodeDecodeError as e:
             raise LayoutError(f"{where}: the file is not {cfg.encoding} text") from e
-        rows: list[list[str | None]] = []
-        for row in csv.reader(io.StringIO(text, newline=""), delimiter=cfg.delimiter):
-            rows.append(list(row))
-            if len(rows) > limit + cfg.header_row + cfg.skip_footer_rows:
-                raise _TooManyRows(f"{where}: the file has more than {limit:,} rows")
-        return rows, [], [], 0
+        return _csv_rows(where, cfg, text, limit), [], [], 0
     if cfg.sheet is None:  # the config model requires a sheet for xlsx
         raise ValueError(f"{where}: an xlsx file needs a sheet")
     try:

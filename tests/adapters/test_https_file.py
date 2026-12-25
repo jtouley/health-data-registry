@@ -1158,3 +1158,9 @@ def test_the_footer_pattern_matches_the_whole_first_cell_of_every_zip_member() -
 def test_a_footer_pattern_needs_footer_rows() -> None:
     with pytest.raises(ValueError, match="needs skip_footer_rows"):
         entry("https_file", {"format": "csv", "footer_first_row": ""}).source.config()
+
+
+def test_a_csv_value_past_the_size_limit_is_a_layout_refusal() -> None:
+    e = entry("https_file", {"format": "csv"})
+    with pytest.raises(LayoutError, match="line 2 can't be read as csv"):
+        list(pages(e, Site({URL: b'A\n"' + b"x" * 200_000})))
