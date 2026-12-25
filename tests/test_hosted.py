@@ -178,13 +178,20 @@ async def _marked_reads(url: str) -> None:
         )
         await s.call_tool("query_sql", {"sql": "SELECT year, cases FROM toy_cases WHERE year = 1987"})
         await s.call_tool("describe_dataset", {"source_id": SECRET})
+        # A read the engine refuses: its own message would quote a cell value.
+        await s.call_tool(
+            "query_sql",
+            {
+                "sql": f"SELECT CAST(reporting_area AS INTEGER) FROM toy_cases WHERE reporting_area <> '{SECRET}'"
+            },
+        )
 
 
 def test_no_argument_question_or_value_reaches_the_answer_shapes(
     tmp_path: Path, reg: Registry, hub_engine: Engine, log_stream: io.StringIO
 ) -> None:
-    """The maintainer's decision of 12 Dec 2026 counts rows, answer size and the catalog source_id a call read. Every tool with marked arguments, then calls that read a source with marks in them: no mark, no
-    argument value and no result value reaches the shapes or the log; every label is from an enumeration."""
+    """The maintainer's decision of 12 Dec 2026 counts rows, answer size and the catalog source_id a call read. Every tool with marked arguments, then calls that read a source with marks in them, some of whose reads fail: no
+    mark, no argument value and no result value reaches the shapes or the log; every label is from an enumeration."""
     app, state = build_hosted(cfg(tmp_path), reg, hub_engine)
     with Running(app) as srv:
         answers = asyncio.run(_sentinel_calls(srv.url))
@@ -207,7 +214,7 @@ def test_no_argument_question_or_value_reaches_the_answer_shapes(
             "310",
         ):
             assert mark not in text, mark
-    rows = {"0", "1-50", "51-500", f"501-{hosted.MANY_ROWS - 1}", hosted.MANY}
+    rows = {"0", "1-50", "51-500", f"501-{hosted.MANY_ROWS - 1}", hosted.MANY, hosted.FAILED_READ}
     sizes = {"<1k", "1k-10k", "10k-50k", "50k+", hosted.VERY_LARGE}
     for key in shapes:
         tool, source, row, size = key.split("|")
@@ -215,6 +222,7 @@ def test_no_argument_question_or_value_reaches_the_answer_shapes(
         assert source in set(reg.datasets) | {hosted.NO_SOURCE, hosted.OTHER_SOURCE}, key
         assert row in rows and size in sizes, key
     assert any(k.startswith("get_series|toy_cases|1-50|") for k in shapes)  # the source a real answer read
+    assert any(k.startswith("query_sql|toy_cases|failed|") for k in shapes)  # and the one a failed read named
     assert any(k.startswith("query_sql|toy_cases|0|") for k in shapes)  # a read that matched no row
     assert any(
         k.startswith("describe_dataset|(none)|") for k in shapes

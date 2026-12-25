@@ -68,12 +68,14 @@ FilterValue = str | int | float | bool | Sequence[str | int | float | bool]
 # What one tool call read, for the hosted server's content-free counters (hosted.Metrics; the maintainer's decision
 # of 12 Dec 2026: "if we need to give 5000 rows to give an answer then we need to optimize"). No row cap stops an
 # answer: every read returns every row, and a large one is counted so its mart can be aggregated further. Each read
-# is (the catalog source_ids it read, the rows it returned). Only a source_id the registry resolved is noted, never
-# an argument, a value or SQL text. Nothing is noted outside reads_in_call (stdio, the CLI).
+# is (the catalog source_ids it read, the rows it returned). It is noted before it runs, with no rows yet, so one
+# that times out, runs out of memory or is refused by the engine is still counted against its source (#815). Only a
+# source_id the registry resolved is noted, never an argument, a value or SQL text. Nothing is noted outside
+# reads_in_call (stdio, the CLI).
 @dataclass(frozen=True)
 class Read:
     sources: tuple[str, ...]
-    rows: int
+    rows: int | None  # None: it didn't finish
 
 
 _READS: ContextVar[list[Read] | None] = ContextVar("reads", default=None)
@@ -90,10 +92,22 @@ def reads_in_call() -> Iterator[list[Read]]:
         _READS.reset(token)
 
 
-def _note_read(sources: Collection[str], rows: int) -> None:
+def _note_read(sources: Collection[str]) -> Callable[[int | None], None]:
+    """Note a read that is about to run, and return what to call once it has: with its row count, or with None for a
+    lookup of a column's values, which is counted only when it doesn't finish."""
     reads = _READS.get()
-    if reads is not None:
-        reads.append(Read(tuple(sorted(sources)), rows))
+    if reads is None:
+        return lambda rows: None
+    noted = Read(tuple(sorted(sources)), None)
+    reads.append(noted)
+
+    def finished(rows: int | None) -> None:
+        if rows is None:
+            reads.remove(noted)
+        else:
+            reads[reads.index(noted)] = replace(noted, rows=rows)
+
+    return finished
 
 
 # What to do next after each kind of decline, in plain words. Every refusal carries one (DEFAULT_NEXT_STEP when
@@ -2591,8 +2605,9 @@ class Engine:
         ds = self.registry.get(dataset_id)
         manifest = self.manifest(dataset_id)
         cm = compile_metric(ds, metric, filters=filters, group_by=group_by, period=period)
+        finished = _note_read((ds.id,))
         _, rows = self._run(cm.sql, cm.params, tables=(dataset_id,))
-        _note_read((ds.id,), len(rows))
+        finished(len(rows))
         m = ds.semantic.metric(metric)
         cm_method = cm.method
         keys = [tuple(r[: len(group_by)]) for r in rows]
@@ -2618,8 +2633,9 @@ class Engine:
         source first (its hub release, live read or private store) and recording that the call read it."""
         ds = self.registry.get(dataset_id)
         self.manifest(dataset_id)
+        finished = _note_read((ds.id,))
         cols, rows = self._run(sql, params, tables=(dataset_id,))
-        _note_read((ds.id,), len(rows))
+        finished(len(rows))
         return cols, rows
 
     def distinct_values(
@@ -2661,7 +2677,9 @@ class Engine:
         conditions = [f"{_q(c)} = ?" for c, _ in pinned] + predicates
         if conditions:
             sql = sql.replace(" ORDER BY", " WHERE " + " AND ".join(conditions) + " ORDER BY")
+        finished = _note_read((ds.id,))
         _, rows = self._run(sql, [v for _, v in pinned], tables=(dataset_id,))
+        finished(None)
         values = [r[0] for r in rows if r[0] is not None]
         self._distinct[key] = tuple(values)  # in memory only, and dropped with the table (_reconnect)
         return values
@@ -2802,12 +2820,13 @@ class Engine:
                 self.manifest(t)  # brings a hub or run-time source onto this computer on first use
         if read_marts and not set(read_marts) <= {s.dataset_id for s in self._sources}:
             self._reconnect()  # its sources were already loaded, so the view is not set up yet
+        finished = _note_read(
+            [t for t in q.tables if t in self.registry.datasets]
+        )  # every catalogued table read
         result = self.run_guarded(q)
+        finished(len(result.rows))
         cols, rows, guard_notes = result.columns, result.rows, result.notes
         ids = sorted(t for t in q.tables if t in self.manifests)
-        _note_read(
-            [t for t in q.tables if t in self.registry.datasets], len(rows)
-        )  # every catalogued table read
         if len(ids) == 1:
             ds = self.registry.get(ids[0])
             out = envelope(

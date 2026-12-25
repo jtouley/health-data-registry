@@ -40,8 +40,8 @@ The same tools as the stdio server (server.build_server), with these rules on to
   uvicorn's access log is off; every other library's log record is reduced to its logger name, level and
   exception type. Log times are to the hour. The only log lines with content are content-free counters, one
   summary per clock hour: tool name, outcome (answered, refused with its kind, failed) and latency bucket; and,
-  for each catalog source a call read, its rows bucket and the answer's size bucket (the maintainer's decision of
-  12 Dec 2026). Each label comes from an enumeration in code (Metrics). They stay on the server; nothing is sent
+  for each catalog source a call read, its rows bucket (or `failed`, when a read of it didn't finish) and the
+  answer's size bucket (the maintainer's decision of 12 Dec 2026). Each label comes from an enumeration in code (Metrics). They stay on the server; nothing is sent
   anywhere (no telemetry). `caps-report` reads them back from the log.
 """
 
@@ -384,6 +384,7 @@ NO_SOURCE = (
 OTHER_SOURCE = "(other)"  # a source id outside the registry's own list
 MANY_ROWS = 5000  # the maintainer's figure: a read this large means its mart needs more aggregation
 MANY = f"{MANY_ROWS}+"  # the rows bucket at or over MANY_ROWS
+FAILED_READ = "failed"  # the rows bucket of a read that didn't finish
 VERY_LARGE = "very_large"  # the size bucket of an answer over HDR_MAX_RESULT_CHARS (served whole)
 SHAPE_LOG = "answer shapes in the hour from"
 CALLS_LOG = "tool calls in the hour from"
@@ -477,16 +478,23 @@ class Metrics:
         self._lock = threading.Lock()
 
     def record_shape(self, tool: str, reads: list[Read], size: int, limit: int) -> None:
-        """One count per source the call read (NO_SOURCE when it read none): the rows it read from that source and
-        the whole answer's size. Reads only counts and catalog ids."""
+        """One count per source the call read (NO_SOURCE when it read none): the rows it read from that source, or
+        FAILED_READ when any read of it didn't finish, and the whole answer's size. Reads only counts and catalog
+        ids."""
         name = tool if tool in self.tool_names else OTHER
         per: dict[str, int] = {}
+        failed: set[str] = set()
         for r in reads:
             for src in r.sources:
                 known = src if src in self.source_ids else OTHER_SOURCE
-                per[known] = per.get(known, 0) + r.rows
+                per[known] = per.get(known, 0) + (r.rows or 0)
+                if r.rows is None:
+                    failed.add(known)
         sized = size_bucket(size, limit)
-        keys = [(name, src, rows_bucket(rows), sized) for src, rows in per.items()]
+        keys = [
+            (name, src, FAILED_READ if src in failed else rows_bucket(rows), sized)
+            for src, rows in per.items()
+        ]
         with self._lock:
             for shape in keys or [(name, NO_SOURCE, rows_bucket(0), sized)]:
                 self.shapes[shape] += 1
@@ -559,15 +567,25 @@ class CapHits:
     calls: int = 0
     many_rows: int = 0  # calls that read MANY_ROWS rows or more from this source
     very_large: int = 0  # calls whose answer was over HDR_MAX_RESULT_CHARS
+    failed: int = (
+        0  # calls where a read of this source didn't finish (timeout, memory or the engine refused it)
+    )
 
     @property
     def hits(self) -> int:
-        return self.many_rows + self.very_large
+        return self.many_rows + self.very_large + self.failed
+
+    def add(self, rows: str, size: str, n: int) -> None:
+        """`n` calls with this rows bucket and size bucket."""
+        self.calls += n
+        self.many_rows += n if rows == MANY else 0
+        self.very_large += n if size == VERY_LARGE else 0
+        self.failed += n if rows == FAILED_READ else 0
 
 
 def caps_report(lines: Iterable[str]) -> list[CapHits]:
-    """Per tool and source_id, how often a call read MANY_ROWS rows or more and how often its answer was very
-    large, from the server's log lines (the hourly `answer shapes` summaries; every other line is skipped). Most
+    """Per tool and source_id, how often a call read MANY_ROWS rows or more, how often its answer was very large and
+    how often a read didn't finish, from the server's log lines (the hourly `answer shapes` summaries; every other line is skipped). Most
     hits first, then most calls.
 
     A source near the top needs its marts aggregated further, so no answer needs that many rows.
@@ -588,10 +606,7 @@ def caps_report(lines: Iterable[str]) -> list[CapHits]:
             if len(parts) != 4 or not isinstance(n, int):
                 continue
             tool, source, rows, size = parts
-            hit = found.setdefault((tool, source), CapHits(tool, source))
-            hit.calls += n
-            hit.many_rows += n if rows == MANY else 0
-            hit.very_large += n if size == VERY_LARGE else 0
+            found.setdefault((tool, source), CapHits(tool, source)).add(rows, size, n)
     return sorted(found.values(), key=lambda h: (-h.hits, -h.calls, h.tool, h.source))
 
 
