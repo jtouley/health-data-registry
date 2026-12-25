@@ -3347,6 +3347,9 @@ class Series(_Strict):
     # "coverage" for a vaccination coverage series, or "deaths" for a percent of deaths. Such a figure names a
     # disease but is not a measure of the disease itself, so a plain disease question ("COVID-19 in Ohio") never
     # gets it unasked. Empty: any question that names the series' condition.
+    # asked_with words (a drug's name) that open the series only beside the condition's name or another asked_with
+    # word: by themselves they never make the source a candidate ("amphotericin B for leishmaniasis").
+    never_alone: list[str] = Field(default_factory=list)
     asked_with: list[str] = Field(default_factory=list)
     # A question that names this source by source_id gets its asked_with series without their words. With this set, a
     # question whose condition is another series of the source ("HIV") gets that one, and is told of this series ("HIV
@@ -3383,6 +3386,12 @@ class Series(_Strict):
     @classmethod
     def _asked_with_words(cls, v: list[str]) -> list[str]:
         return _check_asked_with(v)
+
+    @model_validator(mode="after")
+    def _never_alone_is_asked_with(self) -> Series:
+        if not set(self.never_alone) <= set(self.asked_with):
+            raise ValueError("never_alone lists only words the series also has in asked_with")
+        return self
 
     @field_validator("place_unconfirmed")
     @classmethod
@@ -3696,6 +3705,9 @@ class SemanticModel(_Strict):
     measures: list[Measure]
     metrics: list[Metric]
     series: list[Series] = Field(default_factory=list)
+    # Metrics that are one condition measured different ways for the same people (a case rate and a death rate):
+    # get_series says so of their rows. Never inferred from shared filters (#234).
+    measured_two_ways: list[list[str]] = Field(default_factory=list)
     # Templates for any catalogued condition label (catalog conditions.labels), pinned on conditions.dimension.
     generic_series: list[GenericSeries] = Field(default_factory=list)
     # Other names physicians use for the publisher's condition labels, each with its source (ConditionSynonym).
