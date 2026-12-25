@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/mdhhs_sti_county.odcs.yaml
     contract_id: mdhhs_sti_county
-    contract_version: 0.4.0
+    contract_version: 0.4.1
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -99,9 +99,9 @@ models:
           contract: contracts/mdhhs_sti_county.odcs.yaml
           checks: 'The page''s own heading names the place the catalog lists for its code: Michigan for S 0, and
             the county in MDHHS''s alphabetical order for C 1 to 83 (checked on 2026-12-11 for 0, 42 Keweenaw and
-            82 Wayne). A heading naming another place means the codes moved: every row still carries the place its
-            own page names, and a failed check puts a caveat beside the answer (on a live read a failed rule qualifies
-            the answer; it does not hold it back) so the list is corrected.'
+            82 Wayne). A heading naming another place means the codes moved: a read refuses such a page and uses
+            none of its rows (the catalog''s place_field). This rule checks the rows already held, and a failed
+            check puts a caveat beside the answer.'
   - odcs_check:
       name: mdhhs_sti_county_some_figures_printed
       arguments:

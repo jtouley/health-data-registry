@@ -13,12 +13,12 @@ from urllib.parse import urlsplit
 
 import pytest
 
-from health_data_registry import private, tools
+from health_data_registry import checkpoint, private, tools
 from health_data_registry.private_fill import PersistedPace, fill, missing_places, parts
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from tests.adapters.helpers import Site, fetch_of
-from tests.mdhhs_sti_pages import site_pages
+from tests.mdhhs_sti_pages import page, site_pages, url
 
 ROOT = Path(__file__).resolve().parents[1]
 DS = "mdhhs_sti_county"
@@ -430,3 +430,21 @@ def test_a_store_of_records_records_its_kind_and_leaves_out_an_old_rows_partitio
     mpath.write_text(json.dumps(old), encoding="utf-8")
     got = Engine(registry=reg, lake=tmp_path, hub=None, fetch_at_run_time=False).manifest(DS)
     assert any("(c-82) was not used" in n and "stored as rows by contract column" in n for n in got.notes)
+
+
+def test_a_place_whose_page_names_another_place_is_not_stored_and_its_pages_are_saved(
+    reg: Registry, tmp_path: Path
+) -> None:
+    served = site_pages()
+    served[url("C", "42", "N")] = page("C", "82", "N")  # code 42 now serves Wayne
+    crawl = checkpoint.Crawl(
+        lake=tmp_path, source=DS, scope="latest", config="c",
+        raw=private.area(tmp_path, DS) / private.RAW_DIR,
+        keep=lambda fetched: private.write_raw_private(tmp_path, reg.get(DS), [fetched]),
+    )  # fmt: skip
+    summary, _ = _fill(reg, tmp_path, crawl.wrap(Site(served)))
+    assert summary.failed == "c-42" and summary.written == ["s-0"]
+    assert "page codes have moved" in (summary.reason or "")
+    saved = crawl.saved(url("C", "42", "N"))
+    assert saved is not None and saved.content == page("C", "82", "N")
+    assert private.read_manifest(private.area(tmp_path, DS), "c-42") is None
