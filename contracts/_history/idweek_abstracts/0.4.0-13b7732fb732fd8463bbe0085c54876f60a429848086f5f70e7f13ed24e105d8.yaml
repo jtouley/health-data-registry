@@ -1,19 +1,20 @@
 apiVersion: v3.2.0
 kind: DataContract
-id: apic_abstracts
-name: APIC Annual Conference abstracts (AJIC supplement)
-version: 0.3.2
+id: idweek_abstracts
+name: IDWeek abstracts (Open Forum Infectious Diseases supplement)
+version: 0.4.0
 status: draft
 domain: research_landscape
 description:
-  purpose: An index of APIC abstracts so a fellow can see what has been presented on a condition, place or year,
+  purpose: An index of IDWeek abstracts so a fellow can see what has been presented on a condition, place or year,
     each with its DOI link, in the same research index as CROI's abstracts.
-  usage: Built by `health-data-registry harvest-doi apic --year <year>`. Each row gives the title, year, authors,
+  usage: Built by `health-data-registry harvest-doi idweek --year <year>`. Each row gives the title, year, authors,
     DOI link and licence, and the text whenever an API returns it.
   limitations: Only what the journal supplement published by DOI. Tags are from fixed word rules. Session details
     are not in the APIs. Some text reaches us with no formatting (OpenAlex's), so a raised figure can run into
     the number before it (10 to the 5th power can read as 105); check numbers against the DOI link. The title, journal and text
     are stored as sent, markup included, and staging reads them as plain text. Text read before this version shows a raised figure after a space (10 5) until its year is read again.
+    It includes abstracts that a later listing of the journal supplement left out (last_listed_at is filled), some of which the publisher may have withdrawn.
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://www.crossref.org/documentation/retrieve-metadata/rest-api/
@@ -28,7 +29,7 @@ servers:
 - id: crossref
   server: api.crossref.org
   type: api
-  location: https://api.crossref.org/journals/0196-6553/works
+  location: https://api.crossref.org/journals/2328-8957/works
   description: JSON, cursor-paged; without a mailto list queries are limited to 1 a second, one at a time (Crossref
     docs).
 - id: openalex
@@ -42,8 +43,8 @@ servers:
   location: https://www.ebi.ac.uk/europepmc/webservices/rest/search
   description: JSON, looked up by DOI (resultType=core); robots.txt asks 10 s between requests.
 schema:
-- name: apic_abstracts
-  physicalName: apic_abstracts
+- name: idweek_abstracts
+  physicalName: idweek_abstracts
   physicalType: table
   logicalType: object
   description: One row per abstract DOI.
@@ -417,6 +418,28 @@ schema:
         (doi_harvest, isoformat with timespec seconds); any other form is a data failure.
       query: "SELECT COUNT(*) FROM {object} WHERE europepmc_retrieved_at IS NOT NULL AND NOT regexp_full_match(europepmc_retrieved_at, '[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+]00:00')"
       mustBe: 0
+  - name: last_listed_at
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Empty when the abstract was listed the last time this registry looked for it (a full reading of the
+      journal supplement's listing, or a sample that held it). Otherwise a later full reading left it out, the
+      abstract is kept, and this is when the listing its stored record was read from was fetched (UTC, text like
+      retrieved_at); a listing that names a work without a title gives no new record.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+    quality:
+    - id: last_listed_at_is_retrieved_at
+      dimension: consistency
+      severity: error
+      type: sql
+      description: A kept row is one the listing last held when its stored record was read, so a filled value
+        is that row's own retrieved_at (doi_harvest.left_out); anything else is a data failure.
+      query: "SELECT COUNT(*) FROM {object} WHERE last_listed_at IS NOT NULL AND last_listed_at IS DISTINCT FROM retrieved_at"
+      mustBe: 0
 customProperties:
 - property: coverage
   description: "A list of conference abstracts: each study names its own place, so the list as a whole covers no place (hard rule 9: a study's place is never extracted into stored data without a reviewed rule)."
@@ -434,11 +457,11 @@ customProperties:
 - property: tier
   value: private
 - property: attribution
-  value: Abstracts published in American Journal of Infection Control; metadata from Crossref, OpenAlex and Europe
-    PMC. Each abstract's text belongs to its authors or publisher under its own licence.
+  value: Abstracts published in Open Forum Infectious Diseases; metadata from Crossref, OpenAlex and Europe PMC.
+    Each abstract's text belongs to its authors or publisher under its own licence.
 - property: citation
-  value: <authors>. <title>. American Journal of Infection Control <volume>(<issue>):<pages>. https://doi.org/<doi>
-    (abstract, APIC <year>; metadata via Crossref, accessed <retrieved_at>).
+  value: <authors>. <title>. Open Forum Infectious Diseases <volume>(<issue>):<pages>. https://doi.org/<doi> (abstract,
+    IDWeek <year>; metadata via Crossref, accessed <retrieved_at>).
 - property: refresh
   value: annual
 - property: unreliableRule
@@ -447,16 +470,17 @@ customProperties:
     description: 'None: an index of abstracts holds no rates or counts, so no value is marked unreliable.'
 - property: openQuestions
   value:
-  - Confirm that the S-paginated works of AJIC volume 54 issue 6 (June 2026, 223 works) are the APIC 2026 Annual
-    Conference abstracts, and whether any of them (an introduction, an author index) is not an abstract and belongs
-    in exclude_dois.
-  - 'Earlier years, 2017 to 2025, are catalogued the same way (AJIC volumes 45 to 53, S pages), each checked with a
-    three-record sample harvest; which APIC conference each holds is inferred. The issue moves: June (issue 6) in
-    most years, August (issue 8) in 2020 and July (issue 7) in 2022 and 2023. Every sampled year is under Elsevier''s
-    text-mining licence, so link only. The 2017 sample included a work titled Withdrawn: confirm whether withdrawn
-    abstracts belong in exclude_dois.'
-  - Crossref, OpenAlex and Europe PMC gave no abstract text for any APIC DOI sampled (checked 23 Dec 2026), so APIC
-    rows are metadata and a link until a route that returns the text is found.
+  - 'Confirm that OFID volume 13 Supplement_1 (DOIs 10.1093/ofid/ofaf695.*, January 2026) is the IDWeek 2025 abstract
+    supplement, from OUP''s issue page https://academic.oup.com/ofid/issue/13/Supplement_1 (OUP''s site was not
+    read: agents are blocked there).'
+  - abstract_number is read from the start of each title ("568. ...", "P-1589. ..."), the form every OFID 2025 supplement
+    title takes; confirm this is IDWeek's own abstract or poster number.
+  - 'Earlier years, 2014 to 2024, are catalogued one OFID supplement a year (volumes 1 to 10 and 12), each read from
+    Crossref and OpenAlex and checked with a three-record sample harvest; which IDWeek each holds is inferred from
+    its timing and titles, as for 2025. Confirm each on OUP''s issue pages. The licence changes between years: none
+    given in 2014 (link only), CC BY-NC-ND 4.0 from 2015 to 2020 (text private), CC BY 4.0 from 2021.'
+  - 'IDWeek 2014 titles run the abstract number into the title with no full stop (1477Factors ...), so
+    abstract_number is empty that year; confirm whether to read it.'
   - 'Redistribution: CC BY (any version) and CC0 text may now be shared publicly with full attribution on every
     record and result (authors, title, journal, DOI link, licence; owner decision, 24 Nov 2026), and both are on
     registry.REDISTRIBUTABLE_LICENCES with registry.require_attribution. A public export of the CC BY and CC0

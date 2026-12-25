@@ -1,19 +1,20 @@
 apiVersion: v3.2.0
 kind: DataContract
-id: icid_abstracts
-name: ICID abstracts (IJID supplement)
-version: 0.4.1
+id: shea_abstracts
+name: SHEA Spring Conference abstracts (ASHE supplement)
+version: 0.4.0
 status: draft
 domain: research_landscape
 description:
-  purpose: An index of ICID abstracts so a fellow can see what has been presented on a condition, place or year,
-    each with its DOI link, in the same research index as CROI's abstracts.
-  usage: Built by `health-data-registry harvest-doi icid --year <year>`. Each row gives the title, year, authors,
+  purpose: An index of SHEA Spring abstracts so a fellow can see what has been presented on a condition, place or
+    year, each with its DOI link, in the same research index as CROI's abstracts.
+  usage: Built by `health-data-registry harvest-doi shea --year <year>`. Each row gives the title, year, authors,
     DOI link and licence, and the text whenever an API returns it.
   limitations: Only what the journal supplement published by DOI. Tags are from fixed word rules. Session details
     are not in the APIs. Some text reaches us with no formatting (OpenAlex's), so a raised figure can run into
     the number before it (10 to the 5th power can read as 105); check numbers against the DOI link. The title, journal and text
     are stored as sent, markup included, and staging reads them as plain text. Text read before this version shows a raised figure after a space (10 5) until its year is read again.
+    It includes abstracts that a later listing of the journal supplement left out (last_listed_at is filled), some of which the publisher may have withdrawn.
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://www.crossref.org/documentation/retrieve-metadata/rest-api/
@@ -28,7 +29,7 @@ servers:
 - id: crossref
   server: api.crossref.org
   type: api
-  location: https://api.crossref.org/journals/1201-9712/works
+  location: https://api.crossref.org/journals/2732-494X/works
   description: JSON, cursor-paged; without a mailto list queries are limited to 1 a second, one at a time (Crossref
     docs).
 - id: openalex
@@ -42,8 +43,8 @@ servers:
   location: https://www.ebi.ac.uk/europepmc/webservices/rest/search
   description: JSON, looked up by DOI (resultType=core); robots.txt asks 10 s between requests.
 schema:
-- name: icid_abstracts
-  physicalName: icid_abstracts
+- name: shea_abstracts
+  physicalName: shea_abstracts
   physicalType: table
   logicalType: object
   description: One row per abstract DOI.
@@ -112,22 +113,6 @@ schema:
     customProperties:
     - property: role
       value: attribute
-    quality:
-    - id: title_is_not_front_matter
-      dimension: conformity
-      severity: warn
-      type: sql
-      description: 'No row is a supplement''s front matter (an introduction, index or withdrawal notice) rather than an
-        abstract.'
-      query: "SELECT COUNT(*) FROM {object} WHERE regexp_full_match(lower(trim(title)), '(introduction|author index|editorial board|supplement title page|(this )?abstract (has been |was )?withdrawn|withdrawn|welcome|contents|table of contents|foreword)[.]?') OR regexp_full_match(lower(title), 'abstracts?\\b.*(congress|conference).*')"
-      mustBe: 0
-    - id: one_title_per_year
-      dimension: uniqueness
-      severity: warn
-      type: sql
-      description: 'A title listed twice in one conference year, under two DOIs, may be one abstract counted twice.'
-      query: "SELECT COUNT(*) FROM (SELECT year, lower(title) FROM {object} GROUP BY year, lower(title) HAVING COUNT(*) > 1) AS repeated"
-      mustBe: 0
   - name: authors
     physicalType: VARCHAR
     logicalType: string
@@ -271,14 +256,6 @@ schema:
     customProperties:
     - property: role
       value: attribute
-    quality:
-    - id: abstract_text_is_an_abstract
-      dimension: completeness
-      severity: warn
-      type: sql
-      description: 'Text shorter than 200 characters is a placeholder or a fragment, not an abstract.'
-      query: "SELECT COUNT(*) FROM {object} WHERE abstract_text IS NOT NULL AND length(abstract_text) < 200"
-      mustBe: 0
   - name: abstract_tier
     physicalType: VARCHAR
     logicalType: string
@@ -441,6 +418,28 @@ schema:
         (doi_harvest, isoformat with timespec seconds); any other form is a data failure.
       query: "SELECT COUNT(*) FROM {object} WHERE europepmc_retrieved_at IS NOT NULL AND NOT regexp_full_match(europepmc_retrieved_at, '[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+]00:00')"
       mustBe: 0
+  - name: last_listed_at
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Empty when the abstract was listed the last time this registry looked for it (a full reading of the
+      journal supplement's listing, or a sample that held it). Otherwise a later full reading left it out, the
+      abstract is kept, and this is when the listing its stored record was read from was fetched (UTC, text like
+      retrieved_at); a listing that names a work without a title gives no new record.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: mayBeEmpty
+      value: true
+    quality:
+    - id: last_listed_at_is_retrieved_at
+      dimension: consistency
+      severity: error
+      type: sql
+      description: A kept row is one the listing last held when its stored record was read, so a filled value
+        is that row's own retrieved_at (doi_harvest.left_out); anything else is a data failure.
+      query: "SELECT COUNT(*) FROM {object} WHERE last_listed_at IS NOT NULL AND last_listed_at IS DISTINCT FROM retrieved_at"
+      mustBe: 0
 customProperties:
 - property: coverage
   description: "A list of conference abstracts: each study names its own place, so the list as a whole covers no place (hard rule 9: a study's place is never extracted into stored data without a reviewed rule)."
@@ -458,11 +457,11 @@ customProperties:
 - property: tier
   value: private
 - property: attribution
-  value: Abstracts published in International Journal of Infectious Diseases; metadata from Crossref, OpenAlex and
-    Europe PMC. Each abstract's text belongs to its authors or publisher under its own licence.
+  value: Abstracts published in Antimicrobial Stewardship & Healthcare Epidemiology; metadata from Crossref, OpenAlex
+    and Europe PMC. Each abstract's text belongs to its authors or publisher under its own licence.
 - property: citation
-  value: <authors>. <title>. International Journal of Infectious Diseases <volume>(<issue>):<pages>. https://doi.org/<doi>
-    (abstract, ICID <year>; metadata via Crossref, accessed <retrieved_at>).
+  value: <authors>. <title>. Antimicrobial Stewardship & Healthcare Epidemiology <volume>(<issue>):<pages>. https://doi.org/<doi>
+    (abstract, SHEA Spring <year>; metadata via Crossref, accessed <retrieved_at>).
 - property: refresh
   value: annual
 - property: unreliableRule
@@ -471,22 +470,15 @@ customProperties:
     description: 'None: an index of abstracts holds no rates or counts, so no value is marked unreliable.'
 - property: openQuestions
   value:
-  - Confirm that IJID volume 130's supplement works under 10.1016/j.ijid.2023.04.* (May 2023, 373 works, excluding
-    .001 and .006 of the World TB Day supplement) are the ICID 2022 abstracts. IJID's site blocks agents, so this
-    was read from Crossref only.
-  - 'IJID volume 152 (March 2025) is catalogued as ICID 2024 (Cape Town) from ISID''s page and an author''s
-    institute record of its first article; confirm on the journal''s supplement page.'
-  - 'ICID is held every other year. Earlier congresses are catalogued from Crossref, each checked with a three-record
-    sample harvest, and each named by the author index or front item Crossref lists beside the abstracts (15th ICID
-    2012, 16th 2014, 17th 2016, 18th 2018): IJID volumes 16, 21, 45 and 73, one DOI per abstract every year, not
-    only 2022. The route differs by year: e pages and a DOI prefix in 2012; a DOI prefix without S pages in 2014 and
-    2018; in 2016 a DOI range, since the abstracts share their DOI stem with that volume''s regular articles. Licence:
-    Elsevier''s open-access user licence in 2012 (link only), CC BY-NC-ND 4.0 from 2014.'
-  - 'ICID 2020: confirm that the DOI ranges 10.1016/j.ijid.2020.09.044 to .1416 and 2020.11.002 onwards of IJID
-    volume 101 are the congress abstracts; they were separated from the regular articles by their one- and
-    two-page lengths, as read from Crossref.'
-  - 'Crossref gives no abstract text for these works and most are CC BY-NC-ND 4.0: a row keeps the text (private
-    tier) only when an API supplies it.'
+  - Confirm that ASHE volume 6 issue S1 (June 2026, 310 works) is the SHEA Spring 2026 abstract supplement, from
+    Cambridge's issue page. Earlier years are catalogued the same way, each checked with a three-record sample
+    harvest, and each year's conference is inferred. They are 2021 to 2024 ASHE volumes 1 to 4 (S1, S1, S2, S1; 2023 S1 is
+    SG-APSIC), 2025 volume 5 S2 (S1 reads as an Asian infection-control meeting; confirm S2 is SHEA Spring 2025), and
+    2020 ICHE volume 41 S1, a different journal before ASHE existed (confirm it is SHEA's 2020 meeting). 2020 is
+    under Cambridge's own terms, so link only; 2021 on is CC BY 4.0. ICHE has no abstract supplement from 2015 to
+    2019, so no earlier year is catalogued.
+  - ASHE supplement titles carry no abstract number, so abstract_number is empty; confirm whether SHEA numbers its
+    abstracts anywhere the APIs show.
   - 'Redistribution: CC BY (any version) and CC0 text may now be shared publicly with full attribution on every
     record and result (authors, title, journal, DOI link, licence; owner decision, 24 Nov 2026), and both are on
     registry.REDISTRIBUTABLE_LICENCES with registry.require_attribution. A public export of the CC BY and CC0
@@ -496,5 +488,3 @@ customProperties:
     that this plain-text form is acceptable as published text.
   - Matching to full papers (pubmed_pmid) comes only from Europe PMC when it indexes the abstract itself; matching
     abstracts to later papers is not built yet.
-  - 'ICID 2020: 18 titles appear more than once under different DOIs in IJID volume 101; confirm whether
-    these are repeat submissions or different abstracts. No row is removed.'

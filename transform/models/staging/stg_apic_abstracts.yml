@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/apic_abstracts.odcs.yaml
     contract_id: apic_abstracts
-    contract_version: 0.3.3
+    contract_version: 0.4.1
     primary_key: &id001
     - doi
     staging_extensions:
@@ -469,6 +469,19 @@ models:
       logical_type: string
       physical_type: VARCHAR
       source_field: europepmc_retrieved_at
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: last_listed_at
+    data_type: varchar
+    description: Empty when the abstract was listed the last time this registry looked for it (a full reading of
+      the journal supplement's listing, or a sample that held it). Otherwise a later full reading left it out, the
+      abstract is kept, and this is when the listing its stored record was read from was fetched (UTC, text like
+      retrieved_at); a listing that names a work without a title gives no new record.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: last_listed_at
       unit: null
       codes: []
       missing_codes: []

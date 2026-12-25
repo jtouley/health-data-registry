@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/apic_abstracts.odcs.yaml
     contract_id: apic_abstracts
-    contract_version: 0.3.3
+    contract_version: 0.4.1
   data_tests:
   - odcs_check:
       name: apic_abstracts_has_rows
@@ -81,6 +81,20 @@ models:
           contract: contracts/apic_abstracts.odcs.yaml
           checks: The harvester writes this time in UTC to the second, as YYYY-MM-DDTHH:MM:SS+00:00 (doi_harvest,
             isoformat with timespec seconds); any other form is a data failure.
+  - odcs_check:
+      name: apic_abstracts_last_listed_at_is_retrieved_at
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE last_listed_at IS NOT NULL AND last_listed_at IS DISTINCT
+          FROM retrieved_at
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: consistency
+          rule: last_listed_at_is_retrieved_at
+          contract: contracts/apic_abstracts.odcs.yaml
+          checks: A kept row is one the listing last held when its stored record was read, so a filled value is
+            that row's own retrieved_at (doi_harvest.left_out); anything else is a data failure.
   - odcs_check:
       name: apic_abstracts_fill_rate_abstract_number
       arguments:
@@ -828,6 +842,19 @@ models:
       logical_type: string
       physical_type: VARCHAR
       source_field: europepmc_retrieved_at
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: last_listed_at
+    data_type: varchar
+    description: Empty when the abstract was listed the last time this registry looked for it (a full reading of
+      the journal supplement's listing, or a sample that held it). Otherwise a later full reading left it out, the
+      abstract is kept, and this is when the listing its stored record was read from was fetched (UTC, text like
+      retrieved_at); a listing that names a work without a title gives no new record.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: last_listed_at
       unit: null
       codes: []
       missing_codes: []
