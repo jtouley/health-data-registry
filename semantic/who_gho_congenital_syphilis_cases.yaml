@@ -24,7 +24,7 @@ measures:
   column: numeric_value
   kind: count
   unit: reported cases per year
-  description: The number of reported congenital syphilis cases (live births and stillbirths) in the year.
+  description: The number of reported congenital syphilis cases in the year; whether stillbirths are counted varies by country and year.
 metrics:
 - name: congenital_syphilis_reported_cases
   description: Congenital syphilis, reported cases (WHO).

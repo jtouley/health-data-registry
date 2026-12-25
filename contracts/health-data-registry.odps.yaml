@@ -1094,7 +1094,7 @@ outputPorts:
   - name: who_gho_gonorrhoea_isolates_tested
     description: 'WHO GASP: number of gonococcal isolates tested, by antibiotic. Listed, not hosted (WHO''s dataset terms).'
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: who_gho_gonorrhoea_isolates_tested
     customProperties:
     - property: hosted
@@ -1104,7 +1104,7 @@ outputPorts:
   - name: who_gho_gonorrhoea_resistance
     description: 'WHO GASP: share of gonococcal isolates resistant or less susceptible, by antibiotic. Listed, not hosted (WHO''s dataset terms).'
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: who_gho_gonorrhoea_resistance
     customProperties:
     - property: hosted
@@ -1124,7 +1124,7 @@ outputPorts:
   - name: who_gho_hbv_new_infections
     description: New chronic hepatitis B infections, modelled by WHO or reported by the country. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: who_gho_hbv_new_infections
     customProperties:
     - property: hosted
@@ -1134,7 +1134,7 @@ outputPorts:
   - name: who_gho_hcv_new_infections
     description: New hepatitis C infections, modelled by WHO or reported by the country. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: who_gho_hcv_new_infections
     customProperties:
     - property: hosted
@@ -1144,7 +1144,7 @@ outputPorts:
   - name: who_gho_hepatitis_bc_deaths
     description: Deaths from chronic hepatitis B and C combined. Listed, not hosted (WHO's dataset terms).
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: who_gho_hepatitis_bc_deaths
     customProperties:
     - property: hosted

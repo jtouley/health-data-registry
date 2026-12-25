@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/who_gho_gonorrhoea_resistance.odcs.yaml
     contract_id: who_gho_gonorrhoea_resistance
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
   columns:

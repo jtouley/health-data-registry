@@ -73,7 +73,7 @@ schema:
         url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/pneumoccocal-conjugate-vaccines-(pcv3)-immunization-coverage-among-1-year-olds-(-)
     verifiedStatements:
     - question: What was pneumococcal conjugate vaccine coverage in Nigeria in the latest year?
-    - question: Where is pneumococcal conjugate vaccine coverage lowest?
+    - question: How has pneumococcal conjugate vaccine coverage in Nigeria changed over the years?
   customProperties:
   - property: totalRows
     value: spatial_dim_type IN ('REGION', 'GLOBAL', 'WORLDBANKINCOMEGROUP')
@@ -345,6 +345,7 @@ customProperties:
     description: 'None: the indicator carries no reliability mark.'
 - property: openQuestions
   value:
+  - 'Does a coverage of 0 mean the vaccine is not in the national schedule? 1,496 of 3,705 rows are 0.'
   - 'Licence: the same WHO Terms and Conditions for datasets as who_gho_tb_incidence (public health purposes, no
     commercial promotion, only minimal changes without WHO''s written authorization). Maintainer to confirm, as
     for tuberculosis.'

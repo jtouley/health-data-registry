@@ -21,6 +21,10 @@ models:
     data_type: varchar
     description: 'The reporting jurisdiction: a state, DC, a territory or freely associated state, or a city that
       reports separately.'
+  - name: jurisdiction_partial_note
+    data_type: varchar
+    description: Why this label covers only part of the place it is named after, as this registry's contract for
+      the source explains it; empty for a whole place.
   - name: row_count
     data_type: bigint
     description: How many of the source's rows carry this label.

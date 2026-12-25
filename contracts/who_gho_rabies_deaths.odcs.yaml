@@ -96,7 +96,7 @@ schema:
       organismResistance: null
       period: time_dim
       provisionalFlag: null
-    description: One indicator, so one condition and one definition (WHO's indicator metadata).
+    description: 'One indicator, so one condition. Its case definition varies by country (WHO''s indicator metadata): laboratory-confirmed only, or also clinically diagnosed.'
   properties:
   - name: id
     physicalType: BIGINT

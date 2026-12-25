@@ -48,9 +48,8 @@ caveats:
 - 'The column CDC describes as percent coverage holds a fraction from 0 to 1 (0.53 is 53 percent): 0 to 0.89 over
   the whole table on 2026-12-25. It is shown as published.'
 - Figures are cumulative from 1 July through the month shown, so months are never added; the series read May.
-- Cities (Chicago, Houston, New York City, Philadelphia) have their own rows beside states; CDC does not say there
-  whether a state's row includes them, so don't add them.
-- Some rows carry no number (8,100 of 32,720 on 2026-12-25); it is not a zero.
+- The New York State row leaves out New York City, and the Pennsylvania row leaves out Philadelphia County; each city has its own rows. CDC reports Chicago's data with Illinois and publishes no Chicago figure. CDC does not say whether the Texas row includes Houston, so don't add those two.
+- Some rows carry no number (8,100 of 32,720 on 2026-12-25); it is not a zero. Nine jurisdictions have none in any season (Chicago, Hawaii, Houston, Kansas, Massachusetts, Nebraska, Rhode Island, South Carolina, Virginia), and 31 of 63 had none for adults 65 and older in May 2025-26, Michigan among them. A season has no figure in these series until its May data are published; earlier months are in the table (query_sql). CDC says the estimates may underestimate coverage where a jurisdiction's records are incomplete, include valid and invalid doses, people who have died and people with unknown addresses, and that a month's figure can change later.
 gbd:
   location_column: jurisdiction
   causes: []

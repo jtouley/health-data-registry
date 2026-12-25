@@ -51,6 +51,7 @@ series:
   label: Malaria deaths (WHO estimate)
   metric: malaria_deaths
   measure: estimate
+  estimate_of: deaths
   location_dimension: place
   time_dimension: year
   asked_with:

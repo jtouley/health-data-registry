@@ -162,8 +162,8 @@ models:
           dimension: completeness
           rule: fill_rate_numeric_value
           contract: contracts/who_gho_congenital_syphilis_cases.odcs.yaml
-          checks: No row has a value for the number of reported congenital syphilis cases (live births and stillbirths)
-            in the year.
+          checks: No row has a value for the number of reported congenital syphilis cases in the year; whether stillbirths
+            are counted varies by country and year.
   - odcs_check:
       name: who_gho_congenital_syphilis_cases_fill_rate_comments
       arguments:
@@ -274,7 +274,8 @@ models:
       missing_codes: []
   - name: numeric_value
     data_type: double
-    description: The number of reported congenital syphilis cases (live births and stillbirths) in the year.
+    description: The number of reported congenital syphilis cases in the year; whether stillbirths are counted varies
+      by country and year.
     meta:
       logical_type: number
       physical_type: DOUBLE

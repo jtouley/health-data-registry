@@ -129,7 +129,8 @@ models:
           severity: warn
   - name: numeric_value
     data_type: double
-    description: The number of reported congenital syphilis cases (live births and stillbirths) in the year.
+    description: The number of reported congenital syphilis cases in the year; whether stillbirths are counted varies
+      by country and year.
     meta:
       logical_type: number
       physical_type: DOUBLE

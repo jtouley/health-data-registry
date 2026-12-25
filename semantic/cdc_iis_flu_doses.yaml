@@ -7,7 +7,7 @@ dimensions:
   column: jurisdiction
   type: categorical
   non_additive: true
-  non_additive_reason: cities may sit inside their states
+  non_additive_reason: a city's row and its state's row are not to be added
   description: State, territory or separately reporting city.
 - name: season
   column: current_season

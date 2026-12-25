@@ -11,8 +11,7 @@ description:
   usage: Read one value for a place and year. Fetched from WHO at run time; never mirrored. A failed data check
     comes with the answer as a plain-words caveat and the rows are shown as WHO published them.
   limitations: 'Case definitions vary between and within countries; WHO says underreporting and overreporting can
-    be a problem. Read the row''s comments: they name the source and, on many rows, say whether stillbirths are
-    counted. WHO''s table has no region or global row (checked 2026-12-25). A missing country is not a zero. A country''s
+    be a problem. Whether stillbirths are counted varies by country and by year, so a change over time can be a change of definition. The row''s comment, shown with the figure where WHO gives one, names the source and often says. WHO''s table has no region or global row (checked 2026-12-25). A missing country is not a zero. A country''s
     count is not a rate. Don''t compare countries of different size without a population. WHO''s Terms and Conditions
     for datasets apply: public health purposes only, no commercial promotion, only minimal changes without WHO''s
     written authorization.'
@@ -30,8 +29,7 @@ description:
     url: https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions
     description: WHO's Terms and Conditions for datasets (read 2026-11-25)
 context:
-  instructions: 'WHO indicator CaseCS: the number of reported congenital syphilis cases (live births and stillbirths)
-    in the year. One row is one place in one year. The figures are WHO''s, read live and never stored; give WHO''s
+  instructions: 'WHO indicator CaseCS: the number of reported congenital syphilis cases in the year; whether stillbirths are counted varies by country and year. One row is one place in one year. The figures are WHO''s, read live and never stored; give WHO''s
     terms with them.'
   constraints:
   - id: who-terms
@@ -68,8 +66,7 @@ schema:
       constraint: Do not present a sum of these rows as a world total; a country with no row or number is not in
         it.
     - id: definitions-differ
-      constraint: Do not compare countries without saying that their case definitions differ, including whether
-        stillbirths are counted.
+      constraint: Do not compare countries, or one country's years, without saying that case definitions differ, including whether stillbirths are counted.
       authoritativeDefinitions:
       - type: businessDefinition
         url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/congenital-syphilis-number-of-reported-cases
@@ -99,7 +96,7 @@ schema:
       organismResistance: null
       period: time_dim
       provisionalFlag: null
-    description: One indicator, so one condition and one definition (WHO's indicator metadata).
+    description: One indicator, so one condition. Its case definition varies by country and year (WHO's indicator metadata); many rows' comments say how.
   properties:
   - name: id
     physicalType: BIGINT
@@ -223,7 +220,7 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: The number of reported congenital syphilis cases (live births and stillbirths) in the year.
+    description: The number of reported congenital syphilis cases in the year; whether stillbirths are counted varies by country and year.
     customProperties:
     - property: role
       value: measure
@@ -253,6 +250,8 @@ schema:
     description: 'WHO''s note on the row: the reporting source (such as ECDC or a WHO form) and, on many rows, whether
       the country''s case definition includes stillbirths.'
     customProperties:
+    - property: noteFor
+      value: numeric_value
     - property: role
       value: attribute
     - property: sourceField

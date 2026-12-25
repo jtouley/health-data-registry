@@ -303,3 +303,21 @@ models:
       not from this column.'
     meta:
       derived_from_contract: true
+  - name: jurisdiction_key
+    data_type: varchar
+    description: 'The same label written the same way in every year, so one place or group matches across years:
+      upper case, with dots and edge spaces removed, and a label the publisher renamed read as the label it continues.'
+    meta:
+      derived_from_contract: true
+  - name: jurisdiction_label
+    data_type: varchar
+    description: The label as that row printed it, except a label the publisher renamed, which reads as the earlier
+      label it continues, so a renamed place or group has one name in every year.
+    meta:
+      derived_from_contract: true
+  - name: jurisdiction_partial_note
+    data_type: varchar
+    description: Why this label covers only part of the place it is named after, as this registry's contract for
+      the source explains it; empty for a whole place.
+    meta:
+      derived_from_contract: true

@@ -14,10 +14,7 @@ description:
     not a survey: a different measure from FluVaxView''s coverage (cdc_fluvaxview_coverage). CDC publishes no national
     figure, because not all jurisdictions report. The column CDC describes as percent coverage holds a fraction
     from 0 to 1 (0.53 is 53 percent): 0 to 0.89 over the whole table on 2026-12-25. It is shown as published. Figures
-    are cumulative from 1 July through the month shown, so months are never added; the series read May. Cities (Chicago,
-    Houston, New York City, Philadelphia) have their own rows beside states; CDC does not say there whether a state''s
-    row includes them, so don''t add them. Some rows carry no number (8,100 of 32,720 on 2026-12-25); it is not
-    a zero.'
+    are cumulative from 1 July through the month shown, so months are never added; the series read May. The New York State row leaves out New York City, and the Pennsylvania row leaves out Philadelphia County; each city has its own rows. CDC reports Chicago''s data with Illinois and publishes no Chicago figure. CDC does not say whether the Texas row includes Houston, so don''t add those two. Some rows carry no number (8,100 of 32,720 on 2026-12-25); it is not a zero. Nine jurisdictions have none in any season (Chicago, Hawaii, Houston, Kansas, Massachusetts, Nebraska, Rhode Island, South Carolina, Virginia), and 31 of 63 had none for adults 65 and older in May 2025-26, Michigan among them. A season has no figure in these series until its May data are published; earlier months are in the table (query_sql). CDC says the estimates may underestimate coverage where a jurisdiction''s records are incomplete, include valid and invalid doses, people who have died and people with unknown addresses, and that a month''s figure can change later.'
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://data.cdc.gov/d/ivdz-qhnr
@@ -87,6 +84,16 @@ schema:
         match: state_name
         matchOnly: true
         column: jurisdiction
+        places:
+          N. Mariana Islands:
+            key: US-69
+            level: state
+          Republic of Palau:
+            key: PLW
+            level: country
+          Federated States of Micronesia:
+            key: FSM
+            level: country
     description: A state or DC by name. Cities and territories the reference doesn't name are queued.
   - property: idDimensions
     value:
@@ -155,6 +162,14 @@ schema:
     description: 'The reporting jurisdiction: a state, DC, a territory or freely associated state, or a city that
       reports separately.'
     customProperties:
+    - property: renamedLabels
+      value: {N. Mariana Islands: Northern Mariana Islands, Republic of Palau: Palau, Federated States of Micronesia: Micronesia}
+      description: CDC's labels for three Pacific jurisdictions, and the names people ask for.
+    - property: partialPlaces
+      value:
+        New York State: New York State without New York City, which reports on its own; not the whole state of New York
+        Pennsylvania: Pennsylvania without Philadelphia County, which reports on its own; not the whole state
+      description: "CDC's footnote: New York state data exclude New York City and Pennsylvania state data exclude Philadelphia County."
     - property: role
       value: dimension
     - property: sourceField
@@ -353,20 +368,18 @@ customProperties:
     description: 'None: CDC marks no value unreliable.'
 - property: openQuestions
   value:
-  - Does a state's row include its separately listed city (Chicago, Houston, New York City, Philadelphia)? Is 'New
-    York State' the state without New York City? Not stated in the dataset metadata.
+  - Does the Texas row include Houston, which has rows of its own? Not stated in the dataset metadata.
   - The column description says percent; the values are fractions. Confirm the scale with CDC.
   - 'Headline month: the series read May, a draft choice (the season''s later months are in the table); a maintainer
     confirms it.'
-  - Population is a Census estimate (column description); which vintage and whether it matches the registry's catchment
-    is not stated.
-  - How complete is each registry's reporting? Not in this table.
+  - Population is the previous year's Census estimate for states and localities (CDC's footnote); whether it matches each registry's catchment is not stated.
+  - How complete is each registry's reporting? CDC says it varies and publishes no measure of it here.
 - property: evidence
   value:
   - retrieved_at: '2026-12-25'
     url: https://data.cdc.gov/api/views/ivdz-qhnr.json
     quotes:
-    - Influenza vaccination coverage for children and adults is assessed through U.S. jurisdictions’ Immunization
+    - Influenza (flu) vaccination coverage for children and adults is assessed through U.S. jurisdictions’ Immunization
       Information Systems Resources (IIS) data, submitted from jurisdictions to CDC monthly, in aggregate, by age
       group.
     - Monthly estimates shown are cumulative, reflecting all persons vaccinated from July 1 through a given month
@@ -374,6 +387,14 @@ customProperties:
     - National estimates are not presented since not all U.S. jurisdictions are currently reporting their IIS data
       to CDC.
   - retrieved_at: '2026-12-25'
+    url: https://data.cdc.gov/api/views/ivdz-qhnr.json
+    quotes:
+    - New York state data exclude New York City and Pennsylvania state data exclude Philadelphia County.
+    - Chicago is a funded jurisdiction; however, their data are reported with Illinois due to lack of a comparable denominator to calculate coverage.
+    - IIS estimates may underestimate coverage due to incompleteness of data in certain jurisdictions.
+    - Data displayed include both valid and invalid doses, persons with last known addresses in the jurisdiction, and persons with unknown addresses within the jurisdiction.
+    - Number of doses administered and coverage estimates for a given month may change over time for some jurisdictions.
+  - retrieved_at: '2026-12-25'
     url: https://data.cdc.gov/resource/ivdz-qhnr.json
     supports: 'Exact structural facts: 32,720 rows; no repeated season, month, jurisdiction and age group; 63 jurisdictions;
-      seasons 2022-23 to 2026-27.'
+      seasons 2022-23 to 2026-27. 32 month-to-month steps in numerator go down.'

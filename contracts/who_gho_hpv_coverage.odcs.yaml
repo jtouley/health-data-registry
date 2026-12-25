@@ -11,9 +11,7 @@ description:
   usage: Read one value for a place and year. Fetched from WHO at run time; never mirrored. A failed data check
     comes with the answer as a plain-words caveat and the rows are shown as WHO published them.
   limitations: 'These are WHO/UNICEF estimates of national coverage of girls, with no uncertainty range in this
-    table. Some rows carry no number (1,257 of 2,768 on 2026-12-25); it is not a zero. WHO/UNICEF publish several
-    HPV measures (first or last dose; programme year or by age 15); this indicator''s name does not say which it
-    is. WHO''s Terms and Conditions for datasets apply: public health purposes only, no commercial promotion, only
+    table. Some rows carry no number (1,257 of 2,768 on 2026-12-25); it is not a zero. WHO''s indicator page calls it HPV vaccination programme coverage: the percentage of target girls who have received the recommended doses in a given year. WHO/UNICEF''s method notes add that the denominator is always the whole national cohort, so a subnational programme can show a low national figure. WHO''s Terms and Conditions for datasets apply: public health purposes only, no commercial promotion, only
     minimal changes without WHO''s written authorization.'
   authoritativeDefinitions:
   - type: canonicalUrl
@@ -23,8 +21,11 @@ description:
     url: https://ghoapi.azureedge.net/api/Indicator
     description: GHO indicator list giving the code and name
   - type: businessDefinition
+    url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/girls-aged-15-years-old-that-received-the-recommended-doses-of-hpv-vaccine
+    description: 'WHO''s indicator metadata: definition and method (IMRID 5560, read 2026-12-25)'
+  - type: businessDefinition
     url: https://cdn.who.int/media/docs/default-source/immunization/wuenic/notes_who_unicef_hpv_estimates_2025.pdf
-    description: 'WHO''s indicator metadata: definition and method (read 2026-12-25)'
+    description: 'WHO/UNICEF method notes on the 2024 revision, released July 2025 (read 2026-12-25)'
   - type: businessDefinition
     url: https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions
     description: WHO's Terms and Conditions for datasets (read 2026-11-25)
@@ -349,10 +350,15 @@ customProperties:
     for tuberculosis.'
   - WHO has announced a successor to the GHO OData API; when ghoapi.azureedge.net is retired the adapter and api_url
     must move. Current status not checked.
-  - 'Which of WHO/UNICEF''s HPV measures is SDGHPVRECEIVED: first or last dose, programme year or by age 15? No
-    page read names the indicator code.'
+  - 'Do the region, income group and global rows use the same programme-year measure? WHO''s page also speaks of coverage by 15 years of age.'
 - property: evidence
   value:
+  - retrieved_at: '2026-12-25'
+    url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/girls-aged-15-years-old-that-received-the-recommended-doses-of-hpv-vaccine
+    quotes:
+    - 'Short name: HPV vaccination programme coverage'
+    - The percentage of target population (girls) who have received the recommended doses of HPV vaccine in a given year.
+    - 'IMRID: 5560'
   - retrieved_at: '2026-12-25'
     url: https://cdn.who.int/media/docs/default-source/immunization/wuenic/notes_who_unicef_hpv_estimates_2025.pdf
     quotes:

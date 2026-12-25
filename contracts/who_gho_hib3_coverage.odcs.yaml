@@ -342,6 +342,7 @@ customProperties:
     description: 'None: the indicator carries no reliability mark.'
 - property: openQuestions
   value:
+  - 'Does a coverage of 0 mean the vaccine is not in the national schedule? 1,054 of 5,337 rows are 0.'
   - 'Licence: the same WHO Terms and Conditions for datasets as who_gho_tb_incidence (public health purposes, no
     commercial promotion, only minimal changes without WHO''s written authorization). Maintainer to confirm, as
     for tuberculosis.'

@@ -3,20 +3,24 @@
 -- dim_place matches, else empty, and empty for a label the contract says is only part of that place.
 -- The marts join on these columns; no row is added or removed.
 with labels as (
-select src."jurisdiction", count(*) as row_count from {{ ref('int_cdc_iis_flu_doses') }} as src group by all
+select src."jurisdiction", src."jurisdiction_partial_note", count(*) as row_count from {{ ref('int_cdc_iis_flu_doses') }} as src group by all
 )
 
-select src."jurisdiction", src.row_count, k.place_key as place_key from labels as src
+select src."jurisdiction", src."jurisdiction_partial_note", src.row_count, case when src."jurisdiction_partial_note" is null then k.place_key end as place_key from labels as src
 left join (
         select label_key, min(place_key) as place_key
         from (
             select regexp_replace(upper(trim(regexp_replace(CAST(place_name AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where place_level in ('state', 'city')
-
+            and regexp_replace(upper(trim(regexp_replace(CAST(place_name AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('FEDERATED STATES OF MICRONESIA', 'N MARIANA ISLANDS', 'REPUBLIC OF PALAU')
             union select regexp_replace(upper(trim(regexp_replace(CAST(postal AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('state', 'city')
+            and regexp_replace(upper(trim(regexp_replace(CAST(postal AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('FEDERATED STATES OF MICRONESIA', 'N MARIANA ISLANDS', 'REPUBLIC OF PALAU')
+            union select 'N MARIANA ISLANDS', 'US-69'
+            union select 'REPUBLIC OF PALAU', 'PLW'
+            union select 'FEDERATED STATES OF MICRONESIA', 'FSM'
             union select 'NEW YORK STATE', 'US-36'
         ) as named
         group by label_key

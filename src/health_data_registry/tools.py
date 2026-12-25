@@ -733,7 +733,7 @@ def series_for(
 
     def fits(s: Series) -> bool:
         s_kind = "weekly" if s.week_dimension else "age" if s.age_dimension else "plain"
-        return s_kind == kind and (measure is None or s.measure == measure)
+        return s_kind == kind and s.is_of(measure)
 
     for ds in registry:
         if source_id and ds.id != source_id:
@@ -1066,7 +1066,7 @@ def _only_negated(name_words: str, words: set[str]) -> bool:
     """Whether a name is of what the words leave out: "HIV-negative" does not name HIV, and a chronic infection is
     not the "acute" one asked for."""
     said = name_words.split()
-    if "acute" in words and "chronic" in said and "acute" not in said:
+    if "acute" in words and "chronic" not in words and "chronic" in said and "acute" not in said:
         return True
     for word in words - {"negative"}:
         after = [said[i + 1] if i + 1 < len(said) else "" for i, w in enumerate(said) if w == word]
@@ -1181,7 +1181,7 @@ def with_linked(
             out += [
                 (ds, s)
                 for s in ds.condition_series(label)
-                if (s.metric, s.measure) in kinds and (measure is None or s.measure == measure)
+                if (s.metric, s.measure) in kinds and s.is_of(measure)
             ]
     return out
 
@@ -2719,7 +2719,8 @@ def _all_gates(ds: Dataset) -> list[str]:
 
 
 def declared_measures(ds: Dataset) -> set[str]:
-    return {s.measure for s in ds.semantic.series} | {g.measure for g in ds.semantic.generic_series}
+    of = {s.estimate_of for s in ds.semantic.series if s.estimate_of}
+    return of | {s.measure for s in ds.semantic.series} | {g.measure for g in ds.semantic.generic_series}
 
 
 def _all_series(ds: Dataset) -> list[Series]:

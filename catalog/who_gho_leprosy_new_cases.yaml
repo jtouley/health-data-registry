@@ -39,7 +39,7 @@ caveats:
 - 'As national programmes reported them: not estimates of how many people had leprosy.'
 - Some rows carry no number (1,069 of 3,963 on 2026-12-25); each is kept and marked as not published. It is not
   a zero. WHO prints 'No data' for these.
-- WHO's table has region rows for only the Americas and South-East Asia (checked 2026-12-25).
+- WHO's table has aggregate rows for 2013 only (the Americas, South-East Asia, three income groups and the world), so there is no regional or world series (checked 2026-12-25).
 - A country's count is not a rate. Don't compare countries of different size without a population.
 - WHO's Terms and Conditions for datasets (https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions,
   read 2026-11-25) allow use for public health purposes with attribution, forbid use in promoting a commercial enterprise,

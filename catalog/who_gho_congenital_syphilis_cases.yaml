@@ -16,8 +16,7 @@ geography:
 - country
 - nation
 shape: surveillance_series
-grain: One row is one country in one year, with the number of reported congenital syphilis cases (live births and
-  stillbirths) in the year.
+grain: One row is one country in one year, with the number of reported congenital syphilis cases in the year; whether stillbirths are counted varies by country and year.
 refresh: annual
 licence:
   id: WHO-dataset-terms
@@ -37,7 +36,7 @@ source:
 codebook_url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/congenital-syphilis-number-of-reported-cases
 caveats:
 - Case definitions vary between and within countries; WHO says underreporting and overreporting can be a problem.
-- 'Read the row''s comments: they name the source and, on many rows, say whether stillbirths are counted.'
+- 'Whether stillbirths are counted varies by country and by year, so a change over time can be a change of definition. The row''s comment, shown with the figure where WHO gives one, names the source and often says.'
 - WHO's table has no region or global row (checked 2026-12-25). A missing country is not a zero.
 - A country's count is not a rate. Don't compare countries of different size without a population.
 - WHO's Terms and Conditions for datasets (https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions,

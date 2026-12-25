@@ -283,3 +283,32 @@ def test_a_shared_word_alone_is_not_called_vaccination_coverage(who_registry: Re
 def test_a_misspelt_question_is_still_offered_the_death_series(who_registry: Registry, asked: str) -> None:
     offered = tools.near_spellings(who_registry, asked)
     assert any("death" in label.lower() for label in offered), offered
+
+
+def test_malaria_deaths_can_be_asked_for_by_measure(who_registry: Registry) -> None:
+    found = {ds.id for ds, _ in tools.series_for(who_registry, "malaria", measure="deaths")}
+    assert "who_gho_malaria_deaths" in found
+    (_, s), *_ = tools.series_for(who_registry, "malaria deaths", source_id="who_gho_malaria_deaths")
+    assert s.gbd_measure(who_registry.words.gbd_measure_for_series_measure) == "deaths"
+
+
+@pytest.mark.parametrize(
+    ("ds", "asked", "said"),
+    [
+        ("who_gho_congenital_syphilis_cases", "congenital syphilis", "stillbirths"),
+        ("who_gho_gonorrhoea_resistance", "gonorrhoea ciprofloxacin resistance", "covers 2021-2022"),
+    ],
+)
+def test_what_who_says_about_a_row_comes_with_its_figure(
+    who_registry: Registry, tmp_path: Path, ds: str, asked: str, said: str
+) -> None:
+    eng = _engine(who_registry, tmp_path / "lake", ds, _synthetic(ds))
+    out = tools.get_series(who_registry, eng, condition=asked, source_id=ds, fmt="json")
+    assert isinstance(out, dict), out
+    flags = [str(r[out["columns"].index("flag")]) for r in out["rows"]]
+    assert any(said in f for f in flags) and "covers 2022" not in " ".join(flags), out
+
+
+def test_a_question_asking_both_acute_and_chronic_hepatitis_b_keeps_chronic(who_registry: Registry) -> None:
+    found = tools.series_for(who_registry, "acute and chronic hepatitis B")
+    assert any("chronic" in s.condition.lower() for _, s in found), found

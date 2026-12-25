@@ -12,7 +12,7 @@ description:
     comes with the answer as a plain-words caveat and the rows are shown as WHO published them.
   limitations: 'As national programmes reported them: not estimates of how many people had leprosy. Some rows carry
     no number (1,069 of 3,963 on 2026-12-25); each is kept and marked as not published. It is not a zero. WHO prints
-    ''No data'' for these. WHO''s table has region rows for only the Americas and South-East Asia (checked 2026-12-25).
+    ''No data'' for these. WHO''s table has aggregate rows for 2013 only (the Americas, South-East Asia, three income groups and the world), so there is no regional or world series (checked 2026-12-25).
     A country''s count is not a rate. Don''t compare countries of different size without a population. WHO''s Terms
     and Conditions for datasets apply: public health purposes only, no commercial promotion, only minimal changes
     without WHO''s written authorization.'
@@ -331,6 +331,7 @@ customProperties:
     description: 'None: the indicator carries no reliability mark.'
 - property: openQuestions
   value:
+  - The 2013 South-East Asia row (155,385) differs from the sum of its countries' rows that year (138,529); WHO's table doesn't say why.
   - 'Licence: the same WHO Terms and Conditions for datasets as who_gho_tb_incidence (public health purposes, no
     commercial promotion, only minimal changes without WHO''s written authorization). Maintainer to confirm, as
     for tuberculosis.'
@@ -341,8 +342,7 @@ customProperties:
   - retrieved_at: '2026-12-25'
     url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/number-of-new-leprosy-cases
     quotes:
-    - 'Definition: A case of leprosy is a person having one or more of the following: (i) hypo-pigmented skin lesion
-      with loss of sensation,'
+    - 'Definition: A case of leprosy is a person having one or more of the following: (i) hypo-pigmented skin lesion with loss of sensation, (ii)Impairment or involvement of nerves as demonstrated by (a) loss of sensation or (b) weakness of hands/feet/or face or (c ) autonomic function disorders such as anhidrosis (dry Skin) (iii) visible deformities (iv)signs of disease with demonstrated presence of bacilli in skin smear or histopathological confirmation'
     - The data is as reported by national programmes
     - Leprosy (Hansen disease)
   - retrieved_at: '2026-12-25'
