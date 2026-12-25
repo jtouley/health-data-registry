@@ -14,8 +14,17 @@ from typing import Any
 import pytest
 
 from health_data_registry import tools, transform_gen
-from health_data_registry.registry import Registry, RegistryError, load_registry, norm_label, spelling_key
-from tests.conftest import CATALOG, SEMANTIC, write_registry
+from health_data_registry.query import Engine
+from health_data_registry.registry import (
+    ConditionAlias,
+    Registry,
+    RegistryError,
+    load_registry,
+    norm_label,
+    spelling_key,
+)
+from health_data_registry.store import build_snapshot, write_ndjson
+from tests.conftest import CATALOG, SEMANTIC, raw_fetch, write_registry
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -311,4 +320,125 @@ def test_a_catalog_alias_still_reads_as_its_label(catalogue: Registry) -> None:
     labels, row = catalogue.conditions.exact("cms_hai_state", "CLABSI")
     assert labels == ["Central Line Associated Bloodstream Infection (ICU + select Wards)"]
     assert row is not None and row.name_kind == "catalog_alias" and row.note is None
-    assert catalogue.conditions.exact("cdc_arbonet_wnv", "West Nile")[0] == ["West Nile virus disease"]
+
+
+# ------------------------------------------------- names moved from the catalog's conditions.aliases (#781)
+# Each still reads the series and rows it read as a catalog alias, and now brings its note, only when it is asked.
+
+STI, HIV, ILI = "cdc_sti_state_rates", "cdc_hiv_diagnoses_characteristics", "cdc_fluview_ilinet"
+
+# (source, the name moved, the publisher's label it reads as)
+MOVED = [
+    *(
+        (f"cdc_arbonet_{k}", name, f"{virus} virus disease")
+        for k, virus, names in (
+            ("eee", "Eastern equine encephalitis", ["Eastern equine encephalitis"]),
+            ("jcv", "Jamestown Canyon", ["Jamestown Canyon"]),
+            ("lac", "La Crosse", []),
+            ("pow", "Powassan", ["Powassan"]),
+            ("sle", "St. Louis encephalitis", ["St. Louis encephalitis"]),
+            ("wnv", "West Nile", ["West Nile"]),
+        )
+        for name in [f"{virus} virus", *names]
+    ),
+    (ILI, "ILI", "Influenza-like illness"),
+    (STI, "P&S syphilis", "Primary and secondary syphilis"),
+    (STI, "CS", "Congenital syphilis"),
+    (HIV, "HIV infection", "HIV"),
+]
+IDS = [f"{ds}-{name}" for ds, name, _ in MOVED]
+
+
+def _records(ds: str) -> list[dict[str, str]]:
+    doc = {"document_url": "https://www.cdc.gov/x.csv", "document_sha256": "1" * 64,
+           "document_retrieved_at": "2026-12-11T00:00:00+00:00"}  # fmt: skip
+    if ds == ILI:
+        cols = ["REGION TYPE", "REGION", "YEAR", "WEEK", "% WEIGHTED ILI", "%UNWEIGHTED ILI", "AGE 0-4",
+                "AGE 25-49", "AGE 25-64", "AGE 5-24", "AGE 50-64", "AGE 65", "ILITOTAL", "NUM. OF PROVIDERS",
+                "TOTAL PATIENTS"]  # fmt: skip
+        rows = [["States", "Michigan", "2026", "46", "X", "3.9", "X", "X", "X", "X", "X", "X", "150", "60",
+                 "3850"]]  # fmt: skip
+    elif ds == STI:
+        cols = ["STI", "Year", "State Name", "State USPS", "State FIPS", "Rate", "Rate Category"]
+        rows = [[sti, "2023", "Michigan", "MI", "26", rate, "made up"]
+                for sti, rate in (("Primary and secondary syphilis", "1.5"), ("Congenital syphilis", "2.5"))]  # fmt: skip
+    elif ds == HIV:
+        years = ["2020 (COVID-19 pandemic)a", "2021", "2022", "2023", "2024"]
+        cells = {f"{y} | {c}": "10" for y in years for c in ("No.", "Rateb")}
+        total = {"sheet_row": "1", "characteristic": "Total", "characteristic_group": "Region of residencej",
+                 "transmission_group": None, "area": "United States"}  # fmt: skip
+        return [total | cells | doc]
+    else:
+        cols = ["Type", "Year", "State", "Reported Cases", "Legend categories"]
+        rows = [[kind, "2025", "MI", n, "1 to 3"]
+                for kind, n in (("All disease cases", "3"), ("Neuroinvasive disease cases", "2"))]  # fmt: skip
+    return [dict(zip(cols, r, strict=True)) | doc for r in rows]
+
+
+@pytest.fixture(scope="module")
+def as_aliases() -> Registry:
+    """The real catalog as it was: each moved name declared as a catalog alias and not as a synonym."""
+    reg = load_registry(ROOT)
+    for ds_id, name, label in MOVED:
+        source = reg.get(ds_id)
+        source.semantic.condition_synonyms[:] = [
+            s for s in source.semantic.condition_synonyms if s.synonym != name
+        ]
+        alias = ConditionAlias(alias=name, label=label, source="as before", review="publisher_codebook")
+        source.entry.conditions.aliases.append(alias)
+    return reg
+
+
+def _engine(registry: Registry, tmp_path: Path, ds: str) -> Engine:
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    records = _records(ds)
+    f = tmp_path / "r.ndjson"
+    write_ndjson(f, records)
+    build_snapshot(lake, registry.get(ds), [raw_fetch("https://www.cdc.gov/x.csv", records)], [f])
+    return Engine(registry=registry, lake=lake, hub=None, fetch_at_run_time=False)
+
+
+def _series(registry: Registry, words: str, ds: str | None) -> list[tuple[str, str]]:
+    return [(d.id, s.label) for d, s in tools.series_for(registry, words, None, ds)]
+
+
+def _answer(registry: Registry, engine: Engine, words: str, ds: str) -> dict[str, Any]:
+    out = tools.get_series(registry, engine, condition=words, source_id=ds, fmt="json")
+    assert isinstance(out, dict) and out["rows"], out
+    return out
+
+
+@pytest.mark.parametrize(("ds", "name", "label"), MOVED, ids=IDS)
+def test_a_moved_name_gets_the_rows_its_label_gets_and_its_note_once(
+    catalogue: Registry, as_aliases: Registry, tmp_path: Path, ds: str, name: str, label: str
+) -> None:
+    source = catalogue.get(ds)
+    assert name not in {a.alias for a in source.entry.conditions.aliases}
+    (declared,) = [s for s in source.semantic.condition_synonyms if s.synonym == name]
+    assert declared.labels == [label]
+    row = as_aliases.conditions.exact(ds, name)[1]
+    assert row is not None and row.name_kind == "catalog_alias"
+    assert _series(catalogue, name, ds) == _series(as_aliases, name, ds) != []
+    assert _series(catalogue, name, None) == _series(as_aliases, name, None)
+    engine = _engine(catalogue, tmp_path, ds)
+    old = _answer(
+        as_aliases, Engine(registry=as_aliases, lake=engine.lake, hub=None, fetch_at_run_time=False), name, ds
+    )
+    new = _answer(catalogue, engine, name, ds)
+    assert new["columns"] == old["columns"] and new["rows"] == old["rows"]
+    (note,) = tools.synonym_notes(catalogue, name, [source, source])
+    assert declared.note in note and declared.quote in note
+    assert [n for n in new["notes"] if declared.note in n] == [note]
+    assert [n for n in new["notes"] if n != note] == old["notes"]
+    assert not [n for n in _answer(catalogue, engine, label, ds)["notes"] if declared.note in n]
+
+
+def test_names_that_stay_in_the_catalog_still_read_as_their_labels(catalogue: Registry) -> None:
+    for ds, name, label in (
+        (ILI, "flu-like illness", "Influenza-like illness"),
+        ("cdc_arbonet_lac", "La Crosse encephalitis", "La Crosse virus disease"),
+    ):
+        labels, row = catalogue.conditions.exact(ds, name)
+        assert labels == [label]
+        assert row is not None and row.name_kind == "catalog_alias" and row.note is None
