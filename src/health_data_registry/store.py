@@ -42,13 +42,15 @@ import re
 import shutil
 import sys
 import tempfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import duckdb
+import sqlglot
+from sqlglot import exp
 
 from health_data_registry.quality import (
     WHOLE_RUN,
@@ -57,7 +59,7 @@ from health_data_registry.quality import (
     blocked_message,
     expected_ids,
 )
-from health_data_registry.registry import CatalogEntry, Dataset
+from health_data_registry.registry import CatalogEntry, Dataset, Dimension
 from health_data_registry.staging import Staged, check_snapshot, write_parquet
 
 _SNAPSHOT_ID = re.compile(r"^\d{8}T\d{6}Z-[0-9a-f]{12}$")
@@ -130,6 +132,10 @@ class Manifest:
     # The sha256 of the contract file the snapshot was built with (registry.Dataset.contract_sha256): the exact
     # text a maintainer's compatibility decision names. None on snapshots made before it was recorded.
     contract_sha256: str | None = None
+    # How current the copy is (ADR 0022 section 2, currency.observe): the latest period it holds, overall and per
+    # place that lags, and the publisher's own latest period where it states one. Empty on snapshots made before
+    # it was recorded; the read path works it out for those.
+    currency: dict[str, Any] = field(default_factory=dict)
 
     @staticmethod
     def read(path: Path) -> Manifest:
@@ -493,6 +499,7 @@ def build_snapshot(
             con.close()
         # The contract's rules run only after the file is closed for writing, on a read-only connection.
         staged = Staged(report, check_snapshot(str(tmp / "data.duckdb"), ds.contract, ds.id))
+        currency = observed_currency(tmp / "data.duckdb", ds)
         manifest = Manifest(
             dataset=ds.id,
             snapshot_id=snapshot_id,
@@ -513,6 +520,7 @@ def build_snapshot(
             quality=staged.quality.as_dict(),
             silver=staged.staging.as_dict(),
             files={name: sha256_file(tmp / name) for name in SNAPSHOT_FILES},
+            currency=currency,
         )
         stored = {k: v for k, v in asdict(manifest).items() if k not in READ_PATH_ONLY}
         (tmp / "manifest.json").write_text(json.dumps(stored, indent=2) + "\n", encoding="utf-8")
@@ -525,6 +533,18 @@ def build_snapshot(
     _promote(lake, ds, manifest)
 
     return manifest
+
+
+def observed_currency(db: Path, ds: Dataset) -> dict[str, Any]:
+    """The copy's data_through (currency.observe), read on a read-only connection to the file just built; empty,
+    never a guess, when it can't be read."""
+    con = duckdb.connect(str(db), read_only=True)
+    try:
+        return observe(ds, lambda sql: con.execute(sql).fetchall())
+    except duckdb.Error:
+        return {}
+    finally:
+        con.close()
 
 
 def load_metadata(
@@ -662,3 +682,114 @@ def write_ndjson(path: Path, records: Sequence[dict[str, Any]]) -> None:
     with path.open("w", encoding="utf-8") as fh:
         for r in records:
             fh.write(json.dumps({k: (None if v is None else str(v)) for k, v in r.items()}) + "\n")
+
+
+# ------------------------------------------------------------------------------------------------- currency
+# How current a copy is (ADR 0022 sections 2 and 4, #775): `data_through` is read from the copy's own rows through
+# the semantic model's time dimensions (an exact structural fact of the copy), overall and per place whose latest
+# period is earlier; recorded in the manifest's `currency` key at load, worked out on read for a copy without it.
+# `publisher_through` is the publisher's own stated latest period, with where it came from; None otherwise, never
+# worked out from the copy, the cadence or the date. Answers never volunteer either: describe_dataset and
+# get_provenance show them, and helpers.py's answer rule gives the two-date sentence only when asked.
+
+# Coarsest first: a period is its year (or season), then its week within it.
+_GRAIN_ORDER = ("year", "season", "school_year", "survey_cycle", "week", "period_end")
+# The places listed as lagging, at most: the rest are counted.
+LAGGING_SHOWN = 12
+
+Run = Callable[[str], Sequence[Sequence[Any]]]
+
+
+def period_dimensions(ds: Dataset) -> list[Dimension]:
+    """The time dimensions that make one period, coarsest first (a weekly source's year, then its week)."""
+    times = [d for d in ds.semantic.dimensions if d.type == "time"]
+    ranked = sorted(
+        times, key=lambda d: _GRAIN_ORDER.index(d.grain) if d.grain in _GRAIN_ORDER else len(_GRAIN_ORDER)
+    )
+    seen: set[str] = set()
+    out = []
+    for d in ranked:
+        if d.column not in seen:
+            seen.add(d.column)
+            out.append(d)
+    return out
+
+
+def _place_dimension(ds: Dataset) -> Dimension | None:
+    dims = {d.name: d for d in ds.semantic.dimensions}
+    for s in ds.semantic.series:
+        if s.location_dimension and s.location_dimension in dims:
+            return dims[s.location_dimension]
+    return None
+
+
+def period_words(dims: Sequence[Dimension], values: Sequence[Any]) -> str:
+    """A period in words: '2026' for a year, 'season 2025-26, week 2026-01-03' for two parts."""
+    if len(values) == 1:
+        return str(values[0])
+    return ", ".join(f"{d.name.replace('_', ' ')} {v}" for d, v in zip(dims, values, strict=True))
+
+
+def observe(ds: Dataset, run: Run, table: str | None = None) -> dict[str, Any]:
+    """The copy's data_through, overall and for each place whose latest period is earlier, from `run` (one query
+    over the dataset's table, returning rows). Empty when the model declares no time dimension."""
+    dims = period_dimensions(ds)
+    if not dims:
+        return {}
+    cols = [exp.column(d.column, quoted=True) for d in dims]
+    key = exp.Array(expressions=cols)
+    source = exp.to_identifier(table or ds.id, quoted=True)
+    has = exp.and_(*(c.is_(exp.null()).not_() for c in cols))
+    top = run(sqlglot.select(exp.Max(this=key)).from_(source).where(has).sql("duckdb"))
+    latest = top[0][0] if top and top[0] and top[0][0] is not None else None
+    if latest is None:
+        return {}
+    out: dict[str, Any] = {
+        "data_through": period_words(dims, latest),
+        "period_columns": [d.column for d in dims],
+        "lagging_places": {},
+        "lagging_more": 0,
+    }
+    place = _place_dimension(ds)
+    if place is not None:
+        pcol = exp.column(place.column, quoted=True)
+        q = (
+            sqlglot.select(pcol, exp.Max(this=key).as_("through"))
+            .from_(source)
+            .where(exp.and_(has, pcol.is_(exp.null()).not_()))
+            .group_by(pcol)
+            .order_by(pcol)
+        )
+        behind = [(str(p), t) for p, t in run(q.sql("duckdb")) if t is not None and list(t) != list(latest)]
+        out["lagging_places"] = {p: period_words(dims, t) for p, t in behind[:LAGGING_SHOWN]}
+        out["lagging_more"] = max(0, len(behind) - LAGGING_SHOWN)
+        out["place_column"] = place.column
+    out["publisher_through"] = None
+    return out
+
+
+def currency_lines(ds: Dataset, cur: Mapping[str, Any]) -> list[str]:
+    """The How current lines describe_dataset and get_provenance show (ADR 0022 section 4): the registry's latest
+    period, the places behind it, and the publisher's own latest period where it states one."""
+    if not cur.get("data_through"):
+        return [f"The registry's copy of {ds.entry.title} has no dated rows to say how current it is."]
+    lines = [f"The registry's copy runs through {cur['data_through']}."]
+    lag = cur.get("lagging_places") or {}
+    if lag:
+        more = int(cur.get("lagging_more") or 0)
+        lines.append(
+            "Places whose latest period is earlier: "
+            + "; ".join(f"{p} through {t}" for p, t in lag.items())
+            + (f"; and {more} more" if more else "")
+            + "."
+        )
+    pub = cur.get("publisher_through")
+    if isinstance(pub, Mapping) and pub.get("value"):
+        lines.append(
+            f"{ds.entry.publisher} has published data through {pub['value']} (as {pub.get('from')} states)."
+        )
+    else:
+        lines.append(
+            f"{ds.entry.publisher}'s own latest period isn't recorded here; its page has it: {ds.entry.source.landing_url}"
+        )
+    return lines

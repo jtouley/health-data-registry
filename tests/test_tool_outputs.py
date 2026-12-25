@@ -136,7 +136,7 @@ def test_list_sources_exact(registry: Registry, lake: Path) -> None:
                     "audit_contract_version"],
         "rows": [["toy_cases", "Toy notifiable condition cases by state and year", "CDC", "2022-2024",
                   "nation state", "weekly", "2026-11-24T12:00:00", "draft", "passed",
-                  "https://data.cdc.gov/d/toy0-toy0", "the local lake (a maintainer's copy)",
+                  "https://data.cdc.gov/d/toy0-toy0", "the local lake (a maintainer's copy, built on this computer, not a published release)",
                   "227232863363b7f6d297ffab7de67fbf91f8890d5c439fd8f6baa52464a41c9d",
                   _snapshot_id(lake), "0.1.0"]],
         "notes": ["review = draft means the project's maintainer hasn't yet checked how this source's figures are "
@@ -295,7 +295,7 @@ def test_provenance_and_caveats_exact(registry: Registry, lake: Path) -> None:
         "values).",
         "Each content hash identifies the exact bytes fetched; the same hash means the same data. Hashes, snapshot "
         "ids and contract versions are kept for the record and the registry's provenance log, not for a reply.",
-        "Data from: the local lake (a maintainer's copy). Contract toy_cases version 0.1.0.",
+        "Data from: the local lake (a maintainer's copy, built on this computer, not a published release). Contract toy_cases version 0.1.0.",
     ]
     assert out["notes"][-4].startswith("Add it to a Claude project: ")
     # Like every paged answer, it ends with the source's name, citation and audit record (tools.provenance_notes).

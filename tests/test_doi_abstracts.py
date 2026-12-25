@@ -689,6 +689,11 @@ def test_harvest_reads_every_page_and_writes_one_row_per_doi(registry: Any, tmp_
     assert r1["conference"] == "IDWeek" and r1["year"] == 2025 and r1["granularity"] == "abstract"
     assert r1["abstract_number"] == "1" and r1["abstract_text"] == "Background we studied MRSA."
     assert r1["abstract_tier"] == "public" and r1["abstract_licence"] == CC_BY
+    assert r1["abstract_text_from"] in (
+        "crossref",
+        "openalex",
+        "europepmc",
+    )  # the service the text came from (#724)
     assert r1["page_url"] == r1["doi_url"] == "https://doi.org/10.1093/ofid/ofaf695.001"
     assert r1["poster_url"] is None and r1["category"] is None and r1["session_type"] is None
     assert r1["pubmed_pmid"] == "41000001" and r1["pmcid"] == "PMC9000001"
@@ -845,6 +850,7 @@ def test_harvest_link_only_unverified_and_congress_supplements(registry: Any, tm
     assert s.listed == 1  # unverified: one record, whatever was asked
     (r,) = private.read_rows(tmp_path, ds).rows  # type: ignore[union-attr]
     assert r["abstract_text"] is None and r["abstract_tier"] == "link_only" and r["abstract_licence"] == CC_BY
+    assert r["abstract_text_from"] is None  # no text kept, so no service named
     assert r["granularity"] == "congress" and r["abstract_number"] is None
 
 

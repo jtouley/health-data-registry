@@ -290,6 +290,10 @@ def test_rate_provenance_caveats_prior_work(lake: Path, registry: Registry) -> N
     assert prov["rows"][0][1] == "https://data.cdc.gov/resource/toy0-toy0.json"
     assert len(prov["rows"][0][3]) == 64
     assert "CSTE 2005" in prov["notes"][0]
+    # The serving code, for a study manifest: in fmt="json" only, never in the clinician's text (#972).
+    assert set(prov["serving_code"][0]) == {"app_commit", "uv_lock_sha256"}
+    text = tools.get_provenance(registry, eng, source_id="toy_cases")
+    assert isinstance(text, str) and "uv_lock" not in text and "app_commit" not in text
     cav = tools.list_caveats(registry, condition="syphilis", fmt="json")
     assert ["toy_cases", "not yet confirmed", "Is 'N' a true zero or not notifiable?"] in cav["rows"]
     not_built = tools.find_prior_work(registry, eng, condition="C. auris")

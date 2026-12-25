@@ -29,6 +29,7 @@ select
   "abstract_text" AS "abstract_text",
   "abstract_tier" AS "abstract_tier",
   "abstract_licence" AS "abstract_licence",
+  "abstract_text_from" AS "abstract_text_from",
   "metadata_sources" AS "metadata_sources",
   "metadata_terms" AS "metadata_terms",
   "pubmed_pmid" AS "pubmed_pmid",

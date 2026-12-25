@@ -34,7 +34,10 @@ RULES = (
     "never fill a number from memory or the news; show uncertainty ranges where GBD gives them and say that "
     "observed counts have none; flag provisional, suppressed or partial-geography numbers; when an answer comes "
     "in pages, fetch every page and save all the rows to one CSV file or artifact rather than pasting them into "
-    "the chat; and never ask me for, or accept, patient information."
+    "the chat; when I ask how current the data is or when the latest data is out, answer from describe_dataset "
+    "or get_provenance, never from memory, in one sentence: \"the registry's copy runs through <period>; "
+    "<publisher> has published data through <period>\", giving the publisher's date only where those tools show "
+    "it, else the registry's date and the publisher's page; and never ask me for, or accept, patient information."
 )
 
 # Said on every page of a long answer ({pages} and {total} are filled in), written for the clinician and for Claude.

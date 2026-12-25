@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/apic_abstracts.odcs.yaml
     contract_id: apic_abstracts
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: &id001
     - doi
@@ -387,6 +387,23 @@ models:
     data_tests:
     - not_all_empty:
         name: stg_apic_abstracts_abstract_licence_filled
+        config:
+          severity: warn
+  - name: abstract_text_from
+    data_type: varchar
+    description: Which API supplied abstract_text (crossref, openalex or europepmc), so its source URL, sha256 and
+      retrieved_at are read from that API's own columns; empty when no text is kept, and on rows harvested before
+      it was recorded.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: abstract_text_from
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: stg_apic_abstracts_abstract_text_from_filled
         config:
           severity: warn
   - name: metadata_sources

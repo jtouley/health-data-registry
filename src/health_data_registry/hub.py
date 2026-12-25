@@ -31,12 +31,14 @@ release would add them, and are not in place yet.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import logging
 import math
 import os
 import re
 import shutil
+import stat
 import threading
 from collections import Counter
 from collections.abc import Mapping
@@ -284,9 +286,64 @@ def _owned_privately(path: Path) -> bool:
     return st.st_uid == getuid() and not st.st_mode & 0o022
 
 
+Stamp = tuple[int, int, int, int, int]  # st_dev, st_ino, st_size, st_mtime_ns, st_ctime_ns
+
+
+def stamp_of(st: os.stat_result) -> Stamp:
+    """What identifies one version of a file: a file replaced or changed after it was checked has another."""
+    return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+
+
+def _verified_stamp(file: Path, expected: str) -> Stamp | None:
+    """Hash a file through one descriptor opened without following a link (#85), and return the stamp of exactly
+    the bytes hashed; None when they don't match `expected` or the file is a link or not a regular file. The reader
+    then compares the file it opened with this stamp, so a file swapped after the check is never read as checked."""
+    fd = os.open(file, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0))
+    try:
+        before = os.fstat(fd)
+        if not stat.S_ISREG(before.st_mode):
+            return None
+        key = (
+            str(file.resolve()),
+            *stamp_of(before),
+        )  # the same version of the file is hashed once per process
+        digest = _HASHED.get(key)
+        if digest is None:
+            h = hashlib.sha256()
+            with os.fdopen(os.dup(fd), "rb") as fh:
+                for block in iter(lambda: fh.read(1 << 20), b""):
+                    h.update(block)
+            digest = h.hexdigest()
+            if stamp_of(os.fstat(fd)) != stamp_of(before):
+                return None  # changed while it was read
+            _HASHED[key] = digest
+    finally:
+        os.close(fd)
+    return stamp_of(before) if digest == expected else None
+
+
+def _private_folders(path: Path, lake: Path | None) -> bool:
+    """The snapshot folder and every folder above it up to the lake root, the root included (#85): each a real
+    folder, not a link, owned by this user and not writable by anyone else, so no other account can rename a
+    parent between the check and the read. Without a lake root, the snapshot folder only."""
+    folders = [path]
+    if lake is not None:
+        root = Path(os.path.abspath(lake))
+        here = Path(os.path.abspath(path))
+        if root != here and root not in here.parents:
+            return False
+        folders = [here, *(p for p in here.parents if p == root or root in p.parents)]
+    return all(not f.is_symlink() and f.is_dir() and _owned_privately(f) for f in folders)
+
+
 def verify_lake_snapshot(
-    ds: Dataset, path: Path, manifest: Manifest, files: tuple[str, ...] = READ_FILES
-) -> None:
+    ds: Dataset,
+    path: Path,
+    manifest: Manifest,
+    files: tuple[str, ...] = READ_FILES,
+    *,
+    lake: Path | None = None,
+) -> dict[str, Stamp]:
     """Check a local lake snapshot, as a hub file is checked, when the server connects (issue #74).
 
     The manifest must name this dataset and this snapshot, be built with a contract version the installed one
@@ -295,8 +352,10 @@ def verify_lake_snapshot(
     user and not be writable by anyone else. Raises HubError (code LAKE_UNVERIFIED) with the reason in plain words.
 
     When: Engine.connect calls this each time it (re)connects, checking data.duckdb, the one file it attaches;
-    export-public calls it with SNAPSHOT_FILES before publishing. DuckDB then reads the file by its path, so a
-    change made after the check is read until the next reconnect.
+    export-public calls it with SNAPSHOT_FILES before publishing. Each file is hashed through one descriptor that
+    follows no link, and the stamp of the bytes hashed is returned (#85): the engine compares the file it attached
+    with it, and again before each read, and reconnects (checking afresh) when the file has changed. With `lake`,
+    every folder from the snapshot up to the lake root must be this user's too.
 
     What it proves: that the files are the ones the manifest names, so a damaged or half-written snapshot is
     caught. The manifest sits in the same folder as the data, so anyone who can write the snapshot can also write
@@ -328,20 +387,28 @@ def verify_lake_snapshot(
     listed = manifest.files
     if not isinstance(listed, dict) or not all(isinstance(v, str) for v in listed.values()):
         raise refuse("its manifest's list of fingerprints (sha256) is damaged")
+    stamps: dict[str, Stamp] = {}
     try:
-        if not _owned_privately(path):
+        if not _owned_privately(path) or not _private_folders(path, lake):
             raise refuse("its folder belongs to another user or can be changed by other users")
         for name in files:
             expected = listed.get(name)
             if not expected:
                 raise refuse(f"its manifest has no fingerprint (sha256) for {name}; it predates these checks")
             file = path / name
-            if file.is_symlink() or not file.is_file() or fingerprint(file) != expected:
+            if file.is_symlink() or not file.is_file():
                 raise refuse(f"its {name} does not match the fingerprint (sha256) in its manifest")
             if not _owned_privately(file):
                 raise refuse(f"its {name} belongs to another user or can be changed by other users")
-    except OSError as e:  # unreadable, or removed while being checked; the message never names the path
+            found = _verified_stamp(file, expected)
+            if found is None:
+                raise refuse(f"its {name} does not match the fingerprint (sha256) in its manifest")
+            stamps[name] = found
+    except (
+        OSError
+    ) as e:  # unreadable, a link, or removed while being checked; the message never names the path
         raise refuse("its files could not be read") from e
+    return stamps
 
 
 def _split(url: str) -> tuple[str, str | None]:

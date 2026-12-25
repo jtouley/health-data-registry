@@ -316,7 +316,7 @@ EXTRA_HEADINGS: dict[str, str] = {
     "review_worksheet": "Review worksheet:",
 }
 # Named parts a table answer carries for programs only: a decline's code.
-JSON_ONLY_EXTRA = frozenset({"refused"})
+JSON_ONLY_EXTRA = frozenset({"refused", "serving_code"})
 # A decline's parts, which eval/scorer.py reads line by line under their headings.
 _SCORED_PARTS = frozenset({"next_step", *_DECLINE_PARTS})
 
@@ -1457,6 +1457,9 @@ def describe_dataset(
         "licence": f"{e.licence.id} ({e.licence.terms_url})",
         "review": e.status,
         "last_fetched": _freshness(engine, ds),
+        # ADR 0022 section 4: the registry's latest period and the publisher's own, shown here and in
+        # get_provenance, never volunteered in a data answer.
+        "how_current": engine.currency(ds.id) if engine else None,
         "provenance": engine.provenance(ds.id) if engine else None,
         **provenance_fields(ds, engine),
         "condition_labels": ds.condition_labels,
@@ -4921,7 +4924,11 @@ def get_provenance(
         )
     if unpaired:
         notes.append(REQUESTS_UNPAIRED)
-    return Result(cols, rows, notes)
+    # The code and lock file serving this answer, for a study manifest's app_revision and dependency_ref (#972):
+    # technical identifiers, so in fmt="json" only, never in a clinician's answer.
+    from health_data_registry.build_manifest import serving_code_state
+
+    return Result(cols, rows, notes, extra={"serving_code": [serving_code_state()]})
 
 
 def list_caveats(
@@ -5362,6 +5369,21 @@ def find_prior_work(
             if with_text
             else ["NULL", "NULL", "NULL", "NULL"]
         )
+        # The service whose bytes the text came from, and that service's own provenance (#724); NULL on a source
+        # without the column and on rows harvested before it was recorded, never another service's.
+        text_from = _abstract_col(ds, "abstract_text_from")
+        text_cols.append(f"CASE WHEN {tier} = 'public' THEN {text_from} END" if with_text else "NULL")
+        for part in ("source_url", "raw_sha256", "retrieved_at"):
+            arms = [
+                f"WHEN {tier} = 'public' AND {text_from} = '{api}' THEN {_abstract_col(ds, col)}"
+                for api, col in (
+                    ("crossref", part),
+                    ("openalex", f"openalex_{part}"),
+                    ("europepmc", f"europepmc_{part}"),
+                )
+                if col in ds.contract.column_names
+            ]
+            text_cols.append(f"CASE {' '.join(arms)} END" if with_text and arms else "NULL")
         # One abstract: its DOI, or its contract's key where it has none (CROI: abstract number and year), so the
         # count follows the declared grain whatever page the abstract was read from; its link is its page.
         abstract = _abstract_col(ds, "doi", _key_sql(ds))
@@ -5384,7 +5406,7 @@ def find_prior_work(
         )
         for r in found:
             (conf, y, title, doi, link, c_tags, d_tags, s_tags, g_tags, shown, text, authors, journal, licence,
-             apis, when, src, sha, one, *key) = r  # fmt: skip
+             t_from, t_url, t_sha, t_when, apis, when, src, sha, one, *key) = r  # fmt: skip
             seen["hit"].add(str(one))
             if text_store is not None:
                 excerpts[(ds.id, str(one))] = (quoted or {}).get(tuple(str(k) for k in key), "")
@@ -5403,7 +5425,7 @@ def find_prior_work(
                    c_tags, d_tags, s_tags, g_tags, may_show]  # fmt: skip
             if with_text:
                 row += [text, authors, journal, licence]
-            rows.append([*row, apis, when, src, sha])
+            rows.append([*row, apis, when, src, sha, *([t_from, t_url, t_sha, t_when] if with_text else [])])
     if unread and len(unread) == len(sources):
         return message(
             "No conference abstracts could be read for this question: "
@@ -5511,13 +5533,15 @@ def find_prior_work(
     cols = ["source_id", "conference", "year", "title", "doi", "link", "excerpt", "condition_tags", "design_tags",
             "data_source_tags", "geography_tags", "text_may_be_shown",
             *(["abstract_text", "authors", "journal", "abstract_licence"] if with_text else []),
-            "metadata_from", "retrieved_at", "metadata_url", "metadata_sha256"]  # fmt: skip
+            "metadata_from", "retrieved_at", "metadata_url", "metadata_sha256",
+            *(["text_from", "text_url", "text_sha256", "text_retrieved_at"] if with_text else [])]  # fmt: skip
     if with_text:
         notes.append(
             "abstract_text is given only for abstracts under CC BY or CC0, with their authors, journal, licence and "
             "DOI link, which must go with any quote of it; any other abstract is read at its link. metadata_from "
             "names the services its record and text came from; metadata_url and metadata_sha256 are the Crossref "
-            "record's."
+            "record's; text_from names the service the abstract's text came from, with that service's own URL, "
+            "sha256 and retrieval time (empty where the harvest didn't record it)."
         )
     if not rows and gaps:
         # Never "no match" for a year the index doesn't hold in full: say which years were searched, and how, for

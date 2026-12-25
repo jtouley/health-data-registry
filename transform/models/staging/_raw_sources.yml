@@ -8839,7 +8839,7 @@ sources:
       private store on this machine, complete partitions only, and only by a build that turns the private tier on
       (the private_tier var).'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/apic_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -8849,6 +8849,7 @@ sources:
       - abstract_licence
       - abstract_number
       - abstract_text
+      - abstract_text_from
       - abstract_tier
       - authors
       - category
@@ -8903,6 +8904,11 @@ sources:
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
         removed, kept only when its licence is a Creative Commons one (abstract_tier public or private); empty for
         link-only rows.)
+    - name: abstract_text_from
+      data_type: varchar
+      description: Publisher field abstract_text_from, as text; read into abstract_text_from (Which API supplied
+        abstract_text (crossref, openalex or europepmc), so its source URL, sha256 and retrieved_at are read from
+        that API's own columns; empty when no text is kept, and on rows harvested before it was recorded.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (Where the abstract''s text
@@ -9248,7 +9254,7 @@ sources:
       model). Private tier: never in the lake or a release. Read from the source''s own private store on this machine,
       complete partitions only, and only by a build that turns the private tier on (the private_tier var).'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/icid_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -9258,6 +9264,7 @@ sources:
       - abstract_licence
       - abstract_number
       - abstract_text
+      - abstract_text_from
       - abstract_tier
       - authors
       - category
@@ -9312,6 +9319,11 @@ sources:
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
         removed, kept only when its licence is a Creative Commons one (abstract_tier public or private); empty for
         link-only rows.)
+    - name: abstract_text_from
+      data_type: varchar
+      description: Publisher field abstract_text_from, as text; read into abstract_text_from (Which API supplied
+        abstract_text (crossref, openalex or europepmc), so its source URL, sha256 and retrieved_at are read from
+        that API's own columns; empty when no text is kept, and on rows harvested before it was recorded.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (Where the abstract''s text
@@ -9471,7 +9483,7 @@ sources:
       private store on this machine, complete partitions only, and only by a build that turns the private tier on
       (the private_tier var).'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/idweek_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -9481,6 +9493,7 @@ sources:
       - abstract_licence
       - abstract_number
       - abstract_text
+      - abstract_text_from
       - abstract_tier
       - authors
       - category
@@ -9535,6 +9548,11 @@ sources:
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
         removed, kept only when its licence is a Creative Commons one (abstract_tier public or private); empty for
         link-only rows.)
+    - name: abstract_text_from
+      data_type: varchar
+      description: Publisher field abstract_text_from, as text; read into abstract_text_from (Which API supplied
+        abstract_text (crossref, openalex or europepmc), so its source URL, sha256 and retrieved_at are read from
+        that API's own columns; empty when no text is kept, and on rows harvested before it was recorded.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (Where the abstract''s text
@@ -9694,7 +9712,7 @@ sources:
       private store on this machine, complete partitions only, and only by a build that turns the private tier on
       (the private_tier var).'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.3.0
       contract: contracts/shea_abstracts.odcs.yaml
       load: snapshot
       load_key: []
@@ -9704,6 +9722,7 @@ sources:
       - abstract_licence
       - abstract_number
       - abstract_text
+      - abstract_text_from
       - abstract_tier
       - authors
       - category
@@ -9758,6 +9777,11 @@ sources:
       description: Publisher field abstract_text, as text; read into abstract_text (The abstract's text, markup
         removed, kept only when its licence is a Creative Commons one (abstract_tier public or private); empty for
         link-only rows.)
+    - name: abstract_text_from
+      data_type: varchar
+      description: Publisher field abstract_text_from, as text; read into abstract_text_from (Which API supplied
+        abstract_text (crossref, openalex or europepmc), so its source URL, sha256 and retrieved_at are read from
+        that API's own columns; empty when no text is kept, and on rows harvested before it was recorded.)
     - name: abstract_tier
       data_type: varchar
       description: 'Publisher field abstract_tier, as text; read into abstract_tier (Where the abstract''s text

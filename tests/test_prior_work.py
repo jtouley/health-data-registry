@@ -299,3 +299,29 @@ def test_text_answers_carry_plain_words_never_codes(reg: Registry, eng: Engine) 
     assert "search_outcome" not in text and "none_matched" not in text and "search_coverage" not in text
     counted = tools.find_prior_work(reg, eng, condition="hiv", conference="IDWeek", count_by=["year"])
     assert isinstance(counted, str) and "_coverage_partial" not in counted and "may still exist" in counted
+
+
+def test_text_carries_the_provenance_of_the_service_it_came_from(reg: Registry, tmp_path: Path) -> None:
+    """A text the harvest recorded as OpenAlex's gives OpenAlex's URL, sha256 and time, never Crossref's; one
+    harvested before it was recorded gives none, never another service's (#724)."""
+    ds = reg.get("idweek_abstracts")
+    rows = [
+        a_row(A, year=2023, abstract_tier="public", abstract_text="Open text.", abstract_text_from="openalex",
+              metadata_sources="crossref; openalex", openalex_source_url="https://api.openalex.org/w",
+              openalex_raw_sha256="1" * 64, openalex_retrieved_at="2026-11-25T12:00:00+00:00"),
+        a_row(B, year=2024, abstract_tier="public", abstract_text="Older text."),
+    ]  # fmt: skip
+    for r in rows:
+        private.write_rows(tmp_path, ds, f"year={r['year']}", [r], complete=True)
+    eng = Engine(registry=reg, lake=tmp_path, hub=None, fetch_at_run_time=False)
+    o = _json(tools.find_prior_work(reg, eng, conference="IDWeek", with_text=True, fmt="json"))
+    got = {r[o["columns"].index("doi")]: dict(zip(o["columns"], r, strict=True)) for r in o["rows"]}
+    a = got[A]
+    assert (a["text_from"], a["text_url"], a["text_sha256"], a["text_retrieved_at"]) == (
+        "openalex",
+        "https://api.openalex.org/w",
+        "1" * 64,
+        "2026-11-25T12:00:00+00:00",
+    )
+    assert a["metadata_url"] == "https://api.crossref.org/x"  # the record's own provenance is unchanged
+    assert [got[B][k] for k in ("text_from", "text_url", "text_sha256", "text_retrieved_at")] == [None] * 4

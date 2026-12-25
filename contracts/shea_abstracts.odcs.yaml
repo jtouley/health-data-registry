@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: shea_abstracts
 name: SHEA Spring Conference abstracts (ASHE supplement)
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: research_landscape
 description:
@@ -264,6 +264,20 @@ schema:
     description: The article's licence as the API gives it (a URL such as https://creativecommons.org/licenses/by/4.0/,
       or an id such as cc-by), or Crossref's text-mining licence when that is all it gives (such a licence never
       allows keeping the text); empty when no API gives one.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: abstract_text_from
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Which API supplied abstract_text (crossref, openalex or europepmc), so its source URL, sha256 and
+      retrieved_at are read from that API's own columns; empty when no text is kept, and on rows harvested before
+      it was recorded.
+    enum:
+    - value: crossref
+    - value: openalex
+    - value: europepmc
     customProperties:
     - property: role
       value: attribute

@@ -341,6 +341,62 @@ def code_state(root: Path, *, git: Callable[..., bytes], commit: str | None = No
     return {"commit": head, "uv_lock_sha256": sha256_file(lock), "uncommitted_sha256": uncommitted}
 
 
+_COMMIT_RE = re.compile(r"[0-9a-f]{40}")
+
+
+def _git_dir(root: Path) -> Path | None:
+    """The checkout's git folder: .git, or the folder a worktree's .git file names; None when there is none."""
+    dot = root / ".git"
+    if dot.is_dir():
+        return dot
+    if dot.is_file():
+        text = dot.read_text(encoding="utf-8").strip()
+        if text.startswith("gitdir:"):
+            found = Path(text.removeprefix("gitdir:").strip())
+            return found if found.is_absolute() else (root / found)
+    return None
+
+
+def _head_commit(root: Path) -> str | None:
+    """HEAD's commit read from the git folder's own files (HEAD, the ref it names, packed-refs), without running
+    git: a server never starts a subprocess to say what it is."""
+    gd = _git_dir(root)
+    if gd is None:
+        return None
+    common = gd
+    with contextlib.suppress(OSError):
+        common = gd / (gd / "commondir").read_text(encoding="utf-8").strip()
+    try:
+        head = (gd / "HEAD").read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    if _COMMIT_RE.fullmatch(head):
+        return head
+    ref = head.removeprefix("ref:").strip()
+    for folder in (gd, common):
+        with contextlib.suppress(OSError):
+            value = (folder / ref).read_text(encoding="utf-8").strip()
+            if _COMMIT_RE.fullmatch(value):
+                return value
+        with contextlib.suppress(OSError):
+            for line in (folder / "packed-refs").read_text(encoding="utf-8").splitlines():
+                sha, _, name = line.partition(" ")
+                if name == ref and _COMMIT_RE.fullmatch(sha):
+                    return sha
+    return None
+
+
+def serving_code_state(root: Path | None = None) -> dict[str, str | None]:
+    """The code serving answers now (#972), as a study manifest names it (app_revision, dependency_ref): the app's
+    commit ($HDR_APP_COMMIT where the deploy sets it, else the checkout's HEAD) and uv.lock's sha256. Either is
+    None when this install can't tell (a wheel without its checkout); never guessed."""
+    root = root or Path(__file__).resolve().parents[2]
+    env = os.environ.get("HDR_APP_COMMIT", "").strip().lower()
+    commit = env if _COMMIT_RE.fullmatch(env) else _head_commit(root)
+    lock = root / "uv.lock"
+    return {"app_commit": commit, "uv_lock_sha256": sha256_file(lock) if lock.is_file() else None}
+
+
 def engines() -> dict[str, str | None]:
     """The versions installed here; a package that isn't installed is null."""
     out: dict[str, str | None] = {"python": platform.python_version()}

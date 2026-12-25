@@ -62,7 +62,7 @@ PROVENANCE_COLUMNS: dict[str, tuple[str, str, str]] = {
     api: (f"{api}_source_url", f"{api}_raw_sha256", f"{api}_retrieved_at") for api in ENRICHERS
 }
 # What a stored row keeps from an enriching API that couldn't be read this run.
-_TEXT_COLUMNS = ("abstract_text", "abstract_tier", "abstract_licence")
+_TEXT_COLUMNS = ("abstract_text", "abstract_tier", "abstract_licence", "abstract_text_from")
 _ID_COLUMNS = ("pubmed_pmid", "pmcid")
 # The columns every research-index row shares with the CROI index (croi_index.records on the CROI branch), so
 # all conferences land in one index: the abstract's id, year, title, authors as published, session, links and
@@ -213,6 +213,8 @@ def row(
         "abstract_text": a.abstract if tier != "link_only" else None,
         "abstract_tier": tier,
         "abstract_licence": a.licence,
+        # Which API's bytes the text came from (#724), so find_prior_work gives that API's URL, sha256 and time.
+        "abstract_text_from": a.abstract_api if tier != "link_only" and a.abstract is not None else None,
         "metadata_sources": "; ".join(a.apis),
         "metadata_terms": "; ".join(doi.METADATA_TERMS[api] for api in a.apis),
         "pubmed_pmid": a.pmid,

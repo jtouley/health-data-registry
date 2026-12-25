@@ -7,11 +7,13 @@ and a one-line method, so a clinician (or a grader) can check the number without
 from __future__ import annotations
 
 import contextlib
+import os
 import threading
 from collections import OrderedDict
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -280,6 +282,20 @@ def multi_valued_note(dims: Sequence[Dimension]) -> str:
         f"One record can hold several values of {names}, so it is counted once under each of them: these rows "
         "overlap and are never added up to a total. A record holding none is counted under an empty value."
     )
+
+
+def by_time(stamps: Iterable[str]) -> list[str]:
+    """Retrieval times in time order, each parsed before it is compared (#99): '2026-01-02T00:00:00Z',
+    '2026-01-01T23:00:00-05:00' and '2026-01-02T03:00:00.5+00:00' sort by the moment they name, not by their text.
+    A time without an offset is read as UTC, as doi_harvest writes them; text that isn't a time is left out."""
+    parsed: list[tuple[datetime, str]] = []
+    for text in stamps:
+        try:
+            t = datetime.fromisoformat(text.strip())
+        except ValueError:
+            continue
+        parsed.append((t if t.tzinfo else t.replace(tzinfo=UTC), text))
+    return [text for _, text in sorted(parsed, key=lambda p: p[0])]
 
 
 def _dimension_words(dim: Dimension) -> str:
@@ -1401,6 +1417,11 @@ class Engine:
     _live_layout: set[str] = field(default_factory=set)  # ...of which the publisher's fields no longer match
     # Live reads that failed in this question's prefetched_live (dataset id -> its failure): raised when the source is read.
     _prefetch_refused: dict[str, Exception] = field(default_factory=dict)
+    # The stamp of each attached lake file as it was checked (hub.verify_lake_snapshot): compared before each read,
+    # so a file changed or swapped after its check is checked again, never read as checked (#85).
+    _lake_stamps: dict[str, tuple[Path, tuple[int, int, int, int, int]]] = field(
+        default_factory=dict, init=False, repr=False
+    )
     _lake_refused: dict[str, QueryRefused] = field(
         default_factory=dict
     )  # lake snapshots that failed their checks
@@ -1457,6 +1478,7 @@ class Engine:
         con = duckdb.connect(":memory:")
         parquet: list[str] = []
         self._lake_refused.clear()
+        self._lake_stamps.clear()
         sources: list[Source] = []
         for ds in self.registry:
             if ds.entry.tier == "private" and ds.id not in self._live:  # held live: the branch below
@@ -1574,14 +1596,24 @@ class Engine:
         """Check a lake snapshot (hub.verify_lake_snapshot) and attach it read-only; False, with the plain refusal
         kept for this source, when it fails. A damaged copy is that one source's refusal, never a crash of the others.
         """
-        from health_data_registry.hub import HubError, verify_lake_snapshot
+        from health_data_registry.hub import LAKE_UNVERIFIED, HubError, stamp_of, verify_lake_snapshot
 
         alias = f"snap_{ds.id}"
         try:
-            verify_lake_snapshot(ds, path, manifest)
-            db = str(path / "data.duckdb").replace("'", "''")
+            checked = verify_lake_snapshot(ds, path, manifest, lake=self.lake)["data.duckdb"]
+            file = path / "data.duckdb"
+            db = str(file).replace("'", "''")
             con.execute(f"ATTACH '{db}' AS {_q(alias)} (READ_ONLY)")
+            # The file attached must be the one checked: one swapped in between has another stamp (#85).
+            if stamp_of(os.stat(file, follow_symlinks=False)) != checked:
+                con.execute(f"DETACH DATABASE IF EXISTS {_q(alias)}")
+                raise HubError(
+                    LAKE_UNVERIFIED,
+                    f"The local copy of {ds.entry.title} was not used, because its data file changed while it was "
+                    "being checked. No numbers were read from it.",
+                )
             con.execute(f"CREATE VIEW {_q(ds.id)} AS SELECT * FROM {_q(alias)}.{_q(ds.id)}")  # noqa: S608 - quoted contract identifiers, bound values
+            self._lake_stamps[ds.id] = (file, checked)
         except HubError as e:
             self._lake_refused[ds.id] = self._lake_refusal(ds, str(e))
             return False
@@ -1597,6 +1629,19 @@ class Engine:
             )
             return False
         return True
+
+    def _lake_changed(self, dataset_id: str) -> bool:
+        """Whether an attached lake file is no longer the one checked (changed, replaced or removed, #85)."""
+        from health_data_registry.hub import stamp_of
+
+        held = self._lake_stamps.get(dataset_id)
+        if held is None:
+            return False
+        file, checked = held
+        try:
+            return stamp_of(os.stat(file, follow_symlinks=False)) != checked
+        except OSError:
+            return True
 
     def _lake_snapshot(self, ds: Dataset) -> tuple[Path, Manifest] | None:
         """The lake snapshot of a source to read (LATEST, or the one a later page is pinned to); a damaged pointer
@@ -1881,7 +1926,7 @@ class Engine:
                 if r.get(u) and r.get(h) and r[h] not in shas:
                     urls.append(str(r[u]))
                     shas.append(str(r[h]))
-        when = max((str(r.get("retrieved_at") or "") for r in got.rows), default="")
+        when = next(reversed(by_time(str(r.get("retrieved_at") or "") for r in got.rows)), "")
         notes = private.notes(ds)
         if got.manifests and not got.complete:  # with no partition read, the notes below say why instead
             notes.insert(
@@ -2055,7 +2100,7 @@ class Engine:
         e = ds.entry
         self._private_parts[ds.id] = frozenset(str(m.get("partition")) for m in got.manifests)
         stored = [pg for m in got.manifests for pg in (m.get("pages") or []) if isinstance(pg, dict)]
-        times = sorted(str(pg.get("retrieved_at") or "") for pg in stored if pg.get("retrieved_at"))
+        times = by_time(str(pg.get("retrieved_at") or "") for pg in stored)
         when = times[0] if times else ""  # the oldest page: never a newer date than some of the figures carry
         notes = private.notes(ds)
         if times and times[0][:10] != times[-1][:10]:
@@ -2120,6 +2165,8 @@ class Engine:
         elif ds is not None and dataset_id in self._private and self._store_lacks_asked(ds):
             del self._private[dataset_id]  # the store held lacks this question's places: read them live
             self._reconnect()
+        if self._lake_changed(dataset_id):
+            self._reconnect()  # checked afresh: a changed file is read only once it matches its manifest again
         m = self.manifests.get(dataset_id)
         if m is None and dataset_id in self._lake_refused:
             raise self._lake_refused[dataset_id]  # never fall back quietly from a copy that failed its checks
@@ -2275,7 +2322,7 @@ class Engine:
         port = load_ports(self.registry.root).get(ds.contract.id)
         if m is not None:
             origin = {
-                "lake": "the local lake (a maintainer's copy)",
+                "lake": "the local lake (a maintainer's copy, built on this computer, not a published release)",
                 "hub": f"the open data hub, release {m.release_ref} ({m.release_id})",
                 "publisher": f"{ds.entry.publisher}, read live at {m.retrieved_at[:16]} UTC and not stored",
                 "private": f"the source's private store, copy {m.snapshot_id} (never published)",
@@ -2404,6 +2451,19 @@ class Engine:
         if m.origin not in ("publisher", "private"):  # a live or private table is read afresh, never kept
             self._distinct[key] = tuple(values)
         return values
+
+    def currency(self, dataset_id: str) -> dict[str, Any] | None:
+        """How current the copy on this computer is (ADR 0022, currency.observe): as its manifest records it, else
+        worked out from the copy's rows. None when no copy is held; never downloads or reads the publisher."""
+        from health_data_registry.store import observe
+
+        m = self.held_manifest(dataset_id)
+        if m is None:
+            return None
+        if m.currency:
+            return dict(m.currency)
+        ds = self.registry.get(dataset_id)
+        return observe(ds, lambda sql: self._read_loaded(dataset_id, sql, LOADED_VALUES_TIMEOUT_S) or [])
 
     def loaded_values(
         self, dataset_id: str, column: str, timeout_s: float = LOADED_VALUES_TIMEOUT_S

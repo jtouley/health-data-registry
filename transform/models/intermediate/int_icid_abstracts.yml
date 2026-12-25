@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/icid_abstracts.odcs.yaml
     contract_id: icid_abstracts
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -313,6 +313,21 @@ models:
           checks: No row has a value for the article's licence as the API gives it (a URL such as https://creativecommons.org/licenses/by/4.0/,
             or an id such as cc-by), or Crossref's text-mining licence when that is all it gives (such a licence
             never allows keeping the text); empty when no API gives one.
+  - odcs_check:
+      name: icid_abstracts_fill_rate_abstract_text_from
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("abstract_text_from" IS
+          NULL OR trim(CAST("abstract_text_from" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_abstract_text_from
+          contract: contracts/icid_abstracts.odcs.yaml
+          checks: No row has a value for which API supplied abstract_text (crossref, openalex or europepmc), so
+            its source URL, sha256 and retrieved_at are read from that API's own columns; empty when no text is
+            kept, and on rows harvested before it was recorded.
   - odcs_check:
       name: icid_abstracts_fill_rate_pubmed_pmid
       arguments:
@@ -686,6 +701,18 @@ models:
       logical_type: string
       physical_type: VARCHAR
       source_field: abstract_licence
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: abstract_text_from
+    data_type: varchar
+    description: Which API supplied abstract_text (crossref, openalex or europepmc), so its source URL, sha256 and
+      retrieved_at are read from that API's own columns; empty when no text is kept, and on rows harvested before
+      it was recorded.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: abstract_text_from
       unit: null
       codes: []
       missing_codes: []

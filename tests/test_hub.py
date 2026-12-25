@@ -332,7 +332,10 @@ def test_local_lake_wins_over_hub(tmp_path: Path, reg: Registry, released: Path)
         registry=reg, lake=lake, hub=Hub(url=str(released), cache=tmp_path / "c"), cache=tmp_path / "c"
     )
     assert eng.manifest("toy_cases").origin == "lake"
-    assert eng.provenance("toy_cases")["data_from"] == "the local lake (a maintainer's copy)"
+    assert (
+        eng.provenance("toy_cases")["data_from"]
+        == "the local lake (a maintainer's copy, built on this computer, not a published release)"
+    )
 
 
 def test_publisher_failure_is_a_plain_refusal(tmp_path: Path, reg: Registry) -> None:

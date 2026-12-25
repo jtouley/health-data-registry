@@ -11,7 +11,7 @@ import pytest
 from health_data_registry import hub, store, tools
 from health_data_registry.hub import Hub
 from health_data_registry.query import SQL_NEXT_STEPS, Engine, QueryRefused
-from health_data_registry.registry import Registry
+from health_data_registry.registry import Dataset, Registry
 from health_data_registry.sql_guard import (
     MAX_GROWTH,
     MAX_PAD_LENGTH,
@@ -21,6 +21,7 @@ from health_data_registry.sql_guard import (
     run_guarded,
 )
 from health_data_registry.store import (
+    Manifest,
     build_snapshot,
     default_lake,
     lake_root,
@@ -395,10 +396,10 @@ def test_audit74_lakeManifest_damagedFiles_refusedPlainly(
 def test_audit74_lakeUnreadable_refusedPlainly(
     lake: Path, registry: Registry, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def unreadable(path: Path) -> str:
+    def unreadable(path: Path, expected: str) -> None:
         raise PermissionError(13, "Permission denied", str(path))
 
-    monkeypatch.setattr(hub, "sha256_file", unreadable)
+    monkeypatch.setattr(hub, "_verified_stamp", unreadable)
     monkeypatch.setattr(hub, "_HASHED", {})
     error = lake_refusal(registry, lake)
     assert "could not be read" in str(error) and str(lake) not in str(error)
@@ -428,6 +429,56 @@ def test_audit74_lakeWritableByOthers_refused(lake: Path, registry: Registry, wh
     target = path if which == "folder" else path / "data.duckdb"
     target.chmod(target.stat().st_mode | 0o020)
     assert "other users" in str(lake_refusal(registry, lake))
+
+
+def test_lake_root_and_parents_must_be_private(lake: Path, registry: Registry) -> None:
+    """Every folder from the snapshot up to the lake root is checked, the root included (#85)."""
+    (lake / "datasets").chmod((lake / "datasets").stat().st_mode | 0o020)
+    try:
+        assert "other users" in str(lake_refusal(registry, lake))
+    finally:
+        (lake / "datasets").chmod((lake / "datasets").stat().st_mode & ~0o020)
+    lake.chmod(lake.stat().st_mode | 0o002)
+    try:
+        assert "other users" in str(lake_refusal(registry, lake))
+    finally:
+        lake.chmod(lake.stat().st_mode & ~0o002)
+
+
+def test_a_file_swapped_between_check_and_attach_is_not_read(
+    lake: Path, registry: Registry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The file attached must have the stamp of the bytes checked (#85)."""
+    real = hub.verify_lake_snapshot
+
+    def stale(
+        ds: Dataset,
+        path: Path,
+        manifest: Manifest,
+        files: tuple[str, ...] = hub.READ_FILES,
+        *,
+        lake: Path | None = None,
+    ) -> dict[str, hub.Stamp]:
+        got = real(ds, path, manifest, files, lake=lake)
+        return {k: (v[0], v[1] + 1, *v[2:]) for k, v in got.items()}
+
+    monkeypatch.setattr(hub, "verify_lake_snapshot", stale)
+    assert "changed while it was being checked" in str(lake_refusal(registry, lake))
+
+
+def test_a_file_changed_after_its_check_is_checked_again_before_the_next_read(
+    lake: Path, registry: Registry
+) -> None:
+    """An attached file changed later is never read as checked: the next read reconnects and checks it (#85)."""
+    eng = Engine(registry=registry, lake=lake, hub=None)
+    asked: dict[str, str | int] = {"condition": "Legionellosis", "year": 2023}
+    assert eng.query_metric("toy_cases", "case_count", filters=asked)["rows"] == [[710, 0]]
+    path, _ = snapshot_of(lake)
+    with (path / "data.duckdb").open("ab") as f:
+        f.write(b"\0")
+    with pytest.raises(QueryRefused) as e:
+        eng.query_metric("toy_cases", "case_count", filters=asked)
+    assert e.value.code == "lake_unverified" and "does not match" in str(e.value)
 
 
 def test_audit74_fingerprint_hashedOncePerStamp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
