@@ -416,7 +416,7 @@ def parse_page(
         )
     # Every labelled cell between the first and last data row must have produced a row: a label left over
     # means a row of values was skipped, and a dropped row is a wrong total.
-    if rows:
+    if seen_bands:  # none on a last page that holds only the grand total
         first, last = min(seen_bands), max(seen_bands)
         for ri, words in sorted(label_text.items()):
             if first <= ri <= last and ri not in seen_bands:
