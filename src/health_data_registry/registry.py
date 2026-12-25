@@ -1271,6 +1271,9 @@ class Column:
     # customProperties.noteFor: the figure this text column says something about (a trend note printed beside a row, why
     # a year is not like the others): shown with each published figure, as it reads.
     note_for: str | None = None
+    # customProperties.markMeanings, on a noteFor column: what some of the marks it holds mean, e.g. CDC's "<". Not a
+    # code list: the column's other marks are kept as published. A mark's meaning is said beside each row that has it.
+    mark_meanings: tuple[tuple[str, str], ...] = ()
     # A flag column's codes and what the publisher's codebook says each means, e.g. ("-", "no reported cases"): from
     # the column's enum where the publisher documents the whole list, else from customProperties.flagCodes (_flag_codes).
     flag_codes: tuple[tuple[str, str], ...] = ()
@@ -2326,6 +2329,7 @@ def _custom(props: Any) -> dict[str, Any]:
 
 _PAIR_PROPS = (
     "flagCodes",
+    "markMeanings",
     "partialPlaces",
     "renamedLabels",
     "notIncidence",
@@ -2722,6 +2726,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 display_for=_text(cp.get("displayFor")),
                 printed_beside=_text(cp.get("printedBeside")),
                 note_for=_text(cp.get("noteFor")),
+                mark_meanings=pairs["markMeanings"],
                 flag_codes=codes,
                 partial_places=pairs["partialPlaces"],
                 renamed_labels=pairs["renamedLabels"],
@@ -5105,6 +5110,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
     _check_covariate(entry, semantic)
     _check_reference(entry, semantic)
     _check_display_columns(entry.id, contract)
+    _check_mark_meanings(entry.id, contract)
     for c in contract.columns:
         if c.flag_for is not None and c.flag_for not in cols:
             raise RegistryError(f"{entry.id}: {c.name} flags unknown column {c.flag_for}")
@@ -5313,6 +5319,17 @@ def _check_period_status_readable(dataset: str, contract: Contract, semantic: Se
 COVARIATE = "covariate"
 # The research area of a place-code reference list that keys places (hard rule 11, ADR 0030).
 REFERENCE = "reference"
+
+
+def _check_mark_meanings(where: str, contract: Contract) -> None:
+    for c in contract.columns:
+        if c.mark_meanings and (
+            c.note_for is None or any(re.search(r"[\s.;,]", m) for m, _ in c.mark_meanings)
+        ):
+            raise RegistryError(
+                f"{where}: {c.name} lists markMeanings, which goes on a noteFor column, each mark with no space, "
+                "full stop, comma or semicolon (they separate the marks of one cell)"
+            )
 
 
 def _check_display_columns(where: str, contract: Contract) -> None:

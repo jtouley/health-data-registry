@@ -201,7 +201,9 @@ def test_each_year_keeps_its_own_total_and_next_years_figure_as_separate_observa
     assert not any(str(c).startswith("final") or " final:" in str(c) for r in out["rows"] for c in r)
     notes = " ".join(out["notes"])
     assert "it is not a final disease count, and neither is final until a domain reviewer approves" in notes
-    assert "'-' = no reported cases; 'U' = unavailable; 'N' = not reportable in this jurisdiction" in notes
+    # Only the code these rows show is explained.
+    assert "'U' = unavailable" in notes
+    assert not any(code in notes for code in ("'-' =", "'N' ="))
 
 
 def test_empty_restatement_never_replaces_a_count(tmp_path: Path) -> None:

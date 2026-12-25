@@ -35,7 +35,13 @@ from health_data_registry.publisher_advice import (
     without_years,
     years_out_of_trends,
 )
-from health_data_registry.query import BREAKDOWN_PREFIX, PART_PERIODS, Engine, QueryRefused
+from health_data_registry.query import (
+    BREAKDOWN_PREFIX,
+    PART_PERIODS,
+    Engine,
+    QueryRefused,
+    said_marks,
+)
 from health_data_registry.registry import (
     AdviceUse,
     Column,
@@ -428,7 +434,8 @@ def _flags(p: Point, ds: Dataset) -> str:
     if p.value is None:
         out.append(_no_value(p, ds))
     elif p.flag not in (None, "", False):  # a boolean flag column's False is no flag
-        out.append(f"publisher flag: {p.flag}")
+        marks = said_marks(ds, p.flag)
+        out.append(f"publisher flag: {p.flag}" + (f" ({marks})" if marks else ""))
     if why := incomplete_period(p.status):
         out.append(f"not the whole period: {why}")
     return "; ".join(out)

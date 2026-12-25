@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import re
 import threading
 import time
 from collections import OrderedDict
@@ -327,6 +328,14 @@ def measure_flag(ds: Dataset, measure: Measure) -> Column | None:
     the semantic model names (row_flag)."""
     own = ds.contract.flag_column(measure.column)
     return own if own is not None or measure.row_flag is None else ds.contract.column(measure.row_flag)
+
+
+def said_marks(ds: Dataset, cell: Any) -> str:
+    """What the contract's markMeanings say of the marks in one row's flag cell ('<. †' holds '<' and '†'): "" for a
+    cell with none of them, so a mark is explained only beside a row that has it."""
+    meanings = {m: t for c in ds.contract.columns for m, t in c.mark_meanings}
+    held = set(re.split(r"[\s.;,]+", str(cell))) if meanings and cell else set()
+    return "; ".join(f"'{m}' = {t.rstrip('. ')}" for m, t in meanings.items() if m in held)
 
 
 def no_number_columns(ds: Dataset, measure: Measure) -> tuple[list[Column], Column | None]:

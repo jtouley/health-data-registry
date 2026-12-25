@@ -740,7 +740,8 @@ def _with_final(
             f"{fds.id}: the finalized table also prints these areas, not matched to a weekly area here (the registry "
             f"has no reviewed link between their names): {said}."
         )
-    notes += _dataset_notes(fds, fr.manifest, "", [], [src.header])
+    shown_flags = [f.flag for f in fr.by_key.values()] + [code for _, _, code in fr.unmatched]
+    notes += _dataset_notes(fds, fr.manifest, "", [], [src.header], shown=shown_flags)
     return notes
 
 
@@ -1085,7 +1086,8 @@ def compare_publications(
             )
         # Every note an answer from this source carries (tools._dataset_notes, as get_series): provenance, the copy's
         # data checks, a partial copy, caveats, review state, place basis and flag codes (#932's review).
-        notes += _dataset_notes(ds, m, "", [], [s.condition])
+        sides = [p.row[IX[side]] for p in pairs for side in ("original_flag", "later_flag")]
+        notes += _dataset_notes(ds, m, "", [], [s.condition], shown=sides)
     if not rows:
         return message(
             " ".join(notes) if notes else f"No reporting area has rows for '{condition}' in {year}.",

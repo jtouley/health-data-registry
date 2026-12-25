@@ -48,6 +48,7 @@ from health_data_registry.query import (
     measure_flag,
     next_step_for,
     no_number_columns,
+    said_marks,
 )
 from health_data_registry.registry import (
     ATTRIBUTION_LICENCES,
@@ -2223,8 +2224,7 @@ def describe_dataset(
     for col in c.columns:
         if col.meaning:
             lines += [f"  What {col.name} is: {col.meaning[0]}", f"  Limits of {col.name}: {col.meaning[1]}"]
-        if col.flag_codes:
-            lines.append(f"  {col.name} codes: " + "; ".join(f"'{k}' = {v}" for k, v in col.flag_codes))
+        lines += _code_lines(col)
         lines += [f"  '{k}' is {v}." for k, v in col.partial_places if k != "*"]
         lines += [f"  Every {col.name} place is {v}." for k, v in col.partial_places if k == "*"]
         lines += [f"  '{k}' continues '{v}' (renamed by the publisher)." for k, v in col.renamed_labels]
@@ -4790,6 +4790,20 @@ def _no_number_words(ds: Dataset, metric: str, printed: str | None, marked: str 
     return "suppressed or not published: the publisher's cell for this row is empty"
 
 
+def _marks_after(ds: Dataset, cell: Any) -> str:
+    """A row's status continued with what the marks in its flag cell mean (query.said_marks), or ""."""
+    return f"; {marks}" if (marks := said_marks(ds, cell)) else ""
+
+
+def _code_lines(col: Column) -> list[str]:
+    """The publisher's codes and marks a column's contract declares, one line each, as describe_dataset gives them."""
+    return [
+        f"  {col.name} {kind}: " + "; ".join(f"'{k}' = {v}" for k, v in pairs)
+        for kind, pairs in (("codes", col.flag_codes), ("marks", col.mark_meanings))
+        if pairs
+    ]
+
+
 def series_rows(
     engine: Engine,
     ds: Dataset,
@@ -4899,6 +4913,7 @@ def series_rows(
         status = (
             _part_year(status, year, fetched) + apart
         )  # which of two published figures for one place and year this is
+        status += _marks_after(ds, get(r, "flag"))
         rows.append(
             SeriesRow(label, year, counted(r[n_keys]), status, get(r, "lower"), get(r, "upper"),
                       get(r, "flag"), "year_end_ytd" if running else "as_published", partial)
@@ -5025,8 +5040,28 @@ def provenance_note(ds: Dataset, m: Any) -> str:
     )
 
 
+def _in_cells(codes: Mapping[str, str], cells: Iterable[Any]) -> dict[str, str]:
+    """The codes among `codes` that these flag cells hold, alone or joined to others, in the contract's order."""
+    held = {part.strip() for cell in cells if cell for part in (str(cell), *re.split(r"[;,]", str(cell)))}
+    return {c: t for c, t in codes.items() if c in held}
+
+
+def _codes_shown(codes: Mapping[str, str], got: Sequence[SeriesRow]) -> tuple[dict[str, str], bool]:
+    """The flag codes these rows show, and whether any of them sits beside a figure rather than an empty value. A
+    running total also names its last week's code in its status."""
+    said = [(r, {c for c in codes if f"'{c}' = " in r.status or f"flag: '{c}'" in r.status}) for r in got]
+    per_row = [(r, said_here | set(_in_cells(codes, [r.flag]))) for r, said_here in said]
+    held = set().union(*(h for _, h in per_row))
+    return {c: t for c, t in codes.items() if c in held}, any(h and r.value is not None for r, h in per_row)
+
+
 def _dataset_notes(
-    ds: Dataset, m: Any, method: str, got: Sequence[SeriesRow], conditions: Sequence[str] = ()
+    ds: Dataset,
+    m: Any,
+    method: str,
+    got: Sequence[SeriesRow],
+    conditions: Sequence[str] = (),
+    shown: Sequence[Any] | None = None,
 ) -> list[str]:
     """The lines every answer from a dataset carries: method, provenance, caveats, review state, flags."""
     notes = [f"{ds.id}: {method}"] if method else []
@@ -5053,12 +5088,20 @@ def _dataset_notes(
         notes.append(f"{ds.id}: places are by {ds.contract.geography_basis}.")
     if ds.contract.rate_denominator:
         notes.append(f"{ds.id}: rate denominator: {ds.contract.rate_denominator}.")
-    pairs = dict(p for col in ds.contract.columns for p in col.flag_codes)
+    codes = dict(p for col in ds.contract.columns for p in col.flag_codes)
+    # Only the codes these rows show, in their flag cell or in their status, are explained.
+    pairs, beside_figure = _codes_shown(codes, got) if shown is None else (_in_cells(codes, shown), True)
     zero = next((c.no_cases_code for c in ds.contract.columns if c.no_cases_code), None)
+    zero = zero if zero in pairs else None
     if pairs:
         who = ds.entry.agency
+        lead = (
+            "what the publisher's codes in these rows mean"
+            if beside_figure
+            else "the flag column gives the publisher's reason for an empty value"
+        )
         notes.append(
-            f"{ds.id}: the flag column gives the publisher's reason for an empty value: "
+            f"{ds.id}: {lead}: "
             + "; ".join(f"'{c}' = {t}" for c, t in pairs.items())
             + "."
             + (

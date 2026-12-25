@@ -39,6 +39,7 @@ from health_data_registry.query import (
     QueryRefused,
     breakdown_notes,
     next_step_for,
+    said_marks,
 )
 from health_data_registry.registry import (
     BREAKDOWN_AGE_GROUP,
@@ -1004,6 +1005,12 @@ def _no_number_why(ds: Dataset, o: Obs) -> str:
     return f"has no number (publisher flag '{code}' = {meaning})" if meaning else "suppressed or missing"
 
 
+def _source_flag(ds: Dataset, flag: Any) -> str:
+    """A count's own flag as a rate carries it, with what its marks mean where the contract says (query.said_marks)."""
+    marks = said_marks(ds, flag)
+    return f"source flag: {flag}" + (f" ({marks})" if marks else "")
+
+
 def _partial_population(place: str, year: int, n: int) -> str:
     """The note on a rate whose Census population is the sum of its reported values only."""
     return (
@@ -1247,7 +1254,7 @@ def _rate_rows(
             ):  # said with or without a rate: the count itself may be too low
                 flags.append(_partial_sum(o))
             if o.flag:
-                flags.append(f"source flag: {o.flag}")
+                flags.append(_source_flag(ds, o.flag))
             if changing := _change_flag(o.status, ds):
                 flags.append(changing)
             if est is not None and _part_year(o.status):
