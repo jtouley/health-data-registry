@@ -39,6 +39,8 @@ def pages(
             return
         nxt = doc.get("@odata.nextLink")
         url = str(nxt) if nxt else None
+    if url is None:  # the last allowed page was the feed's last
+        return
     raise LayoutError(f"{entry.id}: more than {max_pages} pages; refusing to continue")
 
 

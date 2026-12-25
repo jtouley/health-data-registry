@@ -175,6 +175,11 @@ def test_odata_followsNextLinksUpToTheRowsAsked(max_rows: int | None, rows: int,
     assert [r["sha256"] for r in got[0].rejected] == [hashlib.sha256(b'"stray"').hexdigest()]
 
 
+def test_odata_exactlyTheAllowedPages_areAllRead() -> None:
+    feed = _feed([{"Id": 1}], [{"Id": 2}])
+    assert _records(list(adapters.pages(entry("odata", {"max_pages": 2}), feed))) == [{"Id": 1}, {"Id": 2}]
+
+
 def test_odata_morePagesThanAllowed_refused() -> None:
     feed = _feed(*FEED)
     with pytest.raises(LayoutError):
