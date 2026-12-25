@@ -21,9 +21,9 @@ from health_data_registry.adapters.row_guard import check_grain
 from health_data_registry.query import NOT_IN_A_BAND, Engine, QueryRefused
 from health_data_registry.registry import Registry, RegistryError, load_registry, parse_contract
 from health_data_registry.store import build_snapshot, write_ndjson
+from tests.analysis_helpers import AGE_CASES, AGE_CONTRACT, AGE_LABELS, catalog
 from tests.conftest import raw_fetch
 from tests.source_census_state_pop_age_helpers import DS, STATES, _csv_bytes, _load, expected
-from tests.test_analysis import AGE_CASES, AGE_CONTRACT, AGE_LABELS, catalog
 
 ROOT = Path(__file__).resolve().parents[1]
 
