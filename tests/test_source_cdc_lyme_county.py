@@ -18,8 +18,9 @@ import pytest
 from health_data_registry import analysis, quality, tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
+from tests.csv_answer_helpers import rows_of as _rows
 from tests.fixture_lake_helpers import built, fixture_records
-from tests.source_cdc_lyme_county_helpers import MID, NOW, OLD, RECORDS, ROOT, _lake, _rows
+from tests.source_cdc_lyme_county_helpers import MID, NOW, OLD, RECORDS, ROOT, _lake
 
 
 @pytest.fixture

@@ -190,3 +190,28 @@ def test_the_us_row_is_every_other_row_for_each_drug_and_year(
 def test_a_repeated_drug_year_and_place_warns() -> None:
     assert _status([_GOOD], "one_row_per_drug_year_place") == "pass"
     assert _status([_GOOD, _GOOD], "one_row_per_drug_year_place") == "warn"
+
+
+@pytest.mark.parametrize(
+    ("words", "drug"),
+    [
+        ("fluconazole resistance in C. auris", "Fluconazole"),
+        ("echinocandin-resistant C. auris", "Micafungin Or Anidulafungin"),
+        ("amphotericin B resistant C. auris", "Amphotericin B"),
+    ],
+)
+def test_a_question_naming_a_drug_finds_the_resistance_series(words: str, drug: str) -> None:
+    # #503: it was told no source reports it. Each row says its drug, and the drug asked is among them.
+    found = tools.series_for(load_registry(ROOT), words)
+    assert drug in {s.filters["drug"] for ds, s in found if ds.id == DS}
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["liposomal amphotericin B for leishmaniasis", "fluconazole prophylaxis in cryptococcal disease"],
+)
+def test_a_drug_alone_never_offers_the_resistance_shares(question: str) -> None:
+    out = tools.suggest_datasets(load_registry(ROOT), question, fmt="json")
+    assert isinstance(out, dict), out
+    rows = [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
+    assert [r["can_answer"] for r in rows if r["source_id"] == DS] in ([], ["no"])
