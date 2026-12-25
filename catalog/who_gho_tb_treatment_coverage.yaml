@@ -45,8 +45,7 @@ caveats:
 - WHO's table has no row for the Democratic People's Republic of Korea (checked 2026-12-25).
 - WHO's Terms and Conditions for datasets (https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions,
   read 2026-11-25) allow use for public health purposes with attribution, forbid use in promoting a commercial enterprise,
-  and allow only minimal changes without WHO's written authorization; the data are fetched from WHO at run time,
-  never mirrored, and the terms are shown with every result.
+  and allow only minimal changes without WHO's written authorization. The terms are shown with every result.
 - GHO WHO regions differ from GBD regions.
 gbd:
   location_column: spatial_dim
