@@ -89,6 +89,12 @@ class Crawl:
     def complete(self) -> None:
         self._write(complete=True)
 
+    def forget(self) -> None:
+        """Ask for every saved unit again: one of them may have answered with something that can't be read, and
+        replaying it would fail every later run the same way. The saved bytes stay."""
+        self.units = {}
+        self._write()
+
     def saved(self, url: str, *args: Any, **kwargs: Any) -> RawFetch | None:
         """A unit's response as saved, when its bytes are here and unchanged."""
         return self.held(_unit(url, args, kwargs))

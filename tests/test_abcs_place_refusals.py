@@ -13,9 +13,9 @@ from health_data_registry import analysis, published, tools
 from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import Registry, Series, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
-from tests import test_source_cdc_abcs_group_a_strep as gas
-from tests import test_source_cdc_abcs_meningococcal as imd
-from tests import test_source_cdc_abcs_pneumococcal as ipd
+from tests import source_cdc_abcs_group_a_strep_helpers as gas
+from tests import source_cdc_abcs_meningococcal_helpers as imd
+from tests import source_cdc_abcs_pneumococcal_helpers as ipd
 from tests.conftest import raw_fetch
 
 ROOT = Path(__file__).resolve().parents[1]

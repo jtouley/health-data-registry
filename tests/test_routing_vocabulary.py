@@ -19,6 +19,7 @@ def _raw() -> dict[str, Any]:
         "literature_phrases": list(v.literature_phrases),
         "outlook": {"verbs": list(v.outlook_verbs), "outcomes": list(v.outlook_outcomes)},
         "literature_words": sorted(v.literature_words),
+        "search_filler": sorted(v.search_filler),
         "literature_connectors": [{"id": i, "name": n} for i, n in v.literature_connectors],
         "not_a_meeting": sorted(v.not_a_meeting),
         "place_lead": sorted(v.place_lead),
@@ -50,6 +51,7 @@ def test_the_routing_constants_are_read_from_the_vocabulary() -> None:
         "place_lead",
         "question_words",
         "condition_heads",
+        "search_filler",
     ],
 )
 def test_a_missing_or_empty_word_list_is_refused(key: str) -> None:
