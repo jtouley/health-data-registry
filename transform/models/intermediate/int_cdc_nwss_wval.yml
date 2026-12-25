@@ -14,7 +14,6 @@ models:
     contract: contracts/cdc_nwss_wval.odcs.yaml
     contract_id: cdc_nwss_wval
     contract_version: 0.3.1
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: cdc_nwss_wval_has_rows

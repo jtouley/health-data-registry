@@ -14,7 +14,6 @@ models:
     contract: contracts/cdc_nwss_wval.odcs.yaml
     contract_id: cdc_nwss_wval
     contract_version: 0.3.1
-    contract_status: draft
     primary_key: &id001
     - site
     - pathogen_target
@@ -95,11 +94,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nwss_wval_counties_served_filled
-        config:
-          severity: warn
   - name: population_served
     data_type: bigint
     description: 'CDC''s estimate of the number of people the site serves: those served by the treatment plant,
@@ -114,11 +108,6 @@ models:
       unit: people
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nwss_wval_population_served_filled
-        config:
-          severity: warn
   - name: source
     data_type: varchar
     description: 'Which programs supplied the site''s data, comma-separated when more than one (column description):
@@ -150,11 +139,6 @@ models:
       unit: WVAL (standard deviations above the site's baseline)
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nwss_wval_site_wval_filled
-        config:
-          severity: warn
   - name: site_wval_category
     data_type: varchar
     description: 'CDC''s category for the site''s WVAL in the week, exactly as written: Very Low, Low, Moderate,
@@ -174,11 +158,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nwss_wval_site_wval_category_filled
-        config:
-          severity: warn
   - name: date_included_in_wval
     data_type: date
     description: 'The date the site first submitted samples that count towards its WVAL (column description). Until
@@ -192,11 +171,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nwss_wval_date_included_in_wval_filled
-        config:
-          severity: warn
   - name: date_updated
     data_type: varchar
     description: The time of the CDC processing run the table was posted from, its 'as of' stamp (column description),

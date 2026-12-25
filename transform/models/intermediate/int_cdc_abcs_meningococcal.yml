@@ -15,7 +15,6 @@ models:
     contract: contracts/cdc_abcs_meningococcal.odcs.yaml
     contract_id: cdc_abcs_meningococcal
     contract_version: 0.4.0
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: cdc_abcs_meningococcal_has_rows

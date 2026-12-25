@@ -5,7 +5,8 @@ so it is built to stop and resume without losing or repeating work, and to build
 
 - **Partitions.** One per year, or per year and session when the listing filters by session. Each has its own
   checkpoint in the lake (``crawl_state/listing/<source>/<partition>/``), never in git (hard rule 5).
-- **The crawl only gets the pages in.** An item's raw bytes go to the hash-addressed raw store as sent, then a
+- **The crawl only gets the pages in.** A listing page's raw bytes go to the raw store before its total and links
+  are read. An item's raw bytes go to the hash-addressed raw store as sent, then a
   note of where they came from to its own file (written whole: temporary file, fsync, rename), and only then is the
   item marked done in the checkpoint. A crash between the two leaves the item undone, so it is fetched again; never
   a checkpoint that points at data that isn't there. Nothing on the page is parsed for that: records are read from
@@ -19,10 +20,15 @@ so it is built to stop and resume without losing or repeating work, and to build
   a snapshot of part of a crawl, and that snapshot is marked partial. Every partition is crawled before the run
   says it is incomplete, and listed items the publisher says are gone (404, 410) are recorded, named in that
   message and asked for again on the next run, without walking the listing again.
+- **Gone items, private stores (#161).** A private-store partition whose only shortfall is items answered 404 or
+  410 is complete with what it has: the gone ones stay on the checkpoint, its runner records them beside the year,
+  and each later run checks the listing's total, then asks for just those pages. A timeout, a 5xx or a refusal is not gone, and a partition with no
+  item read at all is never complete.
 - **Kept across catalog changes.** A saved page is the publisher's bytes, so no change to how it is read discards
   it. A finished partition checks its listing's total once a run, and opens again when it has changed; a total that
   moves during a crawl restarts the listing walk, keeping the items already read.
-- **Slices.** A run may be given a request budget (``access.RequestBudget``, ``Read.requests``): when it is spent
+- **Slices.** A run may be given a request budget (``access.RequestBudget``, ``Read.requests``; every attempt counts,
+  retries too): when it is spent
   the crawl stops between two requests, before the next is sent, with ``SliceSpent`` (a ``CrawlIncomplete``), its
   checkpoints already saved, so a scheduled job ends inside its time limit and the next run carries on.
 - **The pace survives restarts.** One crawler per host for this user (``access.HostLock``); the time of each
@@ -38,6 +44,7 @@ import json
 import re
 import time
 from collections.abc import Callable, Iterator
+from contextlib import nullcontext
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
@@ -275,7 +282,8 @@ class PacedGetter:
                 self.sleep(left)
         self.store.save(PaceState(host=host, last_request_at=self.clock(), pace_s=pace))  # before sending
         try:
-            return self.read.get(url)
+            with nullcontext() if self.budget is None else self.budget.charging():  # retries are charged too
+                return self.read.get(url)
         except FetchRefused as e:
             location = getattr(e, "location", None)
             if e.code != "too_many_redirects" or location is None or redirects <= 0:
@@ -361,6 +369,22 @@ def _read_item(read: Read, cfg: ListingConfig, state: ListingState, get: PacedGe
     return True
 
 
+def _ask_gone(read: Read, cfg: ListingConfig, state: ListingState, get: PacedGetter, ck: Checkpoint,
+              year: int, budget: int | None = None) -> bool:  # fmt: skip
+    """Ask once for each item recorded as gone; False when a ``--max-rows`` sample is full."""
+    for url, seen in list(ck.gone.items()):
+        if budget is not None and len(ck.done) >= budget:
+            return False
+        item = ListingItem(url, str(seen.get("text") or ""), seen.get("year"))
+        _read_item(read, cfg, state, get, ck, item, year)
+    return True
+
+
+def missing_items(ck: Checkpoint) -> list[str]:
+    """The addresses the listing lists and the publisher answered 404 or 410 for."""
+    return sorted(url for url in ck.gone if ck.walked is None or url in ck.walked)
+
+
 def _restart_walk(cfg: ListingConfig, ck: Checkpoint) -> None:
     ck.listing_done, ck.complete, ck.listed, ck.next_page = False, False, 0, cfg.first_page
     ck.walked = []
@@ -383,27 +407,21 @@ def _crawl_partition(read: Read, cfg: ListingConfig, state: ListingState, get: P
     if ck.complete and read.max_rows is None:
         # A finished partition is checked against its listing once a run (one request): items added since, or a
         # changed total, open it again; its items already read are kept.
-        total, _items = listing_page(entry, cfg, get(url_of(cfg.first_page)).content, url_of(cfg.first_page))
+        first = get(url_of(cfg.first_page))
+        write_raw(state.lake, [first])
+        total, _items = listing_page(entry, cfg, first.content, url_of(cfg.first_page))
         if total != ck.total:
             ck.total = total
             _restart_walk(cfg, ck)
             state.save(ck)
+        elif ck.gone:
+            _ask_gone(read, cfg, state, get, ck, year)  # stored without them: ask for just those pages
     if ck.complete:
         return left(), None
-    if ck.listing_done and ck.gone and len(ck.done) + len(ck.gone) >= (ck.total or 0):
-        # The walk found every item; only items that were gone are missing: ask for those again, not the listing.
-        for url, seen in list(ck.gone.items()):
-            if budget is not None and len(ck.done) >= budget:
-                return 0, None
-            _read_item(
-                read,
-                cfg,
-                state,
-                get,
-                ck,
-                ListingItem(url, str(seen.get("text") or ""), seen.get("year")),
-                year,
-            )
+    # The walk found every item; only items that were gone are missing: ask for those again, not the listing.
+    only_gone = ck.listing_done and ck.gone and len(ck.done) + len(ck.gone) >= (ck.total or 0)
+    if only_gone and not _ask_gone(read, cfg, state, get, ck, year, budget):
+        return 0, None
     pages_read = resets = 0
     while not ck.listing_done:
         if budget is not None and budget - len(ck.done) <= 0:
@@ -418,6 +436,7 @@ def _crawl_partition(read: Read, cfg: ListingConfig, state: ListingState, get: P
             ck.listing_done = True
             state.save(ck)
             break
+        write_raw(state.lake, [raw])  # the listing page as sent, before its total and links are read
         total, items = listing_page(entry, cfg, raw.content, url)
         if ck.total is not None and total != ck.total:
             # The publisher's count moved while the crawl ran (items added or withdrawn): walk the listing again
@@ -453,7 +472,11 @@ def _crawl_partition(read: Read, cfg: ListingConfig, state: ListingState, get: P
             raise LayoutError(f"{entry.id}: the {ck.partition} listing ran past {cfg.max_pages} pages")
     if budget is not None and len(ck.done) >= budget:
         return 0, None
-    if len(ck.listed_done()) != ck.total:
+    # A private store records what is missing beside the year, so it takes the year with what it has (#161).
+    short_by_gone = entry.tier == "private" and 0 < len(ck.listed_done()) < (ck.total or 0) <= len(
+        ck.listed_done()
+    ) + len(missing_items(ck))
+    if len(ck.listed_done()) != ck.total and not short_by_gone:
         found, expected = len(ck.listed_done()), ck.total
         if not (ck.gone and found + len(ck.gone) >= (expected or 0)):
             _restart_walk(cfg, ck)  # walk the listing again next run
@@ -470,6 +493,7 @@ def _crawl_partition(read: Read, cfg: ListingConfig, state: ListingState, get: P
             left(),
             f"{entry.id}: the {ck.partition} listing shows {expected} results but {found} item pages were read{named}",
         )
+    ck.gone = {url: ck.gone[url] for url in missing_items(ck)}  # one the listing dropped is missing no more
     ck.complete = True
     state.save(ck)
     return left(), None

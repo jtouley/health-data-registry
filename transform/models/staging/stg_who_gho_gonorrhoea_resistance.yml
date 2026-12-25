@@ -14,7 +14,6 @@ models:
     contract: contracts/who_gho_gonorrhoea_resistance.odcs.yaml
     contract_id: who_gho_gonorrhoea_resistance
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: []
   columns:
   - name: id
@@ -79,11 +78,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_gonorrhoea_resistance_parent_location_code_filled
-        config:
-          severity: warn
   - name: parent_location
     data_type: varchar
     description: WHO region name of the country; empty for aggregate rows.
@@ -94,11 +88,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_gonorrhoea_resistance_parent_location_filled
-        config:
-          severity: warn
   - name: time_dim
     data_type: bigint
     description: Calendar year (2009 to 2022 on 2026-12-25).
@@ -138,11 +127,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_gonorrhoea_resistance_time_period_filled
-        config:
-          severity: warn
   - name: value_text
     data_type: varchar
     description: WHO's display string for the value. Kept for display only; numbers come from the numeric columns.
@@ -153,11 +137,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_gonorrhoea_resistance_value_text_filled
-        config:
-          severity: warn
   - name: numeric_value
     data_type: double
     description: The percentage of tested Neisseria gonorrhoeae isolates with decreased susceptibility or resistance
@@ -169,11 +148,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_gonorrhoea_resistance_numeric_value_filled
-        config:
-          severity: warn
   - name: comments
     data_type: varchar
     description: WHO's free-text note on the row, when given (none on 2026-12-25).
@@ -194,11 +168,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_who_gho_gonorrhoea_resistance_date_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

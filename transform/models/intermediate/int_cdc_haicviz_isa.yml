@@ -14,7 +14,6 @@ models:
     contract: contracts/cdc_haicviz_isa.odcs.yaml
     contract_id: cdc_haicviz_isa
     contract_version: 0.4.1
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: cdc_haicviz_isa_has_rows

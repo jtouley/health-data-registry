@@ -7,7 +7,8 @@ contract can declare what a column holds and staging can type dates and percenta
 cached value; one with no cached value (a workbook never recalculated) is refused, never recalculated here.
 
 The workbook is a zip of XML parts: it is opened through ``archive.SafeZip`` (the same size, ratio and entry caps as
-any archive), and every XML part is parsed by defusedxml with DTDs, entities and external references forbidden.
+any archive, its size cap counting the parts read), and every XML part is parsed by defusedxml with DTDs,
+entities and external references forbidden.
 A sheet is chosen by name only; a hidden sheet is refused, as is a merged cell in the header row.
 """
 
@@ -138,7 +139,7 @@ def read_sheet(
 ) -> tuple[list[list[Cell]], list[str], int]:
     """The sheet's rows of cells (stored values with number formats), its merged ranges ("A1:C1"), and the bytes
     inflated from the workbook's container to read them (so a caller reading several workbooks can cap them all)."""
-    zf = SafeZip(content, caps, what="the workbook")
+    zf = SafeZip(content, caps, what="the workbook", container=True)
     part = _sheet_part(zf, sheet)
     shared = (
         [_text(si) for si in _xml(zf, "xl/sharedStrings.xml").iter(f"{NS}si")]

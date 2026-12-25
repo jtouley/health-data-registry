@@ -14,7 +14,6 @@ models:
     contract: contracts/cdc_lyme_county_1992_2007.odcs.yaml
     contract_id: cdc_lyme_county_1992_2007
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: &id001
     - year
     - state
@@ -123,11 +122,6 @@ models:
       unit: cases
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_lyme_county_1992_2007_frequency_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

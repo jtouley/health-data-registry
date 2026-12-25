@@ -1,4 +1,5 @@
 dataset: cdc_fluview_ilinet
+# 0.4.0: condition_synonyms (ILI), moved here from the catalog's aliases (#781).
 # 0.2.0: what the publisher advises about comparing or trending these figures (publisher_advice), in its own words.
 # 0.1.0: first draft. Every metric reads one published figure for one place type, place and week (aggregation
 # none): nothing is added up, a percent never is, and a week's visit counts are never added into a season (they
@@ -6,7 +7,7 @@ dataset: cdc_fluview_ilinet
 # MMWR year and week (worked out in staging by CDC's rule), so get_series, get_trend and check_signal read it as a week.
 # 0.3.0: the national weighted series says its figure is the United States' (place_is), so a question naming the
 # United States reads it (#672).
-version: 0.3.0
+version: 0.4.0
 dimensions:
   - {name: place_type, column: region_type, type: categorical, non_additive: true, non_additive_reason: "the national and HHS region figures cover the same visits as the states inside them", description: "National, HHS Regions or States."}
   - {name: place, column: region, type: categorical, non_additive: true, non_additive_reason: "HHS regions hold their states, and percents and visit counts are never added across places", description: "An HHS region ('Region 1' to 'Region 10') or a state or jurisdiction by name; X on national rows (the United States)."}
@@ -80,3 +81,13 @@ publisher_advice:
   - limits: [places, years]
     quote: "it is not appropriate to compare the magnitude of the percent of visits due to ILI between regions and seasons"
     source: https://www.cdc.gov/fluview/overview/index.html
+
+# Other names physicians use for the publisher's labels, each with the publisher's own page and words
+# (registry.ConditionSynonym; `kind` codes are the condition_synonyms model contract's codeList).
+condition_synonyms:
+  - synonym: "ILI"
+    labels: ["Influenza-like illness"]
+    kind: abbreviation
+    source: "https://www.cdc.gov/fluview/overview/index.html"
+    quote: "respiratory illness referred to as influenza-like illness [ILI)"
+    note: "ILI is a set of symptoms (fever and a cough or sore throat), not a diagnosis of influenza: these outpatient visits can be due to other respiratory germs."

@@ -16,7 +16,6 @@ models:
     contract: contracts/cdc_foodnet_annual.odcs.yaml
     contract_id: cdc_foodnet_annual
     contract_version: 0.4.2
-    contract_status: draft
     primary_key: []
   data_tests:
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
@@ -103,11 +102,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_foodnet_annual_site_fips_filled
-        config:
-          severity: warn
   - name: site
     data_type: varchar
     description: 'Site rows only: the FoodNet site, by CDC''s state abbreviation (CA, CO, CT, GA, MD, MN, NM, NY,
@@ -121,11 +115,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_foodnet_annual_site_filled
-        config:
-          severity: warn
   - name: age_group_id
     data_type: bigint
     description: 'Age rows only: CDC''s numeric code for the age group (10 under 5 years, 11 5-9, 12 10-19, 13 20-64,
@@ -137,11 +126,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_foodnet_annual_age_group_id_filled
-        config:
-          severity: warn
   - name: age_group
     data_type: varchar
     description: 'Age rows only: the age group, as CDC writes it: ''<5 years'', ''5-9 years'', ''10-19 years'',
@@ -154,11 +138,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_foodnet_annual_age_group_filled
-        config:
-          severity: warn
   - name: cases
     data_type: bigint
     description: 'Number of laboratory-diagnosed infections with the pathogen in the row''s sites, age group and
@@ -255,10 +234,6 @@ models:
       codes: []
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: stg_cdc_foodnet_annual_hospitalized_filled
-        config:
-          severity: warn
     - dbt_expectations.expect_column_values_to_be_between:
         name: cdc_foodnet_annual_hospitalized_not_negative
         arguments:
@@ -284,10 +259,6 @@ models:
       codes: []
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: stg_cdc_foodnet_annual_deaths_filled
-        config:
-          severity: warn
     - dbt_expectations.expect_column_values_to_be_between:
         name: cdc_foodnet_annual_deaths_not_negative
         arguments:
@@ -312,11 +283,6 @@ models:
       unit: infections
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_foodnet_annual_outbreak_associated_filled
-        config:
-          severity: warn
   - name: travel_associated
     data_type: bigint
     description: 'Case-count rows only: of the infections, the number associated with international travel (FoodNet
@@ -328,11 +294,6 @@ models:
       unit: infections
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_foodnet_annual_travel_associated_filled
-        config:
-          severity: warn
   - name: document_url
     data_type: varchar
     description: 'Added by the adapter, not by CDC: the address of the year''s document this row was read from.'

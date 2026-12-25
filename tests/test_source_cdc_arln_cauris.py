@@ -124,7 +124,10 @@ def test_no_rate_per_100000_is_built_from_isolates(real: tuple[Registry, Engine]
     rows = _table(out)
     assert {r["value"] for r in rows} == {0.975, 0.06875}
     assert all(r["computed"].startswith("as published") for r in rows)
-    assert all("no Census population is applied" in n for n in out["notes"][: len(rows)])
+    # How the words were read comes first (a declared synonym), then one note a row.
+    read_as, *rest = out["notes"]
+    assert read_as.startswith(f"{DS}: 'C. auris antifungal resistance' is read as")
+    assert all("no Census population is applied" in n for n in rest[: len(rows)])
 
 
 _COLS = {

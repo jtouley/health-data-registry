@@ -16,7 +16,6 @@ models:
     contract: contracts/models/fct_cdc_abcs_group_b_strep.odcs.yaml
     contract_id: fct_cdc_abcs_group_b_strep
     contract_version: 0.4.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
@@ -153,11 +152,6 @@ models:
         per 1,000 live births in 2020 to 2024, unit of 1997 to 2019 not confirmed'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_abcs_group_b_strep_value_filled
-        config:
-          severity: warn
   - name: value_status
     data_type: varchar
     description: 'Whether CDC published a figure in this cell: ''published'', or ''not published: the publisher''s

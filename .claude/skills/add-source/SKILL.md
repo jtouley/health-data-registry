@@ -38,9 +38,9 @@ without looking. Today:
 | `tableau` | suppressed values such as `<6` emptied and flagged; undeclared fields dropped |
 | `odata` | nested fields dropped; numbers re-written (1.50 → 1.5) |
 
-**About 20 files per source.** In order: catalog (step 3), contract with context (step 4), rules (step 5),
-semantic model (step 6), generated models and the hand-written mart contract (step 7), then the fixtures, `STORED`,
-unit tests, source test, live test and changelog (step 8). Getting answers is the quick part; budget for the rest.
+**What you write by hand:** the catalog entry (step 3), the contract with its context block (steps 4 and 5), the
+semantic model (step 6), corrections to the fixture rows `make source` drafts, a test that each `sql` rule can fail,
+and a changelog note (step 8). `make source ID=<id>` (step 9) generates the rest, the mart included, and checks it.
 
 Set up once: a branch from main, `make install`, `make hooks`. In a shallow clone, `git fetch --unshallow` first, or
 the contract-version check fails on history it can't see.
@@ -60,7 +60,7 @@ the contract-version check fails on history it can't see.
 | Terms | Catalog | What happens |
 |---|---|---|
 | Redistribution allowed (most US federal) | `hosting: public` | Weekly refresh publishes it |
-| Forbidden or unclear | `hosting: private`, no `private_store` | Read live per question, never stored |
+| Forbidden or unclear | `hosting: private`, no `private_store` | Saved tables kept privately, else read live; raw never stored |
 | Forbidden, and too slow or fragile to read live | `private_store: records` | Kept in the source's own private store ([Private stores](#private-stores)) |
 
 ## 2. Look at the real source
@@ -100,9 +100,13 @@ Extensions (`adapters/extensions/`) reshape a layout by name, such as wide colum
 column, or a county name that repeats across states, can gain a column beside what was sent with `label_columns`
 (a staging extension; raw is untouched).
 
-**Check how area codes read.** A two-letter code is taken as a state (`NE` for Northeast is served as Nebraska) and a
-bare number as a FIPS code (HHS Region `10` is served as Delaware). Ask for each area the source holds and check the
-label that comes back. **None fits?** Stop. A
+**Check how area codes read.** A bare code (digits, or two letters) can be taken for a state: `10` is also Delaware's
+FIPS code, and `NE` is also Nebraska. Where the publisher's codes mean something else, declare each one in the place
+column's `renamedLabels`, with the publisher's page that says so (`"10": "Region 10"`, `"NE": "Northeast"`; copy
+`cdc_covid_variants`). The code is then read by its new name. Then ask for each area the source holds, and check the
+label that comes back.
+
+**None fits?** Stop. A
 new type needs an ADR and a new extension needs code: neither is a config-only PR.
 
 ## 3. Catalog entry: `catalog/<id>.yaml`
@@ -120,7 +124,9 @@ Both ODCS skills are **required** for every new source, run with the Skill tool,
 
 **a. `/odcs-data-contracts`** writes the contract. Only codebook facts and exact structural facts (hard rules 1, 9);
 everything else is an open question. `0.1.0`, `status: draft`. Include `conformedDimensions.place` (how place labels
-reach `dim_place`), flag codes, total rows and `unreliableRule`
+reach `dim_place`), flag codes, total rows and `unreliableRule`. A `label` match that names only some of the source's
+places needs `matchOnly: true`, or answers say the source covers those places alone; then say what it does cover in
+the contract's `coverage` property (copy a contract of the same area type)
 ([docs](../../../docs/dev/README.md#adding-a-dataset) step 2;
 [which field holds which fact](../../../docs/adr/0007-odcs-contracts-and-semantic-models.md#which-field-holds-which-fact-note-of-24-dec-2026-1152)).
 
@@ -136,9 +142,10 @@ people: here the publisher's documentation answers first, and what only a person
   repeat them in the contract.
 - `verifiedStatements`: the questions a clinician would ask of this table. Give an `answer` (SQL) only after running
   it on the real data and comparing the figure with one the publisher **prints somewhere else**, such as a report or
-  a page. The API or file you loaded from doesn't count: it only shows you read it correctly. With no such figure,
+  a page. The API or file you loaded from doesn't count: it only shows you read it correctly. Nor does a sibling
+  table of the same system: report that comparison in the PR, but as a check of consistency. With no such figure,
   record the question alone. Each
-  `answer` also needs made-up rows and expected results in `STORED_QUERIES` in `tests/test_contract_context.py`.
+  `answer` also needs made-up rows and expected results in `tests/stored_queries/<id>.py` (copy `cdc_nndss_weekly.py`).
 
 `uv run health-data-registry validate` replaces the skills' validator script.
 
@@ -170,7 +177,7 @@ rests on. Go down this list and, for each line, write the rule or say in the PR 
 - **Prove the rules can fail.** `tests/test_rules_seen_failing.py` does it for `library` rules from your fixture.
   For each `sql` rule that matters, add a test in `tests/test_source_<id>.py` that breaks a copy of the fixture
   records (`fixture_lake_helpers.built(tmp_path, DS, records)`) and asserts `fail` or `warn` in
-  `manifest.quality["results"]`, never a rule error. A rule no broken input can trip is not worth writing.
+  `manifest.quality["results"]` (each result has `test`, the rule's `id`, and `status`), never a rule error. A rule no broken input can trip is not worth writing.
   (`custom` rules are exercised by `scripts/dq_bad_fixtures.py`, a script: adding a scenario is not config.)
 
 ## 6. Semantic model: `semantic/<id>.yaml`
@@ -178,8 +185,10 @@ rests on. Go down this list and, for each line, write the rule or say in the PR 
 Counts are summed only with total rows excluded; rates, percents and estimates are never summed. Declare what makes
 two figures different series (`separates`, `per_figure`), the breakdowns the publisher prints, and condition
 synonyms only where the publisher's own text ties the two names, with `source`, `quote` and `note`
-([docs](../../../docs/dev/README.md#adding-a-dataset) step 3). Give a weekly or monthly series its own time grain,
-not yearly, declare `generic_series` where any catalogued condition should be askable through one metric (a routing
+([docs](../../../docs/dev/README.md#adding-a-dataset) step 3). Give a weekly series its own time grain,
+not yearly. There is no month grain: use the year or season as the time dimension, declare the month as a categorical
+dimension with its `non_additive_reason` when figures are cumulative (copy `cdc_fluvaxview_coverage`), and check that
+an answer says which month each figure is for. Also declare `generic_series` where any catalogued condition should be askable through one metric (a routing
 test needs a plain question to reach the series), and say what a figure is and is not (`measureMeaning` on the contract's measure column) where the label
 alone would claim more than the publisher states. No measure kind fits a count of something other than people, such
 as tests done: don't declare it as cases. Leave it in the mart for `query_sql`, as `cdc_nssp_lab_positivity` does, and
@@ -190,14 +199,15 @@ say so in the PR.
 Apply `/using-dbt-for-analytics-engineering` as criteria if it is installed
 ([outside skills](../../../docs/dev/outside-skills.md)).
 
-1. `make contracts`. It writes the staging and intermediate models, their tests, raw sources, flag and condition
-   models, the hub port in `contracts/health-data-registry.odps.yaml` and `live_models.yml`. **Never edit these**;
-   fix the contract and run it again.
-2. Write the mart's model contract, `contracts/models/fct_<id>.odcs.yaml` (`dim_<id>` for a denominator or
-   covariate), at `0.1.0`: every column with `sourceField` or `derivedBy`, `source`, and `conformedDimensions` for
-   place, condition and time, or `{none: reason}`
-   ([docs](../../../docs/dev/README.md#adding-a-dataset), "a mart that reads").
-3. `make contracts` again: it writes the mart's SQL and tests, with `place_key` where place is keyed.
+`make contracts` (`make source` runs it) writes the staging and intermediate models, their tests, raw sources, flag
+and condition models, the hub port in `contracts/health-data-registry.odps.yaml`, `live_models.yml`, and a plain mart
+with its contract: `fct_<id>`, every column with its type, key and value list, a status beside each optional number,
+and `place_key` where place is keyed. **Never edit these**; fix the contract and run it again.
+
+Write the mart's model contract yourself, `contracts/models/fct_<id>.odcs.yaml` at `0.1.0`, only where the plain one
+won't do: a mart that renames or derives columns, or a `dim_<id>` for a denominator or covariate. Then every column has
+`sourceField` or `derivedBy`, and `conformedDimensions` covers place, condition and time, or `{none: reason}`
+([docs](../../../docs/dev/README.md#adding-a-dataset), "a mart that reads").
 
 A new hub input port (a host the hub's file doesn't describe) is written by hand. A topic view in
 `contracts/products/` is optional and is not part of adding a source.
@@ -207,38 +217,43 @@ A new hub input port (a host the hub's file doesn't describe) is written by hand
 All rows made up (hard rule 5), with the publisher's field names and labels. Include a blank, each flag code, and a
 total row if the source has them.
 
-- `tests/fixtures/transform/raw_records/<id>/<snapshot>.ndjson`, values as the publisher sends them (text stays
-  text), with `datasets/<id>/LATEST` and `datasets/<id>/run_date=<date>/<snapshot>/manifest.json` copied from a
-  neighbour; `row_count` matches.
-- Add the id to `STORED` in `tests/raw_layer_helpers.py` (redistributable sources only).
-- `transform/models/unit_tests/<id>.yml`: one test for each thing the mart derives.
-- `tests/test_source_<id>.py` (copy `test_source_cdc_nvsn_positivity.py`): a plain question finds it, and the
-  answer keeps its flags. Shared setup is in `tests/fixture_lake_helpers.py` (`live_engine` is only for a source read
-  live; use `built` or `passing` otherwise).
-- `tests/integration/test_live_<id>.py` (marker `network`). Use the helpers in `_live.py`; copying another file's
-  `live` fixture name fails `make sprawl`.
+- **Fixture.** `make source` drafts it from the contract the first time (`tests/fixtures/transform/`: the
+  `raw_records/<id>/` rows, `LATEST` and `manifest.json`) and prints every row. Read and correct them: values as the
+  publisher sends them (text stays text), `row_count` matching. It never overwrites a fixture. For a source with a
+  staging extension, write it by hand from a neighbour's: `LATEST` names the snapshot, and
+  `manifest.json` needs your source's id, that same new `snapshot_id`, `row_count` and a final newline.
+- **No tests to copy for a plain source.** Shared tests read every stored source's fixture through its models
+  (`tests/test_every_source_read.py`) and every source live (`tests/integration/test_live_every_source.py`).
+- `tests/test_source_<id>.py` for what is this source's own: that its `sql` rules can fail (step 5), or an answer that
+  must keep a flag. Shared setup is in `tests/fixture_lake_helpers.py` (`live_engine` is only for a source read live;
+  use `built` or `passing` otherwise). `make source` runs this file when it exists.
+- `transform/models/unit_tests/<id>.yml` only for a mart you wrote by hand: one test for each thing it derives.
+- `tests/integration/test_live_<id>.py` (marker `network`) only where the live check needs more than the contract's
+  rules and key, or the source is read with a browser. Use the helpers in `_live.py`; copying another file's `live`
+  fixture name fails `make sprawl`.
 - `changelog.d/<short-name>.md` ([format](../../../changelog.d/README.md)).
 
-No question sets come with the PR. After merge, the go-live eval (when enabled) writes and runs them for
-`hosting: public` sources; a private source gets none, so hard rule 3's maintainer review is its review. Never add
-to or read `eval/sealed/`.
+No question sets come with the PR, and none run by themselves. The maintainer may start the optional question tests
+for a `hosting: public` source. Going live needs neither them nor `decide review`. A private source gets no question
+tests, so hard rule 3's maintainer review is its review. Never add to or read `eval/sealed/`.
 
 ## 9. Run, in this order
 
 Don't run the full suite or the full dbt build locally: the PR's CI runs everything. Run your source's own checks:
 
 ```bash
-make contracts && make docs
-uv run health-data-registry validate
-uv run health-data-registry check-contracts --source <id>        # live
-HDR_LAKE=<scratchpad>/lake uv run health-data-registry refresh <id>   # live; add --max-rows 500 for a quick first look
-uv run pytest tests/integration/test_live_<id>.py               # live
-uv run pytest tests/test_source_<id>.py
-uv run pytest tests/test_raw_layer.py tests/test_rules_seen_failing.py -k <id>
+make source ID=<id>    # ID="a b c" for several
+make docs              # only if you changed helper or tool text
 ```
 
-Then build only your source's models on the fixtures. Install the dbt packages once, checked against their
-reviewed hashes. Every dbt command runs with usage statistics off (hard rule 6):
+It prints PASS or FAIL with a fix for each step: generated files, `validate`, contract versions, the fixture, the tests
+about this source, its models and their tests on the fixtures, a full live read into `lake/source-check/` with the
+contract's rules and `check-contracts`, answers and routing questions with and without the source. If the drafted
+fixture breaks a rule, correct its rows and run it again.
+
+**A source with no stored copy** (live-only or private tier): `make source` skips its fixture and dbt steps, so build
+its models on its fixtures yourself. Install the dbt packages once, checked against their reviewed hashes. Every dbt
+command runs with usage statistics off (hard rule 6):
 
 ```bash
 export DBT_SEND_ANONYMOUS_USAGE_STATS=false
@@ -263,11 +278,14 @@ For a private-tier source, the raw source is `source:private_raw.<id>`.
 **Results on the real data** (redistributable sources). The refresh must be a full one: dbt reads a `--max-rows`
 sample as an empty table, and every row test would pass on nothing. If a full pull is too large, say in the PR that
 the dbt rules were not run on real data. The refresh writes the `sql` and `library` results to
-`datasets/<id>/run_date=*/*/manifest.json` under `quality`. For the dbt tests, reuse `id`, `mart` and `tests` from
-above; the Census lists build `dim_place`:
+`datasets/<id>/run_date=*/*/manifest.json` under `quality`. `make source` shows them too, but runs the
+dbt tests on fixtures only. This runs them on the real data; the Census lists build `dim_place`:
 
 ```bash
-export HDR_LAKE=<scratchpad>/lake DBT_SEND_ANONYMOUS_USAGE_STATS=false
+export HDR_LAKE=$PWD/lake/source-check DBT_SEND_ANONYMOUS_USAGE_STATS=false
+id=<id>
+mart=fct_$id    # dim_$id for a denominator or covariate
+tests="source:raw.$id stg_$id int_$id $mart int_${id}_place_keys dim_place mmwr_calendar"
 uv run health-data-registry refresh $id census_ansi_state census_ansi_county census_ansi_place census_county_pop \
   census_state_pop_age
 bid=$(uv run health-data-registry pin-build --id-only --out transform/target/dq-pin.json | tail -1)
@@ -281,7 +299,7 @@ bid=$(uv run health-data-registry pin-build --id-only --out transform/target/dq-
 questions instead (below): a live read runs the `sql` and `library` rules and adds a failed one to the answer as a
 caveat. The PR says which caveats came back and that the dbt rules ran on fixtures only.
 
-**Ask it questions** (`HDR_LAKE=<scratchpad>/lake uv run health-data-registry get-series ...`; `--help` lists the
+**Ask it questions** (`HDR_LAKE=$PWD/lake/source-check uv run health-data-registry get-series ...`; `--help` lists the
 commands):
 
 - Compare a few raw records (`raw_records/<id>/` in the scratch lake) with the publisher's response, and say in the
@@ -293,7 +311,8 @@ commands):
 - Don't report that something is missing (a population, a place) before loading the source that would hold it.
 - **Places:** ask for a county, a city and the United States, where the source holds them, and check each answer is
   for that place.
-- **Before and after:** take the three most common questions on the topic and run the line below, plus `get-series`
+- **Before and after:** `make source` asks the source's own questions both ways; a `CHANGED` line now reaches your
+  source first. For other questions people ask, take the three most common questions on the topic and run the line below, plus `get-series`
   where an existing source answers, in a checkout of main and on your branch. Explain every difference in the PR: a
   new source can outrank an existing one, or add rows nobody asked for (pregnancy figures under a plain "influenza
   vaccination").
@@ -311,8 +330,7 @@ What turns CI red most often:
 
 - generated files stale (edited a contract or `helpers.py` without `make contracts` / `make docs`; always after
   merging main);
-- a new source missing from a hand-kept list: `STORED`, or `control_plane/crawl_slo.yaml`
-  ([private stores](#private-stores));
+- a new private source missing from `control_plane/crawl_slo.yaml` ([private stores](#private-stores));
 - a mart with no `conformedDimensions`, or condition and time keyed to a different column than the catalog and
   semantic model name;
 - a fixture that fails the contract's own quality rules;
@@ -353,7 +371,7 @@ After merge, with nothing for you to run:
 
 Same steps, except:
 
-**Restricted records** (`private_store: records`; Michigan and Detroit sources): no `STORED` entry, but still a
+**Restricted records** (`private_store: records`; Michigan and Detroit sources): still a
 fixture and all three models, which run in memory on each read. Without `history`, add the id to `fill-private.yml`'s
 `sources` in `control_plane/crawl_slo.yaml`; a test fails until you do.
 

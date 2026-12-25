@@ -13,7 +13,6 @@ models:
     contract: contracts/cdc_nndss_annual_tables.odcs.yaml
     contract_id: cdc_nndss_annual_tables
     contract_version: 0.5.0
-    contract_status: draft
     primary_key: &id001
     - table_year
     - reporting_area
@@ -132,11 +131,6 @@ models:
       - —
       - N
       - U
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nndss_annual_tables_cases_filled
-        config:
-          severity: warn
   - name: cases_flag
     data_type: varchar
     description: 'CDC''s legend code in place of the count, as printed: ''—'' no reported cases (the reporting jurisdiction
@@ -192,11 +186,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nndss_annual_tables_failed_checks_filled
-        config:
-          severity: warn
   - name: document_url
     data_type: varchar
     description: The PDF the cell was read from, on CDC Stacks.

@@ -13,8 +13,7 @@ models:
   meta:
     contract: contracts/who_gho_tb_incidence.odcs.yaml
     contract_id: who_gho_tb_incidence
-    contract_version: 0.3.0
-    contract_status: draft
+    contract_version: 0.4.0
   data_tests:
   - odcs_check:
       name: who_gho_tb_incidence_has_rows
@@ -28,6 +27,35 @@ models:
           rule: has_rows
           contract: contracts/who_gho_tb_incidence.odcs.yaml
           checks: This copy of the source has no rows, so there is nothing to answer from.
+  - odcs_check:
+      name: who_gho_tb_incidence_one_row_per_place_and_year
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM (SELECT spatial_dim_type, spatial_dim, time_dim FROM {object} GROUP BY
+          spatial_dim_type, spatial_dim, time_dim HAVING COUNT(*) > 1)
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: uniqueness
+          rule: one_row_per_place_and_year
+          contract: contracts/who_gho_tb_incidence.odcs.yaml
+          checks: 'Grain: one estimate per kind of place, place and year (an exact structural fact of all 5,299
+            rows on 2026-12-01). A repeat would mean two estimates for one place and year, such as rows by HIV status
+            beside the rows for everyone.'
+  - odcs_check:
+      name: who_gho_tb_incidence_bounds_hold_the_estimate
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE low IS NOT NULL AND high IS NOT NULL AND (numeric_value
+          < low OR numeric_value > high)
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: consistency
+          rule: bounds_hold_the_estimate
+          contract: contracts/who_gho_tb_incidence.odcs.yaml
+          checks: 'A structural fact of the table: in all 5,299 rows read on 2026-12-25 the estimate lay between
+            its low and high bounds or on one of them. WHO doesn''t state that it must.'
   - odcs_check:
       name: who_gho_tb_incidence_enum_spatial_dim_type
       arguments:

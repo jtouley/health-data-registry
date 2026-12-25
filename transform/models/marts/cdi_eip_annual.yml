@@ -15,7 +15,6 @@ models:
     contract: contracts/models/cdi_eip_annual.odcs.yaml
     contract_id: cdi_eip_annual
     contract_version: 0.1.1
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
@@ -148,11 +147,6 @@ models:
       unit: 'see topic: cases, per 100,000 population, or not stated (strain type)'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: cdi_eip_annual_value_filled
-        config:
-          severity: warn
   - name: value_status
     data_type: varchar
     description: 'Whether CDC published a figure in this cell: ''published'', or ''not published: the publisher''s

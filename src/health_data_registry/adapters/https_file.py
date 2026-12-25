@@ -8,8 +8,9 @@ a ``locate`` extension such as header_row_finder), every value as stored: CSV te
 value with its number format beside it under ``<label> (number format)``, never the display string (xlsx.py).
 A header printed over several rows reads as one label per column (``header_rows_above``: the cells above the
 header row joined to it, a merged cell's text in every column it spans, and a column with no header-row cell
-refused). Footer rows the config names (``skip_footer_rows``) are left out, and the number left out is recorded
-with the file's provenance (``skipped_footer_rows``). Two opt-in metadata fields: ``row_field``, each record's
+refused); ``join_header_line_breaks`` reads a line break inside a label as a space. Footer rows the config names (``skip_footer_rows``) are left out, and the number left out is recorded
+with the file's provenance (``skipped_footer_rows``); ``footer_first_row`` checks that the first one left out is
+the row the publisher's footer starts with. Two opt-in metadata fields: ``row_field``, each record's
 1-based row number (a csv's record number as parsed), and ``printed_fields``, a value the file prints above its
 header (a title's year), read by a catalogued one-group pattern or refused. A file whose rows are grouped under
 headings ('Sex', then 'Male' and 'Female') declares them in ``section_rows``, up to three levels: a heading row (text
@@ -40,6 +41,8 @@ year is its own request and raw fetch, and a document that states a different ye
 A source whose download answers only a POST declares its request in the config (``request``, ADR 0021). The core
 sends every declared body to the source's own ``api_url`` in declared order; this reader never holds or picks one,
 and reads each answer as its own file and page, with its own provenance (the method, the body's index and sha256).
+An answer with no rows is named in the manifest too: ``empty_answer_body_<n>`` (the body's number, from 1) holds
+that answer's sha256.
 
 A source whose file's link changes with each release names a ``resolve`` extension (metastore_url): the catalog's
 ``api_url`` is then the dataset's metadata, fetched and kept as a page of its own, and the file read is the link the
@@ -67,6 +70,7 @@ import dataclasses
 import hashlib
 import io
 import json
+import re
 from collections.abc import Iterator
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -113,7 +117,8 @@ def _file_bytes(
             return files, {}
         return files, {
             "zip_members": json.dumps(cfg.zip_members),
-            # Its own key: member_sha256 is always one 64-hex digest (zip_member), never a JSON map.
+            # Its own key: member_sha256 is one 64-hex digest a read (zip_member), never a JSON map; where several
+            # declared answers differ, the manifest lists each one (adapters.merge_provenance).
             "member_sha256s": json.dumps(
                 {m: hashlib.sha256(d).hexdigest() for m, d in zip(cfg.zip_members, datas, strict=True)}
             ),
@@ -131,6 +136,21 @@ class _TooManyRows(LayoutError):
     """A file holds more body rows than the reader was allowed (``max_rows``, or what is left of it)."""
 
 
+def _csv_rows(where: str, cfg: HttpsFileConfig, text: str, limit: int) -> list[list[str | None]]:
+    rows: list[list[str | None]] = []
+    try:
+        for row in csv.reader(io.StringIO(text, newline=""), delimiter=cfg.delimiter):
+            rows.append(list(row))
+            if len(rows) > limit + cfg.header_row + cfg.skip_footer_rows:
+                raise _TooManyRows(f"{where}: the file has more than {limit:,} rows")
+    except csv.Error as e:  # a value past the csv module's size limit, as an unclosed quote makes one
+        raise LayoutError(
+            f"{where}: line {len(rows) + 1} can't be read as csv (a value may be too long, or a quote left open), "
+            "so nothing was read; a maintainer checks the publisher's file"
+        ) from e
+    return rows
+
+
 def _grid(
     where: str, cfg: HttpsFileConfig, data: bytes, caps: Caps, limit: int
 ) -> tuple[list[list[str | None]], list[list[str]], list[str], int]:
@@ -142,12 +162,7 @@ def _grid(
             text = data.decode(cfg.encoding)
         except UnicodeDecodeError as e:
             raise LayoutError(f"{where}: the file is not {cfg.encoding} text") from e
-        rows: list[list[str | None]] = []
-        for row in csv.reader(io.StringIO(text, newline=""), delimiter=cfg.delimiter):
-            rows.append(list(row))
-            if len(rows) > limit + cfg.header_row + cfg.skip_footer_rows:
-                raise _TooManyRows(f"{where}: the file has more than {limit:,} rows")
-        return rows, [], [], 0
+        return _csv_rows(where, cfg, text, limit), [], [], 0
     if cfg.sheet is None:  # the config model requires a sheet for xlsx
         raise ValueError(f"{where}: an xlsx file needs a sheet")
     try:
@@ -176,6 +191,11 @@ def _header_index(entry: CatalogEntry, cfg: HttpsFileConfig, grid: list[list[str
     return h
 
 
+def _one_line(run: re.Match[str]) -> str:
+    """One run of white space in a header label: one space when it holds a line break, else as it is."""
+    return " " if "\n" in run[0] or "\r" in run[0] else run[0]
+
+
 def _labels(
     entry: CatalogEntry, cfg: HttpsFileConfig, grid: list[list[str | None]], merged: list[str], h: int
 ) -> list[str]:
@@ -195,7 +215,8 @@ def _labels(
         if r0 != r:  # a lower row of a merged range, or a range begun above the rows the config names
             return ""
         row = grid[r]
-        return (row[c0] or "").strip() if c0 < len(row) else ""
+        text = (row[c0] or "").strip() if c0 < len(row) else ""
+        return re.sub(r"\s+", _one_line, text) if cfg.join_header_line_breaks else text
 
     labels = []
     for j in range(width):
@@ -214,6 +235,23 @@ def _printed(entry: CatalogEntry, grid: list[list[str | None]], h: int, row: int
     if found is None:
         raise LayoutError(f"{entry.id}: row {row} does not read as its catalogued pattern ({text[:80]!r})")
     return str(found.group(1))
+
+
+def _check_footer(where: str, cfg: HttpsFileConfig, grid: list[list[str | None]], h: int) -> None:
+    """The first row ``skip_footer_rows`` leaves out reads as ``footer_first_row`` says (its first non-empty cell's
+    text, '' for a blank row); any other row there, or a file too short to hold the footer, is a changed layout."""
+    if cfg.footer_first_row is None:
+        return
+    end = len(grid) - cfg.skip_footer_rows
+    if end <= h:
+        raise LayoutError(f"{where}: the file is too short to hold its {cfg.skip_footer_rows} footer rows")
+    text = next(((c or "").strip() for c in grid[end] if (c or "").strip()), "")
+    if match_whole(cfg.footer_first_row, text) is None:
+        raise LayoutError(
+            f"{where}: row {end + 1}, the first of the {cfg.skip_footer_rows} footer rows left out, reads "
+            f"{text[:80]!r}, not as the catalog describes it; the footer may have changed length, so nothing was "
+            "read; a maintainer checks the file's last rows"
+        )
 
 
 def _label_column(
@@ -372,7 +410,7 @@ def _check_row(
 ) -> None:
     if cfg.format == "csv" and len(row) != width:
         raise LayoutError(f"{where}: line {i + 1} does not have one value per column")
-    if any(v not in (None, "") for v in row[len(header) :]):
+    if "".join(filter(None, row[len(header) :])).strip():  # white space alone is no value
         raise LayoutError(f"{where}: row {i + 1} has a value past the last labelled column")
 
 
@@ -474,6 +512,7 @@ def _table(
     h = _header_index(entry, cfg, grid)
     header = _header_labels(where, entry, cfg, grid, merged, h)
     printed = {p.field: _printed(entry, grid, h, p.row, p.pattern) for p in cfg.printed_fields}
+    _check_footer(where, cfg, grid, h)
     end = len(grid) - cfg.skip_footer_rows
     skipped = min(cfg.skip_footer_rows, max(0, len(grid) - h - 1))
     body = range(h + 1, end)
@@ -662,6 +701,12 @@ def _checked(read_entry: CatalogEntry, cfg: HttpsFileConfig, raw: RawFetch) -> t
     return raw.content, Page(fetch=raw, records=[])
 
 
+def _empty_answer(n: int, recs: list[dict[str, str | None]], sha256: str) -> dict[str, str]:
+    """An answer with no rows to declared body ``n`` (0-based) is a recorded fact, never silence (#674): a key of
+    its own for each such body, holding the answer's sha256. Nothing for an answer with rows."""
+    return {} if recs else {f"empty_answer_body_{n + 1}": sha256}
+
+
 def _answers(
     entry: CatalogEntry, cfg: HttpsFileConfig, get: Fetcher
 ) -> Iterator[tuple[list[str], list[dict[str, str | None]], dict[str, str], Page, Page | None]]:
@@ -696,6 +741,7 @@ def _answers(
             )
         if n is not None:
             seen[page.fetch.sha256] = n
+            provenance = {**provenance, **_empty_answer(n, recs, page.fetch.sha256)}
         total += len(recs)
         if total > cfg.max_rows:
             raise LayoutError(f"{entry.id}: the declared answers hold more than {cfg.max_rows:,} rows in all")

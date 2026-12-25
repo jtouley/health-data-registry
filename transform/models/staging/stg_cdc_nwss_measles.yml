@@ -14,7 +14,6 @@ models:
     contract: contracts/cdc_nwss_measles.odcs.yaml
     contract_id: cdc_nwss_measles
     contract_version: 0.3.1
-    contract_status: draft
     primary_key: &id001
     - sample_id
     - site
@@ -79,11 +78,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nwss_measles_county_fips_filled
-        config:
-          severity: warn
   - name: counties_served
     data_type: varchar
     description: Names of the counties matching county_fips (column description).
@@ -94,11 +88,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nwss_measles_counties_served_filled
-        config:
-          severity: warn
   - name: population_served
     data_type: bigint
     description: Estimated number of people the site serves (column description); not a count of people tested or
@@ -110,11 +99,6 @@ models:
       unit: people
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nwss_measles_population_served_filled
-        config:
-          severity: warn
   - name: sample_id
     data_type: varchar
     description: Anonymised identifier of the wastewater sample; targets measured in one sample share it (column
@@ -152,11 +136,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nwss_measles_sample_type_filled
-        config:
-          severity: warn
   - name: sample_matrix
     data_type: varchar
     description: Wastewater matrix the sample came from (column description).
@@ -167,11 +146,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nwss_measles_sample_matrix_filled
-        config:
-          severity: warn
   - name: sample_location
     data_type: varchar
     description: 'Where the sample was collected: ''wwtp'' (a treatment plant) or ''upstream'' in the sewer system
@@ -183,11 +157,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nwss_measles_sample_location_filled
-        config:
-          severity: warn
   - name: major_lab_method
     data_type: varchar
     description: Number distinguishing major laboratory methods within a reporting jurisdiction; concentrations
@@ -200,11 +169,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nwss_measles_major_lab_method_filled
-        config:
-          severity: warn
   - name: pcr_target
     data_type: varchar
     description: The PCR target measured, as published (wild-type measles virus); NWSS data dictionary value set
@@ -243,11 +207,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nwss_measles_pcr_target_avg_conc_filled
-        config:
-          severity: warn
   - name: pcr_target_units
     data_type: varchar
     description: 'Units of the concentration: copies per litre of wastewater or per gram of dry sludge (column description
@@ -259,11 +218,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nwss_measles_pcr_target_units_filled
-        config:
-          severity: warn
   - name: lod_sewage
     data_type: double
     description: Lowest concentration the assay can reliably detect, back-calculated to the unconcentrated sample
@@ -275,11 +229,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nwss_measles_lod_sewage_filled
-        config:
-          severity: warn
   - name: pcr_target_detect
     data_type: varchar
     description: 'Whether the target was detected in the sample: ''yes'' or ''no'', calculated after gene target
@@ -292,11 +241,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_nwss_measles_pcr_target_detect_filled
-        config:
-          severity: warn
   - name: date_updated
     data_type: varchar
     description: The 'as of' time of the CDC processing run the table was posted from (column description), as sent.

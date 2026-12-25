@@ -15,10 +15,11 @@ Run from the repo root. Python 3.13, managed with [uv](https://docs.astral.sh/uv
 | Command | What it does |
 |---|---|
 | `make install` | `uv sync` |
-| `make check` | lint, typecheck, test: the quick local loop, not all of CI |
+| `make check` | Optional: lint, typecheck, every test; not all of CI |
 | `make precheck` | Optional: the full CI run locally (the CI checks plus a generated-files drift check, stopping at the first failure) |
-| `make hooks` | Install the pre-commit hooks (`uv run pre-commit install`); once per checkout |
+| `make hooks` | Install the pre-commit hooks (`uv run pre-commit install`); once per checkout. They run the tests a commit affects |
 | `make test` | Offline tests with coverage, one worker per core (pytest-xdist; floor 85%) |
+| `make source ID=<id>` | Check one new source before its PR (`ID="a b c"` for several): generate, validate, fixture draft, its tests, its dbt models on the fixtures, a live read into a scratch lake, answers and routing before and after ([docs/dev/README.md](docs/dev/README.md#the-short-path)). Gates nothing; CI runs everything |
 | `make test-network` | Live publisher checks in `tests/integration` (marker `network`) |
 | `make smoke` | The C. auris in Michigan journey through the MCP server on a synthetic lake, scored with `eval/scorer.py` (marker `smoke`; [docs/dev/README.md](docs/dev/README.md#smoke-journey)) |
 | `make sprawl` | No new test-to-test imports, duplicate fixture names, dead code, dead fixtures or copy-paste, against `.sprawl-baseline.json` and `.jscpd-baseline.json`; hooks and CI run the same checks. Shared test setup goes in a `tests/*_helpers.py` module, not a `test_*.py`. After fixing a finding, `make sprawl-update` (only drops entries); adding debt or changing the checks' settings takes `make sprawl-accept-new`, said why in the PR |
@@ -28,7 +29,7 @@ Run from the repo root. Python 3.13, managed with [uv](https://docs.astral.sh/uv
 | `make refresh` / `make serve` | Fetch every source into the lake / run the MCP server on stdio |
 | `make serve-http` | The hosted read-only server (Streamable HTTP, hub releases only; [docs/dev/hosting.md](docs/dev/hosting.md)) |
 | `make check-contracts` | Check each publisher still serves the fields its contract reads |
-| `make contracts` | Regenerate `transform/`'s raw sources, staging models and every model's schema from `contracts/`, and the parts of `contracts/` that repeat another file (the data products' ports, each view's columns); CI fails if the committed files differ |
+| `make contracts` | Regenerate `transform/`'s raw sources, staging models and every model's schema from `contracts/` (writing a plain mart for a source with none), and the parts of `contracts/` that repeat another file (the data products' ports, each view's columns); CI fails if the committed files differ |
 | `make transform` | `dbt build` (models and tests) on the synthetic fixtures in `tests/fixtures/transform/`, as CI runs it, then its checks on that build: the bad-fixture scenarios, a corrupt raw object stopping its staging model, and the live mart checks matching dbt's tests |
 | `make contract-versions` | Check that every contract changed since `BASE` carries the bump its change class needs (`contracts/_change_classes.yaml`) and every new owner decision matches git history; CI's Checks job runs the same check |
 | `make ratchet` | The Trusted gate's ratchet on `HEAD` against `BASE`, without the required-check rule ([docs/dev/README.md](docs/dev/README.md#the-trusted-gate)) |
@@ -73,8 +74,9 @@ agent that built a PR or ran its fix round never approves or merges it: someone 
 checks that they were answered.
 
 The pre-commit hooks run the fast steps of CI's Checks job at commit (ruff, mypy, the lock file, contract versions
-and generated files), refuse a commit on main, and run the quick test that new sources most often
-failed in CI (model completeness). There is no push hook. The rest
+and generated files), refuse a commit on main, and run the tests the staged files affect
+(`scripts/impacted_tests.py`; model completeness has its own hook). There is no push hook, and nobody needs to run the
+full suite before a PR: the PR's CI is the one full run. The rest
 of the tests, dbt (`make transform`) and the Projects kit (`make kit`) run only in CI, so a clean commit can still go
 red there. A merge commit runs no commit hooks, so after merging main, `make docs`, `make contracts` and
 `make contract-versions` save a red run. `make precheck`, the full CI run locally, is optional and slow on a 4-core
@@ -203,6 +205,8 @@ src/health_data_registry/
                   every model schema, the contract rules as dbt tests and the unmapped-labels queue, and in contracts/
                   each view's columns (its mart's) and the ODPS ports that repeat another file (product.py); deletes
                   only its own stale files in staging/ and refuses on anything hand-written there
+  mart_contract.py  `make contracts`: the plain mart contract (contracts/models/fct_<id>) for a source with no
+                  hand-written mart
   dbt_raw.py      the dbt-duckdb plugin: each raw source is the full load the build's pin names (HDR_BUILD_PIN,
                   with its build id in DBT_ENV_CUSTOM_ENV_HDR_BUILD_ID; without a pin, the one LATEST names),
                   read from a scratch copy hashed as it was made, with snapshot id and raw sha256 on every row;
@@ -251,7 +255,9 @@ src/health_data_registry/
   contract_check.py  make contract-versions: every contract changed since the merge base is bumped as its
                   class requires (the stricter of main's and the change's config); new decisions reclassified
                   from git history; the export and the config change only in PRs of their own
-  live.py         restricted sources (WHO GHO) read live per question, in memory only, never stored
+  live.py         restricted sources (WHO GHO) read live per question, in memory; the server stores nothing
+  kept_live.py    live sources' intermediate and mart tables, saved privately by keep-live.yml (never raw, never
+                  public); the server answers from the newest mart, and reads the publisher only without one
   editions.py     read one published file, keep each new edition by sha256, log it (the two jobs below)
   source_notes.py  each refresh: save the notes the catalog and contracts declare, private; counts and ids only
   document_watch.py  the weekly check of saved publisher documents for new editions and new documents, from the
@@ -425,7 +431,9 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
    ([ADR 0006](docs/adr/0006-no-llm-extraction.md)).
 10. **Licences decide what is mirrored.** Public-domain US federal data may be snapshotted and published;
     restricted terms (e.g. WHO, non-commercial) are never published and their terms show with every result
-    ([ADR 0009](docs/adr/0009-licences-decide-mirroring.md)).
+    ([ADR 0009](docs/adr/0009-licences-decide-mirroring.md)). Of a source read live, no raw response, raw record or
+    staging row is saved; its intermediate and mart tables are saved privately (the maintainer's decision of
+    25 Dec 2026; ADR 0009's note).
 11. **Infectious disease, its denominators, its covariates and place-code reference lists** for now
     ([ADR 0019](docs/adr/0019-covariates-for-infectious-disease-rates.md),
     [ADR 0030](docs/adr/0030-place-code-reference-lists.md)). Don't add datasets from other fields
@@ -474,14 +482,18 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
     By the maintainer's decision of 23 Dec 2026, the discovery settings and the sitemap list live in a private
     Hugging Face dataset instead (`private_settings.py`), and change there without a PR; the limits that protect
     publishers and keys stay fixed in code.
-17. **The go-live checks** (the maintainer's rule of 2 Dec 2026, amended by
-    [ADR 0024](docs/adr/0024-go-live-checks-qualify-not-block.md) on 12 Dec 2026 from a block into a qualification;
-    `golive.py`, [eval/README.md](eval/README.md), `.github/workflows/golive-eval.yml`). Every new or changed
-    contract gets 3 newly written question sets: a Sonnet writer (from `context-pack` alone), a Sonnet answerer
-    through the real MCP server, and an Opus judge on the fixed rubric (`eval/rubric.md`), with the score computed
-    by `eval/score.py`, never by the judge. A dataset passes when all 3 sets, for its exact contract text, score at
-    least the config's threshold (80%) with every question answered. This replaces human contract review: the eval
-    is the review.
+17. **The go-live question tests are optional**
+    ([ADR 0024](docs/adr/0024-go-live-checks-qualify-not-block.md), amended 25 Dec 2026; `golive.py`,
+    [eval/README.md](eval/README.md), `.github/workflows/golive-eval.yml`). The maintainer's decision of 25 Dec 2026:
+    "the question test may need to just be an optional thing and shouldn't block datasets from going live but it
+    sounds like it might be incredibly expensive, should shouldn't be on a set schedule. We might just need a golden
+    question set to check for overall regressions that hits enough of the data sources".
+    - They run only when the maintainer starts them, on the datasets they name, and block and gate nothing. The
+      workflow is disabled in the repository's Actions settings; only the maintainer enables or starts it.
+    - A run of a dataset writes 3 new question sets: a Sonnet writer (from `context-pack` alone), a Sonnet answerer
+      through the real MCP server, and an Opus judge on the fixed rubric (`eval/rubric.md`), with the score computed
+      by `eval/score.py`, never by the judge. A dataset passes when all 3 sets, for its exact contract text, score
+      at least the config's threshold (80%) with every question answered.
     - Passing qualifies an answer; it doesn't gate one. Every licence-allowed (`hosting: public`) dataset is in the
       hub release, and the hosted server serves every source, restricted ones live or from their private store
       ([ADR 0027](docs/adr/0027-every-source-served-off-switch-per-source.md); rule 10 still keeps restricted
@@ -489,9 +501,9 @@ These come from the spec and [docs/adr/](docs/adr/README.md). A PR that breaks o
       dataset whose contract text hasn't passed carries one short note that it hasn't yet passed them
       (`golive.CHECKS_PENDING`), and nothing more (ADR 0022). The data checks that ran (quality.py, the release
       gate's dbt build) qualify answers as before.
-    - It runs in CI (the `eval` GitHub environment holds the keys): on new or changed contracts, on release PRs and
-      nightly, one matrix job per dataset. Fix items become labelled issues; the readiness export
-      (`control_plane/readiness_runs/`) lands by a bot PR that changes nothing else.
+    - They run in CI (the `eval` GitHub environment holds the keys), from main only, one matrix job per dataset.
+      Fix items become labelled issues; the readiness export (`control_plane/readiness_runs/`) lands by a bot PR
+      that changes nothing else.
     - Replies to physicians name the source in plain words; the URL, date and APA 7 citation only when asked; never
       a hash, snapshot id or contract version (the rubric marks each as a defect).
     - Mutation tests gate nothing here (rule 13: an optional manual run).

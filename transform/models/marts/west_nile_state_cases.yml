@@ -15,7 +15,6 @@ models:
     contract: contracts/models/west_nile_state_cases.odcs.yaml
     contract_id: west_nile_state_cases
     contract_version: 0.1.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
@@ -146,11 +145,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: west_nile_state_cases_map_band_filled
-        config:
-          severity: warn
   - name: is_total_row
     data_type: boolean
     description: True on CDC's cumulative 1999-2025 rows (the source contract's totalRows), which equal the sum

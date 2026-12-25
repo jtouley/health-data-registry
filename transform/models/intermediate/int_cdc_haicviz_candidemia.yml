@@ -13,7 +13,6 @@ models:
     contract: contracts/cdc_haicviz_candidemia.odcs.yaml
     contract_id: cdc_haicviz_candidemia
     contract_version: 0.4.0
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: cdc_haicviz_candidemia_has_rows

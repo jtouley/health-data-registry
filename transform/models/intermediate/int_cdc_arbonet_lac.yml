@@ -15,7 +15,6 @@ models:
     contract: contracts/cdc_arbonet_lac.odcs.yaml
     contract_id: cdc_arbonet_lac
     contract_version: 0.2.2
-    contract_status: draft
   data_tests:
   - odcs_check:
       name: cdc_arbonet_lac_has_rows

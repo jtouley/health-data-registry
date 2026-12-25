@@ -1,13 +1,20 @@
-# The go-live eval (hard rule 17): for every dataset that hasn't passed the gate for its current contract text, write
-# three new question sets, seal them, answer them through the real MCP server, judge them, and record the runs.
-# The maintainer's rule (2 Dec 2026): "If it's not in CI for new datasets then it's never going to get done, this is
-# why we have eval, why would I review these". The passing runs are the contract's review; nobody runs this by hand.
+# The go-live question tests (hard rule 17): for each dataset named, write three new question sets, seal them, answer
+# them through the real MCP server, judge them, and record the runs.
+# They are optional, block nothing and gate nothing. The maintainer's decision of 25 Dec 2026: "the question test may
+# need to just be an optional thing and shouldn't block datasets from going live but it sounds like it might be
+# incredibly expensive, should shouldn't be on a set schedule. We might just need a golden question set to check for
+# overall regressions that hits enough of the data sources".
+# Only the maintainer starts them: Actions, Go-live eval, Run workflow, from main, naming the datasets. Nothing else
+# starts this workflow. It is disabled in the repository's Actions settings, and that is the only thing that keeps
+# others from starting it: a person and an agent act through the same GitHub account, and a run spends money. Only the
+# maintainer enables it, for the run they want, and disables it again after.
 #
-#   plan       (no secrets) the datasets to run: unready, `hosting: public`, with complete dbt models, up to the cap in
-#              control_plane/golive.yaml (ci.max_datasets_per_run); the rest listed with why. It also reads the
-#              writer, answerer and judge models and the caps from that config's ci block, so no model id or cap is
-#              written here (hard rule 16), and fails when the config has no ci block. On the release pull request it
-#              only reports which datasets the release would serve and which it would leave out.
+#   plan       (no secrets) refuses any ref but main and any malformed or empty list of ids. Of the datasets named,
+#              it plans those that can run (unready, `hosting: public`, with complete dbt models, not cooling down),
+#              up to the cap in control_plane/golive.yaml (ci.max_datasets_per_run), and lists the rest with why.
+#              It fails when none can run. It also reads the writer, answerer and judge models and the caps from that
+#              config's ci block, so no model id or cap is written here (hard rule 16), and fails when the config has
+#              no ci block.
 #   check-env  (no secrets) the eval environment allows main only: its secrets are never read from another branch.
 #   models     the config's writer, answerer and judge model ids each exist, looked up with the eval key before any
 #              dataset job starts (#721).
@@ -39,14 +46,10 @@
 #              which this export supersedes. The Trusted gate starts only when someone edits the title (#1017). The
 #              maintainer approves and merges it: nothing here turns on auto-merge.
 #
-# Triggers: a push to main that changes a catalog entry or contract; nightly, which also picks up datasets whose dbt
-# models were completed or whose config changed since (transform/, semantic/ and the config are left off the push
-# paths on purpose, so a series of model pushes doesn't pay for the same runs again within a day). Never by hand:
-# a person and an agent act through the same GitHub account, so a run by hand can't be told apart from probing the
-# sealed sets (the maintainer's decision of 9 Dec 2026). Runs on main share one concurrency group so only one writes the ops log at a time; GitHub keeps one pending run per group,
-# so a queued run can be replaced by a newer one, and each run plans every unready dataset again. Every pull request
-# into main starts this workflow, and every job but plan's release report is skipped on it: no job here may be made a
-# required check, because a skipped job counts as passing.
+# Concurrency: runs from one ref share a group, so only one run on main writes the ops log at a time. GitHub keeps
+# one pending run per group, so a third run replaces the one waiting: start that one again. The ref check here is
+# only an early refusal (a run from another ref reads that ref's copy of this file); the `eval` environment allowing
+# main only is what keeps the secrets from it. No job here may be made a required check.
 #
 # Owner steps (docs/dev/automation.md): the environment `eval` allows main only and holds two secrets,
 # ANTHROPIC_API_KEY and EVAL_HF_TOKEN (write to <owner>/health-data-registry-ops-eval). The run fails closed, naming
@@ -57,28 +60,23 @@
 name: Go-live eval
 
 on:
-  push:
-    branches: [main]
-    paths: ["catalog/**", "contracts/**"]
-  pull_request:
-    branches: [main]
-  schedule:
-    # Nightly at 03:29 UTC, for any dataset still unready; off the hour.
-    - cron: "29 3 * * *"
+  workflow_dispatch:
+    inputs:
+      datasets:
+        description: "Dataset ids to test, separated by commas or spaces"
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  # main's runs (push, nightly) share one group; a pull request, which only plans, has its own.
-  group: golive-eval-${{ (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') && 'main' || github.ref }}
+  group: golive-eval-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   plan:
     name: Plan the datasets to run
-    # On a pull request, only the release pull request (a release/* branch) is planned.
-    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -92,6 +90,24 @@ jobs:
       answerer_model: ${{ steps.plan.outputs.answerer_model }}
       judge_model: ${{ steps.plan.outputs.judge_model }}
     steps:
+      - name: Run from main, with a list of dataset ids (fails closed)
+        id: asked
+        env:
+          DATASETS: ${{ inputs.datasets }}
+        run: |
+          set -euo pipefail
+          export LC_ALL=C # [a-z] means ASCII lower case only
+          [ "$GITHUB_REF" = "refs/heads/main" ] \
+            || { echo "::error::The go-live eval runs from main only. Start it again with main selected. Nothing was run."; exit 1; }
+          listed=${DATASETS//,/ }
+          read -r -a ids <<<"${listed//$'\n'/ }"
+          [ "${#ids[@]}" -gt 0 ] \
+            || { echo "::error::No dataset is named. Start it again with dataset ids separated by commas or spaces. Nothing was run."; exit 1; }
+          for id in "${ids[@]}"; do
+            [[ "$id" =~ ^[a-z][a-z0-9_]*$ ]] \
+              || { echo "::error::The list holds something that isn't a dataset id (lower-case letters, digits and _, starting with a letter). Nothing was run."; exit 1; }
+          done
+          (IFS=,; echo "datasets=${ids[*]}") >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -106,6 +122,7 @@ jobs:
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
+          ASKED: ${{ steps.asked.outputs.datasets }}
         run: |
           set -euo pipefail
           # Runs recorded but not yet merged: each open bot/golive-runs-* pull request's run export (#830), so a
@@ -123,7 +140,7 @@ jobs:
               echo "::warning::The run export of bot pull request head ${sha:0:12} can't be read; planning without it."
             fi
           done
-          uv run --no-sync python -m eval.golive_ci plan --turn "$GITHUB_RUN_NUMBER" "${pending[@]}" > "$RUNNER_TEMP/plan.json"
+          uv run --no-sync python -m eval.golive_ci plan --datasets "$ASKED" --turn "$GITHUB_RUN_NUMBER" "${pending[@]}" > "$RUNNER_TEMP/plan.json"
           # The config's models are checked as single tokens (golive.Ci), so none can add a line here.
           jq -r '"datasets=\(.datasets | tojson)", "sets=\(.sets | tojson)", "max_parallel=\(.max_parallel)",
                  "writer_model=\(.writer_model)", "answerer_model=\(.answerer_model)", "judge_model=\(.judge_model)"' \
@@ -138,11 +155,13 @@ jobs:
             echo
             uv run --no-sync health-data-registry readiness status
           } >> "$GITHUB_STEP_SUMMARY"
+          [ "$(jq '.datasets | length' "$RUNNER_TEMP/plan.json")" -gt 0 ] \
+            || { echo "::error::None of the named datasets can be run. This run's summary says why for each. Nothing was run."; exit 1; }
 
   check-env:
     name: The eval environment allows main only
     needs: plan
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.plan.outputs.datasets != '[]'
+    if: github.ref == 'refs/heads/main' && needs.plan.outputs.datasets != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -263,6 +282,14 @@ jobs:
           fi
           uv sync --locked --no-dev --group eval
           install -d -m 700 "$WORK" "$OUT"
+      # Before anything is spent: `seal` refuses any other key too, but only after the writer has been paid for.
+      - name: The age key is the one the config names (seal_recipient)
+        if: env.SEAL == 'age'
+        env:
+          EVAL_AGE_RECIPIENT: ${{ vars.EVAL_AGE_RECIPIENT }}
+        run: |
+          uv run --no-sync python -m eval.golive_run check-recipient "$EVAL_AGE_RECIPIENT" \
+            || { echo "::error::The eval environment's variable EVAL_AGE_RECIPIENT could not be matched to seal_recipient in control_plane/golive.yaml (the line above says why). Make them the same key. Nothing was run."; exit 1; }
       - name: A fresh lake copy of the dataset
         run: uv run --no-sync health-data-registry fetch "$DATASET"
       - name: Its context pack
@@ -376,7 +403,7 @@ jobs:
   export:
     name: Record the runs in the ops log
     needs: [plan, check-env, models, run]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.check-env.result == 'success' && needs.models.result == 'success' && needs.plan.outputs.datasets != '[]' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.check-env.result == 'success' && needs.models.result == 'success' && needs.plan.outputs.datasets != '[]' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: eval
@@ -479,7 +506,7 @@ jobs:
     needs: export
     # Gated on the keep step's output alone, set only after validate and the isolation check passed: a failure filing
     # issues later in the export job must not hold back the pull request for runs already in the ops log.
-    if: ${{ !cancelled() && needs.export.outputs.changed == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    if: ${{ !cancelled() && needs.export.outputs.changed == 'true' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # No environment and no secret: GITHUB_TOKEN alone, with these three writes for this job only.

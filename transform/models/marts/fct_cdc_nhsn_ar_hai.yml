@@ -18,7 +18,6 @@ models:
     contract: contracts/models/fct_cdc_nhsn_ar_hai.odcs.yaml
     contract_id: fct_cdc_nhsn_ar_hai
     contract_version: 0.2.0
-    contract_status: draft
     primary_key: []
     conformed_dimensions:
       place:
@@ -242,11 +241,6 @@ models:
       unit: isolates
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_ar_hai_isolates_tested_filled
-        config:
-          severity: warn
   - name: resistant_isolates
     data_type: bigint
     description: Tested isolates that were resistant (for some phenotypes, non-susceptible), shown by CDC only when
@@ -258,11 +252,6 @@ models:
       unit: isolates
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_ar_hai_resistant_isolates_filled
-        config:
-          severity: warn
   - name: percent_resistant
     data_type: double
     description: Percent of tested isolates that were resistant (resistant / tested x 100), as CDC published it,
@@ -275,11 +264,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_ar_hai_percent_resistant_filled
-        config:
-          severity: warn
   - name: percent_resistant_lower_95
     data_type: double
     description: Lower bound of CDC's published 95% mid-P exact confidence interval around percent_resistant, kept
@@ -291,11 +275,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_ar_hai_percent_resistant_lower_95_filled
-        config:
-          severity: warn
   - name: percent_resistant_upper_95
     data_type: double
     description: Upper bound of CDC's published 95% mid-P exact confidence interval around percent_resistant, kept
@@ -307,11 +286,6 @@ models:
       unit: '%'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_nhsn_ar_hai_percent_resistant_upper_95_filled
-        config:
-          severity: warn
   - name: suppressed_by_cdc
     data_type: boolean
     description: 'CDC''s own suppression indicator, as published (suppressed in the source: ''if data should be

@@ -14,7 +14,6 @@ models:
     contract: contracts/cms_hai_national.odcs.yaml
     contract_id: cms_hai_national
     contract_version: 0.3.1
-    contract_status: draft
     primary_key: &id001
     - measure_id
     - start_date
@@ -96,10 +95,6 @@ models:
       missing_codes:
       - Not Available
     data_tests:
-    - not_all_empty:
-        name: stg_cms_hai_national_score_filled
-        config:
-          severity: warn
     - dbt_expectations.expect_column_values_to_be_between:
         name: cms_hai_national_score_not_negative
         arguments:

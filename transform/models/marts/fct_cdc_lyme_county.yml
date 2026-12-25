@@ -15,7 +15,6 @@ models:
     contract: contracts/models/fct_cdc_lyme_county.odcs.yaml
     contract_id: fct_cdc_lyme_county
     contract_version: 0.3.1
-    contract_status: draft
     primary_key: &id001
     - year
     - state
@@ -206,11 +205,6 @@ models:
       unit: cases
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: fct_cdc_lyme_county_frequency_filled
-        config:
-          severity: warn
   - name: value_status
     data_type: varchar
     description: 'Whether CDC published a count for the row: ''published'', or ''not published: the publisher''s

@@ -15,7 +15,6 @@ models:
     contract: contracts/cdc_abcs_meningococcal.odcs.yaml
     contract_id: cdc_abcs_meningococcal
     contract_version: 0.4.0
-    contract_status: draft
     primary_key: []
   columns:
   - name: year
@@ -89,11 +88,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_abcs_meningococcal_viewby2_filled
-        config:
-          severity: warn
   - name: units
     data_type: varchar
     description: 'The unit of the figure as CDC labels it: Per 100,000 population, Percent, or Counts.'
@@ -120,11 +114,6 @@ models:
       unit: 'see units: /100000, a share of 1 labelled Percent (0.5 is 50%) or count'
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_abcs_meningococcal_value_filled
-        config:
-          severity: warn
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

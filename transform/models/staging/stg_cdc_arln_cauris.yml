@@ -14,7 +14,6 @@ models:
     contract: contracts/cdc_arln_cauris.odcs.yaml
     contract_id: cdc_arln_cauris
     contract_version: 0.3.0
-    contract_status: draft
     primary_key: []
   data_tests:
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
@@ -101,11 +100,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_arln_cauris_state_abbreviation_filled
-        config:
-          severity: warn
   - name: region
     data_type: varchar
     description: 'The AR Lab Network region the state belongs to, as CDC writes it (Central, Mid-Atlantic, Midwest,
@@ -119,11 +113,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_all_empty:
-        name: stg_cdc_arln_cauris_region_filled
-        config:
-          severity: warn
   - name: number_of_isolates
     data_type: bigint
     description: 'Number of C. auris isolates the AR Lab Network tested against the drug in the year and place:

@@ -1,19 +1,27 @@
 dataset: mdhhs_resp_imm_covid_state_coverage
-version: 0.1.0
+version: 0.1.1
+# Structural, read on MDHHS's dashboard 2026-12-25: coverage rises through the weeks of one season label and is near
+# zero in the first week of the next. So a season is its own series (separates): no trend runs across the restart.
 dimensions:
 - name: chart
   column: worksheet
   type: categorical
-  description: Current-season chart or earlier-seasons chart.
+  non_additive: false
+  description: The chart the row was read from, which holds the weeks of every season shown.
 - name: week_ending
   column: week_ending
   type: time
+  non_additive: true
+  non_additive_reason: each week's coverage is the running figure for the season so far, so weeks overlap
   description: Week-ending date.
   grain: week
 - name: season
   column: season
   type: categorical
-  description: Season label.
+  separates: true
+  non_additive: true
+  non_additive_reason: coverage counts up within a season and starts again from near zero in the next
+  description: The season MDHHS labels the week with. Coverage counts up within one season only.
 measures:
 - name: coverage
   column: coverage
@@ -32,17 +40,18 @@ measures:
   description: Population used with coverage.
 metrics:
 - name: weekly_coverage
-  description: Statewide coverage for one week, never added up.
+  description: Statewide coverage so far that season, through one week. It counts up within a season and starts again
+    from near zero when the next begins. Never added up.
   measure: coverage
   aggregation: none
   exclude_total_rows: false
   filters:
-  - worksheet = 'COVID Trend Covg State - Current'
+  - worksheet = 'COVID Trend Covg State - All'
   uncertainty: none
   uncertainty_reason: The dashboard gives no confidence interval.
 series:
 - condition: COVID-19
-  label: COVID-19 immunization coverage in Michigan by week
+  label: COVID-19 immunization coverage in Michigan (weekly cumulative; starts again from near zero when a new season begins)
   metric: weekly_coverage
   measure: percent
   filters: {}

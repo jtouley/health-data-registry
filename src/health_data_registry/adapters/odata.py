@@ -1,8 +1,8 @@
 """OData v4 adapter type: follows ``@odata.nextLink`` and reads the ``value`` array.
 
 Any OData v4 feed reads the same way; which feed is the catalog entry's ``api_url``. A source whose licence forbids
-redistribution (catalog ``licence.redistribution: false``) is read live for each question, held in memory only
-(live.py), never written to any lake and never published: that is decided by the catalog, not by this module.
+redistribution (catalog ``licence.redistribution: false``) is never written to the public lake or published: the
+server answers from its privately saved tables (kept_live.py) or reads it live (live.py): that is decided by the catalog, not by this module.
 """
 
 from __future__ import annotations
