@@ -47,7 +47,6 @@ from health_data_registry.registry import (
     unpinned_non_additive,
 )
 from health_data_registry.registry import label_key_sql as registry_label_key_sql
-from health_data_registry.research_tags import ResearchTagsError
 from health_data_registry.sql_guard import (
     GuardedQuery,
     GuardedResult,
@@ -2147,21 +2146,21 @@ class Engine:
             why = _unreached_words(ds, fallback)
             raise QueryRefused("publisher_unreachable", f"{why} Try again in a few minutes.") from e
 
-    def _store_rows(self, ds: Dataset, step: str | None) -> Any:
-        """private.read_rows, with each way it can't be read as a plain-words refusal."""
+    def _read_private(self, ds: Dataset) -> tuple[list[dict[str, Any]], Manifest]:
+        """A private-tier source's rows from its own store (local, then its private hub dataset), with a manifest
+        that carries its version and provenance; plain-words refusals when it can't be read."""
         from health_data_registry import private
 
         e = ds.entry
+        # A store of the publisher's own tables (its models run in memory) has no abstracts or papers to point to.
+        step = (
+            f"Open the tables on {e.publisher}'s page named above, and tell the maintainer so the private copy can "
+            "be filled or reconnected."
+            if e.models_in_memory
+            else None
+        )
         try:
             got = private.read_rows(self.lake, ds)
-        except ResearchTagsError as err:  # the rules that select what is served can't be read: serve nothing
-            _ops_log.error("the word rules for %s can't be used, so its store was not read", ds.id)
-            raise QueryRefused(
-                err.code,
-                f"{e.title} shows only abstracts about an infection, and the word rules that pick them can't be used "
-                f"right now, so none are shown. Open {e.publisher}'s own page, {e.source.landing_url}, instead, and "
-                "tell the maintainer.",
-            ) from err
         except private.PrivateRefused as err:
             # The ops logger passes the hosted privacy filter: a catalog id and a code, never a path or a question.
             _ops_log.error("the private store of %s was refused (%s), so it was not read", ds.id, err.code)
@@ -2176,22 +2175,6 @@ class Engine:
             ) from err
         if got is None:
             raise _no_private_rows(self.lake, ds, step)
-        return got
-
-    def _read_private(self, ds: Dataset) -> tuple[list[dict[str, Any]], Manifest]:
-        """A private-tier source's rows from its own store (local, then its private hub dataset), with a manifest
-        that carries its version and provenance; plain-words refusals when it can't be read."""
-        from health_data_registry import private
-
-        e = ds.entry
-        # A store of the publisher's own tables (its models run in memory) has no abstracts or papers to point to.
-        step = (
-            f"Open the tables on {e.publisher}'s page named above, and tell the maintainer so the private copy can "
-            "be filled or reconnected."
-            if e.models_in_memory
-            else None
-        )
-        got = self._store_rows(ds, step)
         records = [{k: (None if v is None else str(v)) for k, v in r.items()} for r in got.rows]
         if e.models_in_memory:
             return records, self._private_pages_manifest(ds, got)

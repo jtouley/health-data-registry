@@ -201,24 +201,8 @@ def any_case(pattern: str) -> str:
 
 
 def _cased_lines(text: str) -> str:
-    """The lines of the text with a lower-case letter: the only ones where a capitalised acronym means one. Each
-    still ends in its line break."""
-    return "".join(line + "\n" for line in text.splitlines() if any(c.islower() for c in line))
-
-
-# A rule anchored to the start of what it reads: it is about the title, which comes first.
-_TITLE_ONLY = re.compile(r"(?:\(\?-?[a-z]+:)?\^")
-
-
-def title_only(pattern: str) -> bool:
-    """Whether a rule reads the title alone (written `^[^\n]*...`), so it has nothing to say over text with no title."""
-    return _TITLE_ONLY.match(pattern) is not None
-
-
-def words_read(title: str, text: str | None) -> str:
-    """What the rules read for one abstract: the title and the text on their own lines, each ended by a line break, so
-    a rule that ends in `[^a-z]` still matches the last word."""
-    return f"{title}\n{text or ''}\n"
+    """The lines of the text with a lower-case letter: the only ones where a capitalised acronym means one."""
+    return "\n".join(line for line in text.splitlines() if any(c.islower() for c in line))
 
 
 def rules_for(term: str) -> list[tuple[str | None, str, tuple[str, ...], bool]]:
@@ -252,21 +236,16 @@ def tags(
     """Every tag whose rule matches the text, sorted and joined with '; '."""
     hits = []
     cased = _cased_lines(text)
-    # The title alone, for a title-only rule: a title set in capitals must not hand it the text's first line.
-    cased_title = _cased_lines(text.split("\n", 1)[0])
     for tag, patterns in rules.items():
         flags = 0 if tag in case_sensitive else re.I
-        if any(
-            re.search(p, (cased_title if title_only(p) else cased) if _CASE_ONLY in p else text, flags)
-            for p in patterns
-        ):
+        if any(re.search(p, cased if _CASE_ONLY in p else text, flags) for p in patterns):
             hits.append(tag)
     return "; ".join(sorted(hits))
 
 
 def tag_record(title: str, text: str | None) -> dict[str, str]:
     """The four tag columns of the research index for one abstract."""
-    words = words_read(title, text)
+    words = f"{title}\n{text or ''}"
     t = tables()
     return {
         "condition_tags": tags(t["CONDITION_RULES"], words),
