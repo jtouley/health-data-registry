@@ -595,7 +595,8 @@ sha256>.age` and `golive/<dataset>/fix_items/<set sha256>.json.age`). That copy 
 audit a judge's verdict, check a disputed answer key, or read a fix item's words. Without the variable nothing of a
 set outlives the job but its sha256 (`control_plane/readiness_runs/sets.jsonl`, with `ciphertext_sha256` null) and
 its scored record, and the fix items survive only as their redacted form. Either way no agent, and nothing in git or
-on Hugging Face, holds a question in plaintext (hard rule 14). The job summary, the artifact and the issues carry
+on Hugging Face, holds a question in plaintext (hard rule 14). When `control_plane/golive.yaml` names a
+`seal_recipient`, the variable must hold that same key: with any other, each dataset's job fails before anything is spent. The job summary, the artifact and the issues carry
 only where, a file the repository holds, and a key; issues are de-duplicated by that key against every earlier fix
 issue, open or closed, and capped at `ci.max_issues_per_run` a run.
 
