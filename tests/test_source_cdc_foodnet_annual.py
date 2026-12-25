@@ -368,3 +368,16 @@ def test_gbd_keys_only_where_gbd_models_the_pathogen() -> None:
         "Shigella (FoodNet)": "Shigella",
         "Cryptosporidium (FoodNet)": "Cryptosporidium",
     }
+
+
+@pytest.mark.parametrize("location", ["FoodNet surveillance sites", "FoodNet sites"])
+def test_a_counts_trend_reads_the_sites_counts_when_asked_by_their_name(
+    real: tuple[Registry, Engine], location: str
+) -> None:
+    reg, eng = real
+    out = analysis.get_trend(
+        reg, eng, condition="Campylobacter, laboratory-diagnosed infections (FoodNet surveillance sites)",
+        location=location, source_id=DS, fit_on="counts", fmt="json",
+    )  # fmt: skip
+    assert isinstance(out, dict) and not out.get("refused"), out
+    assert out["rows"], out
