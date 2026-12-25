@@ -1568,8 +1568,9 @@ sources:
   - name: cdc_atlasplus_sti
     description: 'Raw records of NCHHSTP AtlasPlus: chlamydia, gonorrhea and syphilis (primary and secondary, early
       non-primary non-secondary, unknown duration or late, congenital) by state, race/ethnicity, sex and age group,
-      2000-2024 as the adapter hands them on, every value as text: the file exactly as the publisher laid it out;
-      staging reshapes it (codebook_decode). Only the full load the dataset''s LATEST pointer names is read.'
+      2000-2024 as the adapter hands them on, every value as text: the columns staging reads, as the publisher laid
+      them out; staging reshapes them (codebook_decode). Only the full load the dataset''s LATEST pointer names
+      is read.'
     meta:
       raw_contract_version: 0.3.0
       contract: contracts/cdc_atlasplus_sti.odcs.yaml
@@ -2218,8 +2219,8 @@ sources:
         the exact bytes the publisher sent.'
   - name: cdc_fluview_ilinet
     description: 'Raw records of ILINet: Weekly Outpatient Visits for Influenza-like Illness (FluView Interactive)
-      as the adapter hands them on, every value as text: the file exactly as the publisher laid it out; staging
-      reshapes it (mmwr_week_ending). Only the full load the dataset''s LATEST pointer names is read.'
+      as the adapter hands them on, every value as text: the columns staging reads, as the publisher laid them out;
+      staging reshapes them (mmwr_week_ending). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
       raw_contract_version: 0.5.0
       contract: contracts/cdc_fluview_ilinet.odcs.yaml
@@ -2874,8 +2875,8 @@ sources:
   - name: cdc_hiv_diagnoses_characteristics
     description: 'Raw records of HIV Diagnoses, Deaths, and Prevalence, 2020-2024 (NHSS data release): Table 1a,
       HIV diagnoses by year and selected characteristics, United States as the adapter hands them on, every value
-      as text: the file exactly as the publisher laid it out; staging reshapes it (wide_to_long). Only the full
-      load the dataset''s LATEST pointer names is read.'
+      as text: the columns staging reads, as the publisher laid them out; staging reshapes them (wide_to_long).
+      Only the full load the dataset''s LATEST pointer names is read.'
     meta:
       raw_contract_version: 0.2.3
       contract: contracts/cdc_hiv_diagnoses_characteristics.odcs.yaml
@@ -3069,8 +3070,8 @@ sources:
   - name: cdc_hiv_prevalence_characteristics
     description: 'Raw records of HIV Diagnoses, Deaths, and Prevalence, 2020-2024 (NHSS data release): Table 12a,
       persons living with diagnosed HIV by year and selected characteristics, United States as the adapter hands
-      them on, every value as text: the file exactly as the publisher laid it out; staging reshapes it (wide_to_long).
-      Only the full load the dataset''s LATEST pointer names is read.'
+      them on, every value as text: the columns staging reads, as the publisher laid them out; staging reshapes
+      them (wide_to_long). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
       raw_contract_version: 0.2.3
       contract: contracts/cdc_hiv_prevalence_characteristics.odcs.yaml
@@ -3469,9 +3470,9 @@ sources:
         the exact bytes the publisher sent.'
   - name: cdc_iis_covid_doses
     description: 'Raw records of COVID-19 Vaccination Coverage (1+ Doses) from State Immunization Registries (IIS),
-      by Season, Month, Age Group and Jurisdiction as the adapter hands them on, every value as text: the file exactly
-      as the publisher laid it out; staging reshapes it (label_columns). Only the full load the dataset''s LATEST
-      pointer names is read.'
+      by Season, Month, Age Group and Jurisdiction as the adapter hands them on, every value as text: the columns
+      staging reads, as the publisher laid them out; staging reshapes them (label_columns). Only the full load the
+      dataset''s LATEST pointer names is read.'
     meta:
       raw_contract_version: 0.1.0
       contract: contracts/cdc_iis_covid_doses.odcs.yaml
@@ -8998,9 +8999,9 @@ sources:
         the exact bytes the publisher sent.'
   - name: cdc_tb_age_group
     description: 'Raw records of Tuberculosis Cases, Percentages and Incidence Rates per 100,000 Population by Age
-      Group: United States, 1993-2024 as the adapter hands them on, every value as text: the file exactly as the
-      publisher laid it out; staging reshapes it (column_groups). Only the full load the dataset''s LATEST pointer
-      names is read.'
+      Group: United States, 1993-2024 as the adapter hands them on, every value as text: the columns staging reads,
+      as the publisher laid them out; staging reshapes them (column_groups). Only the full load the dataset''s LATEST
+      pointer names is read.'
     meta:
       raw_contract_version: 0.2.3
       contract: contracts/cdc_tb_age_group.odcs.yaml
@@ -9217,9 +9218,9 @@ sources:
         the exact bytes the publisher sent.'
   - name: cdc_tb_race_ethnicity
     description: 'Raw records of Tuberculosis Cases, Percentages and Incidence Rates per 100,000 Population by Race
-      and Ethnicity: United States, 1993-2024 as the adapter hands them on, every value as text: the file exactly
-      as the publisher laid it out; staging reshapes it (column_groups). Only the full load the dataset''s LATEST
-      pointer names is read.'
+      and Ethnicity: United States, 1993-2024 as the adapter hands them on, every value as text: the columns staging
+      reads, as the publisher laid them out; staging reshapes them (column_groups). Only the full load the dataset''s
+      LATEST pointer names is read.'
     meta:
       raw_contract_version: 0.3.0
       contract: contracts/cdc_tb_race_ethnicity.odcs.yaml
@@ -9536,8 +9537,9 @@ sources:
         the exact bytes the publisher sent.'
   - name: cdc_tb_reporting_areas
     description: 'Raw records of Tuberculosis Cases and Incidence Rates per 100,000 Population: Reporting Areas,
-      2023 and 2024 as the adapter hands them on, every value as text: the file exactly as the publisher laid it
-      out; staging reshapes it (wide_to_long). Only the full load the dataset''s LATEST pointer names is read.'
+      2023 and 2024 as the adapter hands them on, every value as text: the columns staging reads, as the publisher
+      laid them out; staging reshapes them (wide_to_long). Only the full load the dataset''s LATEST pointer names
+      is read.'
     meta:
       raw_contract_version: 0.3.0
       contract: contracts/cdc_tb_reporting_areas.odcs.yaml
@@ -9867,11 +9869,11 @@ sources:
         the exact bytes the publisher sent.'
   - name: census_county_pop
     description: 'Raw records of County and state resident population estimates, July 1, 2020-2025 (Census Vintage
-      2025, CO-EST2025-ALLDATA) as the adapter hands them on, every value as text: the publisher''s own fields,
-      or for a wide table the adapter''s structural reshaping of them (see the staging model). Only the full load
-      the dataset''s LATEST pointer names is read.'
+      2025, CO-EST2025-ALLDATA) as the adapter hands them on, every value as text: the columns staging reads, as
+      the publisher laid them out; staging reshapes them (wide_to_long). Only the full load the dataset''s LATEST
+      pointer names is read.'
     meta:
-      raw_contract_version: 0.3.3
+      raw_contract_version: 0.4.0
       contract: contracts/census_county_pop.odcs.yaml
       load: snapshot
       load_key: []
@@ -9881,12 +9883,16 @@ sources:
       - COUNTY
       - CTYNAME
       - DIVISION
-      - POPESTIMATE
+      - POPESTIMATE2020
+      - POPESTIMATE2021
+      - POPESTIMATE2022
+      - POPESTIMATE2023
+      - POPESTIMATE2024
+      - POPESTIMATE2025
       - REGION
       - STATE
       - STNAME
       - SUMLEV
-      - YEAR
       live_only: false
     columns:
     - name: COUNTY
@@ -9902,11 +9908,42 @@ sources:
       data_type: varchar
       description: Publisher field DIVISION, as text; read into division (Census division code, 1 New England to
         9 Pacific (publisher key).)
-    - name: POPESTIMATE
+    - name: POPESTIMATE2020
       data_type: varchar
-      description: 'Publisher field POPESTIMATE, as text; read into population (Estimated resident population on
-        July 1 of the year (publisher column POPESTIMATE<year>), in persons. A count: add counties within a state
-        or states within the nation, but never a state row to its own counties.)'
+      description: 'Publisher field POPESTIMATE2020, as text: the value of POPESTIMATE for YEAR = 2020, unpivoted
+        in staging to one row per YEAR (wide_to_long), into population (Estimated resident population on July 1
+        of the year (publisher column POPESTIMATE<year>), in persons. A count: add counties within a state or states
+        within the nation, but never a state row to its own counties.)'
+    - name: POPESTIMATE2021
+      data_type: varchar
+      description: 'Publisher field POPESTIMATE2021, as text: the value of POPESTIMATE for YEAR = 2021, unpivoted
+        in staging to one row per YEAR (wide_to_long), into population (Estimated resident population on July 1
+        of the year (publisher column POPESTIMATE<year>), in persons. A count: add counties within a state or states
+        within the nation, but never a state row to its own counties.)'
+    - name: POPESTIMATE2022
+      data_type: varchar
+      description: 'Publisher field POPESTIMATE2022, as text: the value of POPESTIMATE for YEAR = 2022, unpivoted
+        in staging to one row per YEAR (wide_to_long), into population (Estimated resident population on July 1
+        of the year (publisher column POPESTIMATE<year>), in persons. A count: add counties within a state or states
+        within the nation, but never a state row to its own counties.)'
+    - name: POPESTIMATE2023
+      data_type: varchar
+      description: 'Publisher field POPESTIMATE2023, as text: the value of POPESTIMATE for YEAR = 2023, unpivoted
+        in staging to one row per YEAR (wide_to_long), into population (Estimated resident population on July 1
+        of the year (publisher column POPESTIMATE<year>), in persons. A count: add counties within a state or states
+        within the nation, but never a state row to its own counties.)'
+    - name: POPESTIMATE2024
+      data_type: varchar
+      description: 'Publisher field POPESTIMATE2024, as text: the value of POPESTIMATE for YEAR = 2024, unpivoted
+        in staging to one row per YEAR (wide_to_long), into population (Estimated resident population on July 1
+        of the year (publisher column POPESTIMATE<year>), in persons. A count: add counties within a state or states
+        within the nation, but never a state row to its own counties.)'
+    - name: POPESTIMATE2025
+      data_type: varchar
+      description: 'Publisher field POPESTIMATE2025, as text: the value of POPESTIMATE for YEAR = 2025, unpivoted
+        in staging to one row per YEAR (wide_to_long), into population (Estimated resident population on July 1
+        of the year (publisher column POPESTIMATE<year>), in persons. A count: add counties within a state or states
+        within the nation, but never a state row to its own counties.)'
     - name: REGION
       data_type: varchar
       description: 'Publisher field REGION, as text; read into region (Census region code: 1 Northeast, 2 Midwest,
@@ -9923,10 +9960,6 @@ sources:
       data_type: varchar
       description: 'Publisher field SUMLEV, as text; read into sumlev (Geographic level of the row: 040 a state
         (or DC), 050 a county or county equivalent (publisher''s SUMLEV key). Kept as text so the leading zero stays.)'
-    - name: YEAR
-      data_type: varchar
-      description: Publisher field YEAR, as text; read into year (Reference year of the estimate (population on
-        July 1 of this year). Taken from the column name POPESTIMATE<year> by the structural pivot; 2020 to 2025.)
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
@@ -9938,10 +9971,10 @@ sources:
   - name: census_state_pop_age
     description: 'Raw records of State resident population by single year of age, sex, race and Hispanic origin,
       July 1, 2020-2025 (Census Vintage 2025, SC-EST2025-ALLDATA6) as the adapter hands them on, every value as
-      text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the
-      staging model). Only the full load the dataset''s LATEST pointer names is read.'
+      text: the columns staging reads, as the publisher laid them out; staging reshapes them (wide_to_long). Only
+      the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.3
+      raw_contract_version: 0.3.0
       contract: contracts/census_state_pop_age.odcs.yaml
       load: snapshot
       load_key: []
@@ -9952,13 +9985,17 @@ sources:
       - DIVISION
       - NAME
       - ORIGIN
-      - POPESTIMATE
+      - POPESTIMATE2020
+      - POPESTIMATE2021
+      - POPESTIMATE2022
+      - POPESTIMATE2023
+      - POPESTIMATE2024
+      - POPESTIMATE2025
       - RACE
       - REGION
       - SEX
       - STATE
       - SUMLEV
-      - YEAR
       live_only: false
     columns:
     - name: AGE
@@ -9980,12 +10017,48 @@ sources:
       description: 'Publisher field ORIGIN, as text; read into origin (Hispanic origin: 0 Total, 1 Not Hispanic,
         2 Hispanic (publisher key). Hispanic origin is an ethnicity, not a race; Hispanics may be of any race. 0
         is the sum of 1 and 2.)'
-    - name: POPESTIMATE
+    - name: POPESTIMATE2020
       data_type: varchar
-      description: 'Publisher field POPESTIMATE, as text; read into population (Estimated resident population on
-        July 1 of the year (publisher column POPESTIMATE<year>), in persons, for the row''s state, sex, origin,
-        race and single year of age. A count: add race groups, ages and states, but never a total code (sex 0, origin
-        0) to its parts.)'
+      description: 'Publisher field POPESTIMATE2020, as text: the value of POPESTIMATE for YEAR = 2020, unpivoted
+        in staging to one row per YEAR (wide_to_long), into population (Estimated resident population on July 1
+        of the year (publisher column POPESTIMATE<year>), in persons, for the row''s state, sex, origin, race and
+        single year of age. A count: add race groups, ages and states, but never a total code (sex 0, origin 0)
+        to its parts.)'
+    - name: POPESTIMATE2021
+      data_type: varchar
+      description: 'Publisher field POPESTIMATE2021, as text: the value of POPESTIMATE for YEAR = 2021, unpivoted
+        in staging to one row per YEAR (wide_to_long), into population (Estimated resident population on July 1
+        of the year (publisher column POPESTIMATE<year>), in persons, for the row''s state, sex, origin, race and
+        single year of age. A count: add race groups, ages and states, but never a total code (sex 0, origin 0)
+        to its parts.)'
+    - name: POPESTIMATE2022
+      data_type: varchar
+      description: 'Publisher field POPESTIMATE2022, as text: the value of POPESTIMATE for YEAR = 2022, unpivoted
+        in staging to one row per YEAR (wide_to_long), into population (Estimated resident population on July 1
+        of the year (publisher column POPESTIMATE<year>), in persons, for the row''s state, sex, origin, race and
+        single year of age. A count: add race groups, ages and states, but never a total code (sex 0, origin 0)
+        to its parts.)'
+    - name: POPESTIMATE2023
+      data_type: varchar
+      description: 'Publisher field POPESTIMATE2023, as text: the value of POPESTIMATE for YEAR = 2023, unpivoted
+        in staging to one row per YEAR (wide_to_long), into population (Estimated resident population on July 1
+        of the year (publisher column POPESTIMATE<year>), in persons, for the row''s state, sex, origin, race and
+        single year of age. A count: add race groups, ages and states, but never a total code (sex 0, origin 0)
+        to its parts.)'
+    - name: POPESTIMATE2024
+      data_type: varchar
+      description: 'Publisher field POPESTIMATE2024, as text: the value of POPESTIMATE for YEAR = 2024, unpivoted
+        in staging to one row per YEAR (wide_to_long), into population (Estimated resident population on July 1
+        of the year (publisher column POPESTIMATE<year>), in persons, for the row''s state, sex, origin, race and
+        single year of age. A count: add race groups, ages and states, but never a total code (sex 0, origin 0)
+        to its parts.)'
+    - name: POPESTIMATE2025
+      data_type: varchar
+      description: 'Publisher field POPESTIMATE2025, as text: the value of POPESTIMATE for YEAR = 2025, unpivoted
+        in staging to one row per YEAR (wide_to_long), into population (Estimated resident population on July 1
+        of the year (publisher column POPESTIMATE<year>), in persons, for the row''s state, sex, origin, race and
+        single year of age. A count: add race groups, ages and states, but never a total code (sex 0, origin 0)
+        to its parts.)'
     - name: RACE
       data_type: varchar
       description: 'Publisher field RACE, as text; read into race (Race group (publisher key): 1 White alone, 2
@@ -10008,10 +10081,6 @@ sources:
       data_type: varchar
       description: 'Publisher field SUMLEV, as text; read into sumlev (Geographic level of the row: 040 a state
         or DC (publisher''s SUMLEV key; the only level in this file). Kept as text so the leading zero stays.)'
-    - name: YEAR
-      data_type: varchar
-      description: Publisher field YEAR, as text; read into year (Reference year of the estimate (population on
-        July 1 of this year). Taken from the column name POPESTIMATE<year> by the structural pivot; 2020 to 2025.)
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
@@ -11910,12 +11979,12 @@ sources:
         the exact bytes the publisher sent.'
   - name: mdhhs_hiv_trends
     description: 'Raw records of New HIV diagnoses in Michigan, 2016-2025: MDHHS HIV Trends Report tables as the
-      adapter hands them on, every value as text: the file exactly as the publisher laid it out; staging reshapes
-      it (label_columns). Private store (ADR 0009, the maintainer''s decision): never in the lake or a public release.
-      The server reads the publisher''s records from this source''s own private copy, or from the publisher for
-      a place the copy doesn''t hold, and runs these models in memory; dbt reads it only from CI''s synthetic fixture
-      lake, with the var live_only_models set (the var and the live_only tag cover every source whose models run
-      in memory).'
+      adapter hands them on, every value as text: the columns staging reads, as the publisher laid them out; staging
+      reshapes them (label_columns). Private store (ADR 0009, the maintainer''s decision): never in the lake or
+      a public release. The server reads the publisher''s records from this source''s own private copy, or from
+      the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads it only from
+      CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag cover every
+      source whose models run in memory).'
     meta:
       raw_contract_version: 0.1.2
       contract: contracts/mdhhs_hiv_trends.odcs.yaml
@@ -12018,12 +12087,12 @@ sources:
         the exact bytes the publisher sent.'
   - name: mdhhs_hiv_trends_2015_2024
     description: 'Raw records of New HIV diagnoses in Michigan, 2015-2024: MDHHS HIV Trends Report tables (earlier
-      edition) as the adapter hands them on, every value as text: the file exactly as the publisher laid it out;
-      staging reshapes it (label_columns). Private store (ADR 0009, the maintainer''s decision): never in the lake
-      or a public release. The server reads the publisher''s records from this source''s own private copy, or from
-      the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads it only from
-      CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag cover every
-      source whose models run in memory).'
+      edition) as the adapter hands them on, every value as text: the columns staging reads, as the publisher laid
+      them out; staging reshapes them (label_columns). Private store (ADR 0009, the maintainer''s decision): never
+      in the lake or a public release. The server reads the publisher''s records from this source''s own private
+      copy, or from the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads
+      it only from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag
+      cover every source whose models run in memory).'
     meta:
       raw_contract_version: 0.1.2
       contract: contracts/mdhhs_hiv_trends_2015_2024.odcs.yaml
@@ -13035,12 +13104,12 @@ sources:
         the exact bytes the publisher sent.'
   - name: mdhhs_sti_county
     description: 'Raw records of Chlamydia, gonorrhea and syphilis cases and rates by sex, Michigan and its counties,
-      2001-2024 (MDHHS) as the adapter hands them on, every value as text: the file exactly as the publisher laid
-      it out; staging reshapes it (wide_to_long). Private store (ADR 0009, the maintainer''s decision): never in
-      the lake or a public release. The server reads the publisher''s records from this source''s own private copy,
-      or from the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads it only
-      from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag cover
-      every source whose models run in memory).'
+      2001-2024 (MDHHS) as the adapter hands them on, every value as text: the columns staging reads, as the publisher
+      laid them out; staging reshapes them (wide_to_long). Private store (ADR 0009, the maintainer''s decision):
+      never in the lake or a public release. The server reads the publisher''s records from this source''s own private
+      copy, or from the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads
+      it only from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag
+      cover every source whose models run in memory).'
     meta:
       raw_contract_version: 0.4.1
       contract: contracts/mdhhs_sti_county.odcs.yaml
@@ -13393,11 +13462,12 @@ sources:
         the exact bytes the publisher sent.'
   - name: mdhhs_sti_trends
     description: 'Raw records of STIs in Michigan, 2016-2025: MDHHS Annual Review of STI Trends tables as the adapter
-      hands them on, every value as text: the file exactly as the publisher laid it out; staging reshapes it (label_columns).
-      Private store (ADR 0009, the maintainer''s decision): never in the lake or a public release. The server reads
-      the publisher''s records from this source''s own private copy, or from the publisher for a place the copy
-      doesn''t hold, and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
-      the var live_only_models set (the var and the live_only tag cover every source whose models run in memory).'
+      hands them on, every value as text: the columns staging reads, as the publisher laid them out; staging reshapes
+      them (label_columns). Private store (ADR 0009, the maintainer''s decision): never in the lake or a public
+      release. The server reads the publisher''s records from this source''s own private copy, or from the publisher
+      for a place the copy doesn''t hold, and runs these models in memory; dbt reads it only from CI''s synthetic
+      fixture lake, with the var live_only_models set (the var and the live_only tag cover every source whose models
+      run in memory).'
     meta:
       raw_contract_version: 0.1.2
       contract: contracts/mdhhs_sti_trends.odcs.yaml
@@ -13504,12 +13574,12 @@ sources:
         the exact bytes the publisher sent.'
   - name: mdhhs_sti_trends_2015_2024
     description: 'Raw records of STIs in Michigan, 2015-2024: MDHHS Annual Review of STI Trends tables (earlier
-      edition) as the adapter hands them on, every value as text: the file exactly as the publisher laid it out;
-      staging reshapes it (label_columns). Private store (ADR 0009, the maintainer''s decision): never in the lake
-      or a public release. The server reads the publisher''s records from this source''s own private copy, or from
-      the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads it only from
-      CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag cover every
-      source whose models run in memory).'
+      edition) as the adapter hands them on, every value as text: the columns staging reads, as the publisher laid
+      them out; staging reshapes them (label_columns). Private store (ADR 0009, the maintainer''s decision): never
+      in the lake or a public release. The server reads the publisher''s records from this source''s own private
+      copy, or from the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads
+      it only from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag
+      cover every source whose models run in memory).'
     meta:
       raw_contract_version: 0.1.2
       contract: contracts/mdhhs_sti_trends_2015_2024.odcs.yaml
@@ -16129,8 +16199,8 @@ sources:
   tables:
   - name: apic_abstracts
     description: 'Raw records of APIC Annual Conference abstracts (AJIC supplement) as its harvester stored them,
-      every value as text: the file exactly as the publisher laid it out; staging reshapes it (inline_markup). Private
-      tier: never in the lake or a release. Read from the source''s own private store on this machine, complete
+      every value as text: the columns staging reads, as the publisher laid them out; staging reshapes them (inline_markup).
+      Private tier: never in the lake or a release. Read from the source''s own private store on this machine, complete
       partitions only, and only by a build that turns the private tier on (the private_tier var).'
     meta:
       raw_contract_version: 0.4.1
@@ -16360,10 +16430,10 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: bashh_abstracts
     description: 'Raw records of BASHH annual conference abstracts (Sexually Transmitted Infections supplements)
-      as its harvester stored them, every value as text: the file exactly as the publisher laid it out; staging
-      reshapes it (inline_markup). Private tier: never in the lake or a release. Read from the source''s own private
-      store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
-      var).'
+      as its harvester stored them, every value as text: the columns staging reads, as the publisher laid them out;
+      staging reshapes them (inline_markup). Private tier: never in the lake or a release. Read from the source''s
+      own private store on this machine, complete partitions only, and only by a build that turns the private tier
+      on (the private_tier var).'
     meta:
       raw_contract_version: 0.2.0
       contract: contracts/bashh_abstracts.odcs.yaml
@@ -16790,10 +16860,10 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: hivglasgow_abstracts
     description: 'Raw records of HIV Glasgow congress abstracts (Journal of the International AIDS Society supplements)
-      as its harvester stored them, every value as text: the file exactly as the publisher laid it out; staging
-      reshapes it (inline_markup). Private tier: never in the lake or a release. Read from the source''s own private
-      store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
-      var).'
+      as its harvester stored them, every value as text: the columns staging reads, as the publisher laid them out;
+      staging reshapes them (inline_markup). Private tier: never in the lake or a release. Read from the source''s
+      own private store on this machine, complete partitions only, and only by a build that turns the private tier
+      on (the private_tier var).'
     meta:
       raw_contract_version: 0.2.0
       contract: contracts/hivglasgow_abstracts.odcs.yaml
@@ -17025,9 +17095,9 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: icid_abstracts
     description: 'Raw records of ICID abstracts (IJID supplement) as its harvester stored them, every value as text:
-      the file exactly as the publisher laid it out; staging reshapes it (inline_markup). Private tier: never in
-      the lake or a release. Read from the source''s own private store on this machine, complete partitions only,
-      and only by a build that turns the private tier on (the private_tier var).'
+      the columns staging reads, as the publisher laid them out; staging reshapes them (inline_markup). Private
+      tier: never in the lake or a release. Read from the source''s own private store on this machine, complete
+      partitions only, and only by a build that turns the private tier on (the private_tier var).'
     meta:
       raw_contract_version: 0.5.1
       contract: contracts/icid_abstracts.odcs.yaml
@@ -17256,9 +17326,10 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: idweek_abstracts
     description: 'Raw records of IDWeek abstracts (Open Forum Infectious Diseases supplement) as its harvester stored
-      them, every value as text: the file exactly as the publisher laid it out; staging reshapes it (inline_markup).
-      Private tier: never in the lake or a release. Read from the source''s own private store on this machine, complete
-      partitions only, and only by a build that turns the private tier on (the private_tier var).'
+      them, every value as text: the columns staging reads, as the publisher laid them out; staging reshapes them
+      (inline_markup). Private tier: never in the lake or a release. Read from the source''s own private store on
+      this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
+      var).'
     meta:
       raw_contract_version: 0.4.1
       contract: contracts/idweek_abstracts.odcs.yaml
@@ -17487,10 +17558,10 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: ipasc_abstracts
     description: 'Raw records of International Pediatric Antimicrobial Stewardship Conference abstracts (JPIDS supplements)
-      as its harvester stored them, every value as text: the file exactly as the publisher laid it out; staging
-      reshapes it (inline_markup). Private tier: never in the lake or a release. Read from the source''s own private
-      store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
-      var).'
+      as its harvester stored them, every value as text: the columns staging reads, as the publisher laid them out;
+      staging reshapes them (inline_markup). Private tier: never in the lake or a release. Read from the source''s
+      own private store on this machine, complete partitions only, and only by a build that turns the private tier
+      on (the private_tier var).'
     meta:
       raw_contract_version: 0.2.0
       contract: contracts/ipasc_abstracts.odcs.yaml
@@ -17720,10 +17791,10 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: pubmed_case_reports
     description: 'Raw records of PubMed case reports: heart and vessel infections, and infections in transplant,
-      pregnancy, travel and immunosuppression as its harvester stored them, every value as text: the file exactly
-      as the publisher laid it out; staging reshapes it (pubmed_record). Private tier: never in the lake or a release.
-      Read from the source''s own private store on this machine, complete partitions only, and only by a build that
-      turns the private tier on (the private_tier var).'
+      pregnancy, travel and immunosuppression as its harvester stored them, every value as text: the columns staging
+      reads, as the publisher laid them out; staging reshapes them (pubmed_record). Private tier: never in the lake
+      or a release. Read from the source''s own private store on this machine, complete partitions only, and only
+      by a build that turns the private tier on (the private_tier var).'
     meta:
       raw_contract_version: 0.1.2
       contract: contracts/pubmed_case_reports.odcs.yaml
@@ -17895,8 +17966,8 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: shea_abstracts
     description: 'Raw records of SHEA Spring Conference abstracts (ASHE supplement) as its harvester stored them,
-      every value as text: the file exactly as the publisher laid it out; staging reshapes it (inline_markup). Private
-      tier: never in the lake or a release. Read from the source''s own private store on this machine, complete
+      every value as text: the columns staging reads, as the publisher laid them out; staging reshapes them (inline_markup).
+      Private tier: never in the lake or a release. Read from the source''s own private store on this machine, complete
       partitions only, and only by a build that turns the private tier on (the private_tier var).'
     meta:
       raw_contract_version: 0.4.1
@@ -18126,10 +18197,10 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: stihiv_abstracts
     description: 'Raw records of STI and HIV World Congress abstracts (Sexually Transmitted Infections supplements)
-      as its harvester stored them, every value as text: the file exactly as the publisher laid it out; staging
-      reshapes it (inline_markup). Private tier: never in the lake or a release. Read from the source''s own private
-      store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
-      var).'
+      as its harvester stored them, every value as text: the columns staging reads, as the publisher laid them out;
+      staging reshapes them (inline_markup). Private tier: never in the lake or a release. Read from the source''s
+      own private store on this machine, complete partitions only, and only by a build that turns the private tier
+      on (the private_tier var).'
     meta:
       raw_contract_version: 0.2.0
       contract: contracts/stihiv_abstracts.odcs.yaml
@@ -18360,10 +18431,10 @@ sources:
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: stjude_abstracts
     description: 'Raw records of St. Jude/PIDS Pediatric Infectious Diseases Conference abstracts (JPIDS supplements)
-      as its harvester stored them, every value as text: the file exactly as the publisher laid it out; staging
-      reshapes it (inline_markup). Private tier: never in the lake or a release. Read from the source''s own private
-      store on this machine, complete partitions only, and only by a build that turns the private tier on (the private_tier
-      var).'
+      as its harvester stored them, every value as text: the columns staging reads, as the publisher laid them out;
+      staging reshapes them (inline_markup). Private tier: never in the lake or a release. Read from the source''s
+      own private store on this machine, complete partitions only, and only by a build that turns the private tier
+      on (the private_tier var).'
     meta:
       raw_contract_version: 0.2.0
       contract: contracts/stjude_abstracts.odcs.yaml

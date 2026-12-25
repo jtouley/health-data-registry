@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: census_county_pop
 name: County and state resident population estimates, July 1, 2020-2025 (Vintage 2025)
-version: 0.3.3
+version: 0.4.0
 status: draft
 domain: denominator
 description:
@@ -20,13 +20,13 @@ servers:
     server: www2.census.gov
     type: custom
     location: https://www2.census.gov/programs-surveys/popest/datasets/2020-2025/counties/totals/co-est2025-alldata.csv
-    description: "One comma-separated file, Latin-1 encoded (for example the n with tilde in Dona Ana County is byte F1), one header row, no paging, no key. The raw bytes are kept unchanged. The https_csv adapter then pivots the file from wide to long as a purely structural step: each row becomes six records, one per year, carrying the seven identifying columns (SUMLEV, REGION, DIVISION, STATE, COUNTY, STNAME, CTYNAME) unchanged, YEAR = the four digits at the end of the column name, and POPESTIMATE = the text of that row's POPESTIMATE<YEAR> column exactly as published. No value is changed, computed, rounded or dropped by the pivot; the other columns (births, deaths, migration, rates) are kept in the raw bytes and not read."
+    description: "One comma-separated file, Latin-1 encoded (for example the n with tilde in Dona Ana County is byte F1), one header row, no paging, no key. The raw bytes are kept unchanged. The raw layer holds the file's rows as laid out, one record per row with every column as published text. Staging (the wide_to_long step) then pivots them from wide to long as a purely structural step: each row becomes six rows, one per year, carrying the seven identifying columns (SUMLEV, REGION, DIVISION, STATE, COUNTY, STNAME, CTYNAME) unchanged, YEAR = the four digits at the end of the column name, and POPESTIMATE count = the text of that row's POPESTIMATE<YEAR> column exactly as published. No value is changed, computed, rounded or dropped by the pivot; the other columns (births, deaths, migration, rates) are kept in the raw layer and not read."
 schema:
   - name: census_county_pop
     physicalName: census_county_pop
     physicalType: table
     logicalType: object
-    description: "One row per state or county and year (each published row is first made into one row per year, a purely structural step that changes no value)."
+    description: "One row per state or county and year (the key: the file layout, CO-EST2025-ALLDATA.pdf, has one row per place and one column per year; no repeat in the 19,170 rows read on 2026-12-25) (each published row is first made into one row per year, a purely structural step that changes no value)."
     dataGranularityDescription: "geographic unit (state or county) x year"
     context:
       instructions: "Read one state's or county's population for one year."
@@ -68,13 +68,20 @@ schema:
           provisionalFlag: null
         description: "A population denominator: no condition, case definition, case status or organism. Period is the July 1 reference year. The file has no provisional flag; every year is revised by the next vintage."
     quality:
+      - id: one_row_per_key
+        dimension: uniqueness
+        severity: error
+        type: sql
+        query: "SELECT COUNT(*) FROM (SELECT state_fips, county_fips, year FROM {object} GROUP BY state_fips, county_fips, year HAVING COUNT(*) > 1)"
+        mustBe: 0
+        description: "Structural: the file layout has one row per state or county and one column per year, so the key (state_fips, county_fips, year) never repeats. A repeated row would double a denominator and halve every rate made with it, so this is an error. It runs on every load and read, beside the dbt key test."
       - id: rows_raw_to_staging
         type: custom
         engine: dbt-expectations
-        implementation: {check: row_count_matches, model: staging, compare: raw}
+        implementation: {check: row_count_times, model: staging, compare: raw, factor: 6}
         dimension: consistency
         severity: error
-        description: "Staging has exactly as many rows as the raw load it types: staging drops and adds no row (an exact structural fact of the generated staging model)."
+        description: "Staging has exactly six rows for each row of the raw load, one for each year column POPESTIMATE2020 to POPESTIMATE2025 the file layout lists: the pivot drops and adds no row (an exact structural fact of the generated staging model)."
       - id: rows_staging_to_intermediate
         type: custom
         engine: dbt-expectations
@@ -128,6 +135,8 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
+        primaryKey: true
+        primaryKeyPosition: 1
         description: "Two-digit state FIPS code, as text (for example 26 for Michigan)."
         examples: ["26", "01"]
         customProperties:
@@ -137,6 +146,8 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
+        primaryKey: true
+        primaryKeyPosition: 2
         description: "Three-digit county FIPS code within the state, as text; 000 on state rows."
         examples: ["163", "000"]
         customProperties:
@@ -162,6 +173,8 @@ schema:
         physicalType: BIGINT
         logicalType: integer
         required: true
+        primaryKey: true
+        primaryKeyPosition: 3
         description: "Reference year of the estimate (population on July 1 of this year). Taken from the column name POPESTIMATE<year> by the structural pivot; 2020 to 2025."
         customProperties:
           - {property: role, value: dimension}
@@ -182,7 +195,9 @@ schema:
         description: "Estimated resident population on July 1 of the year (publisher column POPESTIMATE<year>), in persons. A count: add counties within a state or states within the nation, but never a state row to its own counties."
         customProperties:
           - {property: role, value: measure}
-          - {property: sourceField, value: POPESTIMATE}
+          - property: sourceField
+            value: "POPESTIMATE count"
+            description: "This project's name for the pivoted value, not a Census column: the text of the publisher's POPESTIMATE<year> columns (see the server's description)."
           - {property: unit, value: "persons"}
         quality:
           - id: total_population_staging_to_intermediate
