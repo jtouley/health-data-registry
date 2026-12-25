@@ -13,6 +13,20 @@
   - [ADR 0022](0022-data-currency-declared-observed-derived.md): answers don't volunteer data-engineering detail
   - [#712](https://github.com/jtouley/health-data-registry/issues/712): the 0.1.0 release
 
+## Amendment, 25 Dec 2026: the question tests are optional
+
+The maintainer's decision, verbatim: "the question test may need to just be an optional thing and shouldn't block
+datasets from going live but it sounds like it might be incredibly expensive, should shouldn't be on a set schedule.
+We might just need a golden question set to check for overall regressions that hits enough of the data sources".
+
+- Point 4 below ("The eval keeps running") is superseded. `.github/workflows/golive-eval.yml` has one trigger,
+  `workflow_dispatch`, with the datasets named. It has no schedule and runs on no push or pull request.
+- Only the maintainer starts it. It is disabled in the repository's Actions settings, and only the maintainer
+  enables it.
+- The tests block and gate nothing. A dataset goes live without them.
+- Unchanged: what a pass needs (3 sets for the exact contract text, under the config's thresholds).
+- The golden question set for overall regressions is separate work and calls no model.
+
 ## Context
 
 Hard rule 17 let a dataset go live (into a published hub release, served by the hosted server) only once 3 newly
