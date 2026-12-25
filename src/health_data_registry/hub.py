@@ -55,6 +55,7 @@ from health_data_registry import deadline, golive
 from health_data_registry.build_manifest import BUILD_ID, SHA256, BuildManifestError, read_manifest
 from health_data_registry.contract_changes import ChangeConfigError, load_config
 from health_data_registry.contract_history import readable_from
+from health_data_registry.data_findings import LOAD_RESULTS
 from health_data_registry.publish import CONTRACT_FILE, HF_PREFIX, data_path, hf_repo_id
 from health_data_registry.registry import Dataset
 from health_data_registry.staging import StagingReport
@@ -908,12 +909,6 @@ class Hub:
         contract = sm.get("contract") or {}
         if not isinstance(contract, dict) or not isinstance(sm.get("snapshot"), dict):
             raise HubError("hub_bad_manifest", f"The hub release at {self.url} has a damaged manifest.json.")
-        # A dataset a maintainer kept until it passes the go-live checks (golive.py) is read only as the release it
-        # was kept from holds it (same contract version, snapshot and data file), so its contract version is not
-        # compared: it was built with the earlier text on purpose. Whether a source passed the checks never stops
-        # it being read (ADR 0024); its answers say so (registry.standing_notes).
-        if golive.grandfathered_match(ds, sm, files):
-            return None
         release_cv = str(contract.get("version", ""))
         release_sha = contract.get("sha256")
         if not contract_compatible(
@@ -985,7 +980,6 @@ class Hub:
             raise why
         sm = rel["sources"][ds.id]
         release_cv = str((sm.get("contract") or {}).get("version", ""))
-        kept = golive.grandfathered_match(ds, sm, rel.get("files") or {})
         path = data_path(ds.id)
         meta = (rel.get("files") or {}).get(path)
         if not meta:
@@ -1020,10 +1014,13 @@ class Hub:
                 "release_files": files,
                 "notes": [
                     *hub_notes(snap),
-                    *([golive.kept_note(ds)] if kept else []),
                     *release_checks_note(ds, sm),
                 ],
-                "quality": dict(sm.get("quality") or {}),
+                # The release's dbt results, and those of the load itself, which answers read (data_findings.py).
+                "quality": {
+                    **(sm.get("quality") or {}),
+                    LOAD_RESULTS: list((snap.get("quality") or {}).get("results") or ()),
+                },
                 "build_id": build_id,
                 "build_manifest_sha256": build_sha,
             }

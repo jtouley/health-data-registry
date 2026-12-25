@@ -404,7 +404,9 @@ def test_one_odd_page_in_the_middle_of_a_year_is_saved_kept_and_named(
     assert any("1 abstract(s) in the years searched couldn't be read in full" in n for n in out["notes"])
     # ... as the contract's quality rule counts it wherever the whole table is read
     sql = tools.query_sql(eng, f"SELECT count(*) FROM {INDEX}", fmt="json")
-    assert isinstance(sql, dict) and any("printed its number, title" in n for n in sql["notes"])
+    assert isinstance(sql, dict) and any(
+        "1 of the abstracts are held without a number" in n for n in sql["notes"]
+    )
 
 
 def test_the_report_names_an_unread_page_the_day_it_is_saved(

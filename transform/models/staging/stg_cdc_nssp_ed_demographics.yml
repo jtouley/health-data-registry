@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nssp_ed_demographics.odcs.yaml
     contract_id: cdc_nssp_ed_demographics
-    contract_version: 0.3.0
+    contract_version: 0.3.1
     primary_key: &id001
     - week_end
     - geography

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nhsn_nursing_home_resp
 name: Weekly Respiratory Pathogens and Vaccination Metrics for Nursing Home Residents by Jurisdiction (NHSN)
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
@@ -17,6 +17,8 @@ description:
   - type: businessDefinition
     url: https://data.cdc.gov/api/views/tscn-ryh9.json
     description: Socrata metadata (dataset description and column descriptions), read 2026-12-23
+context:
+  instructions: "Weekly COVID-19, influenza and RSV infections, hospitalizations and vaccination among nursing home residents, reported to CDC's NHSN by CMS-certified nursing homes."
 servers:
 - id: data_cdc_gov
   server: data.cdc.gov
@@ -30,6 +32,25 @@ schema:
   logicalType: object
   description: 'Wide table: one row per week and place, with one column per figure.'
   dataGranularityDescription: week and place
+  context:
+    instructions: "Read one column for one place and week, with the number of reporting homes (faccount) and residents (numres) beside it. The week runs Monday to Sunday and is dated by its Sunday."
+    constraints:
+      - id: aggregates-not-added
+        constraint: "Do not add the USA or Region rows to state rows without saying that they are CDC's own totals, so residents are counted twice."
+      - id: counts-are-not-state-rates
+        constraint: "Do not turn a count into a rate per 100,000 of a state's people. The residents belong to the reporting homes only."
+      - id: reporting-homes-beside
+        constraint: "Do not compare counts between weeks or places without saying how many homes reported (faccount) in each."
+      - id: empty-is-not-zero
+        constraint: "Do not read an empty influenza or RSV figure as 0. Before the week ending 12 January 2025 only COVID-19 had to be reported."
+      - id: not-all-nursing-homes
+        constraint: "Do not describe the figures as all nursing homes or all long-term care. They are from CMS-certified homes that actively report, and CDC may exclude data that appear invalid."
+      - id: hospitalized-window
+        constraint: "Do not call a hospitalized resident a hospitalization caused by the virus. The column counts residents hospitalized in the week with a positive test in the last 10 days."
+    verifiedStatements:
+      - question: "How many nursing home residents in Michigan tested positive for COVID-19 each week this winter?"
+      - question: "What percent of nursing home residents are up to date with COVID-19 vaccines?"
+      - question: "Are RSV hospitalizations among nursing home residents rising nationally?"
   authoritativeDefinitions:
   - type: businessDefinition
     url: https://data.cdc.gov/api/views/tscn-ryh9.json

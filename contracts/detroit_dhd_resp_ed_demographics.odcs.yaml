@@ -3,7 +3,7 @@ kind: DataContract
 id: detroit_dhd_resp_ed_demographics
 name: Detroit emergency department visit shares by age and by race and ethnicity (Respiratory Virus Dashboard,
   Illness)
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -17,6 +17,8 @@ description:
   - type: canonicalUrl
     url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness
     description: Dashboard view read (fetched 2026-12-23)
+context:
+  instructions: "Shares for COVID-19, influenza and RSV emergency department visits in Detroit, split by age group and by race and ethnicity, from the city's respiratory virus dashboard. The charts carry no date or week."
 servers:
 - id: detroit_tableau
   server: codtableau.detroitmi.gov
@@ -31,6 +33,20 @@ schema:
   logicalType: object
   description: One row per chart, diagnosis and demographic group.
   dataGranularityDescription: worksheet x diagnosis x demographic
+  context:
+    instructions: "Read one illness and one age group or race and ethnicity group."
+    constraints:
+      - id: share-base
+        constraint: "Do not give a share as out of all emergency department visits, or out of that illness's visits, without saying that which it is has not been confirmed."
+      - id: not-a-count
+        constraint: "Do not turn a share into a number of visits, cases or people."
+      - id: shares-not-added
+        constraint: "Do not add shares across illnesses, age groups or race and ethnicity groups without saying that what each share is out of is not confirmed."
+      - id: no-period
+        constraint: "Do not say which week or period a share covers, or compare it over time. The charts show only the most recent period and carry no date."
+    verifiedStatements:
+      - question: "Which age groups make up the largest share of Detroit emergency department visits for RSV?"
+      - question: "How do influenza emergency department visit shares in Detroit differ by race and ethnicity?"
   customProperties:
   - property: conformedDimensions
     value:

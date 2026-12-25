@@ -61,18 +61,22 @@ from health_data_registry.tools import (
     _match_places,
     _subgroup_phrase,
     elsewhere,
+    finding_notes,
     in_percent,
     is_share,
     message,
+    missing_year_notes,
     named_advice_notes,
     not_listed_words,
     provenance_note,
+    region_note,
     series_for,
     split_unconfirmed,
     synonym_notes,
     synonym_notes_in,
     unconfirmed_clause,
     with_breakdowns,
+    years_fitted_note,
 )
 
 # The series measures a publisher computes itself (registry.SeriesMeasure): the ones this module answers.
@@ -454,12 +458,17 @@ def _marked(p: Point, ds: Dataset, s: Series) -> str:
 
 
 def _source_notes(
-    engine: Engine, used: Sequence[Dataset], conditions: Mapping[str, Iterable[str]] | None = None
+    engine: Engine,
+    used: Sequence[Dataset],
+    conditions: Mapping[str, Iterable[str]] | None = None,
+    reads: Sequence[Read] = (),
 ) -> list[str]:
     notes: list[str] = []
     for ds in {d.id: d for d in used}.values():
         m = engine.manifest(ds.id)
         notes.append(provenance_note(ds, m))
+        read_here = [r.series for r in reads if r.ds.id == ds.id]
+        notes += finding_notes(ds, m, conditions=(conditions or {}).get(ds.id, ()), series=read_here or None)
         # Every general caveat, never the first few (#289), and every caveat about the conditions this source
         # answered for (#763), beside its figures.
         own = (conditions or {}).get(ds.id, ())
@@ -509,6 +518,7 @@ class _Run:
 
     def __init__(self) -> None:
         self.notes: list[str] = []
+        self.regions: list[str] = []  # which HHS region to ask for, said first
         self.used: list[Dataset] = []
         # Each series' years an answer uses together, for what the publisher advises about using them so.
         self.reads: list[Read] = []
@@ -547,7 +557,14 @@ class _Run:
         self, engine: Engine, advice: Sequence[str], notes: Sequence[str], prior: Sequence[str]
     ) -> list[str]:
         """An answer's notes in order: the publisher's advice first, then the method, then the sources."""
-        said = [*advice, *notes, *prior, *self.notes, *_source_notes(engine, self.used, self.conditions)]
+        said = [
+            *advice,
+            *self.regions,
+            *notes,
+            *prior,
+            *self.notes,
+            *_source_notes(engine, self.used, self.conditions, self.reads),
+        ]
         return list(dict.fromkeys(said))  # prior may hold a note this answer gives too
 
     def read(
@@ -567,6 +584,8 @@ class _Run:
             self.notes.append(left_out_note(f"'{s.label}' ({ds.id})", e))
             return []
         self.notes += [f"'{s.label}': no figures for {m}." for m in missing]
+        if missing:
+            self.regions += [n for loc in locations for n in region_note(engine, ds, s, loc)]
         if got:
             self.used.append(ds)
             self.conditions.setdefault(ds.id, set()).add(s.condition)
@@ -724,8 +743,10 @@ def get_rate(
             "flags", "source_id"]  # fmt: skip
     rows: list[list[Any]] = []
     notes: list[str] = []
+    years_read: list[tuple[Dataset, Series, str, object]] = []
     for ds, s in pub:
         got = run.read(engine, ds, s, locations, year, last)
+        years_read += _yearly(ds, s, got)
         run.shows(ds, s, _years(got), got)
         for p, label in _rate_figures(ds, s, got):
             rows.append([p.place, _when_text(p), label, p.value, unit(ds, s), p.lower, p.upper,
@@ -735,6 +756,7 @@ def get_rate(
             "are the publisher's own figures, one row per period it publishes, never added together; no Census "
             "population is applied here."
         )
+    notes += missing_year_notes(engine, years_read, locations, year, last, group=bool(asked))
     if not rows:
         notes.insert(0, _nothing(condition, _places_text(locations), f"in {span}"))
     advice = run.advice(registry, engine, condition, shown_uses({y for r in run.reads for y in r.years}))
@@ -744,6 +766,17 @@ def get_rate(
         run.all_notes(engine, advice, [*notes, *split_notes], prior),
         "as published: the publisher's own figure, not computed here",
     )
+
+
+def _yearly(ds: Dataset, s: Series, points: Sequence[Point]) -> list[tuple[Dataset, Series, str, object]]:
+    """Each yearly figure's place and year, for missing_year_notes."""
+    return [(ds, s, p.place, p.when.calendar_year) for p in points if not p.when.weekly]
+
+
+def _years_fitted(ds: Dataset, label: str, place: str, points: Sequence[Point]) -> list[str]:
+    """years_fitted_note for a yearly fit; a weekly one names no years."""
+    years = [p.when.calendar_year for p in points if not p.when.weekly]
+    return years_fitted_note(ds, label, place, years)
 
 
 def _raise_if_unreadable(
@@ -828,7 +861,7 @@ def add_own_rates(
         [
             *out.notes,
             *synonym_notes(registry, condition, [ds for ds, _, _ in shown[:MAX_OWN_RATES]]),
-            *_source_notes(engine, run.used, run.conditions),
+            *_source_notes(engine, run.used, run.conditions, run.reads),
         ]
     )
 
@@ -1440,10 +1473,12 @@ def get_trend(
     notes: list[str] = []
     weekly_any = False
     uses: list[AdviceUse] = [TREND]
+    years_read: list[tuple[Dataset, Series, str, object]] = []
     for ds, s in matches(registry, condition, source_id, limits=False):
         pts = run.read(engine, ds, s, [location], year_start, year_end)
         if not pts:
             continue
+        years_read += _yearly(ds, s, pts)
         u = unit(ds, s)
         log_scale = scale_kind(ds, s) != "percent"
         # A dated change in who the series' group counts splits the fit as a case definition change does (#824).
@@ -1457,6 +1492,7 @@ def get_trend(
                 ):
                     rows += got
                     run.shows(ds, s, _years(fitted), fitted)
+                    notes += _years_fitted(ds, _named(s.label, name), place, fitted)
                     uses += _sets_years_apart(fitted)
         notes += fits.marked(ds)
         notes += _change_notes(ds, s, fits)
@@ -1486,6 +1522,7 @@ def get_trend(
                     else ""
                 )
             )
+    notes += missing_year_notes(engine, years_read, [location], year_start, year_end)
     if weekly_any:
         notes.append(
             f"A weekly series is fitted over its latest {span} published weeks in the years asked (weeks=<n> "

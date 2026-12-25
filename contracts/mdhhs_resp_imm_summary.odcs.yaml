@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_resp_imm_summary
 name: Michigan respiratory virus immunization coverage and doses, statewide summary (MDHHS)
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -14,6 +14,8 @@ description:
   - type: canonicalUrl
     url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/Summary
     description: Dashboard view read (fetched 2026-12-23)
+context:
+  instructions: "Statewide COVID-19 and influenza immunization coverage and doses in Michigan, from the Summary tab of MDHHS's immunization dashboard. Its county maps are mdhhs_resp_imm_summary_places."
 servers:
 - id: mdhhs_tableau
   server: mdhhstableau-public.michigan.gov
@@ -30,6 +32,24 @@ schema:
     mark.'
   dataGranularityDescription: 'One row is one statewide summary chart: doses and coverage for one vaccine,
     or one coverage-bar mark.'
+  context:
+    instructions: "Read one vaccine's row on the dose charts, or one mark on the coverage bars."
+    constraints:
+      - id: scale-line-is-not-coverage
+        constraint: "Do not report the chart's scale line on the coverage bars as a coverage figure."
+      - id: bars-have-no-vaccine
+        constraint: "Do not guess which vaccine a coverage-bar row is for. Those rows carry no vaccine."
+      - id: coverage-not-added
+        constraint: "Do not add coverage across charts, weeks or vaccines without saying that the sum is not coverage."
+      - id: doses-or-people
+        constraint: "Do not call the doses figure a number of people without saying that the dose charts call it doses and the Summary tab says people vaccinated."
+      - id: marked-is-not-zero
+        constraint: "Do not read a figure the dashboard marks in place of a number as 0."
+      - id: counts-can-rise
+        constraint: "Do not call a figure final without saying that dose counts may increase later, when doses are reported late."
+    verifiedStatements:
+      - question: "What is Michigan's current influenza immunization coverage?"
+      - question: "How many COVID-19 vaccine doses has Michigan recorded this season?"
   customProperties:
   - property: conformedDimensions
     value:

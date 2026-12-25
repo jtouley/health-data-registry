@@ -17,7 +17,7 @@ import pytest
 
 from health_data_registry.adapters import pages
 from health_data_registry.fetch import fetch
-from health_data_registry.live import load_live
+from health_data_registry.live import LiveProvenance, load_live
 from health_data_registry.registry import load_registry
 from health_data_registry.store import RawFetch
 from tests.integration import _live
@@ -84,7 +84,9 @@ def test_the_models_and_rules_run_in_memory_and_keep_every_row(live: Read) -> No
     records, fetched = live
     ds = load_registry().get(DS)
     con = duckdb.connect(":memory:")
-    staged = load_live(con, ds, records, provenance=("live-test", " ".join(f.sha256 for f in fetched)))
+    staged = load_live(
+        con, ds, records, provenance=LiveProvenance("live-test", tuple(f.sha256 for f in fetched))
+    )
     q = staged.quality
     assert not q.rule_errors and not q.never_ran
     failed = [r for r in q.results if r.get("status") not in ("pass", "warn")]

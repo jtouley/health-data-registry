@@ -739,8 +739,9 @@ A tool never shows a stack trace or an error code to you. It says, in plain word
 Under the rule [show everything; qualify, don't decide](data-conventions.md#show-everything-qualify-dont-decide),
 a figure that may mislead comes back with a note instead of a refusal. When the figure itself can't be worked out
 (nothing to divide, no week with a number), the tool returns the closest data it holds, says how it differs from
-what you asked, and suggests the next question. A data check that fails holds nothing back: the answer carries a
-note saying what it found. A new copy is held back only when it has no rows or its checks could not all run. That
+what you asked, and suggests the next question. A data check that fails holds nothing back: the answer
+says what it found as a fact about the publisher's file (for example, how many hospital-weeks list zero patients
+beside admissions) where that bears on the figure you asked for, and `describe_dataset` lists everything found. A new copy is held back only when it has no rows or its checks could not all run. That
 case shows you no refusal: the tool answers from the copy before it, and the fetch time in the provenance line says
 how old that copy is. If the numbers look older than the publisher's page, run the
 [Something's wrong](helpers.md#somethings-wrong) helper.
