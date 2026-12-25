@@ -34,3 +34,6 @@ src/health_data_registry/query.py :: except Exception:  # noqa: BLE001 - only a 
 # so the split_*.py files import it from a helper module, not a test module; it still skips only under mutmut,
 # where tests/ splits mutmut's trampolined copy of the package sources and the real split can't be checked.
 tests/mutate_changed_helpers.py :: reads_real_sources = pytest.mark.skipif(
+
+# pages.yml (#1245): npm ci --ignore-scripts skips no test; the flag stops packages running install scripts.
+.github/workflows/pages.yml :: npm ci --ignore-scripts

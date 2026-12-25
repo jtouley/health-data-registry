@@ -19,6 +19,9 @@ package) and `packaging/mcpb/manifest.json`. `make docs` writes the same version
 `plugin/.claude-plugin/plugin.json` from `pyproject.toml`. `npm test` and the `test` job of `npm-publish.yml` fail
 when they drift. Bump all four, run `make docs`, and put it all in the same PR as the CHANGELOG section, which `make changelog VERSION=X.Y.Z` writes from the
 fragments in `changelog.d/` (and deletes them); `release.yml` reads that `## [X.Y.Z]` section for the release notes.
+The same release PR adds the version's card under `news` in [docs/site.yaml](../site.yaml) (a few lines a doctor would
+notice, newest first) and runs `make docs`, so the card is approved with the release; it then shows on the user
+guide and the start page.
 
 ### Releasing
 
