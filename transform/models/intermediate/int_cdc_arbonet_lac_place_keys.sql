@@ -17,7 +17,10 @@ left join (
             union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
             from {{ ref('dim_place') }}
             where postal is not null and place_level in ('state')
+            union select 'COMMONWEALTH OF NORTHERN MARIANA ISLANDS', 'US-69'
+            union select 'COMMONWEALTH OF THE NORTHERN MARIANA ISLANDS', 'US-69'
             union select 'NEW YORK STATE', 'US-36'
+            union select 'US VIRGIN ISLANDS', 'US-78'
         ) as named
         group by label_key
         having count(distinct place_key) = 1

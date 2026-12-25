@@ -19,10 +19,13 @@ left join (
             where postal is not null and place_level in ('nation', 'region', 'state', 'city')
             and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('NATIONAL')
             union select 'NATIONAL', 'USA'
+            union select 'COMMONWEALTH OF NORTHERN MARIANA ISLANDS', 'US-69'
+            union select 'COMMONWEALTH OF THE NORTHERN MARIANA ISLANDS', 'US-69'
             union select 'NATION', 'USA'
             union select 'NEW YORK STATE', 'US-36'
             union select 'US', 'USA'
             union select 'US RESIDENTS', 'USA'
+            union select 'US VIRGIN ISLANDS', 'US-78'
             union select 'UNITED STATES', 'USA'
             union select 'USA', 'USA'
         ) as named

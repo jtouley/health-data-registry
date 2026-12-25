@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: dim_place
 name: Places - the one list of conformed place keys
-version: 0.4.0
+version: 0.5.0
 status: draft
 domain: infectious_disease
 description:
@@ -12,6 +12,7 @@ description:
   authoritativeDefinitions:
     - {type: businessDefinition, url: "https://www.census.gov/library/reference/code-lists/ansi.html", description: "Census Bureau, ANSI/FIPS codes for states and counties (the state FIPS codes below)"}
     - {type: businessDefinition, url: "https://www2.census.gov/geo/docs/reference/codes2020/national_state2020.txt", description: "2020 Census ANSI state list: postal abbreviation, FIPS and name (fetched 2026-12-23)"}
+    - {type: businessDefinition, url: "https://www2.census.gov/geo/docs/reference/state.txt", description: "Census Bureau, ANSI state codes: 78 is printed U.S. Virgin Islands and 69 Northern Mariana Islands, where the 2020 list above prints United States Virgin Islands and Commonwealth of the Northern Mariana Islands (read 2026-12-25)"}
     - {type: businessDefinition, url: "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2026_Gazetteer/2026_Gaz_state_national.zip", description: "2026 Census Gazetteer national state file: USPS, GEOID and name, plus land area and internal point; 52 rows (50 states, DC, Puerto Rico), no Island Areas (read 2026-12-23). Not used to key dim_place."}
     - {type: businessDefinition, url: "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2026_Gazetteer/2026_Gaz_counties_national.zip", description: "2026 Census Gazetteer national county file: USPS, GEOID, ANSICODE and name, plus land area and internal point; no Puerto Rico or Island Areas (read 2026-12-23). Not used to key dim_place."}
     - {type: businessDefinition, url: "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2026_Gazetteer/2026_Gaz_place_national.zip", description: "2026 Census Gazetteer national place file: USPS, GEOID, ANSICODE and name, plus land area and internal point; no Puerto Rico or Island Areas (read 2026-12-23). Not used to key dim_place."}
@@ -188,6 +189,12 @@ customProperties:
         - {alias: national, key: USA, readIn: [labels]}
         - {alias: nation, key: USA, readIn: [labels]}
         - {alias: new york state, key: US-36, readIn: [labels, questions]}
+        # The Census Bureau's own other names for codes 78 (state.txt) and 69 (the 2020 ANSI list). CDC's
+        # NNDSS tables write the second without "the" (contracts/cdc_nndss_weekly.odcs.yaml, renamedLabels: the
+        # same jurisdiction).
+        - {alias: u.s. virgin islands, key: US-78, readIn: [labels]}
+        - {alias: commonwealth of the northern mariana islands, key: US-69, readIn: [labels]}
+        - {alias: commonwealth of northern mariana islands, key: US-69, readIn: [labels]}
         - {alias: washington dc, key: US-11, readIn: [questions]}
         - {alias: "washington, dc", key: US-11, readIn: [questions]}
         - {alias: washington d.c., key: US-11, readIn: [questions]}
