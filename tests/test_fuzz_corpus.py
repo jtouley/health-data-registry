@@ -2,33 +2,23 @@
 
 from __future__ import annotations
 
-import importlib.util
 import io
 import json
-import sys
 import tarfile
 import zipfile
 from pathlib import Path
-from types import ModuleType
 from typing import Any
 
 import pytest
 import yaml
 
+from tests.script_helpers import load_script
+
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "o/r"
 
 
-def _script() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("fuzz_corpus", ROOT / "scripts/fuzz_corpus.py")
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-script = _script()
+script = load_script("fuzz_corpus")
 
 
 def _packed(*inputs: bytes) -> bytes:

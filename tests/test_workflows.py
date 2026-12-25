@@ -408,6 +408,7 @@ _NOT_MOVED = {
     ("document-watch.yml", "watch"),
     ("fill-dashboards.yml", "fill"),
     ("fill-private.yml", "fill"),
+    ("keep-live.yml", "keep"),
     ("sitemaps.yml", "snapshot"),
     *(("refresh.yml", job) for job in ("fetch", "last-good", "raw", "notes", "transform", "clear")),
 }

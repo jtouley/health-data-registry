@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import importlib.util
 import logging
 import re
-import sys
 import warnings
 from collections.abc import Iterator
 from pathlib import Path
-from types import ModuleType, SimpleNamespace
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -17,21 +15,13 @@ import yaml
 
 from health_data_registry import naming
 from health_data_registry.registry import load_registry
+from tests.script_helpers import load_script
 
 ROOT = Path(__file__).resolve().parents[1]
 HELD = "hf_made_up_value"
 
 
-def _script(name: str) -> ModuleType:
-    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-script = _script("check_crawl_token")
+script = load_script("check_crawl_token")
 
 
 class Refused(Exception):
@@ -74,7 +64,7 @@ def test_the_datasets_are_the_ones_the_jobs_use(monkeypatch: pytest.MonkeyPatch)
     assert used["refresh.yml"] == {"someone/health-data-registry-ops-raw-archive"}
     # The report's read check asks for every private store; a blocked source's is left out here.
     asked: list[str] = []
-    read_check = _script("read_check")
+    read_check = load_script("read_check")
     read_check.private_stores(load_registry(), Path(), lambda _lake, ds: asked.append(ds.id))
     blocked = {d.id for d in load_registry() if d.entry.history and d.entry.history.blocked}
     assert blocked & set(asked)
