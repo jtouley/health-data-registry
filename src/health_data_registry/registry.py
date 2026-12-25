@@ -867,6 +867,15 @@ class ApiColumns(_Strict):
     retrieved_at: str
 
 
+# What every answer from a source served by infection tag says (CatalogEntry.infection_tags): added to its caveats
+# when the field is set, so no surface can serve the selection without saying it is one.
+INFECTION_ONLY_CAVEAT = (
+    "This meeting covers more than infectious disease, so only abstracts whose title or text matches the registry's "
+    "fixed words for an infection are shown. The words can miss some infection abstracts and can include some that "
+    "are mainly about something else, so an abstract not found here may still have been presented."
+)
+
+
 class ResearchColumns(_Strict):
     """Which column of a research-index source (conference abstracts) holds each role the harvester and the
     publish checks read, declared in its catalog entry rather than written in code (hard rule 16, #1066). Every
@@ -974,6 +983,11 @@ class CatalogEntry(_Strict):
     history: History | None = None
     # A research-index source's column roles (ResearchColumns): what the harvester and the publish checks read.
     research_columns: ResearchColumns | None = None
+    # For a meeting that covers more than infectious disease (hard rule 11): the condition tags of
+    # control_plane/research_tags.yaml that count as an infection. When set, only abstracts that carry one are served;
+    # the private store keeps them all. The selection is made on each read, by the rules of that day, over each
+    # abstract's title and text (private.served_rows), and INFECTION_ONLY_CAVEAT joins the caveats.
+    infection_tags: list[str] | None = Field(default=None, min_length=1, exclude_if=lambda v: v is None)
     # Set only when the source lacks a staging, intermediate or mart model (DbtModels); unset means it has all three.
     dbt_models: DbtModels | None = None
     # Where a private-store source's models run. Unset, they run in memory over its rows on each read
@@ -994,6 +1008,12 @@ class CatalogEntry(_Strict):
         return "public" if self.licence.redistribution else "live"
 
     @property
+    def served_by_infection_tag(self) -> bool:
+        """Only this source's abstracts with an infection tag are served (infection_tags), so what it serves is not
+        everything the meeting presented."""
+        return self.infection_tags is not None
+
+    @property
     def models_in_memory(self) -> bool:
         """Its compiled dbt models (staging, intermediate, mart) run in memory over its rows on each read (live.py):
         a source read live, and a private store of records (`private_store: records`). Its rows are the publisher's
@@ -1006,6 +1026,17 @@ class CatalogEntry(_Strict):
         """Its models are built only in a private-tier dbt build, over its own private store (`models:
         private_tier`), and never run on a read."""
         return self.models == "private_tier"
+
+    @field_validator("infection_tags", mode="before")
+    @classmethod
+    def _infection_tags_left_blank(cls, v: Any) -> Any:
+        # A key with nothing after it must not read as "serve everything". Not run when the key is absent.
+        if v is None:
+            raise ValueError(
+                "infection_tags is blank: list the condition tags that count as an infection, or take the key out "
+                "for a meeting that is only about infection"
+            )
+        return v
 
     @field_validator("private_store", mode="before")
     @classmethod
@@ -1102,6 +1133,19 @@ class CatalogEntry(_Strict):
                     f"discontinued.source is on {urlsplit(d.source).hostname}, not the source's own host "
                     f"({', '.join(sorted(h for h in own if h))})"
                 )
+        return self
+
+    @model_validator(mode="after")
+    def _infection_tags_select_stored_abstracts(self) -> CatalogEntry:
+        if self.infection_tags is None:
+            return self
+        if self.source.conference is None or self.private_store != "rows" or self.research_columns is None:
+            raise ValueError(
+                "infection_tags selects stored conference abstracts, so it needs portal: doi, private_store: rows "
+                "and research_columns naming the abstract text"
+            )
+        if INFECTION_ONLY_CAVEAT not in self.caveats:
+            self.caveats.append(INFECTION_ONLY_CAVEAT)  # the model is frozen; pydantic made this list its own
         return self
 
     @model_validator(mode="after")
@@ -4372,6 +4416,9 @@ class Dataset:
     semantic: SemanticModel
     # The sha256 of the contract file's bytes: the exact text decisions, releases and snapshots name.
     contract_sha256: str = ""
+    # The sha256 of its mart model contract's bytes (contracts/models/fct_<id>.odcs.yaml), where it has one: the text
+    # a live read's compiled models must have been made from (live.models_for). Empty: none installed.
+    mart_contract_sha256: str = ""
     # The earlier (contract version, contract sha256) pairs whose releases and snapshots this contract's readers
     # may read: the maintainer's decisions in force (decisions.py), never a list kept in code. Empty: only the same
     # version is read (fail closed).
@@ -4715,6 +4762,16 @@ def _yaml(path: Path) -> Any:
         raise RegistryError(f"{path}: not valid YAML: {e}") from e
 
 
+def mart_contract_path(root: Path, dataset_id: str) -> Path | None:
+    """The dataset's mart model contract (contracts/models/fct_<id>.odcs.yaml): the registry's own, else the one
+    that ships with this code, as other model contracts are read; None when neither has one."""
+    for base in (root, code_root()):
+        path = base / "contracts" / "models" / f"fct_{dataset_id}.odcs.yaml"
+        if path.is_file():
+            return path
+    return None
+
+
 def load_dataset(root: Path, entry_path: Path) -> Dataset:
     raw = _yaml(entry_path)
     try:
@@ -4743,19 +4800,47 @@ def load_dataset(root: Path, entry_path: Path) -> Dataset:
         raise RegistryError(f"{semantic_path.name}: {e}") from e
     semantic = with_labelled_series(entry, semantic)
     _cross_check(entry, contract, semantic)
+    _check_infection_tags(root, entry, contract)
     _check_covers_ages(entry.id, semantic, load_question_words(root))
     sha = hashlib.sha256(contract_path.read_bytes()).hexdigest()
     from health_data_registry.contract_history import readable_without_decision
+
+    mart = mart_contract_path(root, entry.id)
 
     return Dataset(
         entry=entry,
         contract=contract,
         semantic=semantic,
         contract_sha256=sha,
+        mart_contract_sha256=hashlib.sha256(mart.read_bytes()).hexdigest() if mart is not None else "",
         root=root,
         matching=load_matching(root),
         metadata_from=readable_without_decision(root, contract.id, contract.version, contract.raw),
     )
+
+
+def _check_infection_tags(root: Path, entry: CatalogEntry, contract: Contract) -> None:
+    """Each tag of infection_tags is a condition tag the word rules have, so a misspelled one can't silently drop
+    abstracts, and the contract has the title the rules are read over. A rules file that can't be used doesn't stop
+    the registry loading every other source: `validate` reports it, and reading this source refuses
+    (private.served_rows)."""
+    if entry.infection_tags is None:
+        return
+    from health_data_registry import research_tags  # reads its config through this module's load_yaml
+
+    if "title" not in contract.column_names:
+        raise RegistryError(
+            f"{entry.id}: infection_tags reads each abstract's title, which the contract lacks"
+        )
+    try:
+        known = research_tags.load(root)["condition_tags"]
+    except research_tags.ResearchTagsError:
+        return
+    if unknown := sorted(set(entry.infection_tags) - set(known)):
+        raise RegistryError(
+            f"{entry.id}: infection_tags names {', '.join(map(repr, unknown))}, which is no condition tag in "
+            f"{research_tags.CONFIG_PATH.as_posix()}"
+        )
 
 
 _PREDICATE_FUNCS = frozenset(

@@ -55,6 +55,7 @@ import duckdb
 
 from health_data_registry.dq_checks import RULE_ID, is_check
 from health_data_registry.sql_guard import SqlRefused, guard_sql, require_single_select
+from health_data_registry.sql_quoting import quote_ident as _q
 
 DIMENSIONS = frozenset(
     {"accuracy", "completeness", "conformity", "consistency", "coverage", "timeliness", "uniqueness"}
@@ -371,10 +372,6 @@ def own_value_rule(rule: Rule, column: str) -> bool:
         return True
     pattern = rf'(?<![\w])"?{re.escape(column)}"?\s+NOT\s+IN\b'
     return rule.kind == "sql" and re.search(pattern, str(rule.query or ""), re.IGNORECASE) is not None
-
-
-def _q(ident: str) -> str:
-    return '"' + ident.replace('"', '""') + '"'
 
 
 def _lit(value: Any) -> str:

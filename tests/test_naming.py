@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import pytest
 
 from health_data_registry import naming
@@ -255,3 +257,95 @@ def test_assert_private_cli(capsys: pytest.CaptureFixture[str], monkeypatch: pyt
     monkeypatch.setenv(naming.OWNER_ENV, "bad/owner")
     assert naming.main(["assert-private", repo], api=FakeHub(private=True)) == 1
     assert "not a Hugging Face user" in capsys.readouterr().err
+
+
+class FakeBucketHub(FakeHub):
+    """The two bucket calls assert_private_bucket makes. `private` is what an existing bucket reports and `made`
+    what a newly created one does; `exists` False is a missing bucket (a 404)."""
+
+    def __init__(
+        self,
+        private: bool | None = True,
+        *,
+        exists: bool = True,
+        made: bool = True,
+        read_error: BaseException | None = None,
+        create_error: BaseException | None = None,
+    ) -> None:
+        super().__init__(private, exists=exists, read_error=read_error)
+        self.made, self.create_error = made, create_error
+        self.asked: list[str] = []
+
+    def bucket_info(self, bucket_id: str) -> object:
+        self.asked.append(bucket_id)
+        return self.repo_info(bucket_id, repo_type="bucket")
+
+    def create_bucket(self, bucket_id: str, *, private: bool, exist_ok: bool) -> None:
+        if self.create_error is not None:
+            raise self.create_error
+        self.created.append((bucket_id, "bucket", private, exist_ok))
+        self.exists, self.private = True, self.made
+
+
+@pytest.mark.parametrize("name", ["private-croi-text", "ops-handoff"])
+def test_a_private_bucket_of_the_owner_is_the_one_asked_about(
+    name: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(naming.OWNER_ENV, "org")
+    bucket = f"org/health-data-registry-{name}"
+    hub = FakeBucketHub()
+    assert naming.assert_private_bucket(hub, bucket) == bucket
+    assert hub.asked == [bucket] and hub.created == []
+
+
+@pytest.mark.parametrize(
+    "bucket",
+    [
+        "jtouley/health-data-registry",
+        "someone-else/health-data-registry-ops-handoff",
+        "jtouley/health-data-registry-ops-",
+        "jtouley/health-data-registry-private-Croi",
+        "jtouley/health-data-registry-ops-handoff/extra",
+        "jtouley/other-ops-handoff",
+    ],
+)
+def test_any_other_bucket_is_refused_without_asking_the_hub(
+    bucket: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv(naming.OWNER_ENV, raising=False)
+    hub = FakeBucketHub()
+    with pytest.raises(naming.NotPrivate):
+        naming.assert_private_bucket(hub, bucket)
+    assert hub.asked == [] and hub.created == []
+
+
+def test_a_missing_bucket_is_created_private_and_read_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(naming.OWNER_ENV, raising=False)
+    bucket = "jtouley/health-data-registry-ops-handoff"
+    hub = FakeBucketHub(exists=False)
+    assert naming.assert_private_bucket(hub, bucket) == bucket
+    assert hub.created == [(bucket, "bucket", True, True)] and hub.asked == [bucket, bucket]
+
+
+@pytest.mark.parametrize(
+    "hub",
+    [
+        lambda: FakeBucketHub(private=False),
+        lambda: FakeBucketHub(private=None),  # visibility unknown
+        lambda: FakeBucketHub(exists=False, made=False),
+        lambda: FakeBucketHub(exists=False, create_error=HubError(403)),
+        lambda: FakeBucketHub(read_error=HubError(401)),
+        lambda: FakeBucketHub(read_error=HubError(503)),
+        lambda: FakeBucketHub(read_error=ConnectionRefusedError("refused")),
+    ],
+    ids=["public", "unknown", "made-public", "cannot-create", "no-access", "hub-down", "unreachable"],
+)
+def test_a_bucket_not_reported_private_is_refused(
+    hub: Callable[[], FakeBucketHub], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv(naming.OWNER_ENV, raising=False)
+    api = hub()
+    with pytest.raises(naming.NotPrivate):
+        naming.assert_private_bucket(api, "jtouley/health-data-registry-ops-handoff")
+    if api.read_error is not None:
+        assert api.created == []  # only a bucket the Hub says is missing is ever created

@@ -678,11 +678,11 @@ def test_a_year_read_before_the_selection_changed_is_read_in_part(
     ds = catalogue.get(SOURCE)
     record = private.area(tmp_path, ds.id) / f"year=2024{private.MANIFEST_SUFFIX}"
     held = json.loads(record.read_text())
-    assert held["selection"] == private.selection_of(ds)
+    assert held["search"] == private.search_digest(ds)
     engine = _engine(catalogue, tmp_path)
     engine.manifest(SOURCE)
     assert engine.private_partitions(SOURCE) == {"year=2024": True}
-    record.write_text(json.dumps({**held, "selection": "an-earlier-term"}))
+    record.write_text(json.dumps({**held, "search": "an-earlier-term"}))
     later = _engine(catalogue, tmp_path)
     later.manifest(SOURCE)
     assert later.private_partitions(SOURCE) == {"year=2024": False}
@@ -693,7 +693,7 @@ def test_a_search_of_a_year_read_before_the_widening_says_so_and_counts_no_zero(
 ) -> None:
     _harvest(catalogue, tmp_path, {"1": (2024, article("1"))})
     record = private.area(tmp_path, SOURCE) / f"year=2024{private.MANIFEST_SUFFIX}"
-    record.write_text(json.dumps({**json.loads(record.read_text()), "selection": "an-earlier-term"}))
+    record.write_text(json.dumps({**json.loads(record.read_text()), "search": "an-earlier-term"}))
     engine = _engine(catalogue, tmp_path)
     out = tools.find_prior_work(catalogue, engine, condition="toxoplasmosis", conference="PubMed", fmt="json")
     assert "read before this collection was widened" in json.dumps(out)
