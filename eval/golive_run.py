@@ -9,7 +9,8 @@ no API key is needed. This module is the part that must not depend on any agent'
              key) it also encrypts the set, so the maintainer can open it later; without one there is no copy at
              all, only the sha256, and the set can never be opened again. Builders never read the plaintext; it is
              deleted once sealed, unless --keep-plaintext says the caller (CI) deletes it after the judge and record
-             have read it.
+             have read it. The registration names the recipient, and with the config's seal_recipient no other
+             key is accepted.
     unseal   decrypt a sealed set for the evaluator only (identity on standard input), checked against its
              registered sha256, written 0600 outside the repo.
     record   take the three agents' files (the set, the harness's call log, the answers, the evaluator's
@@ -194,7 +195,13 @@ def seal(
     data = plaintext.read_bytes()
     qs = parse_set(data)
     registry = load_registry()
-    check_set(qs, registry, golive.load_config(registry.root))
+    cfg = golive.load_config(registry.root)
+    check_set(qs, registry, cfg)
+    if recipient is not None and cfg.seal_recipient not in (None, recipient):
+        raise RunError(
+            f"the recipient is not the one {golive.CONFIG_PATH.as_posix()} names (seal_recipient); nothing was "
+            "sealed"
+        )
     set_sha = sha256_bytes(data)
     if set_sha in registered():
         raise RunError("this set is already sealed; a set is sealed and used once")
@@ -213,6 +220,7 @@ def seal(
         "set_sha256": set_sha,
         # None: the set was never encrypted, so no copy of it exists anywhere and it can't be unsealed.
         "ciphertext_sha256": ciphertext_sha,
+        "recipient": recipient,  # the public key the set was encrypted to (None with no ciphertext)
         "dataset_id": qs.header["dataset_id"],
         "contract_version": qs.header["contract_version"],
         "contract_sha256": qs.header["contract_sha256"],
@@ -524,7 +532,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(
             f"{record['dataset_id']}: {record['correct']}/{record['questions']} correct, {record['answered']}/"
             f"{record['questions']} answered, {record['fix_items']} fix items; this run {verdict} (needs "
-            f"{q.min_correct_rate:.0%} correct and {q.min_answered_rate:.0%} answered). Record it with: "
+            f"{q.min_correct_rate:.0%} correct and {q.min_answered_rate:.0%} answered"
+            + (
+                ""
+                if q.max_not_scored_share is None
+                else f", with at most {q.max_not_scored_share:.0%} of questions unscored"
+            )
+            + "). Record it with: "
             f"health-data-registry readiness record {a.out / 'record.json'}"
         )
         return 0

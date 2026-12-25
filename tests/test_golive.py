@@ -46,6 +46,7 @@ def config_text(grandfathered: dict[str, Any] | None = None) -> str:
     # use (Run.passes); tests of those set their own.
     for k in ("ci", "accepted_versions"):
         doc.pop(k, None)
+    doc["question_sets"].pop("max_not_scored_share", None)
     if grandfathered:
         doc["grandfathered"] = {
             "decided": "2026-12-02",

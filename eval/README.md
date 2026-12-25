@@ -501,7 +501,9 @@ and output schema another (`rubric_sha256`). Both are pinned in `tests/test_goli
    at least `min_answer_share` of them expecting numbers. Then it is encrypted with age and its sha256 is registered
    in `control_plane/readiness_runs/sets.jsonl`. Without `--recipient` and `--ciphertext` only the sha256 is
    registered (`ciphertext_sha256` null): no copy exists, so the set can't be unsealed, and the evaluator has to read
-   the plaintext before it is deleted (CI passes `--keep-plaintext` and deletes its temporary directory itself). That file is committed and holds no question. The questions alone go to
+   the plaintext before it is deleted (CI passes `--keep-plaintext` and deletes its temporary directory itself). The
+   registration names the recipient; the file is committed and holds no question. With `seal_recipient` in the
+   config (the maintainer's public key), `seal` refuses to encrypt to any other key. The questions alone go to
    `questions.jsonl` for the answerer. Upload the ciphertext to the private ops dataset
    `<owner>/health-data-registry-ops-eval` under `golive/<dataset>/<set sha256>.age`, then delete the plaintext.
    Builders never read a set (hard rule 14). A set is used once, pass or fail; a new contract text needs new sets.
@@ -563,6 +565,8 @@ class), as JSON against `golive/evaluation.schema.json`. [`score.py`](score.py) 
 criteria, with the weights and pass rules in `control_plane/golive.yaml`: a correct question counts 1, a partly
 correct one 0.5, and a run passes at 80% with every question answered. A question whose key the judge finds wrong
 (`key_error`) is not scored, and becomes a fix item against the writer prompt; the judge never overrides the key.
+With `question_sets.max_not_scored_share` in the config, a run that left a larger share of its questions unscored
+doesn't count.
 
 There is one scorer for go-live runs: `score.py`. `scorer.py` stays the behaviour scorer of the DEV and TEST sets
 above; for go-live it runs only its rule-based fabrication check, as a cheap pre-check that never disagrees silently.

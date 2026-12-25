@@ -7,6 +7,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
+import subprocess
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -63,13 +64,14 @@ def a_set(registry: Registry, n: int = 15, answer: int = 12) -> bytes:
     return "".join(json.dumps(x) + "\n" for x in [header, *key(registry, n, answer)]).encode()
 
 
-# The committed config without its ci block, and accepted versions: a committed block
-# names the real models and versions, which the runs recorded here don't use (Run.passes), so each test
+# The committed config without its ci block, accepted versions, seal recipient and not-scored cap: a committed block
+# names the real models, versions and key, which the runs and sets here don't use (Run.passes, seal), so each test
 # sets what it needs.
 def config_doc() -> dict[str, Any]:
     doc: dict[str, Any] = yaml.safe_load((REPO / golive.CONFIG_PATH).read_text())
-    for k in ("ci", "accepted_versions"):
+    for k in ("ci", "accepted_versions", "seal_recipient"):
         doc.pop(k, None)
+    doc["question_sets"].pop("max_not_scored_share", None)
     return doc
 
 
@@ -420,6 +422,24 @@ def test_with_accepted_versions_only_runs_judged_under_them_count(tmp_path: Path
             golive.Config.model_validate({**doc, "accepted_versions": bad})
 
 
+def test_a_run_with_too_many_unscored_questions_doesnt_count(tmp_path: Path, registry: Registry) -> None:
+    """#407: the judge's key errors leave the denominator; with max_not_scored_share only so many may."""
+    labels = ["key_error"] * 2 + ["correct"] * 13  # 2 of 15 unscored, 13 still scored
+    outcomes = {f"q{i:02d}": (label, True) for i, label in enumerate(labels)}
+    run = golive.Run(seq=1, **record(tmp_path, registry, outcomes))
+    doc = config_doc()
+
+    def passes(share: float | None) -> bool:
+        sets = {**doc["question_sets"], "max_not_scored_share": share}
+        return run.passes(golive.Config.model_validate({**doc, "question_sets": sets}))
+
+    assert run.not_scored == 2 and passes(None) and passes(2 / 15) and passes(1.0)
+    assert not passes(0.1) and not passes(0.0)
+    for bad in (-0.1, 1.1):
+        with pytest.raises(ValueError, match="max_not_scored_share"):
+            passes(bad)
+
+
 def test_the_plan_runs_only_unready_public_datasets_with_complete_models(
     registry: Registry, golive_enforced: None
 ) -> None:
@@ -731,25 +751,37 @@ def test_an_unsealed_set_is_never_written_inside_the_repository(tmp_path: Path) 
         g.unseal(tmp_path / "c.age", "0" * 64, REPO / "eval" / "x.jsonl", "AGE-SECRET-KEY-1")
 
 
-def test_sealing_deletes_the_plaintext(
-    tmp_path: Path, registry: Registry, monkeypatch: pytest.MonkeyPatch
+def sealing_from(
+    registry: Registry, monkeypatch: pytest.MonkeyPatch, doc: dict[str, Any] | None = None
 ) -> None:
-    import subprocess
-
-    plaintext = tmp_path / "set.jsonl"
-    plaintext.write_bytes(a_set(registry))
+    """Point `seal` at this registry, with `doc` (default: config_doc) as its go-live config."""
     (registry.root / golive.CONFIG_PATH).parent.mkdir(parents=True, exist_ok=True)
-    (registry.root / golive.CONFIG_PATH).write_text(config_text())
+    (registry.root / golive.CONFIG_PATH).write_text(yaml.safe_dump(doc or config_doc(), sort_keys=False))
     monkeypatch.setattr(g, "load_registry", lambda: registry)
+
+
+def stub_age(monkeypatch: pytest.MonkeyPatch) -> None:
+    """age stood in: it "encrypts" by writing a fixed ciphertext to --output."""
 
     def fake_age(argv: list[str], **kw: Any) -> subprocess.CompletedProcess[bytes]:
         Path(argv[argv.index("--output") + 1]).write_bytes(b"sealed")
         return subprocess.CompletedProcess(argv, 0, b"", b"")
 
     monkeypatch.setattr(g, "_run", fake_age)
+
+
+def test_sealing_deletes_the_plaintext(
+    tmp_path: Path, registry: Registry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plaintext = tmp_path / "set.jsonl"
+    plaintext.write_bytes(a_set(registry))
+    sealing_from(registry, monkeypatch)
+
+    stub_age(monkeypatch)
     entry = g.seal(plaintext, "age1example", tmp_path / "set.age", tmp_path / "questions.jsonl")
     assert not plaintext.exists() and (tmp_path / "set.age").is_file()
     assert entry["questions"] == 15 and (tmp_path / "questions.jsonl").is_file()
+    assert entry["recipient"] == "age1example"  # no seal_recipient in the config: any age key
     assert entry["ciphertext_sha256"] == g.sha256_bytes(b"sealed")
 
 
@@ -759,9 +791,7 @@ def test_sealing_without_a_recipient_keeps_only_the_sha256(
     plaintext = tmp_path / "set.jsonl"
     data = a_set(registry)
     plaintext.write_bytes(data)
-    (registry.root / golive.CONFIG_PATH).parent.mkdir(parents=True, exist_ok=True)
-    (registry.root / golive.CONFIG_PATH).write_text(config_text())
-    monkeypatch.setattr(g, "load_registry", lambda: registry)
+    sealing_from(registry, monkeypatch)
 
     def no_age(argv: list[str], **kw: Any) -> Any:
         raise AssertionError("age must not run without a recipient")
@@ -775,10 +805,31 @@ def test_sealing_without_a_recipient_keeps_only_the_sha256(
     # CI keeps the file for the judge and record (its temporary directory is deleted after); no ciphertext exists.
     assert plaintext.read_bytes() == data and not list(tmp_path.glob("*.age"))
     assert entry["ciphertext_sha256"] is None and entry["set_sha256"] == g.sha256_bytes(data)
+    assert entry["recipient"] is None
     assert g.registered()[entry["set_sha256"]]["ciphertext_sha256"] is None
     (tmp_path / "set.age").write_bytes(b"anything")
     with pytest.raises(g.RunError, match="without an age recipient"):
         g.unseal(tmp_path / "set.age", entry["set_sha256"], tmp_path / "open.jsonl", "AGE-SECRET-KEY-1")
+
+
+def test_seal_refuses_any_recipient_but_the_configs(
+    tmp_path: Path, registry: Registry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#407: with seal_recipient, a set can't be sealed to a key whoever seals holds; the registration names it."""
+    theirs, other = "age1" + "q" * 58, "age1" + "p" * 58
+    doc = config_doc() | {"seal_recipient": theirs}
+    sealing_from(registry, monkeypatch, doc)
+
+    stub_age(monkeypatch)
+    plaintext = tmp_path / "set.jsonl"
+    plaintext.write_bytes(a_set(registry))
+    with pytest.raises(g.RunError, match="seal_recipient"):
+        g.seal(plaintext, other, tmp_path / "set.age", tmp_path / "questions.jsonl")
+    assert plaintext.is_file() and not list(tmp_path.glob("*.age")) and not g.registered()
+    entry = g.seal(plaintext, theirs, tmp_path / "set.age", tmp_path / "questions.jsonl")
+    assert g.registered()[entry["set_sha256"]]["recipient"] == theirs
+    with pytest.raises(ValueError, match="seal_recipient"):
+        golive.Config.model_validate(doc | {"seal_recipient": "age1example"})
 
 
 def test_a_bad_pending_export_is_left_out_and_never_stops_the_plan(
