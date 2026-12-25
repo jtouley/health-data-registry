@@ -69,6 +69,7 @@ from health_data_registry.registry import (
     label_key,
     labelled_caveats,
     norm_label,
+    plain_words,
     series_covers_ages,
     spelling_key,
     standing_notes,
@@ -245,7 +246,10 @@ class Result:
     raw_headers: bool = False
 
     def render(self, fmt: Fmt = "csv") -> Out:
-        self.notes = list(dict.fromkeys(self.notes))  # one dataset with several series repeats its notes
+        self.notes = list(
+            dict.fromkeys(plain_words(self.notes))
+        )  # one dataset with several series repeats its notes
+        self.rows, self.extra = plain_words(self.rows), plain_words(self.extra)
         if fmt == "json":
             return {
                 "columns": self.columns,
@@ -356,6 +360,7 @@ def message(text: str, fmt: Fmt = "csv", **meta: Any) -> Out:
     if "refused" in meta:
         meta["next_step"] = meta.get("next_step") or next_step_for(meta["refused"])
         meta = {k: v for k, v in meta.items() if v not in (None, "", [], {})}
+    text, meta = str(plain_words(text)), dict(plain_words(meta))
     if fmt == "json":
         out: Out = {"message": text, **meta}
     elif "refused" not in meta:
@@ -2085,7 +2090,7 @@ def describe_dataset(
         "presentation_rules": PRESENTATION_RULES,
     }
     if fmt == "json":
-        return info
+        return dict(plain_words(info))
     lines = [
         f"{e.title} ({e.id})",
         f"Publisher: {e.publisher}",
@@ -2195,7 +2200,7 @@ def describe_dataset(
             "Add it to a Claude project:",
             *prov["add_to_claude"],
         ]
-    return "\n".join(lines) + "\n"
+    return str(plain_words("\n".join(lines) + "\n"))
 
 
 def _filter_value_lines(ds: Dataset, dimension_values: Mapping[str, Mapping[str, Any]]) -> list[str]:

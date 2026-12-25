@@ -2004,13 +2004,37 @@ def _provisional_flag(flag: Any, where: str, cols: Sequence[Column]) -> str | No
 
 
 _MAINTAINER_POINTER = re.compile(r"\s*\((?:see openQuestions|open question(?: '[^']*')?)\)")
+# Every other way a contract's text points at its own openQuestions list, a field name a physician never sees
+# (#1064), in order: a pointer alone goes, and a mention that carries meaning is said in plain words.
+_FIELD_POINTERS = (
+    (re.compile(r"\s*\((?:see\s+)?(?:the\s+(?:source\s+)?contract's\s+|contract\s+)?openQuestions\)"), ""),
+    (re.compile(r"[;,]\s*see\s+openQuestions(?=\)|\.|\s*$)", re.MULTILINE), ""),
+    (re.compile(r"\(see\s+openQuestions;\s*"), "("),
+    (re.compile(r"\s*\bSee\s+openQuestions\."), ""),
+    (re.compile(r"\bopenQuestions\b"), "the points not yet confirmed with the publisher"),
+)
 
 
 def _plain_basis(text: str | None) -> str | None:
-    """geographyBasis as an answer says it: without the contract's pointers to its own open questions."""
+    """A contract's text as an answer says it: without its pointers to its own open questions."""
     if text is None:
         return None
-    return _MAINTAINER_POINTER.sub("", text).replace("is an open question", "is not yet confirmed")
+    plain = _MAINTAINER_POINTER.sub("", text)
+    for pointer, said in _FIELD_POINTERS:
+        plain = pointer.sub(said, plain)
+    return plain.replace("is an open question", "is not yet confirmed")
+
+
+def plain_words(value: Any) -> Any:
+    """An answer, or any part of one, with _plain_basis applied to each text that names the openQuestions field.
+    Every other text, a publisher's included, is returned as it is."""
+    if isinstance(value, str):
+        return _plain_basis(value) if "openQuestions" in value else value
+    if isinstance(value, Mapping):
+        return {k: plain_words(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return type(value)(plain_words(v) for v in value)
+    return value
 
 
 def _dataset_status(raw: Any, where: str) -> DatasetStatus | None:
