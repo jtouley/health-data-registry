@@ -443,3 +443,18 @@ def test_a_comparison_between_groups_says_which_groups_definition_changed(
     assert isinstance(out, dict), out
     said = [n for n in out["notes"] if "from 2003" in n]
     assert said and f"in '{asian.label}', the group no longer includes" in said[0], out["notes"]
+
+
+@pytest.mark.parametrize(
+    ("question", "table", "groups"), [("tuberculosis by race", RACE, 9), ("tuberculosis by age", AGE, 7)]
+)
+def test_naming_the_grouping_gets_every_groups_count_beside_the_total(
+    loaded: tuple[Registry, Engine], question: str, table: str, groups: int
+) -> None:
+    reg, eng = loaded
+    got = _named(tools.get_series(reg, eng, condition=question, locations=[], year_start=2024, year_end=2024,
+                                  source_id=table, fmt="json"))  # fmt: skip
+    cases = {r["condition"]: r["value"] for r in got if r["measure"] == "cases"}
+    assert len(cases) == groups + 1  # every group and CDC's printed total, never re-added
+    assert sum("unknown or missing" in c.lower() for c in cases) == 1
+    assert any(r["measure"] == "rate" for r in got)  # CDC's own group rates stay beside the counts

@@ -5307,6 +5307,20 @@ def _combined_hits(
 _Split = tuple[list[tuple[Dataset, Series]], list[str], dict[str, str]]
 
 
+def _read_key(ds: Dataset, s: Series) -> tuple[str, str, str]:
+    """What a series reads, so two names for the same rows are read once."""
+    return ds.id, s.metric, repr(sorted(s.filters.items()))
+
+
+def _add_once(
+    out: list[tuple[Dataset, Series]], seen: set[tuple[str, str, str]], ds: Dataset, found: Iterable[Series]
+) -> None:
+    for x in found:
+        if (key := _read_key(ds, x)) not in seen:
+            seen.add(key)
+            out.append((ds, x))
+
+
 def with_groups(
     registry: Registry,
     engine: Engine,
@@ -5471,13 +5485,99 @@ def with_breakdowns(
                 said_notes.append(f"{ds.id}: {b.note}")
         if bound:
             notes += [n for n in said_notes if n not in notes]
-        for x in bound:
-            key = (ds.id, x.metric, repr(sorted(x.filters.items())))
-            if key not in seen:
-                seen.add(key)
-                out.append((ds, x))
+        _add_once(out, seen, ds, bound)
     notes += own_groups.notes(registry, engine, asked, tool)
     return out, notes, available
+
+
+def _grouping_pattern(registry: Registry, kind: str) -> str:
+    """The words that name a grouping itself ("sex", "race"), never one of its groups ("women", "Hispanic"):
+    the kind's subgroup_question_words less every group's words (_question_words.yaml)."""
+    groups = registry.words.subgroup_words.get(kind, {})
+    one_group = {norm_label(w) for g, ws in groups.items() for w in [g, *ws]}
+    words = registry.words.subgroup_question_words.get(kind, [])
+    named = [w for w in words if norm_label(w) not in one_group]
+    return "|".join(re.escape(w) for w in sorted(named, key=len, reverse=True))
+
+
+def groupings_named(registry: Registry, condition: str) -> tuple[list[str], str]:
+    """The breakdown kinds a question names as groupings ("tuberculosis by race", "by sex and age group", "across
+    age groups"), and the question's words without them. A grouping word counts only said as one (after "by", "per",
+    "across", "each" or "every", or before "groups"): "sex with men" and "ages 65 and older" name no grouping, and
+    neither does "age-adjusted"."""
+    patterns = {k: p for k in BREAKDOWN_KIND.values() if (p := _grouping_pattern(registry, k))}
+    word = rf"\b(?:{'|'.join(patterns.values())})\b(?![-\s]+(?:adjusted|standardi[sz]ed))"
+    chain = rf"{word}(?:\s*(?:and|,|&|/)\s*{word})*"
+    phrase = rf"\b(?:by|per|across|each|every)\s+(?:each\s+)?{chain}(?:\s+groups?\b)?|{chain}\s+groups\b"
+    said = " ".join(m.group() for m in re.finditer(phrase, condition, re.IGNORECASE))
+    named = [k for k, p in patterns.items() if re.search(rf"\b(?:{p})\b", said, re.IGNORECASE)]
+    core = " ".join(re.sub(phrase, " ", condition, flags=re.IGNORECASE).split())
+    return named, core
+
+
+def _with_split_sources(
+    registry: Registry,
+    matches: list[tuple[Dataset, Series]],
+    core: str,
+    kinds: Sequence[str],
+    measure: str | None,
+    source_id: str | None,
+) -> list[tuple[Dataset, Series]]:
+    """The matched series plus those the words find without the grouping ("Lyme disease" for "Lyme disease by
+    sex"), from each source that splits one of them that way: all it reports of the condition, so none is lost."""
+    have = {(ds.id, s.label) for ds, s in matches}
+    core_matches = series_for(registry, core, measure, source_id)
+    split = {ds.id for ds, s in core_matches if any(_split_by(ds, s, k) for k in kinds)}
+    return matches + [(ds, s) for ds, s in core_matches if ds.id in split and (ds.id, s.label) not in have]
+
+
+def every_group(
+    registry: Registry, engine: Engine, matches: Sequence[tuple[Dataset, Series]], kinds: Sequence[str]
+) -> tuple[list[tuple[Dataset, Series]], list[str]]:
+    """Each matched series followed by every group the publisher prints for it, for the groupings a question names
+    with no one group asked: (series, the breakdowns' notes). Two groupings are read apart, and also from the
+    publisher's combined rows where it prints them; groups are never crossed or added here."""
+    out: list[tuple[Dataset, Series]] = []
+    notes: list[str] = []
+    seen = {_read_key(ds, s) for ds, s in matches}
+    for ds, s in matches:
+        out.append((ds, s))
+        found, said = _groups_of(engine, ds, s, kinds)
+        notes += said
+        _add_once(out, seen, ds, found)
+    return out, list(dict.fromkeys(notes))
+
+
+def _groups_of(
+    engine: Engine, ds: Dataset, s: Series, kinds: Sequence[str]
+) -> tuple[list[Series], list[str]]:
+    """Series s bound to each group the publisher prints of these kinds: (series, notes)."""
+    splits = [b for k in kinds if (b := _split_by(ds, s, k))]
+    splits += [c for c in [_combined_for(ds, s, kinds)] if c]
+    found: list[Series] = []
+    notes: list[str] = []
+    for b in splits:
+        try:
+            values = _group_values(engine, ds, s, b, s.metric)
+        except (QueryRefused, duckdb.Error, OSError) as e:
+            notes.append(_failure_note(ds, e))
+            continue
+        found += [b.bind(s, v) for v in values]
+        if b.note and values:
+            notes.append(f"{ds.id}: {b.note}")
+    return found, notes
+
+
+def _series_asked(
+    registry: Registry, condition: str, asked: Mapping[str, str], measure: str | None, source_id: str | None
+) -> tuple[list[tuple[Dataset, Series]], list[str], str]:
+    """The series a condition's words match, the groupings they name with no one group asked, and the words
+    without them: (series, groupings, words)."""
+    matches = series_for(registry, condition, measure, source_id)
+    named, core = ([], condition) if asked else groupings_named(registry, condition)
+    if named:
+        matches = _with_split_sources(registry, matches, core, named, measure, source_id)
+    return matches, named, core
 
 
 def condition_groups(matches: Sequence[tuple[Dataset, Series]]) -> list[int]:
@@ -5740,16 +5840,19 @@ def get_series(
         return gbd_handoff(registry, condition, locations, year_end or year_start, modelled, fmt)
     if source_id and (no_series := source_without_series(registry, source_id, fmt)) is not None:
         return no_series
-    matches = series_for(registry, condition, measure, source_id)
+    asked = subgroups_asked(registry, sex, age_group, race_ethnicity)
+    # A question naming a grouping and no one group ("by race") gets every group side by side.
+    matches, named, core = _series_asked(registry, condition, asked, measure, source_id)
     if not matches:
         return unknown_condition(
             registry, condition, fmt, measure or "", source_id, places=locations, year=year_end
         )
     matches = with_linked(registry, matches, measure)
     hints = gated_hints(registry, condition, source_id, measure)
-    notes: list[str] = _conditions_named(condition, matches, hints)
+    notes: list[str] = _conditions_named(core, matches, hints)
     notes += age_mismatch_notes(registry, condition, matches)
-    asked = subgroups_asked(registry, sex, age_group, race_ethnicity)
+    matches, grouped = every_group(registry, engine, matches, named)
+    notes += grouped
     if asked:
         matches, split_notes, available = with_groups(registry, engine, matches, asked)
         if not matches:
