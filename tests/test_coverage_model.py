@@ -277,12 +277,17 @@ def test_only_structural_facts_are_declared_places(catalogue: Registry) -> None:
         assert declared[k].denominator == "not_stated"
     assert {k for k, v in declared.items() if v.kind == "study_reported"} == {
         "apic_abstracts",
+        "bashh_abstracts",
         "croi_abstracts_index",
         "croi_abstracts_text",
         "icid_abstracts",
+        "hivglasgow_abstracts",
         "idweek_abstracts",
+        "ipasc_abstracts",
         "pubmed_case_reports",
         "shea_abstracts",
+        "stihiv_abstracts",
+        "stjude_abstracts",
     }
     for v in declared.values():
         for p in v.places:
