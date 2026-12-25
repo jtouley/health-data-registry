@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_resp_ed_overall
 name: Michigan emergency-visit share for COVID-19, influenza, RSV and combined, by week (MDHHS)
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
@@ -14,6 +14,8 @@ description:
   - type: canonicalUrl
     url: https://mdhhstableau-public.michigan.gov/views/RespiratoryVirusDashboardV2/SOverall
     description: Dashboard view read (fetched 2026-12-23)
+context:
+  instructions: "Weekly emergency-visit shares for COVID-19, influenza, RSV and the three combined in Michigan, from MDHHS's respiratory virus dashboard."
 servers:
 - id: mdhhs_tableau
   server: mdhhstableau-public.michigan.gov
@@ -28,6 +30,20 @@ schema:
   logicalType: object
   description: One row is one illness and one week on one overall chart.
   dataGranularityDescription: One row is one illness and one week on one overall chart.
+  context:
+    instructions: "Read one illness and one week. The figure is a percent of emergency visits, on a 0 to 100 scale."
+    constraints:
+      - id: share-is-not-a-count
+        constraint: "Do not call the figure a number of cases or visits. It is a share."
+      - id: shares-not-added
+        constraint: "Do not add shares across illnesses or weeks without saying that the sum is not a published share. Combined has its own rows."
+      - id: marked-is-not-zero
+        constraint: "Do not read a figure the dashboard marks in place of a number as 0."
+      - id: residence-unstated
+        constraint: "Do not say the share counts Michigan residents. The dashboard does not say whether a person is counted by residence."
+    verifiedStatements:
+      - question: "What share of emergency visits in Michigan were for influenza in the latest week?"
+      - question: "Which of COVID-19, influenza and RSV had the largest share of emergency visits in a given week?"
   customProperties:
   - property: conformedDimensions
     value:

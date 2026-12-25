@@ -2823,6 +2823,7 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
     if len(set(names)) != len(names):
         raise RegistryError(f"{expected_id}: duplicate column names in contract")
     top_custom = _custom(doc.get("customProperties"))
+    _check_evidence(top_custom.get("evidence"), expected_id)
     oq = top_custom.get("openQuestions") or []
     _check_case_definitions(top_custom.get("caseDefinitions"), expected_id)
     version = str(doc.get("version", ""))
@@ -2938,6 +2939,36 @@ def _gbd_scope(value: Any, where: str) -> dict[str, GbdScope]:
             raise RegistryError(f"{where}: gbdScope declares {cond!r} twice")
         out[cond] = cast(GbdScope, scope)
     return out
+
+
+def _check_evidence(value: Any, where: str) -> None:
+    """Each evidence entry (a list of mappings, or one mapping) says when it was read (retrieved_at), and every
+    sha256 anywhere inside it is whole."""
+    for entry in value if isinstance(value, list) else [value]:
+        if isinstance(entry, Mapping) and not entry.get("retrieved_at"):
+            raise RegistryError(
+                f"{where}: an evidence entry has no retrieved_at: add the date you read the publisher's page or file "
+                f"(entry: {entry.get('url') or entry.get('read') or sorted(entry)})"
+            )
+    _check_evidence_hashes(value, where)
+
+
+def _check_evidence_hashes(value: Any, where: str) -> None:
+    """Every key ending in sha256 (raw_sha256, rendered_text_sha256, ...), at any depth of mappings and lists, holds a
+    whole SHA-256, so a mistyped one fails validate. No hash is required."""
+    if isinstance(value, list):
+        for item in value:
+            _check_evidence_hashes(item, where)
+    if not isinstance(value, Mapping):
+        return
+    for key, got in value.items():
+        if not str(key).endswith("sha256"):
+            _check_evidence_hashes(got, where)
+        elif not (isinstance(got, str) and _SHA256.fullmatch(got)):
+            raise RegistryError(
+                f"{where}: the evidence entry's {key} is {got!r}, which is not a SHA-256: write the 64 lower-case "
+                "hex characters (0-9 and a-f), in quotes"
+            )
 
 
 def _check_case_definitions(value: Any, where: str) -> None:
@@ -3469,6 +3500,34 @@ def _covers(series: Sequence[str], conditions: Sequence[str], s: Series) -> bool
     return s.label in series or s.condition in conditions
 
 
+class DataFinding(_Strict):
+    """What a contract rule's finding means for a reader, as a fact about the publisher's data (data_findings.py).
+    One no model declares is said in general words."""
+
+    rule: str  # its id in the source's contract
+    says: str  # one sentence, true whatever the count, with {n} where the count goes
+    # What it is about: series of these metrics or conditions; neither named means every series of the source.
+    metrics: list[str] = Field(default_factory=list)
+    conditions: list[str] = Field(default_factory=list)
+    # False: about figures or fields no series reads, so only an answer from the whole table (query_sql) says it.
+    in_series: bool = True
+
+    @model_validator(mode="after")
+    def _counted(self) -> DataFinding:
+        if self.says.count("{n}") != 1 or not self.says.rstrip().endswith("."):
+            raise ValueError("data_findings.says is one sentence with {n} once, where the count goes")
+        if not self.in_series and (self.metrics or self.conditions):
+            raise ValueError("data_findings: one no series reads names no metrics or conditions")
+        return self
+
+    def covers(self, s: Series) -> bool:
+        return self.in_series and (
+            not (self.metrics or self.conditions)
+            or s.metric in self.metrics
+            or s.condition in self.conditions
+        )
+
+
 class ConstraintNote(_Strict):
     """A contract constraint (`context.constraints`) that travels with the answers that give figures of these
     series (publisher_advice.py). One no model declares is in describe_dataset only."""
@@ -3983,6 +4042,8 @@ class SemanticModel(_Strict):
     publisher_advice: list[PublisherAdvice] = Field(default_factory=list)
     # The contract's constraints that are said beside this source's figures.
     constraint_notes: list[ConstraintNote] = Field(default_factory=list)
+    # What the contract's rules find in the data, as a reader is told it.
+    data_findings: list[DataFinding] = Field(default_factory=list)
 
     def primary_entity(self) -> Entity | None:
         return next((e for e in self.entities if e.type == "primary"), None)
@@ -5233,6 +5294,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
     _check_period_status_readable(entry.id, contract, semantic)
     _check_publisher_advice(entry.id, entry, semantic)
     _check_constraint_notes(entry.id, entry, contract, semantic)
+    _check_data_findings(entry.id, entry, contract, semantic)
     _check_vaccination_coverage(entry.id, semantic)
     _check_load_metadata(entry, contract)
     _check_coverage_years(entry, contract)
@@ -5382,6 +5444,29 @@ def _check_publisher_advice(dataset: str, entry: CatalogEntry, semantic: Semanti
             raise RegistryError(
                 f"{dataset}: publisher_advice names {early[0]}, before this source's first year"
             )
+
+
+def _check_data_findings(
+    dataset: str, entry: CatalogEntry, contract: Contract, semantic: SemanticModel
+) -> None:
+    """Every rule, metric and condition data_findings names exists, and no rule is declared twice."""
+    from health_data_registry.quality import rules_for
+
+    rules = {r.id for r in rules_for(contract)}
+    metrics = {s.metric for s in semantic.series}
+    conditions = {s.condition for s in semantic.series} | set(entry.conditions.labels)
+    seen: set[str] = set()
+    for f in semantic.data_findings:
+        unknown = [f.rule] if f.rule not in rules or f.rule in seen else []
+        unknown += [x for x in f.metrics if x not in metrics] + [
+            x for x in f.conditions if x not in conditions
+        ]
+        if unknown:
+            raise RegistryError(
+                f"{dataset}: data_findings names {unknown[0]!r}, which is not a rule, series metric or "
+                "condition of this source, or is declared twice"
+            )
+        seen.add(f.rule)
 
 
 def _check_constraint_notes(

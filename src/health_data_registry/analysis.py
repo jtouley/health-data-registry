@@ -63,6 +63,7 @@ from health_data_registry.tools import (
     Result,
     _match_places,
     elsewhere,
+    finding_notes,
     link_notes,
     linked_labels,
     message,
@@ -641,6 +642,7 @@ def _source_notes(
     for ds in _unique(datasets):
         m = engine.manifest(ds.id)
         notes += provenance_notes(ds, m)
+        notes += finding_notes(ds, m, conditions=(conditions or {}).get(ds.id, ()))
         notes += [f"{ds.id}: {c}" for c in ds.entry.condition_caveats_of((conditions or {}).get(ds.id, ()))]
         notes += [f"{ds.id}: {n}" for n in unconfirmed_notes(ds, (conditions or {}).get(ds.id, ()))]
         notes += [f"{ds.id}: {n}" for n in standing_notes(ds)]

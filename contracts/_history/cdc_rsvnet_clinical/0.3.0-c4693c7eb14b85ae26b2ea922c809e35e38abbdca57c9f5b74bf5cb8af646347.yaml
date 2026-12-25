@@ -1,0 +1,238 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_rsvnet_clinical
+name: 'RSV-NET Clinical Data: Underlying Conditions and Patient Demographics of RSV Hospitalizations'
+version: 0.3.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Selected clinical characteristics (underlying conditions, likely reason for admission, demographics) of laboratory-confirmed
+    RSV-associated hospitalizations in RSV-NET (dataset description, https://data.cdc.gov/api/views/29hc-w46k.json).
+  usage: Read one item, group and period as published. Never add percents.
+  limitations: Preliminary; surveillance sites only; percents without denominators; the rows cdc_respnet holds are left
+    out.
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://data.cdc.gov/d/29hc-w46k
+    description: Publisher dataset page
+  - type: businessDefinition
+    url: https://data.cdc.gov/api/views/29hc-w46k.json
+    description: Socrata metadata (dataset description and column descriptions), read 2026-12-23
+servers:
+- id: data_cdc_gov
+  server: data.cdc.gov
+  type: api
+  location: https://data.cdc.gov/resource/29hc-w46k.json
+  description: Socrata SODA API; the adapter keeps only the columns listed in the schema.
+schema:
+- name: cdc_rsvnet_clinical
+  physicalName: cdc_rsvnet_clinical
+  physicalType: table
+  logicalType: object
+  description: 'Long table of clinical percents: one row per season, period, age, race, sex and item.'
+  dataGranularityDescription: season, period, age group, race and ethnicity, sex and clinical item
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: https://data.cdc.gov/api/views/29hc-w46k.json
+  customProperties:
+  - property: totalRows
+    value: none
+    description: Every row is for all sites combined; All in age, race or sex is a margin of the publisher's, and percents
+      are never added.
+  - property: tableShape
+    value: rate_table
+  - property: conformedDimensions
+    value:
+      place: {match: state_name, matchOnly: true, column: state, places: {'RSV-NET': {parent: USA, level: catchment, note: "all RSV-NET surveillance sites combined: the network's catchment, not every state"}}}
+    description: "Every row read is the RSV-NET catchment, all sites combined."
+  - property: idDimensions
+    value:
+      condition: data_type
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: season
+      provisionalFlag: null
+      datasetStatus:
+        status: provisional
+        statement: Data are preliminary and subject to change as more data become available.
+        source: https://data.cdc.gov/api/views/29hc-w46k.json
+    description: One virus throughout; data_type names the clinical item. Period is the season, or the week or month written
+      in date.
+  properties:
+  - name: season
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: Season of surveillance, such as 2025-26 (column description).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: season
+  - name: date_type
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Type of date: Season, Week Ending Date or Year and Month (column description).'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: date_type
+  - name: date
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The date, as CDC writes it: a week-ending date, a month and year, or a season (column description).'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: date
+  - name: age_category
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: Age category (column description); the categories overlap and All is every age.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: age_category
+  - name: race
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: Race and ethnicity, as CDC labels it.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: race
+  - name: sex
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: Sex, as CDC labels it.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: sex
+  - name: state
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'RSV-NET catchment site: only RSV-NET, all sites combined, in the rows read.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: state
+  - name: data_type
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Rate or clinical data item (column description): an underlying condition, a likely reason for admission
+      or Demographic Information.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: data_type
+  - name: rate_type
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'Rate type (column description), on monthly rate rows: Observed, Age-Adjusted or Estimated; empty on
+      percent rows.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: rate_type
+  - name: estimate_type
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Type of estimate: rate or percent (column description).'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: estimate_type
+    quality:
+    - id: estimate_types
+      dimension: conformity
+      severity: warn
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - Percent
+        - Rate per 100,000
+      mustBe: 0
+      description: The two published kinds; each says what estimate holds.
+  - name: estimate
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'Point estimate (column description): a percent, or on monthly rate rows a rate per 100,000 (estimate_type
+      says which).'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: estimate
+    - property: unit
+      value: '% or per 100,000 (estimate_type)'
+    - property: measureMeaning
+      value:
+        is: CDC's percent for this item among RSV-associated hospitalizations in RSV-NET, or, where estimate_type says
+          so, its monthly hospitalization rate per 100,000.
+        isNot: Not a count. A percent is not a rate per 100,000, and which patients form its denominator is not stated.
+    quality:
+    - id: one_row_per_item
+      dimension: uniqueness
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM (SELECT season, date_type, date, age_category, race, sex, state, data_type, estimate_type,
+        rate_type FROM {object} GROUP BY ALL HAVING COUNT(*) > 1)
+      mustBe: 0
+      description: One row per season, period, age, race, sex, item and rate type (none repeated in CDC's table on 2026-12-23);
+        rate_type is empty on percent rows, so it is not a primary key.
+    - id: percent_between_0_and_100
+      dimension: conformity
+      severity: error
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE estimate < 0 OR (estimate_type = 'Percent' AND estimate > 100)
+      mustBe: 0
+      description: A percent lies between 0 and 100 and a rate is not negative.
+customProperties:
+- property: licence
+  value: public-domain-us-federal
+- property: licenceSource
+  value: Socrata metadata licence 'Public Domain U.S. Government' (read 2026-12-23).
+- property: citation
+  value: 'RSV-NET, Centers for Disease Control and Prevention. RSV-NET Clinical Data: Underlying Conditions and Patient
+    Demographics of RSV Hospitalizations. https://data.cdc.gov/d/29hc-w46k (accessed <date>).'
+- property: refresh
+  value: weekly
+- property: rawLoad
+  value:
+    mode: snapshot
+  description: Each refresh stores the complete selected rows as a dated, append-only load, since CDC revises preliminary
+    data.
+- property: geographyBasis
+  value: RSV-NET surveillance site catchment areas combined
+- property: unreliableRule
+  value:
+    kind: none
+    description: CDC states no threshold for these figures.
+- property: openQuestions
+  value:
+  - What is each percent's denominator (all sampled patients, adults only, a weighted sample)?
+  - Does Demographic Information give the share of hospitalized patients in the group? Female plus Male is 100 in the
+    rows checked, but no description says so.
+  - Proposed GBD keys align by cause only. A maintainer reviews the mapping.

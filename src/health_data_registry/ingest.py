@@ -25,7 +25,7 @@ import os
 import sys
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final
 
@@ -166,6 +166,7 @@ class Run:
     # Every page was asked for, though some couldn't be read: the next run asks for them all afresh, since a saved
     # page that can't be read would otherwise be read again, unchanged, every time.
     asked_all: bool = False
+    spent: bool = False  # the job's request limit is used up, so nothing more is asked
 
 
 Reader = Callable[["Job", checkpoint.Crawl], Run]
@@ -181,6 +182,10 @@ class Job:
     scheduled: bool = False
     max_requests: int | None = None  # one listing slice; None: the config's
     get: Any = None  # tests pass a fake; else the polite getter
+    requests_sent: int = 0  # by every attempt so far; the limit holds for the whole job
+    unread_years: set[int] = field(
+        default_factory=set
+    )  # a listing year that failed and is not yet read whole
 
 
 def _polite(job: Job) -> Any:
@@ -287,15 +292,25 @@ def _listing(job: Job, crawl: checkpoint.Crawl) -> Run:
     if job.years:
         first, _, last = job.years.partition("-")
         years = range(int(first), int(last or first) + 1)
+    limit = job.cfg.listing_max_requests if job.max_requests is None else job.max_requests
     result = crawl_into_private(
         job.registry,
         job.lake,
         job.ds.id,
         years,
         get=crawl.wrap(_polite(job), replay=False),
-        max_requests=job.max_requests or job.cfg.listing_max_requests,
+        max_requests=limit - job.requests_sent,
     )
-    return Run(done=result.ok, said=result.lines(), failed=None if result.ok else "a year was not stored")
+    job.requests_sent += result.requests or 0
+    for year in result.years:
+        if year.complete:
+            job.unread_years.discard(year.year)
+        elif year.code != "slice_spent":
+            job.unread_years.add(year.year)
+    # A retry on a small remainder can run out before it reaches the page that failed: that is no finished slice.
+    done = result.ok and not job.unread_years
+    failed = None if done else "a year was not stored"
+    return Run(done=done, said=result.lines(), failed=failed, spent=job.requests_sent >= limit)
 
 
 def _fill(job: Job, crawl: checkpoint.Crawl) -> Run:
@@ -425,7 +440,7 @@ def _attempts(job: Job, read: Reader, crawl: checkpoint.Crawl, sleep: Callable[[
         if run.done or run.asked_all:
             crawl.complete()
             return run
-        if not waits or not crawl.errors or crawl.blocked:
+        if run.spent or not waits or not crawl.errors or crawl.blocked:
             return run
         print(f"{job.ds.id}: {run.failed}; trying again in {waits[0]:.0f} s")
         sleep(waits.pop(0))
@@ -465,6 +480,8 @@ def command(registry: Registry, lake: Path, source_id: str, *, years: str | None
     try:
         if config is None:
             raise IngestRefused("control_plane/ingestion.yaml is missing")
+        if max_requests is not None and max_requests < 1:
+            raise IngestRefused(f"--max-requests is 1 or more, not {max_requests}")
         job = Job(registry, lake, dataset(registry, source_id), config.crawl, years=years or None,
                   scheduled=scheduled, max_requests=max_requests)  # fmt: skip
         return ingest(job, api=client() if store else None)

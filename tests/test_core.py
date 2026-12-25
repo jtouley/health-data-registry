@@ -457,3 +457,29 @@ def test_a_flag_columns_codes_come_from_its_enum() -> None:
 def test_a_flag_columns_codes_have_one_home_and_a_meaning_each(enum: str, extra: str, said: str) -> None:
     with pytest.raises(RegistryError, match=said):
         parse_contract(_flagged(enum, extra), expected_id="toy_cases")
+
+
+def _evidence(value: object) -> dict[str, Any]:
+    doc: dict[str, Any] = yaml.safe_load(CONTRACT)
+    doc.setdefault("customProperties", []).append({"property": "evidence", "value": value})
+    return doc
+
+
+@pytest.mark.parametrize("key", ["raw_sha256", "rendered_text_sha256", "layout_sha256"])
+@pytest.mark.parametrize("bad", ["a" * 63, "a" * 65, "A" * 64, "g" * 64, 12, None])
+def test_a_mistyped_sha256_in_evidence_is_refused(key: str, bad: object) -> None:
+    read = {"retrieved_at": "2026-01-01"}
+    parse_contract(_evidence([{**read, key: "0a" * 32}]), expected_id="toy_cases")
+    parse_contract(_evidence([{**read, "worksheets": [{key: "0a" * 32}]}]), expected_id="toy_cases")
+    parse_contract(
+        _evidence([read]), expected_id="toy_cases"
+    )  # no hash, no url and no nested date are required
+    for value in ([{**read, key: bad}], [{**read, "worksheets": [{"at": {key: bad}}]}], {**read, key: bad}):
+        with pytest.raises(RegistryError, match=rf"toy_cases: the evidence entry's {key} is .*not a SHA-256"):
+            parse_contract(_evidence(value), expected_id="toy_cases")
+
+
+@pytest.mark.parametrize("value", [[{"url": "https://example.gov/codebook"}], {"retrieved_at": ""}])
+def test_an_evidence_entry_without_retrieved_at_is_refused(value: object) -> None:
+    with pytest.raises(RegistryError, match="toy_cases: an evidence entry has no retrieved_at"):
+        parse_contract(_evidence(value), expected_id="toy_cases")
