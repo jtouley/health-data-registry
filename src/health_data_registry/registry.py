@@ -5403,12 +5403,11 @@ def _check_staging_step(
     ext: Any,
     args: Any,
     by_field: dict[str, list[Column]],
-    schema: Mapping[str, Any],
+    keyed: set[str],
     catalog_added: list[str],
 ) -> None:
     """One staging step: a row-picking step is first, it does not reuse a catalog-added name, and a key field it
-    makes is in the contract's primary key. A contract with no key at all (none confirmed yet) declares the step's
-    row count instead (``checks``: its schema object's quality rules), so the grain is still checked."""
+    makes is in the contract's primary key."""
     reads = list(ext.input_fields(args)) if ext.input_fields is not None else []
     step = ext.run(args, "raw", reads)
     if step.raw_rows_where and i:
@@ -5416,9 +5415,6 @@ def _check_staging_step(
             f"{entry.id}: staging extension {ext.name} picks which raw records are staged, so it is the first "
             "staging step (only the first reads the raw records), and the only one that picks them"
         )
-    keyed = {str(p.get("name")) for p in schema.get("properties") or [] if p.get("primaryKey") is True}
-    counted = {"check": "row_count_times", "model": "staging", "compare": "raw", "factor": step.rows_per_row}
-    checks = [q.get("implementation") for q in schema.get("quality") or []]
     made = {f.casefold() for f in (*step.key_fields, *(f for f in step.fields if f not in reads))}
     clash = [f for f in catalog_added if f.casefold() in made]
     if clash:
@@ -5427,7 +5423,7 @@ def _check_staging_step(
             f"{ext.name} makes; give it another name"
         )
     for f in step.key_fields:
-        if not any(c.name in keyed for c in by_field.get(f, [])) and (keyed or counted not in checks):
+        if not any(c.name in keyed for c in by_field.get(f, [])):
             raise RegistryError(
                 f"{entry.id}: staging extension {ext.name} makes one row per {f}, so the contract's primary key "
                 f"includes the column reading {f}"
@@ -5437,14 +5433,14 @@ def _check_staging_step(
 def _check_staging_steps(
     entry: CatalogEntry,
     by_field: dict[str, list[Column]],
-    schema: Mapping[str, Any],
+    keyed: set[str],
     catalog_added: list[str],
 ) -> None:
     """Each staging step's grain and names, as ``_check_load_metadata`` requires."""
     from health_data_registry.adapters.extensions import resolved
 
     for i, (ext, args) in enumerate(resolved(entry.source.extensions, "staging")):
-        _check_staging_step(entry, i, ext, args, by_field, schema, catalog_added)
+        _check_staging_step(entry, i, ext, args, by_field, keyed, catalog_added)
 
 
 def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
@@ -5454,8 +5450,7 @@ def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
     each level of its ``section_rows`` when the catalog names them) needs a contract column reading each, typed; a
     column a staging step makes never takes one of those names; and a staging step that adds to the grain
     (wide_to_long's ``key_field``) needs the contract's primary key to include it, so the staged model's
-    one-row-per-key test checks the grain the step makes instead of failing on good data (or, with no key, the
-    step's row count declared as a check)."""
+    one-row-per-key test checks the grain the step makes instead of failing on good data."""
     by_field: dict[str, list[Column]] = {}
     for c in contract.columns:
         by_field.setdefault(c.source_field, []).append(c)
@@ -5463,7 +5458,8 @@ def _check_load_metadata(entry: CatalogEntry, contract: Contract) -> None:
     added = [*_adapter_added_fields(entry), *catalog_added]
     _check_added_fields_declared(entry, added, by_field)
     schema = (contract.raw.get("schema") or [{}])[0]
-    _check_staging_steps(entry, by_field, schema, catalog_added)
+    keyed = {str(p.get("name")) for p in schema.get("properties") or [] if p.get("primaryKey") is True}
+    _check_staging_steps(entry, by_field, keyed, catalog_added)
 
 
 def load_registry(root: Path | None = None) -> Registry:

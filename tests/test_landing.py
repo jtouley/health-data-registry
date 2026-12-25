@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import crawl, fetch, landing
+from health_data_registry import adapters, crawl, fetch, landing
 from health_data_registry.adapters import https_csv, pages
 from health_data_registry.crawl import CantRebuild, parse_landed, refresh_dataset
 from health_data_registry.quality import QualityBlocked
@@ -208,6 +208,21 @@ def test_a_copy_that_lost_most_rows_or_gained_a_field_says_so(tmp_path: Path, re
     notes = " ".join(refresh_dataset(ds, tmp_path, fewer).notes)
     assert f"This copy has 1 rows; the one before it had {len(RECORDS)}" in notes
     assert "The publisher now also sends: extra" in notes
+
+
+def test_a_field_new_only_because_we_read_the_source_another_way_is_not_the_publishers(
+    tmp_path: Path, registry: Registry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """census_county_pop's case (#162): once the pivot left the load, its copy held the file's own year columns, which
+    the Census Bureau had sent all along."""
+    ds = registry.get("toy_cases")
+    refresh_dataset(ds, tmp_path, serve)
+
+    def with_extra(url: str) -> RawFetch:
+        return raw_fetch(url, [{**r, "extra": "1"} for r in RECORDS] if "offset=0" in url else [])
+
+    monkeypatch.setattr(adapters, "method_digest", lambda entry: "another way of reading")
+    assert "publisher now also sends" not in " ".join(refresh_dataset(ds, tmp_path, with_extra).notes)
 
 
 def test_a_file_parsed_in_chunks_is_hashed_once_not_once_a_page(

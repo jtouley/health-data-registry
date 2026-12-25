@@ -31,7 +31,7 @@ without looking. Today:
 |---|---|
 | every type | each value is written as text (`store.py`, raw records) |
 | `socrata` | undeclared columns are not fetched unless `socrata: {select: all}` (**set it for a new source**); nested objects re-serialized |
-| `https_csv` | columns the contract doesn't read are dropped; `reshape` pivots |
+| `https_csv` | columns the contract doesn't read are dropped, unless the source has a staging extension |
 | `https_file` | header labels trimmed; header rows joined, footers dropped, section headings filled down |
 | `html_table` | whitespace collapsed; a page that isn't UTF-8 is corrupted |
 | `pdf_table` | cell text rebuilt from page geometry (spacing, joins, filled groups) |

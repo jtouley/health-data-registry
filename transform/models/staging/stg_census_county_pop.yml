@@ -2,9 +2,10 @@
 version: 2
 models:
 - name: stg_census_county_pop
-  description: 'One row per state or county and year (each published row is first made into one row per year, a
-    purely structural step that changes no value). Staging reshapes the raw load (wide_to_long): one row per raw
-    row and YEAR; no row is dropped.'
+  description: 'One row per state or county and year (the key: the file layout, CO-EST2025-ALLDATA.pdf, has one
+    row per place and one column per year; no repeat in the 19,170 rows read on 2026-12-25) (each published row
+    is first made into one row per year, a purely structural step that changes no value). Staging reshapes the raw
+    load (wide_to_long): one row per raw row and YEAR; no row is dropped.'
   config:
     materialized: table
     contract:
@@ -16,7 +17,10 @@ models:
     contract_id: census_county_pop
     contract_version: 0.4.0
     contract_status: draft
-    primary_key: []
+    primary_key: &id001
+    - state_fips
+    - county_fips
+    - year
     staging_extensions:
     - name: wide_to_long
       hook: staging
@@ -24,6 +28,10 @@ models:
       adds_to_grain:
       - YEAR
   data_tests:
+  - one_row_per_key:
+      name: stg_census_county_pop_one_row_per_state_fips_county_fips_year
+      arguments:
+        columns: *id001
   - dbt_expectations.expect_table_row_count_to_equal_other_table_times_factor:
       name: census_county_pop_rows_raw_to_staging
       arguments:

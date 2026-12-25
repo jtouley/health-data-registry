@@ -47,5 +47,6 @@ def check_pivot_keeps_every_value(entry: CatalogEntry, content: bytes) -> None:
     assert years == list(YEARS)
     records = pivoted(entry, https_csv.records(entry, content))
     assert len(records) == len(rows) * len(years)
-    wide_values = sorted(r[f"POPESTIMATE{y}"] for r in rows for y in years)
-    assert sorted(r["POPESTIMATE count"] for r in records) == wide_values
+    kept = entry.source.extensions[0].args["keep"]
+    sent = {(*(r[c] for c in kept), y): r[f"POPESTIMATE{y}"] for r in rows for y in years}
+    assert {(*(r[c] for c in kept), r["YEAR"]): r["POPESTIMATE count"] for r in records} == sent

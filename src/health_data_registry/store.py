@@ -577,7 +577,9 @@ def _rejected_note(unread: int) -> list[str]:
 
 def _changes(lake: Path, ds: Dataset, report: StagingReport, present: set[str] | None) -> list[str]:
     """What differs from the copy before this full load: far fewer rows (the configured fraction, ingestion.yaml)
-    or a field the publisher didn't send then."""
+    or a field the publisher didn't send then. Fields are compared only between copies read the same way: when our own
+    way of reading the source changed, a field new to the copy isn't new from the publisher."""
+    from health_data_registry.adapters import method_digest
     from health_data_registry.landing import ingestion
 
     before = latest_snapshot(lake, ds.id)
@@ -591,7 +593,8 @@ def _changes(lake: Path, ds: Dataset, report: StagingReport, present: set[str] |
             f"This copy has {report.row_count:,} rows; the one before it had {old.row_count:,}. Rows may be "
             "missing."
         )
-    fields = old.silver.get("fields")
+    same_way = old.method.get("digest") == method_digest(ds.entry)
+    fields = old.silver.get("fields") if same_way else None
     if fields and (new := sorted(present - set(fields))):
         notes.append(f"The publisher now also sends: {', '.join(new)}. The registry doesn't read them yet.")
     return notes

@@ -2,8 +2,9 @@
 version: 2
 models:
 - name: int_census_county_pop
-  description: One row per state or county and year (each published row is first made into one row per year, a purely
-    structural step that changes no value).
+  description: 'One row per state or county and year (the key: the file layout, CO-EST2025-ALLDATA.pdf, has one
+    row per place and one column per year; no repeat in the 19,170 rows read on 2026-12-25) (each published row
+    is first made into one row per year, a purely structural step that changes no value).'
   config:
     materialized: view
     contract:
@@ -28,6 +29,21 @@ models:
           rule: has_rows
           contract: contracts/census_county_pop.odcs.yaml
           checks: This copy of the source has no rows, so there is nothing to answer from.
+  - odcs_check:
+      name: census_county_pop_one_row_per_key
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM (SELECT state_fips, county_fips, year FROM {object} GROUP BY state_fips,
+          county_fips, year HAVING COUNT(*) > 1)
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: uniqueness
+          rule: one_row_per_key
+          contract: contracts/census_county_pop.odcs.yaml
+          checks: 'Structural: the file layout has one row per state or county and one column per year, so the key
+            (state_fips, county_fips, year) never repeats. A repeated row would double a denominator and halve every
+            rate made with it, so this is an error. It runs on every load and read, beside the dbt key test.'
   - odcs_check:
       name: census_county_pop_sumlev_codes
       arguments:

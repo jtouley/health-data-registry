@@ -3,7 +3,7 @@
 -- Staging steps: wide_to_long (one raw row makes 6 rows).
 -- They reshape or add a declared field; they never change a published value or filter a row. The load checks the
 -- file's layout and this row count before LATEST moves (staging.stage_entry); dbt reads only that load.
--- No row is dropped or deduplicated. The contract declares no key, so no test checks the grain.
+-- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 select
   CASE WHEN trim("SUMLEV") <> '' THEN "SUMLEV" END AS "sumlev",
   CASE WHEN trim("REGION") <> '' THEN "REGION" END AS "region",

@@ -14,6 +14,7 @@ from typing import Any, Literal, get_args
 
 from health_data_registry import access_audit
 from health_data_registry.registry import (
+    Dataset,
     Hosting,
     Registry,
     RegistryError,
@@ -576,6 +577,24 @@ def export_public(
     return 0
 
 
+def _drift(ds: Dataset, served: set[str]) -> str:
+    """Why the next load would refuse the fields the publisher serves today: one the load reads is gone, or a staging
+    step's layout check says no (a pivot: a year column its layout doesn't list). Empty when it would read them."""
+    from health_data_registry.adapters.extensions import ExtensionLayoutRefused
+    from health_data_registry.staging import raw_fields, staged_source
+
+    # The raw fields a load reads: the contract's own, except those a staging extension makes (a pivot's
+    # year), and the fields each extension reads in their place.
+    missing = sorted(set(raw_fields(ds.entry, [c.source_field for c in ds.contract.columns])) - served)
+    if missing:
+        return f"publisher no longer serves {', '.join(missing)}"
+    try:
+        staged_source(ds.entry, "raw", served)
+    except ExtensionLayoutRefused as e:
+        return str(e)
+    return ""
+
+
 def check_contracts(registry: Registry, hosting: str | None = None, source: str | None = None) -> int:
     """Does each publisher still serve every field its contract reads? (The weekly drift check.)
 
@@ -584,7 +603,6 @@ def check_contracts(registry: Registry, hosting: str | None = None, source: str 
     adapter checks the layout on every read was checked by that fetch, so it passes here. Otherwise a run that reads no publisher at all (nothing selected, or every source selected
     skipped because its adapter checks its own layout) fails rather than pass having checked nothing."""
     from health_data_registry.adapters import capabilities, publisher_fields
-    from health_data_registry.staging import raw_fields
 
     which = f"with hosting: {hosting}" if hosting else "in the catalog"
     datasets = [ds for ds in registry if hosting is None or ds.entry.hosting == hosting]
@@ -615,13 +633,9 @@ def check_contracts(registry: Registry, hosting: str | None = None, source: str 
             print(f"FAIL {ds.id}: could not read publisher metadata: {e}", file=sys.stderr)
             say_refused(e)
             continue
-        # The raw fields a load reads: the contract's own, except those a staging extension makes (a pivot's
-        # year), and the fields each extension reads in their place.
-        reads = raw_fields(ds.entry, [c.source_field for c in ds.contract.columns])
-        missing = sorted(set(reads) - served)
-        if missing:
+        if changed := _drift(ds, served):
             bad += 1
-            print(f"DRIFT {ds.id}: publisher no longer serves {', '.join(missing)}", file=sys.stderr)
+            print(f"DRIFT {ds.id}: {changed}", file=sys.stderr)
         else:
             print(f"ok   {ds.id}: all {len(ds.contract.columns)} contract fields served")
     if not read and source is None:
