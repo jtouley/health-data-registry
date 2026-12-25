@@ -472,4 +472,7 @@ condition_synonyms:
     note: "STSS is CDC's abbreviation for streptococcal toxic shock syndrome."
 # The contract's constraints said beside this source's figures (context.constraints, by id).
 constraint_notes:
-  - {constraint: legionellosis-is-broader, conditions: ["Legionellosis"]}
+  # The "Legionnaires' disease" synonym's note says this; the "Legionella" one doesn't.
+  - constraint: legionellosis-is-broader
+    conditions: ["Legionellosis"]
+    said_with_synonyms: ["Legionnaires' disease"]

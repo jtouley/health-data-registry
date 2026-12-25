@@ -17,7 +17,14 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from health_data_registry.period_status import may_be_incomplete
-from health_data_registry.registry import AdviceUse, ConstraintNote, Dataset, PublisherAdvice, Series
+from health_data_registry.registry import (
+    AdviceUse,
+    ConstraintNote,
+    Dataset,
+    PublisherAdvice,
+    Series,
+    spelling_key,
+)
 
 if TYPE_CHECKING:
     from health_data_registry.query import Engine
@@ -130,22 +137,35 @@ def _sentence(said: _Said, everything: bool, shown: Collection[str]) -> str:
     return f'{said.ds.entry.agency} {says}: "{a.quote.strip()}"{_pointed_to(a, shown)}'
 
 
-def _travels(n: ConstraintNote, s: Series, read_from: Collection[str], caveats_told: bool) -> bool:
-    """Whether a declared constraint is said about series s in an answer that read these sources."""
-    if not n.covers(s) or (n.said_in_caveats and caveats_told):
-        return False
-    return n.beside_source is None or n.beside_source in read_from
+@dataclass(frozen=True)
+class _Answer:
+    """What an answer says already, or shows, that decides which declared constraints it still needs."""
+
+    read_from: Collection[str]  # the sources whose figures it shows
+    caveats_told: bool  # it carries those sources' general caveats
+    synonyms_told: Collection[tuple[str, str]]  # (source id, synonym's name_key) of each synonym note in it
+
+    def needs(self, ds: Dataset, n: ConstraintNote, s: Series) -> bool:
+        """Whether the declared constraint is said about series s of source ds."""
+        if not n.covers(s) or (n.said_in_caveats and self.caveats_told):
+            return False
+        if any((ds.id, spelling_key(x)) in self.synonyms_told for x in n.said_with_synonyms):
+            return False
+        return n.beside_source is None or n.beside_source in self.read_from
 
 
-def _constraint_notes(reads: Sequence[Read], *, caveats_told: bool) -> list[str]:
+def _constraint_notes(
+    reads: Sequence[Read], *, caveats_told: bool, synonyms_told: Collection[tuple[str, str]]
+) -> list[str]:
     """Each declared contract constraint about a series the answer read, once. `caveats_told`: the answer carries
-    the sources' general caveats, so a constraint those already say is left out."""
-    read_from = {r.ds.id for r in reads}
+    the sources' general caveats; `synonyms_told`: the synonym notes it carries. A constraint either already says
+    is left out."""
+    answer = _Answer({r.ds.id for r in reads}, caveats_told, synonyms_told)
     named = dict.fromkeys(
         (r.ds.id, n.constraint)
         for r in reads
         for n in r.ds.semantic.constraint_notes
-        if _travels(n, r.series, read_from, caveats_told)
+        if answer.needs(r.ds, n, r.series)
     )
     texts = {
         (r.ds.id, c.id): c.text
@@ -164,6 +184,7 @@ def advice_notes(
     together: bool = False,
     beside: Collection[str] = (),
     caveats_told: bool = False,
+    synonyms_told: Collection[tuple[str, str]] = (),
 ) -> list[str]:
     """One sentence for each piece of advice that limits one of these uses of the figures an answer read, however
     many rows, places or years it is about. Two sources that quote the same words get one sentence. `beside`: the
@@ -184,7 +205,7 @@ def advice_notes(
             one.years |= set(told or []) & r.years
     labels = {r.series.label for r in reads}
     advice = [_sentence(x, len(x.labels) == len(labels), labels | set(beside)) for x in said.values()]
-    return advice + _constraint_notes(reads, caveats_told=caveats_told)
+    return advice + _constraint_notes(reads, caveats_told=caveats_told, synonyms_told=synonyms_told)
 
 
 def shown_uses(years: Collection[int]) -> list[AdviceUse]:

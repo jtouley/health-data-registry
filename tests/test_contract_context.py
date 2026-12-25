@@ -169,10 +169,8 @@ def test_describe_adds_the_context_and_changes_nothing_else() -> None:
     )
     assert "\n\nWhat not to do with these figures:\n- Do not " in section
     assert "(source: https://ndc.services.cdc.gov/)" in section
-    assert (
-        "\n\nQuestions this source can answer, each with a checked query (run it with query_sql):\n- How many"
-        in section
-    )
+    heading = "Questions this source can answer (run a query shown under one with query_sql):"
+    assert f"\n\n{heading}\n- How many" in section
     assert f"  {ANSWERS[ds_id][0]}" in section.splitlines()
 
 
@@ -202,7 +200,7 @@ def test_a_verified_question_with_no_answer_is_given_alone() -> None:
     contract = parse_contract(doc, expected_id=ds.id)
     reg = replace(REGISTRY, datasets={**REGISTRY.datasets, ds.id: replace(ds, contract=contract)})
     text = str(tools.describe_dataset(reg, ds.id))
-    heading = "Questions this source can answer, each with a checked query (run it with query_sql):"
+    heading = "Questions this source can answer:"  # no query to run is promised
     assert f"\n\n{heading}\n- Which areas reported none?\n\nConditions you can ask for" in text
 
 
@@ -324,6 +322,28 @@ def test_an_answer_about_another_condition_does_not(ask: Ask, condition: str, nn
     assert out["rows"] and BROADER not in out["notes"]
 
 
+LEGIONNAIRES = "Legionnaires' disease"
+
+
+def test_a_synonym_note_that_says_the_constraint_stands_in_for_it(nndss: Engine) -> None:
+    out = _series(nndss, LEGIONNAIRES)
+    assert out["rows"] and BROADER not in out["notes"]
+    assert any(n.startswith(f"cdc_nndss_weekly: '{LEGIONNAIRES}' is read as") for n in out["notes"])
+
+
+def test_a_synonym_note_that_does_not_say_it_keeps_the_constraint(nndss: Engine) -> None:
+    out = _series(nndss, "Legionella")
+    assert out["rows"] and out["notes"].count(BROADER) == 1
+    assert any(n.startswith("cdc_nndss_weekly: 'Legionella' is read as") for n in out["notes"])
+
+
+@pytest.mark.parametrize("ask", [_rate, _trend, _compare])
+def test_an_analysis_answer_has_no_synonym_note_so_keeps_the_constraint(ask: Ask, nndss: Engine) -> None:
+    out = ask(nndss, LEGIONNAIRES)
+    assert out["rows"] and out["notes"].count(BROADER) == 1
+    assert not any("is read as" in n for n in out["notes"])
+
+
 @pytest.mark.parametrize("condition", [LEGIONELLOSIS, "Tuberculosis"])
 def test_a_constraint_beside_another_source_is_said_only_where_both_are_shown(
     condition: str, nndss: Engine
@@ -377,7 +397,13 @@ def test_an_answer_with_the_publishers_own_figures_carries_it_unless_the_caveats
 
 
 @pytest.mark.parametrize(
-    "bad", [{"constraint": "nothing"}, {"series": ["Nothing"]}, {"conditions": ["Nothing"]}]
+    "bad",
+    [
+        {"constraint": "nothing"},
+        {"series": ["Nothing"]},
+        {"conditions": ["Nothing"]},
+        {"said_with_synonyms": ["Nothing"]},
+    ],
 )
 def test_a_note_about_nothing_in_the_source_fails_the_load(bad: dict[str, Any]) -> None:
     ds = REGISTRY.get("cdc_nndss_weekly")

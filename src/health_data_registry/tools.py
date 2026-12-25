@@ -27,6 +27,7 @@ from sqlglot import exp
 
 from health_data_registry import coverage, geo
 from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
+from health_data_registry.conditions import Name
 from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.gbd_relation import RowFacts, relate
 from health_data_registry.golive import CHECKS_PENDING
@@ -1012,14 +1013,23 @@ def sources(datasets: Iterable[Dataset]) -> list[Dataset]:
     return list(seen.values())
 
 
+def _synonyms_read(
+    registry: Registry, condition: str, datasets: Sequence[Dataset]
+) -> Iterator[tuple[Dataset, list[str], Name]]:
+    """Each source that read the words through a declared synonym: the labels they were read as and its row."""
+    for ds in sources(datasets):
+        labels, syn = registry.conditions.exact(ds.id, condition)
+        if (
+            syn is not None and syn.note is not None
+        ):  # a catalog alias reads as the label itself, with no note
+            yield ds, labels, syn
+
+
 def synonym_notes(registry: Registry, condition: str, datasets: Sequence[Dataset]) -> list[str]:
     """For each source that read the words through a declared synonym (dim_condition): which of its labels they
     were read as, why (the declaration's note), and the publisher's own words with the page they are on."""
     notes = []
-    for ds in sources(datasets):
-        labels, syn = registry.conditions.exact(ds.id, condition)
-        if syn is None or syn.note is None:  # a catalog alias reads as the label itself, with no note
-            continue
+    for ds, labels, syn in _synonyms_read(registry, condition, datasets):
         shown = "; ".join(f"'{x}'" for x in labels)
         notes.append(
             f"{ds.id}: '{condition}' is read as {ds.entry.agency}'s label {shown}. {syn.note} "
@@ -1718,10 +1728,14 @@ def _context_lines(context: Context | None) -> list[str]:
     questions: list[str] = []
     for v in context.verified:
         questions += [f"- {v.question}", *([f"  {v.answer}"] if v.answer else [])]
+    queries = (
+        " (run a query shown under one with query_sql)" if any(v.answer for v in context.verified) else ""
+    )
+    asked_heading = f"Questions this source can answer{queries}:"
     sections = (
         ("How to use this source:", list(context.instructions)),
         ("What not to do with these figures:", constraints),
-        ("Questions this source can answer, each with a checked query (run it with query_sql):", questions),
+        (asked_heading, questions),
     )
     return [line for heading, body in sections if body for line in ("", heading, *body)]
 
@@ -5303,9 +5317,13 @@ def get_series(
         *spelling_notes(labels),
         *[n for ds in sources(ds for ds, _ in matches) for n in link_notes(registry, ds, labels)],
     ]
-    # The contract constraints declared to travel with these series; get_series carries the general caveats.
+    # The contract constraints declared to travel with these series. get_series carries the general caveats, and
+    # the synonym notes above, so a constraint either says is left out.
     reads = [Read(ds, s, frozenset()) for ds, s in answered]
-    notes[0:0] = advice_notes(engine, reads, (), caveats_told=True)
+    synonyms = {
+        (ds.id, syn.name_key) for ds, _, syn in _synonyms_read(registry, condition, [d for d, _ in matches])
+    }
+    notes[0:0] = advice_notes(engine, reads, (), caveats_told=True, synonyms_told=synonyms)
     notes[0:0] = meaning_notes(registry, condition, answered)
     notes.append(
         "lower and upper are the publisher's own uncertainty bounds where this server returns them; observed "

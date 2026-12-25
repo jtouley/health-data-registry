@@ -3344,6 +3344,8 @@ class ConstraintNote(_Strict):
     said_in_caveats: bool = (
         False  # the catalog's general caveats say it, so an answer with those leaves it out
     )
+    # Condition synonyms (condition_synonyms) whose own note says it, so an answer with that note leaves it out.
+    said_with_synonyms: list[str] = Field(default_factory=list)
 
     def covers(self, s: Series) -> bool:
         return _covers(self.series, self.conditions, s)
@@ -5002,11 +5004,12 @@ def _check_publisher_advice(dataset: str, entry: CatalogEntry, semantic: Semanti
 def _check_constraint_notes(
     dataset: str, entry: CatalogEntry, contract: Contract, semantic: SemanticModel
 ) -> None:
-    """Every constraint, series and condition constraint_notes names exists. beside_source is checked once every
+    """Every constraint, series, condition and synonym constraint_notes names exists. beside_source is checked once every
     source is loaded (_check_beside_sources)."""
     ids = {c.id for c in contract.context.constraints if c.id} if contract.context else set()
     labels = {s.label for s in semantic.series}
     conditions = {s.condition for s in semantic.series} | set(entry.conditions.labels)
+    synonyms = {spelling_key(x.synonym) for x in semantic.condition_synonyms}
     for n in semantic.constraint_notes:
         if n.constraint not in ids:
             raise RegistryError(
@@ -5018,6 +5021,11 @@ def _check_constraint_notes(
             raise RegistryError(
                 f"{dataset}: constraint_notes names {unknown[0]!r}, which is not a series or condition of this "
                 "source"
+            )
+        if undeclared := [x for x in n.said_with_synonyms if spelling_key(x) not in synonyms]:
+            raise RegistryError(
+                f"{dataset}: constraint_notes names {undeclared[0]!r}, which is not one of this source's "
+                "condition_synonyms"
             )
 
 

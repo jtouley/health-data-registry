@@ -300,7 +300,9 @@ NNDSS says that it also counts Pontiac fever and extrapulmonary legionellosis. I
 
 Each `constraint_notes` item names the constraint's id and, like `publisher_advice`, the series or conditions it
 covers (neither: every series). `beside_source` says it only when the answer also shows that source's figures.
-`said_in_caveats` leaves it out of answers that already carry the source's caveats. A name that doesn't exist fails
+`said_in_caveats` leaves it out of answers that already carry the source's caveats.
+`said_with_synonyms` names condition synonyms whose own note says it: `get_series` leaves it out when it carries that
+note. A name that doesn't exist fails
 the load.
 
 ## Using it with GBD
