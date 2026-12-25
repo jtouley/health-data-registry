@@ -187,6 +187,18 @@ def _private_dir(path: Path) -> Path:
     return path
 
 
+def partitions(lake: Path, ds: Dataset) -> list[str]:
+    """The partitions the source's local private area holds."""
+    require_private(ds)
+    return sorted(p.name.removesuffix(".jsonl") for p in area(lake, ds.id).glob("*.jsonl"))
+
+
+def is_complete(lake: Path, ds: Dataset, partition: str) -> bool:
+    """Whether a stored partition's manifest says it was read in full."""
+    found = read_manifest(area(lake, ds.id), partition)
+    return bool(found and found.get("complete") is True)
+
+
 def _read_partition(path: Path) -> list[dict[str, Any]]:
     if not path.is_file():
         return []

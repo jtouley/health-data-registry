@@ -27,7 +27,8 @@ FIXTURES = REPO / "tests" / "fixtures" / "transform"
 FIELDS = ["doi", "year", "abstract_tier"]
 ABSTRACTS = {"apic_abstracts", "icid_abstracts", "idweek_abstracts", "shea_abstracts"}  # keyed by DOI
 CROI = {"croi_abstracts_index", "croi_abstracts_text"}  # keyed by the page's address (#300)
-PRIVATE_TIER = ABSTRACTS | CROI
+PAPERS = {"pubmed_case_reports"}  # keyed by PMID (ADR 0031)
+PRIVATE_TIER = ABSTRACTS | CROI | PAPERS
 REGISTRY = load_registry(REPO)
 
 

@@ -117,6 +117,9 @@ class AdapterType:
     takes_request: bool = False
     # Parses a large file from disk in chunks (RawFetch.path), so it is never held whole in memory.
     reads_files: bool = False
+    # A harvest type that reads what one search term selects, a publication year at a time (eutils_harvest), rather
+    # than a conference's catalogued supplements (doi_harvest).
+    selects_by_term: bool = False
 
 
 TYPES: dict[str, AdapterType] = {}

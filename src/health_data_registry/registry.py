@@ -37,6 +37,7 @@ from health_data_registry.source_config import (
     PORTAL_TYPES,
     REQUIRED_LEGACY,
     DashboardExportConfig,
+    EutilsConfig,
     ExtensionUse,
     HtmlTableConfig,
     HttpsFileConfig,
@@ -407,6 +408,7 @@ class Source(_Strict):
     html_table: HtmlTableConfig | None = None
     pdf_table: PdfTableConfig | None = None
     dashboard_export: DashboardExportConfig | None = None
+    eutils: EutilsConfig | None = None
     # Named extensions this source opts in to (adapters.extensions.EXTENSIONS), in the order they run.
     extensions: list[ExtensionUse] = Field(default_factory=list)
     # A slower pace for this source than the access policy's own (e.g. a site whose terms ask for 120 s). It can
@@ -628,6 +630,7 @@ TYPE_BLOCKS: tuple[str, ...] = (
     "html_table",
     "pdf_table",
     "dashboard_export",
+    "eutils",
 )
 
 
@@ -856,6 +859,11 @@ class ResearchColumns(_Strict):
     text: str  # the abstract's text, private unless its licence allows a public copy (publish.private_text)
     text_tier: str | None = None  # public, private or link_only, kept with the text
     text_licence: str | None = None  # the article licence the tier was read from, kept with the text
+    # What a row of this research-index source is: find_prior_work says it beside each result, and never passes a
+    # meeting abstract off as a published paper.
+    record_type: Literal["meeting_abstract", "published_paper"] = "meeting_abstract"
+    # Columns searched for a condition, data set or place besides the title and text (a paper's subject headings).
+    search: list[str] = Field(default_factory=list)
     ids: list[str] = Field(
         default_factory=list
     )  # PubMed ids an enriching API gave, kept when it can't be read
@@ -868,7 +876,7 @@ class ResearchColumns(_Strict):
 
     def named(self) -> list[str]:
         """Every column named here."""
-        out = [self.text, self.text_tier, self.text_licence, *self.ids, *self.index]
+        out = [self.text, self.text_tier, self.text_licence, *self.ids, *self.index, *self.search]
         if self.attribution is not None:
             out += [getattr(self.attribution, f) for f in ATTRIBUTION_FIELDS]
         out += [

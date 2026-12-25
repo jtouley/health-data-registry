@@ -45,6 +45,7 @@ TypeName = Literal[
     "tableau",
     "doi",
     "dashboard_export",
+    "eutils",
 ]
 TYPE_NAMES: Final[tuple[str, ...]] = get_args(TypeName)
 # The older ``portal:`` values, read for one release, and the type each one means.
@@ -68,7 +69,7 @@ LEGACY_FIELDS: Final[dict[str, str]] = {
 }
 # Legacy fields another type may also give: a listing of conference abstracts (html_table, shape listing) names its
 # conference on every row as the DOI conferences do, so the research index finds it by that name.
-ALSO_FOR: Final[dict[str, frozenset[str]]] = {"conference_name": frozenset({"html_table"})}
+ALSO_FOR: Final[dict[str, frozenset[str]]] = {"conference_name": frozenset({"html_table", "eutils"})}
 # Legacy fields a type cannot do without.
 REQUIRED_LEGACY: Final[dict[str, tuple[str, ...]]] = {
     "tableau": ("tableau",),
@@ -76,7 +77,7 @@ REQUIRED_LEGACY: Final[dict[str, tuple[str, ...]]] = {
 }
 # Types whose nested block must be given (it has a setting with no safe default).
 BLOCK_REQUIRED: Final[frozenset[str]] = frozenset(
-    {"https_file", "html_table", "pdf_table", "dashboard_export"}
+    {"https_file", "html_table", "pdf_table", "dashboard_export", "eutils"}
 )
 
 # The longest text a catalogued pattern is ever matched against; longer input is refused before matching.
@@ -95,6 +96,7 @@ TYPE_HOOKS: Final[dict[str, frozenset[str]]] = {
     "tableau": frozenset(),
     "doi": frozenset(),
     "dashboard_export": frozenset({"staging"}),
+    "eutils": frozenset(),
 }
 
 
@@ -1569,6 +1571,22 @@ class DoiConfig(Strict):
     """doi keeps its supplements on the shared block for one release; no block."""
 
 
+class EutilsConfig(Strict):
+    """NCBI E-utilities (ADR 0031): the records one search term selects, read from PubMed a publication year at a
+    time (ESearch for the ids, EFetch for the records) into a private store. ``term`` is the whole selection, so
+    widening what is held is a change to it, never to code. ``first_year`` is the first publication year read; the
+    last is the current one."""
+
+    database: Literal["pubmed"]
+    term: str = Field(min_length=1, max_length=2000)
+    first_year: int = Field(ge=1700, le=2100)
+    # What else the collection is asked for by, besides its name (conference_name) and source id.
+    also_known_as: list[str] = Field(default_factory=list)
+    # ESearch returns at most the first 9,999 PubMed ids of a search (read 25 Dec 2026), so a larger year is split.
+    ids_per_search: int = cap(9999, ceiling=9999)
+    records_per_fetch: int = cap(200, ceiling=200)
+
+
 CONFIG_MODELS: Final[dict[str, type[Strict]]] = {
     "socrata": SocrataConfig,
     "odata": ODataConfig,
@@ -1579,6 +1597,7 @@ CONFIG_MODELS: Final[dict[str, type[Strict]]] = {
     "tableau": TableauConfig,
     "doi": DoiConfig,
     "dashboard_export": DashboardExportConfig,
+    "eutils": EutilsConfig,
 }
 
 

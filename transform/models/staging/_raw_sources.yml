@@ -14109,6 +14109,173 @@ sources:
       data_type: varchar
       description: The sha256 fingerprint of the private partition file this row was read from, checked against
         the build's pin (or, without a pin, the partition's own manifest) before any row was read.
+  - name: pubmed_case_reports
+    description: 'Raw records of PubMed case reports: infections of the heart, heart valves and large vessels as
+      its harvester stored them, every value as text: the publisher''s own fields, or for a wide table the adapter''s
+      structural reshaping of them (see the staging model). Private tier: never in the lake or a release. Read from
+      the source''s own private store on this machine, complete partitions only, and only by a build that turns
+      the private tier on (the private_tier var).'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/pubmed_case_reports.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - abstract_text
+      - authors
+      - collection
+      - condition_tags
+      - copyright_notice
+      - corrections
+      - data_source_tags
+      - design_tags
+      - doi
+      - geography_tags
+      - issue
+      - journal
+      - keywords
+      - language
+      - mesh_headings
+      - page_url
+      - pages
+      - pmcid
+      - pmid
+      - publication_types
+      - published
+      - raw_sha256
+      - record_status
+      - retrieved_at
+      - source_url
+      - title
+      - volume
+      - year
+      live_only: false
+      stored_as: {}
+      private_store: rows
+    columns:
+    - name: abstract_text
+      data_type: varchar
+      description: Publisher field abstract_text, as text; read into abstract_text (The abstract as PubMed gives
+        it, inline markup removed; a structured abstract keeps each part's label. Empty where PubMed has none, as
+        for many older records.)
+    - name: authors
+      data_type: varchar
+      description: Publisher field authors, as text; read into authors (Authors in PubMed's order, each as forename
+        then last name, or the group's name, joined with '; '.)
+    - name: collection
+      data_type: varchar
+      description: Publisher field collection, as text; read into collection (The collection the row belongs to,
+        as the catalog entry names it (the same on every row).)
+    - name: condition_tags
+      data_type: varchar
+      description: Publisher field condition_tags, as text; read into condition_tags (Conditions named in the title
+        or abstract by our fixed word rules (research_tags.py), separated by '; '.)
+    - name: copyright_notice
+      data_type: varchar
+      description: Publisher field copyright_notice, as text; read into copyright_notice (The copyright line PubMed
+        prints with the abstract; empty where it prints none, which does not mean the abstract is free of copyright.)
+    - name: corrections
+      data_type: varchar
+      description: 'Publisher field corrections, as text; read into corrections (Comments, errata and retraction
+        notices PubMed links to the record, each as type: citation, joined with ''; '' (e.g. RetractionIn: ...).
+        Reference lists are left out.)'
+    - name: data_source_tags
+      data_type: varchar
+      description: Publisher field data_source_tags, as text; read into data_source_tags (Kinds of data named in
+        the title or abstract by our fixed word rules.)
+    - name: design_tags
+      data_type: varchar
+      description: Publisher field design_tags, as text; read into design_tags (Study designs named in the title
+        or abstract by our fixed word rules.)
+    - name: doi
+      data_type: varchar
+      description: Publisher field doi, as text; read into doi (The article's DOI as PubMed gives it; empty where
+        it gives none, as for most older records.)
+    - name: geography_tags
+      data_type: varchar
+      description: Publisher field geography_tags, as text; read into geography_tags (Countries and regions named
+        in the title or abstract by our fixed word rules.)
+    - name: issue
+      data_type: varchar
+      description: Publisher field issue, as text; read into issue (Journal issue.)
+    - name: journal
+      data_type: varchar
+      description: Publisher field journal, as text; read into journal (The journal's title.)
+    - name: keywords
+      data_type: varchar
+      description: Publisher field keywords, as text; read into keywords (Keywords the authors or publisher supplied,
+        joined with '; '.)
+    - name: language
+      data_type: varchar
+      description: Publisher field language, as text; read into language (Language codes of the article as PubMed
+        gives them (e.g. eng, fre), joined with '; '. The title and abstract may be in English when the article
+        isn't.)
+    - name: mesh_headings
+      data_type: varchar
+      description: Publisher field mesh_headings, as text; read into mesh_headings (Medical Subject Headings (MeSH)
+        NLM indexed the record under, each with its qualifiers after ' / ', joined with '; '. Empty for a record
+        not yet indexed.)
+    - name: page_url
+      data_type: varchar
+      description: Publisher field page_url, as text; read into page_url (The record's page on PubMed.)
+    - name: pages
+      data_type: varchar
+      description: Publisher field pages, as text; read into pages (Page range as PubMed prints it (MedlinePgn).)
+    - name: pmcid
+      data_type: varchar
+      description: Publisher field pmcid, as text; read into pmcid (PubMed Central id, when the article is in PubMed
+        Central.)
+    - name: pmid
+      data_type: varchar
+      description: Publisher field pmid, as text; read into pmid (PubMed's identifier of the record (PMID). One
+        row per PMID.)
+    - name: publication_types
+      data_type: varchar
+      description: Publisher field publication_types, as text; read into publication_types (PubMed's publication
+        types, joined with '; ' (e.g. Case Reports; Journal Article). 'Retracted Publication' marks a retracted
+        article.)
+    - name: published
+      data_type: varchar
+      description: 'Publisher field published, as text; read into published (The journal issue''s publication date
+        as PubMed gives it: year, month and day where given, or its free-text MedlineDate (e.g. 1998 Dec-1999 Jan).)'
+    - name: raw_sha256
+      data_type: varchar
+      description: Publisher field raw_sha256, as text; read into raw_sha256 (SHA-256 of that response as received;
+        the bytes are kept in the source's private area at lake/private/<source>/raw/<sha256>.)
+    - name: record_status
+      data_type: varchar
+      description: Publisher field record_status, as text; read into record_status (PubMed's processing status of
+        the record (e.g. MEDLINE, PubMed-not-MEDLINE, In-Process).)
+    - name: retrieved_at
+      data_type: varchar
+      description: Publisher field retrieved_at, as text; read into retrieved_at (Date and time (UTC) this registry
+        read the record from PubMed; the 'accessed' date to cite. Stored as text such as 2026-12-25T12:00:00+00:00.)
+    - name: source_url
+      data_type: varchar
+      description: Publisher field source_url, as text; read into source_url (The E-utilities request that returned
+        this record.)
+    - name: title
+      data_type: varchar
+      description: Publisher field title, as text; read into title (The article's title as PubMed gives it, inline
+        markup removed. A title PubMed translated from another language is shown in square brackets.)
+    - name: volume
+      data_type: varchar
+      description: Publisher field volume, as text; read into volume (Journal volume.)
+    - name: year
+      data_type: varchar
+      description: Publisher field year, as text; read into year (Year of the journal issue's publication date as
+        PubMed gives it (published). Not the year the patient was seen, and not the date the article first appeared
+        online. Where the date names no year, the year of the search that found the record.)
+    - name: _snapshot_id
+      data_type: varchar
+      description: 'The version of the source''s private store this row was read from: ''private-'' and a digest
+        of the sha256 of every complete partition read, in partition order.'
+    - name: _raw_sha256
+      data_type: varchar
+      description: The sha256 fingerprint of the private partition file this row was read from, checked against
+        the build's pin (or, without a pin, the partition's own manifest) before any row was read.
   - name: shea_abstracts
     description: 'Raw records of SHEA Spring Conference abstracts (ASHE supplement) as its harvester stored them,
       every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
