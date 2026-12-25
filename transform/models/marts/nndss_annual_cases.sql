@@ -3,12 +3,13 @@
 -- selected from the mart as its contract's sourceField says, or one declared value on every row.
 select
   'cdc_nndss_weekly' as "source_id",
-  "place_key" as "place_key",
+  "place_label_key" as "place_label_key",
   "reporting_area" as "reporting_area",
   "partial_place_note" as "partial_place_note",
   "place_level" as "place_level",
   "condition_key" as "condition_key",
   "condition" as "condition",
+  "counts_what" as "counts_what",
   "mmwr_year" as "mmwr_year",
   "period_grain" as "period_grain",
   "period_start" as "period_start",
@@ -33,5 +34,6 @@ select
   "restated_last_week" as "restated_last_week",
   "restated_kind" as "restated_kind",
   "snapshot_id" as "snapshot_id",
-  "raw_sha256" as "raw_sha256"
+  "raw_sha256" as "raw_sha256",
+  "place_key" as "place_key"
 from {{ ref('fct_cdc_nndss_annual') }}

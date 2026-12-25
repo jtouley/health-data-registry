@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/census_county_pop.odcs.yaml
     contract_id: census_county_pop
-    contract_version: 0.3.1
+    contract_version: 0.3.2
     contract_status: draft
     primary_key: []
   data_tests:
@@ -57,8 +57,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_county_pop_sumlev_not_null
   - name: region
     data_type: varchar
     description: 'Census region code: 1 Northeast, 2 Midwest, 3 South, 4 West (publisher key).'
@@ -69,8 +70,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_county_pop_region_not_null
   - name: division
     data_type: varchar
     description: Census division code, 1 New England to 9 Pacific (publisher key).
@@ -81,8 +83,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_county_pop_division_not_null
   - name: state_fips
     data_type: varchar
     description: Two-digit state FIPS code, as text (for example 26 for Michigan).
@@ -93,8 +96,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_county_pop_state_fips_not_null
   - name: county_fips
     data_type: varchar
     description: Three-digit county FIPS code within the state, as text; 000 on state rows.
@@ -105,8 +109,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_county_pop_county_fips_not_null
   - name: state_name
     data_type: varchar
     description: State name as the Census Bureau writes it (for example Michigan, District of Columbia).
@@ -117,8 +122,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_county_pop_state_name_not_null
   - name: county_name
     data_type: varchar
     description: County name with its type (for example Wayne County, Orleans Parish, Capitol Planning Region);
@@ -131,8 +137,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_county_pop_county_name_not_null
   - name: year
     data_type: bigint
     description: Reference year of the estimate (population on July 1 of this year). Taken from the column name
@@ -144,8 +151,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_county_pop_year_not_null
   - name: population
     data_type: bigint
     description: 'Estimated resident population on July 1 of the year (publisher column POPESTIMATE<year>), in persons.
@@ -157,8 +165,9 @@ models:
       unit: persons
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_census_county_pop_population_not_null
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

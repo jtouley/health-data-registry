@@ -1,0 +1,54 @@
+dataset: detroit_dhd_measles_cases
+version: 0.1.0
+dimensions:
+- name: year
+  column: year
+  type: time
+  grain: year
+  description: Calendar year of the yearly chart.
+- name: age_band
+  column: age_band
+  type: categorical
+  description: Age band.
+- name: zip_code
+  column: zip_code
+  type: categorical
+  description: ZIP code.
+- name: chart
+  column: worksheet
+  type: categorical
+  description: Which Cases chart.
+measures:
+- name: year_cases
+  column: year_cases
+  kind: count
+  unit: cases
+  description: Cases in the year.
+- name: age_cases
+  column: age_cases
+  kind: count
+  unit: cases
+  description: Cases in the age band.
+- name: zip_cases
+  column: zip_cases
+  kind: count
+  unit: cases
+  description: Cases in the ZIP.
+metrics:
+- name: yearly_measles_cases
+  description: Measles cases in Detroit in one year.
+  measure: year_cases
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - worksheet = 'Cases by Year'
+  uncertainty: none
+  uncertainty_reason: The dashboard gives no interval.
+series:
+- condition: measles
+  label: Measles cases in Detroit by year
+  metric: yearly_measles_cases
+  measure: cases
+  place_coverage: City of Detroit (as the Detroit Health Department reports it)
+  place_is: Detroit
+  time_dimension: year

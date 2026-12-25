@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_arln_cauris.odcs.yaml
     contract_id: fct_cdc_arln_cauris
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
     conformed_dimensions:
@@ -60,8 +60,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_arln_cauris_year_not_null
   - name: place
     data_type: varchar
     description: The place by its two-letter postal code as CDC writes it (a state, DC, or US for the United States);
@@ -102,9 +103,9 @@ models:
             blank: true
           then: no state given
         otherwise: state
-    constraints:
-    - type: not_null
     data_tests:
+    - not_null:
+        name: fct_cdc_arln_cauris_place_level_not_null
     - accepted_values:
         name: fct_cdc_arln_cauris_place_level_declared
         arguments:
@@ -143,8 +144,9 @@ models:
       derived_by:
         value:
           catalog: conditions.labels
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_arln_cauris_condition_not_null
   - name: antifungal_class
     data_type: varchar
     description: Azole, Echinocandin, Polyene, or 'Pan R' for the pan-resistant row, as CDC writes it.
@@ -155,8 +157,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_arln_cauris_antifungal_class_not_null
   - name: drug
     data_type: varchar
     description: The antifungal resistance is read against, or CDC's combined 'Micafungin Or Anidulafungin' and
@@ -168,8 +171,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_arln_cauris_drug_not_null
   - name: isolates_tested
     data_type: bigint
     description: 'C. auris isolates the AR Lab Network tested against the drug: isolates, not people or cases.'
@@ -180,8 +184,9 @@ models:
       unit: isolates
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_arln_cauris_isolates_tested_not_null
   - name: resistant_isolates
     data_type: bigint
     description: Tested isolates with a minimum inhibitory concentration at or above CDC's tentative breakpoint
@@ -193,8 +198,9 @@ models:
       unit: isolates
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_arln_cauris_resistant_isolates_not_null
   - name: share_resistant
     data_type: double
     description: 'Share of tested isolates resistant, as CDC publishes it: a proportion from 0 to 1 (the publisher''s
@@ -206,8 +212,9 @@ models:
       unit: proportion (0-1)
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_arln_cauris_share_resistant_not_null
   - name: is_total_row
     data_type: boolean
     description: True on the United States row, which is the total of the state rows and the rows with no state
@@ -219,8 +226,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_arln_cauris_is_total_row_not_null
   - name: geography_id
     data_type: bigint
     description: CDC's own identifier for the place (354 for the rows with no state); an identifier, never a number
@@ -232,8 +240,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_arln_cauris_geography_id_not_null
   - name: interval_note
     data_type: varchar
     description: 'What uncertainty CDC publishes for the share: none, on every row, so an answer never implies an
@@ -247,8 +256,9 @@ models:
       missing_codes: []
       derived_by:
         value: CDC gives no confidence interval for this share; the isolates are a convenience sample
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_arln_cauris_interval_note_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
@@ -260,8 +270,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_arln_cauris_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
@@ -273,5 +284,30 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_cdc_arln_cauris_raw_sha256_not_null
+  - name: place_key
+    data_type: varchar
+    description: 'The dim_place key of the row''s place, the same key on every fact and mart, matched as the source
+      contract''s conformedDimensions declares, and never guessed. Empty where the publisher''s label or code names
+      no place in dim_place or more than one: the row is kept and flag_unmapped_places queues it. Also empty, and
+      not queued, where the contract says the label is only part of a place or a network''s catchment, or marks
+      a suppressed or unknown value, or the row has no label.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: place_key
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_all_empty:
+        name: fct_cdc_arln_cauris_place_key_filled
+        config:
+          severity: '{{ ''error'' if var(''live_only_models'', false) else ''warn'' }}'
+    - relationships:
+        name: fct_cdc_arln_cauris_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key

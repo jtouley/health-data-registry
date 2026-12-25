@@ -37,7 +37,7 @@ body:
         - "area: refresh (adapters, crawl, the lake, the weekly refresh)"
         - "area: eval (question sets, eval driver, scorer, sealed sets, smoke)"
         - "area: control-plane (owner decisions, change classes, the decision log)"
-        - "area: ci (workflows, the Trusted gate, budgets, branch hygiene)"
+        - "area: ci (workflows, the Trusted gate, CI time, branch hygiene)"
     validations: {required: true}
   - type: textarea
     id: what

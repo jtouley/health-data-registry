@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/icid_abstracts.odcs.yaml
     contract_id: icid_abstracts
-    contract_version: 0.2.0
+    contract_version: 0.3.1
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -297,8 +297,8 @@ models:
           dimension: completeness
           rule: fill_rate_abstract_text
           contract: contracts/icid_abstracts.odcs.yaml
-          checks: No row has a value for the abstract's text, markup removed, kept only when its licence is a Creative
-            Commons one (abstract_tier public or private); empty for link-only rows.
+          checks: No row has a value for the abstract's text, markup removed, kept whenever an API returns it, whatever
+            its licence (the maintainer's decision of 23 Dec 2026); empty when no API gives one.
   - odcs_check:
       name: icid_abstracts_fill_rate_abstract_licence
       arguments:
@@ -313,7 +313,7 @@ models:
           contract: contracts/icid_abstracts.odcs.yaml
           checks: No row has a value for the article's licence as the API gives it (a URL such as https://creativecommons.org/licenses/by/4.0/,
             or an id such as cc-by), or Crossref's text-mining licence when that is all it gives (such a licence
-            never allows keeping the text); empty when no API gives one.
+            never makes the text republishable); empty when no API gives one.
   - odcs_check:
       name: icid_abstracts_fill_rate_pubmed_pmid
       arguments:
@@ -657,8 +657,8 @@ models:
       missing_codes: []
   - name: abstract_text
     data_type: varchar
-    description: The abstract's text, markup removed, kept only when its licence is a Creative Commons one (abstract_tier
-      public or private); empty for link-only rows.
+    description: The abstract's text, markup removed, kept whenever an API returns it, whatever its licence (the
+      maintainer's decision of 23 Dec 2026); empty when no API gives one.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -668,9 +668,9 @@ models:
       missing_codes: []
   - name: abstract_tier
     data_type: varchar
-    description: 'Where the abstract''s text may go: public (CC BY or CC0, with every attribution field), private
-      (another Creative Commons licence, e.g. BY-NC-ND) or link_only (a publisher''s own licence, no licence, or
-      no text from any API).'
+    description: 'What the abstract''s licence allows for its text: public (CC BY or CC0, with every attribution
+      field), private (another Creative Commons licence, e.g. BY-NC-ND) or link_only (a publisher''s own licence,
+      no licence, or no text from any API).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -682,7 +682,7 @@ models:
     data_type: varchar
     description: The article's licence as the API gives it (a URL such as https://creativecommons.org/licenses/by/4.0/,
       or an id such as cc-by), or Crossref's text-mining licence when that is all it gives (such a licence never
-      allows keeping the text); empty when no API gives one.
+      makes the text republishable); empty when no API gives one.
     meta:
       logical_type: string
       physical_type: VARCHAR

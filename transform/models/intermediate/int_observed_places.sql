@@ -2,23 +2,34 @@
 -- A place label matches dim_place by name (label_key: case, edge spaces and dots ignored) at the levels the
 -- source reports, or by its contract's conformedDimensions label; FIPS sources build the key (county 000 is
 -- the Census file's state row). dim_place's label aliases (readIn: labels) are matched too. A label that names
--- no place in dim_place is left out.
+-- no place in dim_place, or names more than one, is left out of this observed list; flag_unmapped_places queues it for review.
+-- Only sources whose coverage block declares places are listed: the coverage reconciliation reads this model.
 select 'cdc_nndss_weekly' as dataset_id, k.place_key as place_key, cast(src."year" as bigint) as year,
     count(*) as row_count
 from {{ ref('int_cdc_nndss_weekly') }} as src
 join (
-        select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
-        from {{ ref('dim_place') }}
-        where place_level in ('nation', 'region', 'state', 'city')
-        union select 'US RESIDENTS', 'USA'
-        union select 'COMMONWEALTH OF NORTHERN MARIANA ISLANDS', 'US-69'
-        union select 'US VIRGIN ISLANDS', 'US-78'
-        union select 'NATION', 'USA'
-        union select 'NATIONAL', 'USA'
-        union select 'NEW YORK STATE', 'US-36'
-        union select 'US', 'USA'
-        union select 'UNITED STATES', 'USA'
-        union select 'USA', 'USA'
+        select label_key, min(place_key) as place_key
+        from (
+            select regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
+            from {{ ref('dim_place') }}
+            where place_level in ('nation', 'region', 'state', 'city')
+            and regexp_replace(upper(trim(CAST(place_name AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('COMMONWEALTH OF NORTHERN MARIANA ISLANDS', 'US RESIDENTS', 'US VIRGIN ISLANDS')
+            union select regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') as label_key, place_key
+            from {{ ref('dim_place') }}
+            where postal is not null and place_level in ('nation', 'region', 'state', 'city')
+            and regexp_replace(upper(trim(CAST(postal AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('COMMONWEALTH OF NORTHERN MARIANA ISLANDS', 'US RESIDENTS', 'US VIRGIN ISLANDS')
+            union select 'US RESIDENTS', 'USA'
+            union select 'COMMONWEALTH OF NORTHERN MARIANA ISLANDS', 'US-69'
+            union select 'US VIRGIN ISLANDS', 'US-78'
+            union select 'NATION', 'USA'
+            union select 'NATIONAL', 'USA'
+            union select 'NEW YORK STATE', 'US-36'
+            union select 'US', 'USA'
+            union select 'UNITED STATES', 'USA'
+            union select 'USA', 'USA'
+        ) as named
+        group by label_key
+        having count(distinct place_key) = 1
     ) as k on regexp_replace(upper(trim(CAST(src."states" AS VARCHAR), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') = k.label_key
 where src."states" IS NOT NULL and src."year" IS NOT NULL
 group by all

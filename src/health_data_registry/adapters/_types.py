@@ -16,8 +16,10 @@ from health_data_registry.source_config import CONFIG_MODELS
 def _socrata(read: Read) -> Iterator[Page]:
     from health_data_registry.adapters import socrata
 
+    where = socrata.scope_where(read.scope, read.config.ask_by.date_field) if read.scope else None
     return socrata.pages(read.entry, read.get, max_rows=read.max_rows, fields=read.fields,
-                         page_size=read.config.page_size, select=read.config.select)  # fmt: skip
+                         page_size=read.config.page_size, select=read.config.select,
+                         max_pages=read.config.max_pages, where=where)  # fmt: skip
 
 
 def _odata(read: Read) -> Iterator[Page]:
@@ -53,12 +55,16 @@ register(
     AdapterType(
         "socrata", CONFIG_MODELS["socrata"], _socrata, _lazy("socrata", "publisher_fields"),
         own_paths=lambda entry: [f"/api/views/{entry.source.dataset}.json"],
+        scoped_pages=True,  # the states and years a question names, where the catalog declares ask_by
     )
 )  # fmt: skip
 register(AdapterType("odata", CONFIG_MODELS["odata"], _odata, _lazy("odata", "publisher_fields")))
 register(
-    AdapterType("https_csv", CONFIG_MODELS["https_csv"], _https_csv, _lazy("https_csv", "publisher_fields"))
-)
+    AdapterType(
+        "https_csv", CONFIG_MODELS["https_csv"], _https_csv, _lazy("https_csv", "publisher_fields"),
+        reads_files=True,
+    )
+)  # fmt: skip
 register(
     AdapterType(
         "https_file", CONFIG_MODELS["https_file"], _lazy("https_file", "pages"), _lazy("https_file", "publisher_fields"),

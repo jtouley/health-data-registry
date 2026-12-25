@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/models/dim_cdc_svi_county.odcs.yaml
     contract_id: dim_cdc_svi_county
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: &id001
     - county_fips
@@ -47,8 +47,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_cdc_svi_county_county_fips_not_null
   - name: place_key
     data_type: varchar
     description: 'The conformed place key, in dim_place''s key grammar (ADR 0020): US- and the five-digit county
@@ -64,8 +65,16 @@ models:
         concat:
         - text: US-
         - county_fips
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_all_empty:
+        name: dim_cdc_svi_county_place_key_filled
+        config:
+          severity: '{{ ''error'' if var(''live_only_models'', false) else ''warn'' }}'
+    - relationships:
+        name: dim_cdc_svi_county_place_key_in_dim_place
+        arguments:
+          to: ref('dim_place')
+          field: place_key
   - name: state_fips
     data_type: varchar
     description: Two-digit state FIPS code.
@@ -76,8 +85,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_cdc_svi_county_state_fips_not_null
   - name: state_abbr
     data_type: varchar
     description: Two-letter state postal abbreviation.
@@ -88,8 +98,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_cdc_svi_county_state_abbr_not_null
   - name: state_name
     data_type: varchar
     description: State name as published.
@@ -100,8 +111,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_cdc_svi_county_state_name_not_null
   - name: county_name
     data_type: varchar
     description: County name with its type as published; repeats across states, so join on county_fips.
@@ -112,8 +124,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_cdc_svi_county_county_name_not_null
   - name: svi_edition
     data_type: varchar
     description: The SVI edition the ranks come from (2022). Ranks from different editions are not comparable (publisher's
@@ -127,8 +140,9 @@ models:
       missing_codes: []
       derived_by:
         value: '2022'
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_cdc_svi_county_svi_edition_not_null
   - name: ranking_scope
     data_type: varchar
     description: 'Which counties the ranks are relative to: all US counties in the 50 states and DC (the U.S. database).
@@ -142,8 +156,9 @@ models:
       missing_codes: []
       derived_by:
         value: US counties (50 states and DC)
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_cdc_svi_county_ranking_scope_not_null
   - name: acs_period
     data_type: varchar
     description: The American Community Survey five-year period the ranks and population are built from (2018-2022).
@@ -156,8 +171,9 @@ models:
       missing_codes: []
       derived_by:
         value: 2018-2022
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_cdc_svi_county_acs_period_not_null
   - name: rank_overall
     data_type: double
     description: Overall SVI percentile rank among US counties, 0 to 1, higher is more vulnerable, as published.
@@ -303,8 +319,9 @@ models:
             below: 09191
           then: true
         otherwise: false
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_cdc_svi_county_is_connecticut_planning_region_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source
@@ -316,8 +333,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_cdc_svi_county_snapshot_id_not_null
   - name: raw_sha256
     data_type: varchar
     description: 'The sha256 fingerprint of the raw file the row was parsed from: the exact bytes the publisher
@@ -329,5 +347,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: dim_cdc_svi_county_raw_sha256_not_null

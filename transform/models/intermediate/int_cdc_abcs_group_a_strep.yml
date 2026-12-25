@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/cdc_abcs_group_a_strep.odcs.yaml
     contract_id: cdc_abcs_group_a_strep
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
   data_tests:
   - odcs_check:

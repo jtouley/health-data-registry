@@ -17,9 +17,9 @@
   - contracts/_change_classes.yaml changed in a pull request that changes anything else;
   - the go-live config (control_plane/golive.yaml) or run export (control_plane/readiness_runs/) changed in a pull
     request that changes anything else (hard rule 17);
-  - the limits config (control_plane/limits.yaml), the research index's tag rules
-    (control_plane/research_tags.yaml) or the discovery config (control_plane/discovery.yaml) changed in a pull
-    request that changes anything else (hard rule 16).
+  - the research index's tag rules (control_plane/research_tags.yaml) or the live checks' config
+    (control_plane/live_checks.yaml), the mutation run's sizing (control_plane/mutation.toml) or ingestion's limits
+    (control_plane/ingestion.yaml) changed in a pull request that changes anything else (hard rule 16).
 
 It prints a note, without failing, when a contract served from the open data hub (catalog `hosting: public`, at the
 merge base or now) changes with no maintainer's decision letting it read the release built with the exact text it
@@ -58,11 +58,13 @@ from health_data_registry.contract_changes import (
 )
 from health_data_registry.registry import load_yaml
 
-# The limits config: nothing reads it since the maintainer's decision of 12 Dec 2026 removed the hosted rate limits.
-# It is still kept in pull requests of its own until a pull request that changes nothing else removes it.
-LIMITS_CONFIG = PurePosixPath("control_plane/limits.yaml")
-# The discovery config (ADR 0025, #911): read by the discovery job, kept in pull requests of its own (hard rule 16).
-DISCOVERY_CONFIG = PurePosixPath("control_plane/discovery.yaml")
+# The live checks' config (#526): the nightly live checks' retry wait, read by scripts/live_checks_nightly.py, kept in
+# pull requests of its own (hard rule 16).
+LIVE_CHECKS_CONFIG = PurePosixPath("control_plane/live_checks.yaml")
+# The manual mutation run's sizing (#944), read by scripts/mutate_changed.py, kept in pull requests of its own.
+MUTATION_CONFIG = PurePosixPath("control_plane/mutation.toml")
+# Ingestion's limits (ADR 0029), read by landing.py, kept in pull requests of its own.
+INGESTION_CONFIG = PurePosixPath("control_plane/ingestion.yaml")
 
 
 def _git(root: Path, *args: str) -> bytes:
@@ -137,9 +139,10 @@ def configs(root: Path, base: str) -> list[ChangeConfig]:
 
 
 def isolation(changed: Sequence[tuple[str, str]], base_has: Mapping[str, bool]) -> list[str]:
-    """The change-class config, the owner-decision export, the go-live config and run export, and the limits config
-    (control_plane/limits.yaml), the tag rules (control_plane/research_tags.yaml) and the discovery config
-    (control_plane/discovery.yaml) each change only in a pull request of their own."""
+    """The change-class config, the owner-decision export, the go-live config and run export, the tag rules
+    (control_plane/research_tags.yaml), the live checks' config (control_plane/live_checks.yaml), the mutation
+    run's sizing (control_plane/mutation.toml) and ingestion's limits (control_plane/ingestion.yaml) each change only
+    in a pull request of their own."""
     from health_data_registry import decisions, golive, research_tags
 
     paths = sorted({p for _, p in changed})
@@ -147,17 +150,19 @@ def isolation(changed: Sequence[tuple[str, str]], base_has: Mapping[str, bool]) 
     export = decisions.EXPORT_DIR.as_posix()
     runs = golive.EXPORT_DIR.as_posix()
     golive_config = golive.CONFIG_PATH.as_posix()
-    limits_config = LIMITS_CONFIG.as_posix()
     tags_config = research_tags.CONFIG_PATH.as_posix()
-    discovery_config = DISCOVERY_CONFIG.as_posix()
+    live_checks_config = LIVE_CHECKS_CONFIG.as_posix()
+    mutation_config = MUTATION_CONFIG.as_posix()
+    ingestion_config = INGESTION_CONFIG.as_posix()
     groups: dict[str, tuple[Callable[[str], bool], str]] = {
         CONFIG.as_posix(): (lambda p: p == CONFIG.as_posix(), "the change-class config"),
         export: (lambda p: p.startswith(export + "/"), "the owner-decision export"),
         runs: (lambda p: p.startswith(runs + "/"), "the go-live run export"),
         golive_config: (lambda p: p == golive_config, "the go-live config (hard rule 17)"),
-        limits_config: (lambda p: p == limits_config, "the limits config (hard rule 16)"),
         tags_config: (lambda p: p == tags_config, "the research index's tag rules (hard rule 16)"),
-        discovery_config: (lambda p: p == discovery_config, "the discovery config (hard rule 16)"),
+        live_checks_config: (lambda p: p == live_checks_config, "the live checks' config (hard rule 16)"),
+        mutation_config: (lambda p: p == mutation_config, "the mutation run's sizing (hard rule 16)"),
+        ingestion_config: (lambda p: p == ingestion_config, "ingestion's limits (hard rule 16)"),
     }
     for key, (member, what) in groups.items():
         mine = [p for p in paths if member(p)]
@@ -309,7 +314,7 @@ def _history_problems(
         contract_path = contract_file(root, cid) if cid else None
         known = (
             set(
-                _git(root, "log", commit, "--format=", "--raw", "--no-abbrev", "--", contract_path)
+                _git(root, "log", "-m", commit, "--format=", "--raw", "--no-abbrev", "--", contract_path)
                 .decode()
                 .split()
             )
@@ -383,10 +388,11 @@ def check(root: Path, base: str, also_history: Sequence[str] = ()) -> tuple[list
             decisions.EXPORT_DIR.as_posix(): base_export is not None,
             golive.EXPORT_DIR.as_posix(): base_runs is not None,
             golive.CONFIG_PATH.as_posix(): show(root, commit, golive.CONFIG_PATH.as_posix()) is not None,
-            LIMITS_CONFIG.as_posix(): show(root, commit, LIMITS_CONFIG.as_posix()) is not None,
             research_tags.CONFIG_PATH.as_posix(): show(root, commit, research_tags.CONFIG_PATH.as_posix())
             is not None,
-            DISCOVERY_CONFIG.as_posix(): show(root, commit, DISCOVERY_CONFIG.as_posix()) is not None,
+            LIVE_CHECKS_CONFIG.as_posix(): show(root, commit, LIVE_CHECKS_CONFIG.as_posix()) is not None,
+            MUTATION_CONFIG.as_posix(): show(root, commit, MUTATION_CONFIG.as_posix()) is not None,
+            INGESTION_CONFIG.as_posix(): show(root, commit, INGESTION_CONFIG.as_posix()) is not None,
         },
     )
     before = decisions.parse_events(base_export.decode("utf-8")) if base_export is not None else ()

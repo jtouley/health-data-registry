@@ -14,7 +14,6 @@ import pytest
 
 from health_data_registry.registry import RegistryError, parse_contract
 from health_data_registry.staging import (
-    PublisherDataRefused,
     inline_flag,
     inline_number,
     stage,
@@ -98,18 +97,18 @@ def test_a_new_code_is_kept_and_reported_never_a_failed_load() -> None:
     assert "'1,5', 'NA'" in report.notes()[0]
 
 
-def test_without_an_inline_flag_a_new_code_still_stops_the_load() -> None:
+def test_without_an_inline_flag_a_new_code_is_left_empty_and_flagged() -> None:
     contract = _contract(flag=False)
     assert inline_flag(contract, contract.column("cases")) is None
-    with pytest.raises(
-        PublisherDataRefused, match="has 'NA' in cases, which is neither a bigint value nor a missing code"
-    ):
-        _stage(contract, ["NA"])
+    rows, report = _stage(contract, ["NA"])
+    assert rows[0][1] is None and report.problems == (
+        ("cases", "the publisher sent something here that isn't a whole number", 1),
+    )
 
 
-def test_a_fraction_in_a_count_still_stops_the_load_with_an_inline_flag() -> None:
-    with pytest.raises(Exception, match="has a fraction"):
-        _stage(_contract(), ["1,234.5"])
+def test_a_fraction_in_a_count_is_never_made_a_count_even_with_an_inline_flag() -> None:
+    rows, _report = _stage(_contract(), ["1,234.5"])
+    assert rows[0][1] is None
 
 
 def test_a_double_keeps_its_decimals_and_drops_only_grouping() -> None:
@@ -177,27 +176,14 @@ def test_the_python_reading_of_digit_grouping_matches_the_sql_one(text: str) -> 
     assert sql is not None and ungroup(text, ",") == sql[0]
 
 
-def _two_counts() -> Any:
-    def count(name: str) -> dict[str, Any]:
-        return {"name": name, "physicalType": "BIGINT", "logicalType": "integer", "description": "Cases.",
-                "customProperties": [{"property": "role", "value": "measure"}]}  # fmt: skip
-
-    doc = {
-        "apiVersion": "v3.2.0", "kind": "DataContract", "id": "toy", "version": "0.1.0",
-        "schema": [{"name": "toy", "customProperties": [{"property": "totalRows", "value": "none"}],
-                    "properties": [count("first"), count("second")]}],
-        "customProperties": [{"property": "unreliableRule", "value": {"kind": "none", "description": "None."}}],
-    }  # fmt: skip
-    return parse_contract(doc, expected_id="toy")
+def test_a_percent_sign_is_taken_off_a_number_only() -> None:
+    contract = _contract([{"property": "percentSign", "value": True}], ptype="DOUBLE", flag_props=[
+        {"property": "inlineCodes", "value": True}])  # fmt: skip
+    rows, _report = _stage(contract, ["12.5%", " 7 % ", "31", "%", "about 5%"])
+    assert [r[1:] for r in rows] == [(12.5, None), (7.0, None), (31.0, None), (None, "%"), (None, "about 5%")]
 
 
-@pytest.mark.parametrize(("first", "second"), [("1.5", "N/A"), ("N/A", "1.5"), ("1.5", "2")])
-def test_a_fraction_beside_an_undeclared_code_is_still_refused_in_plain_words(
-    first: str, second: str
-) -> None:
-    # Review of #1082: whichever error the database meets first, the load stops with a plain refusal.
-    con = duckdb.connect()
-    con.execute("CREATE TABLE src (first VARCHAR, second VARCHAR)")
-    con.execute("INSERT INTO src VALUES ('3', '4'), (?, ?)", [first, second])
-    with pytest.raises(PublisherDataRefused, match=r"has a fraction|has 'N/A' in"):
-        stage(con, _two_counts(), "src", table="t")
+@pytest.mark.parametrize(("value", "ptype"), [(True, "BIGINT"), ("yes", "DOUBLE")])
+def test_percent_sign_goes_on_a_number_with_decimals(value: Any, ptype: str) -> None:
+    with pytest.raises(RegistryError, match="percentSign"):
+        _contract([{"property": "percentSign", "value": value}], flag=False, ptype=ptype)

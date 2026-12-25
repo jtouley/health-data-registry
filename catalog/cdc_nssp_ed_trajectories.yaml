@@ -1,5 +1,6 @@
 id: cdc_nssp_ed_trajectories
 title: NSSP Emergency Department Visit Trajectories by State and Sub-State Regions (COVID-19, Influenza, RSV, Combined)
+summary: "NSSP weekly percent of emergency department visits for COVID-19, influenza, RSV and combined, with trends and levels, by state, Health Service Area and nationally."
 agency: CDC
 publisher: "Centers for Disease Control and Prevention, National Syndromic Surveillance Program (NSSP)"
 level: federal

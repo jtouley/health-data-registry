@@ -22,7 +22,8 @@ aggregators (ADR 0014, the maintainer's decision of 25 Nov 2026):
 
 Each API's answer becomes ``ApiRecord`` rows; ``merge`` folds them into one ``Abstract`` per DOI (the same DOI
 from two APIs is one record). Nothing is inferred: titles and author names are as the API gives them (markup
-removed), and an abstract's text is kept only when its licence allows (``abstract_tier``).
+removed), and an abstract's text is kept whenever an API returns it, with its licence and the tier read from it
+beside it as facts (``abstract_tier``; the maintainer's decision of 23 Dec 2026).
 """
 
 from __future__ import annotations
@@ -182,11 +183,9 @@ def licence_kind(licence: str | None) -> Literal["cc-by", "cc0", "cc-other", "ot
 
 
 def abstract_tier(licence: str | None, *, has_text: bool) -> Tier:
-    """Where an abstract's text may go: public (CC BY or CC0, shared only with full attribution:
-    registry.require_attribution), private (another CC licence) or link_only.
-
-    link_only also covers every abstract whose licence is a publisher's own or unknown, and every DOI for which
-    no API gave text: only the link and metadata are kept.
+    """What an abstract's licence allows for its text: public (CC BY or CC0, republishable only with full
+    attribution: registry.require_attribution), private (another CC licence) or link_only (a publisher's own or
+    unknown licence, or no text from any API). A fact stored beside the text; it doesn't decide whether text is kept.
     """
     if not has_text:
         return "link_only"
@@ -289,7 +288,7 @@ def crossref_authors(authors: Any) -> str | None:
 def crossref_licence(licences: Any) -> str | None:
     """The article's licence: the version-of-record one, else an unspecified one, else the text-mining licence
     (e.g. Elsevier's user licence, all AJIC gives), so every record names the terms it came with. Only a Creative
-    Commons licence ever lets text be kept (abstract_tier); a text-mining licence never does."""
+    Commons licence makes text republishable (abstract_tier); a text-mining licence never does."""
     if not isinstance(licences, list):
         return None
     by_version: dict[str, list[str]] = {}
@@ -482,7 +481,7 @@ class _Acc:
 def merge(records: Iterable[ApiRecord]) -> dict[str, Abstract]:
     """One Abstract per DOI. Each field comes from the first API in API_ORDER that gives it; the abstract text
     and its licence always come together from one API: the first that gives text and a licence, else the first
-    that gives text (whose licence is then unknown, so the text is link_only). A licence is never borrowed from
+    that gives text (whose licence is then unknown, so its tier is link_only). A licence is never borrowed from
     another API's answer for the text (hard rule 1); with no text, the licence shown is the first given.
 
     The result doesn't depend on the order records arrive in, and merging a DOI's records again changes nothing.

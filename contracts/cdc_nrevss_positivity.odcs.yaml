@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nrevss_positivity
 name: Percent of Tests Positive for Viral Respiratory Pathogens (NREVSS)
-version: 0.1.1
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -33,6 +33,13 @@ schema:
         value: none
         description: "No total or combined row: three columns, one row per week and virus (648 rows, 216 weeks x 3 viruses, 2022-10-01 to 2026-11-14, on 2026-11-25). No percent is ever added in any case."
       - {property: tableShape, value: surveillance_series}
+      - property: conformedDimensions
+        value:
+          place:
+            match: fixed
+            matchOnly: true
+            fixed: {key: USA, level: nation}
+        description: "National weekly positivity for the United States."
       - property: idDimensions
         value:
           condition: pathogen
@@ -41,7 +48,11 @@ schema:
           organismResistance: null
           period: week_end
           provisionalFlag: null
-        description: "Condition is the virus in pathogen (Influenza, COVID-19, RSV; column description). A positive test is a laboratory result, not a case, so there is no case definition or case status. No subtype or resistance field. Period is the MMWR week, by its Saturday. The dataset description says all data are provisional; there is no per-row provisional column."
+          datasetStatus:
+            status: provisional
+            statement: "All data are provisional and subject to change."
+            source: https://data.cdc.gov/api/views/seuz-s2cv.json
+        description: "Condition is the virus in pathogen (Influenza, COVID-19, RSV; column description). A positive test is a laboratory result, not a case, so there is no case definition or case status. No subtype or resistance field. Period is the MMWR week, by its Saturday. There is no per-row provisional column; the dataset description says 'All data are provisional and subject to change.' (re-read 2026-12-02), so datasetStatus marks every row provisional with that statement (#191)."
     quality:
       - id: rows_raw_to_staging
         type: custom

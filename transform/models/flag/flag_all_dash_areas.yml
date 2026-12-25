@@ -37,8 +37,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_all_dash_areas_states_not_null
   - name: label
     data_type: varchar
     description: Condition, as NNDSS names it.
@@ -49,8 +50,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_all_dash_areas_label_not_null
   - name: first_year
     data_type: bigint
     description: First MMWR year published for the pair.
@@ -61,8 +63,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_all_dash_areas_first_year_not_null
   - name: last_year
     data_type: bigint
     description: Last MMWR year published for the pair.
@@ -73,8 +76,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_all_dash_areas_last_year_not_null
   - name: weeks
     data_type: bigint
     description: How many published weeks there are for the pair, every one of them '-'.
@@ -85,8 +89,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_all_dash_areas_weeks_not_null
   - name: reason
     data_type: varchar
     description: Why the row is in the queue, in plain words.
@@ -97,5 +102,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_all_dash_areas_reason_not_null

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_covid_adult_coverage
 name: "COVID-19 Vaccination Coverage, Overall and by Selected Demographics and Jurisdiction, Among Adults 18 Years and Older, by Season"
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -32,6 +32,15 @@ schema:
         value: none
         description: "No total row is read as one: National, the HHS regions, the states and the parts of states sit side by side, and Overall sits beside the groups; every metric reads one published estimate (57,210 rows on 2026-11-25)."
       - {property: tableShape, value: estimate_table}
+      - property: conformedDimensions
+        value:
+          place:
+            match: state_name
+            matchOnly: true
+            column: geographic_name
+            places:
+              National: {key: USA, level: nation}
+        description: "The place CDC names. National is the nation; Region 1 to Region 10 and parts of states are queued."
       - property: idDimensions
         value:
           condition: vaccine

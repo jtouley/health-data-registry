@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_haicviz_isa.odcs.yaml
     contract_id: cdc_haicviz_isa
-    contract_version: 0.3.1
+    contract_version: 0.4.0
     contract_status: draft
     primary_key: &id001
     - yearname
@@ -36,8 +36,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_haicviz_isa_yearname_not_null
   - name: topic
     data_type: varchar
     description: 'What the figure measures: Case rates or Death rates, Syndromes (share of cases by syndrome), or
@@ -49,8 +50,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_haicviz_isa_topic_not_null
   - name: viewby
     data_type: varchar
     description: 'Which breakdown the row belongs to: All cases, Age, Sex, Race, Epi class, Dialysis, Syndromes,
@@ -62,8 +64,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_haicviz_isa_viewby_not_null
   - name: series
     data_type: varchar
     description: 'The group the figure is for: All cases, an age group (such as 50-64 years), a sex, a race, an
@@ -76,8 +79,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_haicviz_isa_series_not_null
   - name: value
     data_type: double
     description: 'The published figure for the row''s topic and group: a rate for Case rates and Death rates, or

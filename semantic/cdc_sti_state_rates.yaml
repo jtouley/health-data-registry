@@ -1,8 +1,9 @@
 dataset: cdc_sti_state_rates
+# 0.2.0: what the publisher advises about comparing or trending these figures (publisher_advice), in its own words.
 # 0.1.0: first draft. Every figure is one published rate, read from its own cell with CDC's code beside it where no
 # rate was published; nothing is ever added. Congenital syphilis is per 100,000 live births and the other three per
 # 100,000 population, so each has its own measure and metric and the two are never shown under one unit.
-version: 0.1.0
+version: 0.2.0
 dimensions:
   - {name: year, column: year, type: time, grain: year, non_additive: false, description: "Year; for congenital syphilis, the infant's year of birth."}
   - name: condition
@@ -78,3 +79,8 @@ generic_series:
     measure: rate
     location_dimension: place
     time_dimension: year
+publisher_advice:
+  - limits: [places]
+    kind: caution
+    quote: "comparisons of case numbers and rates between jurisdictions should be interpreted with caution."
+    source: https://www.cdc.gov/sti-statistics/media/pdfs/2025/09/2023_STI_Surveillance_Report_FINAL_508.pdf

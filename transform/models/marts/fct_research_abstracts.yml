@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_research_abstracts.odcs.yaml
     contract_id: fct_research_abstracts
-    contract_version: 0.2.0
+    contract_version: 0.2.1
     contract_status: draft
     primary_key: &id001
     - source_id
@@ -46,8 +46,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_research_abstracts_source_id_not_null
   - name: doi
     data_type: varchar
     description: 'The abstract''s DOI in lower case, without a resolver prefix: one abstract.'
@@ -58,8 +59,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_research_abstracts_doi_not_null
   - name: conference
     data_type: varchar
     description: The conference the abstract was presented at, as its catalog entry names it (e.g. IDWeek, SHEA
@@ -71,8 +73,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_research_abstracts_conference_not_null
   - name: year
     data_type: integer
     description: The conference year the abstract was presented in, from the catalog's supplement for that year;
@@ -84,8 +87,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_research_abstracts_year_not_null
   - name: granularity
     data_type: varchar
     description: 'What one DOI is in that conference year: abstract (one DOI per abstract) or congress (one DOI
@@ -97,8 +101,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_research_abstracts_granularity_not_null
   - name: abstract_number
     data_type: varchar
     description: The abstract or poster number printed at the start of its title (e.g. 568 or P-1589); empty when
@@ -125,8 +130,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_research_abstracts_title_not_null
   - name: authors
     data_type: varchar
     description: Authors in published order, separated by '; '; cite them with every use of the abstract.
@@ -259,8 +265,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_research_abstracts_doi_url_not_null
   - name: page_url
     data_type: varchar
     description: The abstract's own page; for these four conferences the same doi.org link as doi_url.
@@ -271,8 +278,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_research_abstracts_page_url_not_null
   - name: condition_tags
     data_type: varchar
     description: 'Conditions the title or text names, by our fixed word rules, separated by ''; ''. One abstract
@@ -338,11 +346,10 @@ models:
           severity: warn
   - name: abstract_tier
     data_type: varchar
-    description: 'Where the abstract''s text may go under its licence: public (CC BY or CC0, shareable with every
-      attribution field), private (another Creative Commons licence: the text may be kept but not published) or
-      link_only (no text may be kept; read it at the DOI link). This is about the text''s licence, not where the
-      row lives: every row of this table is in the private tier, whatever its abstract_tier. The text itself is
-      never in this table.'
+    description: 'What the abstract''s licence allows for its text: public (CC BY or CC0, shareable with every attribution
+      field), private (another Creative Commons licence: not republished) or link_only (a publisher''s own or unknown
+      licence, or no text from any API). This is about the text''s licence, not where the row lives: every row of
+      this table is in the private tier, whatever its abstract_tier. The text itself is never in this table.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -350,8 +357,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_research_abstracts_abstract_tier_not_null
   - name: abstract_licence
     data_type: varchar
     description: The article's licence as the API gives it (a URL or an id such as cc-by); empty when no API gives
@@ -399,8 +407,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_research_abstracts_metadata_sources_not_null
   - name: metadata_terms
     data_type: varchar
     description: 'The terms of each API''s metadata, as each API''s documentation states them: carried with every
@@ -412,8 +421,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_research_abstracts_metadata_terms_not_null
   - name: source_url
     data_type: varchar
     description: The Crossref request that listed this DOI (hard rule 8).
@@ -424,8 +434,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_research_abstracts_source_url_not_null
   - name: raw_sha256
     data_type: varchar
     description: SHA-256 of that Crossref response as received, kept in the source's private area (hard rule 8).
@@ -436,8 +447,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_research_abstracts_raw_sha256_not_null
   - name: retrieved_at
     data_type: varchar
     description: 'When this registry read the abstract''s listing from Crossref, in UTC, as the source stores it
@@ -450,8 +462,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_research_abstracts_retrieved_at_not_null
   - name: store_version
     data_type: varchar
     description: 'The version of the source''s private store the row was read from: ''private-'' and a digest of
@@ -463,8 +476,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_research_abstracts_store_version_not_null
   - name: store_sha256
     data_type: varchar
     description: The sha256 of the private partition file the row was read from, checked against its manifest before
@@ -476,5 +490,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: fct_research_abstracts_store_sha256_not_null

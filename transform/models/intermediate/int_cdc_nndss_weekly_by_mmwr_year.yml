@@ -5,7 +5,7 @@ models:
   description: 'One row per group and mmwr_year of int_cdc_nndss_weekly: the running total cases_year_to_date read
     once per mmwr_year (see the generated SQL''s header), with whether the mmwr_year is complete.'
   config:
-    materialized: view
+    materialized: table
     contract:
       enforced: true
     tags:
@@ -75,7 +75,7 @@ models:
       a number, at the group's last mmwr_week; exactly as written, empty where there is none.
   - name: cases_year_to_date_flag_meaning
     data_type: varchar
-    description: What that flag means, in the codebook's words (the contract's flagCodes).
+    description: What that flag means, in the codebook's words (the contract's codes).
   - name: cases_year_to_date_not_reported
     data_type: boolean
     description: 'True where no mmwr_week has a number and the flag at the group''s last mmwr_week is the code the
@@ -135,7 +135,7 @@ models:
       a number, at the group's last mmwr_week; exactly as written, empty where there is none.
   - name: cases_prior_year_to_date_flag_meaning
     data_type: varchar
-    description: What that flag means, in the codebook's words (the contract's flagCodes).
+    description: What that flag means, in the codebook's words (the contract's codes).
   - name: cases_prior_year_to_date_not_reported
     data_type: boolean
     description: 'True where no mmwr_week has a number and the flag at the group''s last mmwr_week is the code the

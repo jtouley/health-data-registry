@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_nwss_wval.odcs.yaml
     contract_id: cdc_nwss_wval
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: &id001
     - site
@@ -37,8 +37,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nwss_wval_site_not_null
   - name: pathogen_target
     data_type: varchar
     description: 'The virus the activity level is for, as CDC labels it: SARS-CoV-2 (the virus that causes COVID-19),
@@ -50,8 +51,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nwss_wval_pathogen_target_not_null
   - name: week_end
     data_type: date
     description: The last day of the CDC/MMWR reporting week the samples were collected in, always a Saturday (column
@@ -63,8 +65,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nwss_wval_week_end_not_null
   - name: state_territory
     data_type: varchar
     description: The state, District of Columbia, US territory or Freely Associated State the treatment plant is
@@ -77,8 +80,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nwss_wval_state_territory_not_null
   - name: counties_served
     data_type: varchar
     description: The counties and county equivalents (independent cities, parishes, census areas) the site serves,
@@ -127,8 +131,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nwss_wval_source_not_null
   - name: site_wval
     data_type: double
     description: 'The site''s wastewater viral activity level (WVAL) for the week (column description). CDC''s WVAL
@@ -204,8 +209,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_nwss_wval_date_updated_not_null
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

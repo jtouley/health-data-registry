@@ -1,0 +1,94 @@
+# 0.1.0: first draft. Every figure is read from its one published cell; nothing is added or averaged.
+dataset: cdc_nwss_h5
+version: 0.1.0
+dimensions:
+- name: target
+  column: pcr_target
+  type: categorical
+  non_additive: true
+  non_additive_reason: different targets are different measurements
+  description: The PCR target measured.
+  separates: true
+- name: sample_date
+  column: sample_collect_date
+  type: time
+  grain: week
+  non_additive: true
+  non_additive_reason: one sample's concentration can't be added to another's
+  description: The day the sample was collected; read as the MMWR week it falls in.
+- name: place
+  column: state_territory
+  type: categorical
+  non_additive: true
+  non_additive_reason: a state's rows are separate samples from separate sites
+  description: The treatment plant's state or territory, two-letter.
+- name: sewershed
+  column: site
+  type: categorical
+  non_additive: true
+  non_additive_reason: CDC advises against comparing concentrations across sites
+  description: The sampling site, by CDC's anonymous identifier.
+  separates: true
+- name: units
+  column: pcr_target_units
+  type: categorical
+  non_additive: true
+  non_additive_reason: liquid and sludge units can't be mixed
+  description: Units of the concentration.
+  separates: true
+- name: detected
+  column: pcr_target_detect
+  type: categorical
+  non_additive: true
+  non_additive_reason: a yes or no is not added
+  description: Whether the target was detected in the sample.
+  per_figure: true
+- name: sample
+  column: sample_id
+  type: categorical
+  non_additive: true
+  non_additive_reason: each sample is its own measurement
+  description: The sample's anonymised identifier.
+  per_figure: true
+measures:
+- name: concentration
+  column: pcr_target_avg_conc
+  kind: estimate
+  unit: copies per litre of wastewater or per gram of dry sludge (see units)
+  description: The target's concentration in one sample.
+metrics:
+- name: wastewater_sample_target_concentration
+  description: The concentration of the target in one wastewater sample, as published; never added or averaged.
+  measure: concentration
+  aggregation: none
+  exclude_total_rows: false
+  uncertainty: none
+  uncertainty_reason: CDC publishes no interval for a sample's concentration.
+series:
+- condition: H5 in wastewater
+  label: 'H5 in wastewater: avian influenza A(H5) concentration in each sample (NWSS)'
+  metric: wastewater_sample_target_concentration
+  measure: estimate
+  filters:
+    target: fluav a h5
+  location_dimension: place
+  time_dimension: sample_date
+  asked_with: [wastewater, sewage, sewershed, NWSS]
+condition_synonyms:
+- synonym: H5
+  labels: [fluav a h5]
+  kind: other_name
+  source: https://data.cdc.gov/api/views/mtpu-urpp.json
+  quote: Avian Influenza A (H5)
+  note: The dataset's title names Avian Influenza A (H5); this source measures it in wastewater, not cases.
+- synonym: avian influenza
+  labels: [fluav a h5]
+  kind: other_name
+  source: https://data.cdc.gov/api/views/mtpu-urpp.json
+  quote: Avian Influenza A (H5)
+  note: The dataset's title names Avian Influenza A (H5); this source measures it in wastewater, not cases.
+publisher_advice:
+- limits:
+  - places
+  source: https://data.cdc.gov/api/views/mtpu-urpp.json
+  quote: It is not advised that wastewater concentrations be compared across sampling locations.

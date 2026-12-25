@@ -2,16 +2,18 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_covid_archive_daily
 name: Daily COVID-19 cases in Detroit (Detroit Health Department COVID-19 Archived Dashboard)
-version: 0.1.1
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
   purpose: "Daily COVID-19 cases in the City of Detroit, March 2020 to May 2026, as the Detroit Health Department's archived public COVID-19 dashboard charts them on its Timeline Cases tab."
-  usage: "Read one day, or add days into weeks, months or years for Detroit; a period with any day shown as '<16' gives the sum of the days that have a number, with how many had none (never counted as 0). Read live from the city; never stored."
+  usage: "Read one day, or add days into weeks, months or years for Detroit; a period with any day shown as '<16' gives the sum of the days that have a number, with how many had none (never counted as 0). Read from this source's private copy of dated reads of the dashboard, read once a week and never published; when the copy can't be read, the dashboard is read live for that answer."
   limitations: "An archived dashboard, not a dataset: the case definition and the meaning of the disease date are not in the data, and the layout can change without notice (the worksheet layout hash stops the load when it does)."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/TimelineCasesDashboard", description: "Dashboard view read (fetched 2026-11-24)"}
     - {type: businessDefinition, url: "https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/DashboardNotes", description: "The dashboard's Dashboard Notes tab (not opened; see openQuestions)"}
+context:
+  instructions: "Daily COVID-19 cases in Detroit from the city's archived dashboard. The dashboard does not give the case definition or say what its date means."
 servers:
   - id: detroit_tableau
     server: codtableau.detroitmi.gov
@@ -25,7 +27,18 @@ schema:
     logicalType: object
     description: "One row per day for the daily case bars (case_status 'Confirmed'), and one per day for the chart's 7-day average line (case_status empty; not read by any metric)."
     dataGranularityDescription: "disease date (day) x chart layer"
+    context:
+      instructions: "Read one day, or add days and say how many had no number."
+      constraints:
+        - id: marker-is-not-a-number
+          constraint: "Do not count a day shown as '<16' as 0, or give a number for it. The dashboard hides it."
     customProperties:
+      - property: conformedDimensions
+        value:
+          place:
+            match: fixed
+            fixed: {key: US-26163/detroit, level: city}
+        description: "Every row is the Detroit Health Department's own figure for the City of Detroit (dim_place US-26163/detroit), so a question about Detroit reads it. Whether a person is counted by residence stays open (geographyBasis)."
       - property: totalRows
         value: none
         description: "The Epi Curve Cases by Combined worksheet has no total row: 4,480 rows on 2026-11-24, 2,240 days for the bars and 2,240 for the 7-day average line. The dashboard's headline totals are separate worksheets, not read."
@@ -78,6 +91,11 @@ schema:
         required: false
         description: "COVID-19 cases in Detroit on the day, as the daily bar carries them. Empty where the dashboard shows the day as '<16' (see cases_flag), never the number behind the bar."
         customProperties:
+          - property: measureMeaning
+            value:
+              is: "COVID-19 cases in Detroit on the days the dashboard shows a number, by disease date."
+              isNot: "Not all of Detroit's COVID-19 cases where days are shown as '<16': a sum leaves those days out. Not deaths, and not a rate."
+            description: "From the dashboard's own labels and this contract's evidence. Shown with every answer."
           - {property: role, value: measure}
           - {property: sourceField, value: "AGG(Confirmed & Probable Case Count)"}
           - {property: unit, value: "cases"}
@@ -90,7 +108,24 @@ schema:
           - {property: role, value: attribute}
           - {property: sourceField, value: "AGG(Confirmed & Probable Case Count) flag"}
           - {property: flagFor, value: cases}
-          - {property: flagCodes, value: {"<16": "the dashboard's tooltip shows the day's count as '<16' (its published suppression marker); the count is suppressed and left empty"}}
+          - {property: flagCodes, value: {"<16": "the dashboard's tooltip shows the day's count as '<16' (its published suppression marker); the count is suppressed and left empty"}, description: "Known codes, list may not be complete."}
+      - name: read_date
+        physicalType: DATE
+        logicalType: date
+        required: true
+        description: "The date (UTC) the dashboard was read and showed this row, from the stored read it comes from. A later read that found the dashboard unchanged is noted as a check and stored once. Not a date of illness, death or visit."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: hdr_read_date}
+      - name: revised_after
+        physicalType: DATE
+        logicalType: date
+        required: false
+        description: "When the publisher changed this row between reads: the date of the last read that showed the earlier figure. Empty when no stored read showed it differently."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: hdr_revised_after}
+          - {property: mayBeEmpty, value: true, description: Empty unless the publisher changed the row between two stored reads.}
     quality:
       - id: some_daily_bars_have_counts
         dimension: completeness
@@ -119,10 +154,13 @@ schema:
         type: library
         metric: rowCount
         description: "An archived dashboard: 4,480 rows on 2026-11-24 (2,240 days x 2 chart layers). A different count means the archive changed and the contract needs review."
-        mustBeBetween: [4480, 4480]
+        mustBe: 4480
 customProperties:
   - {property: licence, value: no-terms-stated}
   - {property: redistribution, value: false}
+  - {property: tier, value: private}
+  - {property: licenceNote, value: 'the Detroit Health Department states no terms of reuse; the maintainer decided on 23 Dec 2026 to keep a private copy, never published'}
+  - {property: attribution, value: 'Data from the City of Detroit Health Department (DHD) dashboards, which state no terms of reuse; kept privately, never published.'}
   - {property: citation, value: "City of Detroit Health Department. City of Detroit Public COVID-19 Dashboard (archived), Timeline Cases. https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/TimelineCasesDashboard"}
   - {property: refresh, value: irregular}
   - {property: geographyBasis, value: "unresolved: the dashboard does not say whether cases are counted by residence in Detroit"}
@@ -152,5 +190,5 @@ customProperties:
       - "Disease date: is it the onset date, the specimen collection date, or the earliest of several dates ('Combined Disease Date')? The Dashboard Notes tab was not opened."
       - "Is a case counted by the person's residence in Detroit? (geographyBasis is unresolved until then.)"
       - "Archive: the timestamp reads 'Wednesday, May 27' with data to 2026-05-23. Is the dashboard frozen, and is there a final DHD statement of the archive date?"
-      - "Licence: no terms of use are stated. Maintainer to confirm that live, unstored reads with attribution are acceptable."
+      - "Licence: no terms of use are stated. Storage: decided: maintainer, 23 Dec 2026. No terms of use are stated; dated reads are kept in this source's own private store and never published."
       - "Deaths: the deaths curve is almost entirely shown as '<16' by day; a weekly or monthly table from DHD would be more useful than reading it."

@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/nchs_resp_deaths_pct.odcs.yaml
     contract_id: nchs_resp_deaths_pct
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -408,3 +408,11 @@ models:
       not from this column.'
     meta:
       derived_from_contract: true
+  - name: period_status
+    data_type: varchar
+    description: 'How final the publisher says this row is: its own provisional mark in provisional, as published,
+      or, for an unmarked row, that the publisher marks its provisional rows and doesn''t call an unmarked one final.'
+    meta:
+      derived_from_contract: true
+    data_tests:
+    - not_null

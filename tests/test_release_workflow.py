@@ -23,7 +23,7 @@ SHA_PIN = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
 CUT = "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'"
 TAG_REF = "github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')"
 CUT_JOBS = {"verify-cut", "resolve", "create-tag", "dispatch"}
-RELEASE_JOBS = {"verify", "build", "provenance", "sign", "release", "pypi"}
+RELEASE_JOBS = {"verify", "build", "sbom", "slsa-pin", "provenance", "sign", "release", "pypi"}
 
 
 def _load(name: str) -> dict[Any, Any]:
@@ -63,7 +63,7 @@ def test_release_starts_by_hand_with_a_version_or_on_a_pushed_tag(release: dict[
     version = on["workflow_dispatch"]["inputs"]["version"]
     assert version["required"] is True and version["type"] == "string"
     assert release["permissions"] == {"contents": "read"}
-    assert set(release["jobs"]) == {"check-ref"} | CUT_JOBS | RELEASE_JOBS
+    assert set(release["jobs"]) == {"check-ref", "report-failure"} | CUT_JOBS | RELEASE_JOBS
 
 
 def test_a_manual_run_on_the_wrong_ref_fails_loudly(release: dict[Any, Any]) -> None:
@@ -164,7 +164,7 @@ def test_npm_publish_checks_main_and_ci_first_however_it_starts() -> None:
     assert VERSION_RE in run and '"$GITHUB_REF_TYPE" = "tag"' in run
 
 
-@pytest.mark.parametrize("name", ["release.yml", "npm-publish.yml"])
+@pytest.mark.parametrize("name", ["release.yml", "npm-publish.yml", "deploy-space.yml"])
 def test_no_expression_reaches_a_shell_and_every_action_is_pinned(name: str) -> None:
     data = _load(name)
     for job_id, job in data["jobs"].items():
@@ -193,34 +193,79 @@ def test_every_dispatched_workflow_refuses_a_ref_that_is_not_a_release_tag() -> 
     assert "if" not in release["check-ref"] and release["verify"]["with"]["tag"] is True
 
 
-def test_npm_first_publish_token_is_optional_scoped_and_announced() -> None:
-    """npm attaches a trusted publisher only to a package that exists, so the very first publish may use a short-lived
-    token from the `npm` environment; without the secret, nothing changes, and with it every run says so."""
+@pytest.mark.parametrize(
+    ("name", "title", "watched", "ref"),
+    [
+        (
+            "release.yml",
+            "Release failed",
+            {"check-ref"} | CUT_JOBS | RELEASE_JOBS,
+            "(github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))",
+        ),
+        ("deploy-space.yml", "Space deploy failed", {"verify", "deploy"}, TAG_REF),
+    ],
+)
+def test_a_failed_release_or_deploy_opens_or_updates_one_issue(
+    name: str, title: str, watched: set[str], ref: str
+) -> None:
+    """#530: a refused tag or a failed build, upload or deploy opens one issue, or comments on the open one. Only the
+    report job may write issues, and it waits for every job but deploy-space's refuse (a wrong ref, already loud)."""
+    data = _load(name)
+    assert data["permissions"] == {"contents": "read"}
+    jobs = data["jobs"]
+    report = jobs["report-failure"]
+    assert set(_needs(report)) == watched
+    assert report["if"] == "${{ failure() && " + ref + " }}"
+    assert report["permissions"] == {"issues": "write"}
+    writers = {j for j, job in jobs.items() if "issues" in job.get("permissions", {})}
+    assert writers == {"report-failure"}
+    (step,) = report["steps"]
+    assert step["env"]["TITLE"] == title and "github.token" in step["env"]["GH_TOKEN"]
+    run = step["run"]
+    assert "${{" not in run
+    assert "gh issue comment" in run and 'gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE"' in run
+    assert "map(select(.title == " in run  # the exact title, not a search hit
+
+
+def test_npm_publishes_by_trusted_publishing_alone() -> None:
+    """v0.1.2 published by OIDC (npm's trusted publisher), so no workflow reads a publish token any more (#1036)."""
     jobs = _load("npm-publish.yml")["jobs"]
-    users = {name for name, job in jobs.items() if "NPM_FIRST_PUBLISH_TOKEN" in yaml.safe_dump(job)}
-    assert users == {"npm"}  # read only in the job behind the tags-only npm environment
+    text = (WF / "npm-publish.yml").read_text(encoding="utf-8")
+    assert "NPM_FIRST_PUBLISH_TOKEN" not in text and "NODE_AUTH_TOKEN" not in text
     npm = jobs["npm"]
     assert npm["environment"]["name"] == "npm"
-    assert npm["permissions"]["id-token"] == "write"  # OIDC stays the first path, and provenance needs it
-    steps = npm["steps"]
-    [first] = [s for s in steps if s.get("id") == "first-publish"]
-    assert first["env"] == {"FIRST_PUBLISH_TOKEN": "${{ secrets.NPM_FIRST_PUBLISH_TOKEN }}"}
-    assert '[ -n "$FIRST_PUBLISH_TOKEN" ]' in first["run"] and "::warning::" in first["run"]
-    # The value is never printed: no echo expands the variable.
-    for job in jobs.values():
-        for run in _runs(job):
-            assert not [
-                line for line in run.splitlines() if "echo" in line and "$FIRST_PUBLISH_TOKEN" in line
-            ]
-    [publish] = [s for s in steps if s.get("name") == "Publish"]
-    assert "npm publish --provenance --access public" in publish["run"]
-    # The token reaches npm only when the secret is set; unset, NODE_AUTH_TOKEN is left as setup-node made it.
-    assert publish["env"] == first["env"]
-    assert (
-        'if [ -n "$FIRST_PUBLISH_TOKEN" ]; then export NODE_AUTH_TOKEN="$FIRST_PUBLISH_TOKEN"; fi'
-        in publish["run"]
+    assert npm["permissions"]["id-token"] == "write"  # OIDC publishes, and provenance needs it
+    [publish] = [s for s in npm["steps"] if s.get("name") == "Publish"]
+    assert publish["run"].strip() == "npm publish --provenance --access public"
+    assert "env" not in publish
+
+
+def test_the_slsa_generator_tag_is_checked_against_the_reviewed_commit(release: dict[Any, Any]) -> None:
+    """The generator is called by tag (it verifies its own ref), so provenance waits for a check that the tag still
+    names the commit in the uses: line's comment (#1046)."""
+    jobs = release["jobs"]
+    pin = jobs["slsa-pin"]
+    assert pin["permissions"] == {} and _needs(pin) == ["verify"] and "if" not in pin
+    assert "slsa-pin" in _needs(jobs["provenance"])
+    env = pin["steps"][0]["env"]
+    uses = jobs["provenance"]["uses"]
+    assert uses.endswith("@" + env["GENERATOR_TAG"]) and env["REPO"].endswith(
+        "slsa-framework/slsa-github-generator"
     )
-    [reminder] = [s for s in steps if "steps.first-publish.outputs.used" in str(s.get("if", ""))]
-    assert reminder["if"] == "always() && steps.first-publish.outputs.used == 'true'"
-    assert "::warning::" in reminder["run"]
-    assert steps.index(first) < steps.index(publish) < steps.index(reminder)
+    text = (WF / "release.yml").read_text(encoding="utf-8")
+    assert (
+        f"tag {env['GENERATOR_TAG']} = {env['REVIEWED']}" in text
+    )  # the comment beside uses: names the same commit
+    assert 'if [ "$commit" != "$REVIEWED" ]; then' in pin["steps"][0]["run"]
+
+
+def test_sbom_runs_in_its_own_job_isolated_from_build(release: dict[Any, Any]) -> None:
+    """Unpinned transitive dependencies of cyclonedx-bom must not run inside the build job before dist hashing."""
+    jobs = release["jobs"]
+    build_runs = "\n".join(_runs(jobs["build"]))
+    assert "cyclonedx" not in build_runs and "uvx" not in build_runs
+    sbom = jobs["sbom"]
+    assert _needs(sbom) == ["verify"]
+    assert "cyclonedx" in "\n".join(_runs(sbom))
+    assert "sbom" in _needs(jobs["release"])
+    assert "sbom" in _needs(jobs["report-failure"])

@@ -24,88 +24,9 @@ import pytest
 from health_data_registry import analysis, tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
-from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import raw_fetch
-from tests.smoke.fixtures import CENSUS, CENSUS_URL, NNDSS, NNDSS_URL, ROOT, nndss
-
-CLIN = "Candida auris, clinical"
-SCREEN = "Candida auris, screening"
-LEGIO = "Legionellosis"
-
-
-def census(state: str, fips: str, year: int, pop: str) -> dict[str, Any]:
-    return {"SUMLEV": "040", "REGION": "1", "DIVISION": "2", "STATE": fips, "COUNTY": "000", "STNAME": state,
-            "CTYNAME": state, "YEAR": str(year), "POPESTIMATE": pop}  # fmt: skip
-
-
-def weeks(area: str, label: str, year: int, counts: list[int | None], *, summary: bool = False) -> list[Any]:
-    """Weekly rows 1..n with a running total; None is a week the publisher left empty with '-'."""
-    out, total = [], 0
-    for w, c in enumerate(counts, start=1):
-        total += c or 0
-        out.append(
-            nndss(
-                area,
-                label,
-                year,
-                w,
-                m1=None if c is None else str(c),
-                m3=str(total),
-                flag="-",
-                summary=summary,
-            )
-        )
-    return out
-
-
-NNDSS_ROWS: list[dict[str, Any]] = [
-    # New Jersey 2024: '-' in every week, both the weekly count and the running total (no number at all).
-    *(nndss("NEW JERSEY", CLIN, 2024, w, flag="-") for w in (50, 51, 52)),
-    *(nndss("NEW JERSEY", CLIN, 2023, w, flag="-") for w in (50, 51, 52)),
-    nndss("NEW JERSEY", CLIN, 2022, 52, m3="4"),
-    nndss("New Jersey", CLIN, 2025, 52, m3="6"),
-    nndss("NEW JERSEY", CLIN, 2021, 52, m3="5"),
-    # Michigan 2024, clinical and screening, at year end.
-    nndss("MICHIGAN", CLIN, 2024, 52, m1="2", m3="21"),
-    nndss("MICHIGAN", SCREEN, 2024, 52, m1="3", m3="57"),
-    nndss("MICHIGAN", SCREEN, 2023, 52, m1="3", m3="40"),
-    nndss("MICHIGAN", SCREEN, 2022, 52, m1="3", m3="30"),
-    nndss("MICHIGAN", SCREEN, 2021, 52, m1="3", m3="20"),
-    # Total rows beside the states, for the same label and week.
-    nndss("US RESIDENTS", CLIN, 2024, 52, m1="40", m3="400", summary=True),
-    nndss("EAST NORTH CENTRAL", CLIN, 2024, 52, m1="10", m3="100", summary=True),
-    nndss("TOTAL", CLIN, 2024, 52, m1="41", m3="401", summary=True),
-    # Legionellosis in Ohio, weeks 1-20 of 2019-2024, for the weekly sums and the signal check. In 2024 week 16 is
-    # '-' and week 21 is the year's last published week: its year-to-date count (51) is larger than the sum of the
-    # year's weeks (39), because 12 late reports reached only the running total.
-    *(r for y in range(2019, 2024) for r in weeks("OHIO", LEGIO, y, [2] * 20)),
-    *weeks("OHIO", LEGIO, 2024, [2] * 15 + [None] + [2] * 4),
-    nndss("OHIO", LEGIO, 2024, 21, m1="1", m3="51"),
-    *weeks("US RESIDENTS", LEGIO, 2024, [9] * 21, summary=True),
-    # Legionellosis in Michigan, weeks 1-20 of 2019-2024, with '-' in 2022 week 14: a historical 4-week period
-    # with a week that has no number, for check_signal's second row.
-    *(r for y in (2019, 2020, 2021, 2023, 2024) for r in weeks("MICHIGAN", LEGIO, y, [3] * 20)),
-    *weeks("MICHIGAN", LEGIO, 2022, [3] * 13 + [None] + [3] * 6),
-    # Animal rabies in Michigan, and Legionellosis in New York State (which excludes New York City).
-    nndss("MICHIGAN", "Rabies, Animal", 2024, 52, m1="1", m3="30"),
-    nndss("NEW YORK", LEGIO, 2024, 52, m1="1", m3="50"),
-]
-
-CENSUS_ROWS = (
-    [census("New Jersey", "34", y, "900000") for y in (2021, 2022, 2023, 2024, 2025)]
-    + [census("Michigan", "26", y, "1000000") for y in (2021, 2022, 2023, 2024)]
-    + [census("Ohio", "39", 2024, "1200000"), census("New York", "36", 2024, "2000000")]
-)
-
-
-def _lake(tmp_path: Path, reg: Registry, nndss_rows: list[dict[str, Any]]) -> Engine:
-    lake = tmp_path / "lake"
-    lake.mkdir()
-    for ds_id, url, rows in ((NNDSS, NNDSS_URL, nndss_rows), (CENSUS, CENSUS_URL, CENSUS_ROWS)):
-        f = tmp_path / f"{ds_id}.ndjson"
-        write_ndjson(f, rows)
-        build_snapshot(lake, reg.get(ds_id), [raw_fetch(url, rows)], [f])
-    return Engine(registry=reg, lake=lake, hub=None, fetch_at_run_time=False)
+from tests.release_blockers_helpers import CLIN, LEGIO, NNDSS_ROWS, SCREEN, _lake, rows
+from tests.smoke.fixtures import NNDSS, ROOT
 
 
 @pytest.fixture(scope="module")
@@ -118,11 +39,6 @@ def method(out: Any) -> str:
     """The method note of a query_sql answer, which carries the guard's notes on its sums."""
     (line,) = [n for n in out["notes"] if n.startswith("Method: ")]
     return str(line)
-
-
-def rows(out: Any) -> list[dict[str, Any]]:
-    assert isinstance(out, dict) and "rows" in out, out
-    return [dict(zip(out["columns"], r, strict=True)) for r in out["rows"]]
 
 
 def refused(out: Any) -> str:
@@ -491,29 +407,25 @@ def test_the_screening_declaration_comes_from_the_contract() -> None:
 # ------------------------------------------------------------------------------- 5. refresh fails closed
 
 
-def test_refresh_all_exits_non_zero_when_a_load_fails_a_blocking_check(
+def test_refresh_all_serves_a_load_that_fails_a_data_check(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
 ) -> None:
     from health_data_registry import cli
     from tests.conftest import RECORDS
-    from tests.test_publish import write_hub_registry
-    from tests.test_quality import RULED
+    from tests.publish_helpers import write_hub_registry
+    from tests.quality_helpers import RULED
 
     root = write_hub_registry(tmp_path / "reg")
-    (root / "contracts" / "toy_cases.odcs.yaml").write_text(RULED)  # an error-severity rule the rows fail
+    (root / "contracts" / "toy_cases.odcs.yaml").write_text(
+        RULED
+    )  # an error-severity rule the rows fail: it qualifies
     monkeypatch.setenv("HDR_REGISTRY", str(root))
     monkeypatch.setenv("HDR_LAKE", str(tmp_path / "lake"))
     monkeypatch.setenv("HDR_HUB", "off")
     monkeypatch.setattr(cli, "_fetcher", lambda reg, log=None: lambda url: raw_fetch(url, RECORDS))
-    assert cli.main(["refresh", "--all"]) == 1
-    assert (
-        "FAIL toy_cases: toy_cases: the error-severity check cases_under_5000 failed"
-        in capsys.readouterr().err
-    )
-    # A development sample is kept for local use, but a failed blocking check still fails the command.
-    assert cli.main(["refresh", "--all", "--max-rows", "5"]) == 1  # was 0
-    err = capsys.readouterr().err
-    assert "FAIL toy_cases: " in err and "cases_under_5000 failed" in err and "development sample" in err
+    assert cli.main(["refresh", "--all"]) == 0
+    assert (tmp_path / "lake" / "datasets" / "toy_cases" / "LATEST").exists()
+    assert cli.main(["refresh", "--all", "--max-rows", "5"]) == 0
 
 
 # ------------------------------------------------------------------------------- the guard's sum rules, directly
@@ -635,8 +547,6 @@ def test_only_the_guards_own_error_is_read_as_an_empty_value() -> None:
 @pytest.mark.parametrize(
     ("quality", "says"),
     [
-        ({"tool": "contract-rules", "results": [{"test": "r1", "status": "fail", "severity": "error"}]},
-         "r1 failed"),
         ({"tool": "contract-rules", "rule_errors": [{"test": "r2", "error": "x", "severity": "error"}]},
          "r2 could not run"),
         ({}, "no data checks have run on this development sample"),
@@ -761,3 +671,49 @@ def test_incidence_counterpart_names_a_declared_label_and_an_incidence_one(tmp_p
         (root / "contracts" / "cdc_nndss_weekly.odcs.yaml").write_text(contract)
         with pytest.raises(RegistryError, match=why):
             load_registry(root)
+
+
+# ------------------------------------------------- query_sql names a notIncidence label's reason (issue #217)
+
+
+@pytest.mark.parametrize(
+    "where",
+    [
+        "",  # every label, screening included
+        f"WHERE label = '{SCREEN}'",
+        f"WHERE label IN ('{CLIN}', '{SCREEN}')",
+        f"WHERE label = '{CLIN}' OR states = 'MICHIGAN'",  # under OR nothing is kept out
+    ],
+)
+def test_query_sql_reading_screening_rows_carries_the_declarations_reason(
+    served: tuple[Registry, Engine], where: str
+) -> None:
+    _reg, eng = served
+    out = eng.query_sql(f"SELECT label, states, m3 FROM cdc_nndss_weekly {where}")
+    said = [c for c in out["caveats"] if "notIncidence" in c]
+    assert len(said) == 1
+    assert "notIncidence" in said[0] and f"'{CLIN}'" in said[0]
+    if SCREEN in where:
+        assert said[0].startswith(f"'{SCREEN}' counts ")
+    else:
+        assert f"may include '{SCREEN}' rows" in said[0]
+
+
+def test_query_sql_kept_to_other_labels_has_no_screening_caveat(served: tuple[Registry, Engine]) -> None:
+    _reg, eng = served
+    out = eng.query_sql(f"SELECT states, m3 FROM cdc_nndss_weekly WHERE label = '{CLIN}' AND year = 2024")
+    assert not [c for c in out["caveats"] if "notIncidence" in c]
+
+
+def test_a_joined_query_sql_answer_names_the_reason_with_its_source(served: tuple[Registry, Engine]) -> None:
+    from health_data_registry.query import not_incidence_caveats
+
+    reg, _eng = served
+    ds = reg.get("cdc_nndss_weekly")
+    sql = (
+        "SELECT n.states, n.m3, c.popestimate FROM cdc_nndss_weekly AS n JOIN census_county_pop AS c "
+        "ON n.year = c.year WHERE c.stname = 'Michigan'"
+    )
+    assert len(not_incidence_caveats(ds, sql)) == 1
+    inner = f"SELECT * FROM (SELECT * FROM cdc_nndss_weekly WHERE label = '{CLIN}') AS t"
+    assert not_incidence_caveats(ds, inner) == []

@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_fluvaxview_coverage.odcs.yaml
     contract_id: cdc_fluvaxview_coverage
-    contract_version: 0.1.0
+    contract_version: 0.3.0
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -416,7 +416,7 @@ models:
       derived_from_contract: true
   - name: estimate_flag_meaning
     data_type: varchar
-    description: What the publisher's flag code means, quoted from its codebook; empty when there is no code or
-      the codebook doesn't list it.
+    description: What the publisher's estimate_flag code means, quoted from its codebook (the contract's codes);
+      empty when there is no code or the code is not listed.
     meta:
       derived_from_contract: true

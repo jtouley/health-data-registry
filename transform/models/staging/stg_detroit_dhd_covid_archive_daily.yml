@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_covid_archive_daily.odcs.yaml
     contract_id: detroit_dhd_covid_archive_daily
-    contract_version: 0.1.1
+    contract_version: 0.4.0
     contract_status: draft
     primary_key: []
   columns:
@@ -28,8 +28,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_covid_archive_daily_view_not_null
   - name: worksheet
     data_type: varchar
     description: The chart the row was read from (Epi Curve Cases by Combined); for provenance.
@@ -40,8 +41,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_covid_archive_daily_worksheet_not_null
   - name: disease_date
     data_type: date
     description: The day the cases are placed on, which the dashboard calls the disease date (2020-03-01 to 2026-05-23
@@ -53,8 +55,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_covid_archive_daily_disease_date_not_null
   - name: case_status
     data_type: varchar
     description: The case status label on the daily bars ('Confirmed' on every bar on 2026-11-24); empty on the
@@ -109,6 +112,32 @@ models:
         config:
           severity: warn
           where: nullif(trim(cases_flag), '') is not null
+  - name: read_date
+    data_type: date
+    description: The date (UTC) the dashboard was read and showed this row, from the stored read it comes from.
+      A later read that found the dashboard unchanged is noted as a check and stored once. Not a date of illness,
+      death or visit.
+    meta:
+      logical_type: date
+      physical_type: DATE
+      source_field: hdr_read_date
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_covid_archive_daily_read_date_not_null
+  - name: revised_after
+    data_type: date
+    description: 'When the publisher changed this row between reads: the date of the last read that showed the earlier
+      figure. Empty when no stored read showed it differently.'
+    meta:
+      logical_type: date
+      physical_type: DATE
+      source_field: hdr_revised_after
+      unit: null
+      codes: []
+      missing_codes: []
   - name: _snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

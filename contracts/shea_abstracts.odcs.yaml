@@ -2,14 +2,14 @@ apiVersion: v3.2.0
 kind: DataContract
 id: shea_abstracts
 name: SHEA Spring Conference abstracts (ASHE supplement)
-version: 0.2.0
+version: 0.3.1
 status: draft
 domain: research_landscape
 description:
   purpose: An index of SHEA Spring abstracts so a fellow can see what has been presented on a condition, place or
     year, each with its DOI link, in the same research index as CROI's abstracts.
   usage: Built by `health-data-registry harvest-doi shea --year <year>`. Each row gives the title, year, authors,
-    DOI link and licence; the text only where its licence allows.
+    DOI link and licence, and the text whenever an API returns it.
   limitations: Only what the journal supplement published by DOI. Tags are from fixed word rules. Session details
     are not in the APIs.
   authoritativeDefinitions:
@@ -25,18 +25,18 @@ description:
 servers:
 - id: crossref
   server: api.crossref.org
-  type: https
+  type: api
   location: https://api.crossref.org/journals/2732-494X/works
   description: JSON, cursor-paged; without a mailto list queries are limited to 1 a second, one at a time (Crossref
     docs).
 - id: openalex
   server: api.openalex.org
-  type: https
+  type: api
   location: https://api.openalex.org/works
   description: JSON, looked up by DOI (filter=doi:a|b, at most 100 values); 10 requests a second without a key.
 - id: europepmc
   server: www.ebi.ac.uk
-  type: https
+  type: api
   location: https://www.ebi.ac.uk/europepmc/webservices/rest/search
   description: JSON, looked up by DOI (resultType=core); robots.txt asks 10 s between requests.
 schema:
@@ -51,6 +51,10 @@ schema:
     value: none
   - property: tableShape
     value: registry
+  - property: conformedDimensions
+    value:
+      place: {match: none, unresolved: "Geography tags on an abstract are not a place column dim_place can key.", column: geography_tags}
+    description: "How a row's place reaches dim_place."
   properties:
   - name: doi
     physicalType: VARCHAR
@@ -243,8 +247,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: The abstract's text, markup removed, kept only when its licence is a Creative Commons one (abstract_tier
-      public or private); empty for link-only rows.
+    description: The abstract's text, markup removed, kept whenever an API returns it, whatever its licence (the maintainer's
+      decision of 23 Dec 2026); empty when no API gives one.
     customProperties:
     - property: role
       value: attribute
@@ -252,7 +256,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'Where the abstract''s text may go: public (CC BY or CC0, with every attribution field), private (another Creative Commons licence,
+    description: 'What the abstract''s licence allows for its text: public (CC BY or CC0, with every attribution field), private (another Creative Commons licence,
       e.g. BY-NC-ND) or link_only (a publisher''s own licence, no licence, or no text from any API).'
     customProperties:
     - property: role
@@ -263,7 +267,7 @@ schema:
     required: false
     description: The article's licence as the API gives it (a URL such as https://creativecommons.org/licenses/by/4.0/,
       or an id such as cc-by), or Crossref's text-mining licence when that is all it gives (such a licence never
-      allows keeping the text); empty when no API gives one.
+      makes the text republishable); empty when no API gives one.
     customProperties:
     - property: role
       value: attribute

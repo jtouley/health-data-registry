@@ -26,6 +26,8 @@ unit_tests:
 - name: fct_cdc_beam_report_renames_and_keeps_every_row
   model: fct_cdc_beam_report
   given:
+  - input: ref('int_cdc_beam_report_place_keys')
+    rows: []
   - input: ref('int_cdc_beam_report')
     rows:
     - {year: 2025, month: 1, state: MI, source_type: Human, source_site: Stool, pathogen: Salmonella, serotype_species: Enteritidis, number_of_isolates: 3, outbreak_associated_isolates: 1, new_outbreaks: 1, new_outbreaks_us: null, percentage_of_outbreak_associated_isolates_with_clinically_important_antimicrobial_resistance: 109.0, number_of_sequenced_isolates_analyzed_by_narms: 1, _snapshot_id: s1, _raw_sha256: h1}

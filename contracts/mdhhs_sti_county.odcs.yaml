@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_sti_county
 name: "Chlamydia, gonorrhea and syphilis cases and rates by sex, Michigan and its counties, 2001-2024 (MDHHS)"
-version: 0.2.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -28,10 +28,12 @@ description:
   - type: termsOfUse
     url: "https://www.michigan.gov/som/footer/policies"
     description: "michigan.gov's policies: copying needs the State's prior written permission (read 2026-12-11)"
+context:
+  instructions: "Reported chlamydia, gonorrhea and syphilis by sex for Michigan and its counties, by county of residence. Rates are crude, not age-adjusted."
 servers:
 - id: vitalstats_michigan_gov
   server: vitalstats.michigan.gov
-  type: https
+  type: custom
   location: "https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp"
   description: "Server-rendered HTML, one page per place (Michigan, or one county) and statistic (cases, or rates): 168 pages\
     \ in all. Each page has one table (id TC) with a year column for each of 2001 to 2024; a spanning row names each infection's\
@@ -48,6 +50,15 @@ schema:
   description: "One row per page, printed table row and year: on each page 4 infections x (Total, Male, Female, and on the\
     \ case pages Female/Male Ratio) rows plus a blank footer row, each pivoted into 24 years (2001-2024)."
   dataGranularityDescription: place x statistic x printed row (infection x sex) x year
+  context:
+    instructions: "Read one place, infection, sex and year. Michigan has its own row."
+    constraints:
+      - id: star-is-not-a-number
+        constraint: "Do not give a number for a rate printed '*'. MDHHS's notes say it does not meet standards of reliability or precision."
+      - id: counties-and-sexes
+        constraint: "Do not use counties added together in place of Michigan's own row, or Male and Female in place of Total, without saying so. Total includes unknown sex."
+      - id: margin-is-not-an-interval
+        constraint: "Do not call the margin printed after a rate a confidence interval. MDHHS's notes do not say what it is."
   customProperties:
   - property: totalRows
     value: "sex = 'Total' OR (area_type = 'S' AND sex IN ('Male', 'Female'))"
@@ -410,7 +421,7 @@ schema:
       description: "Counts are printed with a comma between groups of three digits ('12,631')."
     - property: measureMeaning
       value:
-        is: "the cases MDHHS reports for the place, sex and year (the case pages), or MDHHS's own rate per 100,000 people\
+        is: "the cases MDHHS reports among residents of the place, wherever they were tested, for the sex and year (the case pages), or MDHHS's own rate per 100,000 people\
           \ of that sex in the place (the rate pages), as printed"
         isNot: "a count or rate worked out here, an age-adjusted rate, or a figure for people who live elsewhere; a rate MDHHS\
           \ marks unreliable is never shown as a number"
@@ -428,6 +439,17 @@ schema:
     required: false
     description: "The code MDHHS prints in place of the figure, kept as printed: '*' (does not meet MDHHS's standards of reliability\
       \ or precision) or '-' (a quantity of zero, per MDHHS's notes). Empty where a figure is printed."
+    authoritativeDefinitions:
+    - type: businessDefinition
+      url: "https://vitalstats.michigan.gov/osr/std/STDMasterTrends.asp?AreaCode=0&AreaType=S&ActiveGender=T&Stat=N"
+      description: "Both codes and their meanings are MDHHS's own notes, printed under every table (read 2026-12-11)."
+    enum:
+    - value: "*"
+      label: "data do not meet standards of reliability or precision"
+      description: "MDHHS's notes: 'Asterisk (*) indicates that data do not meet standards of reliability or precision'; no figure is printed in its place"
+    - value: "-"
+      label: "quantity zero"
+      description: "MDHHS's notes: 'A dash (\"–\") indicates quantity zero'; the cell prints a dash, not the number 0"
     customProperties:
     - property: role
       value: attribute
@@ -437,12 +459,6 @@ schema:
       value: value
     - property: inlineCodes
       value: true
-    - property: flagCodes
-      value:
-        "*": "MDHHS's notes: 'Asterisk (*) indicates that data do not meet standards of reliability or precision'; no figure\
-          \ is printed in its place"
-        "-": "MDHHS's notes: 'A dash (\"–\") indicates quantity zero'; the cell prints a dash, not the number 0"
-      description: "Both codes and their meanings are MDHHS's own notes, printed under every table (read 2026-12-11)."
   - name: value_margin
     physicalType: DOUBLE
     logicalType: number
@@ -455,6 +471,9 @@ schema:
       value: attribute
     - property: sourceField
       value: cell_margin
+    - property: printedBeside
+      value: value
+      description: "Printed after each rate and not explained in MDHHS's notes (openQuestions), so answers show it in those words."
   - name: value_margin_flag
     physicalType: VARCHAR
     logicalType: string

@@ -34,8 +34,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_unmapped_labels_dataset_not_null
   - name: label
     data_type: varchar
     description: The label exactly as published.
@@ -46,8 +47,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_unmapped_labels_label_not_null
   - name: row_count
     data_type: bigint
     description: How many published rows carry the label, its total and summary rows included.
@@ -58,8 +60,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_unmapped_labels_row_count_not_null
   - name: reason
     data_type: varchar
     description: Why the row is in the queue, in plain words.
@@ -70,5 +73,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_unmapped_labels_reason_not_null

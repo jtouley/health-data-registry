@@ -17,15 +17,14 @@ from tests.conftest import RECORDS, raw_fetch, write_registry
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_raw_bytes_are_kept_even_when_normalising_fails(tmp_path: Path) -> None:
+def test_raw_bytes_are_kept_and_an_unreadable_value_is_flagged(tmp_path: Path) -> None:
     reg = load_registry(write_registry(tmp_path / "reg"))
     bad = [{**RECORDS[0], "year": "not a year"}]
     page = raw_fetch("https://data.cdc.gov/resource/x.json?$offset=0", bad)
     lake = tmp_path / "lake"
-    with pytest.raises(Exception):  # noqa: B017 - DuckDB's conversion error; the point is what stays on disk
-        refresh_dataset(reg.get("toy_cases"), lake, lambda url: page, max_rows=1)
+    m = refresh_dataset(reg.get("toy_cases"), lake, lambda url: page, max_rows=1)
     assert (lake / "raw" / page.sha256).read_bytes() == page.content
-    assert not list((lake / "datasets").glob("*/run_date=*/*/manifest.json"))  # no snapshot from it
+    assert [p[0] for p in m.silver["problems"]] == ["year"]
 
 
 def test_bytes_that_disagree_with_their_hash_fail_loudly(tmp_path: Path) -> None:

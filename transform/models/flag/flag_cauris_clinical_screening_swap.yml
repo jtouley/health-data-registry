@@ -37,8 +37,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_cauris_clinical_screening_swap_states_not_null
   - name: year
     data_type: bigint
     description: MMWR year.
@@ -49,8 +50,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_cauris_clinical_screening_swap_year_not_null
   - name: latest_week
     data_type: bigint
     description: The latest MMWR week published for that area and year, where both year-to-date counts are read.
@@ -61,8 +63,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_cauris_clinical_screening_swap_latest_week_not_null
   - name: clinical_ytd
     data_type: bigint
     description: Year-to-date count for 'Candida auris, clinical' at that week, as published.
@@ -104,5 +107,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_cauris_clinical_screening_swap_reason_not_null

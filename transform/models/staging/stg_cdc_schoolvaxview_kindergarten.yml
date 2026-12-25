@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_schoolvaxview_kindergarten.odcs.yaml
     contract_id: cdc_schoolvaxview_kindergarten
-    contract_version: 0.2.1
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: []
   data_tests:
@@ -57,8 +57,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_schoolvaxview_kindergarten_vaccine_not_null
   - name: dose
     data_type: varchar
     description: 'The varicella dose counted (''1 Dose (or disease history)'', ''2 Doses (or disease history)'',
@@ -96,8 +97,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_schoolvaxview_kindergarten_geography_type_not_null
   - name: geography
     data_type: varchar
     description: 'The place: a state or DC; a city or part of a state that reports separately (''NY-City of New
@@ -115,8 +117,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_schoolvaxview_kindergarten_geography_not_null
   - name: year_season
     data_type: varchar
     description: The school year, as CDC writes it ('2024-25').
@@ -127,8 +130,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_schoolvaxview_kindergarten_year_season_not_null
   - name: coverage_estimate
     data_type: double
     description: Percent of kindergartners with the vaccine and dose, or with that exemption, among all children
@@ -165,8 +169,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_schoolvaxview_kindergarten_estimate_as_published_not_null
   - name: population_sample_size
     data_type: bigint
     description: Number of children enrolled in kindergarten in the place (state, city or part of a state that reports

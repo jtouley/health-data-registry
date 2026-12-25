@@ -1,4 +1,4 @@
-"""The release gate: a hub release is served only when its transform build passed every error-severity test.
+"""The release gate: a hub release is served only when its transform build ran every check.
 
 After `dbt build`, the gate reads dbt's own record of the run (target/run_results.json, and target/manifest.json
 for each node's resource type, severity and dimension) and sorts every result into one of these outcomes:
@@ -10,7 +10,9 @@ for each node's resource type, severity and dimension) and sorts every result in
                     error, never counted as a data failure
     not evaluated   a value rule whose column has no values, so there was nothing to judge (its test's error
                     starts "Not evaluated"; transform/macros/odcs_check.sql): never a pass
-    data failure    an error-severity test, or a unit test, ran and failed
+    data failure    an error-severity test ran and failed: recorded, qualifies the release, never holds it
+                    (ADR 0018, #243; in the release build it is reported as a warning, so nothing after it is
+                    skipped). A failed unit test tests code, not data, and holds
     warning         a warn-severity test failed: served, and the warning travels with the answers
     incomplete      the run record has no results, or no test or unit test ran: nothing was judged
 
@@ -69,7 +71,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 from health_data_registry import build_manifest as bm
 from health_data_registry.build_manifest import build_id_of
@@ -108,6 +110,7 @@ def expected_from(registry: Any) -> Expected:
     """The models and named tests the contracts say a build must have (transform_gen names them)."""
     from health_data_registry.quality import rules_for
     from health_data_registry.transform_gen import (
+        MODELS_DIR,
         dq_test_severities,
         generate,
         live_model_names,
@@ -119,7 +122,8 @@ def expected_from(registry: Any) -> Expected:
     # A live-only source's models are disabled on the lake (they run in memory on each live read instead), so a
     # lake build never has them; the fixture build in CI does. Private-tier models are built only when a build
     # turns the private tier on, with --vars, which the gate always holds: a released build never has them.
-    models = {p.stem for p in generate(registry) if p.suffix == ".sql"}
+    # Only SQL under models/ builds a relation: generate() also writes singular tests (transform/tests/*.sql).
+    models = {p.stem for p in generate(registry) if p.suffix == ".sql" and p.is_relative_to(MODELS_DIR)}
     models |= {c.id for _path, c in model_contracts(registry.root)}
     models -= live_model_names(registry) | private_model_names(registry)
     tests = {f"{ds.id}_{r.id}": r.severity for ds in stored(registry) for r in rules_for(ds.contract)}
@@ -159,7 +163,11 @@ class Build:
             or self.skipped
             or self.rule_errors
             or self.not_evaluated
-            or self.data_failures
+            # Code, not a publisher's data: a unit test, or a check of what our own SQL built.
+            or any(
+                f.get("type") == "unit_test" or structural(f["test"], f.get("generic"))
+                for f in self.data_failures
+            )
             or self.incomplete
         )
 
@@ -209,6 +217,131 @@ def _kind(uid: str, node: Mapping[str, Any]) -> str:
     return str(node.get("resource_type") or uid.split(".", 1)[0])
 
 
+def _unreached(
+    nodes: Mapping[str, Any],
+    seen: set[str],
+    manifest: Mapping[str, Any],
+    model_errors: list[dict[str, str]],
+    unjudged: list[dict[str, str]],
+) -> None:
+    """Each node the project declares but the run never reached: a model not built, or a test with no result (one
+    left out of the run with --exclude is never a pass), except a disabled test of a left-out live-only or private
+    model (_off_with_its_model)."""
+    for uid, node in nodes.items():
+        if uid in seen or _off_with_its_model(node, nodes, manifest):
+            continue
+        kind, name = _kind(uid, node), str(node.get("name") or uid)
+        if kind in BUILT_TYPES:
+            model_errors.append({"model": name, "type": kind, "error": "not built"})
+        elif kind in TEST_TYPES:
+            unjudged.append(
+                {
+                    "test": name,
+                    "node": uid,
+                    "type": kind,
+                    "error": "declared by the project, no result",
+                    "reason": "not_run",
+                }
+            )
+
+
+# Claims about our own SQL (rows kept, one row per key), not about a publisher's values: a failure holds the release.
+# transform/macros/qualify.sql carries the same pattern, so dbt doesn't downgrade them either (a test compares them).
+STRUCTURAL: Final = re.compile(
+    r"_rows_raw_to_staging|rows_match|one_row_per_key|one_level_per_place|_candidate_key_holds|_keeps_every_row"
+)
+
+
+def structural(name: str, generic: str | None = None) -> bool:
+    """Whether a check, by its name or its generic test's, is a claim about our own SQL."""
+    return bool(STRUCTURAL.search(f"{name} {generic or ''}"))
+
+
+@dataclass
+class _Sorted:
+    """One run's results, sorted into the gate's outcomes as they are read."""
+
+    model_errors: list[dict[str, str]] = field(default_factory=list)
+    skipped: list[dict[str, str]] = field(default_factory=list)
+    rule_errors: list[dict[str, str]] = field(default_factory=list)
+    unjudged: list[dict[str, str]] = field(default_factory=list)
+    failures: list[dict[str, Any]] = field(default_factory=list)
+    warnings: list[dict[str, Any]] = field(default_factory=list)
+    passes: list[dict[str, Any]] = field(default_factory=list)
+    built: int = 0
+    downgraded: bool = False  # an error-severity failure dbt reported as a warning
+
+
+def _sort_unevaluated(got: _Sorted, item: dict[str, Any], message: str, expected: Expected | None) -> None:
+    """As the read path (QualityReport.blocking): not evaluated holds the build for an error-severity rule and is a
+    warning for a warn-severity one. The contracts' severity decides when the test is expected, so a run whose
+    config downgraded the rule can't turn a hold into a warning."""
+    severity = (expected.tests.get(item["test"]) if expected else None) or item["severity"]
+    if severity == "warn":
+        got.warnings.append({**item, "error": message})
+    else:
+        got.unjudged.append(
+            {"test": item["test"], "node": item["node"], "type": item["type"], "error": message}
+        )
+
+
+def _sort_result(
+    got: _Sorted, r: Mapping[str, Any], uid: str, node: Mapping[str, Any], expected: Expected | None
+) -> None:
+    kind = _kind(uid, node)
+    name = str(node.get("name") or uid.split(".")[-1])
+    status, message = str(r.get("status", "")), str(r.get("message") or "")
+    if status == "skipped":
+        got.skipped.append({"node": name, "type": kind})
+    elif kind in BUILT_TYPES and status == "success":
+        got.built += 1
+    elif kind in TEST_TYPES:
+        config = node.get("config") or {}
+        test_meta = config.get("meta") or node.get("meta") or {}
+        item = {
+            "test": name,
+            "node": uid,  # dbt's unique id: two tests may share a name (the build manifest keys by it)
+            "type": kind,
+            "severity": "error" if kind == "unit_test" else str(config.get("severity") or "error").lower(),
+            "dimension": test_meta.get("dimension"),
+            # Every result names its contract rule, so a pass, a warning and a failure join to it alike.
+            "rule": test_meta.get("rule"),
+            "failures": r.get("failures"),
+        }
+        _sort_test(got, node, item, status, message, expected)
+    elif kind in BUILT_TYPES or status != "success":  # any other resource type fails closed
+        got.model_errors.append({"model": name, "type": kind, "error": message or status})
+
+
+def _sort_test(
+    got: _Sorted,
+    node: Mapping[str, Any],
+    item: dict[str, Any],
+    status: str,
+    message: str,
+    expected: Expected | None,
+) -> None:
+    # A failed check also names its generic test, which says whether it is one of ours (structural).
+    generic = (node.get("test_metadata") or {}).get("name")
+    failed = {**item, **({"generic": generic} if generic else {})}
+    broken = {"test": item["test"], "node": item["node"], "type": item["type"], "error": message or status}
+    if status == "pass":
+        got.passes.append({k: v for k, v in item.items() if k != "failures"})
+    elif status == "warn" and item["severity"] == "error":
+        # An error-severity check that failed, reported as a warning so nothing after it was skipped
+        # (transform/macros/qualify.sql): a data failure, which qualifies the release.
+        got.failures.append(failed)
+        got.downgraded = True
+    elif status == "warn":
+        got.warnings.append(item)
+    elif status == "fail":
+        got.failures.append(failed)
+    elif status == "error" and NOT_EVALUATED in message.lower():
+        _sort_unevaluated(got, item, message, expected)
+    else:  # error, or a status this gate does not know: the check did not run
+        got.rule_errors.append(broken)
+
+
 def read_build(
     target: Path,
     *,
@@ -227,82 +360,22 @@ def read_build(
     manifest = _read(target / "manifest.json")
     nodes: dict[str, Any] = {**(manifest.get("nodes") or {}), **(manifest.get("unit_tests") or {})}
     meta = results.get("metadata") or {}
-    model_errors: list[dict[str, str]] = []
-    skipped: list[dict[str, str]] = []
-    rule_errors: list[dict[str, str]] = []
-    unjudged: list[dict[str, str]] = []
-    failures: list[dict[str, Any]] = []
-    warnings: list[dict[str, Any]] = []
-    passes: list[dict[str, Any]] = []
-    built = passed = 0
+    got = _Sorted()
     seen: set[str] = set()
     rows = results.get("results") or []
     for r in rows:
-        uid, status = str(r.get("unique_id", "")), str(r.get("status", ""))
+        uid = str(r.get("unique_id", ""))
         seen.add(uid)
-        node = nodes.get(uid) or {}
-        kind = _kind(uid, node)
-        name = str(node.get("name") or uid.split(".")[-1])
-        message = str(r.get("message") or "")
-        if status == "skipped":
-            skipped.append({"node": name, "type": kind})
-        elif kind in BUILT_TYPES:
-            if status == "success":
-                built += 1
-            else:
-                model_errors.append({"model": name, "type": kind, "error": message or status})
-        elif kind in TEST_TYPES:
-            config = node.get("config") or {}
-            test_meta = config.get("meta") or node.get("meta") or {}
-            item = {
-                "test": name,
-                "node": uid,  # dbt's unique id: two tests may share a name (the build manifest keys by it)
-                "type": kind,
-                "severity": "error"
-                if kind == "unit_test"
-                else str(config.get("severity") or "error").lower(),
-                "dimension": test_meta.get("dimension"),
-                # Every result names its contract rule, so a pass, a warning and a failure join to it alike.
-                "rule": test_meta.get("rule"),
-                "failures": r.get("failures"),
-            }
-            if status == "pass":
-                passed += 1
-                passes.append({k: v for k, v in item.items() if k != "failures"})
-            elif status == "warn":
-                warnings.append(item)
-            elif status == "fail":
-                failures.append(item)
-            elif status == "error" and NOT_EVALUATED in message.lower():
-                # As the read path (QualityReport.blocking): not evaluated holds the build for an error-severity
-                # rule and is a warning for a warn-severity one. The contracts' severity decides when the test
-                # is expected, so a run whose config downgraded the rule can't turn a hold into a warning.
-                severity = (expected.tests.get(name) if expected else None) or item["severity"]
-                if severity == "warn":
-                    warnings.append({**item, "error": message})
-                else:
-                    unjudged.append({"test": name, "node": uid, "type": kind, "error": message})
-            else:  # error, or a status this gate does not know: the check did not run
-                rule_errors.append({"test": name, "node": uid, "type": kind, "error": message or status})
-        elif status != "success":  # any other resource type: fail closed on anything but success
-            model_errors.append({"model": name, "type": kind, "error": message or status})
-    for uid, node in nodes.items():  # a node the project declares but the run never reached
-        if uid in seen:
-            continue
-        if _kind(uid, node) in BUILT_TYPES:
-            model_errors.append(
-                {"model": str(node.get("name") or uid), "type": _kind(uid, node), "error": "not built"}
-            )
-        elif _kind(uid, node) in TEST_TYPES:  # a test left out of the run (--exclude) is never a pass
-            unjudged.append(
-                {
-                    "test": str(node.get("name") or uid),
-                    "node": uid,
-                    "type": _kind(uid, node),
-                    "error": "declared by the project, no result",
-                    "reason": "not_run",
-                }
-            )
+        _sort_result(got, r, uid, nodes.get(uid) or {}, expected)
+    model_errors, skipped, rule_errors, unjudged = (
+        got.model_errors,
+        got.skipped,
+        got.rule_errors,
+        got.unjudged,
+    )
+    failures, warnings, passes = got.failures, got.warnings, got.passes
+    built, passed, downgraded = got.built, len(passes), got.downgraded
+    _unreached(nodes, seen, manifest, model_errors, unjudged)
     incomplete = []
     if not rows:
         incomplete.append("dbt's run record lists nothing built or tested")
@@ -332,6 +405,11 @@ def read_build(
     if inputs is not None:
         build_id = build_id_of(inputs)
         input_problems += _run_problems(meta, args, inputs)
+        if downgraded and not (inputs.get("vars") or {}).get(bm.QUALIFY_ENV):
+            input_problems.append(
+                f"failed checks were reported as warnings, but the pin doesn't record {bm.QUALIFY_ENV}; "
+                "set it for the pin and the dbt run alike"
+            )
     else:
         build_id = "build-" + hashlib.sha256(f"{invocation}|{generated}".encode()).hexdigest()[:12]
     return Build(
@@ -437,6 +515,32 @@ PRIVATE_TAG = "private"
 PRIVATE_VAR = "private_tier"
 
 
+def _tags(node: Any) -> set[str]:
+    if not isinstance(node, Mapping):
+        return set()
+    config = node.get("config") or {}
+    return {str(t) for t in [*(node.get("tags") or []), *(config.get("tags") or [])]}
+
+
+def _off_with_its_model(node: Any, nodes: Mapping[str, Any], manifest: Mapping[str, Any]) -> bool:
+    """A test dbt lists but never runs because it is disabled with the model it tests: a live-only or private-tier
+    model, which a lake build leaves out (dbt keeps a test of a disabled model in `nodes`, disabled, and the model
+    under `disabled`). Only that case is exempt: an enabled test, a test with no attached model, a test of a model
+    that is enabled or not tagged live-only or private, and a test the contracts expect (_check_expected) still have
+    no result, and hold the build."""
+    if not isinstance(node, Mapping) or _kind("", node) not in TEST_TYPES:
+        return False
+    if (node.get("config") or {}).get("enabled") is not False:
+        return False
+    attached = node.get("attached_node")
+    if not isinstance(attached, str) or attached in nodes:
+        return False
+    versions = (manifest.get("disabled") or {}).get(attached)
+    if not isinstance(versions, list) or not versions:
+        return False
+    return all((_tags(m) & {LIVE_TAG, PRIVATE_TAG}) for m in versions)
+
+
 def _live_only_problems(nodes: Mapping[str, Any]) -> list[str]:
     """A lake build never has a live-only source's models (ADR 0009: their publisher's data is never stored), nor a
     private-tier source's (hard rule 10: its rows never go in a release), so a run whose manifest declares any,
@@ -508,6 +612,49 @@ def _check_expected(
             )
 
 
+TABLE_MATERIALIZATIONS = ("table", "incremental")
+
+
+def _built_tables(results: Mapping[str, Any], manifest: Mapping[str, Any]) -> list[str]:
+    """schema.table of each model the run record says dbt built as a table, as DuckDB names it."""
+    nodes = manifest.get("nodes") or {}
+    out = []
+    for r in results.get("results") or []:
+        node = nodes.get(str(r.get("unique_id")))
+        if str(r.get("status")) != "success" or not isinstance(node, Mapping):
+            continue
+        config = node.get("config") or {}
+        if node.get("resource_type") == "model" and config.get("materialized") in TABLE_MATERIALIZATIONS:
+            out.append(f"{node.get('schema')}.{node.get('alias') or node.get('name')}")
+    return out
+
+
+def digest_problems(target: Path, outputs: Mapping[str, Any], build_id: str) -> list[str]:
+    """Why the digest of the build's tables (digest-build) may not describe this run: it names another build or
+    another dbt run, or it lacks a table the run record says dbt built. Unreadable run records are left to
+    read_build, which holds the build for them."""
+    try:
+        results, manifest = _read(target / "run_results.json"), _read(target / "manifest.json")
+    except GateInputMissing:
+        return []
+    out = []
+    if outputs.get("build_id") != build_id:
+        out.append(
+            f"the digest of the build's tables describes {outputs.get('build_id')}, not build {build_id}"
+        )
+    invocation = str((results.get("metadata") or {}).get("invocation_id") or "")
+    if outputs.get("invocation_id") != invocation:
+        out.append(
+            f"the digest of the build's tables is of dbt run {outputs.get('invocation_id')}, not of run "
+            f"{invocation or '(none)'}, the one judged"
+        )
+    missing = sorted(set(_built_tables(results, manifest)) - set(outputs.get("tables") or {}))
+    if missing:
+        shown = ", ".join(missing[:5]) + (", ..." if len(missing) > 5 else "")
+        out.append(f"the digest of the build's tables lacks {len(missing)} table(s) dbt built ({shown})")
+    return out
+
+
 def _append(path: Path, row: Mapping[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as fh:
@@ -560,6 +707,11 @@ def golive_summary(registry: Any) -> dict[str, Any]:
     }
 
 
+def _failed_names(build: Build) -> dict[str, list[str]]:
+    """The data checks a release carries as failed, for its serving-log rows: absent when none did."""
+    return {"data_failures": [f["test"] for f in build.data_failures]} if build.data_failures else {}
+
+
 def decide(
     ops: Path,
     build: Build,
@@ -589,7 +741,7 @@ def decide(
     if build.servable:
         row = {"at": at, "action": "pass", "build_id": build.build_id, "serving": kept,
                "warnings": len(build.warnings), "invocation_id": build.invocation_id,
-               "run_date": run_date}  # fmt: skip
+               "run_date": run_date, **_failed_names(build)}  # fmt: skip
     else:
         row = {"at": at, "action": "hold", "build_id": build.build_id, "kept": kept, "reason": build.reason()}
     if golive is not None:
@@ -634,7 +786,8 @@ def confirm(ops: Path, build: Build, release_ref: str, *, now: datetime | None =
     at = _now(now)
     previous = serving(ops)
     row = {"at": at, "action": "serve", "release_ref": release_ref, "build_id": build.build_id,
-           "previous": previous["release_ref"] if previous else None, "warnings": len(build.warnings)}  # fmt: skip
+           "previous": previous["release_ref"] if previous else None, "warnings": len(build.warnings),
+           **_failed_names(build)}  # fmt: skip
     ops.mkdir(parents=True, exist_ok=True)
     tmp = ops / f".{SERVING}.{os.getpid()}.tmp"
     tmp.write_text(
@@ -669,8 +822,10 @@ def run(
     problems: Sequence[str] = (),
     lake: Path | None = None,
     golive: Mapping[str, Any] | None = None,
+    outputs: Mapping[str, Any] | None = None,
 ) -> tuple[bool, str]:
-    """The CLI's check: (passed, plain-words message). Anything unreadable holds the release.
+    """The CLI's check: (passed, plain-words message). Anything unreadable holds the release. `outputs` is the
+    digest of the tables the build wrote (build_manifest.output_digest), recorded in its build manifest.
 
     With `inputs` (the pin) and `lake`, a build that passed is written to builds/<build_id>/build.json and
     builds/LATEST points at it. A hold writes no build manifest (the run log records it), so a hold for a passing
@@ -687,7 +842,7 @@ def run(
     sha = None
     if inputs is not None and lake is not None and build.servable:
         try:
-            written = bm.write_manifest(lake, bm.manifest_of(inputs, build))
+            written = bm.write_manifest(lake, bm.manifest_of(inputs, build, outputs))
             sha = bm.sha256_file(written)
         except bm.BuildManifestError as e:
             build = replace(build, input_problems=[*build.input_problems, str(e)])
@@ -733,15 +888,22 @@ def run_confirm(
     inputs: Mapping[str, Any] | None = None,
     problems: Sequence[str] = (),
     lake: Path | None = None,
+    outputs: Mapping[str, Any] | None = None,
 ) -> tuple[bool, str]:
     """The CLI's confirm, after the upload: (recorded, plain-words message). With `lake`, the build's manifest must
-    be on disk with a passing verdict."""
+    be on disk with a passing verdict and, with `outputs`, the same digest of the tables the build wrote."""
     try:
         build = read_build(target, expected=expected, inputs=inputs, problems=problems)
         if lake is not None and build.servable:
             recorded = bm.read_manifest(bm.build_dir(lake, build.build_id) / bm.MANIFEST_FILE)
             if recorded["verdict"]["status"] != "pass":
                 raise ValueError(f"build {build.build_id}'s build manifest records a hold, not a pass")
+            if outputs is not None and recorded.get("outputs") != bm.recorded_outputs(outputs):
+                raise ValueError(
+                    f"the tables this run's digest describes are not the ones build {build.build_id}'s manifest "
+                    "records, so the build that passed is not the one being confirmed; run the transform and the "
+                    "gate again"
+                )
         row = confirm(ops, build, release_ref)
     except (GateInputMissing, GateStateUnreadable, ValueError) as e:
         return False, f"{release_ref} was not recorded as served: {e}."

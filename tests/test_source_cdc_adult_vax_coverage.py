@@ -12,16 +12,16 @@ import io
 from pathlib import Path
 from typing import Any
 
+import duckdb
 import pytest
 
 from health_data_registry import tools
-from health_data_registry.quality import QualityBlocked
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
-from health_data_registry.staging import PublisherDataRefused
 from health_data_registry.store import build_snapshot, write_ndjson
 from health_data_registry.tools import series_for
 from tests.conftest import raw_fetch
+from tests.quality_helpers import failed_checks
 
 ROOT = Path(__file__).resolve().parents[1]
 DS = "cdc_adult_vax_coverage"
@@ -129,10 +129,15 @@ def test_a_symbol_is_kept_as_published(real: tuple[Registry, Engine, Path, Any])
     assert rows == [["Pneumococcal", None, "NR", None], ["Zoster (Shingles)", None, "*", None]]
 
 
-def test_an_undeclared_symbol_refuses_the_load(tmp_path: Path) -> None:
-    """Fail closed (#188): a symbol the contract doesn't declare is never guessed at or read as a number."""
-    with pytest.raises(PublisherDataRefused, match=r"has 'N/A' in \w+, which is neither a double value"):
-        _build(tmp_path, [*RECORDS, rec("Tetanus", "Ohio", "2022", "N/A", dose="Tdap", age=">=18 Years")])
+def test_an_undeclared_symbol_is_left_empty_and_flagged(tmp_path: Path) -> None:
+    """A symbol the contract doesn't declare is never guessed at or read as a number (#188): it is flagged."""
+    bad = rec("Tetanus", "Ohio", "2022", "N/A", dose="Tdap", age=">=18 Years")
+    _reg, _engine, lake, manifest = _build(tmp_path, [*RECORDS, bad])
+    ((column, _why, rows),) = manifest.silver["problems"]
+    ((db,),) = [tuple(lake.rglob("data.duckdb"))]
+    with duckdb.connect(str(db), read_only=True) as con:
+        kept = con.execute(f'SELECT count(*), count(*) FILTER ("{column}" IS NULL) FROM "{DS}"').fetchone()
+    assert rows == 1 and kept is not None and kept[0] == len(RECORDS) + 1  # the row is kept
 
 
 def _no_dose(r: dict[str, str]) -> dict[str, str]:
@@ -165,14 +170,14 @@ def test_each_rule_fires_on_the_case_it_is_written_for(
     assert {t for t, st in status.items() if st != "pass"} == {rule}, status
 
 
-def test_a_percent_over_100_blocks_the_copy(tmp_path: Path) -> None:
-    with pytest.raises(QualityBlocked, match="coverage_is_a_percent"):
-        _build(tmp_path, [*RECORDS, rec("Pneumococcal", "Ohio", "2021", "100.5")])
+def test_a_percent_over_100_qualifies_the_copy(tmp_path: Path) -> None:
+    *_, m = _build(tmp_path, [*RECORDS, rec("Pneumococcal", "Ohio", "2021", "100.5")])
+    assert any("coverage_is_a_percent" in test for test in failed_checks(m))
 
 
-def test_a_negative_percent_blocks_the_copy(tmp_path: Path) -> None:
-    with pytest.raises(QualityBlocked, match="coverage_is_a_percent"):
-        _build(tmp_path, [*RECORDS, rec("Pneumococcal", "Ohio", "2021", "-0.5")])
+def test_a_negative_percent_qualifies_the_copy(tmp_path: Path) -> None:
+    *_, m = _build(tmp_path, [*RECORDS, rec("Pneumococcal", "Ohio", "2021", "-0.5")])
+    assert any("coverage_is_a_percent" in test for test in failed_checks(m))
 
 
 def test_a_county_question_is_answered_by_place_code_only() -> None:

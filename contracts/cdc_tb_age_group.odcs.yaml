@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_tb_age_group
 name: "Tuberculosis Cases, Percentages and Incidence Rates per 100,000 Population by Age Group: United States, 1993-2024"
-version: 0.1.1
+version: 0.2.2
 status: draft
 domain: infectious_disease
 description:
@@ -16,7 +16,7 @@ description:
 servers:
   - id: www_cdc_gov
     server: www.cdc.gov
-    type: https
+    type: custom
     location: https://www.cdc.gov/tb-surveillance-report-2024/data/age-group.html
     description: "One server-rendered HTML page with one table (caption 'CDC reports cases of TB disease by age group in the United States from 1993 to 2024.'). The page's bytes are kept unchanged. The html_table adapter reads every cell as the text a browser shows. The header has two rows; each age group ('0─4', '5─14', '15─24', '25─44', '45─64', '≥65', 'Unknown or missing', with CDC's box-drawing dash) is joined to the 'No.', '(%)' or 'Rate' below it with ' | ' ('0─4 | No.'). Staging then makes each printed row (one year) into eight rows, one per column group (the column_groups extension), as a purely structural step: 'Total cases' and each age group, each with its own printed count, percentage and rate, and the year unchanged. 'Total cases' has no percentage or rate column and 'Unknown or missing' no rate column, so those values are empty on their rows. No value is changed, computed, rounded or dropped."
 schema:
@@ -33,6 +33,13 @@ schema:
         value: "age_group = 'Total cases'"
         description: "The 'Total cases' column is the year's total, all ages (CDC's column heading). Structural fact checked on the page 2026-12-12: in every year 1993 to 2024 the six age groups and 'Unknown or missing' add up exactly to it (2024: 266 + 257 + 1,145 + 3,502 + 2,671 + 2,502 + 45 = 10,388); age_groups_reconcile checks it again on each load. The age groups are its parts, never a total."
       - {property: tableShape, value: estimate_table}
+      - property: conformedDimensions
+        value:
+          place:
+            match: fixed
+            matchOnly: true
+            fixed: {key: USA, level: nation}
+        description: "National TB figures for the United States."
       - property: idDimensions
         value:
           condition: null

@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/cdc_abcs_haemophilus_influenzae.odcs.yaml
     contract_id: cdc_abcs_haemophilus_influenzae
-    contract_version: 0.1.0
+    contract_version: 0.2.0
     contract_status: draft
     primary_key: []
   columns:
@@ -28,8 +28,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_abcs_haemophilus_influenzae_year_not_null
   - name: bacteria
     data_type: varchar
     description: 'The bacterium: Haemophilus influenzae (the only value).'
@@ -40,8 +41,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_abcs_haemophilus_influenzae_bacteria_not_null
   - name: topic
     data_type: varchar
     description: 'What the figure measures: Case rates, Death rates, Serotypes or Age and Serotypes (rates per 100,000),
@@ -54,8 +56,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_abcs_haemophilus_influenzae_topic_not_null
   - name: viewby
     data_type: varchar
     description: 'The first breakdown, which depends on the topic: Overall, Age, Race or Sex for case rates (Overall
@@ -68,8 +71,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_abcs_haemophilus_influenzae_viewby_not_null
   - name: viewby2
     data_type: varchar
     description: 'The second breakdown: the age group, race, sex (or Overall) for case and death rates; the serotype
@@ -100,8 +104,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_abcs_haemophilus_influenzae_units_not_null
   - name: value
     data_type: double
     description: 'The published figure, in the row''s unit, never rescaled: a rate per 100,000 population, a count,

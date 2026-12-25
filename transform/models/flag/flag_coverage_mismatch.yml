@@ -35,8 +35,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_coverage_mismatch_dataset_id_not_null
   - name: place_key
     data_type: varchar
     description: The place's conformed key (dim_place).
@@ -47,8 +48,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_coverage_mismatch_place_key_not_null
   - name: year
     data_type: bigint
     description: The year.
@@ -59,8 +61,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_coverage_mismatch_year_not_null
   - name: mismatch
     data_type: varchar
     description: observed_not_declared (rows for a place-year the declaration doesn't cover) or declared_no_rows
@@ -72,8 +75,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_coverage_mismatch_mismatch_not_null
   - name: row_count
     data_type: bigint
     description: How many rows name the place and year (0 for declared_no_rows).
@@ -84,8 +88,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_coverage_mismatch_row_count_not_null
   - name: reason
     data_type: varchar
     description: Why the row is in the queue, in plain words.
@@ -96,5 +101,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: flag_coverage_mismatch_reason_not_null

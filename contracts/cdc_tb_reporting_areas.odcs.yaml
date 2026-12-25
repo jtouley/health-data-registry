@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_tb_reporting_areas
 name: "Tuberculosis Cases and Incidence Rates per 100,000 Population: Reporting Areas, 2023 and 2024"
-version: 0.1.0
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:
@@ -16,7 +16,7 @@ description:
 servers:
   - id: www_cdc_gov
     server: www.cdc.gov
-    type: https
+    type: custom
     location: https://www.cdc.gov/tb-surveillance-report-2024/data/reporting-areas.html
     description: "One server-rendered HTML page with one table (caption 'CDC describes TB disease and incidence rates by U.S. reporting area in 2023 and 2024.'). The page's bytes are kept unchanged. The html_table adapter reads every cell as the text a browser shows, footnote markers included ('United States1', 'New York State2'). The header has two rows; each spanning header ('Cases', 'Incidence rates', 'Population estimates') is joined to the label below it with nothing between ('Cases2023'). Staging then pivots the table from wide to long (the wide_to_long extension) as a purely structural step: each printed row becomes two rows, one per year (Year = the four digits after 'Cases' or 'Incidence rates'), carrying that year's case count and rate, and the row's reporting area, percentage changes and 2024 population unchanged. No value is changed, computed, rounded or dropped."
 schema:
@@ -33,6 +33,26 @@ schema:
         value: "reporting_area = 'United States1'"
         description: "The United States row is a total. CDC's technical notes: 'U.S. totals include data from the 50 U.S. states and DC'; the table's footnote 1: the eight territories and freely associated states 'are not included in the U.S. totals and percentages'; footnote 2: New York State 'Excludes New York City'. Structural fact checked on the page 2026-12-02: the 52 rows of the 50 states (New York as New York State and New York City) and DC add up exactly to the United States row, for cases in 2023 (9,626) and 2024 (10,388) and for the 2024 population (340,110,988). The territory rows are not totals and not part of it."
       - {property: tableShape, value: estimate_table}
+      - property: conformedDimensions
+        value:
+          place:
+            match: state_name
+            matchOnly: true
+            column: reporting_area
+            places:
+              'United States1': {key: USA, level: nation}
+              'New York City': {key: US-36/nyc, level: city}
+              'American Samoa': {key: US-60, level: state}
+              'Georgia': {key: US-13, level: state}
+              'Guam': {key: US-66, level: state}
+              'Northern Mariana Islands': {key: US-69, level: state}
+              'Puerto Rico': {key: US-72, level: state}
+              'U.S. Virgin Islands': {key: US-78, level: state}
+              'Federated States of Micronesia': {key: FSM, level: country}
+              'Republic of the Marshall Islands': {key: MHL, level: country}
+              'Republic of Palau': {key: PLW, level: country}
+          time: {year: year}
+        description: "A reporting area as printed. United States1 is the nation. New York City is its own city. The five U.S. territories are the Census territory keys; the three freely associated states are countries. New York State2 excludes New York City, so it is not keyed as the whole state and is queued."
       - property: idDimensions
         value:
           condition: null

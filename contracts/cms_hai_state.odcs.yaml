@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cms_hai_state
 name: "Healthcare Associated Infections - State (CMS Care Compare): standardized infection ratios by state"
-version: 0.1.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -15,10 +15,12 @@ description:
     - {type: businessDefinition, url: "https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf", description: "CMS's Hospital downloadable database data dictionary, October 2026: the HAI measures' description, the HAI (State) table's columns and the Measure ID list (read 2026-12-11)"}
     - {type: businessDefinition, url: "https://data.cms.gov/provider-data/dataset/y9us-9xdf", description: "CMS's Footnote Crosswalk: the text of each footnote code (read 2026-12-11)"}
     - {type: businessDefinition, url: "https://www.cdc.gov/nhsn/pdfs/ps-analysis-resources/nhsn-sir-guide.pdf", description: "CDC's NHSN SIR guide (2015 baseline, updated March 2024): what an SIR is and how it is calculated (read 2026-12-11)"}
+context:
+  instructions: "Standardized infection ratios (SIRs) for healthcare-associated infections by state, for one reporting period. The baseline and the confidence level are not stated."
 servers:
   - id: data_cms_gov
     server: data.cms.gov
-    type: https
+    type: api
     location: https://data.cms.gov/provider-data/api/1/metastore/schemas/dataset/items/k2ze-bqvw
     description: "The metadata record, which names the current CSV (Healthcare_Associated_Infections-State.csv); the metastore_url extension reads the link from it."
 schema:
@@ -28,11 +30,22 @@ schema:
     logicalType: object
     description: "One row per state or territory x HAI measure x statistic (Measure ID) for one reporting period: 56 places x 18 Measure IDs, 1,008 rows on 2026-12-11 (the 50 states, DC, PR, GU, VI, AS and MP; 01/01/2025 to 12/31/2025)."
     dataGranularityDescription: "state x measure_id x reporting period"
+    context:
+      instructions: "Read one state, measure and statistic. A SIR's two limits are on rows of their own."
+      constraints:
+        - id: not-available-is-not-zero
+          constraint: "Do not read 'Not Available' as 0. The footnote says why there is no value."
+        - id: ratios-not-pooled
+          constraint: "Do not average or add SIRs across states, measures or periods without saying that the result is not a SIR."
     customProperties:
       - property: totalRows
         value: none
         description: "No row totals others: each row is one state's own figure, and CMS's national figures are a separate file (cms_hai_national). A SIR's limit rows are its interval, not parts of it."
       - {property: tableShape, value: estimate_table}
+      - property: conformedDimensions
+        value:
+          place: {match: state_name, column: state}
+        description: "The state, DC or territory by postal code."
       - property: idDimensions
         value:
           condition: measure_name
@@ -143,7 +156,7 @@ schema:
           - property: flagCodes
             value:
               "5": "Results are not available for this reporting period. (CMS Footnote Crosswalk, footnote 5)"
-            description: "The only code in the state file on 2026-12-11 (75 rows, every one with Score 'Not Available'). Quoted from CMS's Footnote Crosswalk (Provider Data Catalog y9us-9xdf, read 2026-12-11). A new code is kept as published and reported."
+            description: "Known codes, list may not be complete. The only code in the state file on 2026-12-11 (75 rows, every one with Score 'Not Available'). Quoted from CMS's Footnote Crosswalk (Provider Data Catalog y9us-9xdf, read 2026-12-11). A new code is kept as published and reported."
       - name: start_date
         physicalType: DATE
         logicalType: date

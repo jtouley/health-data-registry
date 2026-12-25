@@ -1,0 +1,44 @@
+id: who_gho_country
+title: "WHO Global Health Observatory COUNTRY dimension: country and area codes, names and WHO region"
+agency: WHO
+publisher: World Health Organization, Global Health Observatory
+level: international
+country: null
+# A place-code reference list (hard rule 11, ADR 0030): used only to key places.
+research_areas: [reference]
+years: {start: 2026, end: null}
+geography: [country]
+shape: registry
+grain: "One row is one country or area in WHO's GHO COUNTRY dimension: its code, title, and the WHO region it belongs to when WHO names one."
+refresh: irregular
+licence:
+  # Same WHO Terms and Conditions for datasets as the other GHO catalogs (read 2026-11-25 on those entries;
+  # the terms URL was reached again on 2026-12-23). Never mirrored (hard rule 10).
+  id: WHO-dataset-terms
+  name: "WHO's Terms and Conditions for datasets"
+  redistribution: false
+  terms_url: https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions
+citation: "World Health Organization. Global Health Observatory COUNTRY dimension. https://ghoapi.azureedge.net/api/DIMENSION/COUNTRY/DimensionValues (accessed <retrieved_at>)."
+apa:
+  author: "World Health Organization"
+source:
+  type: odata
+  host: ghoapi.azureedge.net
+  dataset: DIMENSION/COUNTRY/DimensionValues
+  landing_url: https://www.who.int/data/gho/info/gho-odata-api
+  api_url: https://ghoapi.azureedge.net/api/DIMENSION/COUNTRY/DimensionValues
+codebook_url: https://ghoapi.azureedge.net/api/DIMENSION/COUNTRY/DimensionValues
+caveats:
+  - "A place-code list, used only to match place names and codes between sources. It is never a condition, a series, a rate or a denominator."
+  - "WHO's Terms and Conditions for datasets allow use for public health purposes with attribution, forbid use in promoting a commercial enterprise, and allow only minimal changes without WHO's written authorization. The list is fetched from WHO at run time, never mirrored."
+  - "On 2026-12-23 WHO listed 234 countries and areas. Six had no WHO region (CHI, HKG, MAC, ME1, PRS, XKX). Georgia is GEO, in the European region; it is not the US state of Georgia."
+gbd:
+  location_column: country_code
+  causes: []
+conditions:
+  dimension: null
+  source: "A place-code list: this source has no conditions and answers no disease question on its own (ADR 0030)."
+  labels: []
+contract: contracts/who_gho_country.odcs.yaml
+semantic_model: semantic/who_gho_country.yaml
+status: draft

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: census_state_pop_age
 name: State resident population by single year of age, sex, race and Hispanic origin, July 1, 2020-2025 (Vintage 2025)
-version: 0.1.1
+version: 0.2.2
 status: draft
 domain: denominator
 description:
@@ -17,7 +17,7 @@ description:
 servers:
   - id: www2_census_gov
     server: www2.census.gov
-    type: https
+    type: custom
     location: https://www2.census.gov/programs-surveys/popest/datasets/2020-2025/state/asrh/sc-est2025-alldata6.csv
     description: "One comma-separated file, Latin-1 encoded, one header row, no paging, no key. The raw bytes are kept unchanged. The https_csv adapter then pivots the file from wide to long as a purely structural step: each row becomes six records, one per year, carrying the nine identifying columns (SUMLEV, REGION, DIVISION, STATE, NAME, SEX, ORIGIN, RACE, AGE) unchanged, YEAR = the four digits at the end of the column name, and POPESTIMATE = the text of that row's POPESTIMATE<YEAR> column exactly as published. No value is changed, computed, rounded or dropped by the pivot; the April 1, 2020 base (ESTIMATESBASE2020) is kept in the raw bytes and not read."
 schema:
@@ -34,6 +34,11 @@ schema:
         value: "sex = '0' OR origin = '0'"
         description: "SEX 0 and ORIGIN 0 are Total in the file layout. Structural facts checked on the file 2026-12-11: for every state and year, SEX 1 + SEX 2 = SEX 0 and ORIGIN 1 + ORIGIN 2 = ORIGIN 0 (0 mismatches of 306 each); RACE has no total code, and for SEX 0 and ORIGIN 0 the 6 race groups summed over every age equal the state's POPESTIMATE in CO-EST2025-ALLDATA (0 mismatches of 306; 341,784,857 for the nation in 2025)."
       - {property: tableShape, value: estimate_table}
+      - property: conformedDimensions
+        value:
+          place: {match: fips, stateColumn: state_fips}
+          time: {year: year}
+        description: "A state or DC by FIPS. The national population is not a row of this file."
       - property: idDimensions
         value:
           condition: null

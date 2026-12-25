@@ -15,5 +15,6 @@ select
   'CDC gives no confidence interval for this figure' as "interval_note",
   'The United States as CDC totals it: the 50 states and DC, by the person''s reported residence; no territory, state or city rows' as "coverage_note",
   "_snapshot_id" as "snapshot_id",
-  "_raw_sha256" as "raw_sha256"
+  "_raw_sha256" as "raw_sha256",
+  'USA' as "place_key"
 from {{ ref('int_cdc_tb_age_group') }}

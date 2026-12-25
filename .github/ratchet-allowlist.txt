@@ -3,35 +3,22 @@
 # A pull request that adds a skip, skipif or xfail mark, a test deselection or pytest -m/-k filter, a no-cover or
 # no-mutate pragma, a mutmut exclusion, a type-ignore or noqa comment (in tests/, one that names its code passes
 # without an entry), an inline mypy setting, a ruff, mypy, coverage or pytest relaxation, a relaxing command-line
-# flag or a command whose failure is ignored, a new condition on a required job or step, or a removed pre-commit
-# hook fails the Trusted gate unless its entry is listed here. The gate's failure message prints the exact entry
-# after "Allowlist entry:"; copy what follows it.
+# flag or a command whose failure is ignored, a new condition or narrowed pull_request trigger on a required job or
+# workflow, or a removed or reconfigured pre-commit hook fails the Trusted gate unless its entry is listed here.
+# The gate's failure message prints the exact entry after "Allowlist entry:"; copy what follows it.
 #
 # An entry lands in the same pull request as the change that needs it (the gate audit's G1, the maintainer's
 # decision of 20 Dec 2026). The gate reads this file from the pull request and lists every entry the pull request
 # adds (log, warning annotation, job summary), so the review round sees each line a change allows itself. The
-# exceptions: an entry for a new condition on a required job or step, or for a removed pre-commit hook, counts only
-# from main's copy, so it lands first in a pull request that changes nothing else.
+# exceptions: an entry for a new condition or narrowed trigger on a required job/workflow, or for a removed or
+# reconfigured pre-commit hook, counts only from main's copy, so it lands first in a pull request that changes
+# nothing else.
 #
 # One entry per line: <path> :: <the line, stripped of leading and trailing spaces>
 # A new condition on a required job or step is listed as: <workflow path> :: if: <condition, spaces collapsed>
+# A narrowed or removed pull_request trigger: <workflow path> :: trigger pull_request[.<key> <digest>]
 # A removed pre-commit hook: .pre-commit-config.yaml :: hook <id>
+# A changed pre-commit hook config: .pre-commit-config.yaml :: hook <id> config <digest>
+# A changed top-level pre-commit key: .pre-commit-config.yaml :: top-level <key> <digest>
 # Say why in a comment above each entry.
 # An entry clears every identical line in its file, any number of times, in every pull request, until it is removed.
-
-# PR #148 (crawler factory): the UNPIVOT of wide_to_long. Its stubs and keys are quoted with _q and _lit, but
-# {relation} goes in unquoted: it is a relation the caller built (store.py builds it from quoted literals), as the
-# existing S608 lines in staging.py and quality.py are. A new caller must build relation the same way.
-src/health_data_registry/adapters/extensions/wide_to_long.py :: f"(SELECT * FROM (SELECT * FROM {relation}) UNPIVOT INCLUDE NULLS "  # noqa: S608 - quoted identifiers
-# PR #148: stage_entry's row-count check; {source} is a relation the caller built, as above.
-src/health_data_registry/staging.py :: row = con.execute(f"SELECT count(*) FROM {source}").fetchone()  # noqa: S608 - a relation built by the caller
-# PR #148: a publisher's PDF or xlsx is untrusted input; pdfminer and defusedxml/expat raise many unrelated
-# exception classes on a broken or hostile file, and each must become a plain refusal, never a traceback.
-src/health_data_registry/adapters/pdf_tables.py :: except Exception as e:  # noqa: BLE001 - a broken or hostile PDF is a refusal, whatever the library raised
-src/health_data_registry/adapters/xlsx.py :: except Exception as e:  # noqa: BLE001 - defusedxml's and expat's errors, whatever their class: a refusal
-
-# #188: staging names the column and value an undeclared code stopped a load on. The SQL is the contract's own typed
-# column expression (_typed) and quoted contract identifiers over the caller's relation, as the lines above.
-src/health_data_registry/staging.py :: con.execute(f"SELECT count({typed}) FROM {source}").fetchone()  # noqa: S608 - the contract's typed column
-src/health_data_registry/staging.py :: texts = con.execute(f"SELECT DISTINCT {src} FROM {source} ORDER BY 1 LIMIT 10000").fetchall()  # noqa: S608 - quoted contract identifiers
-src/health_data_registry/staging.py :: con.execute(f"SELECT {typed} FROM (SELECT ?::VARCHAR AS {src})", [text]).fetchone()  # noqa: S608 - the contract's typed column

@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_rsv_adult_coverage.odcs.yaml
     contract_id: cdc_rsv_adult_coverage
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     contract_status: draft
     primary_key: &id001
     - age_group
@@ -38,8 +38,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_rsv_adult_coverage_vaccine_not_null
   - name: age_group
     data_type: varchar
     description: 'The age group the estimate covers: ''75+ years'', or ''50-74 years (high risk)'' for adults 50
@@ -52,8 +53,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_rsv_adult_coverage_age_group_not_null
   - name: geography_level
     data_type: varchar
     description: 'The kind of place, as published: National or Region (HHS region). The column description also
@@ -65,8 +67,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_rsv_adult_coverage_geography_level_not_null
   - name: geography_name
     data_type: varchar
     description: 'The place, as CDC names it: ''National'' or ''Region 1'' to ''Region 10'' (column ''Geography
@@ -78,8 +81,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_rsv_adult_coverage_geography_name_not_null
   - name: demographic_level
     data_type: varchar
     description: 'The kind of group the estimate is for, as published: Overall, an age breakdown, race and ethnicity,
@@ -92,8 +96,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_rsv_adult_coverage_demographic_level_not_null
   - name: demographic_name
     data_type: varchar
     description: The group within that kind, as CDC labels it (column 'Demographic Name').
@@ -104,8 +109,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_rsv_adult_coverage_demographic_name_not_null
   - name: indicator_label
     data_type: varchar
     description: 'Which measure the row holds: ''Up-to-date'' (vaccination coverage) or ''4-level vaccination and
@@ -117,8 +123,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_rsv_adult_coverage_indicator_label_not_null
   - name: indicator_category_label
     data_type: varchar
     description: 'The category within the measure: ''Yes'' for coverage, or one of the four vaccination and intent
@@ -130,8 +137,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_rsv_adult_coverage_indicator_category_label_not_null
   - name: month_week
     data_type: varchar
     description: The week as CDC names it, month and week number (column 'Month and Week').
@@ -142,8 +150,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_rsv_adult_coverage_month_week_not_null
   - name: week_ending
     data_type: date
     description: The date the survey week ends (column 'Week Ending Date'); the estimate is cumulative through that
@@ -155,8 +164,9 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    constraints:
-    - type: not_null
+    data_tests:
+    - not_null:
+        name: stg_cdc_rsv_adult_coverage_week_ending_not_null
   - name: estimate
     data_type: double
     description: Share of adults in the age group ever vaccinated against RSV (Up-to-date rows), or in the vaccination
