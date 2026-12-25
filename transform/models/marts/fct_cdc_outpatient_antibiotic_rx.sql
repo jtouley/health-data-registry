@@ -13,7 +13,7 @@ select
   case when "rate" is not null then 'published' else 'not published: CDC gives no rate and no reason for this row' end as "rate_status",
   "is_total_row" as "is_total_row",
   'year' as "period_grain",
-  'Outpatient oral antibiotic prescriptions dispensed in U.S. retail pharmacies (IQVIA data), counted by the prescribing clinician''s state, not the patient''s; prescriptions, not people; CDC gives no interval' as "coverage_note",
+  'Outpatient oral antibiotic prescriptions dispensed in U.S. retail pharmacies (estimated from IQVIA data), counted by the prescribing clinician''s state, not the patient''s; prescriptions, not people; CDC gives no interval' as "coverage_note",
   "_snapshot_id" as "snapshot_id",
   "_raw_sha256" as "raw_sha256",
   "_place_key" as "place_key"

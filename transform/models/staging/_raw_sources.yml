@@ -7383,11 +7383,11 @@ sources:
     - name: rate
       data_type: varchar
       description: 'Publisher field rate, as text; read into rate (Outpatient oral antibiotic prescriptions dispensed
-        in U.S. retail pharmacies per 1,000 population in the year (codebook: ''Rate of antibiotic prescriptions
-        dispensed per 1,000 population''), using Census population by age group and sex, as CDC published it: a
-        whole number with no interval (every value on 2026-12-11). A published 0 is CDC''s own figure (class Other,
-        ages 0-19, 2019-2023). Empty where CDC published no rate, with no reason given (5 national 2024 rows on
-        2026-12-11), never a zero.)'
+        in US retail pharmacies per 1,000 population in the year (codebook: ''Rate of antibiotic prescriptions dispensed
+        per 1,000 population''), using Census population by age group and sex, as CDC published it: a whole number
+        with no interval (every value on 2026-12-11). A published 0 is CDC''s own figure (class Other, ages 0-19,
+        2019-2023). Empty where CDC published no rate, with no reason given (5 national 2024 rows on 2026-12-11),
+        never a zero.)'
     - name: sex
       data_type: varchar
       description: 'Publisher field sex, as text; read into sex (Sex of the patient who received the prescription:
@@ -7396,8 +7396,9 @@ sources:
     - name: year
       data_type: varchar
       description: 'Publisher field year, as text; read into year (The year the prescription was dispensed (codebook:
-        ''Year prescription dispensed''). 2019 to 2024 on 2026-12-11; CDC''s methods say only data on IQVIA''s revised
-        methodology are available from 2019, and earlier years are not comparable.)'
+        ''Year prescription dispensed''). 2019 to 2024 on 2026-12-11; CDC''s methods say data on IQVIA''s earlier
+        methodology (before its 2017 revision) should not be compared directly with revised data, and that only
+        revised data are available from 2019.)'
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the

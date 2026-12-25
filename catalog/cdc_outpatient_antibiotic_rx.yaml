@@ -6,16 +6,17 @@ publisher: "Centers for Disease Control and Prevention, Division of Healthcare Q
 level: federal
 country: US
 # A covariate that explains infectious-disease rates (hard rule 11, ADR 0019): never a topic of its own, never a
-# denominator, no conditions and no series. It is read by state beside an infectious-disease answer (C. difficile,
-# resistant infections) for the same places and years.
+# denominator, no conditions and no series. It is read by state beside an infectious-disease answer (resistant
+# infections such as MRSA) for the same places and years.
 research_areas: [covariate]
 # Years 2019-2024 in the data on 2026-12-11 (SoQL group-by on year). The methods PDF: "only revised data are
-# available for 2019 onward"; IQVIA's 2017 methodology change makes earlier years not comparable.
+# available for 2019 onward"; data on IQVIA's methodology before its 2017 revision should not be compared directly with these.
 years: {start: 2019, end: null}
 # The 50 states and DC by name, and the nation ('National'); no territories (every distinct location, 2026-12-11).
 geography: [nation, state]
 shape: rate_table
 grain: "One row is one antibiotic class (or all classes), one year, one place (a state, DC or the nation), one age group and one sex, giving CDC's rate of outpatient oral antibiotic prescriptions dispensed in retail pharmacies per 1,000 population. States have all classes and four single classes for all ages and both sexes together; age groups, sexes and the other six classes are national only. A covariate, read beside an infectious-disease rate for the same places, never an answer or a denominator itself."
+# Inferred from the data being yearly: CDC states no update schedule.
 refresh: annual
 licence:
   # Neither the dataset's Socrata metadata (https://data.cdc.gov/api/views/533q-q3rp.json: no licence, attribution
@@ -41,15 +42,15 @@ source:
   api_url: https://data.cdc.gov/resource/533q-q3rp.json
 codebook_url: https://arpsp.cdc.gov/resources/OAU-Data-Methods-2022.pdf
 caveats:
-  - "A covariate, not a disease measure: it describes how many antibiotic prescriptions were dispensed in a place, and is read beside an infectious-disease rate for the same state and year (for example C. difficile or resistant infections), never as an answer of its own and never as the denominator of a rate."
+  - "A covariate, not a disease measure: it describes how many antibiotic prescriptions were dispensed in a place, and is read beside an infectious-disease rate for the same state and year (for example resistant infections such as MRSA), never as an answer of its own and never as the denominator of a rate."
+  - "Estimates: CDC's methods say IQVIA captured 92-93% of retail prescriptions in 2019-2022 and projects the rest, and that coverage can vary by market and geography. Compare states with that in mind."
   - "Prescriptions, not people: CDC's methods say individuals can't be followed over time and one person may fill several prescriptions. A rate of 800 per 1,000 is not 80% of people treated."
-  - "Outpatient oral antibiotics dispensed in U.S. retail pharmacies only (IQVIA Xponent, projected by IQVIA to all retail prescriptions); not hospital, clinic-dispensed, mail-order or long-term care use, and not intravenous antibiotics."
+  - "Outpatient oral antibiotics dispensed in U.S. retail pharmacies only (IQVIA Xponent, projected by IQVIA to all retail prescriptions); CDC's methods don't say which dispensing settings count as retail."
   - "The place is the state of the prescribing clinician, not where the patient lives (CDC's methods), so a border state's rate can include patients from next door."
   - "No diagnoses: the data can't say whether a prescription was appropriate or what it was for."
   - "States have all classes and four single classes (penicillins, macrolides, cephalosporins, fluoroquinolones), which do not add up to all classes. The other six classes, age groups (0-19 and 20 and older) and sexes are published for the nation only."
-  - "Prescriptions with a missing age or sex count in all ages and both sexes but in no age group or sex, so the groups need not add up to the total; rates are never added in any case."
+  - "Prescriptions with a missing age or sex count in all ages and both sexes but in no age group or sex, so the groups need not add up to the total."
   - "Rates are per 1,000 population, from Census population by age group and sex, not per 100,000, and CDC publishes them as whole numbers with no interval."
-  - "The data file read here runs through 2024; CDC's portal state pages showed 2025 figures on 25 Dec 2026."
   - "CDC's 2024 stewardship report prints a 2023 national total 4 per 1,000 higher than this data file and the portal pages give."
   - "These figures are built from IQVIA's commercial data. No reuse terms are stated, so they are read live from CDC for each answer and never stored or republished."
 gbd:

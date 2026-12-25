@@ -203,9 +203,9 @@ models:
   - name: is_total_row
     data_type: boolean
     description: 'True on a row that covers other rows in this table: all classes (beside each class), or a national
-      row for all ages or both sexes (beside the national age groups and sexes, and beside the states); the source
-      contract''s total-row rule. A state''s row for one class is not a total; its all-classes row is. Rates are
-      never added, so this marks rows and removes none.'
+      row for all ages and both sexes together (beside the national age groups and sexes, and beside the states);
+      the source contract''s total-row rule. A state''s row for one class is not a total; its all-classes row is.
+      Rates are never added, so this marks rows and removes none.'
     meta:
       logical_type: boolean
       physical_type: BOOLEAN
@@ -244,8 +244,9 @@ models:
       codes: []
       missing_codes: []
       derived_by:
-        value: Outpatient oral antibiotic prescriptions dispensed in U.S. retail pharmacies (IQVIA data), counted
-          by the prescribing clinician's state, not the patient's; prescriptions, not people; CDC gives no interval
+        value: Outpatient oral antibiotic prescriptions dispensed in U.S. retail pharmacies (estimated from IQVIA
+          data), counted by the prescribing clinician's state, not the patient's; prescriptions, not people; CDC
+          gives no interval
     data_tests:
     - not_null:
         name: fct_cdc_outpatient_antibiotic_rx_coverage_note_not_null

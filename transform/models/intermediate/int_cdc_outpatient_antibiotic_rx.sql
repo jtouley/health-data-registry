@@ -4,5 +4,5 @@
 {{ config(enabled=var('live_only_models', false)) }}
 select
   stg.*,
-  coalesce((antibiotic_class = 'All classes' OR (location = 'National' AND (age = 'All ages' OR sex = 'All Sexes (total)'))), false) AS "is_total_row"
+  coalesce((antibiotic_class = 'All classes' OR (location = 'National' AND age = 'All ages' AND sex = 'All Sexes (total)')), false) AS "is_total_row"
 from {{ ref('stg_cdc_outpatient_antibiotic_rx') }} as stg

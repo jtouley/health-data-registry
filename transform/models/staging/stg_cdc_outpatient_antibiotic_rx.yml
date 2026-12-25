@@ -40,8 +40,8 @@ models:
   - name: year
     data_type: bigint
     description: 'The year the prescription was dispensed (codebook: ''Year prescription dispensed''). 2019 to 2024
-      on 2026-12-11; CDC''s methods say only data on IQVIA''s revised methodology are available from 2019, and earlier
-      years are not comparable.'
+      on 2026-12-11; CDC''s methods say data on IQVIA''s earlier methodology (before its 2017 revision) should not
+      be compared directly with revised data, and that only revised data are available from 2019.'
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -99,7 +99,7 @@ models:
         name: stg_cdc_outpatient_antibiotic_rx_sex_not_null
   - name: rate
     data_type: double
-    description: 'Outpatient oral antibiotic prescriptions dispensed in U.S. retail pharmacies per 1,000 population
+    description: 'Outpatient oral antibiotic prescriptions dispensed in US retail pharmacies per 1,000 population
       in the year (codebook: ''Rate of antibiotic prescriptions dispensed per 1,000 population''), using Census
       population by age group and sex, as CDC published it: a whole number with no interval (every value on 2026-12-11).
       A published 0 is CDC''s own figure (class Other, ages 0-19, 2019-2023). Empty where CDC published no rate,

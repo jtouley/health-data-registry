@@ -3,7 +3,7 @@ version: 0.1.0
 # A covariate (hard rule 11, ADR 0019): no series, so get_series, get_rate and the other analysis tools never
 # answer from it. Its rates are read as published, by state and year, beside an infectious-disease rate. They are
 # never added (aggregation: none) and never a denominator. Every metric sets exclude_total_rows: false: the
-# contract's totalRows marks all classes, and the nation's all-ages and both-sexes rows, so the default (true)
+# contract's totalRows marks all classes, and the nation's all-ages-and-both-sexes rows, so the default (true)
 # would leave out every state's all-classes rate, the figure this covariate is read for, without a word.
 dimensions:
   - {name: place, column: location, type: categorical, non_additive: true, non_additive_reason: "the nation sits beside the states, and rates are never added", description: "State of the prescribing clinician (50 states and DC), or National."}
@@ -37,7 +37,7 @@ metrics:
     uncertainty: none
     uncertainty_reason: "CDC publishes the rate as a whole number with no interval."
   - name: outpatient_antibiotic_rx_rate_national_by_age_or_sex
-    description: "The nation's outpatient prescriptions per 1,000 population for one age group (0-19 or 20+) or one sex, read as published; never added to make all ages or both sexes, which also count prescriptions with no age or sex."
+    description: "The nation's outpatient prescriptions per 1,000 population for one age group (0-19 or 20+) or one sex, read as published, for each antibiotic class and all classes; never added to make all ages or both sexes, which also count prescriptions with no age or sex."
     measure: rx_rate
     aggregation: none
     exclude_total_rows: false

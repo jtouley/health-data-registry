@@ -7,8 +7,8 @@ status: draft
 domain: covariate
 description:
   purpose: "Every row of cdc_outpatient_antibiotic_rx (CDC's outpatient antibiotic prescriptions dispensed per 1,000 population, from IQVIA data) as CDC sent it, each with what kind of place it is, whether it is a total row, a status saying whether its rate was published, and its provenance. A covariate (hard rule 11, ADR 0019): read beside an infectious-disease rate for the same state and year, never on its own and never as a denominator."
-  usage: "The table every answer about cdc_outpatient_antibiotic_rx reads. The source is read live and never stored (ADR 0009): the server builds this fact in memory on each live read from live_models.yml, and dbt builds it from int_cdc_outpatient_antibiotic_rx only on CI's synthetic fixtures. Every source column keeps its name, so the semantic model reads the fact unchanged. Never add rates across classes, places, age groups, sexes or years."
-  limitations: "The same limits as the source contract (contracts/cdc_outpatient_antibiotic_rx.odcs.yaml), which holds every fact about the numbers: prescriptions, not people; retail pharmacies only; the prescriber's state; no diagnoses; no interval."
+  usage: "The table every answer about cdc_outpatient_antibiotic_rx reads. The source is read live and never stored (ADR 0009): the server builds this fact in memory on each live read from live_models.yml, and dbt builds it from int_cdc_outpatient_antibiotic_rx only on CI's synthetic fixtures. Every source column keeps its name, so the semantic model reads the fact unchanged. A sum or average across places, age groups, sexes or years is not a rate CDC publishes."
+  limitations: "The same limits as the source contract (contracts/cdc_outpatient_antibiotic_rx.odcs.yaml), which holds every fact about the numbers: prescriptions, not people; retail pharmacies only; the prescriber's state; no diagnoses; no interval; estimated from IQVIA's partial capture, which can vary by place."
   authoritativeDefinitions:
     - {type: businessDefinition, url: "contracts/cdc_outpatient_antibiotic_rx.odcs.yaml", description: "The source dataset's contract, whose descriptions and rules this fact carries"}
 schema:
@@ -96,7 +96,7 @@ schema:
         physicalType: BOOLEAN
         logicalType: boolean
         required: true
-        description: "True on a row that covers other rows in this table: all classes (beside each class), or a national row for all ages or both sexes (beside the national age groups and sexes, and beside the states); the source contract's total-row rule. A state's row for one class is not a total; its all-classes row is. Rates are never added, so this marks rows and removes none."
+        description: "True on a row that covers other rows in this table: all classes (beside each class), or a national row for all ages and both sexes together (beside the national age groups and sexes, and beside the states); the source contract's total-row rule. A state's row for one class is not a total; its all-classes row is. Rates are never added, so this marks rows and removes none."
         customProperties: [{property: role, value: attribute}]
       - name: period_grain
         physicalType: VARCHAR
@@ -115,7 +115,7 @@ schema:
           - {property: role, value: attribute}
           - property: derivedBy
             description: "The source contract's geographyBasis and the codebook's methods (IQVIA Xponent; retail pharmacies; individuals can't be followed), in ADR 0018's wording: a qualifier, never a block."
-            value: {value: "Outpatient oral antibiotic prescriptions dispensed in U.S. retail pharmacies (IQVIA data), counted by the prescribing clinician's state, not the patient's; prescriptions, not people; CDC gives no interval"}
+            value: {value: "Outpatient oral antibiotic prescriptions dispensed in U.S. retail pharmacies (estimated from IQVIA data), counted by the prescribing clinician's state, not the patient's; prescriptions, not people; CDC gives no interval"}
       - name: snapshot_id
         physicalType: VARCHAR
         logicalType: string

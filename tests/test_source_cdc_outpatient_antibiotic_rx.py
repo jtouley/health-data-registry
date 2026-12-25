@@ -122,6 +122,20 @@ def test_a_covariate_is_never_yes_unless_a_disease_source_beside_it_is() -> None
         assert "a covariate" in rows[DS]["why"] and "on its own" in rows[DS]["why"], question
 
 
+def test_a_disease_no_source_fits_is_not_told_to_ask_about_a_disease() -> None:
+    rows = {
+        r["source_id"]: r
+        for r in csv_rows(
+            tools.suggest_datasets(
+                load_registry(), "C. difficile in Michigan 2023 and antibiotic prescriptions"
+            )
+        )
+    }
+    assert rows[DS]["can_answer"] == "no"
+    assert "no loaded source for the disease asked about" in rows[DS]["why"]
+    assert "ask about an infectious disease" not in rows[DS]["why"]
+
+
 def test_beside_a_resistant_infection_question_it_is_named_beside_the_disease_source() -> None:
     rows = {
         r["source_id"]: r
@@ -173,7 +187,7 @@ def test_every_row_kept_with_its_status_and_total_flag_and_no_rate_filled() -> N
         True,
         "nation",
     )  # all classes
-    assert by[("Other", 2024, "National", "0-19", "All Sexes (total)")] == (0.0, "published", True, "nation")
+    assert by[("Other", 2024, "National", "0-19", "All Sexes (total)")] == (0.0, "published", False, "nation")
     assert by[("Penicillins", 2023, "Michigan", *ALL)] == (190.0, "published", False, "state")
     assert by[("All classes", 2024, "District Of Columbia", *ALL)] == (702.0, "published", True, "state")
     assert {r[0] for r in con.execute(f'SELECT snapshot_id FROM "{DS}"').fetchall()} == {PROV[0]}
@@ -231,6 +245,8 @@ def test_classes_are_never_added_to_make_all_classes(
         (_row("Penicillins", 2024, "Oregon", -1.0), "rate_not_negative", "fail"),
         (_row("Penicillins", 2024, "Oregon", None), "state_rates_present", "warn"),
         (_row("Carbapenems", 2024, "National", 1.0), "class_is_one_cdc_publishes", "warn"),
+        (_row("Penicillins", 2024, "Oregon", 1.0, age="All Ages"), "age_is_one_cdc_publishes", "warn"),
+        (_row("Penicillins", 2024, "Oregon", 1.0, sex="All sexes"), "sex_is_one_cdc_publishes", "warn"),
     ],
 )
 def test_each_rule_catches_the_row_it_names(bad: dict[str, str], rule: str, status: str) -> None:

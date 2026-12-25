@@ -1,6 +1,6 @@
 # Hand-written dbt unit test of the generated is_total_row in int_cdc_outpatient_antibiotic_rx (the contract's
 # totalRows). A row is a total when it covers other rows in the table: all classes (beside each class), or a
-# national row for all ages or both sexes (beside the age groups, the sexes and the states). A state's row for one
+# national row for all ages and both sexes together (beside the age groups, the sexes and the states). A state's row for one
 # class is not a total, though it is for all ages and both sexes: states have no age or sex rows for it to cover.
 version: 2
 unit_tests:
@@ -20,6 +20,6 @@ unit_tests:
     - {antibiotic_class: Penicillins, location: Michigan, age: All ages, sex: All Sexes (total), is_total_row: false}
     - {antibiotic_class: All classes, location: Michigan, age: All ages, sex: All Sexes (total), is_total_row: true}
     - {antibiotic_class: Penicillins, location: National, age: All ages, sex: All Sexes (total), is_total_row: true}
-    - {antibiotic_class: Other, location: National, age: 0-19, sex: All Sexes (total), is_total_row: true}
-    - {antibiotic_class: Macrolides, location: National, age: All ages, sex: Female, is_total_row: true}
+    - {antibiotic_class: Other, location: National, age: 0-19, sex: All Sexes (total), is_total_row: false}
+    - {antibiotic_class: Macrolides, location: National, age: All ages, sex: Female, is_total_row: false}
     - {antibiotic_class: Macrolides, location: National, age: 20+, sex: Male, is_total_row: false}

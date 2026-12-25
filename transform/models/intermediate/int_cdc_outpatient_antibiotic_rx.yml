@@ -58,7 +58,7 @@ models:
           contract: contracts/cdc_outpatient_antibiotic_rx.odcs.yaml
           checks: 'Codebook (data dictionary, Antibiotic Class): ''For state data, only 4 classes allowed plus all
             classes'': all classes, penicillins, macrolides, cephalosporins and fluoroquinolones. A state row for
-            another class would be a change in what CDC publishes, for a maintainer to read before it is served.'
+            another class would be a change in what CDC publishes, shown as published and flagged for review.'
   - odcs_check:
       name: cdc_outpatient_antibiotic_rx_national_classes_add_up_to_all_classes
       arguments:
@@ -115,6 +115,38 @@ models:
           checks: The codebook's all classes and ten classes, as the data spell them (2026-12-11). A new label is
             shown as published and flagged for review, never refused.
   - odcs_check:
+      name: cdc_outpatient_antibiotic_rx_age_is_one_cdc_publishes
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) FILTER (WHERE NOT ("age" IS NULL OR trim(CAST("age" AS VARCHAR))
+          = '')) = 0 THEN NULL ELSE count(*) FILTER (WHERE NOT ("age" IS NULL OR trim(CAST("age" AS VARCHAR)) =
+          '') AND "age" NOT IN ('All ages', '0-19', '20+')) END FROM {object}
+        condition: measured = 0
+        nothing_to_judge: true
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: age_is_one_cdc_publishes
+          contract: contracts/cdc_outpatient_antibiotic_rx.odcs.yaml
+          checks: The labels the state figures are read by, as the data spell them (2026-12-11). A new label is
+            shown as published and flagged for review, never refused.
+  - odcs_check:
+      name: cdc_outpatient_antibiotic_rx_sex_is_one_cdc_publishes
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) FILTER (WHERE NOT ("sex" IS NULL OR trim(CAST("sex" AS VARCHAR))
+          = '')) = 0 THEN NULL ELSE count(*) FILTER (WHERE NOT ("sex" IS NULL OR trim(CAST("sex" AS VARCHAR)) =
+          '') AND "sex" NOT IN ('All Sexes (total)', 'Female', 'Male')) END FROM {object}
+        condition: measured = 0
+        nothing_to_judge: true
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: sex_is_one_cdc_publishes
+          contract: contracts/cdc_outpatient_antibiotic_rx.odcs.yaml
+          checks: The labels the state figures are read by, as the data spell them (2026-12-11). A new label is
+            shown as published and flagged for review, never refused.
+  - odcs_check:
       name: cdc_outpatient_antibiotic_rx_rate_not_negative
       arguments:
         measure_sql: SELECT COUNT(*) FROM {object} WHERE rate < 0
@@ -166,7 +198,10 @@ models:
           dimension: completeness
           rule: fill_rate_rate
           contract: contracts/cdc_outpatient_antibiotic_rx.odcs.yaml
-          checks: No row has a value for outpatient oral antibiotic prescriptions dispensed in U.S.
+          checks: 'No row has a value for outpatient oral antibiotic prescriptions dispensed in US retail pharmacies
+            per 1,000 population in the year (codebook: ''Rate of antibiotic prescriptions dispensed per 1,000 population''),
+            using Census population by age group and sex, as CDC published it: a whole number with no interval (every
+            value on 2026-12-11).'
   columns:
   - name: antibiotic_class
     data_type: varchar
@@ -187,8 +222,8 @@ models:
   - name: year
     data_type: bigint
     description: 'The year the prescription was dispensed (codebook: ''Year prescription dispensed''). 2019 to 2024
-      on 2026-12-11; CDC''s methods say only data on IQVIA''s revised methodology are available from 2019, and earlier
-      years are not comparable.'
+      on 2026-12-11; CDC''s methods say data on IQVIA''s earlier methodology (before its 2017 revision) should not
+      be compared directly with revised data, and that only revised data are available from 2019.'
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -234,7 +269,7 @@ models:
       missing_codes: []
   - name: rate
     data_type: double
-    description: 'Outpatient oral antibiotic prescriptions dispensed in U.S. retail pharmacies per 1,000 population
+    description: 'Outpatient oral antibiotic prescriptions dispensed in US retail pharmacies per 1,000 population
       in the year (codebook: ''Rate of antibiotic prescriptions dispensed per 1,000 population''), using Census
       population by age group and sex, as CDC published it: a whole number with no interval (every value on 2026-12-11).
       A published 0 is CDC''s own figure (class Other, ages 0-19, 2019-2023). Empty where CDC published no rate,

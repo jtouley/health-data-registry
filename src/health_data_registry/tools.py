@@ -2017,12 +2017,23 @@ COVARIATE_ALONE = (
     f"a covariate: it describes places, not a disease, so it is {BESIDE} and never answers on its own; ask about "
     "an infectious disease in the same places"
 )
+COVARIATE_UNPAIRED = (
+    f"a covariate, {BESIDE}: no loaded source for the disease asked about fits these places and years, so there is "
+    "no rate here to set it beside"
+)
 
 
 def _named(ids: Sequence[str], most: int = 3) -> str:
     """Up to `most` source ids, saying how many more were left out."""
     shown = list(ids[:most]) + ([f"{len(ids) - most} more"] if len(ids) > most else [])
     return _listed(shown)
+
+
+def _no_partner(registry: Registry, rows: list[list[Any]]) -> str:
+    """Why a covariate has nothing to sit beside: the question named no disease, or it named one that no loaded
+    source fits (its sources matched the condition and were all ruled out)."""
+    asked = any(d[4][1] < 0 and "infectious_disease" in registry.get(d[0]).entry.research_areas for d in rows)
+    return COVARIATE_UNPAIRED if asked else COVARIATE_ALONE
 
 
 def _covariates_beside_disease(registry: Registry, rows: list[list[Any]]) -> None:
@@ -2050,7 +2061,7 @@ def _covariates_beside_disease(registry: Registry, rows: list[list[Any]]) -> Non
             d for d in candidates if set(registry.get(d[0]).entry.geography) & set(cov.entry.geography)
         ]
         if r[1] == "no":
-            r[2] = "; ".join([*own, COVARIATE_NOTE if candidates else COVARIATE_ALONE])
+            r[2] = "; ".join([*own, COVARIATE_NOTE if candidates else _no_partner(registry, rows)])
             continue
         if not partners:
             r[1] = "no"
@@ -2059,7 +2070,7 @@ def _covariates_beside_disease(registry: Registry, rows: list[list[Any]]) -> Non
                 f"goes down to {_geography_words(cov.entry.geography)}, so there is no rate to set it beside; "
                 f"{COVARIATE_NOTE}"
                 if candidates
-                else COVARIATE_ALONE
+                else _no_partner(registry, rows)
             )
             continue
         years = (cov.entry.years.start, cov.entry.years.end)

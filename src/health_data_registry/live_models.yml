@@ -1345,7 +1345,7 @@ datasets:
         -- Nothing is removed or changed: each rule adds a column beside the published values.
         select
           stg.*,
-          coalesce((antibiotic_class = 'All classes' OR (location = 'National' AND (age = 'All ages' OR sex = 'All Sexes (total)'))), false) AS "is_total_row"
+          coalesce((antibiotic_class = 'All classes' OR (location = 'National' AND age = 'All ages' AND sex = 'All Sexes (total)')), false) AS "is_total_row"
         from "stg_cdc_outpatient_antibiotic_rx" as stg
     - name: fct_cdc_outpatient_antibiotic_rx
       dbt_model: transform/models/marts/fct_cdc_outpatient_antibiotic_rx.sql
@@ -1365,7 +1365,7 @@ datasets:
           case when "rate" is not null then 'published' else 'not published: CDC gives no rate and no reason for this row' end as "rate_status",
           "is_total_row" as "is_total_row",
           'year' as "period_grain",
-          'Outpatient oral antibiotic prescriptions dispensed in U.S. retail pharmacies (IQVIA data), counted by the prescribing clinician''s state, not the patient''s; prescriptions, not people; CDC gives no interval' as "coverage_note",
+          'Outpatient oral antibiotic prescriptions dispensed in U.S. retail pharmacies (estimated from IQVIA data), counted by the prescribing clinician''s state, not the patient''s; prescriptions, not people; CDC gives no interval' as "coverage_note",
           "_snapshot_id" as "snapshot_id",
           "_raw_sha256" as "raw_sha256"
         from "int_cdc_outpatient_antibiotic_rx"
