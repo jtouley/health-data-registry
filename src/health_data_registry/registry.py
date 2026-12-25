@@ -558,6 +558,18 @@ class Source(_Strict):
         return [unquote(urlsplit(u).path) for u in (cfg.atlasplus.codebook_url, cfg.atlasplus.notes_url)]
 
     @model_validator(mode="after")
+    def _kept_links_on_own_hosts(self) -> Source:
+        from health_data_registry.adapters.extensions.page_attributes import linked_hosts
+
+        for use in self.extensions:
+            if use.name == "page_attributes" and (other := sorted(linked_hosts(use.args) - self.hosts)):
+                raise ValueError(
+                    f"page_attributes keeps links only on the source's own hosts ({', '.join(sorted(self.hosts))}): "
+                    f"href_prefix names {', '.join(other)}; correct it, or catalogue that host for this source"
+                )
+        return self
+
+    @model_validator(mode="after")
     def _type_settings(self) -> Source:
         if (self.portal is None) == (self.type is None):
             raise ValueError(
@@ -1372,8 +1384,15 @@ class Column:
     place_names: tuple[tuple[str, str], ...] = ()
 
     def place_name(self, label: str) -> str | None:
-        """The place the contract says this label stands for, or None when it maps none."""
-        return {label_key(a): b for a, b in self.place_names}.get(label_key(label))
+        """The place the contract says this label stands for, or None when it maps none.
+
+        A bare code the contract renames (renamedLabels) is read by its new name, never as a state's own code: CDC's
+        "10" is HHS Region 10, not Delaware's FIPS code, and its "NE" is the Northeast, not Nebraska."""
+        key = label_key(label)
+        mapped = {label_key(a): b for a, b in self.place_names}.get(key)
+        if mapped is not None or not _BARE_CODE.fullmatch(key):
+            return mapped
+        return {label_key(a): b for a, b in self.renamed_labels}.get(key)
 
     def canonical_label(self, label: str) -> str:
         """The label key a renamed label continues (compared ignoring case, edge spaces and dots)."""
@@ -1385,6 +1404,10 @@ class Column:
         of that area reads the same; any other label shows as published."""
         names = {label_key(x): b for a, b in self.renamed_labels for x in (a, b)}
         return self.place_name(label) or names.get(label_key(label), str(label))
+
+
+# A label that is only a code: digits, or two letters.
+_BARE_CODE = re.compile(r"\d+|[a-z]{2}", re.IGNORECASE)
 
 
 # The edge characters label_key trims, in Python and in SQL alike: space, tab, newline, vertical tab, form feed,
@@ -3081,6 +3104,9 @@ class Dimension(_Strict):
     # which never names a series. Neither: its values are apart only where two of them share a period.
     separates: bool = False
     per_figure: bool = False
+    # A figure means nothing without it (a wastewater sample's identifier): an answer grouped by it says every
+    # breakdown on every row, a lone row included.
+    said_always: bool = False
     # Set when one row holds several values of this dimension in one text value, joined by this separator (a
     # research abstract's word-rule tags: 'hiv; tuberculosis'). A metric grouped by it counts each row once under
     # each of its values, and one filtered to a value reads the rows that hold it among others; never the whole
@@ -3144,6 +3170,9 @@ class Measure(_Strict):
     # without the flag is left out too and counted with the other values that have no number (ADR 0018). validate
     # checks the range against the contract's unreliableRule and the flag against its columns.
     suppressed: Suppression | None = None
+    # A flag column whose code is, by the contract's own description, for the whole row, though the contract ties it
+    # to another measure (flagFor names one): CDC AtlasPlus's suppression, tied to the cases, is the rate's too.
+    row_flag: str | None = None
     # For a record_count whose records are keyed by more than one column (a CROI abstract: its number and its
     # meeting year): the model's primary entity, whose columns are counted together, each distinct key once. Its
     # column is then one of the entity's columns. Unset, a record_count counts its one-column primary key.
@@ -3670,12 +3699,14 @@ class GenericSeries(_Strict):
             )
         return v
 
-    def bind(self, label: str, dimension: str | None) -> Series:
-        """The series for one publisher label: the template with `dimension` filtered to exactly that label."""
+    def bind(self, label: str, dimension: str | None, shown: str | None = None) -> Series:
+        """The series for one publisher label: the template with `dimension` filtered to exactly that label, named
+        `shown` in answers when given (the semantic model's series_labels), else by label_template."""
         fields = self.model_dump(exclude={"label_template", "labels", "except_labels"})
         if dimension is not None:
             fields["filters"] = {**self.filters, dimension: label}
-        shown = self.label_template.replace("{label}", label) if self.label_template else label
+        if shown is None:
+            shown = self.label_template.replace("{label}", label) if self.label_template else label
         return Series(condition=label, label=shown, **fields)
 
 
@@ -3845,6 +3876,11 @@ class SemanticModel(_Strict):
     measured_two_ways: list[list[str]] = Field(default_factory=list)
     # Templates for any catalogued condition label (catalog conditions.labels), pinned on conditions.dimension.
     generic_series: list[GenericSeries] = Field(default_factory=list)
+    # How answers name some publisher labels in clinical words (publisher label -> name), e.g. "Candida auris,
+    # clinical" -> "C. auris (clinical cases)". Each label becomes named series by binding every generic template
+    # to it (with_labelled_series), so a named series is never a second definition that can drift from the
+    # template (#31). Only the name differs; what the series reads is the template's.
+    series_labels: dict[str, str] = Field(default_factory=dict)
     # Other names physicians use for the publisher's condition labels, each with its source (ConditionSynonym).
     condition_synonyms: list[ConditionSynonym] = Field(default_factory=list)
     # The subgroups the publisher splits its figures by: what get_series' sex, age_group and race_ethnicity read.
@@ -4652,6 +4688,7 @@ def load_dataset(root: Path, entry_path: Path) -> Dataset:
         semantic = SemanticModel.model_validate(_yaml(semantic_path))
     except ValidationError as e:
         raise RegistryError(f"{semantic_path.name}: {e}") from e
+    semantic = with_labelled_series(entry, semantic)
     _cross_check(entry, contract, semantic)
     _check_covers_ages(entry.id, semantic, load_question_words(root))
     sha = hashlib.sha256(contract_path.read_bytes()).hexdigest()
@@ -4735,6 +4772,22 @@ def check_predicate(sql: str, columns: frozenset[str], *, where: str) -> None:
                 raise RegistryError(f"{where}: predicate function {name!r} is not allowed")
 
 
+def _check_row_flag(dataset: str, contract: Contract, m: Measure) -> None:
+    """A measure's row_flag is a contract column with declared codes, and the measure has no flag of its own."""
+    if m.row_flag is None:
+        return
+    flag = next((c for c in contract.columns if c.name == m.row_flag), None)
+    if flag is None or not flag.flag_codes:
+        raise RegistryError(
+            f"{dataset}: measure {m.name} names row_flag {m.row_flag!r}, which is not a contract column with flagCodes"
+        )
+    if (own := contract.flag_column(m.column)) is not None:
+        raise RegistryError(
+            f"{dataset}: measure {m.name} names row_flag {m.row_flag!r}, but the contract gives its column the flag "
+            f"{own.name!r}"
+        )
+
+
 def _check_suppressed(dataset: str, contract: Contract, m: Measure) -> None:
     """A measure's suppressed range is the contract's own rule, so the two can't drift: the contract declares
     unreliableRule publisher_suppressed, the range ends just below its threshold, and the flag is a contract
@@ -4758,6 +4811,45 @@ def _check_suppressed(dataset: str, contract: Contract, m: Measure) -> None:
 
 # The column types a newest_release dimension may have: ones max() orders by time.
 RELEASE_TYPES = frozenset({"DATE", "TIMESTAMP", "TIMESTAMPTZ", "INTEGER", "BIGINT"})
+
+
+def with_labelled_series(entry: CatalogEntry, semantic: SemanticModel) -> SemanticModel:
+    """The semantic model with a named series for each series_labels entry: every generic template bound to the
+    label, named as the entry says. Year templates come first, then weekly ones, each over the labels in order.
+
+    Refused: a label the catalog doesn't list, labels with no generic templates or no condition dimension to pin
+    them on, and a label that also has a hand-written named series (two definitions of one series)."""
+    if not semantic.series_labels:
+        return semantic
+    dim = entry.conditions.dimension
+    if not semantic.generic_series or dim is None:
+        raise RegistryError(
+            f"{entry.id}: series_labels names labels to bind to the generic templates, so the model needs "
+            "generic_series and the catalog needs conditions.dimension"
+        )
+    named = {s.condition for s in semantic.series}
+    for label in semantic.series_labels:
+        if label not in entry.conditions.labels:
+            raise RegistryError(
+                f"{entry.id}: series_labels names {label!r}, which the catalog's conditions don't list"
+            )
+        if label in named:
+            raise RegistryError(
+                f"{entry.id}: {label!r} has both a series_labels entry and a named series; keep the series_labels "
+                "entry, so the series is defined once, by its template"
+            )
+    blocks = (
+        [g for g in semantic.generic_series if g.week_dimension is None],
+        [g for g in semantic.generic_series if g.week_dimension is not None],
+    )
+    bound = [
+        g.bind(label, dim, shown)
+        for block in blocks
+        for label, shown in semantic.series_labels.items()
+        for g in block
+        if g.serves(label)
+    ]
+    return semantic.model_copy(update={"series": [*semantic.series, *bound]})
 
 
 def _check_place_is(entry: CatalogEntry, contract: Contract, semantic: SemanticModel) -> None:
@@ -4793,20 +4885,37 @@ def _check_history_key(entry: CatalogEntry, contract: Contract) -> None:
 
 
 def _check_template_labels(
-    dataset_id: str, labels: Sequence[str], templates: Sequence[GenericSeries]
+    dataset_id: str, labels: Sequence[str], templates: Sequence[GenericSeries], named: Sequence[Series]
 ) -> None:
-    """A template's labels and except_labels name catalogued labels, and every catalogued label has a template."""
+    """A template's labels and except_labels name catalogued labels, and every catalogued label has a template or a
+    series of its own."""
     for g in templates:
         if unknown := sorted((set(g.labels) | set(g.except_labels)) - set(labels)):
             raise RegistryError(
                 f"{dataset_id}: generic series {g.metric} names {', '.join(map(repr, unknown))}, which "
                 "conditions.labels doesn't list; a template's labels and except_labels name catalogued labels"
             )
-    if templates and (unserved := [x for x in labels if not any(g.serves(x) for g in templates)]):
+    own = {n.condition for n in named}
+    if templates and (
+        unserved := [x for x in labels if x not in own and not any(g.serves(x) for g in templates)]
+    ):
         raise RegistryError(
-            f"{dataset_id}: no generic series serves {', '.join(map(repr, unserved))}; every catalogued label "
-            "needs one"
+            f"{dataset_id}: no generic series serves {', '.join(map(repr, unserved))}, and no series of its own "
+            "is named for it; every catalogued label needs one or the other"
         )
+
+
+def _check_left_out_labels(dataset_id: str, semantic: SemanticModel) -> None:
+    """A template leaves a label out only where its metric's own filters name that label, so none is dropped by
+    mistake (tests compare the two lists in full)."""
+    for g in semantic.generic_series:
+        filters = " ".join(semantic.metric(g.metric).filters)
+        for label in g.except_labels:
+            if "'" + label.replace("'", "''") + "'" not in filters:
+                raise RegistryError(
+                    f"{dataset_id}: generic series {g.metric} leaves out {label!r}, which its metric's filters don't "
+                    "name; a label its metric reads is served"
+                )
 
 
 def _text_is_readable_in_the_store(entry: CatalogEntry) -> None:
@@ -4942,6 +5051,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
                 f"{entry.id}: measure {m.name} column {m.column} is not a measure in the contract"
             )
         _check_suppressed(entry.id, contract, m)
+        _check_row_flag(entry.id, contract, m)
     years = {d.column for d in semantic.dimensions if d.type == "time" and d.grain == "year"}
     for c in contract.columns:
         if c.period_through is not None and c.name not in years:
@@ -4969,7 +5079,8 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
             raise RegistryError(
                 f"{entry.id}: a generic series may not fix {cond.dimension}; the label asked for pins it"
             )
-    _check_template_labels(entry.id, cond.labels, semantic.generic_series)
+    _check_template_labels(entry.id, cond.labels, semantic.generic_series, semantic.series)
+    _check_left_out_labels(entry.id, semantic)
     # Every series of a summed metric pins or groups each non-additive dimension, so no question routed through
     # it can add overlapping labels; the compiler refuses the same at run time for any other caller.
     templates = [g.bind("(any catalogued condition)", cond.dimension) for g in semantic.generic_series]
