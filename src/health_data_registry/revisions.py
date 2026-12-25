@@ -33,7 +33,7 @@ from health_data_registry import stats
 from health_data_registry.deadline import DeadlineExceeded
 from health_data_registry.live import asks_places
 from health_data_registry.paging import paged
-from health_data_registry.publisher_advice import Read, advice_notes
+from health_data_registry.publisher_advice import Read
 from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import (
     Column,
@@ -54,6 +54,7 @@ from health_data_registry.tools import (
     _place_of,
     _sql,
     message,
+    named_advice_notes,
     row_case_status,
     series_for,
     unknown_condition,
@@ -1093,7 +1094,7 @@ def compare_publications(
             next_step="Use get_series to see which years and places are loaded, or leave locations out.",
         )
     # The contract constraints declared to travel with these series, as in get_series.
-    notes[0:0] = advice_notes(engine, answered, (), caveats_told=True)
+    notes[0:0] = named_advice_notes(registry, engine, condition, answered, (), caveats_told=True)
     extra: dict[str, Any] = {"pairing_summary": summaries} if summaries else {}
     # The worksheet goes on page 1 only (paging.Result.first_page_only): it would otherwise repeat on every page and
     # take the room the rows need (#962's review).
