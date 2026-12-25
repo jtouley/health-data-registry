@@ -285,17 +285,11 @@ def age_records() -> list[dict[str, Any]]:
     return rows
 
 
-def build(
-    tmp: Path, *, rules: str = CASES_RULES, with_pop: bool = True, with_age: bool = True
-) -> tuple[Registry, Engine]:
+def built_toys(tmp: Path, files: dict[str, tuple[str, str, list[dict[str, Any]]]]) -> tuple[Registry, Engine]:
+    """A registry and lake of toy sources: {id: (contract, semantic model, records)}."""
     root = tmp / "reg"
     for d in ("catalog", "contracts", "semantic"):
         (root / d).mkdir(parents=True, exist_ok=True)
-    files = {"toy_weekly": (CASES_CONTRACT.replace("RULES_HERE\n", rules), CASES_SEMANTIC, case_records())}
-    if with_pop:
-        files["toy_pop"] = (POP_CONTRACT, POP_SEMANTIC, pop_records())
-    if with_age:
-        files["toy_age"] = (AGE_CONTRACT, AGE_SEMANTIC, age_records())
     for ds, (contract, semantic, _) in files.items():
         (root / "catalog" / f"{ds}.yaml").write_text(catalog(ds))
         (root / "contracts" / f"{ds}.odcs.yaml").write_text(textwrap.dedent(contract))
@@ -310,6 +304,17 @@ def build(
             lake, reg.get(ds), [raw_fetch(f"https://data.cdc.gov/resource/{ds}.json", records)], [f]
         )
     return reg, Engine(registry=reg, lake=lake)
+
+
+def build(
+    tmp: Path, *, rules: str = CASES_RULES, with_pop: bool = True, with_age: bool = True
+) -> tuple[Registry, Engine]:
+    files = {"toy_weekly": (CASES_CONTRACT.replace("RULES_HERE\n", rules), CASES_SEMANTIC, case_records())}
+    if with_pop:
+        files["toy_pop"] = (POP_CONTRACT, POP_SEMANTIC, pop_records())
+    if with_age:
+        files["toy_age"] = (AGE_CONTRACT, AGE_SEMANTIC, age_records())
+    return built_toys(tmp, files)
 
 
 def rows_by(out: dict[str, Any], key: str) -> dict[Any, dict[str, Any]]:

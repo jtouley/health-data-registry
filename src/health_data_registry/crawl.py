@@ -87,6 +87,81 @@ def _keep_unsure_post(refusal: FetchRefused, request: int | None) -> None:
         refusal.final = True
 
 
+def _log_code(refusal: Exception) -> str:
+    """The code a fetch-log row carries: a refusal's own, and ``timeout`` for a call that ran out of time."""
+    from health_data_registry import deadline
+
+    if isinstance(refusal, deadline.DeadlineExceeded):
+        return "timeout"
+    return str(getattr(refusal, "code", ""))
+
+
+def _after_failure(
+    e: FetchRefused, *, limited: int, slow: int, floor: float, plain: bool, jitter: Callable[[float], float],
+    longest: float, busy: Callable[[float], str], host: str,
+) -> float | FetchRefused | TimeoutError:  # fmt: skip
+    """What follows a failed attempt: the seconds to wait before asking again, or the refusal that ends the fetch.
+    ``limited`` and ``slow`` count the attempts so far that got a 429, and that failed any other way.
+
+    Owner decision, 25 Nov 2026: a 429 is backed off and asked again on every host; the host is blocked for the run
+    only after RATE_LIMIT_TRIES of them. A slow, busy or briefly unreachable publisher is retried, never sooner
+    than the pace allows; a refused URL or host, and a block, never are.
+    """
+    from health_data_registry import deadline
+    from health_data_registry.fetch import FetchRefused
+
+    if not _backed_off(e):
+        wait = _retry_wait(e, slow, floor=floor, plain=plain)
+    elif limited < RATE_LIMIT_TRIES:
+        wait = backoff(limited - 1, e.retry_after, floor=floor, jitter=jitter)
+    else:
+        return FetchRefused(
+            "blocked",
+            f"{host} kept answering that it had too many requests (status 429) after {RATE_LIMIT_TRIES} tries "
+            "with back-off, so nothing more is fetched from it in this run. This is recorded and not worked "
+            "around.",
+            status=e.status,
+        )
+    left = deadline.remaining()
+    if wait is None:
+        return deadline.DeadlineExceeded() if e.code == "timeout" and left is not None and left <= 0 else e
+    if wait > longest:
+        return FetchRefused("rate_limited", busy(wait), status=e.status, retry_after=wait)
+    if left is not None and left <= wait:
+        return deadline.DeadlineExceeded()
+    return float(wait)
+
+
+def _retry_wait(e: FetchRefused, slow: int, *, floor: float, plain: bool) -> float | None:
+    """The seconds to wait before asking again after a failure that isn't a 429; None when it isn't asked again."""
+    again = e.code == "http_error" and e.status in BUSY[plain]
+    if e.final or not (again or e.code in AGAIN) or slow >= AGAIN.get(e.code, RETRIES):
+        return None
+    wait = float(floor * 2 ** (slow - 1)) if floor else 2.0**slow
+    return max(wait, e.retry_after) if again and e.retry_after is not None else wait
+
+
+def _keep_timed_out_post(refusal: FetchRefused, request: int | None, source: Source | None) -> None:
+    """A declared POST our own read timeout cut off is final when its type never sends one again (the publisher may
+    still be working on it), so nothing sends its body again, retries.py included. One that timed out while
+    connecting never reached the publisher, so it is retried like any other."""
+    from health_data_registry.adapters import TYPES
+
+    if request is None or source is None or refusal.code != "timeout" or not refusal.sent:
+        return
+    if not TYPES[source.kind].resends_timed_out_request:
+        refusal.final = True
+
+
+def _too_slow(refusal: FetchRefused, request: int | None) -> bool:
+    """A declared request that was given up on: by the publisher's own gateway (504), or by our read timeout on a
+    type that never sends it again."""
+    if request is None:
+        return False
+    gateway = refusal.code == "http_error" and refusal.status == GATEWAY_TIMEOUT
+    return gateway or (refusal.code == "timeout" and refusal.final)
+
+
 def _refuse_challenge(got: FetchResult, host: str) -> None:
     """A web page an edge network sends in place of the publisher's ("Access Denied", "Just a moment") is a block,
     status 200 included (ADR 0013): the host isn't asked again in this run, and nothing is read from the page."""
@@ -332,6 +407,14 @@ class Robots:
         """The wait between two requests to ``host`` this policy enforces, from what it has read so far."""
         return self._delays(host, self.rules.get(host))[1]
 
+    def read_robots(self, host: str) -> bool:
+        """Read ``host``'s robots.txt now, as the next request to it would (one request, after which the next page
+        waits its turn), unless a copy under a day old is held, so ``pace_for`` counts its Crawl-delay before a
+        live read is budgeted. True when its rules are known; False when it can't be read now (it is asked for again
+        before the next page). A blocked host, or one whose robots.txt refuses this client, is refused here."""
+        self._refuse_if_blocked(host)
+        return self._rules(host) is not None
+
     def allowed(self, url: str) -> bool:
         """May the browser make this request? A blocked host never; a government host yes; else its robots.txt."""
         from health_data_registry.fetch import FetchRefused
@@ -487,6 +570,11 @@ class PoliteGetter:
         """The wait this getter's access policy keeps between two requests to ``host``."""
         return self.policy.pace_for(host) if self.policy is not None else MIN_INTERVAL_S
 
+    def read_robots(self, host: str) -> bool:
+        """Read ``host``'s robots.txt through this getter's access policy (Robots.read_robots); True with no
+        policy, which reads none."""
+        return self.policy.read_robots(host) if self.policy is not None else True
+
     def new_try(self) -> None:
         """Before the same load is tried again: its crawl-delay waits start from nothing; pace and blocks hold."""
         if self.policy is not None:
@@ -530,7 +618,7 @@ def fetcher(
     deadline.DeadlineExceeded instead of retrying past it.
     """
     from health_data_registry import deadline
-    from health_data_registry.access import redact_url
+    from health_data_registry.access import charge_retry, redact_url
     from health_data_registry.fetch import FetchRefused, fetch
 
     limits = _ingesting(registry, log)
@@ -614,8 +702,8 @@ def fetcher(
             r = _get(url, bound, request)
         except FetchRefused as e:
             _keep_unsure_post(e, request)
-            if request is not None and e.code == "http_error" and e.status == GATEWAY_TIMEOUT:
-                # The publisher's own gateway gave up on a declared request (ADR 0023 section 6): not retried, since
+            if _too_slow(e, request):
+                # The publisher's own gateway, or our own read timeout on a type that never re-sends one, gave up on a declared request (ADR 0023 section 6): not retried, since
                 # the same body would take as long again; the source keeps its last snapshot, if it has one.
                 raise FetchRefused(e.code, POST_TOO_SLOW, status=e.status, location=e.location,
                                    retry_after=e.retry_after, final=e.final) from None  # fmt: skip
@@ -666,16 +754,29 @@ def fetcher(
                     log.record(
                         f"https://{host}/robots.txt", ok=False, when=datetime.now(UTC), error=new, note=note
                     )
-        except FetchRefused as e:
-            record(shown, ok=False, when=datetime.now(UTC), http_status=e.status, error=str(e), code=e.code)
+        except (FetchRefused, deadline.DeadlineExceeded) as e:
+            status = getattr(e, "status", None)
+            record(
+                shown, ok=False, when=datetime.now(UTC), http_status=status, error=str(e), code=_log_code(e)
+            )
             raise
         slow = limited = 0  # failed attempts so far: slow or unreachable (RETRIES), too many requests (429s)
         while True:
             when = datetime.now(UTC)
-            budget = deadline.cap(FETCH_TIMEOUT_S)  # raises DeadlineExceeded when nothing is left
+            sent = False
             try:
+                budget = deadline.cap(FETCH_TIMEOUT_S)  # raises DeadlineExceeded when nothing is left
+                sent = True
+                if slow or limited:
+                    charge_retry()  # a slice's request budget counts every attempt (access.RequestBudget)
                 r = one(url, budget, bound, request)
                 _refuse_challenge(r, host)
+            except deadline.DeadlineExceeded as e:
+                if sent or not (
+                    slow or limited
+                ):  # otherwise the last attempt's row already says what happened
+                    record(shown, ok=False, when=when, error=str(e), note=note, code=_log_code(e))
+                raise
             except FetchRefused as e:
                 if (
                     e.code == "too_many_redirects"
@@ -703,52 +804,27 @@ def fetcher(
                 # A 429, even one called a block (browser_fetch), is backed off below.
                 if e.code == "blocked" and not _backed_off(e):
                     block(host, e.status)
-                record(shown, ok=False, when=when, http_status=e.status, error=str(e), note=note, code=e.code)
                 if _backed_off(e):
-                    # Owner decision, 25 Nov 2026: a 429 is backed off and asked again on every host; the host is
-                    # blocked for the run only after RATE_LIMIT_TRIES of them, with its status recorded.
                     limited += 1
-                    if limited >= RATE_LIMIT_TRIES:
-                        block(host, e.status)
-                        raise FetchRefused(
-                            "blocked",
-                            f"{host} kept answering that it had too many requests (status 429) after "
-                            f"{RATE_LIMIT_TRIES} tries with back-off, so nothing more is fetched from it in this run. "
-                            "This is recorded and not worked around.",
-                            status=e.status,
-                        ) from None
-                    floor = MIN_INTERVAL_S if host in paced else 0.0
-                    wait = backoff(limited - 1, e.retry_after, floor=floor, jitter=jitter)
-                    if wait > max_retry_after_s:
-                        raise FetchRefused(
-                            "rate_limited", _busy(registry, url, wait), status=e.status, retry_after=wait
-                        ) from None
-                    left = deadline.remaining()
-                    if left is not None and left <= wait:
-                        raise deadline.DeadlineExceeded() from e
-                    sleep(wait)
+                else:
+                    slow += 1
+                _keep_timed_out_post(e, request, bound)
+                floor = MIN_INTERVAL_S if host in paced else 0.0
+                after = _after_failure(
+                    e, limited=limited, slow=slow, floor=floor, plain=request is None, jitter=jitter,
+                    longest=max_retry_after_s, busy=functools.partial(_busy, registry, url), host=host,
+                )  # fmt: skip
+                # One row per attempt (the access audit counts rows): an attempt that ends the fetch carries the
+                # code and words of the refusal that ends it.
+                ended = e if isinstance(after, float) else after
+                record(shown, ok=False, when=when, http_status=e.status, error=str(ended), note=note,
+                       code=_log_code(ended))  # fmt: skip
+                if isinstance(after, float):
+                    sleep(after)
                     continue
-                # A slow, busy or briefly unreachable publisher is retried, never sooner than the pace allows; a
-                # refused URL or host, and a block, never are.
-                busy = e.code == "http_error" and e.status in BUSY[request is None]
-                slow += 1
-                if not (busy or e.code in AGAIN) or slow >= AGAIN.get(e.code, RETRIES):
-                    left = deadline.remaining()
-                    if e.code == "timeout" and left is not None and left <= 0:
-                        raise deadline.DeadlineExceeded() from e
-                    raise e from None
-                wait = MIN_INTERVAL_S * 2 ** (slow - 1) if host in paced else 2.0**slow
-                if busy and e.retry_after is not None:
-                    wait = max(wait, e.retry_after)
-                if wait > max_retry_after_s:
-                    raise FetchRefused(
-                        "rate_limited", _busy(registry, url, wait), status=e.status, retry_after=wait
-                    ) from None
-                left = deadline.remaining()
-                if left is not None and left <= wait:
-                    raise deadline.DeadlineExceeded() from e
-                sleep(wait)
-                continue
+                if _backed_off(e) and _log_code(after) == "blocked":
+                    block(host, e.status)
+                raise after from (e if isinstance(after, deadline.DeadlineExceeded) else None)
             if r.status != 200:
                 msg = f"the publisher answered with status {r.status} instead of the data"
                 record(shown, ok=False, when=when, http_status=r.status, size=len(r.content), error=msg,

@@ -54,15 +54,6 @@ conditions:
   source: "The whole file is CDC's ArboNET Powassan virus disease human cases (the map title 'Powassan virus human disease cases reported by state of residence' on CDC's historic data page, checked 11 Dec 2026)."
   labels:
     - "Powassan virus disease"
-  aliases:
-    - alias: "Powassan virus"
-      label: "Powassan virus disease"
-      source: "https://www.cdc.gov/powassan/data-maps/historic-data.html (CDC's historic data page: 'The visuals on this dashboard display Powassan virus data from 2004 – 2025'; read 2026-12-11)"
-      review: publisher_codebook
-    - alias: "Powassan"
-      label: "Powassan virus disease"
-      source: "https://www.cdc.gov/powassan/data-maps/historic-data.html (CDC's page title path /powassan/ and its data page 'Powassan virus data'; read 2026-12-11)"
-      review: publisher_codebook
 contract: contracts/cdc_arbonet_pow.odcs.yaml
 semantic_model: semantic/cdc_arbonet_pow.yaml
 status: draft

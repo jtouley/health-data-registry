@@ -34,10 +34,11 @@ def _cell(statistic: str, base: int, year: int, sex: str) -> str:
     return f'{n / 10:.1f}<span class="ci">�{n / 100:.1f}</span>\n'
 
 
-def page(area_type: str, area_code: str, statistic: str) -> bytes:
-    place = PLACES[(area_type, area_code)]
+def page(area_type: str, area_code: str, statistic: str, place: str = "") -> bytes:
+    """``place`` names a county that PLACES doesn't hold."""
+    place = place or PLACES[(area_type, area_code)]
     word, link = ("Number", "Numbers") if statistic == "N" else ("Rate", "Rates")
-    scale = {"0": 2000, "82": 900, "42": 1}[area_code]
+    scale = {"0": 2000, "82": 900, "42": 1}.get(area_code, 500)
     head = "".join(f'<th valign="middle"> {y} </th>' for y in YEARS)
     body = []
     for i, inf in enumerate(INFECTIONS):

@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/pubmed_case_reports.odcs.yaml
     contract_id: pubmed_case_reports
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     contract_status: draft
     primary_key: &id001
     - pmid

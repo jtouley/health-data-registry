@@ -284,8 +284,8 @@ def private_load_sql(
     folder = private.area(lake, dataset_id)
     unread = [p for p in found.left_out if p not in found.other_kind]
     warnings = [
-        f"{dataset_id}: partitions {', '.join(unread)} were not read in full (a sample, or no manifest), so "
-        f"{model} leaves them out. Run the full harvest to include them."
+        f"{dataset_id}: partitions {', '.join(unread)} were not read in full (a sample, a year still being crawled, or no manifest), so "
+        f"{model} leaves them out. Run the full harvest, or let the crawl finish, to include them."
         if unread
         else "",
         f"{dataset_id}: partitions {', '.join(found.other_kind)} hold another kind than its private store holds "
