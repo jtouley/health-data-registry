@@ -1,0 +1,60 @@
+dataset: who_gho_tb_treatment_coverage
+version: 0.1.0
+dimensions:
+- name: place
+  column: spatial_dim
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries beside them
+  description: Country (ISO3) or WHO aggregate.
+- name: place_type
+  column: spatial_dim_type
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries
+  description: COUNTRY or WHO's aggregate kind.
+- name: year
+  column: time_dim
+  type: time
+  grain: year
+  non_additive: false
+  description: Calendar year.
+measures:
+- name: tb_treatment_coverage
+  column: numeric_value
+  kind: estimate
+  unit: percent of estimated incident cases
+  description: New and relapse tuberculosis cases notified and treated in the year as a percentage of WHO's estimate
+    of incident cases.
+- name: tb_treatment_coverage_low
+  column: low
+  kind: lower_bound
+  unit: percent of estimated incident cases
+  description: Lower bound of WHO's range.
+- name: tb_treatment_coverage_high
+  column: high
+  kind: upper_bound
+  unit: percent of estimated incident cases
+  description: Upper bound of WHO's range.
+metrics:
+- name: tb_treatment_coverage
+  description: Tuberculosis treatment coverage (WHO estimate, %).
+  measure: tb_treatment_coverage
+  aggregation: none
+  exclude_total_rows: false
+  filters: []
+  uncertainty:
+    lower: tb_treatment_coverage_low
+    upper: tb_treatment_coverage_high
+    level_stated: false
+series:
+- condition: TB_1
+  label: Tuberculosis treatment coverage (WHO estimate, %)
+  metric: tb_treatment_coverage
+  measure: percent
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - coverage
+  - treatment
+  - treated
