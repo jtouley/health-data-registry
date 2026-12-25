@@ -1526,8 +1526,7 @@ class PdfTableConfig(Strict):
     # (group, label, column_header, cell_text), for tables whose headers change from document to document.
     layout: Literal["wide", "long"] = "wide"
     reconcile: Reconcile | None = None
-    # Left out of the dumped config when unset, so no other source's method digest changes.
-    printed_notes: PrintedNotes | None = Field(default=None, exclude_if=lambda v: v is None)
+    printed_notes: Annotated[PrintedNotes | None, LATER] = None
     live: PdfLive = Field(default_factory=PdfLive)
     max_pdf_bytes: int = cap(10_000_000, ceiling=50_000_000)
     max_pdf_pages: int = cap(30, ceiling=200)

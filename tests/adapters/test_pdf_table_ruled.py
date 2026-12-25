@@ -424,7 +424,7 @@ def test_a_document_with_no_text_is_not_found() -> None:
     cfg = entry("pdf_table", {**BLOCK, "printed_notes": {}}, **SCOPE).source.config()
     assert isinstance(cfg, PdfTableConfig)
     empty = Document(records=[], table=GuardTable("report", [], []), notes="", notes_located=False)
-    assert _notes_provenance(cfg, empty, 1, "a" * 64, live=False) == {
+    assert _notes_provenance(cfg, empty, 1, "a" * 64) == {
         "printed_notes_status_1": "not found",
         "printed_notes_document_sha256_1": "a" * 64,
     }

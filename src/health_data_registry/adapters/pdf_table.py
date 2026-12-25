@@ -245,12 +245,9 @@ def _printed_below(
     return (below, True) if below else (document_text(geometry[-1:]).strip(), False)
 
 
-def _notes_provenance(
-    cfg: PdfTableConfig, doc: Document, n: int, sha256: str, *, live: bool
-) -> dict[str, str]:
-    """The manifest's record of the n-th document's printed notes, found or not; bounded by max_chars. Nothing for a
-    live read, which keeps no manifest."""
-    if cfg.printed_notes is None or live:
+def _notes_provenance(cfg: PdfTableConfig, doc: Document, n: int, sha256: str) -> dict[str, str]:
+    """The manifest's record of the n-th document's printed notes, found or not; bounded by max_chars."""
+    if cfg.printed_notes is None:
         return {}
     bound = cfg.printed_notes.max_chars
     cut = len(doc.notes) > bound
@@ -431,7 +428,7 @@ def _report_child(job: Job, conn: Any, memory_bytes: int | None) -> None:
         reply: tuple[str, Any, Any] = (
             "ok",
             list(doc.table.fields),
-            [doc.records, doc.table.name, list(doc.table.rows)],
+            [doc.records, doc.table.name, list(doc.table.rows), doc.notes, doc.notes_located],
         )
     except MemoryError:
         reply = ("refused", "too_much_memory", "")
@@ -466,8 +463,10 @@ def _read_live(cfg: PdfTableConfig, content: bytes, *, uses: Sequence[ExtensionU
         deadline.check()  # the call's own time ran out: its own message
         why = e.message if e.code == "layout" else _REFUSALS.get(e.code, "the PDF could not be read")
         raise PdfLayoutError(why) from e
-    records, name, rows = cast(tuple[list[dict[str, str | None]], str, list[dict[str, str | None]]], body)
-    return Document(records=records, table=GuardTable(name, fields, rows))
+    records, name, rows, notes, located = cast(
+        tuple[list[dict[str, str | None]], str, list[dict[str, str | None]], str, bool], body
+    )
+    return Document(records=records, table=GuardTable(name, fields, rows), notes=notes, notes_located=located)
 
 
 def _reader(live: bool) -> Callable[..., Document]:
@@ -508,7 +507,7 @@ def pages(read: Read) -> Iterator[Page]:
         recs: list[dict[str, Any]] = list(doc.records)
         if left is not None:
             recs, left = recs[: max(0, left)], max(0, left - len(recs))
-        said = _notes_provenance(cfg, doc, n, raw.sha256, live=read.live)
+        said = _notes_provenance(cfg, doc, n, raw.sha256)
         yield Page(fetch=raw, records=with_document(recs, raw), tables=(doc.table,), provenance=said)
         if left == 0:
             return
