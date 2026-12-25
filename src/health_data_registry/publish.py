@@ -67,6 +67,7 @@ import duckdb
 import yaml
 
 from health_data_registry import golive
+from health_data_registry.adapters.doi_abstracts import plain
 from health_data_registry.build_manifest import (
     MANIFEST_FILE as BUILD_FILE,
 )
@@ -1378,9 +1379,13 @@ def _strings(value: Any) -> Iterator[str]:
 
 
 def _private_strings(row: Mapping[str, Any], column: str, stored: str | None) -> Iterator[str]:
-    """A stored row's private text: its text column, and where the store keeps the text's parts instead, each
-    string in them."""
-    yield from _strings(row.get(column))
+    """A stored row's private text: its text column, as stored and as a reader sees it (a store may keep the
+    publisher's markup, and a public copy may not), and where the store keeps the text's parts instead, each string in
+    them."""
+    for text in _strings(row.get(column)):
+        yield text
+        if "<" in text or "&" in text:
+            yield plain(text) or ""
     if stored and (parts := row.get(stored)):
         for text in _strings(json.loads(parts)):
             # As a reader sees it, which is how it would appear in a public file: no markup, escapes read.

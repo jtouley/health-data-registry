@@ -1,6 +1,6 @@
 id: ahead_ehe_indicators
 title: "AHEAD: Ending the HIV Epidemic indicators by state (America's HIV Epidemic Analysis Dashboard, State totals)"
-summary: "AHEAD's six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage) by state and year. Listed, not hosted (read live until the maintainer confirms the terms of its IQVIA-derived PrEP counts)."
+summary: "AHEAD's six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage) by state and year. Listed, not hosted (until the maintainer confirms the terms of its IQVIA-derived PrEP counts)."
 agency: HHS
 publisher: "U.S. Department of Health and Human Services, Office of Infectious Disease and HIV/AIDS Policy (America's HIV Epidemic Analysis Dashboard, AHEAD), from CDC's National HIV Surveillance System and CDC's PrEP estimates"
 level: federal
@@ -26,7 +26,7 @@ licence:
   # hosting: public once CC0 is confirmed to cover the PrEP counts.
   id: cc0-iqvia-terms-pending
   # The plain name clinicians see with every result: it states the PrEP exception rather than a bare id.
-  name: "HHS's CC0 public-domain dedication; PrEP counts are estimated from IQVIA pharmacy data, whose reuse terms are not yet confirmed, so the data are read live from AHEAD and never copied"
+  name: "HHS's CC0 public-domain dedication; PrEP counts are estimated from IQVIA pharmacy data, whose reuse terms are not yet confirmed"
   redistribution: false
   terms_url: https://creativecommons.org/publicdomain/zero/1.0/
 citation: "U.S. Department of Health and Human Services. America's HIV Epidemic Analysis Dashboard (AHEAD), 'Download All Data' workbook, State totals. https://ahead.hiv.gov/ (accessed <retrieved_at>)."

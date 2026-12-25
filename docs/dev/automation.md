@@ -9,6 +9,7 @@ our own.
 | [`refresh.yml`](../../.github/workflows/refresh.yml) | Fetches the public sources, one job per publisher host, keeps a failed one at its last good pull, then publishes and tags one immutable `release-<date>` | Tuesday 06:17 | Public dataset `jtouley/health-data-registry`; private raw archive; an issue on failure |
 | [`crawl-croi.yml`](../../.github/workflows/crawl-croi.yml) | Indexes CROI abstracts at CROI's robots.txt crawl delay, in slices of ~4.7 h | 00:23, 06:23, 12:23, 18:23 daily | Three private datasets (state, metadata, text) |
 | [`crawl-doi.yml`](../../.github/workflows/crawl-doi.yml) | Harvests each DOI-published conference in the catalog (IDWeek, SHEA, APIC, ICID and others), one job per conference | Wednesday 03:41 | One private dataset per conference |
+| [`keep-live.yml`](../../.github/workflows/keep-live.yml) | Reads each source that is read live and keeps its intermediate and mart tables privately (`ingest --scheduled`), never raw | 08:41 daily; each source when due | One private dataset, a folder per source |
 | [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026), its STI trends tables and its HIV tables | The 17th of each month, 09:13 (night in US time) | One private dataset per source |
 | [`fill-dashboards.yml`](../../.github/workflows/fill-dashboards.yml) | Reads the dashboards whose catalog entry has `history` into dated private copies (`fill-private --if-due`); today five Detroit dashboards, weekly, and MDHHS measles, daily (the maintainer's decision of 23 Dec 2026) | 09:23 daily | One private dataset per source |
 | [`sitemaps.yml`](../../.github/workflows/sitemaps.yml) | Takes a weekly copy of the seed sitemaps named in the private settings, with the week's diff | Monday 04:43 | Private dataset `jtouley/health-data-registry-ops-sitemaps`; an issue when refused |
@@ -339,6 +340,17 @@ live: with no stored read, an answer says its figures aren't available here. The
 this workflow yet, because `control_plane/crawl_slo.yaml` doesn't list it (a change to that file goes in a pull
 request of its own).
 
+### Saved tables of live sources (`keep-live.yml`)
+
+Daily at 08:41 UTC, one job per source read live, one at a time (several share a publisher host). Each runs
+`health-data-registry ingest <source> --scheduled`, which reads the source only when its catalog's `refresh` makes
+it due (weekly 7 days, monthly 28, quarterly 91, annual 365, irregular 7), or sooner where
+`control_plane/ingestion.yaml` sets `crawl.live_copy_max_age_days`, through the server's live path, and saves
+its intermediate and mart tables, never the raw response, in the source's folder of one private dataset
+(`saved-live-tables` in the private naming); unchanged figures add no copy. Only from `main`. The job creates that
+dataset private on its first run if its token may, else it fails naming it. The hosted server answers from the
+newest saved mart, downloaded with `HDR_PRIVATE_HF_TOKEN` (ADR 0009's note of 25 Dec 2026).
+
 ### Private-store fill (`fill-private.yml`)
 
 A private-store source whose models run in memory keeps the publisher's records, as read, in its own private
@@ -586,7 +598,8 @@ sha256>.age` and `golive/<dataset>/fix_items/<set sha256>.json.age`). That copy 
 audit a judge's verdict, check a disputed answer key, or read a fix item's words. Without the variable nothing of a
 set outlives the job but its sha256 (`control_plane/readiness_runs/sets.jsonl`, with `ciphertext_sha256` null) and
 its scored record, and the fix items survive only as their redacted form. Either way no agent, and nothing in git or
-on Hugging Face, holds a question in plaintext (hard rule 14). The job summary, the artifact and the issues carry
+on Hugging Face, holds a question in plaintext (hard rule 14). When `control_plane/golive.yaml` names a
+`seal_recipient`, the variable must hold that same key: with any other, each dataset's job fails before anything is spent. The job summary, the artifact and the issues carry
 only where, a file the repository holds, and a key; issues are de-duplicated by that key against every earlier fix
 issue, open or closed, and capped at `ci.max_issues_per_run` a run.
 

@@ -21,7 +21,7 @@ grain: One row is one diagnosis (COVID-19, influenza or RSV) and one age band or
 refresh: weekly
 licence:
   id: no-terms-stated
-  name: no reuse terms stated by the publisher, so it is read live and never copied
+  name: no reuse terms stated by the publisher
   redistribution: false
   terms_url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness
 citation: City of Detroit Health Department. Share of Detroit emergency department visits for COVID-19,
@@ -50,8 +50,7 @@ caveats:
   is a share of the diagnosis's own visits or of all emergency department visits is not yet confirmed.
 - The dashboard shows only its most recent period; older splits drop off and are not kept here.
 - Shares are never added across diagnoses, age bands or race and ethnicity groups.
-- The Detroit Health Department states no terms for reuse, so this source is read live from the city and
-  never stored or published.
+- The Detroit Health Department states no terms for reuse.
 gbd:
   location_column: null
   causes:
