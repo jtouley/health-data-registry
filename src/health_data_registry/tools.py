@@ -56,6 +56,7 @@ from health_data_registry.registry import (
     BREAKDOWN_SEX,
     COVARIATE,
     DRAFT_NOTE,
+    INFECTION_ONLY_CAVEAT,
     AdviceUse,
     Breakdown,
     Column,
@@ -2580,6 +2581,8 @@ def _literature_row(
         return "no", f"holds {name} abstracts only, not {_listed(meetings, 'or')}", supports
     if y0 is not None and not coverage.declared_coverage(ds).holds_years(y0, y1):
         return "no", f"holds {name} abstracts for {_years(ds)} only", supports
+    if e.served_by_infection_tag:  # a selection of the meeting, so never a plain "yes"
+        return "unknown", INFECTION_ONLY_CAVEAT, supports
     return "yes", "fits", supports
 
 
@@ -7140,9 +7143,10 @@ def _key_sql(ds: Dataset) -> str:
 
 def _searched(text: str, extra: Sequence[str] = (), *, store: bool = False) -> str:
     """The SQL of what a search reads for one row: the title (a text store has none), the text, and the source's own
-    extra columns (research_columns.search, a paper's subject headings)."""
+    extra columns (research_columns.search, a paper's subject headings), each on its own line and the last one ended
+    too, as tagging reads them (research_tags.words_read)."""
     cols = [*([] if store else ["title"]), text, *(_q(c) for c in extra)]
-    return " || ' ' || ".join(f"coalesce({c}, '')" for c in cols) or "''"
+    return " || ".join(f"coalesce({c}, '') || '\n'" for c in cols)
 
 
 # The most words a condition is loosened into: a longer one is matched as written only, so a huge value can't make
@@ -7210,7 +7214,7 @@ def _term_sql(
     read over the title and the text we hold, ``text``: its column, or NULL where the table holds none), or else the
     words themselves. Returns (predicate, params, whether a word rule named it). ``store``: the table is a text
     store, which holds the text and no title or tags."""
-    from health_data_registry.research_tags import rules_for
+    from health_data_registry.research_tags import rules_for, title_only
 
     words = _searched(text, extra, store=store)
     parts: list[str] = []
@@ -7220,8 +7224,10 @@ def _term_sql(
         if column is not None and not store:
             parts.append(f"list_contains(string_split(coalesce({_q(column)}, ''), '; '), ?)")
             params.append(tag)
-        parts.append(f"regexp_matches({words}, ?)")
-        params.append(("" if sensitive else "(?i)") + "|".join(f"(?:{p})" for p in patterns))
+        # A text store holds no title, so a title-only rule would read the start of the abstract instead.
+        if read := [p for p in patterns if not (store and title_only(p))]:
+            parts.append(f"regexp_matches({words}, ?)")
+            params.append(("" if sensitive else "(?i)") + "|".join(f"(?:{p})" for p in read))
     text = term.strip()
     lead = r"\b" if text[:1].isalnum() else ""
     tail = r"\b" if text[-1:].isalnum() else ""
@@ -7439,13 +7445,18 @@ def _all_words_sql(
     return " AND ".join(found), params
 
 
+def _selection_note(ds: Dataset, name: str) -> list[str]:
+    """For a meeting served by infection tag: the answer lists and counts a selection, never the whole meeting."""
+    return [f"{name}: {INFECTION_ONLY_CAVEAT}"] if ds.entry.served_by_infection_tag else []
+
+
 def _held_years(engine: Engine, ds: Dataset, got: Sequence[Sequence[Any]]) -> list[int]:
-    """The years a source's store holds. For published papers a year read in full that holds nothing is held too:
-    it was searched, and had no record."""
+    """The years a source's store holds. For published papers, and for a meeting served by infection tag, a year read
+    in full that serves nothing is held too: it was searched, and had no record."""
     from health_data_registry.private import partition_year
 
     held = {int(r[1]) for r in got if r[1] is not None}
-    if _record_type(ds) == "published_paper":
+    if _record_type(ds) == "published_paper" or ds.entry.served_by_infection_tag:
         partitions = engine.private_partitions(ds.id).items()
         held |= {y for p, whole in partitions if whole and (y := partition_year(p))}
     return sorted(held)
@@ -7724,6 +7735,7 @@ def find_prior_work(
             unread.append((ds, err))
             seen["empty"] = err.code == "private_store_empty"
             continue
+        notes += _selection_note(ds, name)
         held = _held_years(engine, ds, got)
         held_by[ds.id] = held
         lo, hi = span if span is not None else (min(held, default=0), max(held, default=0))

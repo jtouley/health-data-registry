@@ -833,6 +833,28 @@ catalog, which claims a review no decision records and fails `validate`. Sources
 "listed, not hosted": they get a catalog entry and a contract, are fetched from the publisher at run time, and are
 never published as snapshots ([ADR 0009](../adr/0009-licences-decide-mirroring.md)).
 
+### A meeting that covers more than infectious disease
+
+Some meetings publish every abstract, cardiology and critical care included, and the registry serves infectious
+disease only (hard rule 11). Such a conference source (`portal: doi`, `private_store: rows`) declares which condition
+tags of `control_plane/research_tags.yaml` count as an infection:
+
+```yaml
+infection_tags: [hiv, tuberculosis, sepsis]
+```
+
+- The harvest is unchanged: the private store keeps every abstract and every raw response.
+- Each read (`private.served_rows`) keeps only the abstracts with one of those tags, for the tools, `query_sql` and
+  the private-tier dbt models alike. It works the tags out again from the title and text by the current rules, so a
+  rule change applies without a new harvest, and the served row carries those tags.
+- The registry adds the caveat that the selection is by fixed words and can miss some, and refuses a tag the rules
+  don't have. `entry.served_by_infection_tag` tells a surface that what it lists isn't the whole meeting.
+- `find_prior_work` and `suggest_datasets` say the same, and a year read in full with no infection abstract counts
+  as searched.
+- The version an answer cites (`private-...`) covers the tags and the rules as well as the stored bytes, and a
+  private-tier build pins them.
+- If the rules can't be read, nothing of this source is served; the other sources load, and `validate` fails.
+
 ## Contract versions and owner decisions
 
 An owner decision is a choice the maintainer records with `health-data-registry decide`: whether a newer contract
