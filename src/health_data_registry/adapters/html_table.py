@@ -100,32 +100,42 @@ def _span(cell: Element, name: str) -> int:
     return n
 
 
+def _next_free(slots: dict[tuple[int, int], str], r: int, c: int) -> int:
+    """The first column from ``c`` on that no spanning cell above has taken in row ``r``."""
+    while (r, c) in slots:
+        c += 1
+    return c
+
+
+def _place_row(slots: dict[tuple[int, int], str], r: int, tr: Element) -> bool:
+    """Put one header row's cells into every slot each covers; True when any of them spans."""
+    spans = False
+    c = 0
+    for cell in _cells(tr):
+        c = _next_free(slots, r, c)
+        cs, rs = _span(cell, "colspan"), _span(cell, "rowspan")
+        spans = spans or cs > 1 or rs > 1
+        slots.update({(r + dr, c + dc): cell.text() for dr in range(rs) for dc in range(cs)})
+        c += cs
+    return spans
+
+
+def _column_label(slots: dict[tuple[int, int], str], c: int, nrows: int, separator: str) -> str:
+    """One column's label: its distinct texts down the header rows, joined with ``separator``."""
+    texts = filter(None, (slots.get((r, c), "") for r in range(nrows)))
+    return separator.join(text for text, _same in itertools.groupby(texts))
+
+
 def _header(entry: CatalogEntry, cfg: HtmlTableConfig, rows: list[Element]) -> list[str]:
     slots: dict[tuple[int, int], str] = {}
     spans = False
     for r, tr in enumerate(rows):
-        c = 0
-        for cell in _cells(tr):
-            while (r, c) in slots:
-                c += 1
-            cs, rs = _span(cell, "colspan"), _span(cell, "rowspan")
-            spans = spans or cs > 1 or rs > 1
-            for dr in range(rs):
-                for dc in range(cs):
-                    slots[(r + dr, c + dc)] = cell.text()
-            c += cs
+        spans = _place_row(slots, r, tr) or spans
     if spans and cfg.header_separator is None:
         raise LayoutError(f"{entry.id}: the table's header has cells spanning columns or rows, and the catalog "
                           "declares no header_separator to join them")  # fmt: skip
     width = 1 + max((c for _r, c in slots), default=-1)
-    labels = []
-    for c in range(width):
-        parts: list[str] = []
-        for r in range(len(rows)):
-            text = slots.get((r, c), "")
-            if text and (not parts or parts[-1] != text):
-                parts.append(text)
-        labels.append((cfg.header_separator or "").join(parts))
+    labels = [_column_label(slots, c, len(rows), cfg.header_separator or "") for c in range(width)]
     if any(not label for label in labels) or len(set(labels)) != len(labels):
         raise LayoutError(f"{entry.id}: the table's header has an empty or repeated label")
     return labels

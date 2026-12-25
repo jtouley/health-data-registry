@@ -156,7 +156,7 @@ outputPorts:
   - name: cdc_abcs_group_a_strep
     description: ABCs invasive group A Streptococcus disease, 1997 onward (rates by age, race and sex, syndrome rates, rounded case and death numbers, emm type shares, resistance).
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: cdc_abcs_group_a_strep
     customProperties:
     - property: hosted
@@ -164,7 +164,7 @@ outputPorts:
   - name: cdc_abcs_group_b_strep
     description: ABCs invasive group B Streptococcus disease, 1997 onward (rates in the ABCs surveillance areas, counts, syndromes, serotypes, ALPH groups, resistance).
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: cdc_abcs_group_b_strep
     customProperties:
     - property: hosted
@@ -172,7 +172,7 @@ outputPorts:
   - name: cdc_abcs_haemophilus_influenzae
     description: ABCs invasive Haemophilus influenzae disease, 1997 onward (rates by age, race, sex and serotype, counts, syndromes).
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: cdc_abcs_haemophilus_influenzae
     customProperties:
     - property: hosted
@@ -180,7 +180,7 @@ outputPorts:
   - name: cdc_abcs_meningococcal
     description: ABCs invasive Neisseria meningitidis disease from CDC's ABCs table, 1997 onward (rates by age, race, sex and serogroup, counts, syndromes).
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: cdc_abcs_meningococcal
     customProperties:
     - property: hosted
@@ -188,7 +188,7 @@ outputPorts:
   - name: cdc_abcs_pneumococcal
     description: ABCs invasive Streptococcus pneumoniae disease, 1997 onward (rates in the ABCs surveillance areas, rounded case and death numbers, serotypes, syndromes, resistance).
     type: tables
-    version: 0.2.0
+    version: 0.3.0
     contractId: cdc_abcs_pneumococcal
     customProperties:
     - property: hosted
@@ -575,6 +575,16 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cdc_outpatient_antibiotic_rx
+    description: CDC outpatient antibiotic prescriptions per 1,000 population by state and year, a covariate read live beside an infectious-disease answer.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_outpatient_antibiotic_rx
+    customProperties:
+    - property: hosted
+      value: false
+    - property: tier
+      value: live
   - name: cdc_respnet
     description: RESP-NET hospitalization rates and clinical data (COVID-NET, FluSurv-NET, RSV-NET).
     type: tables

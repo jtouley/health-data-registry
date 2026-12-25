@@ -85,7 +85,7 @@ week=..., locations=[...])
 locations=[...])
   where a number came from, with its citation and its audit record: get_provenance(source_id)
   what the data can't tell you: list_caveats(source_id=..., condition=...)
-  conference abstracts already presented: find_prior_work(condition=..., dataset=..., years=...)
+  published case reports and conference abstracts: find_prior_work(condition=..., dataset=..., years=...)
   public data that exists but isn't loaded here (what publishers list, how current, worth loading?): \
 find_unloaded_data(topic=...)
   which output to aim for (abstract, research letter, manuscript, viewpoint): choose_output_format(\
@@ -710,13 +710,16 @@ def build_server(
         pin: str | None = None,
         fmt: Fmt = "csv",
     ) -> Out:
-        """Conference abstracts already presented at IDWeek, SHEA Spring, APIC, ICID and CROI, found by topic, data
-        set used, place or years, or counted, each with its link (DOI, or CROI's own page) and where its record came
-        from.
+        """Published case reports (from PubMed) and conference abstracts (IDWeek, SHEA Spring, APIC, ICID, CROI,
+        St. Jude/PIDS and pediatric antimicrobial stewardship meetings, the STI & HIV World Congress, BASHH and
+        HIV Glasgow), found by topic, data set used, place or years, or counted, each with its link and where its
+        record came from. record_type says which each one is. The case reports held are those about infections of the
+        heart, heart valves and large vessels; no match there doesn't mean none was published.
 
         Arguments: condition is a topic or word-rule tag (e.g. "C. auris"); dataset is a data set the abstract
         used (e.g. "GBD"); geography is a place; years is a year or span (e.g. "2023-2025"); conference is IDWeek,
-        SHEA, APIC, ICID or CROI. count_by (conference, year, tag) counts the abstracts instead of listing them.
+        SHEA, APIC, ICID, CROI, stjude, ipasc, stihiv, BASHH, hivglasgow or PubMed. A condition of several words is also found when a record holds all of them
+        apart; those holding it as written come first. count_by (conference, year, tag) counts the abstracts instead of listing them.
         Each abstract comes with the text held for it, its authors, journal, licence and link (with_text=false
         gives the short list without the text): cite it and put its findings in your own words. A CROI abstract's
         text comes with CROI's copyright line. The answer says which

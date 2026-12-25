@@ -55,6 +55,7 @@ class Vocabulary:
     outlook_verbs: tuple[str, ...]
     outlook_outcomes: tuple[str, ...]
     literature_words: frozenset[str]
+    search_filler: frozenset[str]
     literature_connectors: tuple[tuple[str, str], ...]  # (id, name)
     not_a_meeting: frozenset[str]
     place_lead: frozenset[str]
@@ -104,6 +105,7 @@ def parse_vocabulary(raw: Any) -> Vocabulary:
         outlook_verbs=_words_of(outlook, "verbs"),
         outlook_outcomes=_words_of(outlook, "outcomes"),
         literature_words=frozenset(_words_of(raw, "literature_words")),
+        search_filler=frozenset(_words_of(raw, "search_filler")),
         literature_connectors=tuple((c["id"], c["name"]) for c in connectors),
         not_a_meeting=frozenset(_words_of(raw, "not_a_meeting")),
         place_lead=frozenset(_words_of(raw, "place_lead")),
