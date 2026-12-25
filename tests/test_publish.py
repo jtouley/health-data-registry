@@ -16,6 +16,7 @@ import pytest
 import yaml
 
 from health_data_registry import cli, publish
+from health_data_registry.hub import Hub
 from health_data_registry.product import load_ports
 from health_data_registry.publish import (
     PublishCheckFailed,
@@ -92,6 +93,9 @@ def test_export_to_directory_manifest_hashes_and_rows(
         assert sha256_file(out / "toy_cases" / name) == meta["sha256"]
     assert json.loads((out / "toy_cases" / "manifest.json").read_text()) == src
     assert (out / "toy_cases" / "LICENSE.md").read_text() == "US federal works are public domain.\n"
+    text = out / "toy_cases" / "contract.odcs.yaml"
+    assert text.read_bytes() == (hub_registry.root / "contracts" / "toy_cases.odcs.yaml").read_bytes()
+    assert src["files"]["contract.odcs.yaml"]["sha256"] == contract_sha == sha256_file(text)
     # The data file is the snapshot's, byte for byte.
     snap_dir, snap = latest_snapshot(hub_lake, "toy_cases") or (None, None)
     assert snap_dir is not None and snap is not None
@@ -254,6 +258,19 @@ def test_suppression_problems_names_each_kind(tmp_path: Path, hub_lake: Path) ->
     con.close()
 
 
+def test_a_contract_text_that_isnt_the_one_named_fails(
+    tmp_path: Path, hub_registry: Registry, hub_lake: Path
+) -> None:
+    export_public(hub_registry, hub_lake, str(tmp_path / "rel"), run_date=RUN)
+    text, listing = tmp_path / "rel" / "toy_cases" / "contract.odcs.yaml", tmp_path / "rel" / "manifest.json"
+    text.write_text(text.read_text() + "# edited\n")
+    edited = json.loads(listing.read_text())  # listed with its new sha256, so only the contract's can tell
+    edited["sources"]["toy_cases"]["files"]["contract.odcs.yaml"]["sha256"] = sha256_file(text)
+    listing.write_text(json.dumps(edited))
+    found = check_release(hub_registry, hub_lake, tmp_path / "rel")
+    assert any("not the contract text" in p for p in found)
+
+
 def test_card_without_citation_fails(tmp_path: Path, hub_registry: Registry, hub_lake: Path) -> None:
     out = tmp_path / "hub"
     stage(hub_registry, hub_lake, out, run_date=RUN, repo=None)
@@ -395,12 +412,18 @@ class FakeApi:
     """Stands in for huggingface_hub.HfApi: published tags map to the release id in their manifest."""
 
     def __init__(
-        self, tags: dict[str, str] | None = None, tmp: Path | None = None, changelog: str = ""
+        self,
+        tags: dict[str, str] | None = None,
+        tmp: Path | None = None,
+        changelog: str = "",
+        sources: dict[str, Any] | None = None,
     ) -> None:
+        self.sources = sources  # the tagged manifest's sources, for the row-count comparison
         self.tags = dict(tags or {})
         self.tmp = tmp
         self.changelog = changelog
         self.calls: list[tuple[str, Any]] = []
+        self.folders: dict[str, Any] = {}  # main's folders, each with its manifest.json (None: it has none)
 
     def create_repo(self, repo_id: str, **kw: Any) -> None:
         self.calls.append(("create_repo", (repo_id, kw)))
@@ -413,10 +436,21 @@ class FakeApi:
         assert kw == {"repo_type": "dataset"}
         return SimpleNamespace(tags=[SimpleNamespace(name=t) for t in [*self.tags, "v-other"]])
 
+    def list_repo_tree(self, repo_id: str, **kw: Any) -> Any:
+        assert kw == {"repo_type": "dataset"}
+        return [SimpleNamespace(path=p) for p in ["README.md", *self.folders]]
+
     def hf_hub_download(self, repo_id: str, filename: str, **kw: Any) -> str:
         from huggingface_hub.errors import EntryNotFoundError
 
         assert self.tmp is not None and kw["repo_type"] == "dataset"
+        if "/" in filename:
+            held = self.folders[filename.partition("/")[0]]
+            if held is None:
+                raise EntryNotFoundError("none")
+            p = self.tmp / "folder-manifest.json"
+            p.write_text(json.dumps(held))
+            return str(p)
         if filename == "CHANGELOG.md":
             if not self.changelog:
                 raise EntryNotFoundError("none")
@@ -424,7 +458,7 @@ class FakeApi:
             p.write_text(self.changelog)
             return str(p)
         p = self.tmp / "tagged-manifest.json"
-        p.write_text(json.dumps({"release_id": self.tags[kw["revision"]]}))
+        p.write_text(json.dumps({"release_id": self.tags[kw["revision"]], "sources": self.sources}))
         return str(p)
 
     def delete_tag(self, repo_id: str, **kw: Any) -> None:  # pragma: no cover - must never be called
@@ -454,6 +488,7 @@ def test_upload_one_commit_then_new_tag(tmp_path: Path, hub_registry: Registry, 
         "manifest.json",
         "toy_cases/LICENSE.md",
         "toy_cases/README.md",
+        "toy_cases/contract.odcs.yaml",
         "toy_cases/data/toy_cases.parquet",
         "toy_cases/manifest.json",
         "toy_listed/README.md",
@@ -508,6 +543,56 @@ def test_correction_gets_a_new_tag_and_never_moves_one(
     assert _export(tmp_path, hub_registry, hub_lake, api3).tag == f"release-{RUN}.3"
 
 
+def test_folders_of_sources_no_longer_carried_leave_with_the_release(
+    tmp_path: Path, hub_registry: Registry, hub_lake: Path
+) -> None:
+    def entry(name: str) -> dict[str, Any]:
+        return {"source": name, "release_id": "2026-11-17-aaaa", "hosted": False}
+
+    _export(tmp_path, hub_registry, hub_lake, FakeApi(tmp=tmp_path))
+    release = json.loads((tmp_path / "st" / "manifest.json").read_text())
+    api = FakeApi(tmp=tmp_path)
+    api.folders = {
+        "toy_cases": entry("toy_cases"),  # in this release
+        "now_private": entry("now_private"),
+        "bare": None,
+        "copied": entry("another"),
+        "someone_elses": {"title": "not a release's"},
+        "uncatalogued": entry("uncatalogued"),
+    }
+    ids = ["toy_cases", "toy_listed", "never_published", *(f for f in api.folders if f != "uncatalogued")]
+    publish.upload_hf(tmp_path / "st", "hf://datasets/org/hub", release, api=api, catalogued=ids)
+    assert [c[0] for c in api.calls] == ["create_repo", "create_commit", "create_tag"]
+    ops = api.calls[1][1]["operations"]
+    gone = [(op.path_in_repo, op.is_folder) for op in ops if type(op).__name__ == "CommitOperationDelete"]
+    assert gone == [("now_private/", True)] and len(ops) > 1
+
+
+def test_a_source_with_no_pull_this_week_keeps_its_folder(
+    tmp_path: Path, hub_registry: Registry, hub_lake: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(publish, "unpublishable", lambda reg, ds, lake: f"{ds.id}: no snapshot")
+    monkeypatch.setattr(publish.golive, "at_release", lambda ds, root: publish.golive.GoLive(False))
+    api = FakeApi(tmp=tmp_path)
+    api.folders = {"toy_cases": {"source": "toy_cases", "release_id": "2026-11-17-aaaa", "hosted": True}}
+    rel = _export(tmp_path, hub_registry, hub_lake, api)
+    assert list(rel.not_published) == ["toy_cases"]  # its fetch failed, and it is listed
+    ops = api.calls[1][1]["operations"]
+    assert not [op for op in ops if type(op).__name__ == "CommitOperationDelete"]
+    assert "toy_cases/README.md" in {op.path_in_repo for op in ops}
+
+
+def test_a_hub_that_cant_list_its_folders_still_gets_the_release(
+    tmp_path: Path, hub_registry: Registry, hub_lake: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    class NoTree(FakeApi):
+        def list_repo_tree(self, repo_id: str, **kw: Any) -> Any:
+            raise OSError("timed out")
+
+    assert _export(tmp_path, hub_registry, hub_lake, NoTree(tmp=tmp_path)).tag == f"release-{RUN}"
+    assert "couldn't be listed" in caplog.text
+
+
 def test_upload_refuses_an_existing_tag(tmp_path: Path, hub_registry: Registry, hub_lake: Path) -> None:
     _export(tmp_path, hub_registry, hub_lake, FakeApi(tmp=tmp_path))
     release = json.loads((tmp_path / "st" / "manifest.json").read_text())
@@ -515,6 +600,138 @@ def test_upload_refuses_an_existing_tag(tmp_path: Path, hub_registry: Registry, 
     with pytest.raises(PublishCheckFailed, match="never moved"):
         publish.upload_hf(tmp_path / "st", "hf://datasets/org/hub", release, api=api)
     assert [c[0] for c in api.calls] == ["create_repo"]
+
+
+def _last_release(reg: Registry, rows: int, **changed: Any) -> dict[str, Any]:
+    """toy_cases as the last release hosted it, with `rows` rows."""
+    contract = {"version": "0.1.0", "sha256": reg.get("toy_cases").contract_sha256, **changed}
+    snapshot = {"snapshot_id": changed.pop("snapshot_id", "an-earlier-pull"), "row_count": rows}
+    return {"toy_cases": {"hosted": True, "snapshot": snapshot, "contract": contract}}
+
+
+def _exported_notes(tmp_path: Path, reg: Registry, lake: Path, sources: dict[str, Any]) -> list[str]:
+    api = FakeApi({"release-2026-11-17": "older"}, tmp_path, sources=sources)
+    assert _export(tmp_path, reg, lake, api).tag == f"release-{RUN}"  # a drop never holds a release
+    release = json.loads((tmp_path / "st" / "manifest.json").read_text())
+    own = json.loads((tmp_path / "st" / "toy_cases" / "manifest.json").read_text())
+    assert own == release["sources"]["toy_cases"]
+    return [n for n in own["snapshot"]["notes"] if n.startswith("This copy has")]
+
+
+@pytest.fixture
+def row_drop_registry(tmp_path: Path) -> Registry:
+    root = write_hub_registry(tmp_path / "reg")
+    (root / "control_plane").mkdir()
+    shutil.copyfile(
+        Path(__file__).resolve().parents[1] / "control_plane" / "ingestion.yaml",
+        root / "control_plane" / "ingestion.yaml",
+    )
+    return load_registry(root)
+
+
+def test_far_fewer_rows_than_the_last_release_is_noted_in_the_release_only(
+    tmp_path: Path, row_drop_registry: Registry
+) -> None:
+    lake = make_lake(tmp_path / "lake", row_drop_registry, tmp_path)
+    found = latest_snapshot(lake, "toy_cases")
+    assert found is not None
+    before = (found[0] / "manifest.json").read_bytes()
+    notes = _exported_notes(tmp_path, row_drop_registry, lake, _last_release(row_drop_registry, 1000))
+    assert notes == [f"This copy has {len(RECORDS)} rows; the one before it had 1,000. Rows may be missing."]
+    assert (found[0] / "manifest.json").read_bytes() == before
+    # An answer from that release carries it.
+    _, m = Hub(url=str(tmp_path / "st"), cache=tmp_path / "cache").snapshot(
+        row_drop_registry.get("toy_cases")
+    )
+    assert notes[0] in m.notes
+
+
+@pytest.mark.parametrize(
+    ("rows", "changed"),
+    [
+        (len(RECORDS) + 1, {}),  # not far fewer
+        (1000, {"version": "0.0.9", "sha256": "0" * 64}),  # read another way then: the counts don't compare
+    ],
+)
+def test_no_row_note_when_the_counts_say_nothing(
+    tmp_path: Path, row_drop_registry: Registry, rows: int, changed: dict[str, str]
+) -> None:
+    lake = make_lake(tmp_path / "lake", row_drop_registry, tmp_path)
+    last = _last_release(row_drop_registry, rows, **changed)
+    assert _exported_notes(tmp_path, row_drop_registry, lake, last) == []
+
+
+def test_the_same_snapshot_or_a_note_already_there_is_not_noted_again(
+    tmp_path: Path, row_drop_registry: Registry
+) -> None:
+    ds = row_drop_registry.get("toy_cases")
+    lake = make_lake(tmp_path / "lake", row_drop_registry, tmp_path)
+    found = latest_snapshot(lake, "toy_cases")
+    assert found is not None
+    snap = found[1]
+    last = {"sources": _last_release(row_drop_registry, 1000, snapshot_id=snap.snapshot_id)}
+    assert publish.row_drop_since(ds, snap, last) is None
+    # The same short copy published again (its next pull failed) keeps the note it had, and no other.
+    said = f"This copy has {snap.row_count:,} rows; the one before it had 1,000. Rows may be missing."
+    last["sources"]["toy_cases"]["snapshot"]["notes"] = ["Another note.", said]
+    assert publish.row_drop_since(ds, snap, last) == (said, None)
+    # So does the same pull read again (a new id over the same files).
+    last["sources"]["toy_cases"]["snapshot"] |= {
+        "snapshot_id": "before-the-rebuild",
+        "raw_sha256": snap.raw_sha256,
+        "row_count": snap.row_count,
+    }
+    assert publish.row_drop_since(ds, snap, last) == (said, None)
+    # A lake that held a copy before this one noted the drop itself: said once.
+    make_lake(tmp_path / "lake", row_drop_registry, tmp_path)
+    path = latest_snapshot(lake, "toy_cases")
+    assert path is not None
+    doc = json.loads((path[0] / "manifest.json").read_text())
+    doc["notes"] = [f"This copy has {len(RECORDS)} rows; the one before it had 500. Rows may be missing."]
+    (path[0] / "manifest.json").write_text(json.dumps(doc))
+    assert (
+        _exported_notes(tmp_path, row_drop_registry, lake, _last_release(row_drop_registry, 1000))
+        == (doc["notes"])
+    )
+
+
+def test_a_table_that_stays_short_is_noted_in_every_release_until_its_rows_are_back(
+    tmp_path: Path, row_drop_registry: Registry
+) -> None:
+    short = len(RECORDS)
+    lake = make_lake(tmp_path / "lake", row_drop_registry, tmp_path)
+    _exported_notes(tmp_path, row_drop_registry, lake, _last_release(row_drop_registry, 1000))
+    first = json.loads((tmp_path / "st" / "manifest.json").read_text())["sources"]
+    first["toy_cases"]["snapshot"] |= {"snapshot_id": "last-week", "raw_sha256": ["another pull"]}
+    notes = _exported_notes(tmp_path, row_drop_registry, lake, first)
+    assert notes == [f"This copy has {short} rows; an earlier one had 1,000. Rows may be missing."]
+    second = json.loads((tmp_path / "st" / "manifest.json").read_text())["sources"]
+    assert second["toy_cases"][publish.ROWS_BEFORE] == 1000
+    # Back to at least half of what it had: nothing more to say, and nothing carried on.
+    first["toy_cases"][publish.ROWS_BEFORE] = short + 1
+    assert _exported_notes(tmp_path, row_drop_registry, lake, first) == []
+    assert publish.ROWS_BEFORE not in json.loads(
+        (tmp_path / "st" / "toy_cases" / "manifest.json").read_text()
+    )
+
+
+def test_an_unreadable_last_release_publishes_and_says_so(
+    tmp_path: Path, row_drop_registry: Registry, caplog: pytest.LogCaptureFixture
+) -> None:
+    class Unreadable(FakeApi):
+        reads = 0
+
+        def hf_hub_download(self, repo_id: str, filename: str, **kw: Any) -> str:
+            if filename == "manifest.json":
+                self.reads += 1
+                if self.reads > 1:  # the tag list was read; the comparison's read then fails
+                    raise OSError("timed out")
+            return super().hf_hub_download(repo_id, filename, **kw)
+
+    lake = make_lake(tmp_path / "lake", row_drop_registry, tmp_path)
+    api = Unreadable({"release-2026-11-17": "older"}, tmp_path)
+    assert _export(tmp_path, row_drop_registry, lake, api).tag == f"release-{RUN}"
+    assert "row counts were not compared" in caplog.text
 
 
 def test_plan_release() -> None:

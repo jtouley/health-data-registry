@@ -39,13 +39,15 @@ text, so a session installs only their markdown, with nothing that grants tools 
 5. **Start review agents after installing.** A fresh agent loads the skills present when it starts, so install a
    skill before the review round that names it.
 
-## The fix-round skill
+## The repo's own skills
 
-`fix-round` is this repo's own skill, versioned at [.claude/skills/fix-round/SKILL.md](../../.claude/skills/fix-round/SKILL.md).
-A session opened on the repository loads it from there as a project skill, so it is never copied into
-`~/.claude/skills/`. That way it can't fall out of step with the repo: a change to it lands through a pull request
-like any other file. If `~/.claude/skills/fix-round/` exists from an older session, delete it, so the repo's copy
-is the only one.
+`fix-round` and `add-source` are this repo's own skills, versioned at
+[.claude/skills/fix-round/SKILL.md](../../.claude/skills/fix-round/SKILL.md) and
+[.claude/skills/add-source/SKILL.md](../../.claude/skills/add-source/SKILL.md).
+A session opened on the repository loads them from there as project skills, so they are never copied into
+`~/.claude/skills/`. That way they can't fall out of step with the repo: a change to one lands through a pull
+request like any other file. If either is in
+`~/.claude/skills/` from an older session, delete it there, so the repo's copy is the only one.
 
 ## The ODCS skills
 

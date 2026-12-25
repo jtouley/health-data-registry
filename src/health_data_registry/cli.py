@@ -14,6 +14,7 @@ from typing import Any, Literal, get_args
 
 from health_data_registry import access_audit
 from health_data_registry.registry import (
+    CatalogEntry,
     Hosting,
     Registry,
     RegistryError,
@@ -576,14 +577,30 @@ def export_public(
     return 0
 
 
+def _drift_skip(entry: CatalogEntry) -> str | None:
+    """Why the drift check doesn't ask the publisher about this source; None when it does."""
+    from health_data_registry.adapters import capabilities
+
+    if capabilities(entry).checks_layout_on_read:
+        return "its adapter type checks the publisher's layout on every read"
+    if getattr(entry.source.config(), "listing", None) is not None:
+        return (
+            "a listing of item pages, not read here. Its own crawl stops on a reply that isn't the publisher's "
+            "item page, and leaves a field it can't read empty, named in parse_problems"
+        )
+    return None
+
+
 def check_contracts(registry: Registry, hosting: str | None = None, source: str | None = None) -> int:
     """Does each publisher still serve every field its contract reads? (The weekly drift check.)
 
     With `hosting`, only the sources whose catalog entry declares that hosting. With `source`, only that one: the
     weekly refresh checks each source beside its own fetch, so one that changed costs only its own pull; one whose
-    adapter checks the layout on every read was checked by that fetch, so it passes here. Otherwise a run that reads no publisher at all (nothing selected, or every source selected
-    skipped because its adapter checks its own layout) fails rather than pass having checked nothing."""
-    from health_data_registry.adapters import capabilities, publisher_fields
+    adapter checks the layout on every read was checked by that fetch, so it passes here. A source read as a
+    listing of item pages is skipped too: its contract's fields are made from the saved pages, by its own crawl.
+    Otherwise a run that reads no publisher at all (nothing selected, or every source selected skipped) fails
+    rather than pass having checked nothing."""
+    from health_data_registry.adapters import publisher_fields
     from health_data_registry.staging import raw_fields
 
     which = f"with hosting: {hosting}" if hosting else "in the catalog"
@@ -601,8 +618,9 @@ def check_contracts(registry: Registry, hosting: str | None = None, source: str 
     bad = 0
     read = 0
     for ds in datasets:
-        if capabilities(ds.entry).checks_layout_on_read:
-            print(f"skip {ds.id}: its adapter type checks the publisher's layout on every read")
+        why = _drift_skip(ds.entry)
+        if why is not None:
+            print(f"skip {ds.id}: {why}")
             continue
         read += 1
         try:
@@ -874,8 +892,8 @@ def choose_output_format(a: argparse.Namespace) -> int:
 
 def caps_report(a: argparse.Namespace) -> int:
     """The maintainer's report from the hosted server's log: per tool and source_id, how often a call read 5,000
-    rows or more and how often its answer was over HDR_MAX_RESULT_CHARS. A source near the top needs its marts
-    aggregated further (the maintainer's decision of 12 Dec 2026)."""
+    rows or more, how often its answer was over HDR_MAX_RESULT_CHARS and how often a read didn't finish. A source
+    near the top needs its marts aggregated further (the maintainer's decision of 12 Dec 2026)."""
     from health_data_registry.hosted import caps_report as report
 
     if a.log is None:
@@ -904,9 +922,9 @@ def caps_report(a: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 1
-    print("tool,source_id,calls,reads_of_5000_rows_or_more,very_large_answers")
+    print("tool,source_id,calls,reads_of_5000_rows_or_more,very_large_answers,failed_reads")
     for h in hits:
-        print(f"{h.tool},{h.source},{h.calls},{h.many_rows},{h.very_large}")
+        print(f"{h.tool},{h.source},{h.calls},{h.many_rows},{h.very_large},{h.failed}")
     return 0
 
 
@@ -1513,7 +1531,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     re_.add_argument("--check", action="store_true", help="fail if the export differs from the log")
     cr = sub.add_parser(
         "caps-report",
-        help="from the hosted server's log: per tool and source_id, how often the row cap or the size cap was hit",
+        help="from the hosted server's log: per tool and source_id, the large reads, very large answers and failed reads",
     )
     cr.add_argument(
         "log",
