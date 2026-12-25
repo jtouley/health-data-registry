@@ -149,6 +149,32 @@ def test_a_source_fetched_but_not_kept_or_never_started_is_a_miss(slo: ModuleTyp
     assert "did not run" in slo.pull(held, "weekly.yml", rule, "one", []).reason
 
 
+@pytest.mark.parametrize(
+    ("jobs", "reason"),
+    [
+        ({"Group 0 / Fetch two": "success"}, 'the run had no job "Fetch one"'),
+        ({"Group 0 / Fetch one": "cancelled"}, "the job ended as cancelled"),
+        ({"Group 0 / Fetch one": "skipped"}, '"Fetch one" was skipped, because an earlier job failed'),
+        # The whole group never ran: GitHub lists only the calling job.
+        ({"Group ${{ strategy.job-index }}": "skipped"}, 'the run had no job "Fetch one"'),
+    ],
+)
+def test_a_source_of_a_called_workflow_that_didnt_pass_is_not_pulled(
+    slo: ModuleType, jobs: dict[str, str], reason: str
+) -> None:
+    hub = Hub(weekly=[run(1, **jobs, Publish="success")])
+    got = slo.pull(hub, "weekly.yml", CONFIG["workflows"]["weekly.yml"], "one", hub.runs["weekly.yml"])
+    assert not got.ok and got.reason == reason
+
+
+def test_a_called_workflows_job_is_found_by_its_own_name(slo: ModuleType) -> None:
+    # Runs from before and after the refresh called a workflow for its fetches.
+    rule = CONFIG["workflows"]["weekly.yml"]
+    for name in ("Fetch one", "Group 3 / Fetch one"):
+        hub = Hub(weekly=[run(1, **{name: "success"}, Publish="success")])
+        assert slo.pull(hub, "weekly.yml", rule, "one", hub.runs["weekly.yml"]).ok
+
+
 def test_a_run_for_another_source_doesnt_hide_the_reason(slo: ModuleType, catalog: Path) -> None:
     hub = Hub(weekly=[run(1, day=22, Fetch_one="failure: it answered 503", Publish="success"),
                       run(2, day=23, Fetch_new="success", Publish="success")])  # fmt: skip
@@ -323,7 +349,9 @@ def test_the_config_is_valid_and_names_jobs_that_exist(
     monkeypatch.setattr(slo, "FLOWS", ROOT / ".github" / "workflows")
     config = slo.settings(slo.CONFIG, ROOT / "catalog")
     for name, rule in config["workflows"].items():
-        jobs = yaml.safe_load((slo.FLOWS / name).read_text(encoding="utf-8"))["jobs"].values()
+        jobs = list(yaml.safe_load((slo.FLOWS / name).read_text(encoding="utf-8"))["jobs"].values())
+        for job in [j for j in jobs if j.get("uses", "").startswith("./")]:  # the called workflow's jobs too
+            jobs += yaml.safe_load((ROOT / job["uses"]).read_text(encoding="utf-8"))["jobs"].values()
         names = {j["name"].replace("${{ matrix.source }}", "{source}") for j in jobs}
         # GitHub adds the matrix value to a matrix job's literal name.
         names |= {

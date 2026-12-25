@@ -66,8 +66,11 @@ ends green with a notice and does nothing. Each starts working on its next run a
 1. **plan** lists the sources whose catalog entry says `hosting: public`. That field defaults to `private`,
    and `hosting: public` is refused for a licence that doesn't allow redistribution. WHO GHO and other
    restricted sources are never fetched here; the server reads them live.
-2. **fetch** runs one job per source (a matrix with `fail-fast: false`, so one broken publisher doesn't stop the
-   others). Each job starts from an empty lake, fetches fresh from the publisher, checks that the publisher still
+2. **fetch** runs one job per source, shown as `Group <n> / Fetch <source>`, with `fail-fast: false`, so one
+   broken publisher doesn't stop the others. `plan` groups the sources by host (a Socrata source is a group of its
+   own, since many share one API portal) and `fetch` calls `fetch-sources.yml` once per group, which runs the
+   group's sources one at a time, so our pace for a host holds across sources. "Re-run failed jobs" reruns only the
+   sources that failed. Each job starts from an empty lake, fetches fresh from the publisher, checks that the publisher still
    serves every field the contract reads, and hands its lake to the later jobs through a private Hugging Face
    bucket (below). A blocked or failed load is handed on too, under `blocked/`: the raw archive keeps it for a
    maintainer to inspect, and it is never built, published or kept as a last good pull. Nothing is restored from

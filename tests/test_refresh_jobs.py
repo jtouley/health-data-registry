@@ -103,6 +103,8 @@ class Run:
         ws = self.root / (workspace or name)
         ws.mkdir(parents=True)
         spec, status = WORKFLOW["jobs"][name], "success"
+        if "uses" in spec:  # the fetch job calls a workflow whose job of the same name runs one source
+            spec = yaml.safe_load((ROOT / spec["uses"]).read_text("utf-8"))["jobs"][name]
         for step in spec["steps"]:
             title = step.get("name", "")
             after_a_failure = status != "success" and "!cancelled()" not in step.get("if", "")
@@ -128,7 +130,7 @@ class Run:
         plan = self.job("plan", {"ONLY": ""})
         out = dict(line.split("=", 1) for line in (plan / "outputs").read_text().splitlines())
         common = {"HF_TOKEN": "fake", "HDR_PRIVATE_HF_OWNER": "", "HDR_HF_OWNER": "", "OPS_REPO": ""}
-        for source in json.loads(out["sources"]):
+        for source in [s for group in json.loads(out["groups"]) for s in group]:
             fails = {"FAKE_DOWN": "toyc-toyc"} if source in self.failed else {}
             self.world.update(fails)
             self.job("fetch", {**common, "SOURCE": source}, workspace=f"fetch-{source}")
