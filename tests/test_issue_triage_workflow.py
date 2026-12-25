@@ -173,6 +173,14 @@ def test_fully_labelled_issue_gets_nothing(triage: Triage) -> None:
     assert (code, added) == (0, [])
 
 
+def test_wrong_number_form_priority_is_kept_and_not_added_twice(triage: Triage) -> None:
+    form = yaml.safe_load((TEMPLATES / "wrong-number.yml").read_text(encoding="utf-8"))
+    assert form["labels"] == ["type: bug", "priority: p1"]
+    # Triage only posts labels, so the priority stays; with the form's area all three are there.
+    code, added, _ = triage("### Area\n\narea: tools (x)\n\n### Question asked\n\nx", form["labels"])
+    assert (code, added) == (0, ["area: tools"])
+
+
 def test_missing_form_label_warns(triage: Triage) -> None:
     labels = [name for name in LABELS if name != "area: tools"]
     code, added, out = triage("### Area\n\narea: tools (x)\n\n### W\n\nx", ["type: bug"], labels)
