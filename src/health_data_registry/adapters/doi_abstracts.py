@@ -68,7 +68,8 @@ _OPENALEX_FIELDS = (
 )
 _DOI = re.compile(r"^10\.\d{4,9}/\S+$")
 _DOI_PREFIXES = ("https://doi.org/", "http://doi.org/", "https://dx.doi.org/", "http://dx.doi.org/", "doi:")
-_TAG = re.compile(r"<[^>]+>")
+# A tag starts with a letter, "/", "!" or "?" after "<", so "age <5 and >65" is text, never a tag.
+_TAG = re.compile(r"<[A-Za-z/!?][^>]*>")
 # A superscript or subscript element (HTML, or JATS "jats:sup"), innermost first; empty when self-closing.
 _SCRIPT = re.compile(
     r"<(?:jats:)?(su[pb])(?=[\s/>])[^<>]*?(?:/>|>((?:(?!<(?:jats:)?su[pb][\s/>]).)*?)</(?:jats:)?\1\s*>)",
