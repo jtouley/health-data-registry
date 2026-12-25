@@ -7,6 +7,8 @@
 # and indigenous measles, all serogroups beside one serogroup), never added. Each kept row passes through unchanged: a
 # count CDC flagged '-' stays empty with its flag and status, never a zero; a total row stays marked as one; the
 # snapshot stays on the row. Every row names its source.
+# The coverage and ABCs views keep every row of their marts: a code CDC published stays empty with its status, a
+# national median and a total row stay marked, and nothing is added. Each row names its source.
 version: 2
 unit_tests:
 - name: vpd_nndss_weekly_keeps_only_the_declared_vpd_labels_exactly_and_changes_nothing
@@ -32,3 +34,49 @@ unit_tests:
     - {source_id: cdc_nndss_weekly, reporting_area: US RESIDENTS, condition: "Meningococcal disease, All serogroups", is_total_row: true, week_cases: 9, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
     - {source_id: cdc_nndss_weekly, reporting_area: US RESIDENTS, condition: "Meningococcal disease, Serogroup B", is_total_row: true, week_cases: 3, week_cases_flag: null, week_cases_status: published, snapshot_id: s1}
     - {source_id: cdc_nndss_weekly, reporting_area: Ohio, condition: Tetanus, is_total_row: false, week_cases: 0, week_cases_flag: null, week_cases_status: published, snapshot_id: s2}
+- name: vpd_kindergarten_coverage_keeps_every_row_and_its_status
+  model: vpd_kindergarten_coverage
+  given:
+  - input: ref('fct_cdc_schoolvaxview_kindergarten')
+    rows:
+    - {vaccine: MMR, place: Michigan, school_year: 2024-25, estimate_percent: 92.0, value_status: published, is_national_row: false, is_total_row: false, snapshot_id: s1}
+    - {vaccine: MMR, place: U.S. Median, school_year: 2024-25, estimate_percent: 92.7, value_status: published, is_national_row: true, is_total_row: false, snapshot_id: s1}
+    - {vaccine: Varicella, place: Ohio, school_year: 2024-25, estimate_percent: null, value_status: "not published: CDC wrote NA (not applicable)", is_national_row: false, is_total_row: false, snapshot_id: s1}
+  expect:
+    rows:
+    - {source_id: cdc_schoolvaxview_kindergarten, vaccine: MMR, place: Michigan, estimate_percent: 92.0, value_status: published, is_national_row: false}
+    - {source_id: cdc_schoolvaxview_kindergarten, vaccine: MMR, place: U.S. Median, estimate_percent: 92.7, value_status: published, is_national_row: true}
+    - {source_id: cdc_schoolvaxview_kindergarten, vaccine: Varicella, place: Ohio, estimate_percent: null, value_status: "not published: CDC wrote NA (not applicable)", is_national_row: false}
+- name: vpd_abcs_pneumococcal_keeps_every_row_and_its_status
+  model: vpd_abcs_pneumococcal
+  given:
+  - input: ref('fct_cdc_abcs_pneumococcal')
+    rows:
+    - {year: 2023, bacterium: Streptococcus pneumoniae, topic: Case Rates, view: Overall, stratum: Overall, value: 1.5, value_status: published, is_total_row: true, snapshot_id: s1}
+    - {year: 2023, bacterium: Streptococcus pneumoniae, topic: Case Rates, view: Age, stratum: <1, value: null, value_status: "not published: the publisher's cell is empty", is_total_row: false, snapshot_id: s1}
+  expect:
+    rows:
+    - {source_id: cdc_abcs_pneumococcal, year: 2023, stratum: Overall, value: 1.5, value_status: published, is_total_row: true}
+    - {source_id: cdc_abcs_pneumococcal, year: 2023, stratum: <1, value: null, value_status: "not published: the publisher's cell is empty", is_total_row: false}
+- name: vpd_abcs_haemophilus_influenzae_keeps_every_row_and_its_status
+  model: vpd_abcs_haemophilus_influenzae
+  given:
+  - input: ref('fct_cdc_abcs_haemophilus_influenzae')
+    rows:
+    - {year: 2023, bacterium: Haemophilus influenzae, topic: Case Rates, view: Overall, stratum: Overall, value: 1.5, value_status: published, is_total_row: true, snapshot_id: s1}
+    - {year: 2023, bacterium: Haemophilus influenzae, topic: Case Rates, view: Age, stratum: <1, value: null, value_status: "not published: the publisher's cell is empty", is_total_row: false, snapshot_id: s1}
+  expect:
+    rows:
+    - {source_id: cdc_abcs_haemophilus_influenzae, year: 2023, stratum: Overall, value: 1.5, value_status: published, is_total_row: true}
+    - {source_id: cdc_abcs_haemophilus_influenzae, year: 2023, stratum: <1, value: null, value_status: "not published: the publisher's cell is empty", is_total_row: false}
+- name: vpd_abcs_meningococcal_keeps_every_row_and_its_status
+  model: vpd_abcs_meningococcal
+  given:
+  - input: ref('fct_cdc_abcs_meningococcal')
+    rows:
+    - {year: 2023, bacterium: Neisseria meningitidis, topic: Case Rates, view: Overall, stratum: Overall, value: 1.5, value_status: published, is_total_row: true, snapshot_id: s1}
+    - {year: 2023, bacterium: Neisseria meningitidis, topic: Case Rates, view: Age, stratum: <1, value: null, value_status: "not published: the publisher's cell is empty", is_total_row: false, snapshot_id: s1}
+  expect:
+    rows:
+    - {source_id: cdc_abcs_meningococcal, year: 2023, stratum: Overall, value: 1.5, value_status: published, is_total_row: true}
+    - {source_id: cdc_abcs_meningococcal, year: 2023, stratum: <1, value: null, value_status: "not published: the publisher's cell is empty", is_total_row: false}

@@ -109,6 +109,20 @@ def test_the_vector_borne_product_serves_lyme_county_cases_as_a_view_of_every_ma
     assert args == {"compare_model": "ref('fct_cdc_lyme_county')"} and columns == {}
 
 
+def test_the_vaccine_preventable_product_serves_coverage_and_abcs_each_as_its_own_port() -> None:
+    vpd = load_products(REPO)["vaccine_preventable"]
+    marts = {
+        "vpd_kindergarten_coverage": "fct_cdc_schoolvaxview_kindergarten",
+        "vpd_abcs_pneumococcal": "fct_cdc_abcs_pneumococcal",
+        "vpd_abcs_haemophilus_influenzae": "fct_cdc_abcs_haemophilus_influenzae",
+        "vpd_abcs_meningococcal": "fct_cdc_abcs_meningococcal",
+    }
+    assert [p.contract_id for p in vpd.outputs] == ["vpd_nndss_weekly", *marts]
+    for view, mart in marts.items():
+        # One mart each and every row of it, so coverage and ABCs figures never sit in one port with NNDSS counts.
+        assert tg.mart_view(MODELS[view]) == {"model": mart}
+
+
 def test_a_view_reads_its_mart_rows_by_its_declared_labels_and_passes_every_column_through() -> None:
     view = MODELS["sti_nndss_weekly"]
     mart, ds = tg.view_mart(view, MODELS, REGISTRY)
