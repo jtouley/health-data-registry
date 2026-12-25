@@ -65,8 +65,8 @@ schema:
       later declaration shows here; the mart's singular test in transform/tests checks that no row is one, and this view
       keeps the mart's rows exactly (its row-count test).
   properties:
-  # `make contracts` writes these from the mart's contract, after the view's own columns (derivedBy). By hand: those, and
-  # the description of the column the view's where reads.
+  # `make contracts` writes these from the mart's contract, after the view's own columns (derivedBy). By hand: those,
+  # the description of the column the view's where reads, and any viewNote, written after the mart's description.
   - name: source_id
     physicalType: VARCHAR
     logicalType: string

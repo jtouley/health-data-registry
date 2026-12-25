@@ -8,7 +8,7 @@ select
   CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
   CASE WHEN trim("Administration Level1") <> '' THEN "Administration Level1" END AS "administration_level",
   CASE WHEN trim("Age Group1") <> '' THEN "Age Group1" END AS "age_group",
-  TRY_CAST(NULLIF(trim("AGG(Coverage NEW)"), '') AS DOUBLE) AS "coverage",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("AGG(Coverage NEW)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("AGG(Coverage NEW)") END AS DOUBLE), 'inf'), '-inf') AS "coverage",
   "AGG(Coverage NEW) flag" AS "coverage_flag",
   "_snapshot_id",
   "_raw_sha256"
