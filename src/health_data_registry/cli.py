@@ -354,10 +354,7 @@ def validate(registry: Registry, lake: Path) -> int:
         return 1
     hosted = [ds for ds in registry if ds.entry.hosted]  # the release publishes these; count only them
     live = sum(ds.golive.ready for ds in hosted)
-    kept = sum(ds.golive.status == "grandfathered" for ds in hosted)
-    print(
-        f"ok   go-live checks: {live} passed, {kept} kept until they pass, {len(hosted) - live - kept} not passed yet (published, with a note)"
-    )
+    print(f"ok   go-live checks: {live} passed, {len(hosted) - live} not passed yet (published, with a note)")
     engine = Engine(registry=registry, lake=lake, hub=None, fetch_at_run_time=False)
     from health_data_registry.format_choice import RubricError, load_rubric
 
@@ -1526,7 +1523,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     rd_sub = rd.add_subparsers(dest="readiness_cmd", required=True)
     rs = rd_sub.add_parser(
         "status",
-        help="each dataset: passed (live), kept until it passes (grandfathered), or pending, and what it still needs",
+        help="each dataset: passed (live) or pending, and what it still needs",
     )
     rs.add_argument(
         "--json", action="store_true", help="one JSON object, dataset id -> status and what is missing"
