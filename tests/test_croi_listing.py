@@ -23,7 +23,7 @@ from typing import Any
 import pytest
 
 from health_data_registry import access, listing, private, private_listing, tools
-from health_data_registry.adapters import html_table
+from health_data_registry.adapters import html, html_table
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from tests.croi_pages import (
@@ -431,6 +431,24 @@ def test_a_parsing_fix_reads_the_saved_pages_again_with_no_request(
     run = crawl(catalogue, tmp_path, site)  # the year is stored; its saved pages are read again
     assert site.calls == [] and run.finished
     assert stores(tmp_path) == reference[3]
+
+
+def test_a_stored_year_gets_the_raised_numbers_from_its_saved_pages(
+    tmp_path: Path, catalogue: Registry, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A year stored when 10<sup>5</sup> read as 105 is built again from its saved pages, with no request."""
+    site = Site(3)
+    site.pages[page_url(1)] = abstract_html(1).replace(
+        b"<p>Background</p>", b"<p>Background: over 10<sup>5</sup> copies/mL</p>"
+    )
+    with monkeypatch.context() as mp:
+        mp.setattr(html, "raises_a_number", lambda node, before: False)  # as version 1 read it
+        assert crawl(catalogue, tmp_path, site).finished
+    assert "over 105 copies/mL" in rows(tmp_path, TEXT)[1]["abstract_text"]
+    site.calls.clear()
+    assert crawl(catalogue, tmp_path, site).finished
+    assert site.calls == []
+    assert "over 10^5 copies/mL" in rows(tmp_path, TEXT)[1]["abstract_text"]
 
 
 def test_an_empty_body_and_missing_authors_are_named(

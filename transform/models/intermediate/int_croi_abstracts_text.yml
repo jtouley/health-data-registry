@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/croi_abstracts_text.odcs.yaml
     contract_id: croi_abstracts_text
-    contract_version: 0.4.1
+    contract_version: 0.4.2
     contract_status: draft
   data_tests:
   - odcs_check:
@@ -81,7 +81,8 @@ models:
           rule: fill_rate_abstract_text
           contract: contracts/croi_abstracts_text.odcs.yaml
           checks: No row has a value for the abstract body as shown on its page (Background, Methods, Results, Conclusions),
-            one paragraph a line, no word changed.
+            one paragraph a line, no word changed; a number raised after a number is written with ^ (10^5), since
+            plain text would read 105.
   columns:
   - name: abstract_number
     data_type: varchar
@@ -107,8 +108,9 @@ models:
   - name: abstract_text
     data_type: varchar
     description: The abstract body as shown on its page (Background, Methods, Results, Conclusions), one paragraph
-      a line, no word changed. © CROI Foundation; kept in its private store, never in a public release. Given in
-      full with its citation and link (the maintainer's decision of 23 Dec 2026).
+      a line, no word changed; a number raised after a number is written with ^ (10^5), since plain text would read
+      105. © CROI Foundation; kept in its private store, never in a public release. Given in full with its citation
+      and link (the maintainer's decision of 23 Dec 2026).
     meta:
       logical_type: string
       physical_type: VARCHAR

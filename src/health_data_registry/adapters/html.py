@@ -48,6 +48,8 @@ BREAKS: Final = frozenset(
         "dt",
     }
 )
+# a <sup> that reads as part of a number when it follows a digit: it starts with a digit, or a sign and a digit
+_RAISED_NUMBER: Final = re.compile(r"[+\u2212\u2013-]?\d")
 MAX_DEPTH: Final = 512
 MAX_NODES: Final = 2_000_000
 
@@ -100,20 +102,50 @@ class Element:
 
     def text(self) -> str:
         """The element's text content with whitespace runs collapsed to one space (script and style left out)."""
-        parts: list[str] = []
-        stack: list[Element | str] = [self]
-        while stack:
-            node = stack.pop()
-            if isinstance(node, str):
-                parts.append(node)
-            elif node.tag not in SKIP_TEXT:
-                # a line break or a block's edge separates words, as a browser shows them
-                gap = [" "] if node.tag in BREAKS else []
-                stack.extend([*gap, *reversed(node.children), *gap])
-        return " ".join("".join(parts).split())
+        # a line break or a block's edge separates words, as a browser shows them
+        return " ".join(flow(self, BREAKS, " ").split())
 
     def classes(self) -> set[str]:
         return set(self.attrs.get("class", "").split())
+
+
+def flow(element: Element, breaks: frozenset[str], edge: str) -> str:
+    """The element's text in document order, nothing collapsed: ``edge`` on each side of an element in ``breaks``,
+    script and style left out, and ``^`` before a number raised against a number."""
+    parts: list[str] = []
+    stack: list[Element | str] = [element]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, str):
+            parts.append(node)
+        elif node.tag not in SKIP_TEXT:
+            if raises_a_number(node, parts):
+                parts.append("^")
+            around = [edge] if node.tag in breaks else []
+            stack.extend([*around, *reversed(node.children), *around])
+    return "".join(parts)
+
+
+def raises_a_number(node: Element, before: list[str]) -> bool:
+    """Whether ``node`` is a superscript that the plain text would run into the number before it: 10<sup>5</sup>
+    must read 10^5, never 105. ``before`` is the text read so far. A space shown between them already keeps them
+    apart, and every other superscript (letters, marks, after a word) reads as it always has."""
+    if node.tag != "sup":
+        return False
+    last = next((part for part in reversed(before) if part), "")
+    if not last[-1:].isdecimal():
+        return False
+    start = ""  # the superscript's first two characters, across any inline elements inside it
+    stack: list[Element | str] = [node]
+    while stack and len(start) < 2:
+        inner = stack.pop()
+        if isinstance(inner, str):
+            start += inner
+        elif inner.tag in BREAKS:
+            break
+        elif inner.tag not in SKIP_TEXT:
+            stack.extend(reversed(inner.children))
+    return _RAISED_NUMBER.match(start) is not None
 
 
 class _Builder(HTMLParser):

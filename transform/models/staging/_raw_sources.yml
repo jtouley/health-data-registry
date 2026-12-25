@@ -14065,7 +14065,7 @@ sources:
       private store on this machine, complete partitions only, and only by a build that turns the private tier on
       (the private_tier var).'
     meta:
-      raw_contract_version: 0.4.1
+      raw_contract_version: 0.4.2
       contract: contracts/croi_abstracts_text.odcs.yaml
       load: snapshot
       load_key: []
@@ -14094,9 +14094,10 @@ sources:
     - name: body
       data_type: varchar
       description: Publisher field body, as text; read into abstract_text (The abstract body as shown on its page
-        (Background, Methods, Results, Conclusions), one paragraph a line, no word changed. © CROI Foundation; kept
-        in its private store, never in a public release. Given in full with its citation and link (the maintainer's
-        decision of 23 Dec 2026).)
+        (Background, Methods, Results, Conclusions), one paragraph a line, no word changed; a number raised after
+        a number is written with ^ (10^5), since plain text would read 105. © CROI Foundation; kept in its private
+        store, never in a public release. Given in full with its citation and link (the maintainer's decision of
+        23 Dec 2026).)
     - name: document_retrieved_at
       data_type: varchar
       description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into retrieved_at

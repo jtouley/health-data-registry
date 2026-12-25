@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: croi_abstracts_text
 name: CROI conference abstracts (abstract text, private store)
-version: 0.4.1
+version: 0.4.2
 status: draft
 domain: research_landscape
 description:
@@ -76,8 +76,9 @@ schema:
     logicalType: string
     required: false
     description: The abstract body as shown on its page (Background, Methods, Results, Conclusions), one paragraph a
-      line, no word changed. © CROI Foundation; kept in its private store, never in a public release. Given in full
-      with its citation and link (the maintainer's decision of 23 Dec 2026).
+      line, no word changed; a number raised after a number is written with ^ (10^5), since plain text would read
+      105. © CROI Foundation; kept in its private store, never in a public release. Given in full with its citation
+      and link (the maintainer's decision of 23 Dec 2026).
     customProperties:
     - property: role
       value: attribute
