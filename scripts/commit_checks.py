@@ -232,7 +232,10 @@ def model_completeness() -> int:
 
 IMPACTED_PYTEST = ["-m", "pytest", "-q", "-p", "no:cacheprovider", "-n", "auto", "-m", "not network"]
 # Untracked files here would be run or imported by the tests, so the result would not be the commit's.
-TEST_INPUTS = re.compile(r"^(src|scripts|tools|eval|tests|catalog|contracts|semantic)/")
+TEST_INPUTS = re.compile(
+    r"^(src|scripts|tools|eval|tests|catalog|contracts|semantic|transform|control_plane|config|docs|template|plugin"
+    r"|packaging|npm|\.github|\.claude)/"
+)
 
 
 def staged_changes() -> list[str]:

@@ -23,8 +23,7 @@ contribution is licensed under the [Apache License 2.0](LICENSE).
 
 ```bash
 make install   # uv sync
-make hooks     # once per checkout: the pre-commit hooks
-make hooks     # once: the commit hooks, which run the tests your change affects
+make hooks     # once per checkout: the commit hooks, which run the tests your change affects
 # Optional: make check (lint, types, all tests), make precheck (the full CI run), make mutate (mutation tests)
 make help      # every target
 ```

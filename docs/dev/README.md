@@ -240,6 +240,7 @@ Python source waits for the slowest (about 3 seconds), not the sum.
 - for a changed Python module, the tests that import it directly and the tests named for it;
 - for a source's catalog, contract, semantic model or fixture, the tests named for the source, or else the tests
   that quote its id; for another fixture, the tests that quote its name;
+- for a dbt file under `transform/models/`, the tests named for the model or quoting its name;
 - for any other file, such as a workflow or the ratchet allowlist, the tests that quote its name.
 
 A change that reaches more than a twentieth of the test files (`broad-share` in `[tool.impacted-tests]`), such as

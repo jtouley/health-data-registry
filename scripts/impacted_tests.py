@@ -8,6 +8,7 @@ Worked out from the files each time (imports and names), with no hand-kept list:
   test_<module>_*.py);
 - a source's catalog, contract, semantic model or fixture runs the tests named for the source, or, when none is,
   the tests that quote its id; any other fixture, the tests that quote its file or folder name;
+- a dbt file under transform/models runs the tests named for its model or that quote the model's name;
 - any other file (a workflow, the ratchet allowlist, a doc) runs the tests that quote its name.
 
 A change that reaches more than `broad-share` of the test files ([tool.impacted-tests] in pyproject.toml), and any
@@ -29,8 +30,9 @@ import mutate_changed as mc  # noqa: E402 - a sibling script, found through the 
 LEFT_OUT = "tests/integration/"
 RUNS_DBT = re.compile(r"^\s*(from|import) dbt\.cli\b", re.MULTILINE)
 # A source's declarations: its id is the file's stem (a model contract's is the model's name).
-DECLARATION = re.compile(r"^(?:catalog|semantic|contracts(?:/models)?)/([^/]+?)(?:\.odcs)?\.yaml$")
+DECLARATION = re.compile(r"^(?:catalog|semantic|contracts(?:/models)?)/([^/_][^/]*?)(?:\.odcs)?\.yaml$")
 FIXTURES = "tests/fixtures/"
+DBT_MODELS = "transform/models/"
 
 
 @dataclass
@@ -74,9 +76,14 @@ class Suite:
     def importing(self, path: str) -> set[str]:
         files, deps = self.graph()
         module = next((n for n, rel in files.items() if rel.as_posix() == path), None)
-        if module is None:  # deleted: whatever still names it
-            dotted = path.removeprefix("src/").removesuffix(".py").replace("/", ".")
-            return {t for t, text in self.tests.items() if dotted in text}
+        if module is None:  # deleted: the tests that still import or load it
+            gone = path.removeprefix("src/").removesuffix(".py").replace("/", ".").removesuffix(".__init__")
+            by_name = {Path(path).name: {gone}}
+            return {
+                t
+                for t, text in self.tests.items()
+                if mc.imports_of(t.removesuffix(".py").replace("/", "."), Path(t), text, {gone}, by_name)
+            }
         return {rel.as_posix() for n, rel in files.items() if module in deps[n]} & set(self.tests)
 
     def add(self, out: Selection, path: str, reached: set[str], own: set[str]) -> None:
@@ -115,6 +122,11 @@ def _fixture(suite: Suite, out: Selection, path: str) -> None:
     suite.add(out, path, set().union(*(suite.quoting(w) for w in words)), set())
 
 
+def _model(suite: Suite, out: Selection, path: str) -> None:
+    file = Path(path)
+    suite.add(out, path, suite.quoting(file.stem) | suite.quoting(file.name), suite.named_for(file.stem))
+
+
 def select(paths: list[str], root: Path) -> Selection:
     """The test files the changed `paths` (repository-relative) affect."""
     out = Selection()
@@ -130,6 +142,8 @@ def select(paths: list[str], root: Path) -> Selection:
             _fixture(suite, out, path)
         elif declared:
             _source(suite, out, path, declared[1])
+        elif path.startswith(DBT_MODELS):
+            _model(suite, out, path)
         elif path.endswith(".py"):
             _module(suite, out, path)
         else:

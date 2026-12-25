@@ -30,7 +30,7 @@ def impacted() -> Iterator[ModuleType]:
 
 
 PKG = "src/health_data_registry"
-# Ten test files, so a change reaching two (a fifth of them) is over the share below.
+# Eleven test files, so a change reaching two (a fifth of them) is over the share below.
 CHECKOUT = {
     "pyproject.toml": "[tool.impacted-tests]\nbroad-share = 0.15\n",
     f"{PKG}/__init__.py": "",
@@ -45,12 +45,13 @@ CHECKOUT = {
     "tests/test_wide.py": "from health_data_registry import wide\n",
     "tests/test_also_wide.py": "from health_data_registry import wide\n",
     "tests/test_source_cdc_a.py": "",
-    "tests/test_quotes_b.py": 'ID = "cdc_b"\n',
-    "tests/test_rows.py": 'PATHS = ["rows.csv", ".github/allow.txt"]\n',
+    "tests/test_quotes_b.py": 'ID = "cdc_b"\nMART = "fct_b"\n',
+    "tests/test_rows.py": 'PATHS = ["rows.csv", ".github/allow.txt", "_classes.yaml"]\n',
     "tests/test_dbt_thing.py": "from dbt.cli.main import dbtRunner\nfrom health_data_registry import narrow\n",
     "tests/integration/test_live_narrow.py": "from health_data_registry import narrow\n",
-    "tests/test_one.py": "",
+    "tests/test_one.py": "from health_data_registry import gone\n",
     "tests/test_two.py": "",
+    "tests/test_dim_x.py": "",
 }
 
 
@@ -71,7 +72,10 @@ def checkout(tmp_path: Path) -> Path:
         ("tests/test_dbt_thing.py", []),
         ("tests/helpers_x.py", ["uses_narrow"]),
         ("tests/conftest.py", []),
-        (f"{PKG}/gone.py", []),
+        (f"{PKG}/gone.py", ["one"]),  # deleted, still imported
+        ("contracts/_classes.yaml", ["rows"]),  # a config beside the contracts, not a source's
+        ("transform/models/marts/dim_x.sql", ["dim_x"]),
+        ("transform/models/marts/fct_b.sql", ["quotes_b"]),
         ("catalog/cdc_a.yaml", ["source_cdc_a"]),
         ("semantic/cdc_a.yaml", ["source_cdc_a"]),
         ("contracts/cdc_a.odcs.yaml", ["source_cdc_a"]),
@@ -90,7 +94,7 @@ def test_each_change_selects_its_tests(
 
 def test_what_is_left_to_ci_is_said(impacted: ModuleType, checkout: Path) -> None:
     said = impacted.select([f"{PKG}/wide.py", "tests/conftest.py"], checkout).broad
-    assert said[0] == f"{PKG}/wide.py reaches 2 of 10 test files: running the 1 named for it"
+    assert said[0] == f"{PKG}/wide.py reaches 2 of 11 test files: running the 1 named for it"
     assert said[1] == "tests/conftest.py reaches every test under it: running none for it"
 
 
@@ -123,7 +127,11 @@ def test_the_hook_runs_the_selection_without_the_commits_git_variables(
 
 @pytest.mark.parametrize(
     ("name", "value", "code"),
-    [("in_github_actions", lambda: True, 0), ("untracked", lambda: ["tests/test_new.py"], 1)],
+    [
+        ("in_github_actions", lambda: True, 0),
+        ("untracked", lambda: ["tests/test_new.py"], 1),
+        ("untracked", lambda: ["transform/models/marts/new.sql"], 1),
+    ],
 )
 def test_the_hook_runs_nothing_in_ci_or_beside_untracked_inputs(
     hook: tuple[ModuleType, list[Any]], monkeypatch: pytest.MonkeyPatch, name: str, value: Any, code: int
