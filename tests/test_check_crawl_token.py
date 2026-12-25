@@ -15,14 +15,15 @@ from typing import Any
 import pytest
 import yaml
 
+from health_data_registry import naming
 from health_data_registry.registry import load_registry
 
 ROOT = Path(__file__).resolve().parents[1]
 HELD = "hf_made_up_value"
 
 
-def _script() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("check_crawl_token", ROOT / "scripts/check_crawl_token.py")
+def _script(name: str) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
@@ -30,7 +31,7 @@ def _script() -> ModuleType:
     return module
 
 
-script = _script()
+script = _script("check_crawl_token")
 
 
 class Refused(Exception):
@@ -69,22 +70,26 @@ def test_the_datasets_are_the_ones_the_jobs_use(monkeypatch: pytest.MonkeyPatch)
         f"{croi}text",
         "someone/health-data-registry-ops-croi-crawl",
     }
-    assert len(used["crawl-report.yml"]) == sum(1 for d in load_registry() if d.entry.private_store)
+    assert used["refresh.yml"] == {
+        "someone/health-data-registry-ops-raw-archive",
+        "someone/health-data-registry-ops-release-gate",
+    }
+    # The report's read check asks for every private store, a blocked source's too.
+    asked: list[str] = []
+    read_check = _script("read_check")
+    read_check.private_stores(load_registry(), Path(), lambda _lake, ds: asked.append(ds.id))
+    assert used["crawl-report.yml"] == {naming.private_dataset(i, "someone") for i in asked}
     assert all(used.values())
 
 
 def test_the_workflows_checked_are_the_ones_that_read_the_crawl_token() -> None:
-    """Every workflow that reads it, but the refresh (its bucket isn't checked), the Space deploy and this check."""
+    """Every workflow that reads it, but the Space deploy and this check."""
     reads = {
         p.name
         for p in (ROOT / ".github" / "workflows").glob("*.yml")
         if re.search(r"secrets\.HF_(CRAWL_)?TOKEN\b", p.read_text(encoding="utf-8"))
     }
-    assert set(script.datasets(load_registry())) == reads - {
-        "refresh.yml",
-        "deploy-space.yml",
-        "check-crawl-keys.yml",
-    }
+    assert set(script.datasets(load_registry())) == reads - {"deploy-space.yml", "check-crawl-keys.yml"}
 
 
 @pytest.mark.parametrize(
@@ -128,13 +133,25 @@ def test_a_failure_exits_1_and_prints_counts_only(
     assert "document-watch.yml: 0 of 1 datasets can be written (no write access: 1)" in out
     assert HELD not in out and "jtouley" not in out and "health-data-registry-" not in out
     assert "HTTP" not in out and "body" not in out
+    assert "refresh.yml: 2 of 2 datasets can be written; its private bucket is not checked" in out
 
 
 def test_no_token_asks_nothing(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    monkeypatch.setenv("HF_TOKEN", " ")
+    monkeypatch.setenv("HF_TOKEN", "")
     api = FakeApi()
     assert script.main(api) == 1
     assert not api.calls and "no Hugging Face token" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("around", [("", "\n"), (" ", ""), ("", " x"), ("", "\t"), ("", "\x1b")])
+def test_a_token_that_cannot_be_sent_as_saved_asks_nothing(
+    around: tuple[str, str], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("HF_TOKEN", HELD.join(around))
+    api = FakeApi()
+    assert script.main(api) == 1
+    out = capsys.readouterr().out
+    assert not api.calls and "can't be sent as it is saved" in out and HELD not in out
 
 
 def test_the_job_tests_the_token_the_moved_jobs_get_on_main_only() -> None:

@@ -691,7 +691,7 @@ maintainer creates:
 | Environment | Used by | Deployment branches and tags | Secrets to move into it |
 |---|---|---|---|
 | `space` | `deploy-space.yml` deploy | Selected tags only: `v*.*.*` | `HF_TOKEN` (or `HF_SPACE_TOKEN`) |
-| `hub-publish` | `refresh.yml` publish | Selected branches only: `main` | `HF_TOKEN` (or `HF_PUBLISH_TOKEN`) |
+| `hub-publish` | `refresh.yml` publish | Selected branches only: `main` | `HF_TOKEN` (or `HF_CRAWL_TOKEN`) for the hand-off bucket and the release gate's dataset, which the publish job reads and writes; `HF_PUBLISH_TOKEN`, if set, is used for the upload to the public dataset only |
 | `discovery` | `discovery.yml` discover | Selected branches only: `main` | Environment secrets only, with names used nowhere else, so no repository or organization secret stands in for them: `DISCOVERY_SCREEN_KEY` (the screen's key) and `DISCOVERY_HF_TOKEN` (write access to `<owner>/health-data-registry-ops-source-index`, ideally fine-grained to it alone). Without the token the run stops at its first step |
 | `crawl` | `check-crawl-keys.yml` check and hugging-face; `crawl-croi.yml` crawl; `crawl-doi.yml` harvest; `crawl-report.yml` read; `dashboard-scan.yml` scan; `document-watch.yml` watch; `fill-dashboards.yml` and `fill-private.yml` fill; `sitemaps.yml` snapshot. `crawl-doi.yml` and the two fills name it on `main` only | Selected branches only: `main` (required: a workflow's own main-only check is only an early refusal). **No required reviewer and no wait timer**: either would hold every scheduled crawl | `CENSUS_API_KEY`, `SOCRATA_APP_TOKEN`, `OPENALEX_API_KEY`, `HF_TOKEN` (or `HF_CRAWL_TOKEN`) |
 | `eval` | `sealed-test.yml` evaluate and label-check; `routing.yml` sealed (the routing check's held-out set, after merge and nightly only) | Selected branches only: `main` (required: both workflows refuse to read a sealed set without it). **No required reviewer** (the maintainer's decision of 9 Dec 2026): the protection is the key living only in `eval`, reachable only from main, and the sealed sets are never run by hand, since a person and an agent act through the same account (`sealed-test.yml` still runs by hand until [#491](https://github.com/jtouley/health-data-registry/issues/491); every input but `base_commit` has a default, so a dispatch with nothing filled in decrypts TEST and is logged as one use). Results go to the maintainer as totals in the run summary, never to clinicians | Environment secrets only, never repository or organization secrets (`routing.yml`'s DEV job fails if either of the first two is visible outside `eval`): `EVAL_TEST_KEY` (the age identity: its `AGE-SECRET-KEY-1...` line, or the whole file `age-keygen` writes), `EVAL_HF_TOKEN` (read access to `<owner>/health-data-registry-ops-eval`; the routing check always needs it, TEST when its ciphertext is in the ops dataset) and `ANTHROPIC_API_KEY` (for TEST's driver). Also the environment variable (not a secret) `EVAL_MODEL`: the id of the model that answers; the driver has no default |
@@ -708,17 +708,24 @@ move in this order:
 1. After the change that adds the check merges, the maintainer runs "Check crawl API keys" on `main`, and confirms
    that `crawl` allows `main` only and has no required reviewer and no wait timer.
 2. If its Hugging Face part fails, the maintainer replaces the token in `crawl` with one that has read and write
-   access to the private and ops datasets. A dataset that doesn't exist yet also reads as "not found or no
-   access": create it private on Hugging Face instead of changing the token. The jobs read `HF_CRAWL_TOKEN` first,
-   so if the repository has one, `crawl` needs its own `HF_CRAWL_TOKEN`: an `HF_TOKEN` there would not replace it.
+   access to the private and ops datasets. The jobs read `HF_CRAWL_TOKEN` first, so if the repository has one,
+   `crawl` needs its own `HF_CRAWL_TOKEN`: an `HF_TOKEN` there would not replace it. A dataset no run has created
+   yet also reads as "not found or no access"; create it private on Hugging Face instead of changing the token:
+   - in `crawl-doi.yml`'s count, the DOI crawl's state datasets (`ops-ingest-<conference>-abstracts`), which its
+     first run creates if its token may create datasets;
+   - in `crawl-report.yml`'s count, the store of the blocked measles dashboard (`private-mdhhs-measles-county`),
+     which the read check still asks for.
 3. The next dashboard scan on `main` writes with the token from `crawl`.
 4. The other crawl, sitemap and dashboard jobs move.
-5. `refresh.yml`'s `fetch`, `last-good`, `raw`, `notes`, `transform` and `clear` jobs move last. They also need
-   access to the private hand-off bucket, which the check does **not** test.
+5. `refresh.yml`'s `fetch`, `last-good`, `raw`, `notes`, `transform` and `clear` jobs move last. The check tests
+   the refresh's datasets (the raw archive and the release gate), but **not** its private hand-off bucket
+   (`ops-refresh-handoff`), which these jobs also need.
 6. A full refresh passes on `main`.
 7. Only then, the maintainer deletes the repository-level `HF_TOKEN` (and `HF_CRAWL_TOKEN`, if there is one), after
-   checking that nothing else reads it: `refresh.yml`'s publish job and `deploy-space.yml` use `hub-publish` and
-   `space`, so each of those holds its own token.
+   checking that nothing else reads it. `refresh.yml`'s publish job runs in `hub-publish`, and only its upload step
+   reads `HF_PUBLISH_TOKEN`: its other steps read `HF_CRAWL_TOKEN`, else `HF_TOKEN`. So `hub-publish` needs one of
+   those, able to read and write `ops-refresh-handoff` and `ops-release-gate`, and `HF_PUBLISH_TOKEN` or `HF_TOKEN`
+   for the public dataset. `deploy-space.yml` uses `space`, which holds its own token.
 
 ### Secrets and variables
 
@@ -731,7 +738,7 @@ secrets can override it for one use each, if the maintainer later wants narrower
 |---|---|---|
 | `HF_TOKEN` | Every workflow below | Write to the public dataset, the Space, and the private and ops datasets in [naming.md](naming.md) |
 | `HF_HANDOFF_READ_TOKEN` (optional) | Read-only token for the step in `refresh.yml` transform that takes the lake from the hand-off bucket | Read the ops bucket |
-| `HF_PUBLISH_TOKEN` (optional) | Overrides `HF_TOKEN` in `refresh.yml` publish | Write to `jtouley/health-data-registry` |
+| `HF_PUBLISH_TOKEN` (optional) | Overrides `HF_TOKEN` in `refresh.yml` publish's upload step | Write to `jtouley/health-data-registry` |
 | `HF_CRAWL_TOKEN` (optional) | Overrides `HF_TOKEN` in `crawl-croi.yml`, `crawl-doi.yml`, `fill-private.yml`, `fill-dashboards.yml`, `sitemaps.yml`, `dashboard-scan.yml` and the `refresh.yml` raw archive | Read and write to the private and ops datasets only |
 | `HF_SPACE_TOKEN` (optional) | Overrides `HF_TOKEN` in `deploy-space.yml` | Write to the Space `jtouley/health-data-registry-mcp` |
 

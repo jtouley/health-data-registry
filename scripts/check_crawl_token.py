@@ -3,7 +3,8 @@
     HF_TOKEN=... python scripts/check_crawl_token.py
 
 One `auth_check` per private or ops dataset: a GET that changes nothing. Nothing is written, uploaded or created.
-The dataset names come from naming.py and from the job lists the workflows run, so none is written here. The run is
+The dataset names come from naming.py, from the job lists the workflows run and from refresh.yml's own
+`naming ops <job>` calls, so none is written here. The refresh's private hand-off bucket is not checked. The run is
 public, so it prints counts by workflow only: no token, no dataset name, nothing Hugging Face answered. Exit 1
 unless every dataset passes.
 """
@@ -12,6 +13,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import warnings
 from collections import Counter
 from pathlib import Path
@@ -28,6 +30,9 @@ INGEST: Final = {
     "fill-dashboards.yml": "dashboard",
 }
 READS_ONLY: Final = "crawl-report.yml"
+REFRESH: Final = "refresh.yml"
+WORKFLOWS: Final = Path(__file__).resolve().parents[1] / ".github" / "workflows"
+NAMED_OPS: Final = re.compile(r"health_data_registry\.naming ops ([a-z0-9-]+)")
 
 NO_WRITE: Final = "no write access"
 NOT_FOUND: Final = "not found or no access"
@@ -52,6 +57,8 @@ def datasets(registry: Registry) -> dict[str, set[str]]:
     used["dashboard-scan.yml"] = {index, copies}
     used["document-watch.yml"] = {index}
     used["sitemaps.yml"] = {index, copies}
+    text = (WORKFLOWS / REFRESH).read_text(encoding="utf-8")
+    used[REFRESH] = {naming.ops_dataset(job, owner) for job in NAMED_OPS.findall(text)}
     used[READS_ONLY] = {naming.private_dataset(d.id, owner) for d in registry if d.entry.private_store}
     return used
 
@@ -79,19 +86,28 @@ def check(api: Any, used: dict[str, set[str]]) -> tuple[bool, list[str]]:
         if failed:
             passed = False
             line += " (" + ", ".join(f"{why}: {n}" for why, n in sorted(failed.items())) + ")"
+        if workflow == REFRESH:
+            line += "; its private bucket is not checked"
         lines.append(line)
     return passed, lines
 
 
 def main(api: Any = None) -> int:
-    token = os.environ.get("HF_TOKEN", "").strip()
+    token = os.environ.get("HF_TOKEN", "")
     if not token:
         print("::error::This job got no Hugging Face token. Add one to the crawl environment.")
+        return 1
+    # The jobs send the token as it is saved, so it is never trimmed here to make it pass.
+    if any(c.isspace() or not c.isprintable() for c in token):
+        print(
+            "::error::The Hugging Face token can't be sent as it is saved. Add it to the crawl environment again, "
+            "with no space or line break."
+        )
         return 1
     # A library's own log or warning could quote a request or an answer, and this log is public.
     logging.disable(logging.CRITICAL)
     warnings.simplefilter("ignore")
-    if api is None:  # pragma: no cover - the real Hub client; tests pass a fake
+    if api is None:
         from huggingface_hub import HfApi
 
         api = HfApi(token=token)
@@ -103,5 +119,5 @@ def main(api: Any = None) -> int:
     return 0 if passed else 1
 
 
-if __name__ == "__main__":  # pragma: no cover
+if __name__ == "__main__":
     raise SystemExit(main())
