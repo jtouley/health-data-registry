@@ -21,6 +21,7 @@ import duckdb
 
 from health_data_registry import private
 from health_data_registry.deadline import DeadlineExceeded
+from health_data_registry.sql_quoting import quote_ident
 
 log = logging.getLogger("health_data_registry.ops")  # its lines pass the hosted privacy filter
 
@@ -49,10 +50,6 @@ def load_search_stores(engine: Any, run: Callable[[Callable[[], object]], None])
             )
 
 
-def _q(ident: str) -> str:
-    return '"' + ident.replace('"', '""') + '"'
-
-
 def write(con: Any, lake: Path, source_id: str) -> Path:
     """The table `source_id` on `con`, written as a new Parquet file in its private folder, which then holds that
     file only: a server that was reading an older one sees it gone and builds its table again."""
@@ -65,7 +62,7 @@ def write(con: Any, lake: Path, source_id: str) -> Path:
     path = Path(name)
     literal = name.replace("'", "''")
     try:
-        con.execute(f"COPY {_q(source_id)} TO '{literal}' (FORMAT parquet, COMPRESSION zstd)")
+        con.execute(f"COPY {quote_ident(source_id)} TO '{literal}' (FORMAT parquet, COMPRESSION zstd)")
         path.chmod(0o600)  # DuckDB may have replaced the file with its own
     except BaseException:
         path.unlink(missing_ok=True)  # never a partial copy of private rows left behind
@@ -94,7 +91,7 @@ def replace_table(con: Any, lake: Path, source_id: str) -> Path | None:
     swapped = False
     try:
         if columns(con.read_parquet(str(path))) == declared:
-            con.execute(f"DROP TABLE {_q(source_id)}")
+            con.execute(f"DROP TABLE {quote_ident(source_id)}")
             view(con, source_id, path)
             swapped = True
     finally:
