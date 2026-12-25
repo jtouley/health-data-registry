@@ -7,9 +7,9 @@ select
   TRY_CAST(TRY_CAST(NULLIF(trim("mmwr_week_end"), '') AS TIMESTAMP) AS DATE) AS "mmwr_week_end",
   CASE WHEN trim("geography_type") <> '' THEN "geography_type" END AS "geography_type",
   CASE WHEN trim("geography_value") <> '' THEN "geography_value" END AS "geography_value",
-  CASE WHEN TRY_CAST(NULLIF(trim("test_count"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("test_count"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("test_count"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "test_count",
-  CASE WHEN TRY_CAST(NULLIF(trim("positive_count"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("positive_count"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("positive_count"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "positive_count",
-  TRY_CAST(NULLIF(trim("percent_pos"), '') AS DOUBLE) AS "percent_pos",
+  CASE WHEN regexp_full_match(trim("test_count"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("test_count") AS BIGINT) WHEN regexp_full_match(trim("test_count"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("test_count") AS DOUBLE) = trunc(TRY_CAST(trim("test_count") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("test_count") AS DOUBLE) AS BIGINT) END END AS "test_count",
+  CASE WHEN regexp_full_match(trim("positive_count"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("positive_count") AS BIGINT) WHEN regexp_full_match(trim("positive_count"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("positive_count") AS DOUBLE) = trunc(TRY_CAST(trim("positive_count") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("positive_count") AS DOUBLE) AS BIGINT) END END AS "positive_count",
+  nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("percent_pos"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("percent_pos") END AS DOUBLE), 'inf'), '-inf') AS "percent_pos",
   "_snapshot_id",
   "_raw_sha256"
 from {{ source('raw', 'cdc_nssp_lab_positivity') }}

@@ -78,7 +78,10 @@ models:
           contract: contracts/cdc_tb_reporting_areas.odcs.yaml
           checks: 'No row has a value for the reporting area exactly as CDC printed it, footnote marker included:
             ''United States1'' (the 50 states and DC; footnote 1), a state, ''District of Columbia'', ''New York
-            State2'' (New York State without New York City; footnote 2), ''New York City'', or one of five U.S.'
+            State2'' (New York State without New York City; footnote 2), ''New York City'', or one of five U.S.
+            territories (American Samoa, Guam, Northern Mariana Islands, Puerto Rico, U.S. Virgin Islands) or three
+            freely associated states (Federated States of Micronesia, Republic of the Marshall Islands, Republic
+            of Palau).'
   - odcs_check:
       name: cdc_tb_reporting_areas_fill_rate_cases
       arguments:
@@ -314,26 +317,25 @@ models:
       the exact bytes the publisher sent.'
   - name: is_total_row
     data_type: boolean
-    description: True on the publisher's total and summary rows (the contract's totalRows). They are kept as rows;
-      adding one to the rows it totals counts those cases twice.
+    description: True on the publisher's own total and summary rows. They are kept as rows; adding one to the rows
+      it totals would count those cases twice.
     meta:
       derived_from_contract: true
   - name: reporting_area_key
     data_type: varchar
-    description: 'reporting_area as a key for matching the same place across years: upper case, edge whitespace
-      and dots removed, and a renamed label mapped to the label it continues (the read path''s label key), so ''MINNESOTA''
-      in one year and ''Minnesota'' in the next match.'
+    description: 'The same label written the same way in every year, so one place or group matches across years:
+      upper case, with dots and edge spaces removed, and a label the publisher renamed read as the label it continues.'
     meta:
       derived_from_contract: true
   - name: reporting_area_label
     data_type: varchar
-    description: reporting_area with a renamed label shown as the earlier label it continues (the contract's renamedLabels),
-      so every year of it reads the same.
+    description: The label as that row printed it, except a label the publisher renamed, which reads as the earlier
+      label it continues, so a renamed place or group has one name in every year.
     meta:
       derived_from_contract: true
   - name: reporting_area_partial_note
     data_type: varchar
-    description: Why the reporting_area label covers only part of the place it is named after (the contract's partialPlaces);
-      empty for a whole place.
+    description: Why this label covers only part of the place it is named after, as this registry's contract for
+      the source explains it; empty for a whole place.
     meta:
       derived_from_contract: true

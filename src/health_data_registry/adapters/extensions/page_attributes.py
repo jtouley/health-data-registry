@@ -7,7 +7,7 @@ Two kinds, each a named field:
   ``abstract-category-`` gives ``hiv-prevention``). Several such tokens: the first in sorted order. None: empty.
 - ``href``: the first element the selector matches whose ``href`` starts with ``href_prefix``; the value is that
   link as written. None: empty. A link is only kept, never fetched (it may point to a file the source never reads,
-  such as a poster PDF).
+  such as a poster PDF). The prefix names one of the source's own catalogued hosts; the catalog refuses another.
 
 ``where`` keeps only elements whose attributes have exactly the given values (a link titled "Download Poster").
 ``exactly_one: true`` refuses a page where the selector doesn't match exactly one element, so a changed page is
@@ -16,7 +16,8 @@ refused rather than read from the wrong element. Nothing is renamed, computed or
 
 from __future__ import annotations
 
-from typing import Literal
+from collections.abc import Mapping
+from typing import Any, Literal
 
 from pydantic import Field, field_validator, model_validator
 
@@ -51,6 +52,12 @@ class Attribute(Strict):
 
 class Args(Strict):
     fields: dict[str, Attribute] = Field(min_length=1, max_length=20)
+
+
+def linked_hosts(args: Mapping[str, Any]) -> set[str]:
+    """The host (with any port or user name, as written) of each href_prefix in a source's arguments."""
+    prefixes = [s.href_prefix for s in Args.model_validate(args).fields.values() if s.href_prefix]
+    return {p.split("/")[2] for p in prefixes}  # the pattern holds each to "https://<host>/..."
 
 
 def _value(spec: Attribute, hits: list[Element]) -> str | None:

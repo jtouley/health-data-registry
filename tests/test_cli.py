@@ -33,7 +33,7 @@ def test_a_broken_registry_exits_2(tmp_path: Path, monkeypatch: pytest.MonkeyPat
 def test_refresh_fetch_and_failures(env: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any) -> None:
     assert cli.main(["fetch", "toy_cases", "--max-rows", "5"]) == 0
     out = capsys.readouterr().out
-    assert out.startswith("ok   toy_cases: 6 rows, snapshot ")
+    assert out.startswith("ok   toy_cases: 5 rows, snapshot ")
     assert cli.main(["refresh", "--all"]) == 0
     assert "skip toy_listed: toy_listed is read live from" in capsys.readouterr().out
 

@@ -269,7 +269,7 @@ def test_contract_check_asks_for_the_earlier_text_and_prints_no_decide_command(t
 METADATA = {
     "census_county_pop": (
         "0.3.0",
-        "0.3.1",
+        "0.3.2",
         "d2d1e2430c053f2b0df8fd2868d342ae964b1592406bee9c2235c4890cfd6f51",
     ),
 }

@@ -8,9 +8,9 @@ select
   CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
   TRY_CAST(try_strptime(NULLIF(trim("ATTR(Week End Date) (alias)"), ''), '%m/%d/%Y') AS DATE) AS "week_ending",
   "ATTR(Season) (alias)" AS "season",
-  CASE WHEN TRY_CAST(NULLIF(trim("SUM(Doses) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(Doses) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(Doses) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "doses",
+  CASE WHEN regexp_full_match(trim("SUM(Doses) (alias)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("SUM(Doses) (alias)") AS BIGINT) WHEN regexp_full_match(trim("SUM(Doses) (alias)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("SUM(Doses) (alias)") AS DOUBLE) = trunc(TRY_CAST(trim("SUM(Doses) (alias)") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("SUM(Doses) (alias)") AS DOUBLE) AS BIGINT) END END AS "doses",
   "SUM(Doses) flag" AS "doses_flag",
-  CASE WHEN TRY_CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6)) = trunc(TRY_CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6))) THEN TRY_CAST(TRY_CAST(NULLIF(trim("SUM(Cumulative) (alias)"), '') AS DECIMAL(38, 6)) AS BIGINT) END AS "cumulative_doses",
+  CASE WHEN regexp_full_match(trim("SUM(Cumulative) (alias)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("SUM(Cumulative) (alias)") AS BIGINT) WHEN regexp_full_match(trim("SUM(Cumulative) (alias)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("SUM(Cumulative) (alias)") AS DOUBLE) = trunc(TRY_CAST(trim("SUM(Cumulative) (alias)") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("SUM(Cumulative) (alias)") AS DOUBLE) AS BIGINT) END END AS "cumulative_doses",
   "SUM(Cumulative) flag" AS "cumulative_doses_flag",
   "_snapshot_id",
   "_raw_sha256"
