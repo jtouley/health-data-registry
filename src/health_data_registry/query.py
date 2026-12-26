@@ -1809,6 +1809,24 @@ class _Built:
     file: Path | None = None  # a private store's table as Parquet (built_files.py)
 
 
+def _addresses(
+    rows: Sequence[Mapping[str, Any]], cols: Sequence[tuple[str, str]], own_url: str
+) -> tuple[list[str], list[str]]:
+    """Each distinct response the rows were read from: its address and its sha256, by ``cols``' (address, hash)
+    pairs. ``own_url`` stands in where a row holds no address in a pair's column: stored before request_url."""
+    urls: list[str] = []
+    shas: list[str] = []
+    seen: set[str] = set()  # a list to look through took a minute on a few hundred thousand rows
+    for r in rows:
+        for u, h in cols:
+            url = r.get(u) or (r.get(own_url) if u == "request_url" else None)
+            if url and r.get(h) and r[h] not in seen:
+                seen.add(r[h])
+                urls.append(str(url))
+                shas.append(str(r[h]))
+    return urls, shas
+
+
 def _listing_store(ds: Dataset) -> bool:
     """Whether a source is a listing crawled into its private store, year by year (private_listing.py)."""
     return ds.entry.tier == "private" and getattr(ds.entry.source.config(), "shape", None) == "listing"
@@ -2628,22 +2646,16 @@ class Engine:
         stored = ds.contract.stored_columns
         fields = {f: stored.get(f, f) for f in raw_fields(e, list(stored))}
         records = [{f: r.get(col) for f, col in fields.items()} for r in records]
-        urls: list[str] = []
-        shas: list[str] = []
         # Each row's bytes and the address they came from: source_url, or in a store that has none (CROI's text
         # store) the page each row was read from, page_url (hard rule 8: its provenance is read like any other's).
         names = ds.contract.column_names
         own_url = "source_url" if "source_url" in names or "page_url" not in names else "page_url"
-        cols = [(own_url, "raw_sha256")] + [
+        # Where a row keeps the request its bytes came from apart from its own page, the hash is that request's.
+        asked_url = "request_url" if "request_url" in names else own_url
+        cols = [(asked_url, "raw_sha256")] + [
             (f"{api}_source_url", f"{api}_raw_sha256") for api in ("openalex", "europepmc")
         ]
-        seen: set[str] = set()  # a list to look through took a minute on a few hundred thousand rows
-        for r in got.rows:
-            for u, h in cols:
-                if r.get(u) and r.get(h) and r[h] not in seen:
-                    seen.add(r[h])
-                    urls.append(str(r[u]))
-                    shas.append(str(r[h]))
+        urls, shas = _addresses(got.rows, cols, own_url)
         when = max((str(r.get("retrieved_at") or "") for r in got.rows), default="")
         notes = private.notes(ds)
         notes = self._shortfall_notes(ds, got.manifests, got.rows, notes)

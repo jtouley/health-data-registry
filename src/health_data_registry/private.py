@@ -391,8 +391,8 @@ def _records(body: bytes) -> list[dict[str, Any]]:
     # One request's address is on every row read from it (up to 1,900 characters for 200 ids): held once.
     shared: dict[str, str] = {}
     for row in rows:
-        if isinstance(url := row.get("source_url"), str):
-            row["source_url"] = shared.setdefault(url, url)
+        if isinstance(url := row.get("request_url"), str):
+            row["request_url"] = shared.setdefault(url, url)
     return rows
 
 
@@ -617,13 +617,13 @@ def write_rows(
     _private_dir(private_root(lake))
     folder = _private_dir(area(lake, ds.id))
     target = folder / f"{partition}.jsonl"
-    current: dict[tuple[str, ...], dict[str, Any]] = {}
-    if not replace:
-        current = {_key(r, keys): _project(ds, r) for r in _read_partition(target)}
+    held = {_key(r, keys): _project(ds, r) for r in _read_partition(target)}
+    current: dict[tuple[str, ...], dict[str, Any]] = {} if replace else dict(held)
     new = [_clean(ds, row) for row in rows]
+    # The other partitions are read only for a key new to this one: reading them all is the slow part.
     elsewhere = {
         _key(r, keys): p.name.removesuffix(".jsonl")
-        for p in sorted(folder.glob("*.jsonl"))
+        for p in (sorted(folder.glob("*.jsonl")) if any(_key(r, keys) not in held for r in new) else [])
         if p != target
         for r in _read_partition(p)
     }

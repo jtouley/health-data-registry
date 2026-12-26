@@ -28,7 +28,6 @@ import sqlglot
 from sqlglot import exp
 
 from health_data_registry import coverage, geo, literature
-from health_data_registry.adapters import capabilities
 from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
 from health_data_registry.conditions import Name
 from health_data_registry.data_findings import every_finding, other_notes, said_of
@@ -8547,6 +8546,7 @@ def find_prior_work(
             "FROM", table, "WHERE", " AND ".join(where), "ORDER BY year DESC,", abstract,
         )  # fmt: skip
         _, found = engine.select(ds.id, sql, [*exact_params, *params])
+        urls = _request_urls(engine, ds)
         # An empty text cell says why, in plain words (a gap is data, hard rule 2): no text is held for the
         # abstract, or the store that holds it could not be read for this answer.
         unread_store = linked is not None and store_text is None
@@ -8555,6 +8555,7 @@ def find_prior_work(
             (conf, y, title, doi, link, c_tags, d_tags, s_tags, g_tags, text, authors, journal, licence,
              apis, when, src, sha, one, pmid, pmcid, types, fixes, retracted, as_written, *key) = r  # fmt: skip
             seen["hit"].add(str(one))
+            src = _address(urls, src, sha)
             if by:
                 for (kind, _), tags in zip(_TAG_KINDS, (c_tags, d_tags, s_tags, g_tags), strict=True):
                     for t in [x for x in str(tags or "").split("; ") if x] or [NO_TAG]:
@@ -8695,7 +8696,8 @@ def find_prior_work(
             "metadata_from", "retrieved_at", "metadata_url", "metadata_sha256"]  # fmt: skip
     notes.append(
         "metadata_from names the services an abstract's record and text came from; metadata_url and "
-        "metadata_sha256 are the record's."
+        "metadata_sha256 are the request the record was read by and the hash of what it returned; link is the "
+        "record's own page."
     )
     notes += _raised_text_note([dict(zip(cols, r, strict=True)) for r in rows])
     if not rows and gaps:
@@ -8721,10 +8723,24 @@ def find_prior_work(
     return Result(cols, rows, [*unloaded, *notes], extra=parts)
 
 
+def _request_urls(engine: Engine, ds: Dataset) -> dict[str, str] | None:
+    """For a source whose rows name the request apart from their own page: each request's address by the sha256 of
+    what it returned. The query then asks for the hash alone, since one address of up to 1,900 characters repeated on
+    tens of thousands of matching rows is more than a hosted query may reply with."""
+    if "request_url" not in ds.contract.column_names:
+        return None
+    m = engine.manifest(ds.id)
+    return dict(zip(m.raw_sha256, m.source_urls, strict=True))
+
+
+def _address(urls: Mapping[str, str] | None, selected: Any, sha: object) -> Any:
+    """A row's metadata_url: as selected, or looked up by its hash (_request_urls)."""
+    return selected if urls is None else urls.get(str(sha))
+
+
 def _record_url_col(ds: Dataset) -> str:
-    """The column an answer gives as a record's address. A PubMed record is linked by its own page: its source_url
-    is one request for up to 200 records, kept in the store and listed by get_provenance."""
-    return _q("page_url" if capabilities(ds.entry).selects_by_term else "source_url")
+    """The address metadata_sha256 is the hash of, as selected; none where it is looked up after (_request_urls)."""
+    return "NULL" if "request_url" in ds.contract.column_names else _q("source_url")
 
 
 def _doi_link(doi: object) -> str | None:

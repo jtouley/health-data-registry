@@ -19897,6 +19897,7 @@ sources:
       - publication_type_list
       - raw_sha256
       - record_status
+      - request_url
       - retrieved_at
       - search_year
       - source_url
@@ -20018,6 +20019,11 @@ sources:
       data_type: varchar
       description: Publisher field record_status, as text; read into record_status (PubMed's processing status of
         the record (e.g. MEDLINE, PubMed-not-MEDLINE, In-Process).)
+    - name: request_url
+      data_type: varchar
+      description: Publisher field request_url, as text; read into request_url (The E-utilities request that returned
+        this record, one for up to 200 records; raw_sha256 is the hash of what it returned. Empty for a year stored
+        before the two addresses were kept apart.)
     - name: retrieved_at
       data_type: varchar
       description: Publisher field retrieved_at, as text; read into retrieved_at (Date and time (UTC) this registry
@@ -20028,8 +20034,8 @@ sources:
         that found the record (added by this registry).)
     - name: source_url
       data_type: varchar
-      description: Publisher field source_url, as text; read into source_url (The E-utilities request that returned
-        this record.)
+      description: Publisher field source_url, as text; read into source_url (The record's page on PubMed. A year
+        stored before 26 Dec 2026 holds here the request that returned the record, again.)
     - name: vernacular_title
       data_type: varchar
       description: 'Publisher field vernacular_title, as text; read into vernacular_title (PubMed''s VernacularTitle

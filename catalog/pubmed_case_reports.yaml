@@ -54,7 +54,8 @@ source:
     # Changing the term marks every stored year as read in part until it is read again (ingest --years all).
     records_per_fetch: 200
     # What PubMed's service writes when it can't answer just now (the first seen 25 Dec 2026; the others reported by
-    # users of E-utilities). Any other unreadable answer is asked again too, alone.
+    # users of E-utilities): the job waits and asks again. Any other bad answer to a batch is asked once more, then its
+    # records one by one.
     busy_phrases: ["Search Backend failed", "External viewer error", "Status: Timeout", "proxy_stream()"]
     # The whole selection: 79,066 case reports on 25 Dec 2026. To widen to every infection (378,000), first make
     # the store cheaper to search (ADR 0031), and change the title, grain, summary and caveats to match; nothing in code names this selection.
