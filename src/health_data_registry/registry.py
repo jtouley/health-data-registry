@@ -381,6 +381,8 @@ GOVERNMENT_HOST_SUFFIXES: tuple[str, ...] = (
 # Government bodies whose own domain is not under one of the suffixes above: Michigan's county and district health
 # departments and counties (#1293), each named. michigan.gov and detroitmi.gov are listed for the record (they are
 # .gov already). Being listed doesn't turn robots.txt off: only a reviewed catalog entry's government_host does.
+# A host here counts as a government host everywhere (is_government_host), which the maintainer accepts (26 Dec
+# 2026): a source on it still needs a catalogued host and a reviewed contract.
 GOVERNMENT_DOMAINS: tuple[str, ...] = (
     "michigan.gov",
     "detroitmi.gov",
