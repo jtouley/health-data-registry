@@ -2414,6 +2414,76 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: cdc_flu_vaccine_effectiveness
+    description: 'Raw records of Adjusted influenza vaccine effectiveness by season, 2004-05 to 2025-26 (CDC) as
+      the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s
+      structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
+      is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_flu_vaccine_effectiveness.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - 95% CI¶
+      - Adjusted Overall VE (%)
+      - Influenza Season†
+      - No. of Patients‡
+      - Reference
+      - Study Site(s)
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      live_only: false
+    columns:
+    - name: 95% CI¶
+      data_type: varchar
+      description: 'Publisher field 95% CI¶, as text; read into ci_95 (The 95% confidence interval as one text,
+        such as ''-36, 40'', or ''n/a''. Kept as printed: it is not split into lower and upper numbers.)'
+    - name: Adjusted Overall VE (%)
+      data_type: varchar
+      description: Publisher field Adjusted Overall VE (%), as text; read into adjusted_ve (Adjusted overall vaccine
+        effectiveness, percent, as CDC prints it.)
+    - name: Influenza Season†
+      data_type: varchar
+      description: Publisher field Influenza Season†, as text; read into season (The influenza season as CDC prints
+        it, footnote marks included (for example '2008–09*†'). The marks are part of the key, so a season's key
+        changes if CDC drops one, for example when a preliminary estimate becomes final.)
+    - name: No. of Patients‡
+      data_type: varchar
+      description: Publisher field No. of Patients‡, as text; read into patients (Number of patients used in the
+        vaccine effectiveness calculation (footnote ‡).)
+    - name: Reference
+      data_type: varchar
+      description: Publisher field Reference, as text; read into reference (The study CDC cites for the season,
+        'Unpublished', or 'n/a' for 2020-21, which was not estimated.)
+    - name: Study Site(s)
+      data_type: varchar
+      description: Publisher field Study Site(s), as text; read into study_sites (The states of the study sites,
+        as CDC lists them (postal codes), or 'n/a' for 2020-21.)
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (When the page was fetched (metadata the adapter adds).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (The sha256 fingerprint of the page as CDC sent it (metadata the adapter
+        adds).)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (The address of the page the row was read from (metadata the adapter adds).)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: cdc_fluvaxview_coverage
     description: 'Raw records of Influenza Vaccination Coverage for All Ages (6+ Months) as the adapter hands them
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
@@ -2803,6 +2873,111 @@ sources:
         CDC: which of FoodNet Fast''s annual summary tables the row is from. PathogenCaseCounts: all FoodNet sites
         together, all ages (CDC''s total row). PathogenBySite: one FoodNet site. PathogenByAge: one age group, all
         sites together.)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_hai_progress_clabsi
+    description: 'Raw records of Central line-associated bloodstream infection (CLABSI) standardized infection ratios
+      by state, acute care hospitals, 2024 (NHSN HAI Progress Report) as the adapter hands them on, every value
+      as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see
+      the staging model). Only the full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_hai_progress_clabsi.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - 95% CI for SIR | Lower
+      - 95% CI for SIR | Upper
+      - No. of Infections | Observed
+      - No. of Infections | Predicted
+      - SIR
+      - State
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      - report_year
+      - 95% CI for SIR | Lower (number format)
+      - 95% CI for SIR | Upper (number format)
+      - No. of Infections | Observed (number format)
+      - No. of Infections | Predicted (number format)
+      - SIR (number format)
+      - State (number format)
+      live_only: false
+    columns:
+    - name: 95% CI for SIR | Lower
+      data_type: varchar
+      description: Publisher field 95% CI for SIR | Lower, as text; read into sir_lower (Lower limit of CDC's 95%
+        confidence interval for the SIR.)
+    - name: 95% CI for SIR | Upper
+      data_type: varchar
+      description: Publisher field 95% CI for SIR | Upper, as text; read into sir_upper (Upper limit of CDC's 95%
+        confidence interval for the SIR.)
+    - name: No. of Infections | Observed
+      data_type: varchar
+      description: Publisher field No. of Infections | Observed, as text; read into observed_infections (Observed
+        central line-associated bloodstream infections; those identified as Mucosal Barrier Injury are excluded
+        (the table's footnote 1).)
+    - name: No. of Infections | Predicted
+      data_type: varchar
+      description: Publisher field No. of Infections | Predicted, as text; read into predicted_infections (Number
+        of infections predicted from CDC's 2015 baseline and risk adjustment (the workbook's READ ME sheet).)
+    - name: SIR
+      data_type: varchar
+      description: 'Publisher field SIR, as text; read into sir (Standardized infection ratio: observed divided
+        by predicted infections.)'
+    - name: State
+      data_type: varchar
+      description: Publisher field State, as text; read into state (The state or area as CDC names it, or 'All US'
+        for the national row.)
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (When the file was fetched (metadata the adapter adds).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (The sha256 fingerprint of the file as CDC sent it (metadata the adapter
+        adds).)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (The address of the file the row was read from (metadata the adapter adds).)'
+    - name: report_year
+      data_type: varchar
+      description: Publisher field report_year, as text; read into report_year (The year of the data, as the sheet's
+        second title row prints it (added by the adapter from that row).)
+    - name: 95% CI for SIR | Lower (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell 95% CI for SIR | Lower was read from
+        (for example 'General', '0.0%'); metadata, never read into a column
+    - name: 95% CI for SIR | Upper (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell 95% CI for SIR | Upper was read from
+        (for example 'General', '0.0%'); metadata, never read into a column
+    - name: No. of Infections | Observed (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell No. of Infections | Observed was
+        read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: No. of Infections | Predicted (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell No. of Infections | Predicted was
+        read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: SIR (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell SIR was read from (for example 'General',
+        '0.0%'); metadata, never read into a column
+    - name: State (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell State was read from (for example
+        'General', '0.0%'); metadata, never read into a column
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
@@ -10002,6 +10177,64 @@ sources:
         a position, not an area''s identifier: one row more or fewer on the page renumbers every later row, so a
         later snapshot''s table_row can name a different area. Compare snapshots on reporting_area and year, never
         on table_row.)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
+  - name: cdc_vsd_pregnancy_flu_vax
+    description: 'Raw records of Weekly percent of pregnant women 18-49 years who had a flu shot, by race and ethnicity
+      and season (Vaccine Safety Datalink) as the adapter hands them on, every value as text: the publisher''s own
+      fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only the
+      full load the dataset''s LATEST pointer names is read.'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/cdc_vsd_pregnancy_flu_vax.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - date_order
+      - denominator
+      - flu_season
+      - percent
+      - race_and_ethnicity
+      - race_sort_order
+      - week_ending_date
+      live_only: false
+    columns:
+    - name: date_order
+      data_type: varchar
+      description: Publisher field date_order, as text; read into date_order (CDC's order of the week within its
+        season (column 'Date Order'), for display.)
+    - name: denominator
+      data_type: varchar
+      description: Publisher field denominator, as text; read into denominator (Estimated number of pregnant women
+        in the denominator as of the week (CDC's column description).)
+    - name: flu_season
+      data_type: varchar
+      description: 'Publisher field flu_season, as text; read into flu_season (The flu season the week belongs to,
+        such as ''2026-2027'' (CDC''s description: August through March).)'
+    - name: percent
+      data_type: varchar
+      description: Publisher field percent, as text; read into percent (The percentage of pregnant women aged 18-49
+        years who were vaccinated, cumulative as of the week.)
+    - name: race_and_ethnicity
+      data_type: varchar
+      description: Publisher field race_and_ethnicity, as text; read into race_and_ethnicity (Race and ethnicity
+        of the pregnant women as CDC reports it, with 'Overall' for all of them.)
+    - name: race_sort_order
+      data_type: varchar
+      description: Publisher field race_sort_order, as text; read into race_sort_order (CDC's display order of the
+        race and ethnicity group (column 'Race Sort Order').)
+    - name: week_ending_date
+      data_type: varchar
+      description: Publisher field week_ending_date, as text; read into week_ending_date (Week ending date of when
+        vaccinations were reported to CDC; coverage is cumulative through this week.)
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the

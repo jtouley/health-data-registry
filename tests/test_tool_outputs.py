@@ -200,10 +200,9 @@ def test_suggest_datasets_exact(registry: Registry) -> None:
                   "Legionellosis (cases); Legionellosis (rate); Syphilis (cases)", "none",
                   "CDC, Toy notifiable condition cases by state and year",
                   "https://data.cdc.gov/d/toy0-toy0", "not fetched yet",
-                  "Centers for Disease Control and Prevention. (n.d.). *Toy notifiable condition cases by state and "
-                  "year* [Data set]. U.S. Department of Health and Human Services. https://data.cdc.gov/d/toy0-toy0",
+                  "",  # a "no" row has no figure to cite, so no citation or record
                   "public-domain-us-federal (https://www.cdc.gov/other/agencymaterials.html)",
-                  "not fetched yet", "not fetched yet", "0.1.0"]],
+                  "", "", ""]],
         "notes": [
             "Read as: condition words legionellosis, places Michigan, years 2019 to 2021.",
             # #904: plain sentences, the best answer first; the gaps, never a zero; no "no data here" for a
@@ -214,6 +213,7 @@ def test_suggest_datasets_exact(registry: Registry) -> None:
             "the other years you asked about, which isn't the same as zero cases.",
             "Public data shows what and where; your hospital's own data, kept in approved systems, answers why.",
             "Never put patient information in the chat.",
+            tools.BRIEF_NO_ROWS,
         ],
         "presentation_rules": tools.PRESENTATION_RULES,
         "outside_registry": [

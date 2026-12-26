@@ -1,0 +1,32 @@
+dataset: cdc_vsd_pregnancy_flu_vax
+# 0.1.0: first draft. Every figure is one published estimate, never added.
+version: 0.1.0
+covers_ages: {groups: [adult], said: "pregnant women 18 to 49"}
+vaccination_coverage: [pregnancy_flu_vaccination_coverage]
+dimensions:
+  - {name: week_ending, column: week_ending_date, type: time, grain: week, non_additive: true, non_additive_reason: "coverage is cumulative through each week, so weeks overlap", description: "Week ending date."}
+  - {name: group, column: race_and_ethnicity, type: categorical, non_additive: true, non_additive_reason: "Overall includes every group, and percentages are never added", description: "Race and ethnicity, or Overall."}
+  - {name: season, column: flu_season, type: categorical, non_additive: true, non_additive_reason: "each season starts its coverage again", description: "Flu season, such as 2026-2027."}
+measures:
+  - {name: coverage, column: percent, kind: percent, unit: "%", description: "Percent of pregnant women 18-49 vaccinated against influenza as of the week (cumulative)."}
+metrics:
+  - name: pregnancy_flu_vaccination_coverage
+    description: "Percent of pregnant women 18-49 years in Vaccine Safety Datalink sites vaccinated against influenza as of one week, for one race and ethnicity group or Overall, as CDC published it. Never added."
+    measure: coverage
+    aggregation: none
+    exclude_total_rows: false
+    uncertainty: none
+    uncertainty_reason: "CDC's dataset gives no confidence interval for these percentages."
+series:
+  - condition: "Influenza vaccination in pregnancy"
+    label: "Flu vaccination coverage in pregnancy, women 18-49 (Vaccine Safety Datalink sites, weekly cumulative)"
+    metric: pregnancy_flu_vaccination_coverage
+    measure: percent
+    filters: {group: "Overall"}
+    place_coverage: "CDC Vaccine Safety Datalink health care organizations, not the whole United States or a state"
+    time_dimension: week_ending
+    asked_with: ["pregnant", "pregnancy", "prenatal", "maternal", "antenatal"]
+breakdowns:
+  - by: race_ethnicity
+    dimension: group
+    source: "the contract's race_and_ethnicity column (CDC's 'Race and Ethnicity Identifier as reported')"

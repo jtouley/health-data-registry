@@ -20,8 +20,10 @@ left join (
             and regexp_replace(upper(trim(regexp_replace(CAST(postal AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('DISTRICT OF COLUMBIA', 'UNITED STATES')
             union select 'UNITED STATES', 'USA'
             union select 'DISTRICT OF COLUMBIA', 'US-11'
+            union select 'ALL US', 'USA'
             union select 'COMMONWEALTH OF NORTHERN MARIANA ISLANDS', 'US-69'
             union select 'COMMONWEALTH OF THE NORTHERN MARIANA ISLANDS', 'US-69'
+            union select 'DC', 'US-11'
             union select 'NATION', 'USA'
             union select 'NATIONAL', 'USA'
             union select 'NEW YORK STATE', 'US-36'

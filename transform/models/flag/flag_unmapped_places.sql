@@ -101,6 +101,11 @@ from {{ ref('int_cdc_foodnet_annual_place_keys') }} as src
 where src."site" is not null and src.place_key is null
 group by src."site"
 union all
+select 'cdc_hai_progress_clabsi' as dataset, cast(src."state" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_hai_progress_clabsi_place_keys') }} as src
+where src."state" is not null and src.place_key is null
+group by src."state"
+union all
 select 'cdc_hcp_flu_vax_coverage' as dataset, cast(src."geography" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_cdc_hcp_flu_vax_coverage_place_keys') }} as src
 where src."geography" is not null and src.place_key is null

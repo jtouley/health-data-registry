@@ -589,13 +589,29 @@ def _as_vaccination(registry: Registry, text: str) -> str:
     return f"{text} {words[0]}"
 
 
+def _one_group_only(registry: Registry, ds: Dataset, s: Series) -> bool:
+    """Whether a coverage series' asked_with words hold no word for vaccination: its words name who it counts
+    (coverage in pregnancy), so only a question that says one of them gets it, never one that asks for every
+    vaccine."""
+    if not s.asked_with or s.metric not in ds.semantic.vaccination_coverage:
+        return False
+    return not _gate_words(s) & set(registry.words.vaccination_words)
+
+
+def _group_without_vaccination(registry: Registry, ds: Dataset, s: Series, want: str) -> bool:
+    """Whether a question names one group but not vaccination ("influenza in pregnancy" asks about illness): a
+    series about coverage in that group is not its answer."""
+    words = {*registry.words.vaccination_words, *registry.words.coverage_words}
+    return _one_group_only(registry, ds, s) and not set(want.split()) & words
+
+
 def _asks_every_vaccine(registry: Registry, ds: Dataset, s: Series, condition: str) -> bool:
     """Whether a question asks for vaccination and names no vaccine ("vaccination", "childhood vaccination"), and
     this is a coverage series of the ages it names, if it names any: it gets every such series."""
     covers = series_covers_ages(ds.semantic, s)
     said = set(_without_age_words(condition, _age_group_words(registry)).split()) - ds.matching.connectors
     asks = set(registry.words.vaccination_words)
-    if covers is None or s.metric not in ds.semantic.vaccination_coverage:
+    if covers is None or s.metric not in ds.semantic.vaccination_coverage or _one_group_only(registry, ds, s):
         return False
     if not said & asks or not said <= asks | _gate_words(s):
         return False
@@ -735,6 +751,15 @@ def _pinned_label(ds: Dataset, s: Series, core: set[str]) -> list[str]:
     return [pinned] if isinstance(pinned, str) and core <= set(norm_label(pinned).split()) else []
 
 
+def _without_unasked_groups(
+    registry: Registry, found: list[tuple[Dataset, Series]], want: str, source_id: str | None
+) -> list[tuple[Dataset, Series]]:
+    """The series found, less coverage in one group of people where the question didn't ask about vaccination."""
+    if source_id:
+        return found
+    return [(ds, s) for ds, s in found if not _group_without_vaccination(registry, ds, s, want)]
+
+
 def series_for(
     registry: Registry,
     condition: str,
@@ -768,7 +793,8 @@ def series_for(
     ]
     # The series of the ages the question names come first; the others are still shown, after them (#449).
     ages = asked_age_groups(registry, condition)
-    return sorted(found, key=lambda x: _of_other_ages(x[0], x[1], ages))
+    kept = _without_unasked_groups(registry, found, norm_label(condition), source_id)
+    return sorted(kept, key=lambda x: _of_other_ages(x[0], x[1], ages))
 
 
 def _series_kind(s: Series) -> str:
@@ -975,6 +1001,8 @@ def _gated_out_as(
                 s.asked_with
                 and not asks_for(s, said, ds.matching, want)
                 and not _asks_every_vaccine(registry, ds, s, condition)
+                # Asked for vaccination in general, a series about one group of people is not offered either.
+                and not (_one_group_only(registry, ds, s) and said <= set(registry.words.vaccination_words))
                 and _names_match(want, {s.condition, s.label})
             ):
                 out.append((ds, s))
@@ -982,7 +1010,9 @@ def _gated_out_as(
             out += [
                 (ds, s)
                 for s in ds.condition_series(label)
-                if s.asked_with and not asks_for(s, said, ds.matching, want)
+                if s.asked_with
+                and not asks_for(s, said, ds.matching, want)
+                and not (_one_group_only(registry, ds, s) and said <= set(registry.words.vaccination_words))
             ]
     return out
 
@@ -4175,16 +4205,15 @@ def suggest_datasets(
     ).render(fmt)
 
 
-# Every source is in the table. A "no" one that doesn't cover the condition asked is given without its series, citation
-# and record: with them the answer to one question ran past what a client can read. Its licence and review state stay.
+# Every source is in the table. A "no" one has no figure to cite, so it comes without its citation and record, and one
+# that doesn't cover the condition asked without its series too: with them the answer to one question ran past what a
+# client can read. Its licence and review state stay.
 BRIEF_NO_ROWS = (
-    "To keep this answer readable, a source marked no comes without what it supports and its citation, unless it "
-    "covers a condition you asked about. None is left out: describing a source gives the rest."
+    "To keep this answer readable, a source marked no comes without its citation, and, unless it covers a condition "
+    "you asked about, without what it supports. None is left out: describing a source gives the rest."
 )
-_BRIEF_DROPS = frozenset(
-    {"what_it_supports", "source_url", "retrieved_at", "citation", "audit_raw_sha256", "audit_snapshot_id",
-     "audit_contract_version"}
-)  # fmt: skip
+_NO_ROW_DROPS = frozenset({"citation", "audit_raw_sha256", "audit_snapshot_id", "audit_contract_version"})
+_UNRELATED_DROPS = _NO_ROW_DROPS | {"what_it_supports", "source_url", "retrieved_at"}
 
 
 def _about(registry: Registry, hits: Mapping[str, set[str]], specific: set[str]) -> set[str]:
@@ -4195,11 +4224,14 @@ def _about(registry: Registry, hits: Mapping[str, set[str]], specific: set[str])
 def _briefly(
     columns: Sequence[str], rows: list[list[Any]], about: Collection[str]
 ) -> tuple[list[list[Any]], list[str]]:
-    """Each "no" row for a source not `about` the condition asked, without the columns in _BRIEF_DROPS; and the note
-    that says so, where any was cut."""
-    drop = {i for i, c in enumerate(columns) if c in _BRIEF_DROPS}
+    """Each "no" row without its citation and record, and one for a source not `about` the condition asked without
+    its series too; and the note that says so, where any was cut."""
+    related = {i for i, c in enumerate(columns) if c in _NO_ROW_DROPS}
+    unrelated = {i for i, c in enumerate(columns) if c in _UNRELATED_DROPS}
     short = [
-        ["" if i in drop else v for i, v in enumerate(r)] if r[1] == "no" and r[0] not in about else r
+        ["" if i in (related if r[0] in about else unrelated) else v for i, v in enumerate(r)]
+        if r[1] == "no"
+        else r
         for r in rows
     ]
     return short, [BRIEF_NO_ROWS] if short != rows else []

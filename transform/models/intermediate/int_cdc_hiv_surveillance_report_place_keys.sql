@@ -22,6 +22,7 @@ left join (
             union select 'REPUBLIC OF THE MARSHALL ISLANDS', 'MHL'
             union select 'COMMONWEALTH OF NORTHERN MARIANA ISLANDS', 'US-69'
             union select 'COMMONWEALTH OF THE NORTHERN MARIANA ISLANDS', 'US-69'
+            union select 'DC', 'US-11'
             union select 'NEW YORK STATE', 'US-36'
             union select 'US VIRGIN ISLANDS', 'US-78'
         ) as named
