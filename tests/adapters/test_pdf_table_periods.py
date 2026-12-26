@@ -15,18 +15,10 @@ from health_data_registry.adapters.pdf_tables import PageGeometry, PdfLayoutErro
 from health_data_registry.source_config import PdfTableConfig, PdfTableSpec, compile_pattern
 from tests.adapters.helpers import HOST, Site, entry
 from tests.adapters.pdf_fixture import render_words
+from tests.adapters.pdf_words_helpers import said
 
-LABEL_X = 50.0
 COLUMNS_X = (300.0, 340.0, 380.0)
 YEARS = ("2001", "2002", "2003")
-
-
-def said(text: str, bottom: float, x0: float = LABEL_X) -> list[Word]:
-    out, x = [], x0
-    for part in text.split():
-        out.append(Word(text=part, x0=x, x1=x + 6.0 * len(part), top=bottom - 9.0, bottom=bottom))
-        x += 6.0 * len(part) + 3.0
-    return out
 
 
 def under(bottom: float, *cells: str | None) -> list[Word]:

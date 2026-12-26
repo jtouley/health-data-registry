@@ -13,26 +13,14 @@ import pytest
 from health_data_registry.adapters.pdf_tables import PageGeometry, PdfLayoutError, Word
 from health_data_registry.adapters.pdf_titled import Outcome, TitledSpec, parse_titled
 from health_data_registry.source_config import PdfTableSpec, compile_pattern
+from tests.adapters.pdf_words_helpers import LABEL_X, said, word
 
 HEADINGS = compile_pattern("Gender|Priority populations[a-z]?")
-LABEL_X = 50.0
 COUNT_X, ESTIMATE_X, INTERVAL_X = 220.0, 270.0, 330.0  # each column's right edge
-
-
-def word(text: str, x0: float, bottom: float, height: float = 9.0) -> Word:
-    return Word(text=text, x0=x0, x1=x0 + 6.0 * len(text), top=bottom - height, bottom=bottom)
 
 
 def at_right(text: str, right: float, bottom: float) -> Word:
     return Word(text=text, x0=right - 6.0 * len(text), x1=right, top=bottom - 9.0, bottom=bottom)
-
-
-def said(text: str, bottom: float, x0: float = LABEL_X) -> list[Word]:
-    out, x = [], x0
-    for part in text.split():
-        out.append(word(part, x, bottom))
-        x += 6.0 * len(part) + 3.0
-    return out
 
 
 def figures(bottom: float, *cells: str | None) -> list[Word]:
