@@ -310,6 +310,22 @@ def test_a_wrong_setting_stops_the_run(
         slo.settings(path, catalog)
 
 
+@pytest.mark.parametrize(("due", "taken"), [("43 4 * * 1", True), ("13 9 17 * *", False)])
+def test_a_window_is_one_of_the_workflows_own_schedules(
+    slo: ModuleType, catalog: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, due: str, taken: bool
+) -> None:
+    monkeypatch.setattr(slo, "crons", lambda name: [["43", "4", "*", "*", "1"]])
+    config = yaml.safe_load(yaml.safe_dump(CONFIG))
+    config["workflows"]["weekly.yml"] |= {"due": due, "whole_only": True}
+    path = tmp_path / "flows" / "slo.yaml"
+    path.write_text(yaml.safe_dump(config), encoding="utf-8")
+    if taken:
+        assert slo.settings(path, catalog) == config
+        return
+    with pytest.raises(ValueError, match="due must be one of"):
+        slo.settings(path, catalog)
+
+
 def test_a_workflows_sources_can_be_every_catalog_entry_with_a_value(slo: ModuleType, catalog: Path) -> None:
     (catalog / "doi.yaml").write_text("id: doi\nhosting: private\nsource: {portal: doi}\n", encoding="utf-8")
     assert slo.pulled({"sources": {"source.portal": "doi", "hosting": "private"}}, catalog) == ["doi"]

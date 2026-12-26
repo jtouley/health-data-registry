@@ -404,7 +404,7 @@ refresh reads no host the private fill reads (a test holds that), and the drift 
 
 A group keeps one job waiting, and GitHub drops the older waiting one when another arrives. A dropped job ends as
 cancelled: the fill after a deploy and the three weekly jobs open their issue for it as for a failure, the live
-checks' issue counts it as one, and the weekly crawl report lists a dropped fill.
+checks' issue counts it as one, and the weekly crawl report lists a dropped job of a `whole_only` workflow.
 
 **A refusal stops everyone.** The jobs share one private ops dataset, `host-state`: the time of the last request to
 each host, its refusals and what was asked of it that day. Each refusal is a file of its own and is never changed,
@@ -423,7 +423,8 @@ names its edition (`version_params`) isn't asked for again; one without is asked
 `recheck_days`. The fill asks a host for at most `files_per_run` files a day, at least `file_gap_s` apart and never
 under 10 s; the rest wait for the next day, in the catalog's order, and the job says it read only part. So the
 schedule runs on the 17th and the six days after it: a source read whole asks nothing on those days, and a host left
-alone isn't a new failure there. The weekly crawl report judges the fill on its last whole read since the 17th.
+alone isn't a new failure there. The weekly crawl report judges the fill on its last whole read since the 17th,
+where `control_plane/crawl_slo.yaml` names that window (`due`) and counts whole reads only (`whole_only`).
 
 **What waits for a release.** The fill runs the served release's code, so the listing and batch rules, and a fill
 recording a refusal, start with the first release that has them; until then the days after the 17th read nothing.
