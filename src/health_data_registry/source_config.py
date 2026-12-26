@@ -1455,6 +1455,22 @@ class HtmlTableConfig(Strict):
 GENERIC_HEADER_WORDS: Final[tuple[str, ...]] = ("Total", "Totals", "Average", "Group", "YTD")
 
 
+# What a pdf_table row read by ``cells: titled`` holds, each as printed but the two ``_type`` fields, which say what
+# the catalog declares the columns hold, and the page and row numbers (where on the report the value is).
+TITLED_FIELDS: Final[tuple[str, ...]] = (
+    "table_number",
+    "table_title",
+    "row_group",
+    "row_label",
+    "outcome",
+    "count_text",
+    "estimate_text",
+    "interval_text",
+    "estimate_type",
+    "interval_type",
+    "page_number",
+    "row_number",
+)
 # What a pdf_table row read by ``cells: lines`` holds beside LONG_FIELDS, each as printed (adapters/pdf_lines.py): the
 # table's title, the heading above the block, the label the block's own is set in under, the block's label, the
 # line's measure, the note at the right, the page's footnotes, and (metadata) the page's number in the file and the
@@ -1501,6 +1517,57 @@ class PdfLines(Strict):
         return self
 
 
+class PdfTitledOutcome(Strict):
+    """One outcome of a titled table: its count, estimate and interval columns, left to right. ``name`` is the
+    outcome as the table's header prints it, without footnote letters; ``estimate`` and ``interval`` say what its
+    second and third columns hold."""
+
+    name: str = Field(min_length=1)
+    estimate: Literal["percent", "median"] = "percent"
+    interval: Literal["95% CI", "Interquartile range"] = "95% CI"
+
+
+class PdfTitledTable(Strict):
+    """One table of one report (a reviewed fact): the report's item page, the pages the table runs over, its number
+    as its caption prints it ("Table 22b"), words of its title, and the outcomes each header block holds."""
+
+    report: str
+    pages: list[int] = Field(min_length=1, max_length=10)
+    table: str = Field(pattern=r"^Table [0-9]+[a-z]?$")
+    title: str = Field(min_length=1)
+    blocks: list[list[PdfTitledOutcome]] = Field(min_length=1, max_length=6)
+
+    @field_validator("pages")
+    @classmethod
+    def _consecutive(cls, v: list[int]) -> list[int]:
+        if v[0] < 1 or v != list(range(v[0], v[0] + len(v))):
+            raise ValueError("a table's pages are consecutive page numbers from 1")
+        return v
+
+    @field_validator("blocks")
+    @classmethod
+    def _outcomes(cls, v: list[list[PdfTitledOutcome]]) -> list[list[PdfTitledOutcome]]:
+        if any(not block for block in v):
+            raise ValueError("each header block holds at least one outcome")
+        return v
+
+
+class PdfTitled(Strict):
+    """The reviewed facts of tables found by their captions (``cells: titled``, adapters/pdf_titled.py); each
+    pattern matches a whole line. ``headings`` head the rows under them; ``label_below`` finishes the label of the
+    row above; ``furniture`` is a print's own date line and address, not part of any table."""
+
+    headings: str
+    label_below: str | None = None
+    furniture: str | None = None
+    tables: list[PdfTitledTable] = Field(min_length=1, max_length=100)
+
+    @field_validator("headings", "label_below", "furniture")
+    @classmethod
+    def _patterns(cls, v: str | None) -> str | None:
+        return None if v is None else safe_pattern(v)
+
+
 class PdfTableSpec(Strict):
     """Where a PDF table's label columns are and what marks a suppressed cell (reviewed facts, hard rule 1).
 
@@ -1512,12 +1579,19 @@ class PdfTableSpec(Strict):
     ``header_separator``. A ruled table may have no group column (``group_header: null``); its rows are then
     grouped, for reconciliation only, by ``section_rows``: a row whose label matches heads the rows under it,
     up to the next such row (a region and its states).
+    ``titled``: nothing is drawn, and each table is found by its caption on a declared page (pdf_titled.py), each
+    row one group with a count, an estimate and its interval for each outcome; its rows are always long and hold
+    TITLED_FIELDS, and of the settings below none apply.
     ``lines``: nothing is drawn, and each place or group is a block of lines, one measure to a line, with the
     periods across (pdf_lines.parse_lines); what its lines look like is declared in ``lines``, its rows are always
     long and hold LINE_FIELDS, and of the settings below only ``suppression_marks`` applies."""
 
-    cells: Literal["geometry", "ruled", "lines"] = "geometry"
+    cells: Literal["geometry", "ruled", "lines", "titled"] = "geometry"
     lines: PdfLines | None = None
+    titled: PdfTitled | None = None
+    # titled only: don't read characters painted white (pdf_tables.read_pdf), per report item page: for a report
+    # that hides leftover text that way
+    skip_white_text: list[str] = Field(default_factory=list)
     group_header: str | None = "Group"
     label_header: str = "Disease"
     suppression_marks: list[str] = Field(default_factory=lambda: ["*"])
@@ -1650,6 +1724,8 @@ class PdfTableConfig(Strict):
 
     def added_fields(self) -> list[str]:
         """The metadata this source's table adds to each row, which the contract must declare."""
+        if self.table.cells == "titled":
+            return ["page_number", "row_number", "estimate_type", "interval_type"]
         return ["page_number", "row_number"] if self.table.cells == "lines" else []
 
     @field_validator("index_link_pattern")
@@ -1693,6 +1769,22 @@ class PdfTableConfig(Strict):
                 "a ruled table with no group column checks its subtotals only within sections; with "
                 "reconcile.total_rows, declare the rows heading them in table.section_rows"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _by_titles(self) -> PdfTableConfig:
+        t = self.table
+        if t.cells != "titled":
+            if t.titled is not None or t.skip_white_text:
+                raise ValueError("table.titled and table.skip_white_text are for cells: titled")
+            return self
+        if t.titled is None or self.layout != "long" or self.reconcile is not None:
+            raise ValueError("cells: titled needs table.titled, layout: long and no reconcile block")
+        named = {x.report for x in t.titled.tables}
+        if named != set(self.item_pages):
+            raise ValueError("table.titled declares tables for exactly the item pages")
+        if unknown := sorted(set(t.skip_white_text) - named):
+            raise ValueError(f"table.skip_white_text names no item page: {', '.join(unknown)}")
         return self
 
     @model_validator(mode="after")

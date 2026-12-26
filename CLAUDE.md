@@ -301,7 +301,7 @@ src/health_data_registry/
                   adapters/eutils.py): the `ingest` harvest job runs it, never a question
   adapters/       the generic adapter types (ADR 0016), registered in adapters.TYPES with declared capabilities:
                   socrata, odata (WHO GHO), https_csv, https_file (csv, xlsx, zip member), html_table (a table,
-                  or a listing of item pages), pdf_table (wide or long; reconcile.py checks printed totals as
+                  or a listing of item pages), pdf_table (wide or long; pdf_titled.py finds undrawn tables by their captions; reconcile.py checks printed totals as
                   metadata), tableau, doi, dashboard_export (flavour atlasplus: CDC AtlasPlus's declared POST, ADR 0023),
                   eutils (NCBI E-utilities, ADR 0031);
                   adapters.pages runs every page through

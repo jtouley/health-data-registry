@@ -1,0 +1,492 @@
+id: cdc_mmp_by_group
+title: Medical Monitoring Project (adults with diagnosed HIV), outcomes by population group
+summary: "CDC's Medical Monitoring Project: viral suppression, ART, housing, mental health, stigma and other outcomes among U.S. adults with diagnosed HIV, by gender, age, race/ethnicity and sexual orientation, 2015-2022 cycles."
+agency: CDC
+publisher: Centers for Disease Control and Prevention, National Center for HIV, Viral Hepatitis, STD, and TB Prevention
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [hiv]
+years: {start: 2015, end: 2022}
+geography: [nation]
+shape: rate_table
+grain: "One row is one printed outcome for one population group in one cycle's report: an unweighted count, a weighted percentage or median score, and its interval, as CDC printed them, for U.S. adults (18 and over) with diagnosed HIV."
+refresh: irregular
+licence:
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: "Centers for Disease Control and Prevention. Behavioral and Clinical Characteristics of Persons with Diagnosed HIV Infection, Medical Monitoring Project, United States. HIV Surveillance Special Report. CDC Stacks (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
+source:
+  type: pdf_table
+  host: stacks.cdc.gov
+  dataset: mmp-surveillance-special-reports-by-group
+  landing_url: https://stacks.cdc.gov/view/cdc/159149
+  api_url: https://stacks.cdc.gov/view/cdc/159149
+  # A .gov host under the maintainer's access policy: 10 s between requests, the Crawl-delay its robots.txt asks for
+  # (read 2026-12-26); robots.txt allows /view/. Its series search (/gsearch) is disallowed, so each report is
+  # declared by its landing page, checked there on 2026-12-26.
+  government_host: true
+  scope_paths:
+    - "/view/cdc/[0-9]+"
+    - "/view/cdc/[0-9]+/cdc_[0-9]+_DS1\\.pdf"
+  pdf_table:
+    index_link_pattern: "/view/cdc/[0-9]+/cdc_[0-9]+_DS1\\.pdf"
+    max_documents: 12
+    layout: long
+    max_pdf_bytes: 30000000
+    max_pdf_pages: 100
+    item_pages:
+      - https://stacks.cdc.gov/view/cdc/159149
+      - https://stacks.cdc.gov/view/cdc/149083
+      - https://stacks.cdc.gov/view/cdc/124117
+      - https://stacks.cdc.gov/view/cdc/110355
+      - https://stacks.cdc.gov/view/cdc/94009
+      - https://stacks.cdc.gov/view/cdc/94010
+      - https://stacks.cdc.gov/view/cdc/94011
+      - https://stacks.cdc.gov/view/cdc/94012
+    table:
+      cells: titled
+      # The 2015-2018 PDFs hold a ".0" painted white after some printed estimates ("100*"): not read.
+      skip_white_text: [https://stacks.cdc.gov/view/cdc/94009, https://stacks.cdc.gov/view/cdc/94010, https://stacks.cdc.gov/view/cdc/94011, https://stacks.cdc.gov/view/cdc/94012]
+      titled:
+        headings: "Gender|Sexual orientation|Race/ethnicity|Age at time of interview \\((yr|years)\\)|National HIV/AIDS Strategy priority populations?[a-z]?"
+        label_below: "Islander|MSM[a-z]?"
+        # the 2021 report is a browser print of CDC's web tables: its date line and page address
+        furniture: "[0-9]+/[0-9]+/[0-9]+, .*|https://.*"
+        tables:
+          - report: https://stacks.cdc.gov/view/cdc/159149
+            pages: [40]
+            table: Table 9a
+            title: "Antiretroviral therapy (ART) prescription, ART dose adherence"
+            blocks:
+              -
+                - {name: "Prescription of ART"}
+                - {name: "ART dose adherence"}
+                - {name: "Sustained viral suppression"}
+                - {name: "Geometric mean CD4 count"}
+          - report: https://stacks.cdc.gov/view/cdc/159149
+            pages: [54]
+            table: Table 22a
+            title: "Self-rated health and unmet needs for mental health services"
+            blocks:
+              -
+                - {name: "Good or better self-rated health"}
+                - {name: "Unmet needs for mental health services"}
+          - report: https://stacks.cdc.gov/view/cdc/159149
+            pages: [55]
+            table: Table 22b
+            title: "Unstable housing or homelessness, unemployment, and hunger/food insecurity"
+            blocks:
+              -
+                - {name: "Unstable housing or homelessness"}
+                - {name: "Unemployment"}
+                - {name: "Hunger/food insecurity"}
+          - report: https://stacks.cdc.gov/view/cdc/159149
+            pages: [56]
+            table: Table 22c
+            title: "Median HIV stigma scores"
+            blocks:
+              -
+                - {name: "Median", estimate: "median"}
+          - report: https://stacks.cdc.gov/view/cdc/149083
+            pages: [58, 59]
+            table: Table 9a
+            title: "Antiretroviral therapy (ART) prescription, ART dose adherence"
+            blocks:
+              -
+                - {name: "Prescription of ART"}
+                - {name: "ART dose adherence"}
+              -
+                - {name: "Sustained viral suppression"}
+                - {name: "Geometric mean CD4 count"}
+          - report: https://stacks.cdc.gov/view/cdc/149083
+            pages: [71, 72, 73]
+            table: Table 22a
+            title: "Self-rated health and unmet needs for mental"
+            blocks:
+              -
+                - {name: "Good or better self-rated health"}
+                - {name: "Unmet needs for mental health services"}
+          - report: https://stacks.cdc.gov/view/cdc/149083
+            pages: [74, 75]
+            table: Table 23a
+            title: "Unstable housing or homelessness"
+            blocks:
+              -
+                - {name: "Unstable housing or homelessness"}
+                - {name: "Unemployment"}
+                - {name: "Hunger/Food insecurity"}
+          - report: https://stacks.cdc.gov/view/cdc/149083
+            pages: [76, 77]
+            table: Table 24a
+            title: "Median HIV stigma scores"
+            blocks:
+              -
+                - {name: "Median", estimate: "median"}
+          - report: https://stacks.cdc.gov/view/cdc/124117
+            pages: [31]
+            table: Table 9
+            title: "Antiretroviral therapy (ART) prescription, ART dose adherence"
+            blocks:
+              -
+                - {name: "Prescription of ART"}
+                - {name: "ART dose adherence"}
+                - {name: "Sustained viral suppression"}
+                - {name: "Geometric mean CD4 count"}
+          - report: https://stacks.cdc.gov/view/cdc/124117
+            pages: [44, 45]
+            table: Table 22
+            title: "homelessness, HIV stigma, and sex without using an HIV prevention strategy"
+            blocks:
+              -
+                - {name: "Homeless in the 12 months before interview among persons receiving HIV care"}
+                - {name: "Homeless in the 12 months before interview"}
+              -
+                - {name: "HIV stigma", estimate: "median"}
+                - {name: "HIV stigma, past 12 months", estimate: "median"}
+          - report: https://stacks.cdc.gov/view/cdc/110355
+            pages: [32]
+            table: Table 9
+            title: "Antiretroviral therapy (ART) prescription, ART dose adherence"
+            blocks:
+              -
+                - {name: "Prescription of ART"}
+                - {name: "ART dose adherence"}
+                - {name: "Sustained viral suppression"}
+                - {name: "Geometric mean CD4 count"}
+          - report: https://stacks.cdc.gov/view/cdc/110355
+            pages: [45]
+            table: Table 22
+            title: "homelessness, HIV stigma, and high-risk sex"
+            blocks:
+              -
+                - {name: "Homeless in the 12 months before interview among persons receiving HIV care"}
+                - {name: "HIV stigma", estimate: "median"}
+                - {name: "HIV stigma, past 12 months", estimate: "median"}
+                - {name: "sex without using an HIV prevention strategy"}
+          - report: https://stacks.cdc.gov/view/cdc/94009
+            pages: [19]
+            table: Table 9
+            title: "Antiretroviral therapy (ART) prescription, ART dose adherence"
+            blocks:
+              -
+                - {name: "Prescription of ART"}
+                - {name: "ART dose adherence"}
+                - {name: "Sustained viral suppression"}
+                - {name: "Geometric mean CD4 count"}
+          - report: https://stacks.cdc.gov/view/cdc/94009
+            pages: [32]
+            table: Table 22
+            title: "homelessness, HIV stigma, and high-risk sex"
+            blocks:
+              -
+                - {name: "Homeless"}
+                - {name: "HIV stigma", estimate: "median", interval: "Interquartile range"}
+                - {name: "high-risk sex"}
+          - report: https://stacks.cdc.gov/view/cdc/94010
+            pages: [18]
+            table: Table 9
+            title: "Antiretroviral therapy (ART) prescription, ART dose adherence"
+            blocks:
+              -
+                - {name: "Prescription of ART"}
+                - {name: "ART dose adherence"}
+                - {name: "Sustained viral suppression"}
+                - {name: "Geometric mean CD4 count"}
+          - report: https://stacks.cdc.gov/view/cdc/94010
+            pages: [31]
+            table: Table 22
+            title: "homelessness, HIV stigma, and high-risk sex"
+            blocks:
+              -
+                - {name: "Homeless"}
+                - {name: "HIV stigma", estimate: "median", interval: "Interquartile range"}
+                - {name: "high-risk sex"}
+          - report: https://stacks.cdc.gov/view/cdc/94011
+            pages: [18]
+            table: Table 9
+            title: "Antiretroviral therapy (ART) prescription, ART dose adherence"
+            blocks:
+              -
+                - {name: "Prescription of ART"}
+                - {name: "ART dose adherence"}
+                - {name: "Sustained viral suppression"}
+                - {name: "Geometric mean CD4 count"}
+          - report: https://stacks.cdc.gov/view/cdc/94011
+            pages: [31]
+            table: Table 22
+            title: "homelessness, HIV stigma, and high-risk sex"
+            blocks:
+              -
+                - {name: "Homeless"}
+                - {name: "HIV stigma", estimate: "median", interval: "Interquartile range"}
+                - {name: "high-risk sex"}
+          - report: https://stacks.cdc.gov/view/cdc/94012
+            pages: [18]
+            table: Table 9
+            title: "Antiretroviral therapy (ART) prescription, ART dose adherence"
+            blocks:
+              -
+                - {name: "Prescription of ART"}
+                - {name: "ART dose adherence"}
+                - {name: "Sustained viral suppression"}
+                - {name: "Geometric mean CD4 count"}
+          - report: https://stacks.cdc.gov/view/cdc/94012
+            pages: [31]
+            table: Table 22
+            title: "homelessness, HIV stigma, and high-risk sex"
+            blocks:
+              -
+                - {name: "Homeless"}
+                - {name: "HIV stigma", estimate: "median", interval: "Interquartile range"}
+                - {name: "high-risk sex"}
+  extensions:
+    - name: printed_line
+      hook: parse
+      args:
+        fields:
+          cycle: ".*((?:19|20)[0-9][0-9] Cycle \\(June (?:19|20)[0-9][0-9]–May (?:19|20)[0-9][0-9]\\)).*"
+          cycle_year: ".*((?:19|20)[0-9][0-9]) Cycle \\(June (?:19|20)[0-9][0-9]–May (?:19|20)[0-9][0-9]\\).*"
+    - name: label_columns
+      hook: staging
+      args:
+        columns:
+          population_type:
+          - when:
+              row_label: Total
+            then: All adults
+          - when:
+              row_group: Gender
+            then: Gender
+          - when:
+              row_group: Sexual orientation
+            then: Sexual orientation
+          - when:
+              row_group: Race/ethnicity
+            then: Race/ethnicity
+          - when:
+              row_group: Age at time of interview \((?:yr|years)\)
+            then: Age at time of interview
+          - when:
+              row_group: National HIV/AIDS Strategy priority populations?[a-z]?
+            then: National HIV/AIDS Strategy priority population
+          population:
+          - when:
+              row_label: Total
+            then: Total
+          - when:
+              row_group: Gender
+              row_label: '(Male|Female|Cisgender male|Cisgender female|Cisgender men|Cisgender women|Transgender|Transgender persons)(?: ?[a-z](?:,[a-z])*)?'
+            from: row_label
+            then: \1
+          - when:
+              row_group: Sexual orientation
+              row_label: '(Lesbian or gay|Heterosexual or straight|Bisexual|Other)(?: ?[a-z](?:,[a-z])*)?'
+            from: row_label
+            then: \1
+          - when:
+              row_group: Race/ethnicity
+              row_label: '(American Indian/Alaska Native|Asian|Black/African American|Hispanic/Latino|White|Multiple races)(?: ?[a-z](?:,[a-z])*)?'
+            from: row_label
+            then: \1
+          - when:
+              row_group: Race/ethnicity
+              row_label: Native Hawaiian/[Oo]ther Paci.?.?c Islander
+            then: Native Hawaiian/other Pacific Islander
+          - when:
+              row_group: Age at time of interview \((?:yr|years)\)
+              row_label: '(18–24|18–29|25–34|30–39|35–44|40–49|45–54|55–64)(?: ?[a-z](?:,[a-z])*)?'
+            from: row_label
+            then: \1
+          - when:
+              row_group: Age at time of interview \((?:yr|years)\)
+              row_label: (?:≥|>) ?50
+            then: ≥50
+          - when:
+              row_group: Age at time of interview \((?:yr|years)\)
+              row_label: ≥ ?65
+            then: ≥65
+          - when:
+              row_group: National HIV/AIDS Strategy priority populations?[a-z]?
+              row_label: '(All MSM|Black/African American MSM|Hispanic/Latino MSM|American Indian/Alaska Native MSM|Persons who inject drugs|Black/African American cisgender women|Transgender women)(?: ?[a-z](?:,[a-z])*)?'
+            from: row_label
+            then: \1
+          - when:
+              row_group: National HIV/AIDS Strategy priority populations?[a-z]?
+              row_label: Persons aged 18[-–]24 years[a-z]?
+            then: Persons aged 18–24 years
+          - when:
+              row_group: National HIV/AIDS Strategy priority populations?[a-z]?
+              row_label: MSM[a-z]? Persons aged 18[-–]24 years[a-z]?
+            then: Persons aged 18–24 years
+          gender:
+          - when:
+              row_group: Gender
+              row_label: '(Male|Female|Cisgender male|Cisgender female|Cisgender men|Cisgender women|Transgender|Transgender persons)(?: ?[a-z](?:,[a-z])*)?'
+            from: row_label
+            then: \1
+          - when:
+              row_group: National HIV/AIDS Strategy priority populations?[a-z]?
+              row_label: '(Transgender women)(?: ?[a-z](?:,[a-z])*)?'
+            from: row_label
+            then: \1
+          - then: All
+          priority_population:
+          - when:
+              row_group: National HIV/AIDS Strategy priority populations?[a-z]?
+              row_label: '(Transgender women)(?: ?[a-z](?:,[a-z])*)?'
+            then: All
+          - when:
+              row_group: National HIV/AIDS Strategy priority populations?[a-z]?
+              row_label: '(All MSM|Black/African American MSM|Hispanic/Latino MSM|American Indian/Alaska Native MSM|Persons who inject drugs|Black/African American cisgender women)(?: ?[a-z](?:,[a-z])*)?'
+            from: row_label
+            then: \1
+          - when:
+              row_group: National HIV/AIDS Strategy priority populations?[a-z]?
+              row_label: Persons aged 18[-–]24 years[a-z]?
+            then: Persons aged 18–24 years
+          - when:
+              row_group: National HIV/AIDS Strategy priority populations?[a-z]?
+              row_label: MSM[a-z]? Persons aged 18[-–]24 years[a-z]?
+            then: Persons aged 18–24 years
+          - then: All
+          sexual_orientation:
+          - when:
+              row_group: Sexual orientation
+              row_label: '(Lesbian or gay|Heterosexual or straight|Bisexual|Other)(?: ?[a-z](?:,[a-z])*)?'
+            from: row_label
+            then: \1
+          - then: All
+          race_ethnicity:
+          - when:
+              row_group: Race/ethnicity
+              row_label: '(American Indian/Alaska Native|Asian|Black/African American|Hispanic/Latino|White|Multiple races)(?: ?[a-z](?:,[a-z])*)?'
+            from: row_label
+            then: \1
+          - when:
+              row_group: Race/ethnicity
+              row_label: Native Hawaiian/[Oo]ther Paci.?.?c Islander
+            then: Native Hawaiian/other Pacific Islander
+          - then: All
+          age_group:
+          - when:
+              row_group: Age at time of interview \((?:yr|years)\)
+              row_label: '(18–24|18–29|25–34|30–39|35–44|40–49|45–54|55–64)(?: ?[a-z](?:,[a-z])*)?'
+            from: row_label
+            then: \1
+          - when:
+              row_group: Age at time of interview \((?:yr|years)\)
+              row_label: (?:≥|>) ?50
+            then: ≥50
+          - when:
+              row_group: Age at time of interview \((?:yr|years)\)
+              row_label: ≥ ?65
+            then: ≥65
+          - then: All
+          measure:
+          - when:
+              outcome: Prescription of ART
+            then: art_prescription
+          - when:
+              outcome: ART dose adherence
+            then: art_dose_adherence
+          - when:
+              outcome: Sustained viral suppression
+            then: sustained_viral_suppression
+          - when:
+              outcome: Geometric mean CD4 count
+            then: cd4_200_or_more
+          - when:
+              outcome: Good or better self-rated health
+            then: good_self_rated_health
+          - when:
+              outcome: Unmet needs for mental health services
+            then: unmet_need_mental_health
+          - when:
+              outcome: Unstable housing or homelessness
+            then: unstable_housing_or_homelessness
+          - when:
+              outcome: Unemployment
+            then: unemployment
+          - when:
+              outcome: Hunger/[Ff]ood insecurity
+            then: food_insecurity
+          - when:
+              outcome: Homeless
+            then: homeless_in_care
+          - when:
+              outcome: Homeless in the 12 months before interview among persons receiving HIV care
+            then: homeless_in_care
+          - when:
+              outcome: Homeless in the 12 months before interview
+            then: homeless
+          - when:
+              outcome: HIV stigma, past 12 months
+            then: stigma_past_12_months
+          - when:
+              outcome: HIV stigma
+            then: hiv_stigma
+          - when:
+              outcome: Median
+            then: stigma_past_12_months
+          - when:
+              outcome: high-risk sex
+            then: high_risk_sex
+          - when:
+              outcome: sex without using an HIV prevention strategy
+            then: sex_without_prevention
+          geography:
+          - when:
+              table_number: Table .*
+            then: United States
+          estimate_number:
+          - when:
+              estimate_text: ([0-9]+(?:\.[0-9]+)?)\*?
+            from: estimate_text
+            then: \1
+          estimate_mark:
+          - when:
+              estimate_text: '[0-9.]+(\*)'
+            from: estimate_text
+            then: \1
+          - when:
+              estimate_text: ([—–])
+            from: estimate_text
+            then: \1
+          interval_low:
+          - when:
+              interval_text: ([0-9]+(?:\.[0-9]+)?)–([0-9]+(?:\.[0-9]+)?)\*?
+            from: interval_text
+            then: \1
+          interval_high:
+          - when:
+              interval_text: ([0-9]+(?:\.[0-9]+)?)–([0-9]+(?:\.[0-9]+)?)\*?
+            from: interval_text
+            then: \2
+contract: contracts/cdc_mmp_by_group.odcs.yaml
+semantic_model: semantic/cdc_mmp_by_group.yaml
+status: draft
+hosting: public
+codebook_url: https://stacks.cdc.gov/view/cdc/159149
+caveats:
+  - "Adults 18 and over with diagnosed HIV only (CDC's Medical Monitoring Project): not the general population, and not people whose HIV is undiagnosed."
+  - "Percentages and median scores are weighted survey estimates with 95% intervals (an interquartile range for the 2015-2018 stigma score). CDC's 'No.' is the unweighted count of respondents, not a number of people with HIV."
+  - "Each cycle runs June to May; the year shown is the year the cycle began."
+  - "A dash means CDC withheld an unstable estimate; '*' means read it with caution."
+  - "Homelessness is among persons receiving HIV care through the 2020 cycle and 'unstable housing or homelessness', a wider definition, from 2021: not one trend."
+  - "Gender groups are CDC's words for each report: Transgender (2015-2021), Transgender persons (2022), and Transgender women only as a 2021-2022 priority-population row. Groups and age bands overlap and are never added."
+  - "CDC prints no gender split for unmet need for shelter or other ancillary services; those tables cover all adults and are not loaded here."
+gbd:
+  location_column: geography
+  causes:
+    - {condition: "HIV", cause: "HIV/AIDS", pathogen: null}
+conditions:
+  dimension: null
+  source: "Every table is of adults with diagnosed HIV infection (the reports' titles: 'Persons with Diagnosed HIV Infection')."
+  labels:
+    - "HIV"
+  aliases: []
