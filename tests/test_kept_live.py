@@ -289,7 +289,9 @@ def test_ingest_sends_only_the_saved_tables_to_the_sources_folder_of_one_private
         names, allow_patterns=sent["allow_patterns"], ignore_patterns=sent["ignore_patterns"]
     )
     assert sorted(matched) == sorted(names) and "checked.manifest.json" in names
-    assert api.downloads[0]["allow_patterns"] == [f"{DS}/kept/*.manifest.json"]
+    hosts, kept = api.downloads[:2]  # what the jobs share about the host, then the saved tables' manifests
+    assert hosts["repo"] == "someone/health-data-registry-ops-host-state"
+    assert kept["allow_patterns"] == [f"{DS}/kept/*.manifest.json"]
     assert not list(tmp_path.rglob("raw"))
 
 

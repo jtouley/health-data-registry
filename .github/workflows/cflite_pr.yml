@@ -43,6 +43,7 @@ on:
       - "src/health_data_registry/adapters/who_gho.py"
       - "src/health_data_registry/browser_fetch.py"
       - "src/health_data_registry/build_manifest.py"
+      - "src/health_data_registry/checkpoint.py"
       - "src/health_data_registry/conditions.py"
       - "src/health_data_registry/contract_changes.py"
       - "src/health_data_registry/contract_history.py"

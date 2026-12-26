@@ -376,6 +376,79 @@ class HostLock:
         self.release()
 
 
+# ------------------------------------------------------------------------------------------- a host's refusal
+
+# A folder of host state (ingest.HostState): when it is set, the fetchers refuse a host a job recorded a refusal
+# from, for as long as its record says. Unset, nothing is read.
+STOPS_ENV: Final = "HDR_HOST_STOPS"
+
+
+def stop_path(root: Path, host: str) -> Path:
+    return root / "hosts" / host / "stop.json"
+
+
+def stopped_until(host: str, *, root: Path | None = None, now: datetime | None = None) -> str | None:
+    """The time until which ``host`` isn't asked for anything, or None. A record that can't be read stops it: a
+    refusal is never forgotten by a damaged file."""
+    if root is None:
+        named = os.environ.get(STOPS_ENV, "").strip()
+        if not named:
+            return None
+        root = Path(named)
+    path = stop_path(root, host.lower())
+    if not path.is_file():
+        return None
+    try:
+        until = datetime.fromisoformat(json.loads(path.read_text(encoding="utf-8"))["until"])
+        over = (now or datetime.now(UTC)) >= until
+    except (ValueError, KeyError, TypeError):
+        return "its record is mended"
+    return None if over else until.isoformat(timespec="minutes")
+
+
+def record_stop(
+    root: Path, host: str, *, hours: int, status: int | None, now: datetime | None = None
+) -> None:
+    """Remember a refusal from ``host``: nothing is asked of it for ``hours``. A later stop already held stays."""
+    at = now or datetime.now(UTC)
+    until = at + timedelta(hours=hours)
+    path = stop_path(root, host.lower())
+    try:
+        held = datetime.fromisoformat(json.loads(path.read_text(encoding="utf-8"))["until"])
+        until = max(until, held)
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    record = {
+        "host": host.lower(),
+        "refused_at": at.isoformat(),
+        "status": status,
+        "until": until.isoformat(),
+    }
+    atomic_write(path, json.dumps(record, sort_keys=True) + "\n")
+
+
+# --------------------------------------------------------------------------------------- conditional requests
+
+
+class NotModified(Exception):
+    """The publisher answered 304: the copy we hold is still what it serves."""
+
+
+# The validators of the saved copy, while one request is asked conditionally.
+CONDITIONAL: ContextVar[dict[str, str] | None] = ContextVar("conditional", default=None)
+
+
+@contextmanager
+def conditional(etag: str | None, last_modified: str | None) -> Iterator[None]:
+    """Ask for the next request only if it changed since the copy these validators came with."""
+    headers = {k: v for k, v in (("If-None-Match", etag), ("If-Modified-Since", last_modified)) if v}
+    token = CONDITIONAL.set(headers or None)
+    try:
+        yield
+    finally:
+        CONDITIONAL.reset(token)
+
+
 # ------------------------------------------------------------------------------------------------- live reads
 
 

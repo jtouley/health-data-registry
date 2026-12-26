@@ -69,6 +69,7 @@ from typing import Any, Final
 from urllib.parse import urljoin, urlsplit
 
 from health_data_registry import fetch as _fetch
+from health_data_registry.access import CONDITIONAL, NotModified
 from health_data_registry.fetch import (
     USER_AGENT,
     FetchRefused,
@@ -132,16 +133,54 @@ def is_blocked(status: int, body: bytes) -> bool:
     return status in BLOCK_STATUSES or bool(_CHALLENGE.search(body[:200_000]))
 
 
-def _result(url: str, final_url: str, status: int, body: bytes, content_type: str | None) -> FetchResult:
+def _result(
+    url: str, final_url: str, status: int, body: bytes, headers: Any
+) -> FetchResult:  # headers: the answer's, lower-case names, as Playwright gives them
     return FetchResult(
         url=url,
         final_url=final_url,
         status=status,
         content=body,
-        content_type=content_type,
+        content_type=headers.get("content-type"),
         sha256=hashlib.sha256(body).hexdigest(),
         retrieved_at=datetime.now(UTC),
+        etag=headers.get("etag"),
+        last_modified=headers.get("last-modified"),
     )
+
+
+def _watch_unchanged(context: Any, page: Any, seen: list[int], validators: Any) -> None:
+    """Note a 304 to a conditional load. Chromium keeps nothing from an earlier visit, so it abandons such a load and
+    Playwright hears no response; the DevTools session still says what the host answered."""
+    if not validators:
+        return
+    session = context.new_cdp_session(page)
+    session.on(
+        "Network.responseReceivedExtraInfo",
+        lambda event: seen.append(304) if event.get("statusCode") == 304 else None,
+    )
+    session.send("Network.enable")
+
+
+def _go_on(route: Any, url: str, validators: dict[str, str] | None) -> None:
+    """Let a request out; the page's own navigation carries the saved copy's validators, when there are any."""
+    request = route.request
+    if validators and request.url == url and request.is_navigation_request():
+        route.continue_(headers={**request.headers, **validators})
+    else:
+        route.continue_()
+
+
+@contextmanager
+def _unchanged_or(seen: list[int]) -> Iterator[None]:
+    """A load the host answered 304 is NotModified, whatever Chromium then made of the abandoned page."""
+    try:
+        yield
+    except FetchRefused:
+        if not seen:
+            raise
+    if seen:
+        raise NotModified
 
 
 def _host(url: str) -> str:
@@ -314,7 +353,8 @@ def _rendered(main: FetchResult, dom: bytes | None, max_bytes: int, host: str) -
             "worked around.",
             status=main.status,
         )
-    return _result(main.url, main.final_url, main.status, dom, main.content_type)
+    headers = {"content-type": main.content_type, "etag": main.etag, "last-modified": main.last_modified}
+    return _result(main.url, main.final_url, main.status, dom, headers)
 
 
 def _proxy_server() -> str | None:
@@ -521,7 +561,8 @@ def _keep_download(downloads: list[Any], guards: _DownloadGuards) -> FetchResult
     kind = (
         "application/pdf" if body.startswith(b"%PDF") else (seen.content_type if seen is not None else None)
     )
-    return _result(guards.asked, str(download.url), status, body, kind)
+    validators = {} if seen is None else {"etag": seen.etag, "last-modified": seen.last_modified}
+    return _result(guards.asked, str(download.url), status, body, {"content-type": kind, **validators})
 
 
 def _open_page(
@@ -707,6 +748,9 @@ def browser_fetch(
     validate_url(url, allowed_hosts)
     require_installed()
     host = _host(url)
+    _fetch.refuse_stopped(host)
+    validators = CONDITIONAL.get()  # the saved copy's, when the page is asked for only if it changed
+    unchanged: list[int] = []
     check_addresses = resolve or _fetch.public_addresses
     resolved: dict[str, Sequence[str] | None] = {}
 
@@ -753,7 +797,7 @@ def browser_fetch(
             r.abort()
         else:
             sent.append(req.url)
-            r.continue_()
+            _go_on(r, url, validators)
 
     def reached(address: str) -> bool:
         """An address the page or its data came from, checked again after the fact (redirects skip route())."""
@@ -787,7 +831,7 @@ def browser_fetch(
             cap.stop(resp.url)  # the refusal is raised once the browser is closed
             return
         result = _result(url if is_document else resp.url, resp.url, int(resp.status), body,
-                         resp.headers.get("content-type"))  # fmt: skip
+                         resp.headers)  # fmt: skip
         (documents if is_document else captured).append(result)
 
     launch = _launch_options(host, main_addresses[0], only_host, allowed_hosts <= {host})
@@ -801,7 +845,7 @@ def browser_fetch(
             popups.append(p)
             p.close()
 
-    with playwright() as pw:
+    with _unchanged_or(unchanged), playwright() as pw:
         browser = _launch(pw, launch)
         try:
             context = browser.new_context(
@@ -818,6 +862,7 @@ def browser_fetch(
             page.on("requestfailed", lambda request: failed.append(request.url))
             page.on("download", on_download)
             progress = _DownloadProgress(context, page)
+            _watch_unchanged(context, page, unchanged, validators)
             until = time.monotonic() + timeout
             with _unless_stopped(oversized):
                 response, started_download = _open_page(page, url, capture, timeout, host, downloads, strays)

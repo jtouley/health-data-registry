@@ -95,6 +95,9 @@ class RawFetch:
     request_index: int | None = None  # which declared body (0-based, in declared order)
     # A large file left on disk (lake/raw/<sha256>) for a type that parses it in chunks; ``content`` is then empty.
     path: Path | None = field(default=None, compare=False)
+    # The publisher's validators, for asking again only if the file changed (ingest.py); never in a manifest.
+    etag: str | None = field(default=None, compare=False)
+    last_modified: str | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
