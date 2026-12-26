@@ -2490,9 +2490,9 @@ datasets:
   # detroit_dhd_epi_annual
   detroit_dhd_epi_annual:
     contract: contracts/detroit_dhd_epi_annual.odcs.yaml
-    contract_version: 0.5.0
+    contract_version: 0.5.1
     # what the live read of detroit_dhd_epi_annual runs
-    contract_sha256: 8d3b85b9a90515b8058bd713d06748cc070f54000668bbe800ed74d035398b6d
+    contract_sha256: 067bc081934369e01bff172a90f73945698740b20e914ea306d5ee41f447a00b
     mart_contract: contracts/models/fct_detroit_dhd_epi_annual.odcs.yaml
     mart_contract_sha256: 70b8d8c9ca0b77a58c7383d1e2eaa8a17a1030be07618def0753510ccfec7eee
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -3051,9 +3051,9 @@ datasets:
   # detroit_dhd_resp_immunization
   detroit_dhd_resp_immunization:
     contract: contracts/detroit_dhd_resp_immunization.odcs.yaml
-    contract_version: 0.1.1
+    contract_version: 0.1.2
     # what the live read of detroit_dhd_resp_immunization runs
-    contract_sha256: 971409ebb92e5db2c59332dd0e52ff0ed465dc18eff7aa56f688deec1ab338d2
+    contract_sha256: 54b9628aca9e319f50a36cabe69bee40e985d6cf77d68ac6a4ffb185e8966e3c
     mart_contract: contracts/models/fct_detroit_dhd_resp_immunization.odcs.yaml
     mart_contract_sha256: 1332403bf6b9afc44b8a5dc72e83f21c017d9f7338aee567ccf40d68254dbb03
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
