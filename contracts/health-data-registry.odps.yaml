@@ -265,6 +265,14 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cdc_atlasplus_hepatitis
+    description: CDC's reported acute hepatitis A, B and C cases and rates, by state, and for the United States also by race/ethnicity, sex or age group, 2000 to 2023.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_atlasplus_hepatitis
+    customProperties:
+    - property: hosted
+      value: true
   - name: cdc_atlasplus_hiv_historic
     description: National HIV surveillance and Medical Monitoring Project indicators, 2014-2024, by gender identity, age group, race/ethnicity and transmission category, from CDC's AtlasPlus Historical Data Extract (as of January 20, 2025; no longer updated).
     type: tables
@@ -278,6 +286,14 @@ outputPorts:
     type: tables
     version: 0.3.0
     contractId: cdc_atlasplus_sti
+    customProperties:
+    - property: hosted
+      value: true
+  - name: cdc_atlasplus_tb
+    description: CDC's reported tuberculosis cases and rates for the United States, each state and the territories, 2000 to 2023, by race/ethnicity, sex or age group, and case counts (no rates) by U.S.-born status.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_atlasplus_tb
     customProperties:
     - property: hosted
       value: true

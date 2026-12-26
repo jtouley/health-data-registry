@@ -3722,6 +3722,10 @@ class Series(_Strict):
     # pin it to that group and no population of that group is loaded: the count tools give it no rate per 100,000,
     # since a group's count divided by everyone's population would understate its rate. None: the whole population.
     count_of_group: str | None = None
+    # Phrases that alone name this series, for a split no breakdown reads (born in or outside the U.S.): it answers a
+    # question holding one of them beside its condition, and no other question, pinned to its source or not; that
+    # question gets no other series of the source.
+    named_by: list[str] = Field(default_factory=list)
     # Dated changes in who the series' group counts (#824), oldest first.
     group_changes: list[GroupChange] = Field(default_factory=list)
     # Series of other sources that print the same figure (#882).

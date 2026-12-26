@@ -17,7 +17,7 @@ from hypothesis import strategies as st
 
 from health_data_registry import cli, geo, tools
 from health_data_registry.query import DEFAULT_NEXT_STEP, Engine, QueryRefused, compile_metric, next_step_for
-from health_data_registry.registry import Dataset, Registry, RegistryError, load_registry, norm_label
+from health_data_registry.registry import Dataset, Registry, RegistryError, Series, load_registry, norm_label
 from health_data_registry.store import build_snapshot, write_ndjson
 from tests.conftest import CATALOG, RECORDS, SEMANTIC, raw_fetch, write_registry
 
@@ -127,6 +127,11 @@ def test_vocabulary_is_strict(tmp_path: Path, vocab: str, semantic: str, expect:
         load_registry(write_registry(tmp_path / "r", catalog=vocab_catalog(vocab), semantic=semantic))
 
 
+def _bare_label_series(ds: Dataset) -> list[Series]:
+    """The series a bare disease label reaches: not ones that answer only to their own words or phrases."""
+    return [s for s in ds.semantic.series if not (s.asked_with or s.named_by)]
+
+
 def test_real_catalogs_list_every_named_series_condition() -> None:
     reg = load_registry(ROOT)
     for ds in reg:
@@ -134,8 +139,9 @@ def test_real_catalogs_list_every_named_series_condition() -> None:
             continue
         assert ds.entry.conditions.source.strip()
         # A series that answers only when asked with its words (asked_with: vaccination coverage, a percent of
-        # deaths) is reached by its own condition and label, never by the bare disease label, so it names itself.
-        plain = [s for s in ds.semantic.series if not s.asked_with]
+        # deaths) is reached by its own condition and label, never by the bare disease label, so it names itself;
+        # one named only by its own phrases (named_by: born in or outside the U.S.) likewise.
+        plain = _bare_label_series(ds)
         missing = {s.condition for s in plain} - set(ds.condition_labels)
         assert not missing, (ds.id, missing)
         assert ds.semantic.generic_series or not plain, ds.id
