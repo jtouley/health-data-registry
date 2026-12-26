@@ -6292,6 +6292,7 @@ def get_series(
             if got:
                 notes += percent_note(ds, s, got)
                 notes += case_status_change_notes(ds, s, got)
+                notes += definition_change_notes(ds, s, [r.year for r in got])
                 notes += _dataset_notes(ds, m, method, got, [s.condition], [s])
     notes += not_read.values()
     notes += _silent_region_notes(engine, ran, answered)
@@ -6375,6 +6376,15 @@ def get_series(
         "counts have none, and a source whose published range is not returned yet says so in its notes above. An empty value is never a zero: where the publisher gives a reason, it is in the flag column."
     )
     return Result(columns, rows, notes)
+
+
+def definition_change_notes(ds: Dataset, s: Series, periods: Sequence[object]) -> list[str]:
+    """Said when the years shown for a series fall on both sides of a change of its definition."""
+    from health_data_registry.analysis import crossed_definition_note  # analysis imports this module
+
+    years = [y for p in periods if (y := _plain_year(ds, s, p)) is not None]
+    said = crossed_definition_note(ds, s.condition, s.label, years, "within the years shown")
+    return [said] if said else []
 
 
 def condition_label_notes(answered: Sequence[tuple[Dataset, Series]], labels: Sequence[str]) -> list[str]:
@@ -8870,6 +8880,38 @@ def _bounds_read(ds: Dataset, sql: str) -> list[str]:
     return [f"{ds.id}: {column} is: {'; or '.join(words)}." for column, words in said.items()]
 
 
+# Past this many changed labels in one result, the note names them and their years and leaves the words to get_series.
+_DEFINITIONS_QUOTED = 4
+
+
+def _definitions_read(ds: Dataset, sql: str, rows: Sequence[Sequence[Any]]) -> list[str]:
+    """The dated definition changes of each condition label a query names (a string in it) or shows (a value in its
+    result), in the publisher's words, so a breakdown read by SQL carries what get_series would say."""
+    from health_data_registry.analysis import case_definition_years, definition_change_words
+
+    try:
+        named = {
+            str(x.this) for x in sqlglot.parse_one(sql, read="duckdb").find_all(exp.Literal) if x.is_string
+        }
+    except sqlglot.errors.ParseError:
+        named = set()
+    named |= {v for row in rows for v in row if isinstance(v, str)}
+    changed = {label: found for label in sorted(named) if (found := case_definition_years(ds, label))}
+    if len(changed) > _DEFINITIONS_QUOTED:
+        each = "; ".join(
+            f"{label} ({', '.join(str(y) for y, _ in found)})" for label, found in changed.items()
+        )
+        return [
+            f"{ds.id}: the definitions of these changed in the years shown in brackets, so figures from before and "
+            f"after are not counted the same way: {each}. get_series gives the publisher's words for one of them."
+        ]
+    return [
+        f"{ds.id}: the definition of '{label}' changed, so figures from before and after are not counted the same "
+        f"way. In the publisher's words: {definition_change_words(found)}"
+        for label, found in changed.items()
+    ]
+
+
 def _retracted_in(engine: Engine, ds: Dataset, rows: Sequence[Sequence[Any]]) -> list[str]:
     """A note naming the retracted records a query's result shows: a query picks its own columns, so a row is known
     by its id, DOI, link, title or abstract."""
@@ -8960,4 +9002,5 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
             )
         )
         notes += _bounds_read(ds, out["sql"])
+        notes += _definitions_read(ds, out["sql"], out["rows"])
     return Result(out["columns"], out["rows"], notes + list(out.get("caveats", [])), raw_headers=True)

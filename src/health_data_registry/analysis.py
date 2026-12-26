@@ -481,6 +481,30 @@ def case_definition_years(ds: Dataset, condition: str) -> list[tuple[int, str]]:
     return sorted(out)
 
 
+def definition_change_words(changes: Sequence[tuple[int, str]]) -> str:
+    """Each dated change in the publisher's own words, as the contract declares it: what every answer that says a
+    definition changed adds, so a reader knows what is counted differently."""
+    return " ".join(
+        f'{year}: "{words.rstrip(".")}."' if words.strip() else f"{year}." for year, words in changes
+    )
+
+
+def crossed_definition_note(
+    ds: Dataset, condition: str, label: str, years: Iterable[int], of: str
+) -> str | None:
+    """The one sentence for figures of `years` (named by `of`) that fall on both sides of a definition change, with
+    the publisher's words; None when they don't."""
+    held = sorted(set(years))
+    crossed = [c for c in case_definition_years(ds, condition) if held and held[0] < c[0] <= held[-1]]
+    if not crossed:
+        return None
+    return (
+        f"'{label}' ({ds.id}): the case definition changed in {', '.join(str(y) for y, _ in crossed)}, {of}: part of "
+        "any difference may be the definition, not the disease. In the publisher's words: "
+        f"{definition_change_words(crossed)}"
+    )
+
+
 def _span_words(years: Sequence[int]) -> str:
     return f" ({min(years)}-{max(years)})" if years else ""
 
@@ -1912,7 +1936,8 @@ def _compare_rates_counts(
         changes = [y for y, _ in defs if min(a.year, b.year) < y <= max(a.year, b.year)]
         if changes:
             out_notes.insert(0, f"The case definition changed in {', '.join(map(str, changes))}, between the two "
-                             "years compared: part of any difference may be the definition, not the disease.")  # fmt: skip
+                             "years compared: part of any difference may be the definition, not the disease. In the "
+                             f"publisher's words: {definition_change_words([c for c in defs if c[0] in changes])}")  # fmt: skip
         elif not defs:
             out_notes[0:0] = _open_definition_notes(a.case_ds, sorted({a.year, b.year}))
     changing = {_change_flag(x.status, x.case_ds) for pair in pairs for x in pair} - {""}
@@ -2298,7 +2323,8 @@ def _get_trend_counts(
             if changes:
                 notes.append(
                     f"{ds.id}: the case definition changed in {', '.join(str(y) for y, _ in changes)}; the trend is "
-                    "split there and the parts are never joined."
+                    "split there and the parts are never joined. In the publisher's words: "
+                    f"{definition_change_words(changes)}"
                 )
             elif contract_property(ds, "caseDefinitionYearsUnrecorded"):
                 notes.append(_case_definition_note(ds, changes))

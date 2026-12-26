@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nhsn_ar_hai
 name: National Healthcare Safety Network - Antimicrobial Resistance (2011-2025)
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -309,6 +309,41 @@ customProperties:
     description: "Each refresh stores the complete table as a dated, append-only load. Incremental loading (only rows new or changed since the last load) waits for a reviewed row key and the publisher's update field."
   - {property: geographyBasis, value: "unresolved: the dataset doesn't say whether places are by facility location or patient residence (see openQuestions), so comparisons with residence-based figures are blocked"}
   - {property: unreliableRule, value: {kind: publisher_suppressed, threshold: 20, description: "Publisher: resistant counts and percent resistant are shown only when at least 20 isolates were tested; smaller cells are empty (column descriptions of isolates_resistant and percent_resistant)."}}
+  - property: caseDefinitions
+    value:
+      - {condition: "Daptomycin-resistant Enterococcus faecalis", effectiveYear: 2021, definition: "Starting with 2021 data, the option for a resistant (R) result for daptomycin was added into NHSN and incorporated into this phenotype definition."}
+      - {condition: "Daptomycin-resistant Enterococcus faecalis", effectiveYear: 2022, definition: "Starting with 2022 data, the option for an intermediate (I) result for daptomycin was added into NHSN and incorporated into this phenotype definition."}
+      - {condition: "Daptomycin-resistant Enterococcus faecium", effectiveYear: 2021, definition: "Starting with 2021 data, the option for a resistant (R) result for daptomycin was added into NHSN and incorporated into this phenotype definition."}
+      - {condition: "Fluoroquinolone-resistant MRSA", effectiveYear: 2021, definition: "For data prior to 2021, moxifloxacin was not included in the phenotype definition."}
+      - {condition: "Carbapenem-resistant Acinetobacter", effectiveYear: 2025, definition: "Starting with 2025 data, doripenem was removed from the phenotype definition."}
+      - {condition: "MDR Acinetobacter", effectiveYear: 2021, definition: "For data prior to 2021, ceftolozane/tazobactam and ceftazidime/avibactam were not included in the phenotype definition; piperacillin was included in the phenotype definition."}
+      - {condition: "MDR Acinetobacter", effectiveYear: 2025, definition: "Starting with 2025 data, doripenem was removed from the carbapenem resistance category."}
+      - {condition: "Carbapenem-resistant Enterobacterales", effectiveYear: 2021, definition: "For data prior to 2021, meropenem/vaborbactam and imipenem/relebactam were not included in the phenotype definition."}
+      - {condition: "Carbapenem-resistant Enterobacterales", effectiveYear: 2025, definition: "Starting with 2025 data: K. granulomatis, K. singaporensis, K. variicola, and unspecified Klebsiella spp. were added to the phenotype definition. Doripenem was removed from the phenotype definition."}
+      - {condition: "Carbapenem-resistant E.coli", effectiveYear: 2021, definition: "For data prior to 2021, meropenem/vaborbactam and imipenem/relebactam were not included in the phenotype definition."}
+      - {condition: "Carbapenem-resistant E.coli", effectiveYear: 2025, definition: "Starting with 2025 data, doripenem was removed from the phenotype definition."}
+      - {condition: "Cephalosporin-resistant E.coli", effectiveYear: 2021, definition: "For data prior to 2021, ceftolozane/tazobactam and ceftazidime/avibactam were not included in the phenotype definition."}
+      - {condition: "MDR E.coli", effectiveYear: 2021, definition: "For data prior to 2021, the following antibiotics were not included in the phenotype definition: Ceftolozane/tazobactam and ceftazidime/avibactam; Meropenem/vaborbactam and imipenem/relebactam."}
+      - {condition: "MDR E.coli", effectiveYear: 2025, definition: "Starting with 2025 data, doripenem was removed from the carbapenem resistance category."}
+      - {condition: "Carbapenem-resistant Klebsiella", effectiveYear: 2020, definition: "Starting with 2020 data, K. aerogenes were added to the phenotype definition."}
+      - {condition: "Carbapenem-resistant Klebsiella", effectiveYear: 2021, definition: "Starting with 2021 data, Meropenem/vaborbactam and imipenem/relebactam are included in the phenotype definition."}
+      - {condition: "Carbapenem-resistant Klebsiella", effectiveYear: 2025, definition: "Starting with 2025 data: Doripenem was removed from the phenotype definition. K. granulomatis, K. singaporensis, K. variicola, and unspecified Klebsiella spp. were added to the phenotype definition."}
+      - {condition: "Cephalosporin-resistant Klebsiella", effectiveYear: 2025, definition: "Starting with 2025 data, K. granulomatis, K. singaporensis, K. variicola, and unspecified Klebsiella spp. were added to the phenotype definition."}
+      - {condition: "MDR Klebsiella", effectiveYear: 2021, definition: "For data prior to 2021, the following antibiotics were not included in the phenotype definition: Ceftolozane/tazobactam and ceftazidime/avibactam; Meropenem/vaborbactam and imipenem/relebactam."}
+      - {condition: "MDR Klebsiella", effectiveYear: 2025, definition: "Starting with 2025 data: Doripenem was removed from the carbapenem resistance category. K. granulomatis, K. singaporensis, K. variicola, and unspecified Klebsiella spp. were added to the phenotype definition."}
+      - {condition: "Carbapenem-resistant Enterobacter", effectiveYear: 2020, definition: "Starting with 2020 data, E. aerogenes was removed from the phenotype definition."}
+      - {condition: "Carbapenem-resistant Enterobacter", effectiveYear: 2021, definition: "For data prior to 2021, meropenem/vaborbactam and imipenem/relebactam were not included in the phenotype definition."}
+      - {condition: "Carbapenem-resistant Enterobacter", effectiveYear: 2025, definition: "Starting with 2025 data, doripenem was removed from the phenotype definition."}
+      - {condition: "Cefepime-resistant Enterobacter", effectiveYear: 2020, definition: "Starting with 2020 data, E. aerogenes was removed from the phenotype definition."}
+      - {condition: "MDR Enterobacter", effectiveYear: 2020, definition: "Starting with 2020 data, E. aerogenes was removed from the phenotype definition."}
+      - {condition: "MDR Enterobacter", effectiveYear: 2021, definition: "For data prior to 2021, meropenem/vaborbactam and imipenem/relebactam were not included in the phenotype definition."}
+      - {condition: "MDR Enterobacter", effectiveYear: 2025, definition: "Starting with 2025 data, doripenem was removed from the carbapenem resistance category."}
+      - {condition: "Cephalosporin-resistant Pseudomonas aeruginosa", effectiveYear: 2021, definition: "For data prior to 2021, ceftolozane/tazobactam and ceftazidime/avibactam were not included in the phenotype definition."}
+      - {condition: "Pip/Tazobactam-resistant Pseudomonas aeruginosa", effectiveYear: 2021, definition: "For data prior to 2021, piperacillin was included in the phenotype definition."}
+      - {condition: "Carbapenem-resistant Pseudomonas aeruginosa", effectiveYear: 2025, definition: "Starting with 2025 data, doripenem was removed from the phenotype definition."}
+      - {condition: "MDR Pseudomonas aeruginosa", effectiveYear: 2021, definition: "For data prior to 2021, ceftolozane/tazobactam and ceftazidime/avibactam were not included in the phenotype definition; piperacillin was included in the phenotype definition."}
+      - {condition: "MDR Pseudomonas aeruginosa", effectiveYear: 2025, definition: "Starting with 2025 data, doripenem was removed from the carbapenem resistance category."}
+    description: "Every change in the appendix (Phenotype Definition Change Log) of CDC's phenotype definitions (AR_PhenotypeDefinitions_NOV2026.pdf, dated 11/19/2026), by phenotype and the first data year counted the new way. A change the log words as 'For data prior to 2021' takes effect in 2021."
   - property: openQuestions
     value:
       - "Freshness: the publisher's own last-update time is not stored, so load_within_refresh times our latest load against the annual cadence (slaProperties frequency), not the publisher's update. The weekly refresh fetches every source into an empty lake, so there the load is minutes old and the check passes; it says something about the data only once it times the publisher's update. Store the publisher's update time (e.g. Socrata rowsUpdatedAt) in the snapshot manifest, then check that instead."
@@ -319,7 +354,8 @@ customProperties:
       - "Are geographies assigned by facility location or patient residence? Not stated in the dataset metadata."
       - "For 2021 and 2022 there are extra rows with source = 'state' and geography = 'United States' next to the national rows, with much smaller counts (e.g. CRE 2021: 1053 tested vs 25693 national). What are they? Metric filters pin source = 'national' for the US until answered."
       - "GBD 2023 has no bloodstream or urinary tract infection cause; HAI phenotypes are paired with 'Other infectious diseases' plus the pathogen, which is coarse. Enterococcus and coagulase-negative staphylococci have no GBD 2023 pathogen. Maintainer to confirm the crosswalk."
-      - "Case definitions: which NHSN Patient Safety Component manual year (CLABSI, CAUTI, SSI definitions) applies to each data year, and which phenotype definition version? Not in the data; add as caseDefinitions after a maintainer reads the arpsp.cdc.gov PDFs."
+      - "Case definitions: which NHSN Patient Safety Component manual year (CLABSI, CAUTI, SSI definitions) applies to each data year? Not in the data. The phenotype definition changes by data year are in caseDefinitions (CDC's change log); maintainer to add the infection definitions after reading the NHSN manuals."
+      - "Susceptible-dose-dependent results: CDC's phenotype definitions PDF lists S, I, R and NS and doesn't say how a susceptible-dose-dependent (SDD) result is counted, e.g. for cefepime."
       - "Are any years provisional (e.g. the latest year)? No flag is published."
       - "Upper bound at 100%: on 2026-12-02, all 66 rows with percent resistant 100.0 (of 2,627,313) had a lower bound and no upper bound (rows at 0% carry a lower bound of 0). CDC's column descriptions say the bounds come only with a calculated percent, and the methodology PDF (January 2026) says they come from a mid-P exact test; neither says every calculated percent has both, or why the upper bound is empty at 100%. Is it CDC's convention for 100% (where the exact upper bound is 100), or a gap? Kept empty, as published: the row shows the lower bound and no upper bound, and interval_filled_where_percent, a warning, counts such rows in the answer's caveats. An all-empty bound column is held back by interval_column_not_empty_where_percent, an error."
   - property: evidence

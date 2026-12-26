@@ -1366,13 +1366,8 @@ def _compare_series(
     low, high = sorted((a_side.year, b_side.year))
     if got and low != high:
         notes += group_change_notes(ds, s, (a_side.year, b_side.year), split=False)
-        between = [y for y, _ in case_definition_years(ds, s.condition) if low < y <= high]
-        if between:
-            notes.insert(
-                0,
-                f"'{s.label}' ({ds.id}): the case definition changed in {', '.join(map(str, between))}, between "
-                "the two years compared: part of any difference may be the definition, not the disease.",
-            )
+        if crossed := _crossed_note(ds, s, (low, high), "between the two years compared"):
+            notes.insert(0, crossed)
     adj = s.publisher_age_adjusted
     if adj is not None and dimension is not None and adj.by in (None, dimension):
         # The publisher's age-adjusted figure for the same two groups, beside the crude comparison.
@@ -1786,20 +1781,27 @@ def _change_notes(ds: Dataset, s: Series, fits: _Fits) -> list[str]:
     """What a trend says of the dated changes inside the years it fitted: a case definition's, split at or (a weekly
     fit) crossed, and a change in who the series' group counts, in its own words. Each is read from its own list, so
     two in one year are both said."""
-    defined = {y for y, _ in case_definition_years(ds, s.condition)}
+    changes = case_definition_years(ds, s.condition)
+    defined = {y for y, _ in changes}
     split, crossed = fits.split_at & defined, (fits.crossed - fits.split_at) & defined
+
+    def words(years: set[int]) -> str:
+        return f" In the publisher's words: {_definition_words([c for c in changes if c[0] in years])}"
+
     notes = []
     if split:
         notes.append(
             f"{ds.id}: the case definition changed in {', '.join(map(str, sorted(split)))}; the trend is "
-            "split there and the parts are never joined."
+            f"split there and the parts are never joined.{words(split)}"
         )
     if crossed:
         notes.append(
             f"{ds.id}: the case definition changed in {', '.join(map(str, sorted(crossed)))}, "
             "within these weeks; this weekly trend is one fit across the change, so part of it may be the "
-            "definition, not the disease."
+            f"definition, not the disease.{words(crossed)}"
         )
+    for said in fits.beside:
+        notes.append(f"{ds.id}: '{s.label}': {said}{words(fits.across)}")
     grouped = bool(fits.split_at & {y for y, _ in group_change_years(s)})
     return notes + group_change_notes(ds, s, fits.years, split=grouped)
 
@@ -1835,6 +1837,10 @@ class _Fits:
         self.crossed: set[int] = set()
         self.years: set[int] = set()  # the calendar years of the figures fitted
         self.marks: dict[str, str] = {}  # a fitted period the publisher marks -> what the mark means
+        # A percent fitted across definition changes, with a one-definition fit beside it: those years, and what
+        # is said of each.
+        self.across: set[int] = set()
+        self.beside: dict[str, None] = {}
 
     def marked(self, ds: Dataset) -> list[str]:
         """What the publisher's marks on the periods fitted mean, for the notes."""
@@ -1856,12 +1862,77 @@ class _Fits:
         weekly = all(p.when.weekly for p in every)
         mine_all = _latest_weeks(every, span) if weekly else every
         self.years.update(y for p in mine_all if (y := p.when.calendar_year) is not None)
-        parts = _definition_parts(mine_all, changes, weekly=weekly)
+        defined = {y for y, _ in case_definition_years(ds, s.condition)}
         inside = _changes_inside(changes, mine_all, weekly=weekly)
-        (self.split_at if len(parts) > 1 else self.crossed).update(inside)
-        out = [_series_rows(engine, ds, s, place, name, mine, weekly, include_provisional) for mine in parts]
+        # A published percent across a definition change keeps the trend asked, across it, with the one-definition
+        # trend beside (ADR 0018). A change in who is counted still splits it.
+        whole = (
+            not weekly
+            and scale_kind(ds, s) == "percent"
+            and bool(inside & defined)
+            and not inside & {y for y, _ in group_change_years(s)}
+        )
+        parts = _definition_parts(mine_all, changes, weekly=weekly)
+
+        def fit(mine: Sequence[Point]) -> tuple[list[list[Any]], list[Point]]:
+            return _series_rows(engine, ds, s, place, name, mine, weekly, include_provisional)
+
+        if whole:
+            out = self._across_and_beside(fit, mine_all, parts, inside)
+        else:
+            (self.split_at if len(parts) > 1 else self.crossed).update(inside)
+            out = [fit(mine) for mine in parts]
         self.marks |= {p.when.label: said for _, used in out for p in used if (said := _marked(p, ds, s))}
         return out
+
+    def _across_and_beside(
+        self,
+        fit: Callable[[Sequence[Point]], tuple[list[list[Any]], list[Point]]],
+        mine: Sequence[Point],
+        parts: Sequence[Sequence[Point]],
+        inside: set[int],
+    ) -> list[tuple[list[list[Any]], list[Point]]]:
+        """The fit across every definition change in `mine`, then the fit of the latest stretch between changes
+        (`parts`) that has figures enough for one, which is the latest definition's where it can be."""
+        self.across |= inside
+        said = f"the case definition changed in {', '.join(map(str, sorted(inside)))}"
+        out = [fit(mine)]
+        changed = "change" if len(inside) == 1 else "changes"
+        _mark_rows(out[0][0], f"across the definition {changed} in {', '.join(map(str, sorted(inside)))}")
+        fitted = [fit(p) for p in parts]
+        usable = [i for i, (rows, _) in enumerate(fitted) if rows[0][4] is not None]
+        latest = max(inside)
+        first = (
+            f"{said}, within these years, so part of the change fitted across all of them may be what is "
+            "counted, not the disease."
+        )
+        if not usable:
+            self.beside[
+                f"{first} No stretch between changes has the 3 figures a trend needs; get_series shows each year."
+            ] = None
+            return out
+        rows, used = fitted[usable[-1]]
+        span = rows[0][2]
+        if usable[-1] == len(parts) - 1:
+            _mark_rows(rows, f"one definition only: since the change in {latest}")
+            self.beside[
+                f"{first} Beside it is the trend from {latest} onwards, under the latest definition."
+            ] = None
+        else:
+            _mark_rows(rows, f"one definition only: {span}")
+            since = len(fitted[-1][1])
+            self.beside[
+                f"{first} Since the latest change ({latest}) there {'is' if since == 1 else 'are'} {since} "
+                f"figure{'' if since == 1 else 's'}, too few for a trend of its own (3 are needed), so beside it is "
+                f"the trend for {span}, between changes."
+            ] = None
+        return [*out, (rows, used)]
+
+
+def _mark_rows(rows: list[list[Any]], said: str) -> None:
+    """Say on each trend row (its change_is column) what years' definitions it covers."""
+    for row in rows:
+        row[7] += f"; {said}"
 
 
 def _latest_weeks(points: Sequence[Point], span: int) -> list[Point]:
@@ -1883,6 +1954,20 @@ def case_definition_years(ds: Dataset, condition: str) -> list[tuple[int, str]]:
     from health_data_registry.analysis import case_definition_years as years
 
     return years(ds, condition)
+
+
+def _definition_words(changes: Sequence[tuple[int, str]]) -> str:
+    """analysis.definition_change_words, imported when called (analysis imports this module)."""
+    from health_data_registry.analysis import definition_change_words
+
+    return definition_change_words(changes)
+
+
+def _crossed_note(ds: Dataset, s: Series, years: Iterable[int], of: str) -> str | None:
+    """analysis.crossed_definition_note for one series."""
+    from health_data_registry.analysis import crossed_definition_note
+
+    return crossed_definition_note(ds, s.condition, s.label, years, of)
 
 
 def _definition_parts(
