@@ -3,6 +3,7 @@
 -- sourceField, or written from its derivedBy declaration, which qualifies a row and decides nothing.
 {{ config(enabled=var('live_only_models', false)) }}
 select
+  "printed_label" as "printed_label",
   "report_edition" as "report_edition",
   "condition" as "condition",
   "year" as "year",
@@ -15,10 +16,12 @@ select
   case when "serotype_b_cases" is not null then 'published' else 'no number read from the publisher''s cell' end as "serotype_b_cases_status",
   "case_note" as "case_note",
   "date_note" as "date_note",
-  "printed_label" as "printed_label",
   "column_header" as "column_header",
   "cell_text" as "cell_text",
   "report_years" as "report_years",
+  "document_url" as "document_url",
+  "document_sha256" as "document_sha256",
+  "document_retrieved_at" as "document_retrieved_at",
   "_snapshot_id" as "snapshot_id",
   "_raw_sha256" as "raw_sha256",
   "_place_key" as "place_key"

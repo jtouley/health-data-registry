@@ -39,6 +39,19 @@ models:
       arguments:
         compare_model: ref('int_mdhhs_vpd_annual')
   columns:
+  - name: printed_label
+    data_type: varchar
+    description: The table's row label, as printed.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: printed_label
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_vpd_annual_printed_label_not_null
   - name: report_edition
     data_type: bigint
     description: The year the report that printed the figure is for (for the 2022-2025 report, 2025). A year printed
@@ -221,19 +234,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-  - name: printed_label
-    data_type: varchar
-    description: The table's row label, as printed.
-    meta:
-      logical_type: string
-      physical_type: VARCHAR
-      source_field: printed_label
-      unit: null
-      codes: []
-      missing_codes: []
-    data_tests:
-    - not_null:
-        name: fct_mdhhs_vpd_annual_printed_label_not_null
   - name: column_header
     data_type: varchar
     description: The column's header, as printed.
@@ -273,6 +273,45 @@ models:
     data_tests:
     - not_null:
         name: fct_mdhhs_vpd_annual_report_years_not_null
+  - name: document_url
+    data_type: varchar
+    description: The PDF's address (metadata the adapter adds).
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: document_url
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_vpd_annual_document_url_not_null
+  - name: document_sha256
+    data_type: varchar
+    description: The sha256 fingerprint of the PDF's bytes (metadata the adapter adds).
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: document_sha256
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_vpd_annual_document_sha256_not_null
+  - name: document_retrieved_at
+    data_type: timestamp
+    description: When the PDF was fetched, in UTC (metadata the adapter adds).
+    meta:
+      logical_type: timestamp
+      physical_type: TIMESTAMP
+      source_field: document_retrieved_at
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_vpd_annual_document_retrieved_at_not_null
   - name: snapshot_id
     data_type: varchar
     description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the source

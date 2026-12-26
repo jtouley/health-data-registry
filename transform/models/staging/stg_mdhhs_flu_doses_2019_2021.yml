@@ -103,9 +103,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-    data_tests:
-    - not_null:
-        name: stg_mdhhs_flu_doses_2019_2021_doses_not_null
   - name: week_ending
     data_type: date
     description: The line's date (a Saturday, the week's last day), from the file's Data_as_of.

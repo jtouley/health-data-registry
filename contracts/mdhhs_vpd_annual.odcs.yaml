@@ -122,6 +122,16 @@ schema:
   properties:
   - customProperties:
     - property: role
+      value: attribute
+    - property: sourceField
+      value: Disease
+    description: The table's row label, as printed.
+    logicalType: string
+    name: printed_label
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
       value: dimension
     - property: sourceField
       value: report_edition
@@ -257,16 +267,6 @@ schema:
     name: date_note
     physicalType: VARCHAR
     required: false
-  - customProperties:
-    - property: role
-      value: attribute
-    - property: sourceField
-      value: Disease
-    description: The table's row label, as printed.
-    logicalType: string
-    name: printed_label
-    physicalType: VARCHAR
-    required: true
   - customProperties:
     - property: role
       value: attribute

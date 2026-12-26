@@ -53,6 +53,18 @@ models:
           contract: contracts/mdhhs_flu_doses_2019_2021.odcs.yaml
           checks: Doses are never negative.
   - odcs_check:
+      name: mdhhs_flu_doses_2019_2021_every_line_has_doses
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE doses IS NULL
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: every_line_has_doses
+          contract: contracts/mdhhs_flu_doses_2019_2021.odcs.yaml
+          checks: Every line holds a count of doses.
+  - odcs_check:
       name: mdhhs_flu_doses_2019_2021_every_date_in_a_saturday_week
       arguments:
         measure_sql: SELECT COUNT(*) FROM {object} WHERE dayofweek(week_ending) <> 6
@@ -64,6 +76,19 @@ models:
           rule: every_date_in_a_saturday_week
           contract: contracts/mdhhs_flu_doses_2019_2021.odcs.yaml
           checks: Each date is a Saturday.
+  - odcs_check:
+      name: mdhhs_flu_doses_2019_2021_fill_rate_doses
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("doses" IS NULL OR trim(CAST("doses"
+          AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_doses
+          contract: contracts/mdhhs_flu_doses_2019_2021.odcs.yaml
+          checks: No row has a value for doses of influenza vaccine on this line.
   columns:
   - name: row_number
     data_type: bigint

@@ -9,9 +9,13 @@ select
   "health_department_printed" as "health_department_printed",
   "facility_type" as "facility_type",
   "doses" as "doses",
+  case when "doses" is not null then 'published' else 'no number read from the publisher''s cell' end as "doses_status",
   "week_ending" as "week_ending",
   "season" as "season",
   "data_as_of_printed" as "data_as_of_printed",
+  "document_url" as "document_url",
+  "document_sha256" as "document_sha256",
+  "document_retrieved_at" as "document_retrieved_at",
   "_snapshot_id" as "snapshot_id",
   "_raw_sha256" as "raw_sha256",
   "_place_key" as "place_key"

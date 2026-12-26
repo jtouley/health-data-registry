@@ -31,6 +31,19 @@ models:
       arguments:
         columns: *id001
   columns:
+  - name: printed_label
+    data_type: varchar
+    description: The table's row label, as printed.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Disease
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: stg_mdhhs_vpd_annual_printed_label_not_null
   - name: report_edition
     data_type: bigint
     description: The year the report that printed the figure is for (for the 2022-2025 report, 2025). A year printed
@@ -150,19 +163,6 @@ models:
       unit: null
       codes: []
       missing_codes: []
-  - name: printed_label
-    data_type: varchar
-    description: The table's row label, as printed.
-    meta:
-      logical_type: string
-      physical_type: VARCHAR
-      source_field: Disease
-      unit: null
-      codes: []
-      missing_codes: []
-    data_tests:
-    - not_null:
-        name: stg_mdhhs_vpd_annual_printed_label_not_null
   - name: column_header
     data_type: varchar
     description: The column's header, as printed.

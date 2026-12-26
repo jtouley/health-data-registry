@@ -1,0 +1,270 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: mdhhs_flu_doses_2024_25
+name: Michigan flu vaccine doses by county, age, sex, race and provider type, 2024-25 (MDHHS flu dashboard file)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Influenza vaccine doses given in Michigan in the 2024-25 season by county, age group, sex, race and ethnicity,
+    provider type and week, from MDHHS's retired flu dashboard.
+  usage: Add lines for a total. Read from this source's private copy, never published.
+  limitations: Doses, not people. One season. The dashboard stopped updating on 1 July 2025.
+context:
+  instructions: Influenza vaccine doses given in Michigan in the 2024-25 season by county, age group, sex, race and ethnicity,
+    provider type and week, from MDHHS's retired flu dashboard.
+servers:
+- id: michigan_gov
+  server: www.michigan.gov
+  type: custom
+  location: https://www.michigan.gov/flu/flu-dashboard
+  description: MDHHS's flu dashboard page links the file; it is found by its link text and read with a browser, every value
+    kept as sent.
+schema:
+- name: mdhhs_flu_doses_2024_25
+  physicalName: mdhhs_flu_doses_2024_25
+  physicalType: table
+  logicalType: object
+  description: One row per line of MDHHS's file.
+  dataGranularityDescription: county, age, sex, race, provider type, week and line
+  context:
+    instructions: For a county or group total, SUM(doses) with filters. Count doses, never call them people.
+    constraints:
+    - id: doses-not-people
+      constraint: Do not call doses people vaccinated or coverage. Use mdhhs_flu_coverage_2024_25 for coverage.
+    - id: ethnicity-change
+      constraint: Do not compare Hispanic or American Indian/Alaska Native figures with earlier seasons without saying that
+        MDHHS changed how they are recorded.
+    verifiedStatements:
+    - question: How many flu vaccine doses were given in Washtenaw County in 2024-25?
+    - question: How many doses did pharmacies give to people 65 and older in Kent County?
+  customProperties:
+  - property: conformedDimensions
+    description: Michigan counties by name, and Detroit. 'No County Affiliation' is not a county.
+    value:
+      place:
+        match: label
+        column: place
+        places:
+          Michigan:
+            key: US-26
+            level: state
+          Detroit:
+            key: US-26163/detroit
+            level: city
+  - property: totalRows
+    value: none
+    description: No line adds up other lines.
+  - property: tableShape
+    value: surveillance_series
+  - property: idDimensions
+    description: The file is of influenza vaccination; no condition column.
+    value:
+      caseDefinition: null
+      caseStatus: null
+      condition: null
+      organismResistance: null
+      period: week_ending
+      provisionalFlag: null
+  quality:
+  - id: one_row_per_file_line
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: 'Grain: one row per line of the file.'
+    query: SELECT COUNT(*) FROM (SELECT row_number FROM {object} GROUP BY ALL HAVING COUNT(*) > 1) AS t
+    mustBe: 0
+  - id: doses_not_negative
+    dimension: conformity
+    severity: error
+    type: sql
+    description: Doses are never negative.
+    query: SELECT COUNT(*) FROM {object} WHERE doses < 0
+    mustBe: 0
+  - id: every_line_has_doses
+    dimension: completeness
+    severity: warn
+    type: sql
+    description: Every line holds a count of doses.
+    query: SELECT COUNT(*) FROM {object} WHERE doses IS NULL
+    mustBe: 0
+  - id: every_date_in_a_saturday_week
+    dimension: consistency
+    severity: warn
+    type: sql
+    description: Each date is a Saturday.
+    query: SELECT COUNT(*) FROM {object} WHERE dayofweek(week_ending) <> 6
+    mustBe: 0
+  properties:
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: row_number
+    description: The line's place in the file, from 2 (the header is line 1).
+    logicalType: integer
+    name: row_number
+    physicalType: BIGINT
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 1
+  - customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: place
+    description: The county, Detroit or No County Affiliation.
+    logicalType: string
+    name: place
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: County
+    description: The county as the file prints it.
+    logicalType: string
+    name: county_printed
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: Local_Health_Department
+    description: The local health department, as printed.
+    logicalType: string
+    name: health_department
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Race_Ethnicity
+    description: Race and ethnicity group, as printed (NH is not Hispanic).
+    logicalType: string
+    name: race_ethnicity
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Age_Group
+    description: Age group, as printed.
+    logicalType: string
+    name: age_group
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: SEX
+    description: 'Sex code as printed: F, M, U, X or O. The file doesn''t say what U, X and O mean.'
+    logicalType: string
+    name: sex
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Facility_Type
+    description: The kind of provider that gave the doses, as printed.
+    logicalType: string
+    name: facility_type
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: Doses_Administered
+    - property: measureMeaning
+      value:
+        is: influenza vaccine doses given, as reported to the Michigan immunization registry
+        isNot: people vaccinated, or coverage
+    description: Doses of influenza vaccine on this line. Lines add up.
+    logicalType: integer
+    name: doses
+    physicalType: BIGINT
+    required: false
+  - customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: week_ending
+    description: The line's date (a Saturday, the week's last day), from the file's Data_as_of.
+    logicalType: date
+    name: week_ending
+    physicalType: DATE
+    required: true
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: Data_as_of
+    description: The file's date as printed, e.g. 05OCT2024.
+    logicalType: string
+    name: data_as_of_printed
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_url
+    description: The file's address (metadata the adapter adds).
+    logicalType: string
+    name: document_url
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_sha256
+    description: The sha256 fingerprint of the file's bytes (metadata the adapter adds).
+    logicalType: string
+    name: document_sha256
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_retrieved_at
+    description: When the file was fetched, in UTC (metadata the adapter adds).
+    logicalType: timestamp
+    name: document_retrieved_at
+    physicalType: TIMESTAMP
+    required: true
+slaProperties:
+- property: frequency
+  value: 1
+  unit: y
+  driver: analytics
+customProperties:
+- property: licence
+  value: michigan-gov-policies
+- property: redistribution
+  value: false
+- property: tier
+  value: private
+- property: licenceNote
+  value: michigan.gov's policies forbid copying without the State's written permission; the maintainer asked on 26 December
+    2026 for everything on MDHHS's Immunization Data and Statistics page, kept privately and never published (#1278)
+- property: attribution
+  value: Data from the Michigan Department of Health and Human Services (MDHHS), under michigan.gov's terms (https://www.michigan.gov/som/footer/policies),
+    which forbid copying without the State's written permission.
+- property: unreliableRule
+  value:
+    kind: none
+    description: MDHHS states no rule for unreliable figures in this file.
+- property: openQuestions
+  value:
+  - What do the sex codes U, X and O mean?
+  - Do the file's Wayne County doses include Detroit?

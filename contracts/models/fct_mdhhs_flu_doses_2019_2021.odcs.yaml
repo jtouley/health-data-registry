@@ -102,13 +102,31 @@ schema:
   - name: doses
     physicalType: BIGINT
     logicalType: integer
-    required: true
+    required: false
     description: Doses of influenza vaccine on this line. Lines add up.
     customProperties:
     - property: role
       value: measure
     - property: sourceField
       value: doses
+  - name: doses_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: Whether a number was read in doses on this row. Where none was, the publisher's cell was empty,
+      held a code, or held text that couldn't be read as a number. Every row is kept; an empty number is never a
+      zero.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: doses
+            filled: true
+          then: published
+        otherwise: no number read from the publisher's cell
   - name: week_ending
     physicalType: DATE
     logicalType: date
@@ -139,6 +157,36 @@ schema:
       value: attribute
     - property: sourceField
       value: data_as_of_printed
+  - name: document_url
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The file's address (metadata the adapter adds).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_url
+  - name: document_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The sha256 fingerprint of the file's bytes (metadata the adapter adds).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_sha256
+  - name: document_retrieved_at
+    physicalType: TIMESTAMP
+    logicalType: timestamp
+    required: true
+    description: When the file was fetched, in UTC (metadata the adapter adds).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_retrieved_at
   - name: snapshot_id
     physicalType: VARCHAR
     logicalType: string

@@ -156,6 +156,16 @@ models:
           contract: contracts/mdhhs_vpd_annual.odcs.yaml
           checks: No row has a value for what MDHHS says about the dates the report counts by, where it says.
   columns:
+  - name: printed_label
+    data_type: varchar
+    description: The table's row label, as printed.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Disease
+      unit: null
+      codes: []
+      missing_codes: []
   - name: report_edition
     data_type: bigint
     description: The year the report that printed the figure is for (for the 2022-2025 report, 2025). A year printed
@@ -257,16 +267,6 @@ models:
       logical_type: string
       physical_type: VARCHAR
       source_field: date_note
-      unit: null
-      codes: []
-      missing_codes: []
-  - name: printed_label
-    data_type: varchar
-    description: The table's row label, as printed.
-    meta:
-      logical_type: string
-      physical_type: VARCHAR
-      source_field: Disease
       unit: null
       codes: []
       missing_codes: []

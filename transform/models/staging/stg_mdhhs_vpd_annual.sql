@@ -7,6 +7,7 @@
 -- No row is dropped or deduplicated: a duplicate key fails the model's one-row-per-key test.
 {{ config(enabled=var('live_only_models', false)) }}
 select
+  CASE WHEN trim("Disease") <> '' THEN "Disease" END AS "printed_label",
   CASE WHEN regexp_full_match(trim("report_edition"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("report_edition") AS BIGINT) WHEN regexp_full_match(trim("report_edition"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("report_edition") AS DOUBLE) = trunc(TRY_CAST(trim("report_edition") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("report_edition") AS DOUBLE) AS BIGINT) END END AS "report_edition",
   CASE WHEN trim("condition") <> '' THEN "condition" END AS "condition",
   CASE WHEN regexp_full_match(trim("year"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("year") AS BIGINT) WHEN regexp_full_match(trim("year"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("year") AS DOUBLE) = trunc(TRY_CAST(trim("year") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("year") AS DOUBLE) AS BIGINT) END END AS "year",
@@ -17,7 +18,6 @@ select
   CASE WHEN regexp_full_match(trim("serotype_b"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("serotype_b") AS BIGINT) WHEN regexp_full_match(trim("serotype_b"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("serotype_b") AS DOUBLE) = trunc(TRY_CAST(trim("serotype_b") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("serotype_b") AS DOUBLE) AS BIGINT) END END AS "serotype_b_cases",
   "case_note" AS "case_note",
   "date_note" AS "date_note",
-  CASE WHEN trim("Disease") <> '' THEN "Disease" END AS "printed_label",
   CASE WHEN trim("column_header") <> '' THEN "column_header" END AS "column_header",
   CASE WHEN trim("cell_text") <> '' THEN "cell_text" END AS "cell_text",
   CASE WHEN trim("report_years") <> '' THEN "report_years" END AS "report_years",

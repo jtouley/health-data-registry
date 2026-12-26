@@ -82,6 +82,13 @@ schema:
     description: Doses are never negative.
     query: SELECT COUNT(*) FROM {object} WHERE doses < 0
     mustBe: 0
+  - id: every_line_has_doses
+    dimension: completeness
+    severity: warn
+    type: sql
+    description: Every line holds a count of doses.
+    query: SELECT COUNT(*) FROM {object} WHERE doses IS NULL
+    mustBe: 0
   - id: every_date_in_a_saturday_week
     dimension: consistency
     severity: warn
@@ -155,7 +162,7 @@ schema:
     logicalType: integer
     name: doses
     physicalType: BIGINT
-    required: true
+    required: false
   - customProperties:
     - property: role
       value: dimension

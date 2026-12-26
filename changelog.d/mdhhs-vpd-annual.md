@@ -6,3 +6,5 @@
 - MDHHS's retired flu dashboard file of past seasons: doses by county and provider type, 2019-20 and 2020-21, from a
   private copy (`mdhhs_flu_doses_2019_2021`).
 - A `page_link` step finds a file from its publisher's page by the words of its link.
+- MDHHS's last-season flu dashboard file: 2024-25 doses by county, age, sex, race and provider type, from a private
+  copy (`mdhhs_flu_doses_2024_25`).
