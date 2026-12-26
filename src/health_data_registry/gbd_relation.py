@@ -48,12 +48,13 @@ REASONS: dict[str, tuple[Relationship, str]] = {
     "narrower_pathogen_scope": ("context_only", "GBD's {gbd_scope_name} covers less than {condition}"),
     "scope_undeclared": (
         "unresolved",
-        "GBD's {gbd_scope_name} isn't stated to count the same infections as {condition}",
+        "GBD's {gbd_scope_name} may cover more than {condition}: it isn't stated to count the same infections",
     ),
     "measure_no_gbd_counterpart": ("context_only", "no GBD measure counts what this {measure} figure counts"),
     "measure_unsupported": (
         "context_only",
-        "GBD's pathogen lookup gives only {pathogen_measures}, not {gbd_measure}, so no pathogen lookup fits this row",
+        "GBD's pathogen lookup gives only {pathogen_measures}, not {gbd_measure}, so it has no counterpart for this "
+        "row",
     ),
     "measure_undeclared": ("unresolved", "no GBD measure is listed as matching this {measure} figure"),
     "partial_geography": ("context_only", "this row covers {area}; GBD models the whole place"),

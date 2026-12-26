@@ -9,7 +9,6 @@ as its counterpart. Synthetic rows only (hard rule 5); no IHME call is made.
 from __future__ import annotations
 
 import asyncio
-import re
 from pathlib import Path
 from typing import Any
 
@@ -74,7 +73,7 @@ def test_a_same_scope_same_measure_in_period_row_is_a_comparable_candidate() -> 
           "gbd_measure": "deaths"}, "context_only", "broader_pathogen_scope",
          "GBD's Candida spp. covers more than C. auris (clinical cases)"),
         ({"pathogen": "Legionella spp"}, "context_only", "measure_unsupported",
-         "GBD's pathogen lookup gives only deaths, DALYs, YLDs, YLLs, not incidence, so no pathogen lookup fits this row"),
+         "GBD's pathogen lookup gives only deaths, DALYs, YLDs, YLLs, not incidence, so it has no counterpart for this row"),
         ({"mapped": False}, "unresolved", "mapping_unknown", "no GBD cause is listed for this condition"),
         ({"mapped": False, "no_cause": "GBD 2023 has no Lyme disease cause."}, "context_only", "no_gbd_cause",
          "GBD has no cause for this condition (GBD 2023 has no Lyme disease cause)"),
@@ -84,7 +83,7 @@ def test_a_same_scope_same_measure_in_period_row_is_a_comparable_candidate() -> 
          "GBD's Syphilis isn't stated to use the same case definition as these reported counts"),
         ({"scope": None, "cause": "Lower respiratory infections", "pathogen": "Legionella spp", "gbd_measure": "deaths",
           "condition": "Legionellosis"}, "unresolved", "scope_undeclared",
-         "GBD's Legionella spp isn't stated to count the same infections as Legionellosis"),
+         "GBD's Legionella spp may cover more than Legionellosis"),
         ({"unkeyed_area": "the United States as a whole"}, "unresolved", "area_not_keyed",
          "this row is one figure for the United States as a whole, which has no matching GBD location"),
         ({"gbd_measure": None, "measure": "rate"}, "unresolved", "measure_undeclared",
@@ -175,10 +174,13 @@ def test_a_2025_only_request_keeps_the_2025_count_and_presents_no_2023_result_as
         "measure_unsupported",
     }
     assert "GBD has no figure for 2025" in observed["gbd_relationship_note"]
-    # No call anywhere: not on the row, not as an answer-level suggestion, and never one in a silent default measure.
+    # No call on any row. GBD's pathogen lookup is offered as background, in deaths, and says it is another count;
+    # no cause-level call, which would cover far more than C. auris (#1302).
     assert all(r["suggested_gbd_call"] == "" for r in rows)
-    assert "suggested_gbd_call" not in out
-    assert not re.search(r"\byear=2023", str(out)) and "get_etiology(" not in str(out)
+    (step,) = out["gbd_context"]
+    assert "get_etiology(pathogen_name='Candida spp.'" in step and "measure='deaths'" in step
+    assert "background only, not a counterpart" in step and "a different count" in step
+    assert "get_multi_location_trend(" not in str(out) and "get_cause_burden(" not in str(out)
 
 
 def test_a_mixed_year_request_keeps_each_year_with_its_own_relationship(
@@ -220,10 +222,11 @@ def test_the_csv_a_clinician_reads_shows_the_plain_note_and_no_codes(real: tuple
         "broader_pathogen_scope",
         "measure_unsupported",
         "gbd_context",
+        "suggested_gbd_call:",
         "gbd_relationship_note says",
     ):
         assert code not in text, code
-    assert "\n# GBD lookups: Background only, not a counterpart to the observed rows. " in text
+    assert "\n# GBD lookups: IHME GBD connector: get_etiology(" in text
     as_json = _json(_cauris(real, 2022, 2025))
     assert {"gbd_relationship", "gbd_reasons", "gbd_relationship_note"} <= set(as_json["columns"])
     assert as_json["gbd_context"]  # the key client code reads
@@ -292,22 +295,31 @@ def test_a_valid_same_measure_mapping_still_generates_the_intended_call(tmp_path
     )
 
 
-def test_an_undeclared_scope_is_unresolved_and_keeps_its_call(tmp_path: Path) -> None:
+def test_an_undeclared_scope_keeps_its_call_as_background_only(tmp_path: Path) -> None:
     reg, eng = _toy(tmp_path, contract=CONTRACT)
-    (row,) = _rows(_json(tools.get_aligned_with_gbd(reg, eng, condition="syphilis", locations=["Michigan"],
-                                                     fmt="json")))  # fmt: skip
+    out = _json(
+        tools.get_aligned_with_gbd(reg, eng, condition="syphilis", locations=["Michigan"], fmt="json")
+    )
+    (row,) = _rows(out)
     assert row["gbd_relationship"] == "unresolved" and row["gbd_reasons"] == "scope_undeclared"
-    assert row["suggested_gbd_call"].startswith("get_multi_location_trend(cause_name='Syphilis'")
+    assert row["suggested_gbd_call"] == ""
+    (step,) = out["gbd_context"]
+    assert step.startswith("IHME GBD connector: get_multi_location_trend(cause_name='Syphilis'")
+    assert "background only, not a counterpart to Syphilis 2023 (toy_cases)" in step
+    assert "isn't stated to use the same case definition as these reported counts" in step
 
 
-def test_a_pathogen_count_gets_no_etiology_call_in_a_silent_default_measure(tmp_path: Path) -> None:
+def test_a_pathogen_count_gets_gbds_pathogen_deaths_as_background_and_says_so(tmp_path: Path) -> None:
     reg, eng = _toy(tmp_path)
     out = _json(tools.get_aligned_with_gbd(reg, eng, condition="legionellosis", locations=["Michigan"],
                                            fmt="json"))  # fmt: skip
     counts = [r for r in _rows(out) if r["measure"] == "cases"]
     assert counts and all("measure_unsupported" in r["gbd_reasons"].split(";") for r in counts)
     assert all(r["suggested_gbd_call"] == "" and r["gbd_relationship"] == "context_only" for r in counts)
-    assert "get_etiology(" not in str(out)
+    steps = out["gbd_context"]
+    assert all("get_etiology(pathogen_name='Legionella spp'" in s and "measure='deaths'" in s for s in steps)
+    assert all("GBD has no incidence by pathogen, so this call returns its deaths, a different count" in s
+               for s in steps)  # fmt: skip
 
 
 def test_a_partial_catchment_is_context_only_with_its_area_named(tmp_path: Path) -> None:
@@ -342,8 +354,7 @@ def test_an_out_of_period_cause_lookup_goes_to_the_context_section_not_the_row(t
     out = _json(tools.get_aligned_with_gbd(reg, eng, condition="syphilis", locations=["Michigan"],
                                            year_start=2024, year_end=2025, fmt="json"))  # fmt: skip
     assert out["rows"] == [] or all(r[-1] == "" for r in out["rows"])
-    assert "suggested_gbd_call" not in out
-    assert any("end_year=2023" in c and "not a counterpart" in c for c in out.get("gbd_context", []))
+    assert any("end_year=2023" in c and "not a counterpart" in c for c in out["gbd_context"])
 
 
 # ------------------------------------------------------------------------------------------ a clinician's journey
@@ -370,7 +381,8 @@ def test_a_clinician_asking_about_c_auris_in_michigan_is_not_handed_a_2023_genus
     for r in table:
         assert r["suggested_gbd_call"] == ""
         assert r["gbd_relationship_note"].startswith("Background only, not this row's GBD counterpart")
-    assert "get_etiology(" not in text and not re.search(r"\byear=2023", text)
+    assert "get_etiology(pathogen_name='Candida spp.'" in text and "get_multi_location_trend(" not in text
+    assert "background only, not a counterpart" in text
     assert "GBD's interval is not a test of observed surveillance data" in text
 
 
@@ -383,8 +395,8 @@ LATER_SYPHILIS = [
 
 
 def test_a_later_year_with_an_undeclared_scope_keeps_a_background_lookup(tmp_path: Path) -> None:
-    """A mixed-year request: the 2023 row keeps its call (unresolved), and the 2024 row, with no GBD year, has its
-    lookup listed once in gbd_context rather than lost (#913, data review finding 1)."""
+    """A mixed-year request: the 2023 row (scope undeclared) and the 2024 row (no GBD year) share one background call,
+    listed once with both rows and both reasons (#913, data review finding 1; #1302)."""
     reg = load_registry(
         write_registry(tmp_path / "reg", catalog=CATALOG, contract=CONTRACT, semantic=SEMANTIC)
     )
@@ -399,14 +411,14 @@ def test_a_later_year_with_an_undeclared_scope_keeps_a_background_lookup(tmp_pat
     out = _json(tools.get_aligned_with_gbd(reg, eng, condition="syphilis", locations=["Michigan"], year_start=2022,
                                            year_end=2025, fmt="json"))  # fmt: skip
     by_year = {r["year"]: r for r in _rows(out)}
-    assert by_year[2023]["gbd_relationship"] == "unresolved" and by_year[2023]["suggested_gbd_call"]
+    assert by_year[2023]["gbd_relationship"] == "unresolved" and by_year[2023]["suggested_gbd_call"] == ""
     later = by_year[2024]
     assert (
         later["gbd_reasons"] == "year_outside_coverage;scope_undeclared" and later["suggested_gbd_call"] == ""
     )
-    (context,) = out["gbd_context"]
-    assert context.startswith("Background only, not a counterpart to Syphilis 2024 (toy_cases). ")
-    assert "GBD has no figure for 2024" in context and context.endswith(by_year[2023]["suggested_gbd_call"])
+    (step,) = out["gbd_context"]
+    assert "Syphilis 2023, 2024 (toy_cases)" in step
+    assert "GBD has no figure for 2024" in step and "end_year=2023" in step
 
 
 NATION_SEMANTIC = (
@@ -520,7 +532,7 @@ ONLY_2024 = [
 
 def test_with_no_years_asked_a_lookup_for_rows_all_after_gbds_years_is_background(tmp_path: Path) -> None:
     """No years asked, and every observed row is after 2023: the answer-level GBD lookup is background, and it is
-    listed even when a row has already put one there (a mixed answer keeps the fallback)."""
+    listed with the call a keyed row already put there, once."""
     reg = load_registry(
         write_registry(tmp_path / "reg", catalog=CATALOG, contract=CONTRACT, semantic=NATION_SEMANTIC)
     )
@@ -535,10 +547,9 @@ def test_with_no_years_asked_a_lookup_for_rows_all_after_gbds_years_is_backgroun
         tools.get_aligned_with_gbd(reg, Engine(registry=reg, lake=lake), condition="syphilis", fmt="json")
     )
     assert out["rows"] and all(r[-1] == "" for r in out["rows"])
-    assert "suggested_gbd_call" not in out
     context = " ".join(out["gbd_context"])
     assert "Syphilis 2024 (toy_cases)" in context  # the keyed state row's own lookup
-    assert "the observed rows" in context and "GBD's estimates end in 2023, before the years asked" in context
+    assert len(out["gbd_context"]) == 1 and "GBD has no figure for 2024" in context
 
 
 def test_a_gbdscope_change_is_classed_metadata_and_needs_only_a_patch_bump() -> None:

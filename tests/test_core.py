@@ -274,14 +274,16 @@ def test_aligned_with_gbd(lake: Path, registry: Registry) -> None:
         "Michigan", "26", "Michigan", 2022
     ]  # fmt: skip
     assert [row["gbd_cause"], row["gbd_pathogen"]] == ["Lower respiratory infections", "Legionella spp"]
-    # GBD's pathogen lookup has no incidence measure: no call, and no other measure put in its place (#902).
-    assert row["suggested_gbd_call"] == "" and "get_etiology(" not in str(out)
+    # GBD's pathogen lookup has no incidence measure: no call on the row; its deaths are offered as background.
+    assert row["suggested_gbd_call"] == ""
+    assert all("measure='deaths'" in s for s in out["gbd_context"])
     assert (
         row["gbd_relationship"] == "context_only"
         and row["gbd_reasons"] == "scope_undeclared;measure_unsupported"
     )
     syph = tools.get_aligned_with_gbd(registry, eng, condition="syphilis", locations=["Michigan"], fmt="json")
-    assert syph["rows"][0][-1].startswith("get_multi_location_trend(cause_name='Syphilis'")
+    assert syph["rows"][0][-1] == ""
+    assert "get_multi_location_trend(cause_name='Syphilis'" in syph["gbd_context"][0]
     assert any("never calls GBD" in n for n in out["notes"])
     # The same dataset notes get_series carries: method, caveats, draft contract.
     assert any(n.startswith("toy_cases: Sum of cases") for n in out["notes"])

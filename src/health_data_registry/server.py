@@ -135,8 +135,9 @@ can't mean.
 source that stops at the state declines and names the nearest served here (for example "Travis County, Texas" \
 → Texas).
   a GBD cause or a modelled measure (DALYs, YLLs, modelled deaths): use the IHME GBD connector with the call \
-listed under "Outside this registry" (outside_registry in JSON), in the "IHME GBD connector call" column (suggested_gbd_call in JSON) or under "IHME \
-GBD connector call to run next"; name only a GBD cause a response names, never one of your own.
+in the "IHME GBD connector call" column (suggested_gbd_call in JSON), under "Outside this registry" \
+(outside_registry in JSON), or as background under "GBD lookups" (gbd_context in JSON), which you run when GBD was \
+asked for, saying how its figure differs; name only a GBD cause a response names, never one of your own.
   a broad term that names several conditions ("hepatitis", "fungal infections"): the tool answers with clarify \
 or "Close spellings" (did_you_mean) listing each matching condition with its source; ask which one is meant, \
 then ask for it by that name. Rows of a chosen series are never hidden.
@@ -476,7 +477,8 @@ def build_server(
         fmt: Fmt = "csv",
     ) -> Out:
         """The same observed rows keyed to GBD location and cause names, each with a note saying whether GBD's
-        figure could be its counterpart, plus the exact IHME GBD connector call to run where one fits. This
+        figure could be its counterpart, plus the exact IHME GBD connector calls: on a row only where GBD's figure
+        could be its counterpart, else listed after the table as background, saying why. This
         server never calls GBD and never judges the two against each other."""
         return safe(
             "get_aligned_with_gbd",
