@@ -425,3 +425,8 @@ breakdowns:
     metrics: {national_case_count: group_case_count, national_case_rate: group_case_rate, national_death_count: group_death_count, national_death_rate: group_death_rate}
     label: "{label}, ages {value}"
     source: "the contract's grouping column (value AgeGroups) and stratum column (CDC's age bands)"
+# Whom a count is limited to, where the publisher's label says so (#1288): ages, live births, or everyone
+# for a label that names ages or births and limits neither.
+label_scopes:
+  "Perinatal Hepatitis B": {per_live_births: true}
+  "Perinatal Hepatitis C": {per_live_births: true}

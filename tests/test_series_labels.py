@@ -16,11 +16,13 @@ def test_each_label_reads_exactly_what_its_templates_read_under_its_clinical_nam
     sm = ds.semantic
     for label, shown in sm.series_labels.items():
         named = [s for s in sm.series if s.condition == label]
+        scope = sm.label_scopes.get(label)  # the label's declared ages or births go on its series
         assert [s.model_dump() for s in named] == [
-            g.bind(label, ds.entry.conditions.dimension, shown).model_dump()
+            (scope.apply(x) if scope else x).model_dump()
             for block in (False, True)
             for g in sm.generic_series
             if (g.week_dimension is not None) == block
+            for x in [g.bind(label, ds.entry.conditions.dimension, shown)]
         ]
         assert {s.label for s in named} == {shown}
 

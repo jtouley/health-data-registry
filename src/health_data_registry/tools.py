@@ -3506,29 +3506,49 @@ def _divided_by(
 
     out = []
     for d in counted:
-        bands = {s.ages for s in _count_series(d, picked.get(d.id, [])) if s.ages is not None}
+        series = _count_series(d, picked.get(d.id, []))
+        if series and all(s.per_live_births for s in series):
+            continue
+        bands = {s.ages for s in series if s.ages is not None}
         read = [*_population_series(registry), *(x for b in bands for x in _population_series(registry, b))]
         if any(p.id == pop.id for p, _ in read):
             out.append(d)
     return out
 
 
+def _ages_of(ds: Dataset, series: Sequence[Series]) -> str:
+    """One source's picked counts: the ages or births each declares, and what get_rate does with them."""
+    births = [s for s in series if s.per_live_births]
+    bands = sorted({s.ages.words() for s in series if s.ages is not None})
+    everyone = [
+        s for s in series if s.condition in ds.semantic.label_scopes and not s.ages and s not in births
+    ]
+    undeclared = [s for s in series if not (s.ages or s.per_live_births or s in everyone)]
+    said = []
+    if bands:
+        said.append(
+            f"{ds.id}'s counts are of {' and '.join(bands)}: get_rate divides by the population of those ages where "
+            "one is loaded, else by the population of every age, and says so."
+        )
+    if births:
+        said.append(
+            f"{ds.id}'s counts that are rated per 100,000 live births get no rate from get_rate, since no live "
+            "births are loaded."
+        )
+    if undeclared or not series:
+        other = "other " if bands or births else ""
+        said.append(
+            f"{ds.id} doesn't declare which ages its {other}counts cover, so get_rate divides by the population of "
+            "every age, and whether the two cover the same ages isn't known."
+        )
+    elif everyone:
+        said.append(f"{ds.id}'s {'other ' if bands or births else ''}counts are of every age.")
+    return " ".join(said)
+
+
 def _age_words(direct: Sequence[Dataset], picked: Mapping[str, list[str]]) -> str:
     """Whether the ages of a direct answer's counts are declared, for the denominator beside it: never implied."""
-    out = []
-    for ds in direct:
-        series = _count_series(ds, picked.get(ds.id, []))
-        bands = sorted({s.ages.words() for s in series if s.ages is not None})
-        if series and len(bands) == 1 and all(s.ages is not None for s in series):
-            out.append(
-                f"{ds.id}'s counts are of {bands[0]}: get_rate divides by the population of those ages where one "
-                "is loaded, else by the population of every age, and says so."
-            )
-        else:
-            out.append(
-                f"{ds.id} doesn't declare which ages its counts cover, so get_rate divides by the population of "
-                "every age, and whether the two cover the same ages isn't known."
-            )
+    out = [_ages_of(ds, _count_series(ds, picked.get(ds.id, []))) for ds in direct]
     return " ".join(out)
 
 
