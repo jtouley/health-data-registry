@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 from urllib.robotparser import RobotFileParser
 
+from health_data_registry import checkpoint
 from health_data_registry.access import CONDITIONAL, NotModified
 from health_data_registry.registry import Dataset, Registry, Source, is_government_host
 
@@ -1232,10 +1233,12 @@ def refresh_dataset(
     streaks.check(ds.id, datetime.now(UTC))
     close = getattr(get, "close_redirects", None)
     try:
-        manifest = again(
-            partial(_refresh, ds, lake, get, max_rows=max_rows),
-            list(waits), fetch_passing, what=ds.id, between=getattr(get, "new_try", None),
-        )  # fmt: skip
+        with tempfile.TemporaryDirectory(prefix=f"{PAGES_SCRATCH}{ds.id}-tries-", dir=lake) as tmp:
+            saves = _saves_for(ds, Path(tmp), waits=waits, max_rows=max_rows)
+            manifest = again(
+                partial(_refresh, ds, lake, get, max_rows=max_rows, saves=saves),
+                list(waits), fetch_passing, what=ds.id, between=getattr(get, "new_try", None),
+            )  # fmt: skip
     except PersonLevelFlagged:  # the publisher answered and the load is stored: no failed pull to count
         if callable(close):
             close("the load was stored and flagged")
@@ -1299,13 +1302,20 @@ def _count_note(state: tuple[int, int], started: int, rows: int) -> str:
     )
 
 
-def _read_checked(ds: Dataset, get: Getter, landing: Landing, take: Callable[[], _Read]) -> tuple[_Read, str]:
+def _read_checked(
+    ds: Dataset,
+    get: Getter,
+    landing: Landing,
+    take: Callable[[], _Read],
+    saves: _PageSaves | None = None,
+) -> tuple[_Read, str]:
     """``take``'s read, taken once more when it doesn't match the publisher's row count and last change, and the
     note for a load that still doesn't ("" when it does, or when the two couldn't be read). The publisher is asked
     only once the pages are in, so a refusal, which blocks its host for the run, can't stop the load. When it can't
     be asked again after the second read, the count it gave before is compared. A second read that fails never
     costs the first one: that is kept, with its note."""
-    started = int(time.time())
+    # Pages an earlier try read count from when it began.
+    started = int(time.time()) if saves is None or saves.began is None else saves.began
     read = take()
     state = _publisher_state(ds, get)
     landing.doc["count_checked"] = state is not None  # so a check that has stopped working can be seen
@@ -1314,6 +1324,8 @@ def _read_checked(ds: Dataset, get: Getter, landing: Landing, take: Callable[[],
     logger.warning("%s: the publisher's table and the rows read don't match; reading it once more", ds.id)
     first, note = landing.doc["fetches"], _count_note(state, started, read.rows)
     landing.start_over()  # the second read is listed on its own, so a parse reads only its pages
+    if saves is not None:
+        saves.forget()  # read the publisher again, not the saved pages
     started = int(time.time())
     try:
         read = take()
@@ -1331,6 +1343,59 @@ def _noted(ds: Dataset, landing: Landing, note: str) -> str:
     logger.warning("%s: %s", ds.id, note)
     landing.doc["count_note"] = note  # so reading the saved responses again says it too
     return note
+
+
+class _PageSaves:
+    """The pages one job has read of one source, so a new try after a passing error carries on from them
+    (checkpoint.Crawl) rather than asking for them again. Only while the publisher's own version mark, noted before
+    the first page, stays the same: two versions of a table are never mixed. The pages are in a temporary folder
+    that goes when the job does."""
+
+    def __init__(self, ds: Dataset, folder: Path) -> None:
+        self.ds, self.folder = ds, folder
+        self.mark: int | None = None
+        self.began: int | None = None
+        self.crawl = checkpoint.Crawl(
+            lake=folder,
+            source=ds.id,
+            scope="refresh",
+            config="one job",
+            raw=folder / "raw",
+            keep=lambda fetched: write_raw(folder, [fetched]),
+        )
+
+    def resume(self, get: Getter) -> None:
+        """Before a try: keep the saved pages only when the publisher says the table hasn't changed."""
+        asked = int(time.time())
+        state = _publisher_state(self.ds, get)
+        mark = None if state is None else state[0]
+        if mark is None or mark != self.mark:
+            self.forget()
+            self.mark, self.began = mark, None if mark is None else asked
+
+    def forget(self) -> None:
+        self.crawl.forget()
+        self.mark = self.began = None
+
+
+def _resumed(saves: _PageSaves | None, get: Getter) -> Getter:
+    """``get``, or for a job that keeps its pages, ``get`` answering those an earlier try read (_PageSaves)."""
+    if saves is None:
+        return get
+    saves.resume(get)
+    return saves.crawl.wrap(get)
+
+
+def _saves_for(
+    ds: Dataset, folder: Path, *, waits: Sequence[float], max_rows: int | None
+) -> _PageSaves | None:
+    """Saved pages for a job that may try a full load again, of a source whose publisher gives a version mark; any
+    other load starts over on a new try, as before."""
+    from health_data_registry.adapters import adapter_type
+
+    if not waits or max_rows is not None or adapter_type(ds.entry).load_state is None:
+        return None
+    return _PageSaves(ds, folder)
 
 
 class CantRebuild(ValueError):
@@ -1423,6 +1488,7 @@ def _refresh(
     rebuilt_from: str | None = None,
     land: bool = True,
     count_note: str = "",
+    saves: _PageSaves | None = None,
 ) -> Manifest:
     from health_data_registry.adapters import adapter_type, pages
     from health_data_registry.landing import Landing
@@ -1433,9 +1499,11 @@ def _refresh(
     with tempfile.TemporaryDirectory(prefix=f"{PAGES_SCRATCH}{ds.id}-", dir=lake) as tmp:
         fields = sorted({c.source_field for c in ds.contract.columns})
 
+        reading = _resumed(saves, get)  # the getter the pages are read with
+
         def take() -> _Read:
             got = _Read()
-            saving = get if landing is None else landing.wrap(get)
+            saving = reading if landing is None else landing.wrap(reading)
             found = pages(ds.entry, saving, max_rows=max_rows, fields=fields, lake=lake)
             got.take(ds, lake, found, Path(tempfile.mkdtemp(dir=tmp)))
             return got
@@ -1445,7 +1513,7 @@ def _refresh(
             if landing is None or max_rows is not None or adapter_type(ds.entry).load_state is None:
                 read = take()
             else:
-                read, count_note = _read_checked(ds, get, landing, take)
+                read, count_note = _read_checked(ds, get, landing, take, saves)
             if landing is not None:
                 landing.save(fetched_all=True)
             return build_snapshot(
