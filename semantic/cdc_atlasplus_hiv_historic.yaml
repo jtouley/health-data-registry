@@ -15,7 +15,8 @@ dataset: cdc_atlasplus_hiv_historic
 # 0.3.0 (#859): every count series counts persons aged 13 and older (CDC's 'Ages 13 years and older' row), and says so
 # (ages), so the rate tools divide it by the Census population aged 13 and over where one is loaded (#817);
 # every rate computed from these counts changes, so a minor bump, as ahead_ehe_indicators' 0.2.0 (#817).
-version: 0.5.0
+# 0.6.0 (#1302): no GBD figure beside diagnoses (the maintainer's approval of 26 Dec 2026). Evidence, CDC: "a diagnosis of HIV infection regardless of stage of disease".
+version: 0.6.0
 dimensions:
   - {name: indicator, column: indicator, type: categorical, non_additive: true, non_additive_reason: "each indicator counts different people (diagnoses, deaths, persons living with HIV, AIDS, care) or is a percentage or score", description: "Which figure the row holds, as CDC names it."}
   - {name: place, column: geography, type: categorical, non_additive: true, non_additive_reason: "the file holds the United States only", description: "The United States ('US')."}
@@ -155,6 +156,7 @@ series:
     filters: {age: "Ages 13 years and older", race: "All races/ethnicities", gender: "All gender identities", transmission: "All transmission categories"}
     location_dimension: place
     time_dimension: year
+    no_gbd_measure: "counts HIV diagnoses made in the year, whatever the stage of infection, and GBD's incidence is new infections, so no GBD figure counts what this counts."
   - condition: "HIV"
     label: "HIV diagnosis rate per 100,000, ages 13 and older, United States (CDC's own rate; CDC AtlasPlus historical extract, national, 2014-2024)"
     metric: hiv_diagnosis_rate

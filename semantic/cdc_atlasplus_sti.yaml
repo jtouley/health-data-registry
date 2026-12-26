@@ -8,7 +8,8 @@ dataset: cdc_atlasplus_sti
 # 0.2.0: the per-population rate template leaves congenital syphilis out (except_labels): its metric filters that
 # label out, and its rate per live births and its cases have series of their own. The rates name the row's suppression
 # code (row_flag), so a withheld rate gives CDC's reason, as a withheld count does.
-version: 0.3.0
+# 0.4.0 (#1302): no GBD figure beside unknown duration or late syphilis (the maintainer's approval of 26 Dec 2026). Evidence: CDC's stage name; no sentence of CDC's here says how old such an infection can be.
+version: 0.4.0
 dimensions:
   - {name: indicator, column: indicator, type: categorical, non_additive: true, non_additive_reason: "each indicator is a different STI or stage of syphilis", description: "The STI, as AtlasPlus's codebook labels it."}
   - {name: place, column: geography, type: categorical, non_additive: true, non_additive_reason: "the United States sits beside the states, and its figures include non-U.S. residents and exclude the territories", description: "The United States, a state, DC or a territory, as AtlasPlus's codebook names it."}
@@ -180,6 +181,7 @@ series:
     label: "Unknown duration or late syphilis cases, by state (CDC AtlasPlus, 2018-2024; 2024 provisional, national only)"
     metric: late_syphilis_cases
     measure: cases
+    no_gbd_measure: "counts syphilis reported as late or of unknown duration, a stage named for infections that are not recent, and GBD's incidence is new infections, so no GBD figure counts what this counts."
     filters: {age: "All age groups", race: "All races/ethnicities", sex: "Both sexes", transmission: "All transmission categories"}
     location_dimension: place
     time_dimension: year
