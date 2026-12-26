@@ -37,3 +37,14 @@ tests/mutate_changed_helpers.py :: reads_real_sources = pytest.mark.skipif(
 
 # pages.yml (#1245): npm ci --ignore-scripts skips no test; the flag stops packages running install scripts.
 .github/workflows/pages.yml :: npm ci --ignore-scripts
+
+# Page pictures (#1274, page_pictures.py): a picture is extra to the data a load is for, so whatever the browser or
+# the scan raises, the read goes on; the one subprocess is the job's own Tesseract on a file this module wrote.
+src/health_data_registry/browser_fetch.py :: except Exception:  # noqa: BLE001 - a dashboard that keeps asking its server never goes quiet
+src/health_data_registry/browser_fetch.py :: except Exception:  # noqa: BLE001 - a frame that left while it was read
+src/health_data_registry/browser_fetch.py :: except Exception as e:  # noqa: BLE001 - Playwright raises its own error types
+src/health_data_registry/page_pictures.py :: done = subprocess.run(  # noqa: S603 - a fixed program on a file this module wrote
+src/health_data_registry/page_pictures.py :: except Exception as e:  # noqa: BLE001 - a picture never fails the read it rides on
+src/health_data_registry/page_pictures.py :: except Exception as e:  # noqa: BLE001 - the notes tab never costs the data; a block still stands
+src/health_data_registry/ingest.py :: except Exception as e:  # noqa: BLE001 - the rows are stored; a picture upload never fails the run
+src/health_data_registry/kept_live.py :: except Exception as e:  # noqa: BLE001 - the tables are stored; a picture upload never fails the run

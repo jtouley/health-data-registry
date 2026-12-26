@@ -56,9 +56,10 @@ caveats:
 - The Coverage by Age chart uses different age bands from the Illness tab, and does not show the infant
   RSV antibody.
 - The Detroit Health Department states no terms for reuse.
-- The dashboard doesn't say whose population the coverage is of (Detroit residents, or doses given in Detroit).
+- "Coverage is the percent of residents vaccinated, as the charts' axis says, from MDHHS Respiratory Disease Reports; the population it divides by is not stated. The tab says some data may be suppressed for small numbers (under 10)."
 - The age bands on Coverage by Age overlap (50 through 64 and 50 through 74), so don't add or compare them as separate
   groups.
+- "Coverage is the percent of a population that completed a vaccine dose or series."
 gbd:
   location_column: null
   causes:

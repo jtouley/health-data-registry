@@ -49,6 +49,7 @@ caveats:
 - These are the Detroit dashboard's Michigan comparison figures, not an MDHHS table.
 - The as-of date has no year and is not guessed.
 - The Detroit Health Department states no terms for reuse.
+- "The tab's definition of coverage names Detroit residents only, not this statewide figure. Updated 2024-2025 means up to date by the CDC recommendations for that season, as the tab's notes say. It says MDHHS stopped updating its booster and primary series completion data, so the Updated status was added (04/29/2024)."
 gbd:
   location_column: null
   causes:

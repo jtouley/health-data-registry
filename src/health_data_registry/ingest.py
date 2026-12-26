@@ -70,6 +70,9 @@ KINDS: Final = ("harvest", "listing", "fill", "dashboard")
 ALL: Final = "all"
 KEEP: Final = "keep"  # the sources read live, whose intermediate and mart tables are saved (kept_live.py)
 STORE_FILES: Final = ["*.jsonl", "*.manifest.json"]
+# The page pictures beside them (page_pictures.py; its UPLOADED and RESTORED, which a test holds equal).
+PAGE_UPLOADS: Final = "pages/*"
+PAGE_RECORDS: Final = "pages/*.page.json"
 # What of a lake is the crawl's state: its checkpoints and the fetch log that keeps the pace. The saved bytes are
 # each store's raw folder (Storage._raw).
 STATE_FILES: Final = ["private/_crawl/**", "fetch_log/**", "crawl_state/**"]
@@ -163,7 +166,7 @@ class Storage:
                 self._store_repo(source_id),
                 repo_type="dataset",
                 local_dir=private.area(self.lake, source_id),
-                allow_patterns=STORE_FILES,
+                allow_patterns=[*STORE_FILES, PAGE_RECORDS],
             )
 
     def _upload(self, repo: str, folder: Path, allow: list[str], ignore: list[str]) -> None:
@@ -184,6 +187,13 @@ class Storage:
                 self._upload(self._store_repo(source_id), folder, STORE_FILES, ["raw/*", "*.tmp"])
         self._upload(self._repo(self.state), self.lake, self._raw(), ["*.tmp"])
         self._upload(self._repo(self.state), self.lake, STATE_FILES, ["*.tmp"])
+
+    def save_pages(self) -> None:
+        """The page pictures and their records, each store's own."""
+        for source_id in self.stores:
+            folder = private.area(self.lake, source_id)
+            if any(folder.glob(PAGE_UPLOADS)):
+                self._upload(self._store_repo(source_id), folder, [PAGE_UPLOADS], ["*.tmp"])
 
 
 def storage(api: Any, lake: Path, ds: Dataset, stores: Sequence[Dataset], cfg: Crawling) -> Storage:
@@ -536,6 +546,12 @@ def _refusal_said() -> None:
     print(f"::error title={REFUSED_TITLE}::a refusal; nothing more is asked of that host for now")
 
 
+def _say_if_stopped(source_host: str, lake: Path) -> None:
+    """A run that met a refusal only while picturing, or on the notes tab, says so like any other."""
+    if stopped_until(source_host, root=lake) is not None:
+        _refusal_said()
+
+
 def _said_and_failed(line: str) -> int:
     print(line, file=sys.stderr)
     _summary([line])
@@ -592,18 +608,31 @@ class Job:
     get: Any = None  # tests pass a fake; else the polite getter
     host: HostState | None = None  # what the jobs reading this source's host share (set by ingest)
     requests_sent: int = 0  # by every attempt so far; the limit holds for the whole job
+    # A dashboard run's page keeper, and the getter for its notes tab (None: the publisher is asked nothing more).
+    pages: tuple[Any, Any] | None = None
     unread_years: set[int] = field(
         default_factory=set
     )  # a listing year that failed and is not yet read whole
 
 
-def _polite(job: Job) -> Any:
+def _polite(job: Job, pictures: Any = None) -> Any:
     from health_data_registry.crawl import fetcher, shared_robots
     from health_data_registry.store import FetchLog
 
     if job.get is not None:
         return job.get
-    return fetcher(job.registry, FetchLog(job.lake, job.ds.id), robots=shared_robots(job.registry))
+    log = FetchLog(job.lake, job.ds.id)
+    more = {} if pictures is None else {"pictures": pictures}
+    return fetcher(job.registry, log, robots=shared_robots(job.registry), **more)
+
+
+def _keeper(job: Job) -> Any:
+    """What keeps a picture of each Tableau tab this run reads (page_pictures.py); None for any other source."""
+    if job.ds.entry.source.tableau is None:
+        return None
+    from health_data_registry.page_pictures import PageKeeper
+
+    return PageKeeper(job.lake, job.ds)
 
 
 def _harvest_years(job: Job) -> list[int | None]:
@@ -727,7 +756,8 @@ def _fill(job: Job, crawl: checkpoint.Crawl) -> Run:
 
     dashboard = job.ds.entry.history is not None
     # A dashboard's read is one dated reading of the screen: a saved one is never read again as a later day's.
-    polite = _polite(job)
+    keeper = _keeper(job)
+    polite = _polite(job, keeper)
     get: Any = crawl.wrap(polite, replay=not dashboard and private.keeps_raw(job.ds))
     files = None
     if not dashboard and private.keeps_raw(job.ds) and job.host is not None:
@@ -736,6 +766,8 @@ def _fill(job: Job, crawl: checkpoint.Crawl) -> Run:
             return Run(True, [f"everything was read on {on}, so no read is due yet; nothing was fetched"])
         get = Batched(job.ds, get, crawl.wrap(polite, replay=False), files, job.host)
     summary = fill(job.lake, job.ds, get, if_due=dashboard and job.scheduled)
+    if keeper is not None and summary.not_due is None:  # the pictures wait until the rows are stored (_pages)
+        job.pages = (keeper, polite if summary.failed is None else None)
     return _fill_outcome(job, summary, files)
 
 
@@ -809,7 +841,9 @@ def ingest(job: Job, *, api: Any = None, sleep: Callable[[float], None] = time.s
 
         # No fetch log: with one, a file type streams the publisher's file to lake/raw/, and no raw response of a
         # live source is saved. The pace is the access policy's, as on the server.
-        get = job.get or fetcher(job.registry, None, robots=shared_robots(job.registry))
+        keeper = _keeper(job)
+        more = {} if keeper is None else {"pictures": keeper}
+        get = job.get or fetcher(job.registry, None, robots=shared_robots(job.registry), **more)
         host.restore()
         if (said := _refused_already(job)) is not None:
             return _said_and_failed(said)
@@ -819,6 +853,7 @@ def ingest(job: Job, *, api: Any = None, sleep: Callable[[float], None] = time.s
                     job.lake,
                     job.ds,
                     get,
+                    pages=keeper,
                     api=api,
                     scheduled=job.scheduled,
                     max_age_days=job.cfg.live_copy_max_age_days,
@@ -845,6 +880,7 @@ def ingest(job: Job, *, api: Any = None, sleep: Callable[[float], None] = time.s
             run = _attempts(job, READERS[kind], crawl, sleep)
     finally:
         _keep_both(host, held)
+        _pages(job, held, host)
     if crawl.blocked:
         _refusal_said()
     if run.done or run.paused:
@@ -872,6 +908,23 @@ def _unfinished(job: Job, crawl: checkpoint.Crawl, run: Run) -> int:
         f"FAIL {job.ds.id}: {run.failed}. {len(crawl.units)} responses saved; the next run goes on from there"
     )
     return _said_and_failed(said + (f" (last error: {error})" if error else ""))
+
+
+def _pages(job: Job, held: Storage | None, host: HostState) -> None:
+    """The page pictures, after the rows are stored, in a commit of their own. A refusal of the notes tab is
+    recorded for the host as any other is. No picture step fails the run; a refusal record that can't be sent does."""
+    if job.pages is None:
+        return
+    keeper, get = job.pages
+    with _minding(host, job.ds):  # a host already stopped is refused by the getter itself
+        _say(keeper.finish(get))
+    _say_if_stopped(job.ds.entry.source.host, job.lake)
+    if held is not None:
+        try:
+            held.save_pages()
+        except Exception as e:  # noqa: BLE001 - the rows are stored; a picture upload never fails the run
+            _say([f"::warning::{job.ds.id}: the page pictures weren't uploaded ({type(e).__name__})"])
+    host.save()  # a refusal of the notes tab stops the next job too; the rows are already stored
 
 
 def _attempts(job: Job, read: Reader, crawl: checkpoint.Crawl, sleep: Callable[[float], None]) -> Run:

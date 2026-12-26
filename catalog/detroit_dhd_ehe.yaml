@@ -54,6 +54,7 @@ caveats:
 - Groups are never added to make a total the dashboard did not show.
 - The Detroit Health Department states no terms for reuse.
 - The dashboard doesn't say whether the gender and race fractions are shares of clients in care.
+- "The tab's notes: a client served is a person with HIV/AIDS with at least one Ending the HIV Epidemic service in the calendar year; in care adds a medical visit that year; suppressed is a viral load under 200 copies/mL; gender and race groups with few clients are combined."
 gbd:
   location_column: null
   causes:

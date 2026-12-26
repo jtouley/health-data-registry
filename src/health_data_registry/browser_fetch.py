@@ -83,6 +83,19 @@ logger = logging.getLogger(__name__)
 
 SKIPPED_RESOURCES: Final = frozenset({"image", "font", "media"})
 CAPTURE_WAIT_S: Final = 30.0
+# For a picture: how long to wait for the page to go quiet, and then for its charts to draw.
+PICTURE_SETTLE_S: Final = 15
+PICTURE_DRAW_S: Final = 8
+# Bounds on the picture step: each frame's text, the height pictured (CSS pixels) and the PNG kept.
+PICTURE_TEXT_S: Final = 5
+PICTURE_FRAMES: Final = 10
+PICTURE_HEIGHT: Final = 4000
+PICTURE_MAX_BYTES: Final = 15_000_000
+# What a pictured load draws besides what a plain load asks for.
+DRAWN_RESOURCES: Final = frozenset({"image", "font"})
+# Twice the pixels for a picture: text recognition reads the small print of a footnote.
+PICTURE_WIDTH: Final = 1400
+PICTURE_CONTEXT: Final = {"viewport": {"width": PICTURE_WIDTH, "height": 1000}, "device_scale_factor": 2}
 # When a load is done. A page read for a data answer (capture) is done once that answer is in, which is waited for
 # apart: a dashboard can keep asking its server for things and never go quiet, and its data were then lost.
 LOADED_AT: Final = {False: "networkidle", True: "domcontentloaded"}
@@ -101,11 +114,24 @@ Resolver = Callable[[str], Sequence[str]]
 
 
 @dataclass(frozen=True)
+class PagePicture:
+    """The loaded page as a person would see it: a PNG of it and the text it carries."""
+
+    png: bytes
+    text: str
+    taken_at: str  # ISO 8601, UTC
+
+
+@dataclass(frozen=True)
 class BrowserResult:
     """The page as the browser received it, and the responses captured while it loaded."""
 
     page: FetchResult
     captured: tuple[FetchResult, ...]
+    picture: PagePicture | None = None
+    late_block: int | None = (
+        None  # a block answered during the picture: the data stand, the host is not asked again
+    )
 
 
 def _default_factory() -> AbstractContextManager[Any]:
@@ -271,6 +297,7 @@ class _ByteCap:
         self._oversized = oversized
         self._urls: dict[str, str] = {}  # request id -> address, of the answers that may be kept
         self._sizes: dict[str, int] = {}
+        self.stopped = False  # set once the load's outcome is settled (_settle)
         session = context.new_cdp_session(page)
         session.on("Network.responseReceived", self._seen)
         session.on("Network.dataReceived", self._arrived)
@@ -283,7 +310,7 @@ class _ByteCap:
 
     def _arrived(self, event: Any) -> None:
         request = event["requestId"]
-        if request not in self._urls:
+        if self.stopped or request not in self._urls:
             return
         self._sizes[request] = self._sizes.get(request, 0) + int(event["dataLength"])
         if self._sizes[request] > self._max or sum(self._sizes.values()) > TOTAL_BODY_CAPS * self._max:
@@ -609,6 +636,31 @@ def _check_answer(
         raise FetchRefused("http_error", f"The publisher answered with status {status}.", status=status)
 
 
+def _unpictured(
+    oversized: Sequence[str], refusals: Sequence[int], documents: Sequence[FetchResult]
+) -> list[object]:
+    """Why no picture is taken of this load: a size cap, or a refusal, after which the page is not kept open."""
+    challenged = [d.url for d in documents if is_blocked(d.status, d.content)]
+    return [*oversized, *refusals, *challenged]
+
+
+@contextmanager
+def _counting_late_blocks(late_blocks: Sequence[int], host: str) -> Iterator[None]:
+    """A load that fails anyway, with a block answered while it was pictured, is refused as blocked: the host is
+    recorded and not asked again. A load that succeeds keeps its data (BrowserResult.late_block)."""
+    try:
+        yield
+    except FetchRefused as e:
+        if not late_blocks or e.code == "blocked":
+            raise
+        raise FetchRefused(
+            "blocked",
+            f"{host} refused this program's request (its firewall or edge network blocked it), so nothing was "
+            "fetched. This is recorded and not worked around.",
+            status=late_blocks[0],
+        ) from e
+
+
 def _check_load(
     host: str,
     strays: Sequence[str],
@@ -671,6 +723,75 @@ def _finish_load(
     return False
 
 
+def _for_picture(picture: bool, launch: dict[str, Any]) -> tuple[frozenset[str], dict[str, Any]]:
+    """The resource types not loaded, and the browser context's extra settings.
+
+    A redirect does not pass through route(), so images and fonts are loaded only where no name but the page's host
+    resolves: there one that redirects elsewhere is never requested, and is simply not drawn.
+    """
+    if not picture:
+        return SKIPPED_RESOURCES, {}
+    alone = any("~NOTFOUND" in a for a in launch.get("args", []))
+    return (frozenset({"media"}) if alone else SKIPPED_RESOURCES), PICTURE_CONTEXT
+
+
+def _strayed(resp: Any, chain: list[str], reached: Callable[[str], bool], picture: bool) -> list[str]:
+    """The addresses of an answer that the rules don't allow. On a pictured load an image or font never counts: it
+    is loaded only where a redirect elsewhere is never requested (_for_picture), so it is just not drawn."""
+    if picture and resp.request.resource_type in DRAWN_RESOURCES:
+        return []
+    return [u for u in [resp.url, *chain, *_points_to(resp)] if not reached(u)]
+
+
+def _settle(page: Any, cap: _ByteCap, listener: Callable[[Any], None], late_blocks: list[int]) -> None:
+    """The load's outcome is settled before a picture: nothing that arrives while the page is drawn is kept, counted
+    or able to refuse the load. A block is still noted."""
+    cap.stopped = True
+    page.remove_listener("response", listener)
+
+    def blocked(resp: Any) -> None:
+        if int(resp.status) in BLOCK_STATUSES and resp.request.resource_type not in DRAWN_RESOURCES:
+            late_blocks.append(int(resp.status))
+
+    page.on("response", blocked)
+
+
+def _take_picture(
+    page: Any,
+    wanted: bool,
+    stopped: Sequence[object],
+    cap: _ByteCap,
+    listener: Callable[[Any], None],
+    late_blocks: list[int],
+) -> PagePicture | None:
+    """A picture of the whole page and the text of its frames, once its charts have drawn. None when the browser
+    can't give one: the data answer already captured is what the load is for, and never fails for a picture."""
+    if not wanted or stopped:  # ``stopped``: a load cut at a size cap, or refused (_unpictured)
+        return None
+    try:
+        _settle(page, cap, listener, late_blocks)
+        try:
+            page.wait_for_load_state("networkidle", timeout=PICTURE_SETTLE_S * 1000)
+        except Exception:  # noqa: BLE001 - a dashboard that keeps asking its server never goes quiet
+            logger.info("browser fetch: the page did not go quiet before its picture")
+        page.wait_for_timeout(PICTURE_DRAW_S * 1000)
+        texts = []
+        for frame in page.frames[:PICTURE_FRAMES]:
+            try:
+                texts.append(str(frame.locator("body").inner_text(timeout=PICTURE_TEXT_S * 1000)))
+            except Exception:  # noqa: BLE001 - a frame that left while it was read
+                logger.info("browser fetch: a frame's text could not be read")
+        clip = {"x": 0, "y": 0, "width": PICTURE_WIDTH, "height": PICTURE_HEIGHT}
+        png = page.screenshot(full_page=True, clip=clip, type="png", timeout=PICTURE_SETTLE_S * 1000)
+    except Exception as e:  # noqa: BLE001 - Playwright raises its own error types
+        logger.info("browser fetch: no picture of the page (%s)", type(e).__name__)
+        return None
+    if len(png) > PICTURE_MAX_BYTES:
+        logger.info("browser fetch: the picture of the page is too large to keep")
+        return None
+    return PagePicture(png, "\n".join(texts), datetime.now(UTC).isoformat())
+
+
 def _pin_rule(host: str, address: str) -> str:
     ip = ipaddress.ip_address(address.split("%", 1)[0])
     return f"MAP {host} {'[' + str(ip) + ']' if ip.version == 6 else str(ip)}"
@@ -717,6 +838,7 @@ def browser_fetch(
     resolve: Resolver | None = None,
     playwright: PlaywrightFactory = _default_factory,
     only_host: bool = False,
+    picture: bool = False,
 ) -> BrowserResult:
     """Open ``url`` in headless Chromium under the rules in the module doc.
 
@@ -737,6 +859,8 @@ def browser_fetch(
         only_host: no name but the page's own resolves, so a redirect to another host is never requested (a
             redirect does not pass through the request handler). Refused under an egress proxy, which resolves
             names itself.
+        picture: also give a PagePicture of the loaded page (page_pictures.py): images and fonts are then loaded,
+            from the same allowed hosts, so the page draws as a person sees it. The load is the same one.
 
     Raises:
         FetchRefused: "blocked" when the host refuses the client, "http_error" for another failed answer,
@@ -787,7 +911,7 @@ def browser_fetch(
 
     def route(r: Any) -> None:
         req = r.request
-        if req.resource_type in SKIPPED_RESOURCES:
+        if req.resource_type in skipped:
             r.abort()
         elif not request_allowed(req.url, allowed_hosts) or not public(_host(req.url)):
             aborted.append(req.url)
@@ -811,11 +935,13 @@ def browser_fetch(
         return urls
 
     documents: list[FetchResult] = []
+    late_blocks: list[int] = []  # blocks answered while the page was being pictured
+    shot: PagePicture | None = None
 
     def on_response(resp: Any) -> None:
         # Bodies are read as they arrive: once the page moves on, the browser no longer has them.
         request = resp.request
-        strays.extend(u for u in [resp.url, *chain(request), *_points_to(resp)] if not reached(u))
+        strays.extend(_strayed(resp, chain(request), reached, picture))
         is_document = (
             request.resource_type == "document"
             and request.is_navigation_request()
@@ -838,6 +964,7 @@ def browser_fetch(
     # Only what a browser needs: it runs publishers' scripts, so no server secret (a store's token, the signing key)
     # is ever in its environment.
     launch["env"] = {k: os.environ[k] for k in BROWSER_ENV if k in os.environ}
+    skipped, extra = _for_picture(picture, launch)
     page: Any = None
 
     def on_page(p: Any) -> None:
@@ -849,7 +976,11 @@ def browser_fetch(
         browser = _launch(pw, launch)
         try:
             context = browser.new_context(
-                user_agent=USER_AGENT, accept_downloads=True, service_workers="block", locale="en-US"
+                user_agent=USER_AGENT,
+                accept_downloads=True,
+                service_workers="block",
+                locale="en-US",
+                **extra,
             )
             # On the context, not the page, so a popup's requests meet the same handler.
             context.route("**/*", route)
@@ -891,17 +1022,20 @@ def browser_fetch(
                 if not kept_file:
                     _await_page_body(page, response, documents, oversized, until - time.monotonic())
                     dom = _document(page, host, rendered)
+                    stopped = _unpictured(oversized, refusals, documents)
+                    shot = _take_picture(page, picture, stopped, cap, on_response, late_blocks)
         finally:
             browser.close()
     asked_for_file = any(_names_a_file(u) for u in (url, *(d.final_url for d in documents)))
     file = started_download or kept_file or asked_for_file
-    _check_load(host, strays, oversized, refusals, documents, captured, file=file)
-    if (response is None and not kept_file) or not documents:  # nothing reached the page
-        raise FetchRefused("connect_failed", f"The browser got no answer from {host}.")
-    main = documents[-1]  # after any redirect, the page that was shown, or the file it went to
-    if not main.content and not captured:  # never an empty page as a success
-        raise FetchRefused("connect_failed", f"The browser got an empty answer from {host}.")
-    main = _rendered(main, dom, max_bytes, host)
+    with _counting_late_blocks(late_blocks, host):
+        _check_load(host, strays, oversized, refusals, documents, captured, file=file)
+        if (response is None and not kept_file) or not documents:  # nothing reached the page
+            raise FetchRefused("connect_failed", f"The browser got no answer from {host}.")
+        main = documents[-1]  # after any redirect, the page that was shown, or the file it went to
+        if not main.content and not captured:  # never an empty page as a success
+            raise FetchRefused("connect_failed", f"The browser got an empty answer from {host}.")
+        main = _rendered(main, dom, max_bytes, host)
     if aborted:
         logger.info("browser fetch: %d requests to other hosts were not made (host=%s)", len(aborted), host)
     if refused_by_policy:
@@ -910,4 +1044,5 @@ def browser_fetch(
     if popups:
         logger.info("browser fetch: %d popup windows were closed (host=%s)", len(popups), host)
     logger.info("browser fetched: host=%s bytes=%d captured=%d", host, len(main.content), len(captured))
-    return BrowserResult(page=main, captured=tuple(captured))
+    late = next(iter(late_blocks), None)
+    return BrowserResult(page=main, captured=tuple(captured), picture=shot, late_block=late)

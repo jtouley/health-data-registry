@@ -56,6 +56,7 @@ caveats:
   - "The bars are labelled 'Confirmed' but their data field reads 'Confirmed & Probable', and the dashboard doesn't say whether probable deaths are in them."
   - "The dashboard doesn't say whether a death is counted by residence in Detroit."
   - "The dashboard data don't say what makes a death a COVID-19 death (death certificate, positive test before death, or both)."
+  - "The deaths are placed on the reported date of death. The dashboard says all numbers are preliminary and subject to change."
 gbd:
   location_column: null
   causes:

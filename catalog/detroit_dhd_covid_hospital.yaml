@@ -47,7 +47,7 @@ codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicC
 caveats:
 - The updated date is shown without a year. That year is not guessed, and the date is not a column of
   this table.
-- Which hospitals are counted is not stated.
+- "Detroit hospitals, not patients who live in Detroit: the tab says its data are not restricted to Detroit residents, leave out the John D. Dingell VA Medical Center, start on 10/1/2020 and come from EMResource. It does not list the hospitals."
 - The Detroit Health Department states no terms for reuse.
 gbd:
   location_column: null
