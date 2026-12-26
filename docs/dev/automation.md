@@ -10,7 +10,7 @@ our own.
 | [`crawl-croi.yml`](../../.github/workflows/crawl-croi.yml) | Indexes CROI abstracts at CROI's robots.txt crawl delay, in slices of ~4.7 h | 00:23, 06:23, 12:23, 18:23 daily | Three private datasets (state, metadata, text) |
 | [`crawl-doi.yml`](../../.github/workflows/crawl-doi.yml) | Harvests each DOI-published conference in the catalog (IDWeek, SHEA, APIC, ICID and others), one job per conference | Wednesday 03:41 | One private dataset per conference |
 | [`keep-live.yml`](../../.github/workflows/keep-live.yml) | Reads each source that is read live and keeps its intermediate and mart tables privately (`ingest --scheduled`), never raw | 08:41 daily and after each Space deploy; each source when due | One private dataset, a folder per source |
-| [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026), its STI trends tables and its HIV tables | The 17th of each month, 09:13 (night in US time) | One private dataset per source |
+| [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026), its STI trends tables and its HIV tables | The 17th to the 23rd of each month, 09:13 (night in US time); after the 17th only what is left | One private dataset per source |
 | [`fill-dashboards.yml`](../../.github/workflows/fill-dashboards.yml) | Reads the dashboards whose catalog entry has `history` into dated private copies (`fill-private --if-due`); today five Detroit dashboards, weekly, and MDHHS measles, daily (the maintainer's decision of 23 Dec 2026) | 09:23 daily | One private dataset per source |
 | [`sitemaps.yml`](../../.github/workflows/sitemaps.yml) | Takes a weekly copy of the seed sitemaps named in the private settings, with the week's diff | Monday 04:43 | Private dataset `jtouley/health-data-registry-ops-sitemaps`; an issue when refused |
 | [`document-watch.yml`](../../.github/workflows/document-watch.yml) | Re-reads saved publisher documents for new editions and their linking pages for new documents ([Weekly document check](#weekly-document-check-document-watchyml)) | Wednesday 02:23 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `documents/`; an issue when it fails |
@@ -374,7 +374,7 @@ editions of MDHHS's HIV tables (`mdhhs_hiv_trends`, `mdhhs_hiv_trends_2015_2024`
 (`mdhhs_sti_trends`, `mdhhs_sti_trends_2015_2024`), one PDF each, read in a browser, so the job runs in Playwright's
 image: michigan.gov's terms forbid copying, and the maintainer decided on
 11 Dec 2026 (#549), knowing that, to keep a private copy anyway, never published. One job per source
-(`fail-fast: false`, 360-minute timeout, its own concurrency group) runs
+(`fail-fast: false`, 360-minute timeout, one at a time) runs
 `health-data-registry ingest <source>`, which stores one partition per declared place
 (`$HDR_LAKE/private/<source>/<partition>.jsonl` and its manifest), each written as soon as its pages are read, at
 least 10 s between pages with the time saved before each request. A run that stops part-way keeps and uploads the
@@ -385,7 +385,26 @@ it in memory on each question, so the fill is the only steady reader of the publ
 the store doesn't hold yet, or any place when the store can't be reached, is read live for that answer only and
 says so; with no live read possible, the answer says so and points to the publisher's own tables. The fill runs at
 night in US time; the hosted server's rare live reads of the same host (a missing place, or MDHHS's measles
-dashboard) are paced in that server's memory, not by the fill's lock, so the two can overlap.
+dashboard) are paced in that server's memory, not by the fill, so the two can overlap.
+
+**One reader per host.** The fill's jobs run one at a time, in the concurrency group `publisher-reads`, which the
+sitemap, dashboard-scan, document-watch and live-check jobs share: the other jobs of ours that read government
+sites. A group keeps one job waiting; if a third arrives, GitHub drops the waiting one, and the fill's next run
+carries on. The weekly refresh reads no host a fill reads (a test holds that), and the drift check skips these
+sources, whose own job checks what it reads. The jobs share one private ops dataset, `host-state`: the time of the
+last request to each host, a recorded refusal, and what this workflow run has asked for.
+
+**A refusal stops everyone.** The first 401, 403, 429 or block page from a host ends the run's reads of it, with no
+retry, and is written to `host-state`. For `fetching.refused_wait_hours` no ingest job asks that host for anything,
+and the sitemap, dashboard-scan and document-watch jobs read the same record before they start
+(`health-data-registry host-state`). The stored copies stay as they are.
+
+**List first, then small batches** (the source's `fetching` block in the catalog). The listing page is read once a
+run and every file link it holds is saved with its link text and the date first listed. A saved file whose address
+names its edition (`version_params`) isn't asked for again; one without is asked for conditionally, at most once in
+`recheck_days`. A run asks a host for at most `files_per_run` files, at least `file_gap_s` apart and never under
+10 s; the rest wait for the next run, in the catalog's order. So the schedule runs on the 17th and the six days
+after it: a source read whole asks nothing on those days, unless a run is started by hand.
 
 ### Sitemap snapshots (`sitemaps.yml`)
 
