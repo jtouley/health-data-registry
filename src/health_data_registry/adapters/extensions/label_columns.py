@@ -40,6 +40,8 @@ class Rule(Strict):
     when: dict[_Name, str] = Field(default_factory=dict)
     source: _Name | None = Field(default=None, alias="from")
     then: str = Field(min_length=1, max_length=400)
+    # the text is a spreadsheet's day number (an xlsx date cell as stored): the column gets the date it stands for
+    day_number: bool = False
 
     @field_validator("when")
     @classmethod
@@ -116,8 +118,18 @@ def _rule_sql(rule: Rule) -> tuple[str, str]:
     return " AND ".join(tests), " || ".join(parts)
 
 
+def _date_sql(value: str) -> str:
+    """The date, as YYYY-MM-DD text, that a day number of a workbook's 1900 date system stands for (day 0 is 30
+    December 1899, which is right for every date from March 1900 on); NULL for anything but a whole day number from
+    36526 (1 January 2000) to 73415 (31 December 2100), so no date is guessed."""
+    day = f"TRY_CAST(CASE WHEN regexp_full_match(trim({value}), '[0-9]{{5}}') THEN trim({value}) END AS INTEGER)"
+    return f"CASE WHEN {day} BETWEEN 36526 AND 73415 THEN strftime(DATE '1899-12-30' + {day}, '%Y-%m-%d') END"
+
+
 def _column_sql(rules: list[Rule]) -> str:
-    cases = [_rule_sql(r) for r in rules]
+    cases = [
+        (test, _date_sql(value) if r.day_number else value) for r in rules for test, value in [_rule_sql(r)]
+    ]
     if not cases[-1][0]:
         if len(cases) == 1:
             return cases[0][1]

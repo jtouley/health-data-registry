@@ -1,0 +1,116 @@
+# 0.1.0: all-ages (Total) coverage by week; other groups are read with query_sql.
+dataset: mdhhs_resp_imm_weekly_2024_25
+version: 0.1.0
+dimensions:
+- name: place
+  column: place
+  type: categorical
+  description: Michigan, county, Detroit or No County.
+  non_additive: true
+  non_additive_reason: percents are never added
+- name: week_ending
+  column: week_ending
+  type: time
+  description: Week-ending date.
+  non_additive: true
+  non_additive_reason: running figures overlap
+  grain: week
+- name: vaccine
+  column: vaccine
+  type: categorical
+  description: Which vaccine.
+  non_additive: true
+  non_additive_reason: different vaccines
+  said_always: true
+- name: demographic_type
+  column: demographic_type
+  type: categorical
+  description: AgeGroup, RaceEthnicity or Total.
+  non_additive: true
+  non_additive_reason: percents are never added
+- name: demographic
+  column: demographic
+  type: categorical
+  description: The group.
+  non_additive: true
+  non_additive_reason: percents are never added
+  said_always: true
+measures:
+- name: coverage
+  column: coverage
+  kind: percent
+  unit: percent
+  description: Percent vaccinated so far in the season.
+metrics:
+- name: coverage_to_week
+  description: Running coverage through a week, as printed; never added up.
+  measure: coverage
+  aggregation: none
+  exclude_total_rows: false
+  uncertainty: none
+  uncertainty_reason: MDHHS gives no interval.
+series:
+- condition: Influenza
+  label: Influenza immunization coverage by week, statewide and by county, all ages (MDHHS 2024-25 workbook)
+  metric: coverage_to_week
+  measure: percent
+  filters:
+    vaccine: Influenza
+    demographic_type: Total
+  location_dimension: place
+  time_dimension: week_ending
+  asked_with:
+  - immunization
+  - coverage
+  - vaccination
+  - vaccine
+  - shot
+  - antibody
+- condition: COVID-19
+  label: COVID-19 immunization coverage by week, statewide and by county, all ages (MDHHS 2024-25 workbook)
+  metric: coverage_to_week
+  measure: percent
+  filters:
+    vaccine: COVID-19
+    demographic_type: Total
+  location_dimension: place
+  time_dimension: week_ending
+  asked_with:
+  - immunization
+  - coverage
+  - vaccination
+  - vaccine
+  - shot
+  - antibody
+- condition: RSV
+  label: RSV immunization coverage by week, statewide and by county, all ages, infants (MDHHS 2024-25 workbook)
+  metric: coverage_to_week
+  measure: percent
+  filters:
+    vaccine: RSV-Infant
+    demographic_type: Total
+  location_dimension: place
+  time_dimension: week_ending
+  asked_with:
+  - immunization
+  - coverage
+  - vaccination
+  - vaccine
+  - shot
+  - antibody
+- condition: RSV
+  label: RSV immunization coverage by week, statewide and by county, all ages, adults 50 and older (MDHHS 2024-25 workbook)
+  metric: coverage_to_week
+  measure: percent
+  filters:
+    vaccine: RSV-50+
+    demographic_type: Total
+  location_dimension: place
+  time_dimension: week_ending
+  asked_with:
+  - immunization
+  - coverage
+  - vaccination
+  - vaccine
+  - shot
+  - antibody
