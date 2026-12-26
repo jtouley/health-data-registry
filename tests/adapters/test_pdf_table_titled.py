@@ -149,6 +149,31 @@ def test_rows_with_no_section_heading_start_at_the_declared_row_and_end_at_the_d
         parse_titled([page(words)], spec(first_row="2017", last_row="2019", rows=2))
 
 
+def test_a_heading_with_numbers_is_a_heading_and_a_heading_over_headings_is_kept_on_its_rows() -> None:
+    words = [
+        *head(),
+        *said("Reasons for waiting", 100),
+        *said("Money problems, past 12 months", 112),
+        *said("Yes", 124),
+        *figures(124, "1", "1.0", "0.5–1.5"),
+        *said("Total", 136),
+        *figures(136, "1", "1.0", "0.5–1.5"),
+    ]
+    given = spec(
+        headings=compile_pattern("Money problems, past 12 months"),
+        groups=compile_pattern("Reasons for waiting"),
+        rows=2,
+    )
+    first, total = parse_titled([page(words)], given)
+    assert (first.group, first.section, first.label, first.unplaced) == (
+        "Reasons for waiting",
+        "Money problems, past 12 months",
+        "Yes",
+        [],
+    )
+    assert total.group == ""
+
+
 @pytest.mark.parametrize(
     ("over", "why"),
     [

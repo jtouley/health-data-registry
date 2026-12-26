@@ -1,0 +1,646 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_mmp_characteristics
+name: 'Medical Monitoring Project: characteristics, care and behaviors of adults with diagnosed HIV'
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: 'CDC''s Medical Monitoring Project item tables for U.S. adults with diagnosed HIV, 2015 to 2022: who they are,
+    their care and treatment, health and behaviors.'
+  usage: Ask a headline item by its series, or read any item by table_number, row_group and row_label. The percentage and
+    interval are CDC's weighted estimates; the count is unweighted respondents.
+  limitations: National only, all adults together. Items are worded and defined differently between reports. Not every item
+    is printed in every cycle.
+  authoritativeDefinitions: &id001
+  - type: businessDefinition
+    url: https://stacks.cdc.gov/view/cdc/159149
+    description: '2022 report (HIV Surveillance Special Report 36): Tables 2-8, 10-15, 20 and 21 and their notes'
+context:
+  instructions: Use for what share of adults with diagnosed HIV have a characteristic, got a service of care or report a behavior.
+    For splits by gender, age, race/ethnicity or sexual orientation use cdc_mmp_by_group; for needs for services use cdc_mmp_services.
+  constraints:
+  - id: count-is-not-cases
+    constraint: Do not read unweighted_count as a number of people with HIV, and do not work a percentage or rate out from
+      it.
+    authoritativeDefinitions:
+    - type: businessDefinition
+      url: https://stacks.cdc.gov/view/cdc/159149
+  - id: dash-is-not-zero
+    constraint: 'Do not read a dash as zero: CDC withheld an unstable estimate.'
+    authoritativeDefinitions:
+    - type: businessDefinition
+      url: https://stacks.cdc.gov/view/cdc/159149
+  - id: wording-changes
+    constraint: Do not compare an item across cycles without saying so where CDC's wording for it differs.
+    authoritativeDefinitions:
+    - type: businessDefinition
+      url: https://stacks.cdc.gov/view/cdc/159149
+  - id: not-the-general-population
+    constraint: Do not give a figure without saying it is of adults 18 and over with diagnosed HIV.
+    authoritativeDefinitions:
+    - type: businessDefinition
+      url: https://stacks.cdc.gov/view/cdc/159149
+  verifiedStatements:
+  - question: What share of adults with HIV smoke cigarettes?
+  - question: How common is major depression among adults with HIV?
+  - question: What share of adults with HIV had a flu shot in 2022?
+servers:
+- id: stacks_cdc_gov
+  server: stacks.cdc.gov
+  type: custom
+  location: https://stacks.cdc.gov/view/cdc/
+  description: The report's landing page on CDC Stacks, which links its PDF. The declared tables are read from where their
+    words sit on the page.
+schema:
+- name: cdc_mmp_characteristics
+  physicalName: cdc_mmp_characteristics
+  physicalType: table
+  logicalType: object
+  description: One row per printed answer, item, column set and cycle, as Tables 2-8, 10-15, 20 and 21 print them.
+  dataGranularityDescription: cycle_year x table_number x outcome x row_number
+  authoritativeDefinitions: *id001
+  customProperties:
+  - property: totalRows
+    value: row_label = 'Total'
+    description: The 'Total' row of each table is all respondents; it sits beside the answers.
+  - property: tableShape
+    value: rate_table
+  - property: conformedDimensions
+    value:
+      place:
+        match: label
+        column: geography
+        places:
+          United States:
+            key: USA
+            level: nation
+      time:
+        year: cycle_year
+      condition:
+        none: every row is HIV; the item is in row_group and item
+  quality:
+  - id: rows_raw_to_staging
+    type: custom
+    engine: dbt-expectations
+    implementation:
+      check: row_count_matches
+      model: staging
+      compare: raw
+    dimension: consistency
+    severity: error
+    description: Staging has exactly as many rows as the raw load it types.
+  - id: rows_staging_to_intermediate
+    type: custom
+    engine: dbt-expectations
+    implementation:
+      check: row_count_matches
+      model: intermediate
+      compare: staging
+    dimension: consistency
+    severity: error
+    description: The intermediate model only adds columns beside each staging row.
+  - id: load_within_refresh
+    type: custom
+    engine: dbt-expectations
+    implementation:
+      check: load_within_sla
+      model: staging
+      sla: frequency
+    dimension: timeliness
+    severity: warn
+    description: The latest load is no older than the yearly cadence in slaProperties.
+  - id: interval_read
+    type: sql
+    dimension: consistency
+    severity: error
+    query: SELECT COUNT(*) FROM {object} WHERE interval_text IS NOT NULL AND interval_text NOT IN ('—', '–') AND (interval_low
+      IS NULL OR interval_high IS NULL)
+    mustBe: 0
+    description: A printed interval that is not a dash is always read into both its ends.
+  - id: one_row_per_answer
+    type: sql
+    dimension: uniqueness
+    severity: error
+    query: SELECT COUNT(*) FROM (SELECT cycle_year, table_number, outcome, group_heading, row_group, row_label FROM {object}
+      GROUP BY ALL HAVING COUNT(*) > 1) d
+    mustBe: 0
+    description: 'One answer under one heading is printed once: a repeat would be two items read as one.'
+  - id: one_row_per_item
+    type: sql
+    dimension: uniqueness
+    severity: error
+    query: SELECT COUNT(*) FROM (SELECT cycle_year, item, population_base FROM {object} WHERE item IS NOT NULL GROUP BY ALL
+      HAVING COUNT(*) > 1) d
+    mustBe: 0
+    description: A named item is one row a cycle for each base.
+  properties:
+  - name: cycle_year
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: The calendar year the cycle began in, read from the report's own cover ('2015 Cycle (June 2015–May 2016)').
+      A cycle runs June to May and is not a calendar year.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: cycle_year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: cycle
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The data collection cycle as the report's cover prints it, such as '2022 Cycle (June 2022–May 2023)'.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: cycle
+  - name: table_number
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The table the row was read from, as its caption numbers it.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: table_number
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: outcome
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The declared name of the columns: ''%'' where a table has one set of columns, ''Total population'' and ''Sexually
+      active'' in Table 5.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: outcome
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: row_number
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: The row's place in the reading of its report (tables in the catalog's order).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: row_number
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: group_heading
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The heading above the item's heading, where CDC nests them (Table 7's two 'Reasons for ... ART' lists, which
+      repeat the same items).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: group_heading
+    - property: mayBeEmpty
+      value: true
+  - name: row_group
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The heading over the answers, as printed, footnote letters kept (the item the answers are about).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: row_group
+    - property: mayBeEmpty
+      value: true
+  - name: row_label
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The answer as printed (for example 'Yes', 'No', 'Current smoker', 'Total'). Where a heading wraps in a print,
+      its end can open the label.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: row_label
+  - name: item
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: This registry's name for a headline answer that has a series of its own; empty for every other row, which
+      row_group and row_label describe.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: item
+    - property: mayBeEmpty
+      value: true
+    quality:
+    - id: item_named
+      dimension: conformity
+      severity: error
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - current_cigarette_smoking
+        - e_cigarette_use_past_30_days
+        - binge_drinking_past_30_days
+        - noninjection_drug_use_past_12_months
+        - injection_drug_use_past_12_months
+        - major_depression
+        - partner_violence_past_12_months
+        - forced_sex_past_12_months
+        - retained_in_care_past_12_months
+        - missed_care_visit_past_12_months
+        - prescribed_art_past_12_months
+        - influenza_vaccination_past_12_months
+        - sustained_viral_suppression
+        - all_three_sti_tests_past_12_months
+        - homeless_past_12_months
+        - transgender
+      mustBe: 0
+      description: Every named item is one the catalog declares.
+  - name: population_base
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Who the percentage is of: ''All adults'' with diagnosed HIV, or ''Sexually active adults'' (Table 5''s second
+      columns).'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: population_base
+    quality:
+    - id: base_known
+      dimension: conformity
+      severity: error
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - All adults
+        - Sexually active adults
+      mustBe: 0
+      description: The two bases the tables print.
+  - name: table_title
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Words of the table's caption, as the catalog declares them and the reader found them.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: table_title
+  - name: geography
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: '''United States'': each table''s title says the estimates are for the United States.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: geography
+  - name: unweighted_count
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: 'CDC''s ''No.'': the unweighted number of survey respondents giving the answer. It is not a number of people
+      with HIV in the United States, and no rate or case count comes from it. Empty where CDC printed a dash or nothing; on
+      the Total row it counts every respondent.'
+    quality:
+    - id: count_not_negative
+      dimension: conformity
+      severity: error
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE unweighted_count < 0
+      mustBe: 0
+      description: A count of respondents is never negative.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: count_text
+    - property: unit
+      value: '1'
+    - property: missingCodes
+      value:
+      - —
+      - –
+    - property: thousandsSeparator
+      value: ','
+  - name: count_text
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: CDC's 'No.' cell exactly as printed.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: count_text
+  - name: estimate
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: CDC's weighted column percentage. Empty where CDC printed a dash, or nothing; a value CDC marks '*' is kept,
+      with the mark in estimate_mark.
+    quality:
+    - id: estimate_present
+      dimension: completeness
+      severity: error
+      type: sql
+      query: SELECT CASE WHEN COUNT(estimate) = 0 THEN 1 ELSE 0 END FROM {object}
+      mustBe: 0
+      description: 'The estimate column is never empty throughout: that would mean the split of the printed text failed.'
+    - id: estimate_read_or_withheld
+      dimension: consistency
+      severity: error
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE estimate IS NULL AND estimate_text IS NOT NULL AND estimate_text NOT IN ('—',
+        '–')
+      mustBe: 0
+      description: A printed estimate that is not a dash is always read as a number.
+    - id: estimate_inside_interval
+      dimension: consistency
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE interval_type = '95% CI' AND (estimate < interval_low OR estimate > interval_high)
+      mustBe: 0
+      description: A printed estimate lies inside its own printed 95% interval.
+    - id: estimate_in_range
+      dimension: conformity
+      severity: error
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE estimate < 0 OR estimate > 100
+      mustBe: 0
+      description: A percentage lies from 0 to 100.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: estimate_number
+    - property: unit
+      value: '%'
+    - property: measureMeaning
+      value:
+        is: CDC's weighted survey percentage of U.S. adults with diagnosed HIV (or of those sexually active) giving one answer
+          about one item in one June-to-May data collection cycle.
+        isNot: Not a count or rate of people with HIV, not a figure about the general population, and not a calendar-year
+          figure; the unweighted count beside it is survey respondents.
+  - name: estimate_text
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The estimate cell exactly as printed, '*' and dashes included.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: estimate_text
+  - name: estimate_mark
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'CDC''s mark on the estimate: ''*'' read with caution (the estimate is printed), a dash where CDC withheld
+      it (no number). Each report''s own notes give the criteria.'
+    authoritativeDefinitions:
+    - type: businessDefinition
+      url: https://stacks.cdc.gov/view/cdc/159149
+      description: '2022 report, table notes: excluded estimates and the asterisk'
+    - type: businessDefinition
+      url: https://stacks.cdc.gov/view/cdc/94012
+      description: '2015 report, table notes: excluded values and the asterisk'
+    enum:
+    - value: '*'
+      label: interpret with caution
+      description: 'Marked by CDC as to be interpreted with caution: 2015-2018, a denominator sample size under 30 or a wide
+        interval (the exact criteria differ by table); 2019 on, an absolute CI width of 30 or more, or 5 to 30 with a relative
+        width over 130%, or an estimate of 0% or 100%.'
+    - value: —
+      label: withheld
+      description: 'Not published: CDC excludes unstable estimates (coefficient of variation 0.30 or more; from 2019 also
+        a denominator sample size under 30). Never zero.'
+    - value: –
+      label: withheld
+      description: 'Not published: the 2019 report prints a short dash in place of a withheld value. Never zero.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: estimate_mark
+    - property: flagFor
+      value: estimate
+  - name: interval_low
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'Lower end of the printed interval: CDC''s 95% confidence interval, or the lower quartile where the report
+      prints an interquartile range (interval_type).'
+    quality:
+    - id: interval_in_order
+      dimension: conformity
+      severity: error
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE interval_low > interval_high
+      mustBe: 0
+      description: An interval's lower end is never above its upper end (an exact structural fact of an interval).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: interval_low
+    - property: unit
+      value: '%'
+  - name: interval_high
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Upper end of the printed interval (see interval_low).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: interval_high
+    - property: unit
+      value: '%'
+  - name: interval_text
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The interval cell exactly as printed.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: interval_text
+  - name: estimate_type
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: '''percent'': a weighted percentage.'
+    quality:
+    - id: estimate_type_known
+      dimension: conformity
+      severity: error
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - percent
+      mustBe: 0
+      description: The tables print percentages only.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: estimate_type
+  - name: interval_type
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: '''95% CI'' in every report.'
+    quality:
+    - id: interval_type_known
+      dimension: conformity
+      severity: error
+      type: library
+      metric: invalidValues
+      arguments:
+        validValues:
+        - 95% CI
+      mustBe: 0
+      description: The two kinds the tables print.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: interval_type
+  - name: page_number
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: The PDF page the row was read from.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: page_number
+  - name: unplaced_text
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'What of this row the reader couldn''t place: words as printed, or why (no label, no values, no heading).
+      Empty on a row read whole.'
+    quality:
+    - id: every_cell_placed
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE unplaced_text IS NOT NULL
+      mustBe: 0
+      description: Every word of every row was placed in its column; a row kept with unplaced text may have an empty cell.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: unplaced_text
+    - property: mayBeEmpty
+      value: true
+  - name: heading_printed
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: CDC's own header words over the outcome's three columns, in reading order, footnote letters included. 'outcome'
+      and 'measure' are this registry's names for it, not CDC's.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: heading_printed
+  - name: document_url
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The report PDF on CDC Stacks.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_url
+  - name: document_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The sha256 fingerprint of the PDF's bytes as CDC Stacks sent them.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_sha256
+  - name: document_retrieved_at
+    physicalType: TIMESTAMP
+    logicalType: timestamp
+    required: true
+    description: When the PDF was fetched (UTC).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_retrieved_at
+slaProperties:
+- property: frequency
+  value: 1
+  unit: y
+  driver: analytics
+customProperties:
+- property: licence
+  value: public-domain-us-federal
+- property: citation
+  value: Centers for Disease Control and Prevention. Behavioral and Clinical Characteristics of Persons with Diagnosed HIV
+    Infection, Medical Monitoring Project, United States. HIV Surveillance Special Report. CDC Stacks (accessed <retrieved_at>).
+- property: refresh
+  value: irregular
+- property: rawLoad
+  value:
+    mode: snapshot
+  description: Each load reads every declared report.
+- property: geographyBasis
+  value: United States estimates from the MMP sample of persons living with diagnosed HIV in participating jurisdictions,
+    weighted to the national population
+- property: unreliableRule
+  value:
+    kind: none
+    description: CDC marks estimates with '*' ('should be interpreted with caution') and withholds unstable ones with a dash;
+      both are kept in estimate_mark.
+- property: openQuestions
+  value:
+  - Which items does CDC consider comparable across cycles? Wording and definitions change between reports.
+  - The 2021 report is a browser print of CDC's web tables; one heading there wraps so that its end opens a row label. Is
+    there a PDF of CDC's own for that cycle?
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-26'
+    url: https://stacks.cdc.gov/view/cdc/159149/cdc_159149_DS1.pdf
+    quotes:
+    - The HIV Surveillance Special Report is not copyrighted and may be used and copied without permission.
+    - Note. Numbers might not add to total because of “don’t know” and skipped (missing) responses. Percentages might not
+      sum to 100 because of rounding.
+    supports: Licence and table notes.
+  - retrieved_at: '2026-12-26'
+    url: https://stacks.cdc.gov/view/cdc/159149
+    quotes:
+    - 'Rights: Public Domain'
+    supports: Licence.
