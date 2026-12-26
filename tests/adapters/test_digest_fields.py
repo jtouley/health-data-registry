@@ -54,6 +54,7 @@ ALWAYS_WRITTEN: dict[str, set[str]] = {
     "ItemNumber": {"field", "field_pattern", "heading", "link_text_pattern", "number_like"},
     "JsonRecords": {"array_field", "arrays", "document_fields"},
     "LabelColumn": {"column", "field"},
+    "LinkedFiles": {"field", "link_text_pattern", "max_files"},
     "ListingConfig": {
         "expected",
         "fields",

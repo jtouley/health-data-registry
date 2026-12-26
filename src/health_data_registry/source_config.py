@@ -710,6 +710,29 @@ class DashboardExportConfig(Strict):
         return self.atlasplus.request
 
 
+class LinkedFiles(Strict):
+    """The files a page links (``api_url`` is that page), for a publisher whose file addresses change with each
+    edition: each link whose whole text matches ``link_text_pattern`` and whose address is in the source's own
+    scope is one file, and the pattern's one group (a county's name) is carried on its records under ``field``.
+
+    Each file is its own request and raw fetch. A file that can't be read is kept as fetched and listed with the
+    load, and the others still load; a load where no file can be read is refused.
+    """
+
+    link_text_pattern: str
+    field: str = Field(pattern=r"^[a-z][a-z0-9_]{0,40}$")
+    max_files: int = cap(1, ceiling=200)
+
+    @field_validator("link_text_pattern")
+    @classmethod
+    def _pattern(cls, v: str) -> str:
+        return safe_pattern(v, groups=1)
+
+
+# The fields of a record read cell by cell (HttpsFileConfig.cells).
+CELL_FIELDS: Final = ("sheet_name", "sheet_row", "sheet_column", "value", "number_format", "merged_range")
+
+
 class HttpsFileConfig(Strict):
     """One file over HTTPS: csv or xlsx, alone, as one named member of a zip archive, or as several named members of
     one zip archive that share one header (``zip_members``, read in the order named, as one table), or that each
@@ -735,7 +758,7 @@ class HttpsFileConfig(Strict):
     # (a member's columns another lacks are absent from its rows), and every record carries the member it came from
     # under this field (metadata the adapter adds, declared in the contract). Never with a declared request.
     member_field: Annotated[str | None, LATER] = Field(default=None, pattern=r"^[a-z][a-z0-9_]{0,40}$")
-    sheet: str | None = None  # xlsx only, and required: by name, never by position
+    sheet: str | None = None  # xlsx only, and required unless cells: by name, never by position
     header_row: int = cap(1, ceiling=1_000)  # 1-based
     # Label rows printed above the header row (a header over several rows: 'Diagnosis, 2024' over 'Persons aged >=13
     # years' over 'No.'): each column's label is its cells in those rows and the header row, top to bottom, joined by
@@ -781,8 +804,19 @@ class HttpsFileConfig(Strict):
     # format json: a larger document is refused; the ceiling is the fetcher's own cap on any body (fetch.get)
     max_document_bytes: int = cap(20_000_000, ceiling=50_000_000)
 
+    # xlsx only: a report sheet that isn't one table (blocks of labelled figures). One record per filled cell
+    # (CELL_FIELDS), every value as stored, so no layout is assumed at load and staging reads the blocks. Without
+    # sheet:, the workbook's only visible sheet is read, and a workbook with several is refused.
+    cells: Annotated[bool, LATER] = False
+    linked: Annotated[LinkedFiles | None, LATER] = None
+
     # A declared POST (ADR 0021), for a publisher whose download answers only a POST; absent: a GET, as before.
     request: Annotated[PostRequest | None, LATER] = None
+
+    @property
+    def _sheet_settled(self) -> bool:
+        """Which sheet is read is said: by name, or for cells, as the workbook's only one."""
+        return self.sheet is not None or self.cells
 
     def added_fields(self) -> list[str]:
         """The metadata fields the config adds to every record (row_field, member_field, printed_fields and
@@ -790,6 +824,7 @@ class HttpsFileConfig(Strict):
         return [
             f
             for f in (
+                self.linked.field if self.linked else None,
                 self.row_field,
                 self.member_field,
                 *(p.field for p in self.printed_fields),
@@ -833,7 +868,7 @@ class HttpsFileConfig(Strict):
             raise ValueError(
                 "expected_sha256 pins one file, so it can't be used with a request that declares more than one body"
             )
-        if (self.format == "xlsx") != (self.sheet is not None):
+        if (self.format == "xlsx") != self._sheet_settled:
             raise ValueError("an xlsx file names its sheet (sheet:), and only an xlsx file does")
         if self.format == "xlsx" and self.encoding != "utf-8":
             raise ValueError("encoding applies to csv only; an xlsx file declares its own")
@@ -901,6 +936,39 @@ class HttpsFileConfig(Strict):
                 raise ValueError(
                     "query_years.echo_field is one of json_records.document_fields, so every row keeps it"
                 )
+        return self
+
+    @model_validator(mode="after")
+    def _cells_and_linked(self) -> HttpsFileConfig:
+        if self.cells:
+            table: dict[str, Any] = {
+                "header_row": 1,
+                "header_rows_above": 0,
+                "join_header_line_breaks": False,
+                "row_field": None,
+                "label_column": None,
+                "skip_footer_rows": 0,
+                "footer_first_row": None,
+                "zip_member": None,
+                "zip_members": None,
+            }
+            if self.format != "xlsx":
+                raise ValueError("cells applies to an xlsx file only")
+            if (
+                self.printed_fields
+                or self.section_rows
+                or any(getattr(self, k) != v for k, v in table.items())
+            ):
+                raise ValueError(
+                    "cells reads the sheet as it is, so no header, footer, section, row or zip setting applies"
+                )
+        if self.linked is not None and (
+            self.format == "json" or self.request is not None or self.expected_sha256 is not None
+        ):
+            raise ValueError("linked files are csv or xlsx files read with GET, with no pinned sha256")
+        taken = set(CELL_FIELDS) if self.cells else set()
+        if self.linked is not None and self.linked.field in taken:
+            raise ValueError(f"{self.linked.field} is a field every cell record has; name it something else")
         return self
 
     @model_validator(mode="after")

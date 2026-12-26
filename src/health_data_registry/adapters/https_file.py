@@ -52,6 +52,10 @@ request; the getter follows no redirect for such a source, so each hop comes bac
 ``scope_paths``, or beside a declared request, is refused when the catalog loads. The manifest names the metadata the
 link came from (``resolved_from`` and its sha256), after the file itself.
 
+Two settings serve a publisher of report workbooks. ``linked`` reads the files a page links by their link text,
+one per place, listing any that can't be read and loading the rest. ``cells`` reads a report sheet that isn't a
+table as one record per filled cell, so no layout is assumed at load.
+
 Refused rather than guessed: a file whose sha256 is not the pinned ``expected_sha256``, an empty or repeated
 header label, a ``zip_members`` member whose header differs from the first's (without ``member_field``) or
 spells a label as an earlier member's does but in another case (with it), a CSV line with the wrong number of
@@ -73,9 +77,9 @@ import json
 import re
 from collections.abc import Iterator
 from typing import Any
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
 
-from health_data_registry.access import redact_url
+from health_data_registry.access import ScopeRefused, in_scope, normalise, redact_url
 from health_data_registry.adapters import (
     DOCUMENT_FIELDS,
     Fetcher,
@@ -83,18 +87,29 @@ from health_data_registry.adapters import (
     Page,
     Read,
     Scoped,
+    parse_page,
     resolve_file,
+    set_aside,
     with_document,
 )
 from health_data_registry.adapters.archive import Caps, read_member, read_members
 from health_data_registry.adapters.extensions import resolved
-from health_data_registry.adapters.xlsx import SheetTooLong, merged_in_row, merged_origins, read_sheet
+from health_data_registry.adapters.html import Element
+from health_data_registry.adapters.xlsx import (
+    SheetTooLong,
+    merged_in_row,
+    merged_origins,
+    only_sheet,
+    read_sheet,
+)
 from health_data_registry.registry import CatalogEntry
 from health_data_registry.source_config import (
+    CELL_FIELDS,
     FORMAT_SUFFIX,
     HttpsFileConfig,
     JsonRecords,
     LabelColumn,
+    LinkedFiles,
     match_whole,
 )
 from health_data_registry.store import RawFetch
@@ -503,11 +518,48 @@ def _rows(
     return records, heading_rows
 
 
+def _cells(
+    where: str, cfg: HttpsFileConfig, data: bytes, caps: Caps, limit: int
+) -> tuple[list[str], list[dict[str, str | None]], int, int, list[str]]:
+    """A report sheet as one record per filled cell, in reading order: where it is, the stored value, its number
+    format and, on the first cell of a merged range, the range. Nothing about the sheet's layout is assumed."""
+    sheet = cfg.sheet if cfg.sheet is not None else only_sheet(data, caps)
+    try:
+        cells, merged, inflated = read_sheet(data, sheet, caps, max_rows=limit)
+    except SheetTooLong as e:
+        raise _TooManyRows(f"{where}: {e}") from e
+    spans = {ref.split(":")[0]: ref for ref in merged}
+    records: list[dict[str, str | None]] = []
+    for r, row in enumerate(cells, start=1):
+        for c, cell in enumerate(row, start=1):
+            if cell.value is None or cell.value == "":
+                continue
+            column = _column_letters(c)
+            values = (sheet, str(r), column, cell.value, cell.number_format, spans.get(f"{column}{r}"))
+            records.append(dict(zip(CELL_FIELDS, values, strict=True)))
+    if not records:
+        raise LayoutError(f"{where}: the sheet {sheet!r} has no filled cell")
+    if len(records) > limit:
+        raise _TooManyRows(f"{where}: the file has more than {limit:,} filled cells")
+    return list(CELL_FIELDS), records, 0, inflated, []
+
+
+def _column_letters(n: int) -> str:
+    """A 1-based column number as a spreadsheet writes it: 1 is A, 27 is AA."""
+    out = ""
+    while n:
+        n, k = divmod(n - 1, 26)
+        out = chr(ord("A") + k) + out
+    return out
+
+
 def _table(
     where: str, entry: CatalogEntry, cfg: HttpsFileConfig, data: bytes, caps: Caps, limit: int
 ) -> tuple[list[str], list[dict[str, str | None]], int, int, list[str]]:
     """One file's header labels, records (at most ``limit``, refused past that), the number of footer rows left out,
     the bytes its xlsx container inflated, and the 1-based rows read as headings (section_rows)."""
+    if cfg.cells:
+        return _cells(where, cfg, data, caps, limit)
     grid, formats, merged, inflated = _grid(where, cfg, data, caps, limit)
     h = _header_index(entry, cfg, grid)
     header = _header_labels(where, entry, cfg, grid, merged, h)
@@ -748,10 +800,93 @@ def _answers(
         yield header, recs, provenance, page, index
 
 
+def _file_link(entry: CatalogEntry, spec: LinkedFiles, el: Element, base: str) -> tuple[str, str] | None:
+    """One element as a linked file (name, address): a link with matching text, in scope, and not the page itself."""
+    if el.tag != "a" or "href" not in el.attrs:
+        return None
+    matched = match_whole(spec.link_text_pattern, el.text())
+    if matched is None:
+        return None
+    try:
+        url = normalise(el.attrs["href"], base)
+    except ScopeRefused:
+        return None
+    if not in_scope(entry.source, url) or unquote(urlsplit(url).path) == unquote(urlsplit(base).path):
+        return None
+    return str(matched.group(1)), url
+
+
+def linked_files(entry: CatalogEntry, cfg: HttpsFileConfig, page: bytes, base: str) -> list[tuple[str, str]]:
+    """(the pattern's group, the file's address) for each link on the page whose text matches and whose address is
+    in the source's scope, in page order. None, more than ``max_files``, or one name or address standing for two,
+    means the page changed, and nothing is read."""
+    spec = cfg.linked
+    if spec is None:
+        raise ValueError(f"{entry.id}: no linked files are declared")
+    found: dict[str, str] = {}
+    for el in parse_page(page).iter():
+        link = _file_link(entry, spec, el, base)
+        if link is None:
+            continue
+        name, url = link
+        if found.setdefault(name, url) != url:
+            raise LayoutError(f"{entry.id}: the page links two different files as {name[:80]!r}")
+    if not found:
+        raise LayoutError(f"{entry.id}: the page links no file whose text matches; the page changed")
+    if len(found) > spec.max_files:
+        raise LayoutError(f"{entry.id}: the page links {len(found)} files, more than {spec.max_files}")
+    if len(set(found.values())) != len(found):
+        raise LayoutError(f"{entry.id}: the page links one file under two names")
+    return list(found.items())
+
+
+def _linked_pages(read: Read, cfg: HttpsFileConfig) -> Iterator[Page]:
+    """Each linked file as its own page. The page that links them is kept too, with no records. A file that can't
+    be read is kept and listed (``rejected``) and the next is read (ADR 0029); a refused request still stops the
+    run, since that comes from the getter."""
+    spec = cfg.linked
+    if spec is None:
+        return
+    index = read.get(read.entry.source.api_url)
+    files = linked_files(read.entry, cfg, index.content, index.url)
+    yield Page(fetch=index, records=[])
+    left = read.max_rows
+    total, loaded = 0, 0
+    first: list[str] | None = None
+    for name, url in files:
+        raw = read.get(url)
+        try:
+            header, recs, provenance = read_records(read.entry, cfg, raw.content)
+            if first is not None and header != first:
+                raise LayoutError(f"{read.entry.id}: the file's columns differ from the first file's")
+        except LayoutError as e:
+            yield Page(fetch=raw, records=[], rejected=(set_aside(redact_url(raw.url), f"{name}: {e}"),))
+            continue
+        first = header
+        loaded += 1
+        total += len(recs)
+        if total > cfg.max_rows:
+            raise LayoutError(
+                f"{read.entry.id}: the linked files hold more than {cfg.max_rows:,} rows in all"
+            )
+        recs = [{**r, spec.field: name} for r in recs]
+        if left is not None:
+            recs = recs[: max(0, left)]
+            left -= len(recs)
+        yield Page(fetch=raw, records=with_document(recs, raw), provenance=provenance)
+        if left is not None and left <= 0:
+            return
+    if not loaded:
+        raise LayoutError(f"{read.entry.id}: none of the {len(files)} linked files can be read as declared")
+
+
 def pages(read: Read) -> Iterator[Page]:
     cfg: HttpsFileConfig = read.config
     if cfg.format == "json":
         yield from _json_pages(read, cfg)
+        return
+    if cfg.linked is not None:
+        yield from _linked_pages(read, cfg)
         return
     left = read.max_rows
     for _header, recs, provenance, page, index in _answers(read.entry, cfg, read.get):
@@ -779,9 +914,19 @@ def publisher_fields(entry: CatalogEntry, get: Fetcher) -> set[str]:
         spec = cfg.json_records
         added = {spec.array_field, *spec.document_fields} if spec is not None else set()
         return {k for r in recs for k in r} | added | set(DOCUMENT_FIELDS)
+    if cfg.linked is not None:
+        # The first linked file the page names: its columns are the ones every file is held to.
+        index = get(entry.source.api_url)
+        _name, url = linked_files(entry, cfg, index.content, index.url)[0]
+        content = get(url).content
+        header = read_records(entry, cfg, content)[0]
+        return set(header) | _added(cfg, header)
     # Every declared answer is read, so a body whose layout differs from the first's is refused here too (ADR 0021).
     headers = [header for header, _recs, _prov, _page, _index in _answers(entry, cfg, get)]
-    header = headers[0]
-    formats = {h + FORMAT_SUFFIX for h in header} if cfg.format == "xlsx" else set()
-    added = set(cfg.added_fields())
-    return set(header) | formats | set(DOCUMENT_FIELDS) | added
+    return set(headers[0]) | _added(cfg, headers[0])
+
+
+def _added(cfg: HttpsFileConfig, header: list[str]) -> set[str]:
+    """The fields a record has beside the file's own labels."""
+    formats = {h + FORMAT_SUFFIX for h in header} if cfg.format == "xlsx" and not cfg.cells else set()
+    return formats | set(DOCUMENT_FIELDS) | set(cfg.added_fields())

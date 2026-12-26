@@ -676,6 +676,10 @@ A source that only needs configuration takes three files, written by hand: `cata
    from Socrata, `cdc_covid_adult_coverage`; for a table on a web page, `cdc_tb_age_group`. An `html_table`,
    `https_file` or `pdf_table` source also declares the columns the adapter adds (`document_url`, `document_sha256`,
    `document_retrieved_at`); `make source` names any that are missing.
+
+   For report workbooks, `https_file` has two more settings. `linked` reads the files a page (`api_url`) links, by
+   their link text, one per place; a file it can't read is listed with the load and the others load. `cells` reads an
+   xlsx sheet that isn't one table as one record per filled cell, leaving the layout to staging.
 2. Run `make source ID=<id>`. It generates what follows from them and prints PASS or FAIL for each step: validate,
    contract versions, the fixture, the tests about this source, its dbt models and their tests on the fixtures, a
    live read into a scratch lake under `lake/source-check/` (where the contract's rules run on the real data), what
