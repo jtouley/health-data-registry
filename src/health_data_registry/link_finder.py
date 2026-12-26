@@ -296,7 +296,8 @@ def _address(raw: str, page_url: str) -> tuple[str, str] | None:
     if absolute.lower().startswith("http://"):  # recorded, never fetched
         return redact_url(absolute), ""
     clean = clean_address(absolute)
-    return None if clean is None else (clean, "")
+    # Asked of the cleaned address too: an escaped one (%5Fapi) reads as itself only then.
+    return None if clean is None or _NEVER_KEEP in clean.lower() else (clean, "")
 
 
 def _raw_links(el: Element) -> Iterable[str]:

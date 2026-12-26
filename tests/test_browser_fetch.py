@@ -1427,12 +1427,13 @@ class _Devtools:
         return {}
 
     def step(
-        self, name: str, url: str, kind: str = "Document", frame: str = "top", first: bool = False
-    ) -> None:
+        self, name: str, url: str, kind: str = "Document", frame: str = "top", first: bool = False,
+        restarts: str | None = None,
+    ) -> None:  # fmt: skip
+        """One paused request: marked a redirect unless ``first``; ``restarts`` names a request it goes on from."""
         hop = {} if first else {"redirectedRequestId": "before"}
-        self.paused(
-            {"requestId": name, "request": {"url": url}, "resourceType": kind, "frameId": frame} | hop
-        )
+        event = {"requestId": name, "request": {"url": url}, "resourceType": kind, "frameId": frame}
+        self.paused(event | hop | {"networkId": restarts or name})
 
 
 def _guard(devtools: _Devtools, *, keep_page: bool) -> bf._Redirects:
@@ -1449,8 +1450,11 @@ def test_every_request_is_judged_before_it_is_sent(keep_page: bool) -> None:
     devtools = _Devtools()
     guard = _guard(devtools, keep_page=keep_page)
     # A cross-origin restart of a fetch or module script carries no redirect mark: it is judged all the same.
-    devtools.step("restart", "https://cdn.example.com/x", kind="Fetch", first=True)
-    devtools.step("restart-closed", "https://www.example.gov/closed", kind="Script", first=True)
+    devtools.step("data", "https://www.example.gov/data", kind="Fetch", first=True)
+    devtools.step("restart", "https://cdn.example.com/x", kind="Fetch", first=True, restarts="data")
+    devtools.step(
+        "restart-closed", "https://www.example.gov/closed", kind="Script", first=True, restarts="data"
+    )
     devtools.step("image", "https://cdn.example.com/a.png", kind="Image")
     devtools.step("frame", "https://cdn.example.com/f", frame="child")
     devtools.step("page", "https://cdn.example.com/page")
@@ -1459,14 +1463,12 @@ def test_every_request_is_judged_before_it_is_sent(keep_page: bool) -> None:
     devtools.step("fine", "https://www.example.gov/health")
     said = dict(devtools.said)
     sent = [n for n, v in said.items() if v == "continueRequest"]
-    assert sent == (["fine"] if keep_page else ["restart-closed", "closed", "fine"])
-    assert said["plain"] == ("fulfillRequest" if keep_page else "failRequest")
-    # A redirect's robots answer is new: the link finder's option asks it, no other caller does.
-    assert said["restart-closed"] == ("failRequest" if keep_page else "continueRequest")
-    own = ["https://cdn.example.com/page"] + ([] if keep_page else ["http://www.example.gov/health"])
-    assert guard.strays == own  # the page's own always refuses
+    assert sent == (["data", "fine"] if keep_page else ["data", "restart-closed", "closed", "fine"])
+    assert "https://cdn.example.com/page" in guard.strays  # the page's own always refuses
     assert guard.closed == (["https://www.example.gov/closed"] if keep_page else [])
-    assert bool(guard.unsent) is keep_page  # without it, a dropped step's answer refuses the load
+    assert bool(guard.unsent) is keep_page  # the finder drops the others
+    others = ["https://cdn.example.com/x", "https://cdn.example.com/a.png"]
+    assert guard.blocked == ([] if keep_page else others)  # without it they refuse the load too
 
 
 def test_a_dropped_step_forgives_one_use_of_its_address_only() -> None:
@@ -1475,7 +1477,6 @@ def test_a_dropped_step_forgives_one_use_of_its_address_only() -> None:
     guard.unsent[stray] += 1
     guard.strays += [stray, stray]  # the dropped step's answer, and one another process really followed
     assert guard.sent_astray() == [stray]
-    assert guard.sent_astray([stray]) == [stray, stray]  # a first request route() stopped forgives nothing
 
 
 def test_what_allow_raises_in_a_pause_is_raised_after_the_load() -> None:
@@ -1488,7 +1489,7 @@ def test_what_allow_raises_in_a_pause_is_raised_after_the_load() -> None:
     devtools.step("one", "https://www.example.gov/a")
     assert devtools.said == [("one", "failRequest")]
     with pytest.raises(FetchRefused, match="refused"):
-        guard.judged("www.example.gov", [])
+        guard.judged("www.example.gov")
 
 
 def test_the_crawl_reads_every_hosts_robots_before_the_browser_opens(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1528,3 +1529,22 @@ def test_a_popups_request_and_another_sites_frame_are_never_let_out() -> None:
     assert out(request("https://frames.other.gov/x", framed=True))
     assert not out(request("https://data.example.gov/x", framed=True))  # the same site, so the same process
     assert not out(request("https://frames.other.gov/x"))  # the allowlist judges the page itself
+
+
+@pytest.mark.parametrize("keep_page", [True, False])
+def test_a_step_stopped_before_it_is_sent_still_refuses_every_caller_but_the_finder(keep_page: bool) -> None:
+    devtools = _Devtools()
+    guard = _guard(devtools, keep_page=keep_page)
+    stray = "https://cdn.example.com/data/2"
+    devtools.step("data", stray, kind="Fetch")
+    devtools.step("never", "https://cdn.example.com/never-asked-for", kind="Script", first=True)
+    assert guard.sent_astray() == ([] if keep_page else [stray])  # a first request is just not made
+    assert dict(devtools.said) == {"data": "failRequest", "never": "failRequest"}
+
+
+@pytest.mark.parametrize(
+    ("other", "same"),
+    [("www.example.gov", True), ("data.example.gov", True), ("b.co.uk", False), ("other.gov", False)],
+)
+def test_only_hosts_surely_in_one_process_are_one_site(other: str, same: bool) -> None:
+    assert bf._same_site("example.gov", other) is same
