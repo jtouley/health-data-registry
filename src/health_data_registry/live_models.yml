@@ -2744,7 +2744,7 @@ datasets:
     # what the live read of detroit_dhd_measles_vaccination runs
     contract_sha256: e67169da0efd2e40bb99e1033ddae8fa3686489f4a0a343115a04b9b7c05d77a
     mart_contract: contracts/models/fct_detroit_dhd_measles_vaccination.odcs.yaml
-    mart_contract_sha256: f4c1417ab5c656fd9fa1a827d1ac77c63941a134f97ec47c74005e8c5b398780
+    mart_contract_sha256: 4a3575881cd3b033fe5830dda13f17efeb4994327664b614261ed6e7eb830669
     staging_steps_sha256: fb8cfc8f8b17a4824767e74193f6c9b8e60413014adadd52465debd4067efc8f
     raw_fields:
     - Measure Names (alias)
