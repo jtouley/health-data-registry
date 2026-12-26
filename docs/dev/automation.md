@@ -9,6 +9,7 @@ our own.
 | [`refresh.yml`](../../.github/workflows/refresh.yml) | Fetches each public source in its own job, keeps a failed one at its last good pull, then publishes and tags one immutable `release-<date>` | Tuesday 06:17 | Public dataset `jtouley/health-data-registry`; private raw archive; an issue on failure |
 | [`crawl-croi.yml`](../../.github/workflows/crawl-croi.yml) | Indexes CROI abstracts at CROI's robots.txt crawl delay, in slices of ~4.7 h | 00:23, 06:23, 12:23, 18:23 daily | Three private datasets (state, metadata, text) |
 | [`crawl-doi.yml`](../../.github/workflows/crawl-doi.yml) | Harvests each DOI-published conference in the catalog (IDWeek, SHEA, APIC, ICID and others), one job per conference | Wednesday 03:41 | One private dataset per conference |
+| [`crawl-openalex.yml`](../../.github/workflows/crawl-openalex.yml) | Looks up in OpenAlex the works behind held abstracts and case reports, within a daily spend limit ([OpenAlex lookups](#openalex-lookups-crawl-openalexyml), ADR 0032) | 07:23 daily | Two private datasets (works, lookups) |
 | [`keep-live.yml`](../../.github/workflows/keep-live.yml) | Reads each source that is read live and keeps its intermediate and mart tables privately (`ingest --scheduled`), never raw | 08:41 daily and after each Space deploy; each source when due | One private dataset, a folder per source |
 | [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026), its STI trends tables and its HIV tables | The 17th to the 23rd of each month, 09:13 (night in US time), after the 17th only what is left; and after a Space deploy for the copies the new release doesn't read | One private dataset per source |
 | [`fill-dashboards.yml`](../../.github/workflows/fill-dashboards.yml) | Reads the dashboards whose catalog entry has `history` into dated private copies (`fill-private --if-due`); today five Detroit dashboards, weekly, and MDHHS measles, daily (the maintainer's decision of 23 Dec 2026) | 09:23 daily | One private dataset per source |
@@ -365,6 +366,19 @@ its intermediate and mart tables, never the raw response, in the source's folder
 (`saved-live-tables` in the private naming); unchanged figures add no copy. Only from `main`. The job creates that
 dataset private on its first run if its token may, else it fails naming it. The hosted server answers from the
 newest saved mart, downloaded with `HDR_PRIVATE_HF_TOKEN` (ADR 0009's note of 25 Dec 2026).
+
+### OpenAlex lookups (`crawl-openalex.yml`)
+
+`ingest openalex_works` reads the DOIs and PMIDs the private stores named in its catalog entry hold, asks OpenAlex
+for those not asked in the last `recheck_days`, many to a filter request, and writes the works and the lookups to
+their own private datasets ([ADR 0032](../adr/0032-openalex-lookups.md)). It stops at `daily_budget_usd` in any 24
+hours, or when the account has less than `account_reserve_usd` of its free day left, and the next run carries on.
+The job runs on main in the `crawl` environment, which holds `OPENALEX_API_KEY` (a free key) and reads the Hugging
+Face token. Start it by hand:
+
+```bash
+gh workflow run crawl-openalex.yml
+```
 
 ### Private-store fill (`fill-private.yml`)
 
@@ -918,7 +932,7 @@ Settings → Environments, the maintainer creates:
 | `space` | `deploy-space.yml` deploy | Selected tags only: `v*.*.*` | `HF_TOKEN` (or `HF_SPACE_TOKEN`) |
 | `hub-publish` | `refresh.yml` publish | Selected branches only: `main` | `HF_TOKEN` (or `HF_CRAWL_TOKEN`) for the hand-off bucket and the release gate's dataset, which the publish job reads and writes; `HF_PUBLISH_TOKEN`, if set, is used for the upload to the public dataset only |
 | `discovery` | `discovery.yml` discover; `dashboard-scan.yml` score | Selected branches only: `main` | Environment secrets only, with names used nowhere else, so no repository or organization secret stands in for them: `DISCOVERY_SCREEN_KEY` (the screen's key) and `DISCOVERY_HF_TOKEN` (write access to `<owner>/health-data-registry-ops-source-index`, ideally fine-grained to it alone). Without the token the run stops at its first step |
-| `crawl` | `check-crawl-keys.yml` check and hugging-face; `dashboard-scan.yml` scan and trial; `golden.yml` golden | Selected branches only: `main` (required: a workflow's own main-only check is only an early refusal). **No required reviewer and no wait timer**: either would hold every scheduled crawl | `CENSUS_API_KEY`, `SOCRATA_APP_TOKEN`, `OPENALEX_API_KEY`, `HF_TOKEN` (or `HF_CRAWL_TOKEN`) |
+| `crawl` | `check-crawl-keys.yml` check and hugging-face; `dashboard-scan.yml` every job but score; `golden.yml` golden; `crawl-openalex.yml` lookup | Selected branches only: `main` (required: a workflow's own main-only check is only an early refusal). **No required reviewer and no wait timer**: either would hold every scheduled crawl | `CENSUS_API_KEY`, `SOCRATA_APP_TOKEN`, `OPENALEX_API_KEY`, `HF_TOKEN` (or `HF_CRAWL_TOKEN`) |
 | `eval` | `sealed-test.yml` evaluate and label-check; `routing.yml` sealed (the routing check's held-out set, after merge and nightly only); `golive-eval.yml` models, run and export | Selected branches only: `main` (required: both workflows refuse to read a sealed set without it). **No required reviewer** (the maintainer's decision of 9 Dec 2026): the protection is the key living only in `eval`, reachable only from main, and `sealed-test.yml` runs by hand only, and refuses unless its input `confirm` is typed as `decrypt TEST`; every input but `confirm` and `base_commit` has a default, and a confirmed run decrypts TEST and is logged as one use. Results go to the maintainer as totals in the run summary, never to clinicians | Environment secrets only, never repository or organization secrets (`routing.yml`'s DEV job fails if either of the first two is visible outside `eval`): `EVAL_TEST_KEY` (the age identity: its `AGE-SECRET-KEY-1...` line, or the whole file `age-keygen` writes), `EVAL_HF_TOKEN` (read access to `<owner>/health-data-registry-ops-eval`; the routing check always needs it, TEST when its ciphertext is in the ops dataset) and `ANTHROPIC_API_KEY` (for TEST's driver). The model that answers is the config's `ci.answerer_model` (`control_plane/golive.yaml`), read by the workflow; the environment holds no model id (#720) |
 
 Required reviewers can be added to any of them but `crawl` (and `eval`, above); a run then waits for approval, so
@@ -967,7 +981,7 @@ secrets can override it for one use each, if the maintainer later wants narrower
 | `HF_TOKEN` | Every workflow below | Write to the public dataset, the Space, and the private and ops datasets in [naming.md](naming.md) |
 | `HF_HANDOFF_READ_TOKEN` (optional) | Read-only token for the step in `refresh.yml` transform that takes the lake from the hand-off bucket | Read the ops bucket |
 | `HF_PUBLISH_TOKEN` (optional) | Overrides `HF_TOKEN` in `refresh.yml` publish's upload step | Write to `jtouley/health-data-registry` |
-| `HF_CRAWL_TOKEN` (optional) | Overrides `HF_TOKEN` in `crawl-croi.yml`, `crawl-doi.yml`, `fill-private.yml`, `fill-dashboards.yml`, `sitemaps.yml`, `dashboard-scan.yml`, `golden.yml` and the `refresh.yml` raw archive | Read and write to the private and ops datasets only |
+| `HF_CRAWL_TOKEN` (optional) | Overrides `HF_TOKEN` in `crawl-croi.yml`, `crawl-doi.yml`, `crawl-openalex.yml`, `fill-private.yml`, `fill-dashboards.yml`, `sitemaps.yml`, `dashboard-scan.yml`, `golden.yml` and the `refresh.yml` raw archive | Read and write to the private and ops datasets only |
 | `HF_SPACE_TOKEN` (optional) | Overrides `HF_TOKEN` in `deploy-space.yml` | Write to the Space `jtouley/health-data-registry-mcp` |
 
 | Variable | Default | Meaning |

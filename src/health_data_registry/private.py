@@ -584,6 +584,7 @@ def write_rows(
     replace: bool = False,
     moving: bool = False,
     search: str | None = None,
+    keyed_partitions: bool = False,
 ) -> int:
     """Write rows into one partition file of the source's private area. Returns its size.
 
@@ -595,7 +596,8 @@ def write_rows(
     (``<partition>.manifest.json``) records its row count, sha256, whether it was read in full, the time and the
     contract and harvester versions: its sha256 is the partition's version. ``search`` names what the source's
     search selected when the partition was last read through (search_digest), whether or not every record came
-    back; None keeps the one already recorded.
+    back; None keeps the one already recorded. ``keyed_partitions``: the caller's partition is a function of the
+    key, so no other partition can hold it and they aren't read.
     """
     require_private(ds)
     require_installed()  # the manifest names the build that wrote it (harvester_version)
@@ -617,7 +619,7 @@ def write_rows(
     elsewhere = {
         _key(r, keys): p.name.removesuffix(".jsonl")
         for p in sorted(folder.glob("*.jsonl"))
-        if p != target
+        if p != target and not keyed_partitions
         for r in _read_partition(p)
     }
     clash = sorted({k for r in new if (k := _key(r, keys)) in elsewhere})
