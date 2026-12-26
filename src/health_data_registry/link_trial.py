@@ -24,13 +24,13 @@ from urllib.parse import urlsplit
 from health_data_registry import dashboard_scan as ds
 from health_data_registry import discovery, link_drafts, private_settings
 from health_data_registry import link_finder as lf
-from health_data_registry.access import STOPS_ENV, record_stop, stopped_until
+from health_data_registry.access import STOPS_ENV, stopped_until
 from health_data_registry.crawl import REFUSALS
-from health_data_registry.fetch import FetchRefused, FetchResult
+from health_data_registry.crawl_jobs import keeping_refusals, record_refusal
+from health_data_registry.fetch import FetchResult
 from health_data_registry.link_profile import Profile, Table, file_links, profile
 from health_data_registry.registry import is_government_host, load_registry
 from health_data_registry.sitemaps import BrowserRobots, Pace
-from health_data_registry.source_config import Fetching
 
 TRIALS_CSV: Final = lf.LINKS_DIR / "latest" / "trials.csv"
 COLUMNS: Final = ("url", "status", "tried_at", "sha256", "format", "person_level", "rows", "draft", "note")
@@ -79,23 +79,6 @@ def browser_get(max_bytes: int, allow: Callable[[str], bool] | None) -> Get:
         return browser_fetch(url, allowed_hosts=hosts, max_bytes=max_bytes, allow=allow).page
 
     return get
-
-
-def _record(stops: Path, host: str, status: int | None) -> None:
-    """A refusal, for every job that reads this host (access.record_stop)."""
-    record_stop(stops, host, hours=Fetching().refused_wait_hours, status=status)
-
-
-def _keeping_refusals(get: Get, stops: Path) -> Get:
-    def one(url: str, hosts: frozenset[str]) -> FetchResult:
-        try:
-            return get(url, hosts)
-        except FetchRefused as e:
-            if ds.is_refusal(e):
-                _record(stops, urlsplit(url).hostname or "", e.status)
-            raise
-
-    return one
 
 
 def _draft(
@@ -170,7 +153,7 @@ def trial(
             queue.append(row)
     hosts = frozenset(urlsplit(r["url"]).hostname or "" for r in queue)
     run = ds.PageRun(scan, hosts, pace, robots, ds.Checkpoint())
-    fetch = _keeping_refusals(get, stops)
+    fetch = keeping_refusals(get, stops)
     before = discovery.read_csv(previous / TRIALS_CSV)
     inside = discovery.read_csv(previous / lf.FILE_LINKS_CSV)
     read = 0
@@ -224,7 +207,7 @@ def _run(root: Path, settings: Path, previous: Path, out: Path, hosts: Path) -> 
         wanted, ds.reviewed_government_hosts(registry), ds.browser_fetch_page(wanted, rendered=False), pace
     )
     os.environ[STOPS_ENV] = str(hosts)
-    REFUSALS.set(partial(_record, hosts))  # a refused robots.txt is recorded too
+    REFUSALS.set(partial(record_refusal, hosts))  # a refused robots.txt is recorded too
     return trial(
         previous, out, links, scan, stops=hosts, robots=robots, pace=pace,
         get=browser_get(links.trial.max_bytes, robots.allowed), today=datetime.now(UTC).date().isoformat(),

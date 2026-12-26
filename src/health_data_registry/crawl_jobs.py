@@ -1,0 +1,215 @@
+"""The crawl's jobs after the dashboard scan (#1293): one per group of sites, then one that merges their parts.
+
+A job reads one group (the link settings' ``group`` on each site), so a host has one reader, and keeps its own copy
+of the inventory, its refusals and the dashboards it saw. Group 0 is the settings' ``shared_group``: hosts other
+scheduled jobs read too, crawled in publisher-reads, in turns short enough that a waiting job is not held for long.
+The merge job takes in whatever parts arrived and writes the inventory, the coverage and the dashboard list; a job
+that failed costs only its own progress. Nothing printed names an address or a group.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+from collections.abc import Callable, Iterable
+from dataclasses import asdict
+from datetime import UTC, datetime
+from functools import partial
+from pathlib import Path
+from typing import Any, Final
+from urllib.parse import urlsplit
+
+from health_data_registry import dashboard_scan as ds
+from health_data_registry import link_finder as lf
+from health_data_registry import private_settings
+from health_data_registry.access import STOPS_ENV, record_stop
+from health_data_registry.crawl import REFUSALS
+from health_data_registry.fetch import FetchRefused
+from health_data_registry.registry import load_registry
+from health_data_registry.site_crawl import Inventory
+from health_data_registry.sitemaps import BrowserRobots, Pace
+from health_data_registry.source_config import Fetching
+
+FOUND: Final = lf.LINKS_DIR / "latest" / "found.json"
+# The longest one crawl job asks for pages; the workflow's job timeout leaves setup and upload around it.
+MAX_MINUTES: Final = 90
+
+
+def settings_in(folder: Path) -> tuple[lf.Settings, ds.Config]:
+    links = lf.load_settings(folder)
+    if links is None:
+        raise ds.ScanError(f"there is no {private_settings.LINK_FINDER} in the settings folder")
+    return links, ds.load_config(folder / private_settings.DASHBOARD_SCAN)
+
+
+def group_name(settings: lf.Settings, number: int) -> str:
+    """Job numbers are public and group names are not: 0 is the shared group, then the others in order."""
+    if number == 0:
+        return settings.shared_group
+    names = settings.groups()
+    return names[number - 1]
+
+
+def matrix(settings: lf.Settings) -> dict[str, str]:
+    """The workflow's outputs: whether the shared group has sites, and the other groups' numbers."""
+    shared = any(s.group == settings.shared_group for s in settings.sites)
+    return {
+        "shared": "true" if shared else "false",
+        "groups": json.dumps(list(range(1, len(settings.groups()) + 1))),
+    }
+
+
+def record_refusal(stops: Path, host: str, status: int | None) -> None:
+    """A refusal, for every job that reads this host (access.record_stop)."""
+    record_stop(stops, host, hours=Fetching().refused_wait_hours, status=status)
+
+
+def keeping_refusals[T](
+    get: Callable[[str, frozenset[str]], T], stops: Path
+) -> Callable[[str, frozenset[str]], T]:
+    def one(url: str, hosts: frozenset[str]) -> T:
+        try:
+            return get(url, hosts)
+        except FetchRefused as e:
+            if ds.is_refusal(e):
+                record_refusal(stops, urlsplit(url).hostname or "", e.status)
+            raise
+
+    return one
+
+
+def crawl_part(
+    settings: lf.Settings,
+    scan: ds.Config,
+    *,
+    previous: Path,
+    out: Path,
+    stops: Path,
+    number: int,
+    minutes: int,
+    fetch: ds.FetchPage,
+    robots: BrowserRobots | None,
+    pace: Pace,
+    today: str,
+    clock: Callable[[], float] = time.monotonic,
+) -> int:
+    """One job's share of the crawl, written under ``out``; the pages opened."""
+    inventory = Inventory(
+        settings, scan, out=out, previous=previous, sitemaps=None, today=today, crawling=True
+    )
+    run = ds.PageRun(scan, inventory.hosts(), pace, robots, ds.Checkpoint(), clock=clock)
+    run.stop_at = clock() + min(minutes, MAX_MINUTES) * 60
+    before = _found(previous)
+    opened = inventory.crawl(run, keeping_refusals(fetch, stops), group_name(settings, number))
+    inventory.close()
+    ds.write_text(out / FOUND, json.dumps([*before, *map(asdict, run.found)]) + "\n")
+    return opened
+
+
+def _found(folder: Path) -> list[dict[str, str]]:
+    path = folder / FOUND
+    if not path.is_file():
+        return []
+    doc: list[dict[str, str]] = json.loads(path.read_text(encoding="utf-8"))
+    return doc
+
+
+def merge_parts(
+    settings: lf.Settings,
+    scan: ds.Config,
+    *,
+    previous: Path,
+    parts: Path,
+    out: Path,
+    registry: Iterable[Any],
+    today: str,
+) -> dict[str, int]:
+    """Take in every part that arrived (``parts/<number>/``): inventory, coverage and dashboards."""
+    inventory = Inventory(
+        settings, scan, out=out, previous=previous, sitemaps=None, today=today, crawling=True
+    )
+    found: list[ds.FoundDashboard] = []
+    merged = 0
+    for number in range(len(settings.groups()) + 1):
+        folder = parts / str(number)
+        if (folder / lf.INVENTORY).is_file():
+            inventory.merge(folder / lf.INVENTORY, group_name(settings, number))
+            found += [ds.FoundDashboard(**item) for item in _found(folder)]
+            merged += 1
+    inventory.write_coverage(out)
+    links = inventory.link_count()
+    inventory.close()
+    records = ds.merge_index(
+        ds.read_index_csv(previous / ds.INDEX_CSV), found, today=today, registry=registry, config=scan
+    )
+    ds.write_index(out, records, ds.read_failures(previous / ds.INDEX_FAILURES))
+    return {"parts merged": merged, "links on record": links, "dashboards on record": len(records)}
+
+
+# ------------------------------------------------------------------------------------------------- the commands
+
+
+def add_crawl_arguments(p: Any) -> None:
+    p.add_argument("--settings", type=Path, required=True, help="folder with the fetched settings files")
+    p.add_argument("--previous", type=Path, required=True, help="the source index as the last job left it")
+    p.add_argument("--out", type=Path, required=True, help="folder this job's part is written to")
+    p.add_argument("--hosts", type=Path, required=True, help="folder of recorded refusals (host-state)")
+    p.add_argument("--group", type=int, required=True, help="0: the shared group; then the others in order")
+    p.add_argument("--minutes", type=int, default=MAX_MINUTES, help="how long to ask for pages")
+
+
+def add_merge_arguments(p: Any) -> None:
+    p.add_argument("--settings", type=Path, required=True, help="folder with the fetched settings files")
+    p.add_argument("--previous", type=Path, required=True, help="the source index as the scan left it")
+    p.add_argument("--parts", type=Path, required=True, help="folder holding each crawl job's part by number")
+    p.add_argument("--out", type=Path, required=True, help="folder the source-index files are written to")
+
+
+def _crawl(root: Path, a: Any) -> str:
+    registry = load_registry(root)
+    settings, scan = settings_in(a.settings)
+    pace = Pace(scan.pace_s)
+    # The hosts of the settings' sites and of those that joined.
+    probe = Inventory(settings, scan, out=a.out, previous=a.previous, sitemaps=None, today="", crawling=True)
+    allowed = probe.hosts()
+    probe.close()
+    robots = ds.robots_for(
+        allowed, ds.reviewed_government_hosts(registry), ds.browser_fetch_page(allowed, rendered=False), pace
+    )
+    os.environ[STOPS_ENV] = str(a.hosts)
+    REFUSALS.set(partial(record_refusal, a.hosts))  # a refused robots.txt is recorded too
+    opened = crawl_part(
+        settings, scan, previous=a.previous, out=a.out, stops=a.hosts, number=a.group, minutes=a.minutes,
+        fetch=ds.browser_fetch_page(allowed, allow=robots.allowed), robots=robots, pace=pace,
+        today=datetime.now(UTC).date().isoformat(),
+    )  # fmt: skip
+    return f"{opened} page(s) opened"
+
+
+def _merge(root: Path, a: Any) -> str:
+    settings, scan = settings_in(a.settings)
+    counts = merge_parts(
+        settings, scan, previous=a.previous, parts=a.parts, out=a.out, registry=load_registry(root),
+        today=datetime.now(UTC).date().isoformat(),
+    )  # fmt: skip
+    return "; ".join(f"{k}: {v}" for k, v in counts.items())
+
+
+def command(root: Path, a: Any) -> int:
+    """``link-groups``, ``link-crawl`` and ``link-merge``: counts only are printed."""
+    with private_settings.quiet_logs():
+        try:
+            if a.cmd == "link-groups":
+                said = "\n".join(f"{k}={v}" for k, v in matrix(settings_in(a.settings)[0]).items())
+            else:
+                said = (_crawl if a.cmd == "link-crawl" else _merge)(root, a)
+        except (ds.ScanError, private_settings.SettingsUnavailable) as e:
+            print(f"::error::{e}", file=sys.stderr)
+            return 1
+        except Exception as e:  # its message could quote an address or a setting
+            print(f"::error::{a.cmd} stopped on {private_settings.where(e)}.", file=sys.stderr)
+            return 1
+    print(said)
+    return 0

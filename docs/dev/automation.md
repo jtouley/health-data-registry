@@ -506,13 +506,19 @@ them fetches the file into a folder (`private_settings.py`); the run records its
 Part of `dashboard-scan.yml`, and on only when the private settings dataset holds `link_finder.yaml`
 ([ADR 0025](../adr/0025-dataset-discovery.md), note of 26 Dec 2026). Without it the run is the dashboard scan alone.
 
-1. **Every link** (`link_finder.py` and `site_crawl.py`, the `scan` job). Every link on every page opened is
+1. **Every link** (`link_finder.py`, `site_crawl.py`, `crawl_jobs.py`). Every link on every page opened is
    kept, `mailto:`, `tel:` and `http:` ones too: from `href`, `src`, data attributes and addresses written into
    the page's scripts, as the page reads after its scripts ran. Session, tracking and key parameters are removed.
-   After the listed health pages and the Tableau tabs, the run goes through each site the settings name, taking
-   them in turn in proportion to their caps, so their 10-second waits overlap and a large site can reach its cap.
-   Pages the run already asked a site for count against its cap. Every page on the site is followed until none is left. The
-   caps are per run (a site's, and one over all sites), inside the run's 90 minutes; the rest waits.
+   The `scan` job records the links of the listed health pages, seeds each site and queues what is due. The crawl
+   jobs then go through every page of each site until none is left.
+   - **Jobs:** each site has a `group` in the settings, so it is in exactly one job and its host has one reader in
+     the crawl. The `shared_group` holds the hosts other scheduled jobs also read (`www.michigan.gov`): it crawls
+     in `publisher-reads`, in two turns of at most 60 minutes, so a waiting fill goes in between and never waits
+     longer than for the scan itself. Each other group (at most 6) is a job of its own, side by side, for at most
+     90 minutes. A job takes its sites in turn in proportion to their caps, so their 10-second waits overlap.
+     Pages any job opened that day count against a site's cap, so a cap is a day's cap.
+   - **Merge:** each job uploads its own part; the `merge` job takes in the parts that arrived. A failed job costs
+     only its own sites' progress, which the next run makes up.
    - **Order:** never-opened before opened before; health and data pages and pages the screen scored high first,
      news and press releases last.
    - **Endless pages:** addresses that differ only in numbers or query values share a pattern, capped
@@ -545,12 +551,12 @@ Part of `dashboard-scan.yml`, and on only when the private settings dataset hold
   `latest/inventory.sqlite` (every link, the pages it is on, the queue, the joined sites, the patterns set aside),
   `latest/coverage.json` (per site: pages known, opened, left, failed, set aside, refused, and links by kind),
   `latest/scored.csv` (each link once, with the rule that set it aside or its score), `latest/trials.csv`,
-  `latest/file_links.csv` (links inside pulled files), `files/`, `trials/` (one report a file) and `drafts/`. The
+  `latest/file_links.csv` (links inside pulled files), `parts/` (the crawl jobs' parts, until merged), `files/`, `trials/` (one report a file) and `drafts/`. The
   log gives counts only. A site is done when its coverage shows nothing left.
 - **Settings** (`link_finder.yaml`, [private](#private-settings)): `version` (1), `nav_page_share`,
   `nav_min_pages`, `skip_link_hosts`; `sites` (each `host`, `aliases`, `start`, `sitemap` (a name in
   `dashboard_scan.yaml`), `health` path prefixes, `cap`), `max_pages_per_run`, `recheck_days`, `query_cap`,
-  `number_cap`, `health_words`, `last_words`; `join` (`score`, `max_new_per_run`, `cap`, `suffixes`, `never`);
+  `number_cap`, `health_words`, `last_words`, `shared_group` (each site and `join` also name a `group`); `join` (`score`, `max_new_per_run`, `cap`, `suffixes`, `never`);
   `screen` (`url`, `model`, `links_per_request`, `max_per_run`, `max_retries`,
   `max_wait_seconds`, `max_run_minutes`, `questions`, with `holds_data` yes-or-no and, for `join`,
   `michigan_health`); `trial` (`cutoff`,

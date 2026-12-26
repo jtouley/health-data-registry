@@ -437,7 +437,7 @@ def test_the_later_days_wait_for_a_release_that_reads_in_batches() -> None:
 def test_the_jobs_that_read_government_sites_take_turns(sources: Registry) -> None:
     for name, job_id in (("fill-private.yml", "fill"), ("sitemaps.yml", "snapshot"),
                          ("dashboard-scan.yml", "scan"), ("document-watch.yml", "watch"),
-                         ("dashboard-scan.yml", "trial"),
+                         ("dashboard-scan.yml", "trial"), ("dashboard-scan.yml", "crawl-shared"),
                          ("live-checks.yml", "live")):  # fmt: skip
         assert workflow_jobs(name)[job_id]["concurrency"] == {
             "group": "publisher-reads",

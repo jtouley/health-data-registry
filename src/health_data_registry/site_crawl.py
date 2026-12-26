@@ -1,8 +1,8 @@
 """Every link on every page of each site the link settings name, until none is left (#1293).
 
-This is the dashboard scan's run carried on (dashboard_scan.PageRun): the same browser, pace, robots.txt policy,
-refusal stop and time limit, after the listed health pages and Tableau tabs, taking sites in turn by their caps, so
-the waits overlap and one large site can't crowd out the rest. Caps are per run; what is left waits for the next one.
+The crawl jobs that follow the dashboard scan (crawl_jobs.py) use its page loader (dashboard_scan.PageRun): the
+same browser, pace, robots.txt policy, refusal stop. Each job reads one group of sites, taking them in turn by their
+caps, so the waits overlap and one large site can't crowd out the rest. Caps are per run; what is left waits for the next one.
 A page's score and words set the order it is opened in, never whether it is.
 
 What it knows is one SQLite file in the private ops dataset (``links/latest/inventory.sqlite``): every link, the
@@ -41,7 +41,21 @@ CREATE INDEX IF NOT EXISTS pages_queue ON pages(site, state, (opened_on IS NOT N
 CREATE INDEX IF NOT EXISTS seen_page ON seen(page_url);
 CREATE TABLE IF NOT EXISTS sites(site TEXT PRIMARY KEY, start TEXT, joined_on TEXT, refused_on TEXT);
 CREATE TABLE IF NOT EXISTS patterns(pattern TEXT PRIMARY KEY, site TEXT, queued INTEGER, set_aside INTEGER);
+CREATE TABLE IF NOT EXISTS for_person(host TEXT PRIMARY KEY);
 """
+
+# A part's rows: everything it newly found, then how far its own group's sites got.
+_TAKE_ALL: Final = (
+    "INSERT OR IGNORE INTO links SELECT * FROM part.links",
+    "INSERT OR IGNORE INTO seen SELECT * FROM part.seen",
+    "INSERT OR IGNORE INTO pages SELECT * FROM part.pages",
+    "INSERT OR IGNORE INTO for_person SELECT * FROM part.for_person",
+)
+_TAKE_SITE: Final = (
+    "INSERT OR REPLACE INTO pages SELECT * FROM part.pages WHERE site = ?",
+    "INSERT OR REPLACE INTO patterns SELECT * FROM part.patterns WHERE site = ?",
+    "INSERT OR REPLACE INTO sites SELECT * FROM part.sites WHERE site = ?",
+)
 
 
 @dataclass(frozen=True)
@@ -52,6 +66,7 @@ class Site:
     health: tuple[str, ...]
     cap: int
     sitemap: str | None = None
+    group: str = "main"
 
 
 def _variants(host: str) -> set[str]:
@@ -76,7 +91,10 @@ class Inventory:
         previous: Path | None,
         sitemaps: Path | None,
         today: str,
+        crawling: bool = False,
     ) -> None:
+        """``crawling``: a crawl job's part, which takes the inventory as the scan left it; otherwise the scan's,
+        which also learns from the last scores, seeds the sites and queues what is due again."""
         self.settings, self.scan, self.today = settings, scan, today
         self.path = out / lf.INVENTORY
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -85,15 +103,20 @@ class Inventory:
         self.db = sqlite3.connect(self.path)
         self.db.executescript(_SCHEMA)
         self.seq = int(self.db.execute("SELECT COALESCE(MAX(seq), 0) FROM pages").fetchone()[0])
-        self.for_a_person: list[str] = []
         self.sites = self._configured()
-        if previous is not None:
-            self._learn(previous)
-        for site in list(self.sites.values()):
-            self._seed(site, sitemaps)
-        if previous is not None:
-            self._files(previous)
-        self._reopen()
+        for name, start in self.db.execute(
+            "SELECT site, start FROM sites WHERE joined_on IS NOT NULL"
+        ).fetchall():
+            if name not in self.sites:
+                self._joined(name, start)
+        if not crawling:
+            if previous is not None:
+                self._learn(previous)
+            for site in list(self.sites.values()):
+                self._seed(site, sitemaps)
+            if previous is not None:
+                self._files(previous)
+            self._reopen()
         self.db.commit()
 
     # ------------------------------------------------------------------------------------------------- the sites
@@ -106,7 +129,7 @@ class Inventory:
         for s in self.settings.sites:
             hosts = frozenset(h for x in (s.host, *s.aliases) for h in _variants(x) if self._may_open(h))
             if hosts:
-                out[s.host] = Site(s.host, hosts, tuple(s.start), tuple(s.health), s.cap, s.sitemap)
+                out[s.host] = Site(s.host, hosts, tuple(s.start), tuple(s.health), s.cap, s.sitemap, s.group)
         return out
 
     def _site_of(self, url: str) -> Site | None:
@@ -120,8 +143,9 @@ class Inventory:
         join = self.settings.join
         if join is not None:
             self.sites[name] = Site(
-                name, frozenset(h for h in _variants(name) if self._may_open(h)), (start,), (), join.cap
-            )
+                name, frozenset(h for h in _variants(name) if self._may_open(h)), (start,), (), join.cap,
+                group=join.group,
+            )  # fmt: skip
 
     def _learn(self, previous: Path) -> None:
         """What the screen's answers change: the order of the queue, and new public-health sites."""
@@ -130,11 +154,6 @@ class Inventory:
             "UPDATE pages SET score = ? WHERE url = ?",
             [(lf.as_score(r.get(lf.SCORE)), r["url"]) for r in rows if r.get(lf.SCORE)],
         )
-        for name, start in self.db.execute(
-            "SELECT site, start FROM sites WHERE joined_on IS NOT NULL"
-        ).fetchall():
-            if name not in self.sites:
-                self._joined(name, start)
         join = self.settings.join
         if join is None:
             return
@@ -152,7 +171,7 @@ class Inventory:
             ):
                 continue
             if not (host.endswith(tuple(join.suffixes)) and is_government_host(host)):
-                self.for_a_person.append(host)
+                self.db.execute("INSERT OR IGNORE INTO for_person VALUES (?)", (host,))
             elif new < join.max_new_per_run:
                 new += 1
                 name = host.removeprefix("www.")
@@ -306,23 +325,41 @@ class Inventory:
         ).fetchone()
         return None if row is None else str(row[0])
 
-    def crawl(self, run: ds.PageRun, fetch: ds.FetchPage, listed: dict[str, str]) -> None:
-        """Open queued pages until the run's pages or time are used, or nothing is queued. Each site gets a share
-        in proportion to its cap, so their waits overlap, a large site reaches its cap and can't crowd out the
-        rest. The pages the run already asked a site for count against its cap. ``listed``: the scan's own health
-        pages with their dates, so it doesn't open them again."""
-        asked = (*run.opened, *(f.page_url for f in run.failures))
-        taken: Counter[str] = Counter(site.name for url in asked if (site := self._site_of(url)) is not None)
-        sites = [s for s in self.sites.values() if not self._refused_lately(s.name)]
+    def crawl(self, run: ds.PageRun, fetch: ds.FetchPage, group: str) -> int:
+        """Open this group's queued pages until the job's pages or time are used, or nothing is queued. Each
+        site gets a share in proportion to its cap, so their waits overlap, a large site reaches its cap and
+        can't crowd out the rest. Pages any job opened today count against a site's cap. The pages opened."""
+        taken: Counter[str] = Counter(
+            dict(
+                self.db.execute(
+                    "SELECT site, COUNT(*) FROM pages WHERE opened_on = ? GROUP BY site", (self.today,)
+                ).fetchall()
+            )
+        )
+        sites = [s for s in self.sites.values() if s.group == group and not self._refused_lately(s.name)]
         opened = 0
         while opened < self.settings.max_pages_per_run and run.clock() < run.stop_at:
             turn = self._turn(run, sites, taken)
             if turn is None:
-                return
+                break
             site, url = turn
             opened += 1
             taken[site.name] += 1
-            self._open(run, fetch, site, url, listed)
+            self._open(run, fetch, site, url)
+        return opened
+
+    def merge(self, part: Path, group: str) -> None:
+        """Take in one crawl job's part: every link and newly queued page it found, and how far its own group's
+        sites got. A part that never arrives leaves those sites as they were and costs nothing else."""
+        own = [s.name for s in self.sites.values() if s.group == group]
+        self.db.execute("ATTACH DATABASE ? AS part", (str(part),))
+        for everything in _TAKE_ALL:
+            self.db.execute(everything)
+        for name in own:
+            for theirs in _TAKE_SITE:
+                self.db.execute(theirs, (name,))
+        self.db.commit()
+        self.db.execute("DETACH DATABASE part")
 
     def _turn(self, run: ds.PageRun, sites: list[Site], taken: Counter[str]) -> tuple[Site, str] | None:
         """The site furthest behind its share that has a page waiting, and that page."""
@@ -332,9 +369,7 @@ class Inventory:
                 return site, url
         return None
 
-    def _open(
-        self, run: ds.PageRun, fetch: ds.FetchPage, site: Site, url: str, listed: dict[str, str]
-    ) -> None:
+    def _open(self, run: ds.PageRun, fetch: ds.FetchPage, site: Site, url: str) -> None:
         body = None
         if run.may_open(url):
             body = run.load(url, url, lambda ask, _: fetch(ask, site.hosts))
@@ -358,14 +393,8 @@ class Inventory:
                     (site.name, self.today),
                 )
             self.db.commit()
-            run.checkpoint.failed.pop(
-                url, None
-            )  # the inventory keeps a crawled page's failure, not the checkpoint
             return
-        if url in listed:
-            run.checkpoint.scanned[url] = listed[url]
         run.done(url)
-        run.saved()
 
     # ------------------------------------------------------------------------------------------------- coverage
 
@@ -400,7 +429,7 @@ class Inventory:
         ).fetchall()
         return {
             "day": self.today, "never_opened": never, "sites": sites, "patterns_set_aside": patterns,
-            "hosts_for_a_person": sorted(set(self.for_a_person)),
+            "hosts_for_a_person": [h for (h,) in self.db.execute("SELECT host FROM for_person ORDER BY host")],
         }  # fmt: skip
 
     def write_coverage(self, out: Path) -> None:

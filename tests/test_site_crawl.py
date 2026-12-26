@@ -10,6 +10,7 @@ from typing import Any
 
 import yaml
 
+from health_data_registry import crawl_jobs
 from health_data_registry import dashboard_scan as ds
 from health_data_registry import link_finder as lf
 from health_data_registry.fetch import FetchRefused
@@ -42,7 +43,7 @@ def _settings(**over: Any) -> dict[str, Any]:
 
 def _run(
     tmp_path: Path, pages: dict[str, bytes], links: dict[str, Any], *, previous: Path | None = None,
-    day: int = 26, refuse: str = "",
+    day: int = 26, refuse: str = "", failing: tuple[int, ...] = (),
 ) -> tuple[list[str], Path, ds.Report]:  # fmt: skip
     settings = tmp_path / "settings"
     settings.mkdir(exist_ok=True)
@@ -61,12 +62,32 @@ def _run(
             raise FetchRefused("blocked", "refused", status=403)
         return pages.get(url, _page())
 
-    out = tmp_path / f"out{len(list(tmp_path.glob('out*')))}"
+    number = len(list(tmp_path.glob("out*")))
+    out = tmp_path / f"out{number}"
+    scanned = tmp_path / f"scan{number}"
+    today = date(2026, 12, day)
     report = ds.weekly_run(
-        root=ROOT, settings=settings, sitemaps=copies, out=out, robots=None, previous=previous, fetch=fetch,
-        fetch_view=lambda url, hosts: ds.View(b"<html></html>", ()), today=date(2026, 12, day), registry=[],
+        root=ROOT, settings=settings, sitemaps=copies, out=scanned, robots=None, previous=previous, fetch=fetch,
+        fetch_view=lambda url, hosts: ds.View(b"<html></html>", ()), today=today, registry=[],
         pace=Pace(10, sleep=lambda s: None),
     )  # fmt: skip
+    config, scan = crawl_jobs.settings_in(settings)
+    parts = tmp_path / f"parts{number}"
+    for group in range(len(config.groups()) + 1):
+        if group in failing:
+            continue
+        crawl_jobs.crawl_part(
+            config, scan, previous=scanned, out=parts / str(group), stops=tmp_path / "stops", number=group,
+            minutes=60, fetch=fetch, robots=None, pace=Pace(10, sleep=lambda s: None), today=today.isoformat(),
+        )  # fmt: skip
+    crawl_jobs.merge_parts(
+        config, scan, previous=scanned, parts=parts, out=out, registry=[], today=today.isoformat()
+    )
+    # The dataset keeps the scan's checkpoint and the other jobs' files beside what the merge writes.
+    for name in (lf.SCORED_CSV, lf.FILE_LINKS_CSV, ds.INDEX_DIR / ds.CHECKPOINT):
+        if (scanned / name).is_file():
+            (out / name).parent.mkdir(parents=True, exist_ok=True)
+            (out / name).write_bytes((scanned / name).read_bytes())
     return opened, out, report
 
 
@@ -85,7 +106,7 @@ def test_without_link_settings_the_scan_is_the_dashboard_scan(tmp_path: Path) ->
 
 
 def test_every_page_of_a_site_is_followed_health_first_and_news_last(tmp_path: Path) -> None:
-    opened, out, report = _run(tmp_path, SITE_A, _settings(join=None))
+    opened, out, _ = _run(tmp_path, SITE_A, _settings(join=None))
     assert opened[:3] == [f"{A}/health/one", f"{A}/health/two", f"{A}/health/deeper"]
     assert opened[-1] == f"{A}/news/one"
     assert sorted(opened[3:-1]) == [f"{A}/about", f"{A}/cal?m=1", f"{A}/cal?m=2"]  # the third is set aside
@@ -93,7 +114,7 @@ def test_every_page_of_a_site_is_followed_health_first_and_news_last(tmp_path: P
     assert (site["opened"], site["left"], site["set_aside"]) == (7, 0, 1)
     assert _coverage(out)["patterns_set_aside"] == [["www.example.gov/cal?m", 1]]
     assert _coverage(out)["never_opened"] == 0
-    assert report.links == site["links"]["page"] == 8
+    assert site["links"]["page"] == 8
 
 
 def test_a_cap_leaves_the_rest_for_the_next_run(tmp_path: Path) -> None:
@@ -149,3 +170,33 @@ def test_a_site_gets_turns_by_its_cap_and_the_listed_pages_count(tmp_path: Path)
     opened, _, _ = _run(tmp_path, SITE_A, links)
     assert sum(u.startswith(A) for u in opened) == 2
     assert sum(u.startswith(B) for u in opened) == 4
+
+
+def _grouped() -> dict[str, Any]:
+    links = _settings(join=None)
+    links["sites"][0]["group"] = "shared"
+    links["sites"].append({"host": "county.example.gov", "start": [f"{B}/"], "cap": 5, "group": "small"})
+    return links
+
+
+def test_every_site_is_in_exactly_one_crawl_group(tmp_path: Path) -> None:
+    (tmp_path / "link_finder.yaml").write_text(yaml.safe_dump(_grouped()), encoding="utf-8")
+    write_settings(tmp_path)
+    config, _ = crawl_jobs.settings_in(tmp_path)
+    groups = [crawl_jobs.group_name(config, n) for n in range(len(config.groups()) + 1)]
+    assert groups == ["shared", "small"] and len(set(groups)) == len(groups)
+    assert sorted(h for g in groups for h in (s.host for s in config.sites if s.group == g)) == sorted(
+        s.host for s in config.sites
+    )
+    assert crawl_jobs.matrix(config) == {"shared": "true", "groups": "[1]"}
+
+
+def test_a_failed_job_costs_only_its_own_sites(tmp_path: Path) -> None:
+    pages = SITE_A | {f"{B}/": _page("/about")}
+    _, out, _ = _run(tmp_path, pages, _grouped(), failing=(0,))
+    sites = _coverage(out)["sites"]
+    assert sites["county.example.gov"]["opened"] == 2
+    assert sites["www.example.gov"]["opened"] == 1 and sites["www.example.gov"]["left"] > 0
+    opened, again, _ = _run(tmp_path, pages, _grouped(), previous=out, day=27)
+    assert any(u.startswith(A) for u in opened) and not any(u.startswith(B) for u in opened)
+    assert _coverage(again)["sites"]["county.example.gov"]["opened"] == 2  # kept through the merge

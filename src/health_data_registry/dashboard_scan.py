@@ -858,6 +858,13 @@ def merge_index(
     ]
 
 
+def read_failures(path: Path) -> list[PageFailure]:
+    """The last recorded page failures, or none."""
+    if not path.is_file():
+        return []
+    return [PageFailure(**item) for item in json.loads(path.read_text(encoding="utf-8"))]
+
+
 def write_index(folder: Path, records: Sequence[IndexRecord], failures: Sequence[PageFailure]) -> None:
     text = io.StringIO()
     writer = csv.DictWriter(text, fieldnames=list(INDEX_FIELDS))
@@ -986,8 +993,6 @@ def weekly_run(
     links = inventory or open_inventory(
         settings, config, out=out, previous=previous, sitemaps=sitemaps, day=day
     )
-    if links is not None:  # the sites the link settings name, and those that joined
-        allowed |= links.hosts()
 
     def records(run: PageRun) -> list[IndexRecord]:
         return merge_index(prior, run.found, today=day, registry=registry, config=config)
@@ -1003,18 +1008,13 @@ def weekly_run(
     run.open_pages(pages, fetch or browser_fetch_page(allowed))
     queue = _tab_queue(records(run), config, checkpoint)
     list_tableau_tabs(run, queue, fetch_view or browser_fetch_view(allowed), day)
-    # A refusal on a site the crawl reaches waits in the inventory and coverage; it doesn't fail the run.
-    refused = bool(run.stopped)
-    if links is not None:
-        listed = {p.loc: _lastmod(p) for p in pages}
-        links.crawl(run, fetch or browser_fetch_page(allowed), listed)
-        links.write_coverage(out)
     save(run)
     count = None
     if links is not None:
+        links.write_coverage(out)
         count = links.link_count()
         links.close()
-    return Report(records(run), len(pages), run.tried, len(run.opened), refused, count)
+    return Report(records(run), len(pages), run.tried, len(run.opened), bool(run.stopped), count)
 
 
 def open_inventory(
@@ -1051,7 +1051,7 @@ def command(root: Path, settings: Path, sitemaps: Path, out: Path, previous: Pat
         config = load_config(settings / private_settings.DASHBOARD_SCAN)
         day = datetime.now(UTC).date().isoformat()
         inventory = open_inventory(settings, config, out=out, previous=previous, sitemaps=sitemaps, day=day)
-        allowed = allowed_scan_hosts(config) | (frozenset() if inventory is None else inventory.hosts())
+        allowed = allowed_scan_hosts(config)
         paced = Pace(config.pace_s)
         robots = robots_for(
             allowed,

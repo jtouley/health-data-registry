@@ -38,6 +38,7 @@ LINKS_DIR: Final = Path("links")
 INVENTORY: Final = LINKS_DIR / "latest" / "inventory.sqlite"
 COVERAGE: Final = LINKS_DIR / "latest" / "coverage.json"
 FILE_LINKS_CSV: Final = LINKS_DIR / "latest" / "file_links.csv"
+MAX_GROUPS: Final = 6  # crawl jobs that run side by side
 # The question a new site joins on; asked only when the settings word it.
 SITE_QUESTION: Final = "michigan_health"
 # Query parameters that say who is reading or where they came from, never which file is meant.
@@ -119,6 +120,7 @@ class SiteSettings(Strict):
     sitemap: str | None = None
     health: list[str] = Field(default_factory=list)
     cap: int = Field(ge=1, le=500)
+    group: str = "main"  # the sites one crawl job reads; a site is in exactly one
 
 
 class Join(Strict):
@@ -131,6 +133,7 @@ class Join(Strict):
     cap: int = Field(ge=1, le=500)
     suffixes: list[str] = Field(min_length=1)
     never: list[str] = Field(default_factory=list)  # hosts ending so never join (federal, other states)
+    group: str = "main"  # the crawl job group joined sites go to
 
 
 class Settings(Strict):
@@ -149,8 +152,21 @@ class Settings(Strict):
     health_words: list[str]  # in an address or link text: open these first
     last_words: list[str]  # news and press releases: open these last
     join: Join | None = None
+    # The group whose hosts other scheduled jobs also read: it crawls in publisher-reads, in turn with them.
+    shared_group: str = "shared"
     screen: Screen
     trial: Trial
+
+    def groups(self) -> list[str]:
+        """The other crawl groups, in a fixed order: each runs as its own job, numbered from 1."""
+        named = {s.group for s in self.sites} | ({self.join.group} if self.join is not None else set())
+        return sorted(named - {self.shared_group})
+
+    @model_validator(mode="after")
+    def _few_groups(self) -> Settings:
+        if len(self.groups()) > MAX_GROUPS:
+            raise ValueError(f"at most {MAX_GROUPS} crawl groups beside the shared one")
+        return self
 
     @model_validator(mode="after")
     def _join_is_asked(self) -> Settings:

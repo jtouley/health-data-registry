@@ -1212,7 +1212,7 @@ def _sitemap_or_dashboard_scan(a: Any, error: Callable[[str], None]) -> int | No
             a.out,
             a.previous,
         )
-    if a.cmd in ("link-score", "link-check", "link-trial"):
+    if a.cmd in ("link-score", "link-check", "link-trial", "link-groups", "link-crawl", "link-merge"):
         return _link_command(a)
     return None
 
@@ -1223,6 +1223,10 @@ def _link_command(a: Any) -> int:
     from health_data_registry.registry import default_root
 
     root = default_root().resolve()
+    if a.cmd in ("link-groups", "link-crawl", "link-merge"):
+        from health_data_registry import crawl_jobs
+
+        return crawl_jobs.command(root, a)
     if a.cmd == "link-check":
         return link_finder.check_command(root, a.settings, a.previous, a.negatives)
     if a.cmd == "link-trial":
@@ -1420,8 +1424,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         "in the private source index; finding a dashboard never loads it",
     )
     dashboard_scan.add_arguments(ds_scan)
-    from health_data_registry import link_finder, link_trial
+    from health_data_registry import crawl_jobs, link_finder, link_trial
 
+    groups = sub.add_parser("link-groups", help="the crawl jobs the link settings ask for")
+    groups.add_argument("--settings", type=Path, required=True, help="folder with the fetched settings files")
+    crawl_jobs.add_crawl_arguments(sub.add_parser("link-crawl", help="one job's share of the link crawl"))
+    crawl_jobs.add_merge_arguments(sub.add_parser("link-merge", help="merge the crawl jobs' parts"))
     link_trial.add_arguments(
         sub.add_parser(
             "link-trial", help="fetch each of the best new links once and keep what it holds, privately"

@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 import yaml
 
-from health_data_registry import cli, discovery, fetch, link_trial
+from health_data_registry import cli, crawl_jobs, discovery, fetch, link_trial
 from health_data_registry import dashboard_scan as ds
 from health_data_registry import link_finder as lf
 from health_data_registry.site_crawl import Inventory
@@ -187,12 +187,25 @@ def test_the_workflows_commands_parse(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[str] = []
     monkeypatch.setattr(lf, "score_command", lambda *a: seen.append("score") or 0)
     monkeypatch.setattr(link_trial, "command", lambda *a: seen.append("trial") or 0)
-    for job, command in (("score", "link-score"), ("trial", "link-trial")):
+    monkeypatch.setattr(crawl_jobs, "command", lambda root, a: seen.append(a.cmd) or 0)
+    for job, command in (
+        ("scan", "link-groups"),
+        ("crawl-shared", "link-crawl"),
+        ("crawl", "link-crawl"),
+        ("merge", "link-merge"),
+        ("score", "link-score"),
+        ("trial", "link-trial"),
+    ):
         text = "\n".join(s.get("run", "") for s in jobs[job]["steps"])
         line = next(x for x in text.splitlines() if f"health-data-registry {command}" in x)
-        assert cli.main(shlex.split(line.split("health-data-registry ", 1)[1])) == 0
-    assert seen == ["score", "trial"]
-    # Only the step that asks the screen holds its key, and the step that reads publishers holds no token.
+        argv = line.split("health-data-registry ", 1)[1].split(" >> ")[0].replace("${{ matrix.group }}", "1")
+        assert cli.main(shlex.split(argv)) == 0
+    assert seen == ["link-groups", "link-crawl", "link-crawl", "link-merge", "score", "trial"]
+    # Only the step that asks the screen holds its key, and the steps that read publishers hold no token.
     keyed = [s["name"] for s in jobs["score"]["steps"] if "DISCOVERY_SCREEN_KEY" in str(s.get("env"))]
     assert keyed == ["Score"]
-    assert "env" not in next(s for s in jobs["trial"]["steps"] if s.get("name") == "Trial pull")
+    for job, step in (("trial", "Trial pull"), ("crawl", "Crawl"), ("crawl-shared", "Crawl")):
+        assert "env" not in next(s for s in jobs[job]["steps"] if s.get("name") == step)
+    # The shared group takes turns with the other publisher reads, never two at once; each other group alone.
+    assert jobs["crawl-shared"]["strategy"]["max-parallel"] == 1
+    assert jobs["crawl"]["concurrency"]["group"] == "link-crawl-${{ matrix.group }}"

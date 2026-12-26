@@ -12,12 +12,14 @@
 # still uploads what it recorded.
 #
 # With the private settings file link_finder.yaml (docs/dev/automation.md#link-finder) the scan also records every
-# link on those pages; `score` then asks the automated screen about them, and `trial` fetches each of the best new
+# link on those pages, and the crawl jobs go through the named sites: the shared group in publisher-reads, in two
+# turns of at most an hour so a waiting job isn't held long, the other groups side by side, a group a job. `merge`
+# takes in what arrived, `score` asks the automated screen about the links, and `trial` fetches each of the best new
 # ones once. Without the file the run does the scan alone. The jobs pass files through the private dataset only:
 # this repository is public, so nothing goes into an artifact or the log.
 #
 # Secrets: HF_TOKEN (HF_CRAWL_TOKEN, if set, overrides it). Set only on the fetch, download and upload steps. The
-# scan and trial jobs run in the GitHub environment `crawl`, which allows main only (docs/dev/automation.md). The
+# scan, crawl, merge and trial jobs run in the GitHub environment `crawl`, which allows main only (docs/dev/automation.md). The
 # score job runs in the `discovery` environment, which holds the screen's key (ADR 0025).
 name: Weekly dashboard scan
 
@@ -48,6 +50,8 @@ jobs:
     timeout-minutes: 120
     outputs:
       links: ${{ steps.due.outputs.links }}
+      shared: ${{ steps.groups.outputs.shared }}
+      groups: ${{ steps.groups.outputs.groups }}
     container:
       image: mcr.microsoft.com/playwright/python:v1.66.0-noble@sha256:3bf4f79ee1a783259b966e0b6f5ec2275c50090afdcb08b12bb4cc03d53396d0
       options: --shm-size=1g
@@ -112,6 +116,11 @@ jobs:
           fi
           { echo "run=$run"; echo "links=$links"; } >> "$GITHUB_OUTPUT"
 
+      - name: Which crawl jobs
+        id: groups
+        if: steps.due.outputs.links == 'true'
+        run: uv run --no-sync health-data-registry link-groups --settings "$RUNNER_TEMP/settings" >> "$GITHUB_OUTPUT"
+
       # A host that gave a job of ours a refusal isn't asked by this one either, until its wait is over.
       - name: Read the recorded refusals
         if: steps.due.outputs.run == 'true'
@@ -152,10 +161,214 @@ jobs:
               || { echo "::error::The links could not be uploaded."; exit 1; }
           fi
 
+  crawl-shared:
+    name: Crawl the shared sites
+    needs: scan
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.scan.outputs.shared == 'true' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        turn: [1, 2]
+    concurrency:
+      group: publisher-reads
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    environment: crawl
+    timeout-minutes: 80
+    container:
+      image: mcr.microsoft.com/playwright/python:v1.66.0-noble@sha256:3bf4f79ee1a783259b966e0b6f5ec2275c50090afdcb08b12bb4cc03d53396d0
+      options: --shm-size=1g
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_HUB_DISABLE_PROGRESS_BARS: "1"
+      HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          enable-cache: false
+      - name: Install dependencies (locked)
+        run: uv sync --locked --no-dev --extra browser
+      - name: Read the settings, the inventory and the recorded refusals
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+        run: |
+          uv run --no-sync python -m health_data_registry.private_settings fetch \
+            --to "$RUNNER_TEMP/settings" dashboard_scan.yaml link_finder.yaml
+          repo=$(uv run --no-sync python -m health_data_registry.naming ops source-index)
+          uv run --no-sync python -m health_data_registry.naming assert-private "$repo"
+          uv run --no-sync hf download "$repo" --repo-type dataset --include "links/latest/*" \
+            --include "links/parts/${GITHUB_RUN_ID}/0/*" \
+            --local-dir previous > /dev/null 2>&1 \
+            || { echo "::error::The link inventory could not be read."; exit 1; }
+          uv run --no-sync health-data-registry host-state --to "$RUNNER_TEMP/host-state"
+      # No token here: this step opens publishers' pages.
+      - name: Crawl
+        timeout-minutes: 70
+        run: |
+          from=previous
+          # The second turn goes on from the first one's part.
+          if [ -d "previous/links/parts/${GITHUB_RUN_ID}/0" ]; then from="previous/links/parts/${GITHUB_RUN_ID}/0"; fi
+          uv run --no-sync health-data-registry link-crawl --settings "$RUNNER_TEMP/settings" --previous "$from" --out run --hosts "$RUNNER_TEMP/host-state" --group "0" --minutes 60
+      - name: Upload this job's part and any refusal
+        if: ${{ !cancelled() }}
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+          PART: 0
+        run: |
+          if [ -d "$RUNNER_TEMP/host-state/hosts" ]; then
+            state=$(uv run --no-sync python -m health_data_registry.naming ops host-state)
+            uv run --no-sync python -m health_data_registry.naming assert-private "$state"
+            uv run --no-sync hf upload "$state" "$RUNNER_TEMP/host-state/hosts" hosts --repo-type dataset --private \
+              --exclude "*.tmp" --commit-message "Link crawl ${GITHUB_RUN_ID}" > /dev/null 2>&1 \
+              || { echo "::error::The refusal record could not be uploaded."; exit 1; }
+          fi
+          [ -d run/links ] || exit 0
+          repo=$(uv run --no-sync python -m health_data_registry.naming ops source-index)
+          uv run --no-sync python -m health_data_registry.naming assert-private "$repo"
+          # Jobs side by side commit to one dataset, so an upload that loses the race is sent again.
+          for attempt in 1 2 3 4 5; do
+            uv run --no-sync hf upload "$repo" run "links/parts/${GITHUB_RUN_ID}/$PART" --repo-type dataset \
+              --private --exclude "*.tmp" --commit-message "Link crawl ${GITHUB_RUN_ID}" > /dev/null 2>&1 && exit 0
+            sleep $((attempt * 20))
+          done
+          echo "::error::This job's part could not be uploaded."
+          exit 1
+
+  crawl:
+    name: Crawl group ${{ matrix.group }}
+    needs: scan
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.scan.outputs.links == 'true' && needs.scan.outputs.groups != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ${{ fromJSON(needs.scan.outputs.groups) }}
+    concurrency:
+      group: link-crawl-${{ matrix.group }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    environment: crawl
+    timeout-minutes: 110
+    container:
+      image: mcr.microsoft.com/playwright/python:v1.66.0-noble@sha256:3bf4f79ee1a783259b966e0b6f5ec2275c50090afdcb08b12bb4cc03d53396d0
+      options: --shm-size=1g
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_HUB_DISABLE_PROGRESS_BARS: "1"
+      HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          enable-cache: false
+      - name: Install dependencies (locked)
+        run: uv sync --locked --no-dev --extra browser
+      - name: Read the settings, the inventory and the recorded refusals
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+        run: |
+          uv run --no-sync python -m health_data_registry.private_settings fetch \
+            --to "$RUNNER_TEMP/settings" dashboard_scan.yaml link_finder.yaml
+          repo=$(uv run --no-sync python -m health_data_registry.naming ops source-index)
+          uv run --no-sync python -m health_data_registry.naming assert-private "$repo"
+          uv run --no-sync hf download "$repo" --repo-type dataset --include "links/latest/*" \
+            --local-dir previous > /dev/null 2>&1 \
+            || { echo "::error::The link inventory could not be read."; exit 1; }
+          uv run --no-sync health-data-registry host-state --to "$RUNNER_TEMP/host-state"
+      # No token here: this step opens publishers' pages.
+      - name: Crawl
+        timeout-minutes: 100
+        run: |
+          from=previous
+          uv run --no-sync health-data-registry link-crawl --settings "$RUNNER_TEMP/settings" --previous "$from" --out run --hosts "$RUNNER_TEMP/host-state" --group "${{ matrix.group }}" --minutes 90
+      - name: Upload this job's part and any refusal
+        if: ${{ !cancelled() }}
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+          PART: ${{ matrix.group }}
+        run: |
+          if [ -d "$RUNNER_TEMP/host-state/hosts" ]; then
+            state=$(uv run --no-sync python -m health_data_registry.naming ops host-state)
+            uv run --no-sync python -m health_data_registry.naming assert-private "$state"
+            uv run --no-sync hf upload "$state" "$RUNNER_TEMP/host-state/hosts" hosts --repo-type dataset --private \
+              --exclude "*.tmp" --commit-message "Link crawl ${GITHUB_RUN_ID}" > /dev/null 2>&1 \
+              || { echo "::error::The refusal record could not be uploaded."; exit 1; }
+          fi
+          [ -d run/links ] || exit 0
+          repo=$(uv run --no-sync python -m health_data_registry.naming ops source-index)
+          uv run --no-sync python -m health_data_registry.naming assert-private "$repo"
+          # Jobs side by side commit to one dataset, so an upload that loses the race is sent again.
+          for attempt in 1 2 3 4 5; do
+            uv run --no-sync hf upload "$repo" run "links/parts/${GITHUB_RUN_ID}/$PART" --repo-type dataset \
+              --private --exclude "*.tmp" --commit-message "Link crawl ${GITHUB_RUN_ID}" > /dev/null 2>&1 && exit 0
+            sleep $((attempt * 20))
+          done
+          echo "::error::This job's part could not be uploaded."
+          exit 1
+
+  merge:
+    name: Merge the crawl's parts
+    needs: [scan, crawl-shared, crawl]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.scan.outputs.links == 'true' }}
+    runs-on: ubuntu-latest
+    environment: crawl
+    timeout-minutes: 30
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_HUB_DISABLE_PROGRESS_BARS: "1"
+      HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          enable-cache: false
+      - name: Install dependencies (locked)
+        run: uv sync --locked --no-dev
+      - name: Read the settings, the parts and the dashboard index
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+        run: |
+          uv run --no-sync python -m health_data_registry.private_settings fetch \
+            --to "$RUNNER_TEMP/settings" dashboard_scan.yaml link_finder.yaml
+          repo=$(uv run --no-sync python -m health_data_registry.naming ops source-index)
+          uv run --no-sync python -m health_data_registry.naming assert-private "$repo"
+          uv run --no-sync hf download "$repo" --repo-type dataset --include "links/latest/*" \
+            --include "links/parts/${GITHUB_RUN_ID}/*" --include "dashboards/**" --local-dir previous > /dev/null 2>&1 \
+            || { echo "::error::The crawl's parts could not be read."; exit 1; }
+      - name: Merge
+        run: |
+          uv run --no-sync health-data-registry link-merge --settings "$RUNNER_TEMP/settings" --previous previous --parts "previous/links/parts/${GITHUB_RUN_ID}" --out run
+      - name: Upload the merged inventory
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+        run: |
+          repo=$(uv run --no-sync python -m health_data_registry.naming ops source-index)
+          uv run --no-sync python -m health_data_registry.naming assert-private "$repo"
+          uv run --no-sync hf upload "$repo" run/dashboards dashboards --repo-type dataset --private \
+            --exclude "*.tmp" --commit-message "Link merge ${GITHUB_RUN_ID}" > /dev/null 2>&1 \
+            || { echo "::error::The dashboard list could not be uploaded."; exit 1; }
+          # The parts are done with once they are merged.
+          uv run --no-sync hf upload "$repo" run/links links --repo-type dataset --private --delete "parts/*" \
+            --exclude "*.tmp" --commit-message "Link merge ${GITHUB_RUN_ID}" > /dev/null 2>&1 \
+            || { echo "::error::The merged inventory could not be uploaded."; exit 1; }
+
   score:
     name: Score the recorded links
-    needs: scan
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.scan.outputs.links == 'true' }}
+    needs: [scan, merge]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.merge.result == 'success' }}
     runs-on: ubuntu-latest
     environment: discovery
     # Longer than the longest screen run the settings can ask for (discovery.MAX_RUN_MINUTES).
@@ -270,7 +483,7 @@ jobs:
 
   report-failed:
     name: Open or update the dashboard-scan issue
-    needs: [scan, score, trial]
+    needs: [scan, crawl-shared, crawl, merge, score, trial]
     # A job dropped from the queue it shares ends as cancelled, and is reported like a failure.
     if: ${{ always() && github.ref == 'refs/heads/main' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
     runs-on: ubuntu-latest
