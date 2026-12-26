@@ -27,8 +27,10 @@ SQL = Path("transform/models/marts/fct_toy_cases.sql")
 SCHEMA = SQL.with_suffix(".yml")
 # Where the plain mart and the hand-written one differ in whether a source column is required, and why.
 REQUIRED_DIFFERS = {
-    # place_key is written on every row of a source with one fixed place; this mart's own says it may be empty.
+    # place_key is written on every row of a source with one fixed place; these marts' own say it may be empty,
+    # since a ZIP code's row is about part of the city and takes no key (placeKeyWhere).
     "fct_detroit_dhd_measles_cases.place_key",
+    "fct_detroit_dhd_measles_vaccination.place_key",
 }
 
 
