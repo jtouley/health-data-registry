@@ -1,0 +1,538 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: mdhhs_imm_report_cards
+name: Immunization report cards, Michigan and its counties (MDHHS)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: 'MDHHS''s immunization report cards: vaccination coverage, waivers, sites and population for Michigan,
+    its counties and Detroit.'
+  usage: Read one place's figure with its date and what the percentage is of. Filter statistic and report.
+  limitations: Quarterly snapshots. The all-counties workbook carries no date, and definitions in MDHHS's FAQ are
+    not read yet.
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/data-statistics/countyimmsreportcards
+    description: MDHHS's page that links the files (saved copy read 2026-12-26).
+context:
+  instructions: 'MDHHS''s immunization report cards: vaccination coverage, waivers, sites and population for Michigan,
+    its counties and Detroit.'
+servers:
+- id: michigan_gov
+  server: www.michigan.gov
+  type: api
+  location: https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/data-statistics/countyimmsreportcards
+  description: The page that links the files, each found by its link's text.
+schema:
+- name: mdhhs_imm_report_cards
+  physicalName: mdhhs_imm_report_cards
+  physicalType: table
+  logicalType: object
+  description: one filled cell of one report card file
+  dataGranularityDescription: one filled cell of one report card file
+  context:
+    instructions: Every row is one cell. A figure is a row with a measure and a statistic; other rows are MDHHS's
+      titles, labels and footnotes, kept as printed.
+    constraints:
+    - id: never-add-percentages
+      constraint: Do not add or average percentages.
+    - id: say-the-denominator
+      constraint: Do not give a coverage percentage without saying what it is a percentage of, or that MDHHS's files
+        do not say.
+    - id: say-the-date
+      constraint: Do not present a figure without saying what date it is for, or that MDHHS's file carries none.
+    - id: michigan-is-a-total
+      constraint: Do not add Michigan's figure to the counties'.
+    verifiedStatements:
+    - question: What percent of children aged 19 through 35 months in Bay County have 1 or more MMR doses?
+    - question: What is Detroit's 4313314 series coverage, and what date is it for?
+    - question: Which counties have the highest percent of kindergartners with a waiver?
+  customProperties:
+  - property: totalRows
+    value: none
+    description: 'Michigan''s own row is a statewide total: read it for Michigan, and never add it to the counties.'
+  - property: tableShape
+    value: frequency_table
+  - property: conformedDimensions
+    description: Michigan and the places within it, as MDHHS names them.
+    value:
+      place:
+        match: label
+        column: place
+        places:
+          Michigan:
+            key: US-26
+            level: state
+  - property: idDimensions
+    value:
+      condition: measure
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: null
+      provisionalFlag: null
+    description: 'Vaccination coverage and waivers, not cases: no case definition or status.'
+  properties:
+  - name: report_file
+    primaryKey: true
+    primaryKeyPosition: 1
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'The text of the link the file was found by: ''Report Card All Data'', ''State Level Report Card''
+      or a county''s name.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: report_file
+  - name: sheet_name
+    primaryKey: true
+    primaryKeyPosition: 2
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The workbook tab the cell is on.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: sheet_name
+  - name: sheet_row
+    primaryKey: true
+    primaryKeyPosition: 3
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The cell's row number.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: sheet_row
+  - name: sheet_column
+    primaryKey: true
+    primaryKeyPosition: 4
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The cell's column letter.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: sheet_column
+  - name: published_value
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'The cell exactly as MDHHS stored it: a figure, a label, or a mark such as ''.'' or ''-''.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: value
+  - name: number_format
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The cell's number format in the workbook.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: number_format
+  - name: merged_range
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The merged range the cell starts, if any.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: merged_range
+    - property: mayBeEmpty
+      value: true
+      description: Empty where the file or cell has none.
+  - name: report
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Which MDHHS file: ''all counties workbook'', ''state report card'' or ''county report card''.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: report
+  - name: place
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Michigan, a county, or Detroit, as MDHHS names it.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: place
+    - property: askedAs
+      value:
+        Alcona County: Alcona
+        Alger County: Alger
+        Allegan County: Allegan
+        Alpena County: Alpena
+        Antrim County: Antrim
+        Arenac County: Arenac
+        Baraga County: Baraga
+        Barry County: Barry
+        Bay County: Bay
+        Benzie County: Benzie
+        Berrien County: Berrien
+        Branch County: Branch
+        Calhoun County: Calhoun
+        Cass County: Cass
+        Charlevoix County: Charlevoix
+        Cheboygan County: Cheboygan
+        Chippewa County: Chippewa
+        Clare County: Clare
+        Clinton County: Clinton
+        Crawford County: Crawford
+        Delta County: Delta
+        Dickinson County: Dickinson
+        Eaton County: Eaton
+        Emmet County: Emmet
+        Genesee County: Genesee
+        Gladwin County: Gladwin
+        Gogebic County: Gogebic
+        Grand Traverse County: Grand Traverse
+        Gratiot County: Gratiot
+        Hillsdale County: Hillsdale
+        Houghton County: Houghton
+        Huron County: Huron
+        Ingham County: Ingham
+        Ionia County: Ionia
+        Iosco County: Iosco
+        Iron County: Iron
+        Isabella County: Isabella
+        Jackson County: Jackson
+        Kalamazoo County: Kalamazoo
+        Kalkaska County: Kalkaska
+        Kent County: Kent
+        Keweenaw County: Keweenaw
+        Lake County: Lake
+        Lapeer County: Lapeer
+        Leelanau County: Leelanau
+        Lenawee County: Lenawee
+        Livingston County: Livingston
+        Luce County: Luce
+        Mackinac County: Mackinac
+        Macomb County: Macomb
+        Manistee County: Manistee
+        Marquette County: Marquette
+        Mason County: Mason
+        Mecosta County: Mecosta
+        Menominee County: Menominee
+        Midland County: Midland
+        Missaukee County: Missaukee
+        Monroe County: Monroe
+        Montcalm County: Montcalm
+        Montmorency County: Montmorency
+        Muskegon County: Muskegon
+        Newaygo County: Newaygo
+        Oakland County: Oakland
+        Oceana County: Oceana
+        Ogemaw County: Ogemaw
+        Ontonagon County: Ontonagon
+        Osceola County: Osceola
+        Oscoda County: Oscoda
+        Otsego County: Otsego
+        Ottawa County: Ottawa
+        Presque Isle County: Presque Isle
+        Roscommon County: Roscommon
+        Saginaw County: Saginaw
+        Sanilac County: Sanilac
+        Schoolcraft County: Schoolcraft
+        Shiawassee County: Shiawassee
+        St. Clair County: St. Clair
+        St. Joseph County: St. Joseph
+        Tuscola County: Tuscola
+        Van Buren County: Van Buren
+        Washtenaw County: Washtenaw
+        Wayne County: Wayne
+        Wexford County: Wexford
+      description: Each county as people name it, with 'County'.
+  - name: measure
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: What the figure is of, from MDHHS's row or column label.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: measure
+    - property: mayBeEmpty
+      value: true
+      description: Empty where the file or cell has none.
+  - name: population_group
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Who the figure is about.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: population_group
+    - property: mayBeEmpty
+      value: true
+      description: Empty where the file or cell has none.
+  - name: subgroup
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The race or ethnicity, or the school grade, of a state report card figure.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: subgroup
+    - property: mayBeEmpty
+      value: true
+      description: Empty where the file or cell has none.
+  - name: statistic
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'What kind of figure: percent, number, county rank, a change, or an average MDHHS prints beside
+      it.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: statistic
+    - property: mayBeEmpty
+      value: true
+      description: Empty where the file or cell has none.
+  - name: denominator
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'What a percentage is of, in MDHHS''s words: people in MCIR (children and teens) or Census (adults).
+      Empty where MDHHS''s files do not say.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: denominator
+    - property: mayBeEmpty
+      value: true
+      description: Empty where the file or cell has none.
+  - name: period_date
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: The date the report card says its data run to ('Data as of'). Empty for the all-counties workbook,
+      which carries none.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: period_date
+    - property: mayBeEmpty
+      value: true
+      description: Empty where the file or cell has none.
+  - name: dated_sheet
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: Whether the figure's sheet says the date its data run to.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: dated_sheet
+  - name: quarter
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'For the state report card''s eight past quarters: the quarter, as printed.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: quarter
+    - property: mayBeEmpty
+      value: true
+      description: Empty where the file or cell has none.
+  - name: row_label
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: MDHHS's label on the figure's row.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: row_label
+    - property: mayBeEmpty
+      value: true
+      description: Empty where the file or cell has none.
+  - name: column_header
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: MDHHS's heading over the figure's column.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: column_header
+    - property: mayBeEmpty
+      value: true
+      description: Empty where the file or cell has none.
+  - name: value
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The figure as a number, as MDHHS gives it: read it with statistic. Empty for labels and marks
+      (see published_value).'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: figure
+    - property: thousandsSeparator
+      value: ','
+    - property: mayBeEmpty
+      value: true
+      description: Empty where the file or cell has none.
+  - name: document_url
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The address the file was read from (added by the registry).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_url
+  - name: document_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The file's sha256, which tells one edition from another (added by the registry).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_sha256
+  - name: document_retrieved_at
+    physicalType: TIMESTAMP
+    logicalType: timestamp
+    required: true
+    description: When the file was read, UTC (added by the registry).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_retrieved_at
+  - name: read_date
+    physicalType: DATE
+    logicalType: date
+    required: true
+    description: The date (UTC) the registry read the file. Not the date the figure is for.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: hdr_read_date
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: revised_after
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: 'For a figure MDHHS changed between two reads: the date of the earlier read.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: hdr_revised_after
+    - property: mayBeEmpty
+      value: true
+      description: Empty unless the publisher changed a figure between two stored reads.
+  quality:
+  - id: one_row_per_cell
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: 'Grain: each cell of each edition of a file appears once.'
+    query: SELECT COUNT(*) FROM (SELECT report_file, sheet_name, sheet_row, sheet_column, document_sha256 FROM {object}
+      GROUP BY ALL HAVING COUNT(*) > 1)
+    mustBe: 0
+  - id: county_report_card_matches_workbook
+    dimension: consistency
+    severity: warn
+    type: sql
+    description: A figure printed on a county's report card equals the all-counties workbook's figure for the same
+      county and measure, to the precision printed. A difference can mean MDHHS updated one file and not yet the
+      other.
+    query: SELECT COUNT(*) FROM (SELECT place, measure, coalesce(population_group, '') AS g, statistic, arg_max(value,
+      read_date) AS v FROM {object} WHERE report = 'all counties workbook' AND statistic IS NOT NULL AND value IS
+      NOT NULL GROUP BY ALL) AS w JOIN (SELECT place, measure, coalesce(population_group, '') AS g, statistic, arg_max(value,
+      period_date) AS v FROM {object} WHERE report = 'county report card' AND statistic IS NOT NULL AND value IS
+      NOT NULL GROUP BY ALL) AS c ON w.place = c.place AND w.measure = c.measure AND w.g = c.g AND w.statistic =
+      c.statistic WHERE abs(w.v - c.v) > (CASE WHEN c.v = round(c.v) THEN 0.5 ELSE 0.05 END) + 0.000001
+    mustBe: 0
+  - id: county_rows_are_labelled
+    dimension: completeness
+    severity: warn
+    type: sql
+    description: 'Every percentage on a county report card''s child rows has a measure read from its row label:
+      a moved row would not.'
+    query: SELECT COUNT(*) FROM {object} WHERE report = 'county report card' AND statistic = 'percent' AND value
+      IS NOT NULL AND measure IS NULL
+    mustBe: 0
+  - id: some_figures
+    dimension: completeness
+    severity: error
+    type: sql
+    description: At least one figure reads as a number.
+    query: SELECT COUNT(*) FROM {object} WHERE value IS NOT NULL
+    mustBeGreaterThan: 0
+customProperties:
+- property: licence
+  value: michigan-gov-policies
+- property: redistribution
+  value: false
+- property: tier
+  value: private
+- property: licenceNote
+  value: michigan.gov's policies forbid copying without the State's written permission; kept in a private store
+    only, never published
+- property: attribution
+  value: Data from the Michigan Department of Health and Human Services (MDHHS), under michigan.gov's terms (https://www.michigan.gov/som/footer/policies),
+    which forbid copying without the State's written permission; kept privately.
+- property: citation
+  value: Michigan Department of Health and Human Services. Immunization report cards, Michigan and its counties
+    (MDHHS). https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/data-statistics/countyimmsreportcards
+- property: refresh
+  value: quarterly
+- property: geographyBasis
+  value: 'unresolved: the files do not say whether a place is where a person lives or where the school or provider
+    is'
+- property: unreliableRule
+  value:
+    kind: none
+    description: MDHHS marks no figure as unreliable.
+- property: openQuestions
+  value:
+  - 'What MDHHS means by Complete, 1+ and 2+, and the doses behind the all-counties workbook''s polio, Hib, HepB,
+    varicella and adult HPV columns: in MDHHS''s FAQ, not read yet.'
+  - 'Whether Wayne County''s figures include Detroit: in MDHHS''s FAQ, not read yet.'
+  - 'The denominator of the influenza, COVID-19, school and child care percentages: in MDHHS''s FAQ, not read yet.'
+  - 'Whether a county is where a person lives: in MDHHS''s FAQ, not read yet.'
+  - The workbook's columns are matched to the county sheets' rows by MDHHS's column codes; the county_report_card_matches_workbook
+    check compares them on every edition.

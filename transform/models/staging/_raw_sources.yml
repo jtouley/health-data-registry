@@ -12786,6 +12786,90 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: mdhhs_imm_report_cards
+    description: 'Raw records of Immunization report cards: Michigan, its counties and Detroit (MDHHS) as the adapter
+      hands them on, every value as text: the columns staging reads, as the publisher laid them out; staging reshapes
+      them (grid_labels). Private store (ADR 0009, the maintainer''s decision): never in the lake or a public release.
+      The server reads the publisher''s records from this source''s own private copy, or from the publisher for
+      a place the copy doesn''t hold, and runs these models in memory; dbt reads it only from CI''s synthetic fixture
+      lake, with the var live_only_models set (the var and the live_only tag cover every source whose models run
+      in memory).'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/mdhhs_imm_report_cards.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      - hdr_read_date
+      - hdr_revised_after
+      - merged_range
+      - number_format
+      - report_file
+      - sheet_column
+      - sheet_name
+      - sheet_row
+      - value
+      live_only: true
+    columns:
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (When the file was read, UTC (added by the registry).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (The file''s sha256, which tells one edition from another (added by
+        the registry).)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (The address the file was read from (added by the registry).)'
+    - name: hdr_read_date
+      data_type: varchar
+      description: Publisher field hdr_read_date, as text; read into read_date (The date (UTC) the registry read
+        the file. Not the date the figure is for.)
+    - name: hdr_revised_after
+      data_type: varchar
+      description: 'Publisher field hdr_revised_after, as text; read into revised_after (For a figure MDHHS changed
+        between two reads: the date of the earlier read.)'
+    - name: merged_range
+      data_type: varchar
+      description: Publisher field merged_range, as text; read into merged_range (The merged range the cell starts,
+        if any.)
+    - name: number_format
+      data_type: varchar
+      description: Publisher field number_format, as text; read into number_format (The cell's number format in
+        the workbook.)
+    - name: report_file
+      data_type: varchar
+      description: 'Publisher field report_file, as text; read into report_file (The text of the link the file was
+        found by: ''Report Card All Data'', ''State Level Report Card'' or a county''s name.)'
+    - name: sheet_column
+      data_type: varchar
+      description: Publisher field sheet_column, as text; read into sheet_column (The cell's column letter.)
+    - name: sheet_name
+      data_type: varchar
+      description: Publisher field sheet_name, as text; read into sheet_name (The workbook tab the cell is on.)
+    - name: sheet_row
+      data_type: varchar
+      description: Publisher field sheet_row, as text; read into sheet_row (The cell's row number.)
+    - name: value
+      data_type: varchar
+      description: 'Publisher field value, as text; read into published_value (The cell exactly as MDHHS stored
+        it: a figure, a label, or a mark such as ''.'' or ''-''.)'
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: mdhhs_measles_county
     description: 'Raw records of Measles cases reported in Michigan by county (MDHHS Measles Tracking Dashboard)
       as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s
