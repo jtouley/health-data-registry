@@ -424,6 +424,7 @@ def test_the_config_is_valid_and_names_jobs_that_exist(
         assert {rule["job"], rule.get("also", rule["job"])} <= names, name
     for name in (*config["workflows"], *config["checks"]):
         assert slo.last_due(name, AT) <= AT
-    # A daily workflow resumes by itself, so it is never retried: CROI's slices, and the dashboard reads.
+    # A daily workflow resumes by itself, so it is never retried: CROI's slices, the dashboard reads and the
+    # OpenAlex lookups (listed here ahead of its crawl_slo entry, which changes in a pull request of its own).
     resumed = {w for w in config["workflows"] if slo.daily(w)}
-    assert {"crawl-croi.yml"} <= resumed <= {"crawl-croi.yml", "fill-dashboards.yml"}
+    assert {"crawl-croi.yml"} <= resumed <= {"crawl-croi.yml", "fill-dashboards.yml", "crawl-openalex.yml"}
