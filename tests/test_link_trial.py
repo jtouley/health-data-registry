@@ -194,3 +194,43 @@ def test_the_links_inside_a_pulled_file_are_kept(tmp_path: Path) -> None:
     _trial(tmp_path, tmp_path / "out", lambda url, hosts: _got(url, inside))
     rows = discovery.read_csv(tmp_path / "out" / lf.FILE_LINKS_CSV)
     assert rows == [{"page_url": f"{HOST}/a.csv", "url": f"{HOST}/more.pdf"}]
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"Toy case report,2025,,\n" + PEOPLE,
+        b"Source:,Toy department\n" + PEOPLE,
+        b"Report,2026\nPatient Name,Date of Birth,Sex\nA B,1/2/1980,F\n",
+    ],
+)
+def test_a_title_or_preamble_does_not_hide_a_case_list(content: bytes) -> None:
+    assert profile(content, "toy")[0].person_level == "yes"
+
+
+def test_a_file_not_read_whole_is_not_called_population_level() -> None:
+    table = "<table><tr><th>State</th><th>Cases</th></tr><tr><td>Ohio</td><td>3</td></tr></table>"
+    assert profile((table * 11).encode(), "")[0].person_level == "not checked"
+
+
+def test_a_header_under_a_title_is_found() -> None:
+    found, _, tables = profile(b"Toy counts,for 2025,,\nYear,County,Cases,Rate\n2025,Alpha,3,1.0\n", "")
+    assert tables[0].columns == ["Year", "County", "Cases", "Rate"] and tables[0].header_row == 2
+    assert found.person_level == "no"
+
+
+@pytest.mark.parametrize("content", [PEOPLE, b"County,Link\nAlpha,x\n" * 1 + b"https://[bad,y\n"])
+def test_nothing_unsafe_is_taken_out_of_a_file(tmp_path: Path, content: bytes) -> None:
+    _scored(tmp_path, [(f"{HOST}/a.csv", "csv", 0.95)])
+    held = content + b"https://www.example.gov/rec?token=SECRET,https://[::1]/x\n"
+    _trial(tmp_path, tmp_path / "out", lambda url, hosts: _got(url, held))
+    kept = (tmp_path / "out" / lf.FILE_LINKS_CSV).read_text(encoding="utf-8")
+    assert "SECRET" not in kept and "[" not in kept
+
+
+def test_a_link_found_inside_a_file_is_never_sent(tmp_path: Path) -> None:
+    settings = lf.load_settings(FIXTURES)
+    assert settings is not None
+    link = lf.Link(f"{HOST}/a.csv", "", "", "", f"{HOST}/more.pdf", "pdf")
+    rule = lf.rule_for(link, 1, 1, settings, {}, frozenset({f"{HOST}/a.csv"}))
+    assert rule == "found inside a file: not sent to the screen"

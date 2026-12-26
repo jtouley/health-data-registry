@@ -112,7 +112,11 @@ def _keep(
     saved = out / lf.LINKS_DIR / "files" / name
     saved.parent.mkdir(parents=True, exist_ok=True)
     saved.write_bytes(got.content)
-    inside.extend({"page_url": row["url"], "url": u} for u in file_links(got.content, tables))
+    if (
+        found.person_level == "no"
+    ):  # nothing is taken out of a file that may hold people, or wasn't read whole
+        cleaned = (lf.clean_address(u) for u in file_links(got.content, tables))
+        inside.extend({"page_url": row["url"], "url": u} for u in dict.fromkeys(cleaned) if u is not None)
     report = {
         "link": dict(row),
         "file": name,

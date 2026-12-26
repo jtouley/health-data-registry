@@ -43,6 +43,8 @@ def draft_id(url: str, sha256: str) -> str:
 
 def _source(fmt: str, encoding: str, table: Table, url: str, page_url: str) -> dict[str, Any] | None:
     """The source block of the adapter type that reads this file, or None when no type reads it without more."""
+    if fmt in ("csv", "tsv", "html") and table.header_row != 1:
+        return None  # these readers take the first row as the header: the draft would name the title's cells
     parts = urlsplit(url)
     host = parts.hostname or ""
     name = PurePosixPath(parts.path).name or "file"
@@ -196,12 +198,21 @@ def documents(
 ) -> dict[str, dict[str, Any]] | None:
     """The three documents by their path under a root, or None when no adapter type reads the file as it is."""
     table = max(tables, key=lambda t: len(t.rows))
+    if fmt == "html" and len(tables) > 1:
+        return None  # html_table reads exactly one table matching its selector
     url, page_url = link["url"], link.get("page_url") or link["url"]
     source = _source(fmt, encoding, table, url, page_url)
     properties, column_questions = _columns(table)
     if source is None or not properties:
         return None
     ident = draft_id(url, sha256)
+    paged = (
+        [
+            "The trial read one answer of this API, which may be its first page: how many rows are there in all?"
+        ]
+        if source["type"] == "socrata"
+        else []
+    )
     profile = describe(table)
     title = link.get("text") or PurePosixPath(urlsplit(url).path).name
     places = "county" if any("county" in c.lower() for c in profile["places"]) else "state"
@@ -227,7 +238,7 @@ def documents(
         }],
         "customProperties": [
             {"property": "unreliableRule", "value": {"kind": "none", "description": UNKNOWN}},
-            {"property": "openQuestions", "value": [*_questions(properties, len(tables)), *column_questions]}
+            {"property": "openQuestions", "value": [*_questions(properties, len(tables)), *column_questions, *paged]}
         ],
     }  # fmt: skip
     return {

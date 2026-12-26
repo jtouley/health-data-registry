@@ -28,6 +28,7 @@ from health_data_registry.adapters.pdf_tables import MAX_PDF_PAGES, UnplacedGrid
 
 logger = logging.getLogger(__name__)
 MAX_TABLES: Final = 10
+HEADER_SEARCH: Final = 20  # leading rows looked at for the header, and checked as one
 MAX_ROWS: Final = 200_000
 SHOWN_VALUES: Final = 50
 _CAPS: Final = Caps(max_uncompressed_bytes=200_000_000, max_ratio=200, max_members=2_000)
@@ -44,37 +45,75 @@ class Table:
     columns: list[str]
     rows: list[list[str]]
     header_row: int = 1
+    grid: Sequence[Sequence[str]] = ()  # every row as read, title and preamble rows included
 
     def records(self) -> list[dict[str, str]]:
         return [dict(zip(self.columns, r, strict=True)) for r in self.rows]
+
+
+@dataclass
+class Read:
+    """What was read of a file, and whether that was all of it: anything skipped or cut short can't be checked."""
+
+    tables: list[Table] = field(default_factory=list)
+    whole: bool = True
+    count: int = 0  # the tables the file holds, read or not
+
+    def add(self, name: str, grid: Sequence[Sequence[str]]) -> None:
+        if len(grid) > MAX_ROWS:
+            self.whole = False
+            grid = grid[:MAX_ROWS]
+        if (table := _table(name, grid)) is not None:
+            self.tables.append(table)
 
 
 @dataclass(frozen=True)
 class Profile:
     format: str  # csv, tsv, xlsx, pdf, html, json or unread
     tables: list[dict[str, Any]] = field(default_factory=list)
-    person_level: str = "not checked"  # yes, no, or not checked (no table could be read)
+    person_level: str = "not checked"  # yes, no, or not checked (not all of it could be read)
     note: str = ""
 
 
-def _table(name: str, grid: Sequence[Sequence[str]]) -> Table | None:
-    """A grid as a table: the header is the first row with two or more filled cells; blank and repeated labels are
-    numbered, so every column has a name."""
-    i = next((n for n, row in enumerate(grid) if sum(bool(c.strip()) for c in row) >= 2), None)
-    if i is None:
+def _filled(row: Sequence[str]) -> int:
+    return sum(bool(c.strip()) for c in row)
+
+
+def _header(grid: Sequence[Sequence[str]]) -> int | None:
+    """The header row: the first with as many filled cells as the rows commonly have, so a title or a preamble
+    above the table isn't taken for it; else the first with two."""
+    counts = Counter(n for row in grid[:HEADER_SEARCH] if (n := _filled(row)) >= 2)
+    if not counts:
         return None
+    common = max(counts, key=lambda n: (counts[n], n))
+    return next(i for i, row in enumerate(grid) if _filled(row) >= common)
+
+
+def _named(row: Sequence[str]) -> list[str]:
+    """Column names from a row: blank and repeated labels are numbered, so every column has one."""
     columns: list[str] = []
-    for n, label in enumerate(grid[i], 1):
+    for n, label in enumerate(row, 1):
         label = label if label.strip() else f"column {n}"
         columns.append(f"{label} ({n})" if label in columns else label)
-    width = len(columns)
-    body = [list(r[:width]) + [""] * (width - len(r)) for r in grid[i + 1 : i + 1 + MAX_ROWS]]
-    return Table(name, columns, [r for r in body if any(c.strip() for c in r)], i + 1)
+    return columns
+
+
+def _body(grid: Sequence[Sequence[str]], start: int, width: int) -> list[list[str]]:
+    body = (list(r[:width]) + [""] * (width - len(r)) for r in grid[start:])
+    return [r for r in body if any(c.strip() for c in r)]
+
+
+def _table(name: str, grid: Sequence[Sequence[str]]) -> Table | None:
+    i = _header(grid)
+    if i is None:
+        return None
+    columns = _named(grid[i])
+    return Table(name, columns, _body(grid, i + 1, len(columns)), i + 1, grid)
 
 
 def _delimited(text: str, delimiter: str) -> list[list[str]]:
     reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)
-    return [row for _, row in zip(range(MAX_ROWS + 20), reader, strict=False)]
+    return [row for _, row in zip(range(MAX_ROWS + 1), reader, strict=False)]
 
 
 def _text(content: bytes) -> tuple[str, str]:
@@ -85,67 +124,75 @@ def _text(content: bytes) -> tuple[str, str]:
         return content.decode("latin-1"), "latin-1"
 
 
-def _xlsx(content: bytes) -> list[Table | None]:
-    out = []
-    for sheet in xlsx.visible_sheets(content, _CAPS)[:MAX_TABLES]:
+def _xlsx(content: bytes, read: Read) -> None:
+    sheets = xlsx.visible_sheets(content, _CAPS)
+    every = SafeZip(content, _CAPS, what="the workbook", container=True).read("xl/workbook.xml")
+    read.count = len(re.findall(rb"<(?:\w+:)?sheet\s", every))
+    read.whole = len(sheets) == read.count and len(sheets) <= MAX_TABLES
+    for sheet in sheets[:MAX_TABLES]:
         grid, _, _ = xlsx.read_sheet(content, sheet, _CAPS, max_rows=MAX_ROWS)
-        out.append(_table(sheet, [[c.value or "" for c in row] for row in grid]))
-    return out
+        read.add(sheet, [[c.value or "" for c in row] for row in grid])
 
 
-def _pdf(content: bytes) -> list[Table | None]:
-    out = []
+def _pdf(content: bytes, read: Read) -> None:
+    """Ruled tables only, and what is printed outside them isn't a table to check: a PDF is never whole, so it
+    is flagged when a table shows a person and otherwise left unchecked."""
+    read.whole = False
     for page in read_pdf(content, ruled=True):
         for n, grid in enumerate(page.grids, 1):
             if not isinstance(grid, UnplacedGrid):
-                cells = [[c.text or "" for c in row] for row in grid]
-                out.append(_table(f"page {page.number}, table {n}", cells))
-    return out
+                read.add(f"page {page.number}, table {n}", [[c.text or "" for c in row] for row in grid])
 
 
-def _html(content: bytes) -> list[Table | None]:
-    out = []
-    for n, table in enumerate(select(parse_html(content), "table")[:MAX_TABLES], 1):
+def _html(content: bytes, read: Read) -> None:
+    tables = select(parse_html(content), "table")
+    read.count = len(tables)
+    read.whole = len(tables) <= MAX_TABLES
+    for n, table in enumerate(tables[:MAX_TABLES], 1):
         cells = [
             [c for c in row.children if isinstance(c, Element) and c.tag in ("td", "th")]
             for row in table.iter()
             if row.tag == "tr"
         ]
-        grid = [[c.text() for c in row] for row in cells]
-        out.append(_table(f"table {n}", grid))
-    return out
+        read.add(f"table {n}", [[c.text() for c in row] for row in cells])
 
 
-def _json(text: str) -> list[Table | None]:
+def _json(text: str, read: Read) -> None:
     doc = json.loads(text)
     if not isinstance(doc, list) or not all(isinstance(r, Mapping) for r in doc):
-        return []
+        return
     columns = list(dict.fromkeys(k for r in doc[:MAX_ROWS] for k in r))
     rows = [["" if r.get(k) is None else str(r.get(k)) for k in columns] for r in doc[:MAX_ROWS]]
-    return [Table("records", columns, rows)]
+    read.whole = len(doc) <= MAX_ROWS
+    read.tables.append(Table("records", columns, rows, grid=[columns, *rows]))
 
 
-def read_tables(content: bytes) -> tuple[str, str, list[Table]]:
-    """(format, text encoding, tables) by what the bytes are; format "unread" when nothing here reads them."""
+def read_tables(content: bytes) -> tuple[str, str, Read]:
+    """(format, text encoding, what was read) by what the bytes are; format "unread" when nothing reads them."""
     head = content[:512].lstrip().lower()
-    encoding = ""
+    encoding, read = "", Read()
     try:
         if content.startswith(b"%PDF"):
-            fmt, found = "pdf", _pdf(content)
+            fmt = "pdf"
+            _pdf(content, read)
         elif content.startswith(ZIP_MAGIC):
-            fmt, found = "xlsx", _xlsx(content)
+            fmt = "xlsx"
+            _xlsx(content, read)
         elif head.startswith(b"<"):
-            fmt, found = "html", _html(content)
+            fmt = "html"
+            _html(content, read)
         else:
             text, encoding = _text(content)
             if head.startswith((b"[", b"{")):
-                fmt, found = "json", _json(text)
+                fmt = "json"
+                _json(text, read)
             elif "\x00" in text:
-                return "unread", "", []
+                return "unread", "", Read(whole=False)
             else:
                 line = text.split("\n", 1)[0]
                 fmt = "tsv" if line.count("\t") > line.count(",") else "csv"
-                found = [_table(fmt, _delimited(text, "\t" if fmt == "tsv" else ","))]
+                read.add(fmt, _delimited(text, "\t" if fmt == "tsv" else ","))
+                read.count = 1
     except (
         LayoutError,
         PageTooLarge,
@@ -156,8 +203,8 @@ def read_tables(content: bytes) -> tuple[str, str, list[Table]]:
         RecursionError,
         MemoryError,
     ):
-        return "unread", "", []
-    return fmt, encoding, [t for t in found if t is not None]
+        return "unread", "", Read(whole=False)
+    return fmt, encoding, read
 
 
 def column_type(values: Sequence[str]) -> str:
@@ -200,24 +247,38 @@ def describe(table: Table) -> dict[str, Any]:
 
 
 def _person(table: Table) -> bool:
-    try:
-        row_guard.check_grain(table.name, table.columns, table.records())
-    except row_guard.RowLevelRefused:
-        return True
+    """Whether the row guard reads the table as one row per person under its header, or under any leading row
+    taken as the header instead: a title above a case list must not hide it."""
+    candidates = [i for i, row in enumerate(table.grid[:HEADER_SEARCH]) if _filled(row) >= 2]
+    tries = [(table.columns, table.records())]
+    for i in candidates:
+        columns = _named(table.grid[i])
+        below = _body(table.grid, i + 1, len(columns))
+        tries.append((columns, [dict(zip(columns, r, strict=True)) for r in below]))
+    for columns, rows in tries:
+        try:
+            row_guard.check_grain(table.name, columns, rows)
+        except row_guard.RowLevelRefused:
+            return True
     return False
 
 
 def profile(content: bytes, words: str) -> tuple[Profile, str, list[Table]]:
     """The file's profile, its text encoding and its tables. ``words`` is the link's own wording, checked with the
-    column names for discovery's person-level terms. A person-level table keeps its column names only."""
-    fmt, encoding, tables = read_tables(content)
+    leading rows for discovery's person-level terms. A person-level table keeps its column names only. "no" is
+    said only of a file read whole."""
+    fmt, encoding, read = read_tables(content)
+    tables = read.tables
     if not tables:
         return Profile(fmt, note="no table could be read, so it can't be checked"), encoding, []
-    named = " ".join([words, *(c for t in tables for c in t.columns)]).lower()
-    person = any(term in named for term in discovery.PERSON_LEVEL_TERMS) or any(_person(t) for t in tables)
-    if person:
-        columns = [{"name": t.name, "columns": t.columns, "rows": len(t.rows)} for t in tables]
-        return Profile(fmt, columns, "yes", "possibly one row per person: not drafted"), encoding, tables
+    lead = (c for t in tables for row in t.grid[:HEADER_SEARCH] for c in row)
+    named = " ".join([words, *lead, *(c for t in tables for c in t.columns)]).lower()
+    columns_only = [{"name": t.name, "columns": t.columns, "rows": len(t.rows)} for t in tables]
+    if any(term in named for term in discovery.PERSON_LEVEL_TERMS) or any(_person(t) for t in tables):
+        return Profile(fmt, columns_only, "yes", "possibly one row per person: not drafted"), encoding, tables
+    if not read.whole:
+        why = "not all of the file could be read, so it can't be checked"
+        return Profile(fmt, columns_only, "not checked", why), encoding, tables
     return Profile(fmt, [describe(t) for t in tables], "no"), encoding, tables
 
 

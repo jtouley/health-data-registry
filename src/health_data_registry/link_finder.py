@@ -308,9 +308,18 @@ def catalogued(registry: Iterable[Any]) -> dict[str, str]:
     return out
 
 
-def rule_for(link: Link, on_pages: int, pages: int, settings: Settings, held: Mapping[str, str]) -> str:
+def rule_for(
+    link: Link,
+    on_pages: int,
+    pages: int,
+    settings: Settings,
+    held: Mapping[str, str],
+    files: frozenset[str] = frozenset(),
+) -> str:
     """Why a link is not data, decided without the screen; empty when the screen is asked."""
     host = urlsplit(link.url).hostname or ""
+    if link.page_url in files and not link.page_title:
+        return "found inside a file: not sent to the screen"
     if link.url in held:
         return "already in the catalog"
     if link.kind in ("mail", "phone") or any(
@@ -501,10 +510,12 @@ def score(
     screen = settings.screen
     held = catalogued(registry)
     links, pages = recorded(previous)
+    files = frozenset(r["page_url"] for r in discovery.read_csv(previous / FILE_LINKS_CSV))
     before = {r["url"]: r for r in discovery.read_csv(previous / SCORED_CSV)}
     columns = scored_columns(screen)
     rows = {
-        url: asdict(link) | {"pages": on_pages, "rule": rule_for(link, on_pages, pages, settings, held)}
+        url: asdict(link)
+        | {"pages": on_pages, "rule": rule_for(link, on_pages, pages, settings, held, files)}
         for url, (link, on_pages) in sorted(links.items())
     }
     pending = sorted(
