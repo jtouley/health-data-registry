@@ -411,12 +411,12 @@ def stopped_until(host: str, *, root: Path | None = None, now: datetime | None =
 
 
 def record_stop(
-    root: Path, host: str, *, hours: int, status: int | None, now: datetime | None = None
+    root: Path, host: str, *, hours: int, status: int | None, now: datetime | None = None, whole: bool = False
 ) -> None:
     """Remember a refusal from ``host``. A 401, 403 or block page: nothing is asked of it for ``hours``. A 429 (too
     many requests) that came again after backing off: nothing until the next day (UTC)."""
     at = now or datetime.now(UTC)
-    if status == 429:
+    if status == 429 and not whole:  # whole: this caller rests every refusal for ``hours``
         until = (at + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
     else:
         until = at + timedelta(hours=hours)

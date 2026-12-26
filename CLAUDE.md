@@ -162,7 +162,7 @@ These hold for every change:
 ```text
 src/health_data_registry/
   cli.py          serve [--http], refresh <dataset>|--all, fetch <source>, parse <source>, ingest <source>, ingest-jobs <kind>,
-                  discover, export-public --to,
+                  discover, link-score, link-trial, link-check, link-groups, link-crawl, link-merge, export-public --to,
                   check-contracts, validate, eval, harvest-doi, sitemaps, pin-build, digest-build, gate, decide (the maintainer
                   only), context-pack, readiness, publication-outlook, choose-output-format, caps-report, access-audit, host-state,
                   and one command per data and analysis tool
@@ -276,6 +276,14 @@ src/health_data_registry/
                   through each portal's own catalog API, marks what the catalog holds, asks an automated screen
                   about new or changed datasets (a suggestion, never a fact) and writes the run for the private ops
                   dataset
+  link_finder.py  links off the dashboard scan's pages, scored by rules then the discovery screen (#1293, ADR 0025's
+                  note); on only with the private link_finder.yaml
+  site_crawl.py   every page of each site those settings name, keeping the private link inventory, coverage per site
+                  and newly joined sites
+  crawl_jobs.py   the crawl's jobs after the scan (one per group of sites, then a merge of their parts)
+  link_trial.py   one fetch of each of the best new links, kept privately with its profile (link_profile.py: tables,
+                  periods, places, flags, the row guard) and, when population-level, a draft catalog entry, contract
+                  and semantic model (link_drafts.py)
   discovered.py   find_unloaded_data's read side (ADR 0025): the discovery run and the Michigan source index, read
                   from a local copy or the private ops dataset (private only), with the person-level mark, currency
                   and the screen's suggestion labelled as such

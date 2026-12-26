@@ -503,7 +503,7 @@ def test_the_offline_commands_are_given_what_was_typed(monkeypatch: pytest.Monke
         cli.main(["dashboard-scan", "--settings", "s", "--sitemaps", "m", "--out", "o", "--previous", "p"])
         == 3
     )
-    assert scan[0][0][1:] == (Path("s"), Path("m"), Path("o"), Path("p"))
+    assert scan[0][0][1:] == (Path("s"), Path("m"), Path("o"), Path("p"), False)
 
 
 @pytest.mark.parametrize(("typed", "bound"), [("", ("127.0.0.1", 7860)), ("--host h --port 9", ("h", 9))])

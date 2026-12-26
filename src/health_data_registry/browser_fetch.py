@@ -21,10 +21,17 @@ these rules. They follow fetch.py's where a browser allows it; where it doesn't,
   before the request; Chromium then resolves the name again itself, so unlike fetch.py a host whose DNS answer
   changes between the check and the connection is not caught. The operator's egress proxy
   is the backstop for that.
-- Redirects are checked after the load. A redirect does not pass through the request handler again, so every
-  response the page receives, and each step of its redirect chain, is checked against the allowlist and the
-  address check once the page has loaded; one that fails refuses the whole fetch (``redirect_refused``) and
-  names the stray host(s).
+- Each request the page's DevTools session sees is paused before it is sent, redirect steps and a cross-origin
+  restart (which Chromium doesn't label a redirect; its network id shows it) included, and one off the allowlist
+  or the address check is never sent. A first request so is simply not made, and the load goes on. That session sees the page, its same-site frames and its dedicated workers. What it doesn't see is
+  not let start: a popup's requests are aborted, a frame of another site isn't loaded, and ``SharedWorker`` is
+  removed. A redirect step off the allowed hosts refuses the fetch (``redirect_refused``, naming the host), and
+  so does a frame of another allowed site, which isn't loaded.
+- A redirect step or restart ``allow`` refuses is not sent either, and refuses the fetch (``robots_disallowed``).
+  A frame is loaded only from the page's own host.
+- ``keep_page_on_stray`` (the link finder turns it on; off for every other caller): a stray image's, script's or
+  frame's step is dropped and the page kept, the page's own redirect still refusing; and an ``http`` step on an
+  allowed host is asked for by ``https``.
 - A block is final. A 401/403/407/429 answer, or an edge challenge page (Akamai "Access Denied", Cloudflare
   "Just a moment") whatever its status, to the page or to a data answer named in ``capture``, raises
   ``FetchRefused("blocked")`` and nothing from the load is kept: it is recorded by the caller and the fetch stops;
@@ -61,9 +68,10 @@ import mimetypes
 import os
 import re
 import time
+from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
-from contextlib import AbstractContextManager, contextmanager
-from dataclasses import dataclass
+from contextlib import AbstractContextManager, contextmanager, suppress
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Final
 from urllib.parse import urljoin, urlsplit
@@ -526,7 +534,9 @@ def _allowed_download(
     if _workbook_download(download):
         download.cancel()
         raise FetchRefused(
-            "connect_failed", f"The browser started a workbook download from {host}; it was not kept."
+            "connect_failed",
+            f"The browser started a workbook download from {host}; it was not kept.",
+            final=True,
         )
     if not reached(download_url) or not request_allowed(download_url, allowed_hosts):
         download.cancel()
@@ -570,6 +580,7 @@ def _keep_download(downloads: list[Any], guards: _DownloadGuards) -> FetchResult
         raise FetchRefused(
             "connect_failed",
             f"The browser started more than one download from {guards.host}; none was kept.",
+            final=True,
         )
     download = downloads[0]
     if not _allowed_download(
@@ -592,6 +603,187 @@ def _keep_download(downloads: list[Any], guards: _DownloadGuards) -> FetchResult
     return _result(guards.asked, str(download.url), status, body, {"content-type": kind, **validators})
 
 
+@dataclass
+class _Redirects:
+    """What the rules make of each of the page's requests before it is sent."""
+
+    allowed_hosts: frozenset[str]
+    reached: Callable[[str], bool]
+    allow: Callable[[str], bool] | None
+    strays: list[str]  # addresses off the rules that an answer led to
+    keep_page: bool = False  # a stray image, script or frame is dropped, not the page
+    unsent: Counter[str] = field(default_factory=Counter)  # steps never sent that don't refuse the page
+    upgraded: set[str] = field(default_factory=set)  # http steps asked for by https instead
+    closed: list[str] = field(default_factory=list)  # the page's own redirect that ``allow`` refused
+    failed: list[FetchRefused] = field(default_factory=list)  # what ``allow`` itself raised
+    blocked: list[str] = field(
+        default_factory=list
+    )  # other redirect steps off the rules: they refuse as strays
+    asked: set[str] = field(default_factory=set)  # each request's network id, which its redirect steps keep
+    main_frame: str | None = None
+    host: str = ""  # the host the page was asked from
+    picture: bool = False  # a pictured load: an image or font that strays is just not drawn
+    opens: Callable[[str], bool] | None = None  # which addresses the page's own redirect may lead to
+    unopened: list[str] = field(default_factory=list)  # one that did and was not sent
+
+    def unwanted(self, request: Any, skipped: frozenset[str], page: Any) -> bool:
+        """What ``route`` never lets out: a resource not loaded, a popup's request (its redirects would go unseen), and
+        another site's frame (its own process, whose requests would go unseen)."""
+        if request.resource_type in skipped:
+            return True
+        frame = None
+        with suppress(Exception):  # Playwright has no frame yet for a popup's own navigation
+            frame = request.frame
+        if frame is None or getattr(frame, "page", page) is not page:
+            return True
+        framed = request.is_navigation_request() and frame.parent_frame is not None
+        if not framed or _host(request.url) == self.host:
+            return False
+        if not self.keep_page and self.reached(request.url):
+            self.strays.append(request.url)  # it was to be loaded: a page short of a frame is not a whole one
+        return True
+
+    def watch(self, context: Any, page: Any) -> None:
+        # A popup's and a shared worker's requests are not this session's to judge, so neither starts.
+        context.add_init_script(_NO_NEW_CONTEXTS)
+        session = context.new_cdp_session(page)
+        tree = session.send("Page.getFrameTree") or {}
+        self.main_frame = tree.get("frameTree", {}).get("frame", {}).get("id")
+
+        def paused(event: Any) -> None:
+            method, extra = "Fetch.failRequest", {"errorReason": "BlockedByClient"}
+            try:
+                method, extra = self._verdict(event) or (method, extra)
+            except FetchRefused as e:  # what ``allow`` raised: kept, and raised after the load
+                self.failed.append(e)
+            finally:  # whatever happens, the request is answered, and unsent unless a verdict said otherwise
+                with suppress(Exception):  # the page closed first, so nothing is sent
+                    session.send(method, {"requestId": event["requestId"], **extra})
+
+        session.on("Fetch.requestPaused", paused)
+        session.send("Fetch.enable", {"patterns": [{"urlPattern": "*", "requestStage": "Request"}]})
+
+    def _verdict(self, event: Any) -> tuple[str, dict[str, Any]] | None:
+        """How this paused request goes on; None when it is not to be sent."""
+        url = str(event["request"]["url"])
+        redirected = self._goes_on(event)
+        top = event.get("resourceType") == "Document" and (
+            self.main_frame is None or event.get("frameId") == self.main_frame
+        )
+        if redirected and self._turned_back(event, url, top):
+            return None
+        if redirected and (secure := self._upgrade(url)):
+            headers = [{"name": "Location", "value": secure}]
+            return "Fetch.fulfillRequest", {"responseCode": 307, "responseHeaders": headers}
+        if not self.reached(url):
+            if redirected:  # a first request off the rules is just not made, as ever
+                self._refused(url, top, str(event.get("resourceType")))
+        elif redirected and self.allow is not None and not self.allow(url):
+            if top or not self.keep_page:  # only the link finder goes on without what was closed
+                self.closed.append(url)
+        else:
+            return "Fetch.continueRequest", {}
+        return None
+
+    def _goes_on(self, event: Any) -> bool:
+        """A redirect step. A cross-origin restart carries no redirect mark, only the id of the request it restarts."""
+        network = event.get("networkId", event["requestId"])
+        redirected = "redirectedRequestId" in event or network in self.asked
+        self.asked.add(network)
+        return redirected
+
+    def _upgrade(self, url: str) -> str | None:
+        """The ``https`` address the link finder asks for instead of an ``http`` step on an allowed host."""
+        secure = "https://" + url[len("http://") :]
+        if not (self.keep_page and url.startswith("http://") and request_allowed(secure, self.allowed_hosts)):
+            return None
+        self.upgraded.add(_plain(url))
+        return secure
+
+    def _turned_back(self, event: Any, url: str, top: bool) -> bool:
+        """A redirect step that isn't taken whatever the allowlist says: the page's own into an address the caller
+        never opens, or a frame's to another site."""
+        if not top:
+            return self._leaving(event, url)
+        if self.opens is None or self.opens(url):
+            return False
+        self.unopened.append(url)
+        return True
+
+    def _leaving(self, event: Any, url: str) -> bool:
+        """A frame on its way to another site, which is not loaded."""
+        if event.get("resourceType") != "Document" or _host(url) == self.host:
+            return False
+        self._refused(url, not self.keep_page)
+        return True
+
+    def _refused(self, url: str, own_redirect: bool, kind: str = "") -> None:
+        if self.picture and kind in ("Image", "Font"):
+            return
+        if own_redirect:
+            self.strays.append(url)
+        elif self.keep_page:
+            self.unsent[_plain(url)] += 1
+        else:
+            self.blocked.append(url)
+
+    def judged(self, host: str) -> list[str]:
+        """Once the load is over: the stray addresses that refuse it. ``aborted``: first requests ``route`` already
+        stopped, which no answer led to. A redirect ``allow`` refused, or its own failure, is raised."""
+        if self.failed:
+            self.failed[0].final = True  # a refusal, never asked again
+            raise self.failed[0]
+        if self.closed:
+            raise _closed_by_robots(host)
+        if self.unopened:
+            raise _never_opened(host)
+        return self.sent_astray()
+
+    def sent_astray(self) -> list[str]:
+        forgiven = self.unsent.copy()  # one for each step dropped, never every use of its address
+        astray = list(self.blocked)  # stopped here, so no answer comes to be judged by
+        for url in self.strays:
+            if _plain(url) in self.upgraded:
+                continue
+            if forgiven[_plain(url)] > 0:
+                forgiven[_plain(url)] -= 1
+                continue
+            astray.append(url)
+        return astray
+
+
+# A popup's and a shared worker's requests are not the page's DevTools session's to judge, so neither starts;
+# a page may still move itself with window.open.
+_NO_NEW_CONTEXTS: Final = """(() => {
+  const open = window.open.bind(window);
+  window.open = (url, target, features) =>
+    ["_self", "_top", "_parent"].includes(String(target).toLowerCase()) ? open(url, target, features) : null;
+  window.SharedWorker = undefined;
+})()"""
+
+
+def _never_opened(host: str) -> FetchRefused:
+    return FetchRefused(
+        "redirect_refused",
+        f"The page at {host} sent the browser to an address this program never opens, so it was not read.",
+    )
+
+
+def _plain(url: str) -> str:
+    """One spelling of an address: DevTools writes a bare host with a slash, a Location header may not."""
+    parts = urlsplit(url)
+    host = parts.netloc.lower().removesuffix(":80").removesuffix(":443")
+    return f"{parts.scheme}://{host}{parts.path or '/'}?{parts.query}"
+
+
+def _closed_by_robots(host: str) -> FetchRefused:
+    return FetchRefused(
+        "robots_disallowed",
+        f"The publisher's robots.txt at {host} asks automated tools not to read this address, so it was not "
+        "fetched.",
+    )
+
+
 def _open_page(
     page: Any,
     url: str,
@@ -599,7 +791,7 @@ def _open_page(
     timeout: float,
     host: str,
     downloads: list[Any],
-    strays: Sequence[str],
+    redirects: _Redirects,
 ) -> tuple[Any, bool]:
     """Load the page. The second value is true when Chromium started a download instead."""
     try:
@@ -607,7 +799,11 @@ def _open_page(
     except FetchRefused:
         raise
     except Exception as e:  # noqa: BLE001 - Playwright's TimeoutError and navigation errors
-        return None, _goto_failed(e, host, downloads, strays)
+        if redirects.failed:
+            redirects.judged(host)
+        if redirects.closed or redirects.unopened:
+            redirects.judged(host)
+        return None, _goto_failed(e, host, downloads, redirects.sent_astray())
 
 
 def _names_a_file(url: str) -> bool:
@@ -839,6 +1035,8 @@ def browser_fetch(
     playwright: PlaywrightFactory = _default_factory,
     only_host: bool = False,
     picture: bool = False,
+    keep_page_on_stray: bool = False,
+    opens: Callable[[str], bool] | None = None,
 ) -> BrowserResult:
     """Open ``url`` in headless Chromium under the rules in the module doc.
 
@@ -861,6 +1059,9 @@ def browser_fetch(
             names itself.
         picture: also give a PagePicture of the loaded page (page_pictures.py): images and fonts are then loaded,
             from the same allowed hosts, so the page draws as a person sees it. The load is the same one.
+        keep_page_on_stray: a stray image, script or frame redirect is dropped instead of refusing the page, and an
+            ``http`` step on an allowed host is asked for by ``https``. For finding links, never for keeping data.
+        opens: False for an address the page's own redirect is not to be followed to (``redirect_refused``).
 
     Raises:
         FetchRefused: "blocked" when the host refuses the client, "http_error" for another failed answer,
@@ -911,7 +1112,7 @@ def browser_fetch(
 
     def route(r: Any) -> None:
         req = r.request
-        if req.resource_type in skipped:
+        if redirects.unwanted(req, skipped, page):
             r.abort()
         elif not request_allowed(req.url, allowed_hosts) or not public(_host(req.url)):
             aborted.append(req.url)
@@ -972,6 +1173,9 @@ def browser_fetch(
             popups.append(p)
             p.close()
 
+    redirects = _Redirects(
+        allowed_hosts, reached, allow, strays, keep_page_on_stray, host=host, picture=picture, opens=opens
+    )
     with _unchanged_or(unchanged), playwright() as pw:
         browser = _launch(pw, launch)
         try:
@@ -993,10 +1197,13 @@ def browser_fetch(
             page.on("requestfailed", lambda request: failed.append(request.url))
             page.on("download", on_download)
             progress = _DownloadProgress(context, page)
+            redirects.watch(context, page)
             _watch_unchanged(context, page, unchanged, validators)
             until = time.monotonic() + timeout
             with _unless_stopped(oversized):
-                response, started_download = _open_page(page, url, capture, timeout, host, downloads, strays)
+                response, started_download = _open_page(
+                    page, url, capture, timeout, host, downloads, redirects
+                )
                 kept_file = _finish_load(
                     page,
                     started_download=started_download,
@@ -1029,7 +1236,7 @@ def browser_fetch(
     asked_for_file = any(_names_a_file(u) for u in (url, *(d.final_url for d in documents)))
     file = started_download or kept_file or asked_for_file
     with _counting_late_blocks(late_blocks, host):
-        _check_load(host, strays, oversized, refusals, documents, captured, file=file)
+        _check_load(host, redirects.judged(host), oversized, refusals, documents, captured, file=file)
         if (response is None and not kept_file) or not documents:  # nothing reached the page
             raise FetchRefused("connect_failed", f"The browser got no answer from {host}.")
         main = documents[-1]  # after any redirect, the page that was shown, or the file it went to
