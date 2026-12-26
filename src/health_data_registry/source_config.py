@@ -809,6 +809,10 @@ class HttpsFileConfig(Strict):
     # sheet:, the workbook's only visible sheet is read, and a workbook with several is refused.
     cells: Annotated[bool, LATER] = False
     linked: Annotated[LinkedFiles | None, LATER] = None
+    # With cells: every visible sheet is read, in the workbook's order (a report printed over several tabs).
+    every_sheet: Annotated[bool, LATER] = False
+    # Rows of a table with every cell empty are not records (a workbook formatted past its last row).
+    skip_blank_rows: Annotated[bool, LATER] = False
 
     # A declared POST (ADR 0021), for a publisher whose download answers only a POST; absent: a GET, as before.
     request: Annotated[PostRequest | None, LATER] = None
@@ -939,7 +943,7 @@ class HttpsFileConfig(Strict):
         return self
 
     @model_validator(mode="after")
-    def _cells_and_linked(self) -> HttpsFileConfig:
+    def _cells_alone(self) -> HttpsFileConfig:
         if self.cells:
             table: dict[str, Any] = {
                 "header_row": 1,
@@ -954,6 +958,8 @@ class HttpsFileConfig(Strict):
             }
             if self.format != "xlsx":
                 raise ValueError("cells applies to an xlsx file only")
+            if self.every_sheet and self.sheet is not None:
+                raise ValueError("every_sheet reads every visible sheet, so no sheet: is named")
             if (
                 self.printed_fields
                 or self.section_rows
@@ -962,6 +968,12 @@ class HttpsFileConfig(Strict):
                 raise ValueError(
                     "cells reads the sheet as it is, so no header, footer, section, row or zip setting applies"
                 )
+        return self
+
+    @model_validator(mode="after")
+    def _cells_and_linked(self) -> HttpsFileConfig:
+        if self.every_sheet and not self.cells:
+            raise ValueError("every_sheet applies with cells only")
         if self.linked is not None and (
             self.format == "json" or self.request is not None or self.expected_sha256 is not None
         ):

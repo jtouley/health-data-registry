@@ -423,10 +423,13 @@ def _history_left_out(ds: Dataset, manifest: dict[str, Any], digest: str) -> str
 
 
 def _publisher_fields(ds: Dataset) -> set[str]:
-    """The publisher fields a source's records hold: its raw fields, without the metadata history.py adds."""
+    """The publisher fields a source's records hold: its raw fields and, for an xlsx table, each cell's number format,
+    without the metadata history.py adds."""
     from health_data_registry.staging import raw_fields
+    from health_data_registry.transform_gen import number_format_fields
 
-    return set(raw_fields(ds.entry, sorted({c.source_field for c in ds.contract.columns}))) - METADATA
+    fields = raw_fields(ds.entry, sorted({c.source_field for c in ds.contract.columns}))
+    return set([*fields, *number_format_fields(ds)]) - METADATA
 
 
 def write_history(
@@ -462,7 +465,7 @@ def write_history(
     reads, manifests, _ = history_reads(folder, ds)
     if reads:
         newest = max(range(len(reads)), key=lambda i: str(manifests[i]["partition"]))
-        if history.body(reads[newest].records) == history.body(kept):
+        if history.unchanged(reads[newest].records, kept):
             partition = str(manifests[newest]["partition"])
             manifest = read_manifest(folder, partition) or {}
             manifest["checked"] = sorted({*(manifest.get("checked") or []), today})
@@ -1018,7 +1021,14 @@ def _rows_in(folder: Path, ds: Dataset, origin: str, revision: str | None = None
         )
     reads, manifests, skipped = history_reads(folder, ds)
     served = history.serve(ds.entry.history, reads)
-    said = history.notes(ds.entry.history, reads, served, publisher=ds.entry.publisher)
+    linked = getattr(ds.entry.source.config(), "linked", None) is not None  # report files, not a dashboard
+    said = history.notes(
+        ds.entry.history,
+        reads,
+        served,
+        publisher=ds.entry.publisher,
+        what="report files" if linked else "dashboard",
+    )
     late = history.overdue(ds.entry.history, reads, datetime.now(UTC).date())
     return PrivateRows(served.rows, origin, manifests, revision, skipped, history_notes=said, overdue=late)
 

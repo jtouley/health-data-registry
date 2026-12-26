@@ -104,12 +104,17 @@ def _sheet_part(zf: SafeZip, sheet: str) -> str:
     return path
 
 
-def only_sheet(content: bytes, caps: Caps) -> str:
-    """The name of the workbook's one visible sheet; none, or several, is refused rather than one being picked."""
+def visible_sheets(content: bytes, caps: Caps) -> list[str]:
+    """The names of the workbook's visible sheets, in its own order."""
     wb = _xml(SafeZip(content, caps, what="the workbook", container=True), "xl/workbook.xml")
-    names = [
+    return [
         str(s.get("name")) for s in wb.iter(f"{NS}sheet") if s.get("state") not in ("hidden", "veryHidden")
     ]
+
+
+def only_sheet(content: bytes, caps: Caps) -> str:
+    """The name of the workbook's one visible sheet; none, or several, is refused rather than one being picked."""
+    names = visible_sheets(content, caps)
     if len(names) != 1:
         raise XlsxRefused(f"the workbook has {len(names)} visible sheets ({', '.join(names)}), not one")
     return names[0]

@@ -6950,6 +6950,8 @@ def matched_nothing(
             available[f"{ds.id} places"] = _places_said(ds, col, places)
         available[f"{ds.id} years"] = _years(ds)
         for loc in unmatched:
+            county = loc.split(",")[0].strip().removesuffix(" County").casefold()
+            not_read = [*not_read, *(said for p, said in s.absent_places.items() if p.casefold() == county)]
             nearest += near_hospitals(engine, ds, s, loc)
             nearest += held_below(engine, ds, loc)
             nearest += region_note(engine, ds, s, loc)
@@ -6965,7 +6967,10 @@ def matched_nothing(
     )
     return message(
         " ".join(
-            [f"'{condition}' is served here, but no row matches {asked or 'what was asked'}.", *not_read]
+            [
+                f"'{condition}' is served here, but no row matches {asked or 'what was asked'}.",
+                *dict.fromkeys(not_read),
+            ]
         ),
         fmt,
         refused="filter_matched_nothing",

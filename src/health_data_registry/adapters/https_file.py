@@ -101,6 +101,7 @@ from health_data_registry.adapters.xlsx import (
     merged_origins,
     only_sheet,
     read_sheet,
+    visible_sheets,
 )
 from health_data_registry.registry import CatalogEntry
 from health_data_registry.source_config import (
@@ -508,6 +509,8 @@ def _rows(
     heading_rows: list[str] = []  # each heading row read, 1-based, recorded with the file's provenance
     width = len(grid[h])
     for i in body:
+        if cfg.skip_blank_rows and not any((c or "").strip() for c in grid[i]):
+            continue
         row = grid[i]
         _check_row(where, cfg, row, i, header, width)
         if _heading_row(where, entry, cfg, i, row, len(header), heading):
@@ -523,7 +526,27 @@ def _cells(
 ) -> tuple[list[str], list[dict[str, str | None]], int, int, list[str]]:
     """A report sheet as one record per filled cell, in reading order: where it is, the stored value, its number
     format and, on the first cell of a merged range, the range. Nothing about the sheet's layout is assumed."""
-    sheet = cfg.sheet if cfg.sheet is not None else only_sheet(data, caps)
+    if cfg.every_sheet:
+        sheets = visible_sheets(data, caps)
+    else:
+        sheets = [cfg.sheet if cfg.sheet is not None else only_sheet(data, caps)]
+    records: list[dict[str, str | None]] = []
+    inflated = 0
+    for sheet in sheets:
+        found, grown = _sheet_cells(where, sheet, data, caps, limit)
+        records += found
+        inflated += grown
+    if not records:
+        raise LayoutError(f"{where}: {', '.join(repr(s) for s in sheets)} has no filled cell")
+    if len(records) > limit:
+        raise _TooManyRows(f"{where}: the file has more than {limit:,} filled cells")
+    return list(CELL_FIELDS), records, 0, inflated, []
+
+
+def _sheet_cells(
+    where: str, sheet: str, data: bytes, caps: Caps, limit: int
+) -> tuple[list[dict[str, str | None]], int]:
+    """One sheet's filled cells, and the bytes it inflated."""
     try:
         cells, merged, inflated = read_sheet(data, sheet, caps, max_rows=limit)
     except SheetTooLong as e:
@@ -537,11 +560,7 @@ def _cells(
             column = _column_letters(c)
             values = (sheet, str(r), column, cell.value, cell.number_format, spans.get(f"{column}{r}"))
             records.append(dict(zip(CELL_FIELDS, values, strict=True)))
-    if not records:
-        raise LayoutError(f"{where}: the sheet {sheet!r} has no filled cell")
-    if len(records) > limit:
-        raise _TooManyRows(f"{where}: the file has more than {limit:,} filled cells")
-    return list(CELL_FIELDS), records, 0, inflated, []
+    return records, inflated
 
 
 def _column_letters(n: int) -> str:
@@ -840,12 +859,34 @@ def linked_files(entry: CatalogEntry, cfg: HttpsFileConfig, page: bytes, base: s
     return list(found.items())
 
 
+def _linked_file(
+    read: Read, cfg: HttpsFileConfig, raw: RawFetch, first: list[str] | None
+) -> tuple[list[str], list[dict[str, str | None]], dict[str, str]]:
+    """One linked file's labels, records and provenance; a file whose columns differ from the first's is refused."""
+    header, recs, provenance = read_records(read.entry, cfg, raw.content)
+    if first is not None and header != first:
+        raise LayoutError(f"{read.entry.id}: the file's columns differ from the first file's")
+    return header, recs, provenance
+
+
+def _as_record(
+    read: Read, cfg: HttpsFileConfig, field: str, raw: RawFetch, name: str, recs: list[dict[str, str | None]]
+) -> list[dict[str, str | None]]:
+    """A linked file's records with its name and document fields; for a read that asks for some fields, only those
+    and, beside each, the number format of the cell it was read from."""
+    out = with_document([{**r, field: name} for r in recs], raw)
+    if read.fields is None:
+        return out
+    added = {f + FORMAT_SUFFIX for f in (*DOCUMENT_FIELDS, *cfg.added_fields())}
+    kept = {*read.fields, *(f + FORMAT_SUFFIX for f in read.fields)} - added
+    return [{k: v for k, v in r.items() if k in kept} for r in out]
+
+
 def _linked_pages(read: Read, cfg: HttpsFileConfig) -> Iterator[Page]:
     """Each linked file as its own page. The page that links them is kept too, with no records. A file that can't
     be read is kept and listed (``rejected``) and the next is read (ADR 0029); a refused request still stops the
     run, since that comes from the getter."""
-    spec = cfg.linked
-    if spec is None:
+    if cfg.linked is None:
         return
     index = read.get(read.entry.source.api_url)
     files = linked_files(read.entry, cfg, index.content, index.url)
@@ -856,9 +897,7 @@ def _linked_pages(read: Read, cfg: HttpsFileConfig) -> Iterator[Page]:
     for name, url in files:
         raw = read.get(url)
         try:
-            header, recs, provenance = read_records(read.entry, cfg, raw.content)
-            if first is not None and header != first:
-                raise LayoutError(f"{read.entry.id}: the file's columns differ from the first file's")
+            header, recs, provenance = _linked_file(read, cfg, raw, first)
         except LayoutError as e:
             yield Page(fetch=raw, records=[], rejected=(set_aside(redact_url(raw.url), f"{name}: {e}"),))
             continue
@@ -869,13 +908,12 @@ def _linked_pages(read: Read, cfg: HttpsFileConfig) -> Iterator[Page]:
             raise LayoutError(
                 f"{read.entry.id}: the linked files hold more than {cfg.max_rows:,} rows in all"
             )
-        recs = [{**r, spec.field: name} for r in recs]
+        recs = _as_record(read, cfg, cfg.linked.field, raw, name, recs)[:left]
+        yield Page(fetch=raw, records=recs, provenance=provenance)
         if left is not None:
-            recs = recs[: max(0, left)]
             left -= len(recs)
-        yield Page(fetch=raw, records=with_document(recs, raw), provenance=provenance)
-        if left is not None and left <= 0:
-            return
+            if left <= 0:
+                return
     if not loaded:
         raise LayoutError(f"{read.entry.id}: none of the {len(files)} linked files can be read as declared")
 

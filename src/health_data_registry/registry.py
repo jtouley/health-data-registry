@@ -3678,6 +3678,8 @@ class Series(_Strict):
     filters: dict[str, str | int | list[str | int]] = Field(default_factory=dict)
     location_dimension: str | None = None
     # For a series with no location_dimension: what its one figure per period covers, in plain words.
+    # Places the publisher's file has no rows for, each with the sentence a question naming it is given.
+    absent_places: dict[str, str] = Field(default_factory=dict)
     place_coverage: str | None = None
     # Places (US states or the nation, as geo.place reads them) that the one figure may be for but the publisher does
     # not say it is, e.g. the United States for ABCs counts that may be CDC's national estimates. A question for one
