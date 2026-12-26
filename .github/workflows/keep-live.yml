@@ -145,6 +145,15 @@ jobs:
           enable-cache: false
       - name: Install dependencies (locked)
         run: uv sync --locked --no-dev --extra browser
+      # Text recognition for the page pictures (page_pictures.py): the image's own Ubuntu packages, at fixed
+      # versions, in this job only. A picture it can't read is kept and said so; the read never waits on this.
+      - name: Install text recognition for page pictures
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends tesseract-ocr=5.3.4-1build5 tesseract-ocr-eng=1:4.1.0-2
+
       - name: Read and keep ${{ matrix.source }}
         env:
           HF_TOKEN: ${{ github.ref == 'refs/heads/main' && (secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN) || '' }} # main only

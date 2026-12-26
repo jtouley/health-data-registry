@@ -71,8 +71,7 @@ caveats:
     positive test or both).
   - The dashboard doesn't say which date places a case or death in the 'All Time' total, whether people are counted
     by residence in Detroit, or what 'Other' race holds.
-  - 'The dashboard doesn''t say what suppression applies to these totals: it shows 11 deaths under age 20, while its
-    Timeline tab hides daily counts below 16.'
+  - "The tab says categories with small numbers have been grouped to protect privacy, without saying which or at what size: it shows 11 deaths under age 20, while its Timeline tab hides daily counts below 16. The dashboard says all numbers are preliminary and subject to change."
   - The race and sex charts carry cumulative rates without saying per what population, from which source or for which
     year, so don't quote them.
 gbd:
