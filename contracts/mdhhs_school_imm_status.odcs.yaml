@@ -1,0 +1,537 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: mdhhs_school_imm_status
+name: Immunization status by school building (MDHHS)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Immunization and waiver status of kindergartners, seventh graders and new entrants in each Michigan school
+    building.
+  usage: Read one school, or list the schools of a county, one grade at a time.
+  limitations: Small schools are left out, and MDHHS asks for caution with small enrollments. No rows for Keweenaw
+    County.
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/data-statistics/schoolimmsdata
+    description: MDHHS's page that links the files (saved copy read 2026-12-26).
+context:
+  instructions: Immunization and waiver status of kindergartners, seventh graders and new entrants in each Michigan
+    school building.
+servers:
+- id: michigan_gov
+  server: www.michigan.gov
+  type: api
+  location: https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/data-statistics/schoolimmsdata
+  description: The page that links the files, each found by its link's text.
+schema:
+- name: mdhhs_school_imm_status
+  physicalName: mdhhs_school_imm_status
+  physicalType: table
+  logicalType: object
+  description: one school building in one grade's file
+  dataGranularityDescription: one school building in one grade's file
+  context:
+    instructions: One row per school and grade. Keep MDHHS's caution note with any small school's figure.
+    constraints:
+    - id: never-add-percentages
+      constraint: Do not add or average percentages across schools.
+    - id: caution-small
+      constraint: 'Do not give a school''s figure without MDHHS''s note: "Please use caution when interpreting the
+        data in schools with small enrollments. Schools with less than 5 students are omitted from the data."'
+    - id: keweenaw
+      constraint: Do not report zero for a county the file has no rows for; say MDHHS's building file has none.
+    verifiedStatements:
+    - question: What percent of kindergartners at each school in Washtenaw County had a waiver?
+    - question: Which seventh grade schools in Kent County had the lowest percent complete?
+  customProperties:
+  - property: totalRows
+    value: none
+    description: 'Michigan''s own row is a statewide total: read it for Michigan, and never add it to the counties.'
+  - property: tableShape
+    value: frequency_table
+  - property: conformedDimensions
+    description: Michigan and the places within it, as MDHHS names them.
+    value:
+      place:
+        match: label
+        column: county
+        places:
+          Michigan:
+            key: US-26
+            level: state
+  - property: idDimensions
+    value:
+      condition: null
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: null
+      provisionalFlag: null
+    description: 'Vaccination coverage and waivers, not cases: no case definition or status.'
+  properties:
+  - name: report_file
+    primaryKey: true
+    primaryKeyPosition: 1
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The text of the link the file was found by.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: report_file
+  - name: sheet_row
+    primaryKey: true
+    primaryKeyPosition: 2
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The row's number in the file; with the file, it tells apart schools printed with the same name.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: sheet_row
+  - name: grade
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: Kindergarten, Seventh Grade or New Entrants.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: grade
+  - name: school_year
+    physicalType: INTEGER
+    logicalType: integer
+    required: true
+    description: The year in the file's link text.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: school_year
+  - name: school_name
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The school's name.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: School Information | NAME
+  - name: district
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The district.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: School Information | DISTRICT
+  - name: school_type
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Public (Pub) or private (Priv).
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: School Information | TYPE
+  - name: county
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The county the file lists the school under; also 'Detroit' and 'No County Affiliation'.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: School Information | COUNTY
+    - property: renamedLabels
+      value:
+        Gd. Traverse: Grand Traverse
+    - property: askedAs
+      value:
+        Alcona County: Alcona
+        Alger County: Alger
+        Allegan County: Allegan
+        Alpena County: Alpena
+        Antrim County: Antrim
+        Arenac County: Arenac
+        Baraga County: Baraga
+        Barry County: Barry
+        Bay County: Bay
+        Benzie County: Benzie
+        Berrien County: Berrien
+        Branch County: Branch
+        Calhoun County: Calhoun
+        Cass County: Cass
+        Charlevoix County: Charlevoix
+        Cheboygan County: Cheboygan
+        Chippewa County: Chippewa
+        Clare County: Clare
+        Clinton County: Clinton
+        Crawford County: Crawford
+        Delta County: Delta
+        Dickinson County: Dickinson
+        Eaton County: Eaton
+        Emmet County: Emmet
+        Genesee County: Genesee
+        Gladwin County: Gladwin
+        Gogebic County: Gogebic
+        Grand Traverse County: Grand Traverse
+        Gratiot County: Gratiot
+        Hillsdale County: Hillsdale
+        Houghton County: Houghton
+        Huron County: Huron
+        Ingham County: Ingham
+        Ionia County: Ionia
+        Iosco County: Iosco
+        Iron County: Iron
+        Isabella County: Isabella
+        Jackson County: Jackson
+        Kalamazoo County: Kalamazoo
+        Kalkaska County: Kalkaska
+        Kent County: Kent
+        Keweenaw County: Keweenaw
+        Lake County: Lake
+        Lapeer County: Lapeer
+        Leelanau County: Leelanau
+        Lenawee County: Lenawee
+        Livingston County: Livingston
+        Luce County: Luce
+        Mackinac County: Mackinac
+        Macomb County: Macomb
+        Manistee County: Manistee
+        Marquette County: Marquette
+        Mason County: Mason
+        Mecosta County: Mecosta
+        Menominee County: Menominee
+        Midland County: Midland
+        Missaukee County: Missaukee
+        Monroe County: Monroe
+        Montcalm County: Montcalm
+        Montmorency County: Montmorency
+        Muskegon County: Muskegon
+        Newaygo County: Newaygo
+        Oakland County: Oakland
+        Oceana County: Oceana
+        Ogemaw County: Ogemaw
+        Ontonagon County: Ontonagon
+        Osceola County: Osceola
+        Oscoda County: Oscoda
+        Otsego County: Otsego
+        Ottawa County: Ottawa
+        Presque Isle County: Presque Isle
+        Roscommon County: Roscommon
+        Saginaw County: Saginaw
+        Sanilac County: Sanilac
+        Schoolcraft County: Schoolcraft
+        Shiawassee County: Shiawassee
+        St. Clair County: St. Clair
+        St. Joseph County: St. Joseph
+        Tuscola County: Tuscola
+        Van Buren County: Van Buren
+        Washtenaw County: Washtenaw
+        Wayne County: Wayne
+        Wexford County: Wexford
+      description: Each county as people name it, with 'County'.
+  - name: students
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Students (N).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: Student Information | N
+    - property: mayBeEmpty
+      value: true
+      description: Empty where the file or cell has none.
+  - name: complete
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Students complete for the recommended vaccines (COMP).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: Student Information | COMP
+    - property: mayBeEmpty
+      value: true
+      description: Empty where the file or cell has none.
+  - name: percent_complete
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Percent complete (%COMP).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: Student Information | %COMP
+    - property: mayBeEmpty
+      value: true
+      description: Empty where the file or cell has none.
+  - name: provisional
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Students provisional or in a dose waiting period (PROV).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: Student Information | PROV
+    - property: mayBeEmpty
+      value: true
+      description: Empty where the file or cell has none.
+  - name: incomplete
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Students with an incomplete vaccination record (INCOM).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: Student Information | INCOM
+    - property: mayBeEmpty
+      value: true
+      description: Empty where the file or cell has none.
+  - name: waivers_total
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Students with a waiver, all types.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: Number and Type of Waiver | Total | n
+    - property: mayBeEmpty
+      value: true
+      description: Empty where the file or cell has none.
+  - name: percent_waiver_total
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Percent with a waiver, all types.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: Number and Type of Waiver | Total | %
+    - property: mayBeEmpty
+      value: true
+      description: Empty where the file or cell has none.
+  - name: waivers_medical
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Medical waivers.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: Number and Type of Waiver | Medical | n
+    - property: mayBeEmpty
+      value: true
+      description: Empty where the file or cell has none.
+  - name: percent_waiver_medical
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Percent with a medical waiver.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: Number and Type of Waiver | Medical | %
+    - property: mayBeEmpty
+      value: true
+      description: Empty where the file or cell has none.
+  - name: waivers_religious
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Religious waivers.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: Number and Type of Waiver | Religious | n
+    - property: mayBeEmpty
+      value: true
+      description: Empty where the file or cell has none.
+  - name: percent_waiver_religious
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Percent with a religious waiver.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: Number and Type of Waiver | Religious | %
+    - property: mayBeEmpty
+      value: true
+      description: Empty where the file or cell has none.
+  - name: waivers_philosophical
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Philosophical waivers (PHIL).
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: Number and Type of Waiver | PHIL | n
+    - property: mayBeEmpty
+      value: true
+      description: Empty where the file or cell has none.
+  - name: percent_waiver_philosophical
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: Percent with a philosophical waiver.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: Number and Type of Waiver | PHIL | %
+    - property: mayBeEmpty
+      value: true
+      description: Empty where the file or cell has none.
+  - name: printed_title
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The file's printed title, as sent.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: printed_title
+    - property: mayBeEmpty
+      value: true
+      description: Empty where the file or cell has none.
+  - name: document_url
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The address the file was read from (added by the registry).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_url
+  - name: document_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The file's sha256, which tells one edition from another (added by the registry).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_sha256
+  - name: document_retrieved_at
+    physicalType: TIMESTAMP
+    logicalType: timestamp
+    required: true
+    description: When the file was read, UTC (added by the registry).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_retrieved_at
+  - name: read_date
+    physicalType: DATE
+    logicalType: date
+    required: true
+    description: The date (UTC) the registry read the file. Not the date the figure is for.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: hdr_read_date
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: revised_after
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: 'For a figure MDHHS changed between two reads: the date of the earlier read.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: hdr_revised_after
+    - property: mayBeEmpty
+      value: true
+      description: Empty unless the publisher changed a figure between two stored reads.
+  quality:
+  - id: one_row_per_printed_row
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: 'Grain: each printed row of each edition appears once.'
+    query: SELECT COUNT(*) FROM (SELECT report_file, sheet_row, document_sha256 FROM {object} GROUP BY ALL HAVING
+      COUNT(*) > 1)
+    mustBe: 0
+  - id: students_add_up
+    dimension: consistency
+    severity: warn
+    type: sql
+    description: Complete, provisional, incomplete and waived students do not exceed the school's students.
+    query: SELECT COUNT(*) FROM {object} WHERE complete > students OR waivers_total > students
+    mustBe: 0
+  - id: some_students
+    dimension: completeness
+    severity: error
+    type: sql
+    description: At least one school has a student count.
+    query: SELECT COUNT(*) FROM {object} WHERE students IS NOT NULL
+    mustBeGreaterThan: 0
+customProperties:
+- property: licence
+  value: michigan-gov-policies
+- property: redistribution
+  value: false
+- property: tier
+  value: private
+- property: licenceNote
+  value: michigan.gov's policies forbid copying without the State's written permission; kept in a private store
+    only, never published
+- property: attribution
+  value: Data from the Michigan Department of Health and Human Services (MDHHS), under michigan.gov's terms (https://www.michigan.gov/som/footer/policies),
+    which forbid copying without the State's written permission; kept privately.
+- property: citation
+  value: Michigan Department of Health and Human Services. Immunization status by school building (MDHHS). https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/data-statistics/schoolimmsdata
+- property: refresh
+  value: annual
+- property: geographyBasis
+  value: 'unresolved: the files do not say whether a place is where a person lives or where the school or provider
+    is'
+- property: unreliableRule
+  value:
+    kind: none
+    description: MDHHS marks no figure as unreliable.
+- property: openQuestions
+  value:
+  - 'Schools printed with the same name in one district and county are told apart by their row in the file; what
+    distinguishes them: in MDHHS''s FAQ, not read yet.'
+  - 'MDHHS''s school summary PDF says of provisional students ''In the following tables these children are considered
+    complete'', while the building files count complete and provisional apart; whether it applies to these files:
+    in MDHHS''s FAQ, not read yet.'
+  - 'Whether ''Detroit'' rows are inside Wayne County''s: in MDHHS''s FAQ, not read yet.'

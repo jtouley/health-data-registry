@@ -1,0 +1,114 @@
+id: mdhhs_school_imm_status
+title: 'Immunization and waiver status by school building: kindergarten, seventh grade and new entrants (MDHHS)'
+summary: 'MDHHS immunization and waiver status for each school: kindergarten, seventh grade and new entrants. Private
+  copy, never published (michigan.gov''s terms forbid copying).'
+agency: Michigan Department of Health and Human Services
+publisher: Michigan Department of Health and Human Services (MDHHS)
+level: state
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- vaccine_preventable
+years:
+  start: 2025
+  end: null
+geography:
+- county
+shape: frequency_table
+grain: One row is one school building in one grade's file for one year.
+refresh: annual
+licence:
+  id: michigan-gov-policies
+  name: michigan.gov's terms, which forbid copying without the State's written permission; kept only in a private
+    store, and never published
+  redistribution: false
+  terms_url: https://www.michigan.gov/som/footer/policies
+citation: 'Michigan Department of Health and Human Services. Immunization status by building: kindergarten, seventh
+  grade and new entrants. https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/data-statistics/schoolimmsdata
+  (accessed <retrieved_at>).'
+apa:
+  author: Michigan Department of Health and Human Services
+source:
+  type: https_file
+  host: www.michigan.gov
+  dataset: mdhhs-school-imm-status
+  landing_url: https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/data-statistics/schoolimmsdata
+  api_url: https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/data-statistics/schoolimmsdata
+  government_host: true
+  browser: true
+  min_interval_s: 10
+  scope_paths:
+  - /mdhhs/-/media/Project/Websites/mdhhs/Adult-and-Childrens-Services/Children-and-Families/Immunization-Information/[A-Za-z0-9/_-]+\.xlsx
+  https_file:
+    format: xlsx
+    sheet: Sheet1
+    header_row: 8
+    header_rows_above: 2
+    header_separator: ' | '
+    row_field: sheet_row
+    skip_blank_rows: true
+    max_rows: 50000
+    printed_fields:
+    - field: printed_title
+      row: 1
+      pattern: (.*IMMUNIZATION STATUS.*)
+    linked:
+      link_text_pattern: ((?:Kindergarten|Seventh Grade|New Entrants) Immunization Status by Building, 20\d\d)
+      field: report_file
+      max_files: 6
+  extensions:
+  - name: label_columns
+    hook: staging
+    args:
+      columns:
+        grade:
+        - when:
+            report_file: (Kindergarten|Seventh Grade|New Entrants) Immunization Status by Building, (20\d\d)
+          from: report_file
+          then: \1
+        school_year:
+        - when:
+            report_file: (Kindergarten|Seventh Grade|New Entrants) Immunization Status by Building, (20\d\d)
+          from: report_file
+          then: \2
+codebook_url: https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/data-statistics/schoolimmsdata
+caveats:
+- 'MDHHS''s note in the files: "Please use caution when interpreting the data in schools with small enrollments.
+  Schools with less than 5 students are omitted from the data."'
+- 'MDHHS''s page says: "The reports do not include schools with less than 10 students." The files'' own note says
+  less than 5; the file''s note applies to these rows.'
+- MDHHS's building files have no rows for Keweenaw County.
+- COMP is "# of student who are complete for the recommended vaccines", PROV is "# of students who are provisional
+  or in a dose waiting period", INCOM is "# of students with an incomplete vaccination record", PHIL is "philosophical
+  waivers" (the files' own notes).
+- The kindergarten file's title prints its year as 20205; the year shown is the one in the file's link text.
+- Percentages are never added or averaged across schools.
+- 'michigan.gov''s terms forbid copying its content without the State''s written permission. A private copy is kept
+  and used only to answer questions here: never published.'
+- MDHHS says immunization data will be temporarily unavailable for report updates from June 1, 2026 while its registry
+  (MCIR) moves to a new platform, with access expected to resume in January 2027. Give the date a figure is for.
+gbd:
+  location_column: null
+  causes: []
+conditions:
+  dimension: grade
+  source: The files MDHHS links, one per grade.
+  labels:
+  - Kindergarten
+  - Seventh Grade
+  - New Entrants
+  aliases: []
+contract: contracts/mdhhs_school_imm_status.odcs.yaml
+semantic_model: semantic/mdhhs_school_imm_status.yaml
+status: draft
+hosting: private
+private_store: records
+history:
+  read_every_days: 90
+  key:
+  - report_file
+  - sheet_row
+  - document_sha256
+  keep: latest_of_each
+  blocked: 'Not read on a schedule yet: the job that reads michigan.gov''s pages gently is being built.'

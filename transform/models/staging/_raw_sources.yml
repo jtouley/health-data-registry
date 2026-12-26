@@ -13779,6 +13779,240 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: mdhhs_school_imm_status
+    description: 'Raw records of Immunization and waiver status by school building: kindergarten, seventh grade
+      and new entrants (MDHHS) as the adapter hands them on, every value as text: the columns staging reads, as
+      the publisher laid them out; staging reshapes them (label_columns). Private store (ADR 0009, the maintainer''s
+      decision): never in the lake or a public release. The server reads the publisher''s records from this source''s
+      own private copy, or from the publisher for a place the copy doesn''t hold, and runs these models in memory;
+      dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only
+      tag cover every source whose models run in memory).'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/mdhhs_school_imm_status.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Number and Type of Waiver | Medical | %
+      - Number and Type of Waiver | Medical | n
+      - Number and Type of Waiver | PHIL | %
+      - Number and Type of Waiver | PHIL | n
+      - Number and Type of Waiver | Religious | %
+      - Number and Type of Waiver | Religious | n
+      - Number and Type of Waiver | Total | %
+      - Number and Type of Waiver | Total | n
+      - School Information | COUNTY
+      - School Information | DISTRICT
+      - School Information | NAME
+      - School Information | TYPE
+      - Student Information | %COMP
+      - Student Information | COMP
+      - Student Information | INCOM
+      - Student Information | N
+      - Student Information | PROV
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      - hdr_read_date
+      - hdr_revised_after
+      - printed_title
+      - report_file
+      - sheet_row
+      - Number and Type of Waiver | Medical | % (number format)
+      - Number and Type of Waiver | Medical | n (number format)
+      - Number and Type of Waiver | PHIL | % (number format)
+      - Number and Type of Waiver | PHIL | n (number format)
+      - Number and Type of Waiver | Religious | % (number format)
+      - Number and Type of Waiver | Religious | n (number format)
+      - Number and Type of Waiver | Total | % (number format)
+      - Number and Type of Waiver | Total | n (number format)
+      - School Information | COUNTY (number format)
+      - School Information | DISTRICT (number format)
+      - School Information | NAME (number format)
+      - School Information | TYPE (number format)
+      - Student Information | %COMP (number format)
+      - Student Information | COMP (number format)
+      - Student Information | INCOM (number format)
+      - Student Information | N (number format)
+      - Student Information | PROV (number format)
+      live_only: true
+    columns:
+    - name: Number and Type of Waiver | Medical | %
+      data_type: varchar
+      description: Publisher field Number and Type of Waiver | Medical | %, as text; read into percent_waiver_medical
+        (Percent with a medical waiver.)
+    - name: Number and Type of Waiver | Medical | n
+      data_type: varchar
+      description: Publisher field Number and Type of Waiver | Medical | n, as text; read into waivers_medical (Medical
+        waivers.)
+    - name: Number and Type of Waiver | PHIL | %
+      data_type: varchar
+      description: Publisher field Number and Type of Waiver | PHIL | %, as text; read into percent_waiver_philosophical
+        (Percent with a philosophical waiver.)
+    - name: Number and Type of Waiver | PHIL | n
+      data_type: varchar
+      description: Publisher field Number and Type of Waiver | PHIL | n, as text; read into waivers_philosophical
+        (Philosophical waivers (PHIL).)
+    - name: Number and Type of Waiver | Religious | %
+      data_type: varchar
+      description: Publisher field Number and Type of Waiver | Religious | %, as text; read into percent_waiver_religious
+        (Percent with a religious waiver.)
+    - name: Number and Type of Waiver | Religious | n
+      data_type: varchar
+      description: Publisher field Number and Type of Waiver | Religious | n, as text; read into waivers_religious
+        (Religious waivers.)
+    - name: Number and Type of Waiver | Total | %
+      data_type: varchar
+      description: Publisher field Number and Type of Waiver | Total | %, as text; read into percent_waiver_total
+        (Percent with a waiver, all types.)
+    - name: Number and Type of Waiver | Total | n
+      data_type: varchar
+      description: Publisher field Number and Type of Waiver | Total | n, as text; read into waivers_total (Students
+        with a waiver, all types.)
+    - name: School Information | COUNTY
+      data_type: varchar
+      description: Publisher field School Information | COUNTY, as text; read into county (The county the file lists
+        the school under; also 'Detroit' and 'No County Affiliation'.)
+    - name: School Information | DISTRICT
+      data_type: varchar
+      description: Publisher field School Information | DISTRICT, as text; read into district (The district.)
+    - name: School Information | NAME
+      data_type: varchar
+      description: Publisher field School Information | NAME, as text; read into school_name (The school's name.)
+    - name: School Information | TYPE
+      data_type: varchar
+      description: Publisher field School Information | TYPE, as text; read into school_type (Public (Pub) or private
+        (Priv).)
+    - name: Student Information | %COMP
+      data_type: varchar
+      description: Publisher field Student Information | %COMP, as text; read into percent_complete (Percent complete
+        (%COMP).)
+    - name: Student Information | COMP
+      data_type: varchar
+      description: Publisher field Student Information | COMP, as text; read into complete (Students complete for
+        the recommended vaccines (COMP).)
+    - name: Student Information | INCOM
+      data_type: varchar
+      description: Publisher field Student Information | INCOM, as text; read into incomplete (Students with an
+        incomplete vaccination record (INCOM).)
+    - name: Student Information | N
+      data_type: varchar
+      description: Publisher field Student Information | N, as text; read into students (Students (N).)
+    - name: Student Information | PROV
+      data_type: varchar
+      description: Publisher field Student Information | PROV, as text; read into provisional (Students provisional
+        or in a dose waiting period (PROV).)
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (When the file was read, UTC (added by the registry).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (The file''s sha256, which tells one edition from another (added by
+        the registry).)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (The address the file was read from (added by the registry).)'
+    - name: hdr_read_date
+      data_type: varchar
+      description: Publisher field hdr_read_date, as text; read into read_date (The date (UTC) the registry read
+        the file. Not the date the figure is for.)
+    - name: hdr_revised_after
+      data_type: varchar
+      description: 'Publisher field hdr_revised_after, as text; read into revised_after (For a figure MDHHS changed
+        between two reads: the date of the earlier read.)'
+    - name: printed_title
+      data_type: varchar
+      description: Publisher field printed_title, as text; read into printed_title (The file's printed title, as
+        sent.)
+    - name: report_file
+      data_type: varchar
+      description: Publisher field report_file, as text; read into report_file (The text of the link the file was
+        found by.)
+    - name: sheet_row
+      data_type: varchar
+      description: Publisher field sheet_row, as text; read into sheet_row (The row's number in the file; with the
+        file, it tells apart schools printed with the same name.)
+    - name: Number and Type of Waiver | Medical | % (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Number and Type of Waiver | Medical
+        | % was read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: Number and Type of Waiver | Medical | n (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Number and Type of Waiver | Medical
+        | n was read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: Number and Type of Waiver | PHIL | % (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Number and Type of Waiver | PHIL
+        | % was read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: Number and Type of Waiver | PHIL | n (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Number and Type of Waiver | PHIL
+        | n was read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: Number and Type of Waiver | Religious | % (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Number and Type of Waiver | Religious
+        | % was read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: Number and Type of Waiver | Religious | n (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Number and Type of Waiver | Religious
+        | n was read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: Number and Type of Waiver | Total | % (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Number and Type of Waiver | Total
+        | % was read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: Number and Type of Waiver | Total | n (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Number and Type of Waiver | Total
+        | n was read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: School Information | COUNTY (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell School Information | COUNTY was read
+        from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: School Information | DISTRICT (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell School Information | DISTRICT was
+        read from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: School Information | NAME (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell School Information | NAME was read
+        from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: School Information | TYPE (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell School Information | TYPE was read
+        from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: Student Information | %COMP (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Student Information | %COMP was read
+        from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: Student Information | COMP (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Student Information | COMP was read
+        from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: Student Information | INCOM (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Student Information | INCOM was read
+        from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: Student Information | N (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Student Information | N was read
+        from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: Student Information | PROV (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Student Information | PROV was read
+        from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: mdhhs_sti_county
     description: 'Raw records of Chlamydia, gonorrhea and syphilis cases and rates by sex, Michigan and its counties,
       2001-2024 (MDHHS) as the adapter hands them on, every value as text: the columns staging reads, as the publisher
