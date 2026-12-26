@@ -10,7 +10,7 @@ models:
     - live_only
   meta:
     contract: contracts/mdhhs_resp_imm_rsv_older.odcs.yaml
-    contract_version: 0.1.2
+    contract_version: 0.1.3
   data_tests:
   - one_row_per_key:
       name: int_mdhhs_resp_imm_rsv_older_place_keys_one_row_per_label

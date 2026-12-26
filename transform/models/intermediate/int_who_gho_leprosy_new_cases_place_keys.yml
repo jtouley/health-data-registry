@@ -10,7 +10,7 @@ models:
     - live_only
   meta:
     contract: contracts/who_gho_leprosy_new_cases.odcs.yaml
-    contract_version: 0.1.0
+    contract_version: 0.1.1
   data_tests:
   - one_row_per_key:
       name: int_who_gho_leprosy_new_cases_place_keys_one_row_per_label

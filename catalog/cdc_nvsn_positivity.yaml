@@ -42,7 +42,10 @@ caveats:
   enrolment only and repeats these all-ages percents, so it is not loaded.
 - Several viruses can be found in one child, so the viruses' percents are not added.
 - An empty percent is kept empty; CDC doesn't say why.
-- "The table doesn't say which sites the network covers or whether recent weeks are preliminary."
+- "The network is seven children's health systems in Nashville, Rochester (New York), Cincinnati, Houston, Seattle,
+  Kansas City and Pittsburgh (CDC's current list; past membership may differ), so these are not national figures.
+  CDC calls these data preliminary and subject to change; recent weeks can be incomplete. Weeks are by the date a
+  child was screened for enrollment."
 gbd:
   location_column: null
   causes:

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_schoolvaxview_kindergarten
 name: Fact - SchoolVaxView kindergarten vaccination coverage and exemptions
-version: 0.2.1
+version: 0.2.2
 status: draft
 domain: infectious_disease
 description:
@@ -34,7 +34,8 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The vaccine the estimate is for, as CDC names it (such as MMR, 'DTP, DTaP, or DT', Polio, Hepatitis B or Varicella), or 'Exemption' on exemption rows. 'MMR (PAC)' is a separate MMR measure CDC does not define (open question in the source contract)."
+        description: "The vaccine the estimate is for, as CDC names it (such as MMR, 'DTP, DTaP, or DT', Polio, Hepatitis B or Varicella), or 'Exemption' on exemption rows. 'MMR
+          (PAC)' is potentially achievable MMR coverage, not measured coverage."
         customProperties: [{property: role, value: dimension}]
       - name: dose_or_exemption_type
         physicalType: VARCHAR

@@ -372,6 +372,11 @@ from {{ ref('int_mdhhs_house_district_immunization_place_keys') }} as src
 where src."place" is not null and src.place_key is null and regexp_replace(upper(trim(regexp_replace(CAST(src."place" AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('HOUSE DISTRICT 1', 'HOUSE DISTRICT 2', 'HOUSE DISTRICT 3', 'HOUSE DISTRICT 4', 'HOUSE DISTRICT 5', 'HOUSE DISTRICT 6', 'HOUSE DISTRICT 7', 'HOUSE DISTRICT 8', 'HOUSE DISTRICT 9', 'HOUSE DISTRICT 10', 'HOUSE DISTRICT 11', 'HOUSE DISTRICT 12', 'HOUSE DISTRICT 13', 'HOUSE DISTRICT 14', 'HOUSE DISTRICT 15', 'HOUSE DISTRICT 16', 'HOUSE DISTRICT 17', 'HOUSE DISTRICT 18', 'HOUSE DISTRICT 19', 'HOUSE DISTRICT 20', 'HOUSE DISTRICT 21', 'HOUSE DISTRICT 22', 'HOUSE DISTRICT 23', 'HOUSE DISTRICT 24', 'HOUSE DISTRICT 25', 'HOUSE DISTRICT 26', 'HOUSE DISTRICT 27', 'HOUSE DISTRICT 28', 'HOUSE DISTRICT 29', 'HOUSE DISTRICT 30', 'HOUSE DISTRICT 31', 'HOUSE DISTRICT 32', 'HOUSE DISTRICT 33', 'HOUSE DISTRICT 34', 'HOUSE DISTRICT 35', 'HOUSE DISTRICT 36', 'HOUSE DISTRICT 37', 'HOUSE DISTRICT 38', 'HOUSE DISTRICT 39', 'HOUSE DISTRICT 40', 'HOUSE DISTRICT 41', 'HOUSE DISTRICT 42', 'HOUSE DISTRICT 43', 'HOUSE DISTRICT 44', 'HOUSE DISTRICT 45', 'HOUSE DISTRICT 46', 'HOUSE DISTRICT 47', 'HOUSE DISTRICT 48', 'HOUSE DISTRICT 49', 'HOUSE DISTRICT 50', 'HOUSE DISTRICT 51', 'HOUSE DISTRICT 52', 'HOUSE DISTRICT 53', 'HOUSE DISTRICT 54', 'HOUSE DISTRICT 55', 'HOUSE DISTRICT 56', 'HOUSE DISTRICT 57', 'HOUSE DISTRICT 58', 'HOUSE DISTRICT 59', 'HOUSE DISTRICT 60', 'HOUSE DISTRICT 61', 'HOUSE DISTRICT 62', 'HOUSE DISTRICT 63', 'HOUSE DISTRICT 64', 'HOUSE DISTRICT 65', 'HOUSE DISTRICT 66', 'HOUSE DISTRICT 67', 'HOUSE DISTRICT 68', 'HOUSE DISTRICT 69', 'HOUSE DISTRICT 70', 'HOUSE DISTRICT 71', 'HOUSE DISTRICT 72', 'HOUSE DISTRICT 73', 'HOUSE DISTRICT 74', 'HOUSE DISTRICT 75', 'HOUSE DISTRICT 76', 'HOUSE DISTRICT 77', 'HOUSE DISTRICT 78', 'HOUSE DISTRICT 79', 'HOUSE DISTRICT 80', 'HOUSE DISTRICT 81', 'HOUSE DISTRICT 82', 'HOUSE DISTRICT 83', 'HOUSE DISTRICT 84', 'HOUSE DISTRICT 85', 'HOUSE DISTRICT 86', 'HOUSE DISTRICT 87', 'HOUSE DISTRICT 88', 'HOUSE DISTRICT 89', 'HOUSE DISTRICT 90', 'HOUSE DISTRICT 91', 'HOUSE DISTRICT 92', 'HOUSE DISTRICT 93', 'HOUSE DISTRICT 94', 'HOUSE DISTRICT 95', 'HOUSE DISTRICT 96', 'HOUSE DISTRICT 97', 'HOUSE DISTRICT 98', 'HOUSE DISTRICT 99', 'HOUSE DISTRICT 100', 'HOUSE DISTRICT 101', 'HOUSE DISTRICT 102', 'HOUSE DISTRICT 103', 'HOUSE DISTRICT 104', 'HOUSE DISTRICT 105', 'HOUSE DISTRICT 106', 'HOUSE DISTRICT 107', 'HOUSE DISTRICT 108', 'HOUSE DISTRICT 109', 'HOUSE DISTRICT 110')
 group by src."place"
 union all
+select 'mdhhs_imm_report_cards' as dataset, cast(src."place" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_mdhhs_imm_report_cards_place_keys') }} as src
+where src."place" is not null and src.place_key is null
+group by src."place"
+union all
 select 'mdhhs_measles_county' as dataset, cast(src."county" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_mdhhs_measles_county_place_keys') }} as src
 where src."county" is not null and src.place_key is null
@@ -396,6 +401,11 @@ select 'mdhhs_resp_imm_summary_places' as dataset, cast(src."place" as varchar) 
 from {{ ref('int_mdhhs_resp_imm_summary_places_place_keys') }} as src
 where src."place" is not null and src.place_key is null
 group by src."place"
+union all
+select 'mdhhs_school_imm_status' as dataset, cast(src."county" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_mdhhs_school_imm_status_place_keys') }} as src
+where src."county" is not null and src.place_key is null
+group by src."county"
 union all
 select 'mdhhs_senate_district_immunization' as dataset, cast(src."place" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_mdhhs_senate_district_immunization_place_keys') }} as src

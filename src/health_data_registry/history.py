@@ -24,11 +24,15 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any, Final
 
+from health_data_registry.adapters import DOCUMENT_FIELDS
 from health_data_registry.registry import History
 
 READ_DATE: Final = "hdr_read_date"
 REVISED_AFTER: Final = "hdr_revised_after"
 METADATA: Final = frozenset({READ_DATE, REVISED_AFTER})
+# When and from where an adapter fetched a row's document (adapters.DOCUMENT_FIELDS): facts about the read, not
+# figures, so two reads that differ only in them hold the same rows.
+FETCH_FIELDS: Final = frozenset(DOCUMENT_FIELDS)
 
 Record = Mapping[str, Any]
 
@@ -45,6 +49,28 @@ class Read:
 def body(records: Sequence[Record]) -> list[str]:
     """The records as sorted canonical lines: two reads that hold the same rows, in any order, give the same."""
     return sorted(json.dumps(dict(r), ensure_ascii=False, sort_keys=True) for r in records)
+
+
+def of_report_files(entry: Any) -> bool:
+    """Whether a source's dated reads are of files a page links (`linked`), not of a dashboard's screen. Files can
+    be fetched over several days and read from the saved copies, so a fill asks for them in small batches, and a
+    question never fetches them."""
+    return getattr(entry.source.config(), "linked", None) is not None
+
+
+def figures(record: Record) -> dict[str, Any]:
+    """What a row says, without when and from where it was fetched."""
+    return {k: v for k, v in record.items() if k not in FETCH_FIELDS}
+
+
+def _says(rule: History, record: Record) -> dict[str, Any]:
+    """A row's figures without where it was printed (History.positions): what a revision is judged by."""
+    return {k: v for k, v in figures(record).items() if k not in rule.positions}
+
+
+def unchanged(before: Sequence[Record], now: Sequence[Record]) -> bool:
+    """Whether two reads hold the same rows, in any order."""
+    return body([figures(r) for r in before]) == body([figures(r) for r in now])
 
 
 def _keyed(rule: History, records: Sequence[Record]) -> dict[tuple[str, int], Record]:
@@ -129,7 +155,7 @@ def _observations(rule: History, ordered: Sequence[Read]) -> Served:
     for read in daily:
         for key, record in _keyed(rule, read.records).items():
             was = before.get(key)
-            changed = was[1] if was is not None and was[0] != record else None
+            changed = was[1] if was is not None and _says(rule, was[0]) != _says(rule, record) else None
             rows.append(_row(record, read.read_date, changed))
             before[key] = (record, _last_seen(read))
     return Served(rows, revised=sum(1 for r in rows if r[REVISED_AFTER] is not None))
@@ -147,7 +173,9 @@ def _latest(rule: History, ordered: Sequence[Read]) -> Served:
             del held[key]
         for key, record in now.items():
             was = held.get(key)
-            revised_after = None if was is None else (seen[key] if was[0] != record else was[2])
+            revised_after = (
+                None if was is None else (seen[key] if _says(rule, was[0]) != _says(rule, record) else was[2])
+            )
             held[key] = (record, read.read_date, revised_after)
             seen[key] = _last_seen(read)
     keys = [k for k in held if rule.keep == "latest_of_each" or k in newest]
@@ -168,20 +196,22 @@ def overdue(rule: History, reads: Sequence[Read], today: date) -> str | None:
     return f"The private copy was last checked on {checked}."
 
 
-def notes(rule: History, reads: Sequence[Read], served: Served, *, publisher: str) -> list[str]:
+def notes(
+    rule: History, reads: Sequence[Read], served: Served, *, publisher: str, what: str = "dashboard"
+) -> list[str]:
     """What an answer over stored reads says about their dates, in plain words."""
     if not reads:
         return []
     dates = sorted(r.read_date for r in reads)
     checked = str(last_checked(reads))
     out = [
-        f"Read from a private copy of {publisher}'s dashboard: {len(dates)} dated "
+        f"Read from a private copy of {publisher}'s {what}: {len(dates)} dated "
         f"read{'s' if len(dates) != 1 else ''} stored, from {dates[0]} to {dates[-1]}; last checked {checked}"
         + (f", when it was unchanged since {dates[-1]}." if checked > dates[-1] else ".")
     ]
     if served.dropped:
         out.append(
-            f"{served.dropped} row{'s' if served.dropped != 1 else ''} come from an earlier read: the dashboard no "
+            f"{served.dropped} row{'s' if served.dropped != 1 else ''} come from an earlier read: the {what} no "
             "longer showed them at the latest one. The read_date column says which read each row is from."
         )
     if served.revised and rule.keep != "every_read":

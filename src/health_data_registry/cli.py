@@ -610,9 +610,10 @@ def _served_line(reads: Sequence[str], contract_fields: Sequence[str]) -> str:
 
 def _drift_skip(entry: CatalogEntry) -> str | None:
     """Why the drift check doesn't ask the publisher about this source; None when it does."""
+    from health_data_registry import history
     from health_data_registry.adapters import capabilities
 
-    if entry.private_store == "records" and entry.history is None:
+    if entry.private_store == "records" and (entry.history is None or history.of_report_files(entry)):
         return "filled by its own job, which checks what it reads; its publisher isn't asked a second time"
     if capabilities(entry).checks_layout_on_read:
         return "its adapter type checks the publisher's layout on every read"

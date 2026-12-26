@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_sti_state_rates
 name: STI Surveillance 2023 - Rates by State and Territory
-version: 0.3.1
+version: 0.3.2
 status: draft
 domain: infectious_disease
 description:
@@ -280,11 +280,21 @@ customProperties:
   - {property: unreliableRule, value: {kind: none, description: "None stated: CDC publishes no reliability rule and no confidence intervals for these rates. Where it published no rate it wrote NA, kept with its meaning on every row."}}
   - property: openQuestions
     value:
-      - "Year: for chlamydia, gonorrhea and primary and secondary syphilis, is the year the year a case was diagnosed, reported to the health department or notified to CDC? The Technical Notes may say; until read, the year is shown as CDC labels it."
-      - "Crude or adjusted: the report gives the denominators (page 314) but the pages read do not say whether these rates are crude. Until confirmed, they are never set beside an age-standardised rate."
-      - "Placement: for chlamydia, gonorrhea and primary and secondary syphilis, is a case placed by the patient's state of residence or by the jurisdiction that reported it? The Technical Notes may say; a maintainer reads them before rates are set beside residence-based figures."
+      - CDC's AtlasPlus STI notes say data are presented by year of diagnosis and reporting area, with rates as cases
+        for the calendar year over the population; CSTE 11-SI-04 has cases reported by usual residence. Do these
+        settle year, placement and crude rates for this report's files?
       - "Rounding: chlamydia, gonorrhea and congenital syphilis rates are whole numbers in these files, while the report's tables print them to one decimal (e.g. Alabama chlamydia 2023: 651 here, 651.1 in Table 29). Is the file's rate rounded from the same figure? It is shown as published, with the rounding stated."
       - "Maryland 2021: the report says Maryland's 2021 data are suppressed for the map but included in national and regional figures. Nothing here is national, so nothing is affected; noted for any later national source."
       - "Tennessee 2023: the report says Tennessee's change of surveillance system in September 2023 may have affected its case counts. Shown as a caveat; a maintainer decides whether rows need a per-row note."
       - "Freshness: the archived 2023 package does not change, so load_within_refresh times our latest load. The final 2024 report's data package, when CDC publishes it, is a new source version (a new zip and sha256) for a maintainer to add."
       - "Proposed GBD keys (catalog gbd.causes): chlamydia to Chlamydial infection, gonorrhea to Gonococcal infection, and both syphilis rows to Syphilis. Not checked against the GBD 2023 hierarchy with the IHME connector; a maintainer reviews them."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://gis.cdc.gov/api/AtlasPlus/getFootnotes
+      quotes:
+      - STI data are presented by disease, year of diagnosis, reporting area (state or territory), age group, race/ethnicity,
+        and sex.
+      - Each rate was calculated by dividing the number of cases for the calendar year by the population for that
+        calendar year
+      supports: AtlasPlus STI notes on year, reporting area and the rate formula.

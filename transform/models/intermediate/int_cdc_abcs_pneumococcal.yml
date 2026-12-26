@@ -4,8 +4,7 @@ models:
 - name: int_cdc_abcs_pneumococcal
   description: 'Long table: one published figure from ABCs per year x topic x view x stratum, with its unit. The
     rates and shares are for the ABCs surveillance areas (a catchment of selected counties, not the United States);
-    whether the rounded counts of cases, deaths and survivals are the areas'' or CDC''s US estimates is not stated
-    (see openQuestions). The table has no place column.'
+    the rounded counts of cases, deaths and survivals are CDC''s US estimates. The table has no place column.'
   config:
     materialized: view
     contract:
@@ -15,7 +14,7 @@ models:
   meta:
     contract: contracts/cdc_abcs_pneumococcal.odcs.yaml
     contract_id: cdc_abcs_pneumococcal
-    contract_version: 0.3.0
+    contract_version: 0.4.0
   data_tests:
   - odcs_check:
       name: cdc_abcs_pneumococcal_has_rows
@@ -138,7 +137,7 @@ models:
           contract: contracts/cdc_abcs_pneumococcal.odcs.yaml
           checks: A value the publisher's units column gives as Percent (of cases with a syndrome, or of isolates
             not susceptible to an antibiotic) lies between 0 and 100. Every one lay between 0 and 1 on 2026-12-11,
-            so this bound holds on either reading of the scale; whether 0.25 means 25% isn't established.
+            and CDC's values are shares of 1, which this bound also holds.
   - odcs_check:
       name: cdc_abcs_pneumococcal_rates_and_counts_not_negative
       arguments:
@@ -164,10 +163,8 @@ models:
           dimension: conformity
           rule: counts_are_whole_numbers
           contract: contracts/cdc_abcs_pneumococcal.odcs.yaml
-          checks: 'A value the publisher''s units column gives as Counts (cases, deaths, survivals, isolates) is
-            a whole number. A projected count need not be whole, but the published counts of cases, deaths and survivals
-            are rounded to tens, so the rule holds whether they are the surveillance areas'' counts or CDC''s US
-            estimates (open question, #683); it is reviewed with the open questions on crude or projected figures.'
+          checks: A value the publisher's units column gives as Counts (cases, deaths, survivals, isolates) is a
+            whole number. The case and death counts are CDC's estimates for the United States, published rounded.
   - odcs_check:
       name: cdc_abcs_pneumococcal_percent_values_present
       arguments:
@@ -275,8 +272,7 @@ models:
     data_type: varchar
     description: 'What the figure measures: Case Rates, Death Rates or Serotypes (rates per 100,000), Number of
       Cases and Deaths (counts), Syndromes (percent of cases), or Antibiotic resistance (percent of isolates not
-      susceptible to an antibiotic as CDC reports it, resistant or nonsusceptible not established; or the number
-      of isolates).'
+      susceptible to an antibiotic as CDC reports it, intermediate and resistant together; or the number of isolates).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -288,8 +284,8 @@ models:
     data_type: varchar
     description: 'The first breakdown, which depends on the topic: Overall, Age or Race for case and death rates;
       an age group for serotype rates; ALL for counts; the syndrome for Syndromes; the antibiotic (as CDC writes
-      it, e.g. Penicillin1, Cefotaxime4, with footnote numbers whose meaning is not in the data) or Number of isolates
-      for Antibiotic resistance.'
+      it, e.g. Penicillin1, Cefotaxime4, footnote numbers on the breakpoints or testing panel, see the caveats)
+      or Number of isolates for Antibiotic resistance.'
     meta:
       logical_type: string
       physical_type: VARCHAR

@@ -61,8 +61,10 @@ caveats:
   - "Groups overlap and are never added: 'Ages 13 years and older' sits beside 10-year groups (13-24 to 65+) and 5-year groups (13–19, 20–24, 50–54 to 85+); 'All races/ethnicities', 'All gender identities' and 'All transmission categories' sit beside their groups."
   - "The 'Rate per 100000' column is a rate per 100,000 for diagnoses, deaths, prevalence and AIDS rows, a percentage for linkage to HIV care, receipt of HIV medical care, HIV viral suppression and unstable housing or homelessness, and a median score for HIV stigma (CDC's footnotes). 'Population' is the denominator: people for a rate, persons with diagnosed HIV for a care percentage."
   - "Medical Monitoring Project estimates (HIV stigma, unstable housing or homelessness) are weighted survey estimates of adults with diagnosed HIV aged 18 and over, shown under 'Ages 13 years and older' for comparison (CDC's ReadMe)."
-  - "CDC doesn't define 'Man' and 'Woman' here or say whether transgender people are also counted in them, so never add or subtract gender categories."
-  - "The file's summary gives HIV diagnoses as 2014-2023, yet it also holds diagnoses rows for 2024."
+  - "CDC's ReadMe classes a person whose gender identity differs from sex assigned at birth as transgender, so
+    'Man' and 'Woman' don't include transgender men or women. Never add or subtract gender categories."
+  - "CDC's ReadMe lists HIV diagnoses for 2024 as preliminary; the file's own summary line, 2014-2023, leaves that
+    year out."
 gbd:
   location_column: geography
   causes:

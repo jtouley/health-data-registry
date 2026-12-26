@@ -51,6 +51,12 @@ caveats:
 - 'Read for the states a question names (and its years, where a series or trend question gives them): the whole table
   is too large to read for one answer, so a question naming no state reads nothing.'
 - "A concentration of 0 is not proof of no virus: another concentration column CDC publishes holds a value above zero there, about half the detection limit."
+- "How a sample counts as detected differs by who tested it: state and territorial laboratories' results count when
+  at or above the limit of detection; Verily and WastewaterSCAN results count when above zero, even below that
+  limit (changed in CDC's release of 11 December 2026). Don't compare detection shares across these sources, or
+  with copies taken before that release."
+- "A detection can't show whether the virus came from animals, an animal product such as milk from an infected cow,
+  or people, so it does not mean people in the community are infected."
 gbd:
   location_column: null
   causes: []

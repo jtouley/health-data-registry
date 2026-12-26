@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_hib3_coverage
 name: Hib (Hib3) immunization coverage among 1-year-olds (%) (WUENIC)
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -10,8 +10,9 @@ description:
     of a Haemophilus influenzae type b vaccine (WHO/UNICEF estimates), by place and year.'
   usage: Read one value for a place and year. Fetched from WHO at run time; never mirrored. A failed data check
     comes with the answer as a plain-words caveat and the rows are shown as WHO published them.
-  limitations: 'These are WHO/UNICEF estimates of national coverage, with no uncertainty range in this table. WHO''s
-    Terms and Conditions for datasets apply: public health purposes only, no commercial promotion, only minimal
+  limitations: 'These are WHO/UNICEF estimates of national coverage, with no uncertainty range in this table. WHO
+    and UNICEF review these estimates every year and can change earlier years. The highest estimate they give is
+    99%. WHO''s Terms and Conditions for datasets apply: public health purposes only, no commercial promotion, only minimal
     changes without WHO''s written authorization.'
   authoritativeDefinitions:
   - type: canonicalUrl
@@ -350,6 +351,23 @@ customProperties:
     must move. Current status not checked.
 - property: evidence
   value:
+  - retrieved_at: '2026-12-26'
+    url: https://cdn.who.int/media/docs/default-source/immunization/immunization-coverage/wuenic_notes.pdf?sfvrsn=88ff590d_48&download=true
+    quotes:
+    - Countries for which a WUENIC estimate is not produced (usually because the vaccine has not been introduced
+      or reporting has not started) are included in the calculation using a value of zero for the estimate.
+    supports: How zero is used. It is said about regional and global calculations only.
+  - retrieved_at: '2026-12-26'
+    url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/hib-(hib3)-immunization-coverage-among-1-year-olds-(-)
+    quotes:
+    - The highest estimate of coverage is 99%.
+    - If new data or information subsequently become available, the relevant portion of the time series is updated.
+    supports: 'Text WHO repeats on its coverage indicator pages: the cap, and updates to earlier years.'
+  - retrieved_at: '2026-12-26'
+    url: https://cdn.who.int/media/docs/default-source/immunization/immunization-coverage/wuenic_notes.pdf?sfvrsn=88ff590d_48&download=true
+    quotes:
+    - Each year WHO and UNICEF jointly review reports submitted by Member States
+    supports: How the WHO/UNICEF estimates are reviewed; earlier years change.
   - retrieved_at: '2026-12-25'
     url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/hib-(hib3)-immunization-coverage-among-1-year-olds-(-)
     quotes:

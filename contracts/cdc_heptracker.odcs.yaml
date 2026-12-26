@@ -2,17 +2,17 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_heptracker
 name: HepTracker Dashboard
-version: 0.4.1
+version: 0.5.0
 status: draft
 domain: infectious_disease
 description:
   purpose: "Annual counts and rates per 100,000 of hepatitis A, B and C cases reported to NNDSS and of viral hepatitis deaths from NVSS, nationwide and by state, age group, sex, race and ethnicity, HHS region and (acute infections only) risk exposure: the data behind CDC's HepTracker dashboard (dataset description, https://data.cdc.gov/api/views/jkcx-ndu8.json)."
   usage: "Read one condition, year, grouping, group and case or death figure as published, with CDC's code beside it where no number was published. Never add rates, never add across groupings, and never add a state to the nationwide 'Total' row."
-  limitations: "Cases are reports to NNDSS, not all infections; the case definitions, the population estimates behind the rates and the meaning of each code beyond its name are in CDC's Technical Notes, not the data."
+  limitations: "Cases are reports to NNDSS, not all infections; the case definitions, the population estimates behind the rates and the meaning of each code beyond its name are on CDC's HepTracker and methodology pages, not in the data."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/jkcx-ndu8", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/jkcx-ndu8.json", description: "Socrata metadata: dataset description and column descriptions (the codes for counts, the grouping categories, rates per 100,000), read 2026-11-25"}
-    - {type: businessDefinition, url: "https://www.cdc.gov/hepatitis/php/data-research/methodology.html", description: "CDC viral hepatitis Technical Notes, linked from the dataset description (not fetched; see openQuestions)"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/hepatitis/php/data-research/methodology.html", description: "CDC viral hepatitis Technical Notes, linked from the dataset description (read 2026-12-26)"}
 context:
   instructions: "Reported hepatitis A, B and C cases, and deaths, by year and one grouping at a time. Cases are reports to CDC's surveillance system, not all infections."
 servers:
@@ -63,7 +63,7 @@ schema:
           organismResistance: null
           period: year
           provisionalFlag: null
-        description: "The condition is the Event column (Viral Hepatitis Condition). Acute, chronic and perinatal infection are separate conditions as CDC names them. Case definitions and case status are in CDC's Technical Notes, not the data. No provisional column."
+        description: "The condition is the Event column (Viral Hepatitis Condition). Acute, chronic and perinatal infection are separate conditions as CDC names them. CDC's HepTracker page says the cases are confirmed cases; the case definitions are not in the data. No provisional column."
     properties:
       - name: condition
         physicalType: VARCHAR
@@ -306,27 +306,52 @@ customProperties:
   - property: rawLoad
     value: {mode: snapshot}
     description: "Each refresh stores the complete table as a dated, append-only load. Incremental loading waits for a reviewed row key and the publisher's update field."
-  - {property: geographyBasis, value: "unresolved: the Area rows are each state and DC and CDC's nationwide Total (column description; Geographic Coverage: 50 states and DC); whether a case is placed by residence or by the reporting jurisdiction is in the Technical Notes, not the data (see openQuestions)"}
-  - {property: rateDenominator, value: "per 100,000 population (Rate column description); which population estimates, and whether rates are crude or age-adjusted, are in the Technical Notes, not the data (see openQuestions)"}
+  - {property: geographyBasis, value: "unresolved: the Area rows are each state and DC and CDC's nationwide Total (column description;
+      Geographic Coverage: 50 states and DC). Deaths are of residents of the 50 states and DC, nonresidents
+      (including residents of US territories) left out; cases are counted by the reporting jurisdiction, which
+      CDC's pages read here do not tie to the patient's residence (CDC's HepTracker page and Technical
+      Notes)."}
+  - {property: rateDenominator, value: "per 100,000 population (Rate column description). Case rates: US Census Bureau population estimates
+      (bridged-race for 2020 and earlier, single-race from 2021), leaving out jurisdictions marked not
+      reportable or unavailable; CDC does not say whether they are age-adjusted. Death rates overall and by
+      sex and by race and ethnicity are age-adjusted to the 2000 US standard population (CDC's HepTracker page
+      and Technical Notes)."}
   - {property: unreliableRule, value: {kind: none, description: "No threshold in the data: CDC writes its own code where it publishes no number, suppressed (S) or unreliable (UR) among them (Count column description), and the rules behind those codes are in CDC's Technical Notes. The code is kept and shown with every row."}}
   - property: openQuestions
     value:
+      - "Should case definitions be declared from CDC's Technical Notes, one per change? Are the case rates
+          age-adjusted or crude? Does the case Total include non-US residents?"
       - "Licence: CDC's general public-domain statement (see licenceSource and evidence) covers most, not all, of what its websites hold and does not name this dataset. Left for a maintainer: whether it covers this one, since these counts come from cases and deaths that states report (NNDSS, National Vital Statistics System), when the page says works of state and local governments may be protected by copyright."
-      - "The codes: CDC's Count column description lists not reported (—), unavailable (U), not reportable (N), suppressed (S) and unreliable (UR) for case or death data. The Rate column carries the same codes (—, U, N, UR) without its own description. What threshold makes a death count suppressed or a rate unreliable? Not in the data; a maintainer reads it in the Technical Notes before any rule uses it."
-      - "Are rates crude or age-adjusted, and from which census population estimates? Not stated in the data; until confirmed, no rate here is compared with an age-standardised rate."
-      - "Is a case placed by the reporting jurisdiction or by residence, and does CDC's 'Total' include cases reported by territories or non-residents? Until confirmed, 'Total' is shown as CDC labels it (nationwide), never relabelled United States."
+      - "The codes: CDC's Count column description lists not reported (—), unavailable (U), not reportable (N), suppressed (S) and unreliable (UR) for case or death data. The Rate column carries the same codes (—, U, N, UR) without its own description. CDC's
+        HepTracker page says rates from fewer than 20 deaths are unreliable and not shown, and small counts are
+        suppressed against a ratio of the population group."
       # Answers across years quote this question to clinicians word for word, so it holds only the clinical part.
       # Maintainer to-do: read the Technical Notes and record each change as caseDefinitions.
       - about: caseDefinitions
         question: "Case definitions: acute, chronic and perinatal hepatitis B and C and hepatitis A as CSTE defines them change over 2011-2023 (for example the 2020 hepatitis C definition). Which definition applies each year is in the Technical Notes, not the data."
-      - "Deaths: underlying or multiple cause of death, and which ICD-10 codes? Not stated in the data."
-      - "Year: is it the year a case was reported (cases) and the year of death (deaths), or another date such as onset? Not stated in the data; read in the Technical Notes."
       - "Do the age groups, sexes, races and ethnicities or HHS regions add up to the nationwide Total, and do the states? Not stated. totalRows marks the labelled Total and nothing is added."
       - "Spelling: risk exposures use both 'Missing/Unknown' and 'Missing/unknown', and some age groups use an en dash (45–64) where others use a hyphen (0-19). Kept as published; filters copy the label exactly."
       - "Are recent years revised in later releases (rowsUpdatedAt 2026-01-29)?"
       - "Proposed GBD keys (catalog gbd.causes): Hepatitis A, Acute Hepatitis B and Acute Hepatitis C to GBD's acute hepatitis causes. Chronic and perinatal infection and viral hepatitis deaths span GBD's cirrhosis and liver cancer causes, so they are left unmapped. A maintainer reviews the mapping."
   - property: evidence
     value:
+      - retrieved_at: '2026-12-26'
+        url: https://www.cdc.gov/hepatitis/php/data-research/methodology.html
+        quotes:
+        - Recent revisions to case definitions for acute and chronic hepatitis C and hepatitis B were implemented
+          in 2020 and 2024, respectively.
+        - "Denominators for rates of reported cases of viral hepatitis use population estimates from the US Census Bureau."
+        - "Deaths of nonresidents (for example, nonresident aliens, nationals living abroad, or residents of US territories) and fetal deaths are excluded."
+        supports: Case rate denominators, residence of deaths and case definition revisions.
+      - retrieved_at: '2026-12-26'
+        url: https://www.cdc.gov/hepatitis/php/data-research/heptracker/index.html
+        quotes:
+        - Cause of death is defined as one of the multiple causes of death and is based on the International Classification
+          of Diseases, 10th Revision (ICD-10) codes for hepatitis A (B15), hepatitis B (B16, B17.0, B18.0, B18.1),
+          and hepatitis C (B17.1, B18.2).
+        - Data are presented for reported confirmed cases according to CSTE case definition.
+        supports: Causes of death and ICD-10 codes, case status and year, age adjustment, residence of deaths, race
+          groups and suppression.
       - retrieved_at: "2026-12-25"
         url: https://www.cdc.gov/other/agencymaterials.html
         document: "CDC, Use of Agency Materials (page marked Last Reviewed October 28, 2026)"

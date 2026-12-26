@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_svi_county
 name: CDC/ATSDR Social Vulnerability Index 2022, US counties
-version: 0.2.2
+version: 0.2.3
 status: draft
 domain: covariate
 description:
@@ -386,3 +386,9 @@ customProperties:
       - "Quartiles: the FAQ says to categorise SVI values 'appropriately based on your question of interest' and names no cut points. No quartile or category column is computed here; a researcher's cut points are theirs to state."
       - "M_TOTPOP is 0 for 3,019 of the 3,144 counties (2026-11-27). The documentation does not say why a margin of error is zero; it is read as published."
       - "Which further SVI columns to stage (the 16 variable percentiles EPL_*, the percentages EP_*, the theme flags F_THEME*). Only the summary ranks, the total flag count and the population are read now; every column stays in the raw layer."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://www.atsdr.cdc.gov/place-health/media/pdfs/2024/10/SVI2022Documentation.pdf
+      supports: Read for zero margins of error, ties, the rank formula, county exclusions and which year to pair
+        with; it does not say.

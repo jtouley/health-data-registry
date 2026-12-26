@@ -199,7 +199,8 @@ def test_step6_caveats_keep_the_sources_apart(journey: Journey) -> None:
     assert (
         "NNDSS counts a case in the reporting jurisdiction that sends it to CDC" in out
     )  # NNDSS's own caveats, from its catalog entry
-    assert "C. auris tracking page and the AR Lab Network" in out and "isolates rather than cases" in out
+    assert "C. auris tracking page" in out and "AR Lab Network" in out
+    assert "isolates rather than cases" in out
     assert "check how each counts before comparing them" in out
     assert "A rate from screening counts screening detections, not incidence" in out
     assert "are not added together into one count" in out

@@ -1,0 +1,231 @@
+"""MDHHS's immunization report cards and school files, from made-up workbooks to the answers."""
+
+from __future__ import annotations
+
+import functools
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from health_data_registry import ingest, private, private_fill, tools
+from health_data_registry.adapters.errors import LayoutError
+from health_data_registry.adapters.https_file import read_records
+from health_data_registry.history import unchanged
+from health_data_registry.landing import ingestion
+from health_data_registry.query import Engine
+from health_data_registry.registry import load_registry
+from tests.mdhhs_immunization_helpers import (
+    CARDS,
+    ROOT,
+    SCHOOLS,
+    all_counties,
+    fill,
+    filled,
+    getter,
+    school_row,
+    site,
+)
+
+
+def _rows(engine: object, sql: str) -> list[list[object]]:
+    out = tools.query_sql(engine, sql, fmt="json")  # type: ignore[arg-type]
+    assert isinstance(out, dict), out
+    return out["rows"]
+
+
+def _series(engine: object, condition: str, place: str, source: str) -> str:
+    return str(
+        tools.get_series(
+            engine.registry,  # type: ignore[attr-defined]
+            engine,  # type: ignore[arg-type]
+            condition=condition,
+            locations=[place],
+            source_id=source,
+        )
+    )
+
+
+@pytest.fixture(autouse=True)
+def _no_hub(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HDR_HUB", "off")
+
+
+def test_each_cell_is_read_with_the_labels_around_it(tmp_path: Path) -> None:
+    engine = filled(tmp_path)
+    got = _rows(
+        engine,
+        f"SELECT report, statistic, value, denominator, CAST(period_date AS VARCHAR) FROM {CARDS} "
+        "WHERE place = 'Bay' AND measure = '1+ MMR' AND statistic IS NOT NULL ORDER BY report, statistic",
+    )
+    assert ["county report card", "percent", 80.0, "people in MCIR", "2026-03-05"] in got
+    assert ["county report card", "US average as printed", 90.1, "people in MCIR", "2026-03-05"] in got
+    assert ["all counties workbook", "percent", 80.0, None, None] in got  # the workbook states no denominator
+
+
+def test_a_question_about_a_county_or_the_state_is_answered_with_its_date(tmp_path: Path) -> None:
+    engine = filled(tmp_path)
+    for place, figure in (("Bay County", "80.0"), ("Michigan", "70.0")):
+        answer = _series(engine, "MMR vaccination", place, CARDS)
+        assert f"2026-03-05,{figure}" in answer, answer
+    assert "61.0" not in _series(engine, "4313314 vaccination series", "Michigan", CARDS)
+
+
+def test_a_county_card_that_differs_from_the_workbook_is_said_and_still_answered(tmp_path: Path) -> None:
+    answer = _series(filled(tmp_path, card_mmr=81.0), "MMR vaccination", "Bay", CARDS)
+    assert "81.0" in answer
+    assert "a value differs from how it is usually published" in answer
+    assert "a value differs" not in _series(filled(tmp_path / "same"), "MMR vaccination", "Bay", CARDS)
+
+
+def test_schools_are_listed_by_county_and_a_county_the_file_lacks_is_said(tmp_path: Path) -> None:
+    engine = filled(tmp_path)
+    assert _rows(engine, f"SELECT grade, school_year, county FROM {SCHOOLS} ORDER BY county") == [
+        ["Kindergarten", 2025, "Bay"],
+        ["Kindergarten", 2025, "Gd. Traverse"],  # as sent; answers name the county Grand Traverse
+    ]
+    assert "Grand Traverse,2025,5.0" in _series(engine, "School waivers", "Grand Traverse County", SCHOOLS)
+    assert "no rows for Keweenaw County" in _series(engine, "School waivers", "Keweenaw County", SCHOOLS)
+
+
+def test_a_county_whose_report_card_cannot_be_read_is_named(tmp_path: Path) -> None:
+    engine = filled(tmp_path, unreadable="Keweenaw")
+    assert "report files has no figures from these: Keweenaw." in _series(
+        engine, "MMR vaccination", "Bay County", CARDS
+    )
+    refused = _series(engine, "MMR vaccination", "Keweenaw County", CARDS)
+    assert "report file for Keweenaw was not read into this copy" in refused, refused
+
+
+def test_the_report_cards_are_read_in_batches_over_days(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The batched fill (ingest.py): files are asked for a few a day, held, and stored as one read once all are."""
+    reg = load_registry(ROOT)
+    ds = reg.get(CARDS)
+    assert ingest.kind_of(ds) == "fill" and CARDS in ingest.jobs(reg, "fill", scheduled=True)
+    assert ds.entry.source.fetching.version_params == ["rev"]
+    object.__setattr__(ds.entry.source.fetching, "files_per_run", 2)  # this test's own registry
+    pages = site()
+    asked: list[str] = []
+    fetch = getter(pages)
+
+    def get(url: str, *args: Any, **kwargs: Any) -> Any:
+        asked.append(url.rsplit("/", 1)[-1])
+        return fetch(url)
+
+    monkeypatch.setattr(private_fill, "fill", functools.partial(private_fill.fill, sleep=lambda _s: None))
+    today = [datetime.now(UTC)]
+
+    class Day:
+        now = staticmethod(lambda tz=None: today[0])
+        fromisoformat = staticmethod(datetime.fromisoformat)
+
+    monkeypatch.setattr(ingest, "datetime", Day)
+    found = ingestion(ROOT)
+    assert found is not None
+    stored = []
+    for number in (1, 2):
+        monkeypatch.setenv("GITHUB_RUN_ID", str(number))
+        today[0] += timedelta(days=1)
+        asked.clear()
+        job = ingest.Job(reg, tmp_path, ds, found.crawl, scheduled=True, get=get)
+        assert ingest.ingest(job, api=None) == 0
+        stored.append((private.partitions(tmp_path, ds), [n.split("?")[0] for n in asked if ".xlsx" in n]))
+    (first, one), (second, two) = stored
+    assert not first and one == ["all.xlsx", "state.xlsx"]  # nothing half read is stored
+    assert second and two == ["Bay.xlsx"]  # the held files are not asked for again
+
+
+def test_a_reread_that_differs_only_in_when_it_was_fetched_is_the_same_read() -> None:
+    before = [{"value": "1", "document_retrieved_at": "2026-01-01T00:00:00+00:00"}]
+    after = [{"value": "1", "document_retrieved_at": "2026-02-01T00:00:00+00:00"}]
+    assert unchanged(before, after)
+    assert not unchanged(before, [{**after[0], "value": "2"}])
+
+
+def _card_mmr(engine: object) -> list[list[object]]:
+    return _rows(
+        engine,
+        f"SELECT CAST(period_date AS VARCHAR), value FROM {CARDS} WHERE report = 'county report card' "
+        "AND measure = '1+ MMR' AND statistic = 'percent' ORDER BY 1",
+    )
+
+
+def test_a_reissued_file_replaces_the_one_before_and_a_new_date_is_kept_beside_it(tmp_path: Path) -> None:
+    filled(tmp_path)
+    assert _card_mmr(filled(tmp_path, day=9, card_mmr=81.0)) == [["2026-03-05", 81.0]]
+    later = filled(tmp_path, day=10, card_mmr=82.0, as_of="June 5, 2026")
+    assert _card_mmr(later) == [["2026-03-05", 81.0], ["2026-06-05", 82.0]]
+
+
+def test_schools_of_one_name_both_stay_and_the_answer_says_so(tmp_path: Path) -> None:
+    twins = [school_row("Twin School", "Bay", 5), school_row("Twin School", "Bay", 7.5)]
+    answer = _series(filled(tmp_path, schools=twins), "School waivers", "Bay County", SCHOOLS)
+    assert "Bay,2025,5.0" in answer and "Bay,2025,7.5" in answer, answer
+    assert "does not say what tells them apart" in answer
+    reissued = filled(tmp_path, day=9, schools=[school_row("Twin School", "Bay", 6), twins[1]])
+    assert _rows(reissued, f"SELECT percent_waiver_total FROM {SCHOOLS} ORDER BY 1") == [[6.0], [7.5]]
+    alone = _series(filled(tmp_path / "one"), "School waivers", "Bay County", SCHOOLS)
+    assert "does not say what tells them apart" not in alone
+
+
+def test_the_workbooks_column_names_are_never_a_countys_figure(tmp_path: Path) -> None:
+    engine = filled(tmp_path)
+    assert not _rows(
+        engine,
+        f"SELECT sheet_column FROM {CARDS} WHERE report = 'all counties workbook' AND sheet_row = '1' "
+        "AND (place IS NOT NULL OR measure IS NOT NULL OR statistic IS NOT NULL)",
+    )
+    # Bay is the first county under the header row
+    assert _rows(
+        engine,
+        f"SELECT sheet_row, value FROM {CARDS} WHERE place = 'Bay' AND report = 'all counties workbook' "
+        "AND measure = 'Schools: percent waived, kindergarten' AND statistic = 'percent'",
+    ) == [["2", 4.5]]
+
+
+_HELD_OR_UNREAD = (
+    "1 linked file(s) couldn't be read as declared or were held back by the person-level row check; the others "
+    "were read."
+)
+
+
+@pytest.mark.parametrize(
+    ("dataset", "kw"),
+    [
+        (CARDS, {"card_extra": {"A60": "Patient Name", "B60": "Age", "A61": "x", "B61": 4}}),
+        (SCHOOLS, {"school_extra": "Date of Birth"}),
+    ],
+)
+def test_the_person_level_check_reads_what_the_file_holds(
+    tmp_path: Path, dataset: str, kw: dict[str, Any]
+) -> None:
+    """A cell sheet and a column no contract names are checked before they are reshaped or dropped. The file that
+    trips the check is held back; where it was the only file, nothing is stored."""
+    summary = fill(tmp_path, dataset, getter(site(**kw)))
+    said = " ".join(summary.warnings)
+    assert "person-level row check" in said
+    assert "Patient" not in said and "Birth" not in said  # this job's log is public
+    if dataset == SCHOOLS:
+        assert not summary.written
+    else:  # the county card is held; the workbook and the state card are served
+        assert not _card_mmr(Engine(load_registry(ROOT), tmp_path))
+        assert "not read" not in said and summary.written
+
+
+def test_the_public_log_counts_a_file_that_cannot_be_read_and_quotes_nothing(tmp_path: Path) -> None:
+    summary = fill(tmp_path, CARDS, getter(site(unreadable="Keweenaw")))
+    assert summary.written
+    assert summary.warnings == [_HELD_OR_UNREAD]
+
+
+@pytest.mark.parametrize(
+    ("cap", "value"), [("max_sheets", 1), ("max_rows", 5), ("max_uncompressed_bytes", 900)]
+)
+def test_a_workbook_is_capped_over_all_its_sheets(cap: str, value: int) -> None:
+    reg = load_registry(ROOT)
+    cfg = reg.datasets[CARDS].entry.source.config()
+    with pytest.raises(LayoutError):
+        read_records(reg.datasets[CARDS].entry, cfg.model_copy(update={cap: value}), all_counties(80.0))

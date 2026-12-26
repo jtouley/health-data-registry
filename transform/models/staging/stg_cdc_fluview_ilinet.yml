@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/cdc_fluview_ilinet.odcs.yaml
     contract_id: cdc_fluview_ilinet
-    contract_version: 0.6.0
+    contract_version: 0.6.1
     primary_key: &id001
     - region_type
     - region

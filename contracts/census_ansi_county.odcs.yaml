@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: census_ansi_county
 name: 2020 Census codes for counties and county equivalents
-version: 0.1.2
+version: 0.1.3
 status: draft
 domain: reference
 description:
@@ -179,3 +179,9 @@ customProperties:
       - "Licence: the ANSI page and the developers' terms of service, read 2026-12-23, do not themselves say 'public domain'. public-domain-us-federal is taken from the files being a US Census Bureau work (17 U.S.C. § 105), as the existing Census population catalogs do. A maintainer confirms the wording."
       - "Connecticut: this 2020 ANSI list names Fairfield County through Windham County (09001 to 09015). The Census Vintage 2025 population estimates use Connecticut's nine planning regions (09110 to 09190). A county rate whose denominator uses the planning regions does not join to this 2020 county list without a reviewed crosswalk."
       - "This county list is not a denominator. Rates still use census_county_pop."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://www.census.gov/about/policies/open-gov/open-data.html
+      supports: Read for a public domain statement, with the ANSI codes page and the developers' terms of service;
+        it doesn't say.

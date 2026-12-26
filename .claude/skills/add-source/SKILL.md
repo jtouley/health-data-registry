@@ -114,7 +114,9 @@ new type needs an ADR and a new extension needs code: neither is a config-only P
 `id` is `<agency>_<what>`, and is also the contract, semantic model and model name. Fields and rules:
 [adding a dataset](../../../docs/dev/README.md#adding-a-dataset) step 1. `status: draft` (never `reviewed`). Every
 claim in a caveat or comment names where and when you read it. What you know from your own knowledge is not a fact:
-find a page that says it, or make it an open question. Write `source.type` (`portal:` in older entries is
+find a page that says it, or make it an open question. A note that the publisher "doesn't say" something needs the
+pages read as evidence, with the date: the landing page, data dictionary, footnotes, column descriptions, and a
+dashboard's notes tab, axis titles, legends and filters. A page you couldn't open is unread, not silent. Write `source.type` (`portal:` in older entries is
 deprecated). `conditions.labels` is every distinct value the
 publisher uses. The `gbd` block is a proposal and says so.
 

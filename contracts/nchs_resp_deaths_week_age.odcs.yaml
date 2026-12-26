@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: nchs_resp_deaths_week_age
 name: Provisional Death Counts for Influenza, Pneumonia, and COVID-19 (weekly, by age group)
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -561,7 +561,7 @@ schema:
     logicalType: integer
     required: false
     description: Deaths with pneumonia (ICD-10 codes J12.0-J18.9) in the week, jurisdiction and age group (column
-      'Pneumonia Deaths'). Empty where NCHS suppressed a count from 1 to 9 (never shown as 0; a published 0 is a
+      'Pneumonia Deaths'; deaths that also involve influenza are left out, NCHS technical notes). Empty where NCHS suppressed a count from 1 to 9 (never shown as 0; a published 0 is a
       real 0).
     customProperties:
     - property: role
@@ -702,10 +702,21 @@ customProperties:
     metadata. The ten regions add up to the United States row.'
   - 'Pneumonia or Influenza: the column has no ICD codes, and whether its ''pneumonia'' is J12.0-J18.9 as in the
     pneumonia column is not stated.'
-  - 'Pneumonia codes: whether pneumonia deaths that also involve influenza are excluded (as NCHS notes have said
-    elsewhere) is not stated for this column.'
   - Counts from 1 to 9 on the United States rows are published though the note reads as applying everywhere; NCHS
     does not say why.
   - 'GBD mapping: COVID-19 deaths to the GBD cause COVID-19, influenza deaths to Lower respiratory infections with
     pathogen Influenza, pneumonia deaths to Lower respiratory infections. Multiple-cause counts beside GBD''s underlying-cause
     estimates; a hand-off for the maintainer to review (ADR 0004).'
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-26'
+    url: https://www.cdc.gov/nchs/nvss/vsrr/covid19/tech_notes.htm
+    supports: Read for the codes of the 'Pneumonia or Influenza' column, whether any year has since been made
+      final, the states in each HHS region and why small United States counts are published, with the dataset's
+      metadata and NCHS's data files page; it doesn't say.
+  - retrieved_at: '2026-12-26'
+    url: https://www.cdc.gov/nchs/nvss/vsrr/covid19/tech_notes.htm
+    quotes:
+    - 'Pneumonia deaths are identified using multiple cause-of-death codes from the 10th Revision of ICD (ICD–10):
+      J12–J18, excluding deaths that involve influenza (J09–J11).'
+    supports: Pneumonia deaths exclude deaths that involve influenza.

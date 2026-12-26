@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_vsd_pregnancy_flu_vax.odcs.yaml
     contract_id: cdc_vsd_pregnancy_flu_vax
-    contract_version: 0.1.0
+    contract_version: 0.1.1
   data_tests:
   - odcs_check:
       name: cdc_vsd_pregnancy_flu_vax_has_rows

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_iis_flu_doses
 name: Flu vaccine doses recorded by immunization registries, by month, age and jurisdiction
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -379,6 +379,13 @@ customProperties:
   - How complete is each registry's reporting? CDC says it varies and publishes no measure of it here.
 - property: evidence
   value:
+  - retrieved_at: '2026-12-26'
+    url: https://data.cdc.gov/api/views/ivdz-qhnr.json
+    quotes:
+    - 2020 U.S. Census estimates were used as denominators for all seasons.
+    - New York City (New York) and Philadelphia (Pennsylvania) report data separately from their respective states.
+    supports: Census denominators, separate city reporting and jurisdictions missing at retrieval. It does not
+      say whether Houston is inside Texas, what a 0 means or why counts fall.
   - retrieved_at: '2026-12-25'
     url: https://data.cdc.gov/api/views/ivdz-qhnr.json
     quotes:
