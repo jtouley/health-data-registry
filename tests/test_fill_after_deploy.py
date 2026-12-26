@@ -99,7 +99,12 @@ def test_each_space_deploy_starts_the_fill_and_a_failed_one_is_reported() -> Non
     ]
     assert '--ref main -f release="$TAG"' in step["run"] and step["if"] == "${{ !cancelled() }}"
     report = workflow_jobs("fill-private.yml")["report-failure"]
-    assert report["needs"] == ["plan", "fill"] and report["if"] == "${{ failure() && inputs.release }}"
+    assert report["needs"] == ["plan", "fill"]
+    # A job GitHub drops from its queue ends as cancelled, and is reported like a failure.
+    assert report["if"] == (
+        "${{ always() && inputs.release && (contains(needs.*.result, 'failure') "
+        "|| contains(needs.*.result, 'cancelled')) }}"
+    )
     assert report["permissions"] == {"contents": "read", "issues": "write"}
     deploy = workflow_jobs("deploy-space.yml")["report-failure"]["steps"][-1]["env"]
     assert report["steps"][-1]["env"]["TITLE"] == deploy["TITLE"]

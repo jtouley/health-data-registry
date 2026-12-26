@@ -14,7 +14,9 @@ missed. What is measured is in control_plane/crawl_slo.yaml:
 
 - A source is ok when its pull job, and the job that keeps what was fetched, both passed in a scheduled or manual
   run since the workflow was last due, counting only due times at least the grace ago. Last week's pull is never
-  this week's.
+  this week's. A workflow with several schedules names the one that starts its window (`due`); where a job can pass
+  without reading its source whole (`whole_only`, the private fills: it says so, PARTIAL_TITLE), only a whole read
+  counts. Their jobs that GitHub dropped before they finished are listed.
 - Every other scheduled source is a miss, with the reason the job itself gave (its error annotations).
 - The share of ok sources is met above the target. The error budget is the misses the target allows over the
   window's weekly reports; below 0 it is overspent.
@@ -52,6 +54,8 @@ REASON_CHARS = 300
 # The job of a refresh that saves each source's own notes (source_notes.py), and the title of its annotations.
 # The title of the annotation a job leaves when a publisher refused it (retries.REFUSED_TITLE).
 REFUSED_TITLE = "Publisher refused"
+# The title of the annotation of a job that passed without reading its source whole (ingest.PARTIAL_TITLE).
+PARTIAL_TITLE = "Partial read"
 NOTES_FLOW, NOTES_JOB, NOTES_TITLE = "refresh.yml", "Save the publishers' notes", "Publisher notes"
 
 
@@ -90,6 +94,9 @@ def settings(path: Path, catalog: Path) -> dict[str, Any]:
               for name, rule in config["workflows"].items() if not pulled(rule, catalog)]  # fmt: skip
     wrong += [f"{w}: no such workflow" for w in (*config["workflows"], *config["checks"])
               if not (FLOWS / w).is_file()]  # fmt: skip
+    wrong += [f"{name}: due must be one of the workflow's own schedules" for name, rule in config["workflows"].items()
+              if "due" in rule and (FLOWS / name).is_file()
+              and rule["due"].split() not in crons(name)]  # fmt: skip
     if wrong:
         raise ValueError(f"{path.name}: " + "; ".join(wrong))
     return config
@@ -106,11 +113,11 @@ def daily(workflow: str) -> bool:
     return any(dom == dow == "*" for _, _, dom, _, dow in crons(workflow))
 
 
-def last_due(workflow: str, at: datetime) -> datetime:
+def last_due(workflow: str, at: datetime, due: str | None = None) -> datetime:
     """The newest time at or before `at` that the workflow was scheduled for. Reads the plain schedules the crawls
     use (one minute, listed hours, any day or one day of the week or month); int() refuses any other."""
     slots = []
-    for minute, hours, dom, month, dow in crons(workflow):
+    for minute, hours, dom, month, dow in [due.split()] if due else crons(workflow):
         if month != "*":
             raise ValueError(f"{workflow}: a schedule by month isn't read")
         for back in range(32):
@@ -157,6 +164,25 @@ def finished(found: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [r for r in found if r["status"] == "completed"]
 
 
+def partly(get: Get, job: Mapping[str, Any]) -> str | None:
+    """What a job that passed said of not reading its source whole, or None."""
+    notes = get(f"check-runs/{job['id']}/annotations")
+    return next((n["message"] for n in notes if n.get("title") == PARTIAL_TITLE), None)
+
+
+def _passed(
+    get: Get,
+    workflow: str,
+    rule: Mapping[str, Any],
+    source: str,
+    run: Mapping[str, Any],
+    job: Mapping[str, Any],
+) -> Pull:
+    """A run whose jobs passed: a pull, unless the workflow counts whole reads only and the job said it read part."""
+    said = partly(get, job) if rule.get("whole_only") else None
+    return Pull(source, workflow, said is None, said or "", run["html_url"])
+
+
 def pull(get: Get, workflow: str, rule: Mapping[str, Any], source: str, found: list[dict[str, Any]]) -> Pull:
     """Whether one source was pulled in any of the runs, and if not, why the newest run that tried it didn't."""
     if not found:
@@ -166,12 +192,19 @@ def pull(get: Get, workflow: str, rule: Mapping[str, Any], source: str, found: l
     named = [rule["job"].format(source=source.removesuffix(rule.get("trim", "")))]
     named += [rule["also"]] if "also" in rule else []
     misses = []
+    part: Pull | None = None
     for run in finished(found):
         done = jobs(get, run)
         bad = next((n for n in named if done.get(n, {}).get("conclusion") != "success"), None)
         if bad is None:
-            return Pull(source, workflow, True, url=run["html_url"])
+            passed = _passed(get, workflow, rule, source, run, done[named[0]])
+            if passed.ok:
+                return passed
+            part = part or passed
+            continue
         misses.append((run, bad))
+    if part is not None:
+        return part
     # A run that asked for other sources has no job for this one, so it says nothing about why it was missed.
     run, bad = next(((r, b) for r, b in misses if named[0] in jobs(get, r)), misses[0])
     job = jobs(get, run).get(bad)
@@ -287,7 +320,8 @@ def pulled(rule: Mapping[str, Any], catalog: Path) -> list[str]:
 def measure(get: Get, config: Mapping[str, Any], catalog: Path, at: datetime) -> list[Pull]:
     out = []
     for workflow, rule in config["workflows"].items():
-        found = whole(runs(get, workflow, last_due(workflow, at - timedelta(days=config["grace_days"])), at))
+        since = last_due(workflow, at - timedelta(days=config["grace_days"]), rule.get("due"))
+        found = whole(runs(get, workflow, since, at))
         # A source its catalog entry marks blocked has no job: it is a miss, with the entry's own reason.
         held = {e["id"]: _field(e, "history.blocked") for e in entries(catalog)}
         out += [
@@ -350,6 +384,22 @@ def notes_section(get: Get, config: Mapping[str, Any], at: datetime) -> list[str
     return ["", "### Publishers' notes", "", *notes_lines(get, since, at)]
 
 
+def dropped_section(get: Get, config: Mapping[str, Any], at: datetime) -> list[str]:
+    """The private fills' jobs GitHub dropped before they finished: a later run can pass the source, so the drop is
+    said here as well."""
+    lines = []
+    for workflow, rule in config["workflows"].items():
+        if not rule.get("whole_only"):
+            continue
+        since = last_due(workflow, at - timedelta(days=config["grace_days"]), rule.get("due"))
+        for run in finished(runs(get, workflow, since, at)):
+            names = sorted(n for n, j in jobs(get, run).items() if j["conclusion"] == "cancelled")
+            if names:
+                lines.append(f"- `{workflow}`: dropped before finishing: {_plain(', '.join(names))} "
+                             f"([run]({run['html_url']}))")  # fmt: skip
+    return ["", "### Dropped jobs", "", *lines] if lines else []
+
+
 def report(get: Get, config: Mapping[str, Any], catalog: Path, at: datetime) -> str:
     weeks = [measure(get, config, catalog, at - timedelta(weeks=n)) for n in range(config["window_weeks"])]
     now, grace = weeks[0], timedelta(days=config["grace_days"])
@@ -381,6 +431,7 @@ def report(get: Get, config: Mapping[str, Any], catalog: Path, at: datetime) -> 
         "",
         *(check_line(get, w, last_due(w, at - grace), at) for w in config["checks"]),
     ]
+    lines += dropped_section(get, config, at)
     lines += notes_section(get, config, at)
     if counts := [(w, r["counts"]) for w, r in config["workflows"].items() if "counts" in r]:
         lines += ["", "### What a pull means here", "", *(f"- `{w}`: {said}." for w, said in counts)]

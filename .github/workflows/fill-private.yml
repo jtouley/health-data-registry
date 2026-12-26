@@ -201,7 +201,8 @@ jobs:
   report-failure:
     name: Open or update the deploy-failure issue
     needs: [plan, fill]
-    if: ${{ failure() && inputs.release }}
+    # A job GitHub dropped from its queue ends as cancelled, not failed, and is reported too.
+    if: ${{ always() && inputs.release && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

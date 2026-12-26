@@ -106,7 +106,8 @@ jobs:
   report-failed:
     name: Open or update the document-check issue
     needs: watch
-    if: ${{ failure() && github.ref == 'refs/heads/main' }}
+    # A job dropped from the queue it shares ends as cancelled, and is reported like a failure.
+    if: ${{ always() && github.ref == 'refs/heads/main' && (needs.watch.result == 'failure' || needs.watch.result == 'cancelled') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

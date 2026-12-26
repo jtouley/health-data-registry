@@ -16,8 +16,8 @@ name: Weekly dashboard scan
 
 on:
   schedule:
-    # Monday 05:17 UTC, after the sitemap copies at 04:43.
-    - cron: "17 5 * * 1"
+    # Monday 07:07 UTC: after the sitemap copies at 04:43, with room for them to finish, as they share a group.
+    - cron: "7 7 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -121,7 +121,8 @@ jobs:
   report-failed:
     name: Open or update the dashboard-scan issue
     needs: scan
-    if: ${{ failure() && github.ref == 'refs/heads/main' }}
+    # A job dropped from the queue it shares ends as cancelled, and is reported like a failure.
+    if: ${{ always() && github.ref == 'refs/heads/main' && (needs.scan.result == 'failure' || needs.scan.result == 'cancelled') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

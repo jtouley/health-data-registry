@@ -345,6 +345,44 @@ def test_the_crawls_read_their_sources_from_the_catalog(name: str, job: str, kin
     assert flow["jobs"][job]["strategy"]["matrix"]["source"] == "${{ fromJSON(needs.plan.outputs.sources) }}"
 
 
+FILLS = {**CONFIG, "workflows": {"fill.yml": {"job": "Fill {source}", "due": "13 9 17 * *", "whole_only": True,
+                                             "sources": ["one"]}}}  # fmt: skip
+DAILY_CRONS = [["13", "9", str(day), "*", "*"] for day in range(17, 24)]
+
+
+@pytest.mark.parametrize(
+    ("later", "ok", "said"),
+    [
+        ({}, True, ""),  # the later days found nothing to do, or were skipped
+        ({"Fill_one": "success: Partial read|the day's files are used up"}, True, ""),
+        ({"Fill_one": "cancelled"}, True, "dropped before finishing"),
+    ],
+)
+def test_the_fill_is_judged_on_its_last_whole_read_since_the_window_opened(
+    slo: ModuleType,
+    catalog: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    later: dict[str, str],
+    ok: bool,
+    said: str,
+) -> None:
+    monkeypatch.setattr(slo, "crons", lambda name: DAILY_CRONS)
+    hub = Hub(fill=[run(2, day=23, hour=10, **later), run(1, day=17, hour=10, Fill_one="success")], check=[])
+    (got,) = slo.measure(hub, FILLS, catalog, AT)
+    assert got.ok is ok
+    assert said in "\n".join(slo.dropped_section(hub, FILLS, AT))
+
+
+def test_a_fill_that_only_read_part_is_not_a_pull(
+    slo: ModuleType, catalog: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(slo, "crons", lambda name: DAILY_CRONS)
+    part = "success: Partial read|the day's files are used up"
+    hub = Hub(fill=[run(1, day=17, hour=10, Fill_one=part)], check=[])
+    (got,) = slo.measure(hub, FILLS, catalog, AT)
+    assert not got.ok and got.reason == "the day's files are used up"
+
+
 def test_the_config_is_valid_and_names_jobs_that_exist(
     slo: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
