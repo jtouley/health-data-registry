@@ -1315,6 +1315,13 @@ def _differs(state: tuple[int, int], started: int, rows: int) -> bool:
     return state[0] >= started or rows != state[1]
 
 
+# The note on a load holding pages of an earlier try whose version the publisher couldn't confirm.
+UNCONFIRMED_NOTE = (
+    "Part of this load was read on an earlier try, and the publisher couldn't be asked whether the table changed in "
+    "between. Some rows may be missing or counted twice."
+)
+
+
 def _count_note(state: tuple[int, int], started: int, rows: int) -> str:
     changed = " The table changed while it was being read." if state[0] >= started else ""
     return (
@@ -1335,12 +1342,16 @@ def _read_checked(
     only once the pages are in, so a refusal, which blocks its host for the run, can't stop the load. When it can't
     be asked again after the second read, the count it gave before is compared. A second read that fails never
     costs the first one: that is kept, with its note."""
-    # Pages an earlier try read count from when it began.
-    started = int(time.time()) if saves is None else saves.began
+    started = int(time.time())
     read = take()
+    resumed = saves is not None and saves.replayed
+    if saves is not None and resumed:
+        started = saves.began  # pages an earlier try read count from when it began
     state = _publisher_state(ds, get)
     landing.doc["count_checked"] = state is not None  # so a check that has stopped working can be seen
-    if state is None or not _differs(state, started, read.rows):
+    if state is None:
+        return read, _noted(ds, landing, UNCONFIRMED_NOTE) if resumed else ""
+    if not _differs(state, started, read.rows):
         return read, ""
     logger.warning("%s: the publisher's table and the rows read don't match; reading it once more", ds.id)
     first, note = landing.doc["fetches"], _count_note(state, started, read.rows)
@@ -1368,16 +1379,14 @@ def _noted(ds: Dataset, landing: Landing, note: str) -> str:
 
 class _PageSaves:
     """The pages one job has read of one source, so a new try after a passing error carries on from them
-    (checkpoint.Crawl) rather than asking for them again. Only while the publisher's own version mark stays the same:
-    the mark is asked once the first page is in, and must be older than that read, so two versions of a table are
-    never mixed. Without it the load runs as if nothing were saved. The pages are in a temporary folder that goes
-    when the job does. A load that never stops asks for its data exactly as before."""
+    (checkpoint.Crawl) rather than asking for them again. Nothing is asked for this that a load doesn't ask for
+    already: the check after the last page (_read_checked) holds a resumed read to the time its first try began, and
+    reads the table again when it has changed since. The pages are in a temporary folder that goes when the job
+    does."""
 
     def __init__(self, ds: Dataset, folder: Path) -> None:
-        self.ds, self.folder = ds, folder
-        self.mark: int | None = None
-        self.began = int(time.time())
-        self.off = False
+        self.began = int(time.time())  # when the oldest saved page can have been read
+        self.replayed = False  # whether the read in hand holds pages of an earlier try
         self.crawl = checkpoint.Crawl(
             lake=folder,
             source=ds.id,
@@ -1387,75 +1396,31 @@ class _PageSaves:
             keep=lambda fetched: write_raw(folder, [fetched]),
         )
 
-    def resume(self, get: Getter) -> None:
-        """Before a try: keep the saved pages only when the publisher says the table hasn't changed."""
-        if self.mark is not None and _version_mark(self.ds, get) == self.mark:
-            return
-        self.forget()
-        self.off, self.began = False, int(time.time())
-
     def forget(self) -> None:
+        """Read the publisher again from the first page."""
         self.crawl.forget()
-        self.mark = None
+        self.replayed = False
 
     def around(self, get: Getter) -> Getter:
         """``get`` answering the pages an earlier try read. A PoliteGetter stays one, each of its getters wrapped, so
         a page is still asked through the getter bound to its source (adapters.scoped)."""
         if not isinstance(get, PoliteGetter):
-            return self._page(get, get)
+            return self._page(get)
         bound = get.bound
         return dataclasses.replace(
             get,
-            get=self._page(get.get, get),
-            bound=None if bound is None else lambda source: self._page(bound(source), get),
+            get=self._page(get.get),
+            bound=None if bound is None else lambda source: self._page(bound(source)),
         )
 
-    def _page(self, one: Getter, whole: Getter) -> Getter:
+    def _page(self, one: Getter) -> Getter:
         saving = self.crawl.wrap(one)
 
         def read(url: str) -> RawFetch:
-            if self.off:
-                return one(url)
-            new = saving.crawl.saved(url) is None
-            got = saving(url)
-            if new and self.mark is None:
-                self._note(whole)
-            return got
+            self.replayed = self.replayed or saving.crawl.saved(url) is not None
+            return saving(url)
 
         return read
-
-    def _note(self, get: Getter) -> None:
-        """The mark, once a page is in; none that is older than the read keeps nothing."""
-        mark = _version_mark(self.ds, get)
-        if mark is None or mark >= self.began:
-            self.off = True
-            self.forget()
-        else:
-            self.mark = mark
-
-
-def _version_mark(ds: Dataset, get: Getter) -> int | None:
-    """The publisher's version mark, or None when it can't be had. It only decides whether pages are kept, so a
-    refusal of it never blocks the host for the load's own requests; being asked to slow down still does."""
-    from health_data_registry.adapters import scoped, socrata
-
-    policy = get.policy if isinstance(get, PoliteGetter) else None
-    before = set() if policy is None else set(policy.blocked)
-    try:
-        return socrata.version_mark(ds.entry, scoped(ds.entry, get))
-    except Exception as e:
-        logger.warning("%s: the publisher's version mark couldn't be read: %s", ds.id, e)
-        if policy is not None and getattr(e, "code", None) != "rate_limited":
-            policy.blocked.difference_update(policy.blocked - before)
-        return None
-
-
-def _resumed(saves: _PageSaves | None, get: Getter) -> Getter:
-    """``get``, or for a job that keeps its pages, ``get`` answering those an earlier try read (_PageSaves)."""
-    if saves is None:
-        return get
-    saves.resume(get)
-    return saves.around(get)
 
 
 def _saves_for(
@@ -1571,7 +1536,7 @@ def _refresh(
     with tempfile.TemporaryDirectory(prefix=f"{PAGES_SCRATCH}{ds.id}-", dir=lake) as tmp:
         fields = sorted({c.source_field for c in ds.contract.columns})
 
-        reading = _resumed(saves, get)  # the getter the pages are read with
+        reading = get if saves is None else saves.around(get)  # the getter the pages are read with
 
         def take() -> _Read:
             got = _Read()

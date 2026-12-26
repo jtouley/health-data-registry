@@ -17,7 +17,7 @@ import pytest
 from health_data_registry import crawl, eutils_harvest, ingest, private, retries
 from health_data_registry import fetch as fetch_module
 from health_data_registry.adapters import socrata
-from health_data_registry.crawl import refresh_dataset
+from health_data_registry.crawl import UNCONFIRMED_NOTE, refresh_dataset
 from health_data_registry.fetch import FetchRefused, FetchResult
 from health_data_registry.landing import ingestion
 from health_data_registry.registry import Registry
@@ -165,30 +165,36 @@ def _data(network: Network) -> list[str]:
     return [a for a in network.asked if a.startswith("page")]
 
 
-def test_a_load_that_never_stops_asks_for_the_same_data_with_and_without_retries(
+def test_a_load_that_never_stops_asks_exactly_what_it_asks_without_retries(
     registry: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     plain, kept = Network([LONG_AGO]), Network([LONG_AGO])
     assert _load(registry, tmp_path / "a", monkeypatch, plain, []).row_count == len(RECORDS)
     assert _load(registry, tmp_path / "b", monkeypatch, kept, [0.0]).row_count == len(RECORDS)
-    assert _data(kept) == _data(plain)
-    assert kept.asked[0] == plain.asked[0] == "page 0"  # nothing is asked before the first page
+    assert kept.asked == plain.asked
     assert not list((tmp_path / "b").glob(".pages-*"))  # the saved pages go with the job
 
 
+SINCE = 4_000_000_000  # the table changed after any read here began
+RESUMED = ["page 0", "page 2", "page 2", "page 4", "page 6"]
+
+
 @pytest.mark.parametrize(
-    ("updated", "data"),
+    ("updated", "data", "noted"),
     [
-        ([LONG_AGO], ["page 0", "page 2", "page 2", "page 4", "page 6"]),  # carries on from the failed page
-        ([LONG_AGO, LONG_AGO + 1], ["page 0", "page 2", "page 0", "page 2", "page 4", "page 6"]),
-        ([403], ["page 0", "page 2", "page 0", "page 2", "page 4", "page 6"]),  # no mark: as before
+        ([LONG_AGO], RESUMED, False),  # carries on from the failed page
+        ([SINCE, LONG_AGO], [*RESUMED, "page 0", "page 2", "page 4", "page 6"], False),  # changed: read again
+        ([403], RESUMED, True),  # can't be checked: stored, and said
     ],
     ids=["unchanged", "changed", "refused"],
 )
-def test_a_new_try_carries_on_only_from_the_same_version(
-    registry: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, updated: list[int], data: list[str]
-) -> None:
+def test_a_resumed_load_is_checked_after_its_last_page(
+    registry: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    updated: list[int], data: list[str], noted: bool,
+) -> None:  # fmt: skip
     network = Network(updated, fails={2})
     made = _load(registry, tmp_path, monkeypatch, network, [0.0])
-    assert made.row_count == len(RECORDS)  # a refused mark never stops the load
+    assert made.row_count == len(RECORDS)
     assert _data(network) == data
+    assert network.asked.index("mark") > network.asked.index("page 6")  # nothing is asked between the pages
+    assert any(n == UNCONFIRMED_NOTE for n in made.notes) is noted

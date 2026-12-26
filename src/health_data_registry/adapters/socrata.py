@@ -181,19 +181,14 @@ def count_url(api_url: str) -> str:
     return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), ""))
 
 
-def version_mark(entry: CatalogEntry, fetcher: Fetcher) -> int:
-    """When the publisher last changed the table's rows (rowsUpdatedAt): one request for its metadata."""
-    meta = fetcher(metadata_url(entry))
-    return int(load_json(meta.content, entry.id, meta.url)["rowsUpdatedAt"])
-
-
 def load_state(entry: CatalogEntry, fetcher: Fetcher) -> tuple[int, int]:
     """When the publisher last changed the table's rows (rowsUpdatedAt) and how many rows it says the source's
     link selects now. Raises when either can't be read."""
-    updated = version_mark(entry, fetcher)
+    meta = fetcher(metadata_url(entry))
+    updated = load_json(meta.content, entry.id, meta.url)["rowsUpdatedAt"]
     counted = fetcher(count_url(entry.source.api_url))
     [row] = load_json(counted.content, entry.id, counted.url)
-    return updated, int(row["n"])
+    return int(updated), int(row["n"])
 
 
 def publisher_fields(entry: CatalogEntry, fetcher: Fetcher) -> set[str]:

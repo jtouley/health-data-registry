@@ -813,7 +813,7 @@ only to stop and flush).
 |---|---|---|---|
 | Private crawls (`ingest`: listings, fills, conference harvests) | in the next run | the saved responses in the source's private dataset | a saved response |
 | PubMed (`ingest --years all`) | in the next run | the saved responses, and the years stored since the crawl began | a saved batch, or a year this crawl stored |
-| Socrata refresh of one source, with retry waits and no row cap | in a new try of the same job | the pages already read, while `rowsUpdatedAt` (asked after the first page) is unchanged | a page of the same version |
+| Socrata refresh of one source, with retry waits and no row cap | in a new try of the same job | the pages already read; the check after the last page reads the table again if it changed since the first try (and notes a load it can't check) | a saved page, while the table is unchanged |
 | Any other refresh (a run over many sources, a capped one, OData and the rest), and sources read live | no: the source starts over | | |
 
 A job that dies completely starts a refresh over: its pages are in a temporary folder that goes with the job, and
