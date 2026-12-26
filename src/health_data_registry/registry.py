@@ -39,6 +39,7 @@ from health_data_registry.source_config import (
     DashboardExportConfig,
     EutilsConfig,
     ExtensionUse,
+    Fetching,
     HtmlTableConfig,
     HttpsFileConfig,
     ODataConfig,
@@ -384,6 +385,8 @@ class Source(_Strict):
     # Paths on this source's own host it may fetch beyond its catalogued URLs (index links, listing items), each
     # matched whole against the normalised path. Empty: only the catalogued URLs and paths under them.
     scope_paths: list[str] = Field(default_factory=list)
+    # How a private-store job reads this publisher: batches, gaps and the wait after a refusal (source_config.Fetching).
+    fetching: Fetching = Field(default_factory=Fetching)
 
     @field_validator("host")
     @classmethod
