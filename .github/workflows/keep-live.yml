@@ -42,7 +42,7 @@ jobs:
   plan:
     name: List the live sources
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90 # the wait for a deploy can take 80
     outputs:
       sources: ${{ steps.list.outputs.sources }}
       commit: ${{ steps.release.outputs.commit }}

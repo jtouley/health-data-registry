@@ -125,6 +125,9 @@ class FillSummary:
     written: list[str] = field(default_factory=list)  # partitions stored by this run, in order
     rows: int = 0
     failed: str | None = None  # the partition that stopped the run, if one did
+    pending: list[str] = field(
+        default_factory=list
+    )  # partitions left for the next run: its files were used up
     unread: dict[str, str] = field(default_factory=dict)  # partitions whose page isn't as described, and why
     not_due: str | None = None  # a source with `history` last read too recently: that date; nothing was read
     reason: str | None = None
@@ -167,7 +170,8 @@ def fill(
     todo = [p for p in parts(ds) if wanted is None or p.name in wanted]
     if wanted is not None and (unknown := sorted(wanted - {p.name for p in todo})):
         raise ValueError(f"{ds.id} has no partition {', '.join(unknown)}")
-    seconds = max(MIN_INTERVAL_S, ds.entry.source.min_interval_s or 0.0)
+    source = ds.entry.source
+    seconds = max(MIN_INTERVAL_S, source.min_interval_s or 0.0, source.fetching.file_gap_s)
     paced = PersistedPace(get, lake, seconds, clock=clock, sleep=sleep)
     fields = sorted({c.source_field for c in ds.contract.columns})
     summary = FillSummary(ds.id)
@@ -183,12 +187,16 @@ def _fill_part(
 ) -> bool:
     """Read, check and store one partition, and say in the summary how it went; False when the run stops at it."""
     from health_data_registry.adapters.errors import LayoutError
+    from health_data_registry.checkpoint import BatchFull
     from health_data_registry.fetch import FetchRefused
     from health_data_registry.staging import ContractLayoutRefused
 
     try:
         records, fetches, person_level = _read_part(ds, get, fields, part)
         why = _judged(ds, records, fetches, person_level, summary)
+    except BatchFull:  # the stored copy stays; a later part may still be read from files already saved
+        summary.pending.append(part.name)
+        return True
     except (LayoutError, ContractLayoutRefused) as e:  # this place's page only
         summary.unread[part.name] = str(e) or type(e).__name__
         return True

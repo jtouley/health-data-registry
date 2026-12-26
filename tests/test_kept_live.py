@@ -33,6 +33,7 @@ from health_data_registry.store import Manifest, RawFetch
 from tests.conftest import raw_fetch
 from tests.fixture_lake_helpers import fixture_records, registry, series
 from tests.publish_helpers import RUN, make_lake, write_hub_registry
+from tests.workflows_helpers import workflow_jobs
 
 LIVE = kept_live.live_sources(registry())
 DS = "cdc_nwss_mpox"
@@ -289,7 +290,9 @@ def test_ingest_sends_only_the_saved_tables_to_the_sources_folder_of_one_private
         names, allow_patterns=sent["allow_patterns"], ignore_patterns=sent["ignore_patterns"]
     )
     assert sorted(matched) == sorted(names) and "checked.manifest.json" in names
-    assert api.downloads[0]["allow_patterns"] == [f"{DS}/kept/*.manifest.json", f"{DS}/pages/*.page.json"]
+    hosts, kept = api.downloads[:2]  # what the jobs share about the host, then the saved tables' manifests
+    assert hosts["repo"] == "someone/health-data-registry-ops-host-state"
+    assert kept["allow_patterns"] == [f"{DS}/kept/*.manifest.json", f"{DS}/pages/*.page.json"]
     assert not list(tmp_path.rglob("raw"))
 
 
@@ -455,13 +458,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SERVED = "a" * 40
 
 
-def _jobs(name: str) -> dict[str, Any]:
-    return dict(yaml.safe_load((ROOT / ".github/workflows" / name).read_text(encoding="utf-8"))["jobs"])
-
-
 def _run_step(tmp_path: Path, step_id: str, stubs: dict[str, str], env: dict[str, str]) -> tuple[int, str]:
     """Run one step of keep-live.yml's plan job, with stand-ins for the commands it calls."""
-    (step,) = [s for s in _jobs("keep-live.yml")["plan"]["steps"] if s.get("id") == step_id]
+    (step,) = [s for s in workflow_jobs("keep-live.yml")["plan"]["steps"] if s.get("id") == step_id]
     for name, body in stubs.items():
         (tmp_path / name).write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
         (tmp_path / name).chmod(0o755)
@@ -486,7 +485,7 @@ def _resolve(
 
 @pytest.mark.parametrize("wanted", ["", "v9.8.7"])
 def test_the_workflow_checks_out_the_release_the_server_runs(tmp_path: Path, wanted: str) -> None:
-    jobs = _jobs("keep-live.yml")
+    jobs = workflow_jobs("keep-live.yml")
     assert _resolve(tmp_path, wanted=wanted) == (0, f"commit={SERVED}\n")
     assert "-mcp.hf.space/healthz" in (tmp_path / "asked").read_text(encoding="utf-8")
     assert jobs["plan"]["outputs"]["commit"] == "${{ steps.release.outputs.commit }}"
@@ -516,7 +515,7 @@ def test_the_workflow_reads_nothing_without_a_served_release_of_main(
 def test_every_checkout_is_installed_before_the_registry_is_run(job: str) -> None:
     """A checkout cleans the workspace, environment and all, so each needs its own install."""
     installed, checkouts = False, 0
-    for step in _jobs("keep-live.yml")[job]["steps"]:
+    for step in workflow_jobs("keep-live.yml")[job]["steps"]:
         if "actions/checkout" in step.get("uses", ""):
             installed, checkouts = False, checkouts + 1
         run = step.get("run", "")
@@ -536,12 +535,12 @@ def test_a_source_main_no_longer_lists_is_not_read(tmp_path: Path) -> None:
 def test_one_keep_live_run_at_a_time_and_each_space_deploy_starts_one() -> None:
     workflow = yaml.safe_load((ROOT / ".github/workflows/keep-live.yml").read_text(encoding="utf-8"))
     assert workflow["concurrency"] == {"group": "keep-live", "cancel-in-progress": False}
-    job = _jobs("deploy-space.yml")["keep-live"]
+    job = workflow_jobs("deploy-space.yml")["keep-live"]
     assert job["needs"] == "deploy" and job["permissions"] == {"actions": "write"}
     run = job["steps"][0]["run"]
     assert "gh workflow run keep-live.yml" in run and "--ref main" in run
     assert '-f release="$TAG" -f due_only=true' in run
-    env = _jobs("keep-live.yml")["keep"]["steps"][-1]["env"]
+    env = workflow_jobs("keep-live.yml")["keep"]["steps"][-1]["env"]
     assert "inputs.due_only" in env["SCHEDULED"]
 
 

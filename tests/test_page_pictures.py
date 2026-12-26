@@ -190,7 +190,11 @@ OPENED = {
     "mdhhs_hiv_causes_of_death": {"HOME"},
     "mdhhs_hiv_deaths_by_year": {"HOME"},
     "mdhhs_hiv_mortality_demographics": {"HOME"},
-    "mdhhs_measles_county": {"CaseMap"},
+    "mdhhs_measles_breakdowns": {"Caseinformation"},
+    "mdhhs_measles_county": {"Outbreaks"},
+    "mdhhs_measles_county_status": {"Forproviders"},
+    "mdhhs_measles_state": {"Outbreaks", "Summary"},
+    "mdhhs_measles_weekly": {"Summary"},
     "mdhhs_resp_admissions": {"DashboardSummary"},
     "mdhhs_resp_ed_overall": {"SOverall"},
     "mdhhs_resp_imm_covid_state_coverage": {"TrendStateCovg"},
@@ -337,7 +341,7 @@ def test_a_page_upload_that_fails_never_fails_the_run(
     kept = keeper(tmp_path, epi)
     kept(URL, picture("x"), None)
     job = ingest.Job(load_registry(), tmp_path, epi, None, pages=(kept, None))  # type: ignore[arg-type]
-    ingest._pages(job, type("Held", (), {"save_pages": fail})())
+    ingest._pages(job, type("Held", (), {"save_pages": fail})(), ingest.HostState.of(tmp_path, epi))
     monkeypatch.setattr(kept_live, "upload_pages", fail)
     kept_live._keep_pages(kept, None, False, object(), tmp_path, epi)
     assert capsys.readouterr().out.count("weren't uploaded (OSError)") == 2 and kept.stored == 1

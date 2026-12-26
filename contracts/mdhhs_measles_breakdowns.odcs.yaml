@@ -1,0 +1,251 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: mdhhs_measles_breakdowns
+name: Michigan measles cases by age group, hospitalization and vaccine status (MDHHS)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Statewide measles cases split by age group, hospitalization and vaccine status, from MDHHS's Case Information
+    tab.
+  usage: Choose one split (worksheet) and one year.
+  limitations: 'A dashboard, not a dataset: the layout can change without notice (the worksheet layout hash stops
+    the load when it does).'
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates
+    description: 'MDHHS measles page: how often the dashboard is updated, and that its totals may differ from CDC''s'
+  - type: canonicalUrl
+    url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Caseinformation
+    description: Dashboard tab read (read 2026-12-26)
+context:
+  instructions: Statewide measles case splits from MDHHS's Case Information tab.
+servers:
+- id: mdhhs_tableau
+  server: mdhhstableau-public.michigan.gov
+  type: api
+  location: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2
+  description: Tableau Server guest view, read in a browser; the data come from each tab's bootstrapSession answer
+    (adapters/tableau.py).
+schema:
+- name: mdhhs_measles_breakdowns
+  physicalName: mdhhs_measles_breakdowns
+  physicalType: table
+  logicalType: object
+  description: One row per split, year and category.
+  dataGranularityDescription: worksheet x year x category
+  context:
+    instructions: Say which split the rows are (worksheet) and the year. MDHHS counts Unvaccinated/Unknown as no
+      record, or vaccinated under 14 days before exposure or illness.
+    constraints:
+    - id: never-add-splits
+      constraint: 'Do not add rows of different splits: each split counts the same cases.'
+    - id: unknown-not-unvaccinated
+      constraint: 'Do not call Unvaccinated/Unknown simply unvaccinated: it includes cases with no record and those
+        vaccinated under 14 days before exposure or illness.'
+    verifiedStatements:
+    - question: How do Michigan's measles cases split by vaccine status this year?
+    - question: What share of measles cases were hospitalized last year?
+  customProperties:
+  - property: totalRows
+    value: none
+    description: The marks read have no total row.
+  - property: tableShape
+    value: frequency_table
+  - property: conformedDimensions
+    description: 'Every row is statewide: Michigan (US-26).'
+    value:
+      place:
+        match: fixed
+        fixed:
+          key: US-26
+          level: state
+  - property: idDimensions
+    value:
+      condition: null
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: null
+      provisionalFlag: null
+    description: 'No worksheet carries a condition, case definition or case status field: every row is measles,
+      as the dashboard''s title says.'
+  properties:
+  - name: view
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard tab the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: view
+  - name: worksheet
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard worksheet the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: worksheet
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: year
+    primaryKey: true
+    primaryKeyPosition: 1
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: The year picked in the dashboard's 'Select Year' filter when the row was read.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Year (str)
+  - name: category
+    primaryKey: true
+    primaryKeyPosition: 3
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The category as the dashboard writes it (e.g. an age group, 'Hospitalized', '1 dose' or 'Unvaccinated/Unknown
+      *').
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: category_shown
+  - name: cases
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Cases in the category.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: category_cases
+    - property: unit
+      value: cases
+  - name: percent
+    physicalType: DOUBLE
+    logicalType: number
+    required: false
+    description: 'The category''s share of the split''s cases as MDHHS publishes it, from 0 to 100: the category''s
+      count over the split''s total (read 2026-12-26).'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: category_percent
+    - property: unit
+      value: percent
+  - name: read_date
+    physicalType: DATE
+    logicalType: date
+    required: true
+    description: The date (UTC) the dashboard was read and showed this row, from the stored read it comes from.
+      A later read that found the dashboard unchanged is noted as a check and stored once. Not a date of illness,
+      death or visit.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: hdr_read_date
+  - name: revised_after
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: 'For a row that differs from the read before: the date of that earlier read. The change is between
+      two read dates, not cases by date of illness.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: hdr_revised_after
+    - property: mayBeEmpty
+      value: true
+      description: Empty unless the publisher changed the row between two stored reads.
+  quality:
+  - id: one_row_per_category
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: 'Grain: each category once per split and year.'
+    query: SELECT COUNT(*) FROM (SELECT worksheet, year, category FROM {object} GROUP BY worksheet, year, category
+      HAVING COUNT(*) > 1)
+    mustBe: 0
+  - id: percent_in_range
+    dimension: conformity
+    severity: error
+    type: sql
+    description: A share lies from 0 to 100.
+    query: SELECT COUNT(*) FROM {object} WHERE percent < 0 OR percent > 100
+    mustBe: 0
+  - id: no_empty_counts
+    dimension: completeness
+    severity: error
+    type: sql
+    description: Every row read carries its figure.
+    query: SELECT COUNT(*) FROM {object} WHERE cases IS NULL
+    mustBe: 0
+  - id: percent_is_count_over_total
+    dimension: consistency
+    severity: error
+    type: sql
+    description: 'A percent is the category''s count over the split''s total, times 100: read so on every category
+      of 2025 and 2026 (2026-12-26).'
+    query: SELECT COUNT(*) FROM (SELECT percent - 100.0 * cases / SUM(cases) OVER (PARTITION BY worksheet, year)
+      AS off FROM {object}) WHERE abs(off) > 0.5
+    mustBe: 0
+customProperties:
+- property: licence
+  value: michigan-gov-policies
+- property: redistribution
+  value: false
+- property: tier
+  value: private
+- property: licenceNote
+  value: michigan.gov's policies forbid copying without the State's written permission; the maintainer decided on
+    23 Dec 2026 to keep a private copy anyway, never published
+- property: attribution
+  value: Data from the Michigan Department of Health and Human Services (MDHHS), Measles Tracking Dashboard, under
+    michigan.gov's terms (https://www.michigan.gov/som/footer/policies), which forbid copying without the State's
+    written permission; kept privately by the maintainer's decision.
+- property: citation
+  value: Michigan Department of Health and Human Services. Measles Tracking Dashboard. https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Caseinformation
+- property: refresh
+  value: weekly
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None stated: the dashboard shows whole counts down to 0 and marks nothing as suppressed or unreliable.'
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-26T05:42:31Z'
+    url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Caseinformation (Select Year
+      2026)
+    user_agent: health-data-registry/0.0.1 (+https://github.com/jtouley/health-data-registry)
+    raw_sha256: 6c5137020e1fe1d388b229cb52e263716cb329566616c4d8464f25d01eb3a2dd
+    read: Age, Hospitalized and Vaccinated worksheets.
+  - retrieved_at: '2026-12-26T05:44:32Z'
+    url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Caseinformation (Select Year
+      2025)
+    user_agent: health-data-registry/0.0.1 (+https://github.com/jtouley/health-data-registry)
+    raw_sha256: 45cda25aab195be1ebafd970c9a0950fe6afe389c95a80f255e02f1f3ba4abb9
+    read: Age, Hospitalized and Vaccinated worksheets.
+  - retrieved_at: '2026-12-26'
+    url: https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates
+    read: 'Read by the session that leads this work, with a browser under the registry''s own name (HTTP 200); michigan.gov
+      refused the request made while building this source, so it was not read again. It says: "This dashboard is
+      updated weekly on Thursdays." and "The totals displayed on the Michigan Measles Dashboard may differ from
+      figures reported by the CDC or other sources due to variations in the criteria used to assign reported cases
+      to specific states or jurisdictions".'
+- property: openQuestions
+  value:
+  - The year picker offers 2025 and 2026 (read 2026-12-26). A 2027 entry needs the catalog to list 2027.
+  - 'Licence: michigan.gov''s policies forbid copying without written permission; storage decided by the maintainer
+    on 23 Dec 2026 (private store, never published). MDHHS''s written permission has not been sought.'
