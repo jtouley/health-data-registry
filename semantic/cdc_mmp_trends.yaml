@@ -41,25 +41,25 @@ dimensions:
   type: categorical
   non_additive: true
   non_additive_reason: All sits beside the gender groups
-  description: CDC's gender word for the row, or All.
+  description: Transgender women on that priority-population row, or All.
 - name: age
   column: age_group
   type: categorical
   non_additive: true
-  non_additive_reason: All sits beside the age groups, and age bands overlap between tables
-  description: CDC's age group, or All.
+  non_additive_reason: All sits beside the 18–24 row
+  description: 18–24 on that priority-population row, or All.
 - name: race
   column: race_ethnicity
   type: categorical
   non_additive: true
   non_additive_reason: All sits beside the groups
-  description: CDC's race/ethnicity group, or All.
+  description: 'All: these tables are not broken down by it.'
 - name: orientation
   column: sexual_orientation
   type: categorical
   non_additive: true
   non_additive_reason: All sits beside the groups
-  description: CDC's sexual orientation group, or All.
+  description: 'All: these tables are not broken down by it.'
 - name: priority
   column: priority_population
   type: categorical

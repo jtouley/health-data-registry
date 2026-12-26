@@ -291,7 +291,7 @@ models:
   - name: estimate_mark
     data_type: varchar
     description: 'CDC''s mark on the estimate: ''*'' read with caution (the estimate is printed), a dash where CDC
-      withheld it (no number). Each report''s own notes give the criteria.'
+      withheld it (no number). Each report''s Table 19 notes and methods section give the criteria.'
     meta:
       logical_type: string
       physical_type: VARCHAR

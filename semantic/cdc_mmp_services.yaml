@@ -59,7 +59,7 @@ measures:
   column: estimate
   kind: percent
   unit: '%'
-  description: CDC's weighted percentage of the population with the outcome.
+  description: CDC's weighted percentage of adults with diagnosed HIV giving the answer.
 - name: percent_lower
   column: interval_low
   kind: lower_bound

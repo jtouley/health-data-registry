@@ -72,7 +72,8 @@ schema:
   customProperties:
   - property: totalRows
     value: population = 'Total'
-    description: The 'Total' row of each table is all adults with diagnosed HIV; it sits beside the groups.
+    description: population 'Total' (the Overall row, or a Table 9b year row) is all adults with diagnosed HIV; it sits beside
+      the groups.
   - property: tableShape
     value: rate_table
   - property: conformedDimensions
@@ -415,8 +416,8 @@ schema:
     logicalType: number
     required: false
     description: 'CDC''s weighted estimate: a percentage of the row''s population (estimate_type percent) or a median HIV
-      stigma score on a 0-100 scale (median). Empty where CDC printed a dash, or nothing (some rows with a count of 0 leave
-      the percentage blank); a value CDC marks ''*'' is kept, with the mark in estimate_mark.'
+      stigma score on a 0-100 scale (median). Empty where CDC printed a dash; a value CDC marks ''*'' is kept, with the mark
+      in estimate_mark.'
     quality:
     - id: estimate_in_range
       dimension: conformity
@@ -685,7 +686,7 @@ customProperties:
 - property: rawLoad
   value:
     mode: snapshot
-  description: Each load reads every declared report.
+  description: Each load reads the 2022 report.
 - property: geographyBasis
   value: United States estimates from the MMP sample of persons living with diagnosed HIV in participating jurisdictions,
     weighted to the national population

@@ -268,7 +268,7 @@ schema:
     logicalType: string
     required: false
     description: 'CDC''s mark on the estimate: ''*'' read with caution (the estimate is printed), a dash where CDC
-      withheld it (no number). Each report''s own notes give the criteria.'
+      withheld it (no number). Each report''s Table 19 notes and methods section give the criteria.'
     enum:
     - value: '*'
       label: interpret with caution
@@ -278,10 +278,8 @@ schema:
     - value: —
       label: withheld
       description: 'Not published: CDC does not report estimates with a coefficient of variation of 0.30 or more (from 2019
-        also a denominator sample size under 30), as each report''s methods section or table notes state. Never zero.'
-    - value: –
-      label: withheld
-      description: 'Not published: the 2019 report prints a short dash in place of a withheld value. Never zero.'
+        also a denominator sample size under 30). The 2018 and 2019 Table 19 notes state no criterion of their own; for those
+        cycles this is what their methods sections say of the report as a whole. Never zero.'
     customProperties:
     - property: role
       value: attribute
