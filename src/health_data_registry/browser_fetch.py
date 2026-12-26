@@ -21,14 +21,15 @@ these rules. They follow fetch.py's where a browser allows it; where it doesn't,
   before the request; Chromium then resolves the name again itself, so unlike fetch.py a host whose DNS answer
   changes between the check and the connection is not caught. The operator's egress proxy
   is the backstop for that.
-- Every request of the page's own process is paused through DevTools before it is sent, redirect steps included
-  (``route`` never sees those, and Chromium doesn't label a cross-origin restart as one), and checked against the
-  allowlist, the address check and ``allow``; one that fails is never sent. A redirect step off the allowed hosts
-  refuses the fetch (``redirect_refused``, naming the host). With ``keep_page_on_stray`` (the link crawl only) an
-  image's, script's or frame's is dropped instead and the page kept, and a step to ``http`` on an allowed host is
-  asked for by ``https``; the page's own redirect still refuses. ``window.open`` does nothing. What DevTools on the
-  page doesn't see (a cross-site frame's own process, a worker) is sent: a step off the hosts is still found after
-  the load and refuses the fetch, but ``allow`` is not asked about it.
+- Each request the page's DevTools session sees is paused before it is sent, redirect steps and a cross-origin
+  restart (which Chromium doesn't label a redirect) included, and one off the allowlist or the address check is
+  never sent. That session sees the page, its same-site frames and its dedicated workers. What it doesn't see is
+  not let start: a popup's requests are aborted, a frame of another site isn't loaded, and ``SharedWorker`` is
+  removed. A redirect step off the allowed hosts refuses the fetch (``redirect_refused``, naming the host).
+- ``keep_page_on_stray`` (the link finder turns it on; off for every other caller): a stray image's, script's or
+  frame's step is dropped and the page kept, the page's own redirect still refusing; an ``http`` step on an allowed
+  host is asked for by ``https``; and ``allow`` is asked about redirect steps and restarts too. Without it, ``allow``
+  is asked about first requests only, as ``route`` sees them.
 - A block is final. A 401/403/407/429 answer, or an edge challenge page (Akamai "Access Denied", Cloudflare
   "Just a moment") whatever its status, to the page or to a data answer named in ``capture``, raises
   ``FetchRefused("blocked")`` and nothing from the load is kept: it is recorded by the caller and the fetch stops;
@@ -614,11 +615,24 @@ class _Redirects:
     closed: list[str] = field(default_factory=list)  # the page's own redirect that ``allow`` refused
     failed: list[FetchRefused] = field(default_factory=list)  # what ``allow`` itself raised
     main_frame: str | None = None
+    host: str = ""  # the host the page was asked from
+
+    def unwanted(self, request: Any, skipped: frozenset[str], page: Any) -> bool:
+        """What ``route`` never lets out: a resource not loaded, a popup's request (its redirects would go unseen), and
+        another site's frame (its own process, whose requests would go unseen)."""
+        if request.resource_type in skipped:
+            return True
+        frame = None
+        with suppress(Exception):  # Playwright has no frame yet for a popup's own navigation
+            frame = request.frame
+        if frame is None or getattr(frame, "page", page) is not page:
+            return True
+        framed = request.is_navigation_request() and frame.parent_frame is not None
+        return framed and _site(_host(request.url)) != _site(self.host)
 
     def watch(self, context: Any, page: Any) -> None:
-        context.add_init_script(
-            "window.open = () => null"
-        )  # a popup's requests are not this session's to judge
+        # A popup's and a shared worker's requests are not this session's to judge, so neither starts.
+        context.add_init_script("window.open = () => null; window.SharedWorker = undefined")
         session = context.new_cdp_session(page)
         tree = session.send("Page.getFrameTree") or {}
         self.main_frame = tree.get("frameTree", {}).get("frame", {}).get("id")
@@ -644,6 +658,8 @@ class _Redirects:
             self.main_frame is None or event.get("frameId") == self.main_frame
         )
         secure = "https://" + url[len("http://") :]
+        if redirected and not top and self._leaving(event, url):
+            return None
         upgrade = self.keep_page and redirected and url.startswith("http://")
         if upgrade and request_allowed(secure, self.allowed_hosts):
             self.upgraded.add(url)
@@ -651,12 +667,19 @@ class _Redirects:
             return "Fetch.fulfillRequest", {"responseCode": 307, "responseHeaders": headers}
         if not self.reached(url):
             self._refused(url, redirected and top)
-        elif self.allow is not None and not self.allow(url):
+        elif self.keep_page and self.allow is not None and not self.allow(url):
             if redirected and top:
                 self.closed.append(url)
         else:
             return "Fetch.continueRequest", {}
         return None
+
+    def _leaving(self, event: Any, url: str) -> bool:
+        """A frame on its way to another site, which is not loaded."""
+        if event.get("resourceType") != "Document" or _site(_host(url)) == _site(self.host):
+            return False
+        self._refused(url, False)
+        return True
 
     def _refused(self, url: str, own_redirect: bool) -> None:
         if own_redirect:
@@ -684,6 +707,13 @@ class _Redirects:
                 continue
             astray.append(url)
         return astray
+
+
+def _site(host: str) -> str:
+    """What Chromium keeps in one process, near enough: the last two labels; a whole ``.us`` name, whose public
+    suffixes are longer."""
+    host = host.removeprefix("www.")
+    return host if host.endswith(".us") else ".".join(host.split(".")[-2:])
 
 
 def _closed_by_robots(host: str) -> FetchRefused:
@@ -1018,7 +1048,7 @@ def browser_fetch(
 
     def route(r: Any) -> None:
         req = r.request
-        if req.resource_type in skipped:
+        if redirects.unwanted(req, skipped, page):
             r.abort()
         elif not request_allowed(req.url, allowed_hosts) or not public(_host(req.url)):
             aborted.append(req.url)
@@ -1079,7 +1109,7 @@ def browser_fetch(
             popups.append(p)
             p.close()
 
-    redirects = _Redirects(allowed_hosts, reached, allow, strays, keep_page_on_stray)
+    redirects = _Redirects(allowed_hosts, reached, allow, strays, keep_page_on_stray, host=host)
     with _unchanged_or(unchanged), playwright() as pw:
         browser = _launch(pw, launch)
         try:

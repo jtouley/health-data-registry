@@ -414,6 +414,7 @@ def test_the_browser_asks_conditionally_and_reads_a_304(monkeypatch: pytest.Monk
         def goto(self, target: str, **kwargs: Any) -> None:
             request = type("Request", (), {"url": target, "resource_type": "document",
                                            "headers": {"accept": "*/*"},
+                                           "frame": type("Frame", (), {"parent_frame": None})(),
                                            "is_navigation_request": lambda self: True})()  # fmt: skip
             route = type("Route", (), {"request": request, "abort": lambda self: None,
                                        "continue_": lambda self, headers=None: sent.append(headers)})()  # fmt: skip

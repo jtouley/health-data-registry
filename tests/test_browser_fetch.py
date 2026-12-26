@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import inspect
 import os
 import time
 from collections.abc import Callable
@@ -1437,7 +1438,7 @@ class _Devtools:
 def _guard(devtools: _Devtools, *, keep_page: bool) -> bf._Redirects:
     guard = bf._Redirects(
         frozenset({"www.example.gov"}), lambda url: url.startswith("https://") and "cdn.example.com" not in url,
-        lambda url: "/closed" not in url, [], keep_page,
+        lambda url: "/closed" not in url, [], keep_page, host="www.example.gov",
     )  # fmt: skip
     guard.watch(devtools, object())
     return guard
@@ -1457,11 +1458,14 @@ def test_every_request_is_judged_before_it_is_sent(keep_page: bool) -> None:
     devtools.step("plain", "http://www.example.gov/health")
     devtools.step("fine", "https://www.example.gov/health")
     said = dict(devtools.said)
-    assert [n for n, v in said.items() if v == "continueRequest"] == ["fine"]
+    sent = [n for n, v in said.items() if v == "continueRequest"]
+    assert sent == (["fine"] if keep_page else ["restart-closed", "closed", "fine"])
     assert said["plain"] == ("fulfillRequest" if keep_page else "failRequest")
+    # A redirect's robots answer is new: the link finder's option asks it, no other caller does.
+    assert said["restart-closed"] == ("failRequest" if keep_page else "continueRequest")
     own = ["https://cdn.example.com/page"] + ([] if keep_page else ["http://www.example.gov/health"])
     assert guard.strays == own  # the page's own always refuses
-    assert guard.closed == ["https://www.example.gov/closed"]
+    assert guard.closed == (["https://www.example.gov/closed"] if keep_page else [])
     assert bool(guard.unsent) is keep_page  # without it, a dropped step's answer refuses the load
 
 
@@ -1479,7 +1483,7 @@ def test_what_allow_raises_in_a_pause_is_raised_after_the_load() -> None:
         raise FetchRefused("blocked", "refused", status=403)
 
     devtools = _Devtools()
-    guard = bf._Redirects(frozenset(), lambda url: True, broken, [])
+    guard = bf._Redirects(frozenset(), lambda url: True, broken, [], True)
     guard.watch(devtools, object())
     devtools.step("one", "https://www.example.gov/a")
     assert devtools.said == [("one", "failRequest")]
@@ -1497,3 +1501,30 @@ def test_the_crawl_reads_every_hosts_robots_before_the_browser_opens(monkeypatch
     fetch = ds.browser_fetch_page(frozenset(), allow=lambda url: bool(order.append(url) or True))
     fetch("https://www.example.gov/a", frozenset({"www.example.gov", "example.gov"}))
     assert order == ["https://example.gov/", "https://www.example.gov/a"]
+
+
+def test_every_caller_but_the_link_finder_refuses_a_stray_as_before(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert inspect.signature(bf.browser_fetch).parameters["keep_page_on_stray"].default is False
+    asked: list[bool] = []
+    page = SimpleNamespace(page=SimpleNamespace(content=b""))
+    monkeypatch.setattr(bf, "browser_fetch", lambda url, **k: asked.append(k["keep_page_on_stray"]) or page)
+    ds.browser_fetch_page(frozenset())("https://www.example.gov/a", frozenset())
+    assert asked == [False]
+
+
+def test_a_popups_request_and_another_sites_frame_are_never_let_out() -> None:
+    page, guard = object(), bf._Redirects(frozenset(), lambda url: True, None, [], host="www.example.gov")
+
+    def request(url: str, *, owner: Any = page, framed: bool = False) -> Any:
+        frame = SimpleNamespace(page=owner, parent_frame=object() if framed else None)
+        return SimpleNamespace(
+            url=url, resource_type="document", frame=frame, is_navigation_request=lambda: True
+        )
+
+    def out(req: Any) -> bool:
+        return guard.unwanted(req, frozenset(), page)
+
+    assert out(request("https://www.example.gov/x", owner=object()))  # a popup's
+    assert out(request("https://frames.other.gov/x", framed=True))
+    assert not out(request("https://data.example.gov/x", framed=True))  # the same site, so the same process
+    assert not out(request("https://frames.other.gov/x"))  # the allowlist judges the page itself
