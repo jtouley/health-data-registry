@@ -26,6 +26,10 @@ concurrency:
 
 jobs:
   watch:
+    # One reader of government sites at a time, across workflows (fill-private.yml).
+    concurrency:
+      group: publisher-reads
+      cancel-in-progress: false
     name: Check saved documents for new editions
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -62,6 +66,18 @@ jobs:
             --include "sources/*found.csv" --include "sources/*fetch_log.ndjson" --include "documents/log/*" \
             --local-dir "$RUNNER_TEMP/index" > /dev/null 2>&1 \
             || { echo "::error::The saved link lists could not be read."; exit 1; }
+
+      # A host that gave a job of ours a refusal isn't asked by this one either, until its wait is over.
+      - name: Read the recorded refusals
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+          HF_HUB_DISABLE_TELEMETRY: "1"
+          HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+        run: |
+          if [ -n "$HF_TOKEN" ]; then
+            uv run --no-sync health-data-registry host-state --to "$RUNNER_TEMP/host-state"
+            echo "HDR_HOST_STOPS=$RUNNER_TEMP/host-state" >> "$GITHUB_ENV"
+          fi
 
       - name: Check
         # Longer than the longest run the code allows, shorter than the job's limit, so a hang fails this step and

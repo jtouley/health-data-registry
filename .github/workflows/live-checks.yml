@@ -29,6 +29,10 @@ concurrency:
 
 jobs:
   live:
+    # One reader of government sites at a time, across workflows (fill-private.yml).
+    concurrency:
+      group: publisher-reads
+      cancel-in-progress: false
     name: Live publisher checks
     runs-on: ubuntu-latest
     timeout-minutes: 30
