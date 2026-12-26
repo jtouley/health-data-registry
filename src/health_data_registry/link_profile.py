@@ -11,18 +11,22 @@ from __future__ import annotations
 import csv
 import io
 import json
+import logging
 import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Final
 
+import pdfplumber
+
 from health_data_registry import discovery
 from health_data_registry.adapters import LayoutError, row_guard, xlsx
-from health_data_registry.adapters.archive import ZIP_MAGIC, Caps
+from health_data_registry.adapters.archive import ZIP_MAGIC, Caps, SafeZip
 from health_data_registry.adapters.html import Element, PageTooLarge, parse_html, select
-from health_data_registry.adapters.pdf_tables import UnplacedGrid, read_pdf
+from health_data_registry.adapters.pdf_tables import MAX_PDF_PAGES, UnplacedGrid, read_pdf
 
+logger = logging.getLogger(__name__)
 MAX_TABLES: Final = 10
 MAX_ROWS: Final = 200_000
 SHOWN_VALUES: Final = 50
@@ -215,3 +219,25 @@ def profile(content: bytes, words: str) -> tuple[Profile, str, list[Table]]:
         columns = [{"name": t.name, "columns": t.columns, "rows": len(t.rows)} for t in tables]
         return Profile(fmt, columns, "yes", "possibly one row per person: not drafted"), encoding, tables
     return Profile(fmt, [describe(t) for t in tables], "no"), encoding, tables
+
+
+_WRITTEN: Final = re.compile(r"""https?://[^\s"'<>)\]]+""")
+
+
+def file_links(content: bytes, tables: Sequence[Table]) -> list[str]:
+    """The addresses inside a pulled file: a PDF's and a workbook's hyperlinks, and addresses written in cells."""
+    found = [m for t in tables for row in t.rows for cell in row for m in _WRITTEN.findall(cell)]
+    try:
+        if content.startswith(b"%PDF"):
+            with pdfplumber.open(io.BytesIO(content)) as pdf:
+                pages = pdf.pages[:MAX_PDF_PAGES]
+                found += [str(h.get("uri") or "") for page in pages for h in page.hyperlinks]
+        elif content.startswith(ZIP_MAGIC):
+            zipped = SafeZip(content, _CAPS, what="the workbook", container=True)
+            for n in range(1, MAX_TABLES + 1):
+                part = f"xl/worksheets/_rels/sheet{n}.xml.rels"
+                if zipped.has(part):
+                    found += _WRITTEN.findall(zipped.read(part).decode("utf-8", "replace"))
+    except Exception as e:
+        logger.info("a file's hyperlinks couldn't be read (%s)", type(e).__name__)
+    return [u for u in dict.fromkeys(found) if u.startswith("http") and "schemas.openxmlformats.org" not in u]

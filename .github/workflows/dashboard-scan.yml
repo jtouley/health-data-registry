@@ -1,6 +1,7 @@
-# Weekly dashboard scan: `health-data-registry dashboard-scan` reads this week's sitemap copies, opens the health
+# Dashboard scan: `health-data-registry dashboard-scan` reads this week's sitemap copies, opens the health
 # pages the private settings name, lists Tableau workbook tabs, and writes the private source-index dataset.
-# Finding a dashboard never loads it. The settings are fetched from the private dataset (private_settings.py) by
+# Finding a dashboard never loads it. It runs every Monday; with link settings it also runs daily while the link
+# inventory has pages never opened. The settings are fetched from the private dataset (private_settings.py) by
 # the one step that holds a token for them, into a folder the scan reads with no token.
 #
 # Fetcher: headless Chromium (browser_fetch.py) with the repo's honest user agent, at least 10 s between
@@ -22,8 +23,9 @@ name: Weekly dashboard scan
 
 on:
   schedule:
-    # Monday 07:07 UTC: after the sitemap copies at 04:43, with room for them to finish, as they share a group.
-    - cron: "7 7 * * 1"
+    # 07:07 UTC: on Monday after the sitemap copies at 04:43, with room for them to finish, as they share a group.
+    # The other days do nothing unless the link inventory has pages never opened (the "Is this run due?" step).
+    - cron: "7 7 * * *"
   workflow_dispatch:
 
 permissions:
@@ -45,7 +47,7 @@ jobs:
     environment: crawl
     timeout-minutes: 120
     outputs:
-      links: ${{ steps.settings.outputs.links }}
+      links: ${{ steps.due.outputs.links }}
     container:
       image: mcr.microsoft.com/playwright/python:v1.66.0-noble@sha256:3bf4f79ee1a783259b966e0b6f5ec2275c50090afdcb08b12bb4cc03d53396d0
       options: --shm-size=1g
@@ -66,13 +68,11 @@ jobs:
         run: uv sync --locked --no-dev --extra browser
 
       - name: Read the scan settings
-        id: settings
         env:
           HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
         run: |
           uv run --no-sync python -m health_data_registry.private_settings fetch \
             --to "$RUNNER_TEMP/settings" dashboard_scan.yaml --optional link_finder.yaml
-          if [ -f "$RUNNER_TEMP/settings/link_finder.yaml" ]; then echo "links=true" >> "$GITHUB_OUTPUT"; fi
 
       - name: Read this week's sitemap copies and the last scan
         env:
@@ -95,8 +95,26 @@ jobs:
             --include "links/latest/*" --local-dir previous > /dev/null 2>&1 \
             || { echo "::error::The last scan could not be read."; exit 1; }
 
+      # Mondays and runs started by hand always go. Another day goes only for pages the crawl hasn't opened yet.
+      - name: Is this run due?
+        id: due
+        run: |
+          run=true
+          links=false
+          if [ -f "$RUNNER_TEMP/settings/link_finder.yaml" ]; then links=true; fi
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$(date -u +%u)" != 1 ]; then
+            never=$(uv run --no-sync python -c 'import json,pathlib; p=pathlib.Path("previous/links/latest/coverage.json"); print(json.loads(p.read_text())["never_opened"] if p.is_file() else 0)')
+            if [ "$links" = false ] || [ "$never" = 0 ]; then
+              run=false
+              links=false
+              echo "Nothing is waiting to be opened, so this run does nothing."
+            fi
+          fi
+          { echo "run=$run"; echo "links=$links"; } >> "$GITHUB_OUTPUT"
+
       # A host that gave a job of ours a refusal isn't asked by this one either, until its wait is over.
       - name: Read the recorded refusals
+        if: steps.due.outputs.run == 'true'
         env:
           HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
           HF_HUB_DISABLE_TELEMETRY: "1"
@@ -108,6 +126,7 @@ jobs:
           fi
 
       - name: Scan
+        if: steps.due.outputs.run == 'true'
         # Longer than the scan's own time budget (dashboard_scan.MAX_RUN_S), shorter than the job's, so a hang
         # fails this step and the upload still runs.
         timeout-minutes: 100

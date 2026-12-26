@@ -27,7 +27,6 @@ import math
 import re
 import sys
 import time
-from collections import deque
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
@@ -46,7 +45,7 @@ from health_data_registry.registry import is_government_host, load_yaml
 from health_data_registry.sitemaps import PACE_S, BrowserRobots, Pace, Page
 
 if TYPE_CHECKING:
-    from health_data_registry.link_finder import LinkLog
+    from health_data_registry.site_crawl import Inventory
 
 _KEYS: Final = frozenset(
     {
@@ -349,10 +348,6 @@ class Checkpoint:
     scanned: dict[str, str] = field(default_factory=dict)
     failed: dict[str, str] = field(default_factory=dict)
     tabs_listed: dict[str, str] = field(default_factory=dict)
-    # Link records only (link_finder.py): the day each page's links were read, and the linked health pages the
-    # sitemaps don't list, each with the page that linked it.
-    links_read: dict[str, str] = field(default_factory=dict)
-    linked: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -475,8 +470,6 @@ def read_checkpoint(folder: Path | None) -> Checkpoint:
         scanned=_str_map(doc.get("scanned")),
         failed=_str_map(doc.get("failed")),
         tabs_listed=_str_map(doc.get("tabs_listed")),
-        links_read=_str_map(doc.get("links_read")),
-        linked=_str_map(doc.get("linked")),
     )
 
 
@@ -499,8 +492,7 @@ def _write_json(path: Path, doc: object) -> None:
 
 
 def write_checkpoint(folder: Path, checkpoint: Checkpoint) -> None:
-    kept = {k: v for k, v in checkpoint.__dict__.items() if v or k not in ("links_read", "linked")}
-    _write_json(folder / CHECKPOINT, kept)
+    _write_json(folder / CHECKPOINT, checkpoint.__dict__)
 
 
 def _lastmod(page: ListedPage) -> str:
@@ -548,7 +540,7 @@ class PageRun:
     loads: int = 0
     tried: int = 0
     stop_at: float = 0.0
-    links: LinkLog | None = None
+    links: Inventory | None = None
 
     def __post_init__(self) -> None:
         self.stop_at = self.clock() + MAX_RUN_S
@@ -605,11 +597,9 @@ class PageRun:
         self.opened.append(url)
 
     def open_pages(self, pages: Sequence[ListedPage], fetch: FetchPage) -> None:
-        queue = deque(pages_to_open(pages, self.checkpoint))
-        if self.links is not None:
-            queue.extend(self.links.more(self.checkpoint, queue))
-        while queue and not self.full():
-            page = queue.popleft()
+        for page in pages_to_open(pages, self.checkpoint):
+            if self.full():
+                break
             if not self.may_open(page.loc):
                 continue
             body = self.load(page.loc, page.loc, fetch)
@@ -618,7 +608,7 @@ class PageRun:
             try:
                 self.found.extend(dashboards_on(body, page.loc, self.config))
                 if self.links is not None:
-                    queue.extend(self.links.read(page, body, self.checkpoint))
+                    self.links.read(page.loc, body, page.lastmod)
             except Exception as e:  # a page too large to read is recorded; the run continues
                 self.fail(page.loc, e)
                 continue
@@ -977,6 +967,7 @@ def weekly_run(
     registry: Any = None,
     pace: Pace | None = None,
     clock: Callable[[], float] = time.monotonic,
+    inventory: Inventory | None = None,
 ) -> Report:
     """One weekly scan: health pages, Tableau tabs, catalog marks, source-index files. Never loads a dashboard.
     The index and then the checkpoint are written after every page, so a run that stops early keeps what it
@@ -992,7 +983,11 @@ def weekly_run(
     checkpoint = read_checkpoint(previous / INDEX_DIR if previous is not None else None)
     prior = read_index_csv(previous / INDEX_CSV) if previous is not None else []
     day = (today or datetime.now(UTC).date()).isoformat()
-    links = _link_log(settings, config, pages, previous, day)
+    links = inventory or open_inventory(
+        settings, config, out=out, previous=previous, sitemaps=sitemaps, day=day
+    )
+    if links is not None:  # the sites the link settings name, and those that joined
+        allowed |= links.hosts()
 
     def records(run: PageRun) -> list[IndexRecord]:
         return merge_index(prior, run.found, today=day, registry=registry, config=config)
@@ -1001,8 +996,6 @@ def weekly_run(
         write_index(out, records(run), run.failures)
         if run.robots is not None:
             _write_json(out / ROBOTS_OVERRIDDEN, run.robots.overridden)
-        if run.links is not None:
-            run.links.write(out)
         write_checkpoint(out / INDEX_DIR, run.checkpoint)
 
     record_settings(out, source)
@@ -1010,20 +1003,31 @@ def weekly_run(
     run.open_pages(pages, fetch or browser_fetch_page(allowed))
     queue = _tab_queue(records(run), config, checkpoint)
     list_tableau_tabs(run, queue, fetch_view or browser_fetch_view(allowed), day)
+    # A refusal on a site the crawl reaches waits in the inventory and coverage; it doesn't fail the run.
+    refused = bool(run.stopped)
+    if links is not None:
+        listed = {p.loc: _lastmod(p) for p in pages}
+        links.crawl(run, fetch or browser_fetch_page(allowed), listed)
+        links.write_coverage(out)
     save(run)
-    count = None if links is None else links.count()
-    return Report(records(run), len(pages), run.tried, len(run.opened), bool(run.stopped), count)
+    count = None
+    if links is not None:
+        count = links.link_count()
+        links.close()
+    return Report(records(run), len(pages), run.tried, len(run.opened), refused, count)
 
 
-def _link_log(
-    settings: Path, config: Config, pages: Sequence[ListedPage], previous: Path | None, day: str
-) -> LinkLog | None:
-    """The run's link records when the link settings are there, else None."""
+def open_inventory(
+    settings: Path, config: Config, *, out: Path, previous: Path | None, sitemaps: Path, day: str
+) -> Inventory | None:
+    """The link inventory when the link settings are there, else None."""
     from health_data_registry import link_finder
+    from health_data_registry.site_crawl import Inventory
 
-    if link_finder.load_settings(settings) is None:
+    links = link_finder.load_settings(settings)
+    if links is None:
         return None
-    return link_finder.LinkLog(config, pages, previous, day)
+    return Inventory(links, config, out=out, previous=previous, sitemaps=sitemaps, today=day)
 
 
 def add_arguments(p: Any) -> None:
@@ -1045,7 +1049,9 @@ def command(root: Path, settings: Path, sitemaps: Path, out: Path, previous: Pat
 
         registry = load_registry(root)
         config = load_config(settings / private_settings.DASHBOARD_SCAN)
-        allowed = allowed_scan_hosts(config)
+        day = datetime.now(UTC).date().isoformat()
+        inventory = open_inventory(settings, config, out=out, previous=previous, sitemaps=sitemaps, day=day)
+        allowed = allowed_scan_hosts(config) | (frozenset() if inventory is None else inventory.hosts())
         paced = Pace(config.pace_s)
         robots = robots_for(
             allowed,
@@ -1064,6 +1070,7 @@ def command(root: Path, settings: Path, sitemaps: Path, out: Path, previous: Pat
             registry=registry,
             robots=robots,
             pace=paced,
+            inventory=inventory,
         )
     except (ScanError, private_settings.SettingsUnavailable) as e:  # neither quotes a setting
         print(f"::error::{e}", file=sys.stderr)

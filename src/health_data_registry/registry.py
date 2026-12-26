@@ -378,14 +378,47 @@ GOVERNMENT_HOST_SUFFIXES: tuple[str, ...] = (
     ".mi.us",  # Michigan state and local governments under the .us locality space
     ".state.us",
 )
-# Government bodies whose own domain is not under one of the suffixes above: the named county domains of the
-# Detroit metropolitan area. michigan.gov and detroitmi.gov are listed for the record (they are .gov already).
+# Government bodies whose own domain is not under one of the suffixes above: Michigan's county and district health
+# departments and counties (#1293), each named. michigan.gov and detroitmi.gov are listed for the record (they are
+# .gov already). Being listed doesn't turn robots.txt off: only a reviewed catalog entry's government_host does.
 GOVERNMENT_DOMAINS: tuple[str, ...] = (
     "michigan.gov",
     "detroitmi.gov",
     "waynecounty.com",  # Wayne County, Michigan
     "oakgov.com",  # Oakland County, Michigan
     "macombgov.org",  # Macomb County, Michigan
+    "washtenaw.org",  # Washtenaw County Health Department
+    "allegancounty.org",  # Allegan County Health Department
+    "barryeatonhealth.org",  # Barry-Eaton District Health Department
+    "baycounty-mi.gov",  # Bay County Health Department (older address)
+    "bldhd.org",  # Benzie-Leelanau District Health Department
+    "bchdmi.org",  # Berrien County Health Department
+    "bhsj.org",  # Branch-Hillsdale-St. Joseph Community Health Agency
+    "cmdhd.org",  # Central Michigan District Health Department
+    "chippewahd.com",  # Chippewa County Health Department
+    "phdm.org",  # Public Health, Delta and Menominee Counties
+    "didhd.org",  # Dickinson-Iron District Health Department
+    "dhd10.org",  # District Health Department #10
+    "dhd2.org",  # District Health Department #2
+    "dhd4.org",  # District Health Department #4
+    "hchd.us",  # Huron County Health Department
+    "ioniacounty.org",  # Ionia County Health Department
+    "lenaweehealthdepartment.org",  # Lenawee County Health Department
+    "lchd.org",  # Livingston County Health Department
+    "lmasdhd.org",  # LMAS District Health Department
+    "mqthealth.org",  # Marquette County Health Department
+    "mmdhd.org",  # Mid-Michigan District Health Department
+    "muskegonhealth.net",  # Public Health Muskegon County
+    "nwhealth.org",  # Health Department of Northwest Michigan
+    "miottawa.org",  # Ottawa County Department of Public Health
+    "saginawpublichealth.org",  # Saginaw County Health Department
+    "sanilachealth.com",  # Sanilac County Health Department
+    "health.shiawassee.net",  # Shiawassee County Health Department
+    "stclaircounty.org",  # St. Clair County Health Department
+    "tchd.us",  # Tuscola County Health Department
+    "vbcassdhd.org",  # Van Buren/Cass District Health Department
+    "wuphd.org",  # Western Upper Peninsula Health Department
+    "health.ingham.org",  # Ingham County Health Department
 )
 
 

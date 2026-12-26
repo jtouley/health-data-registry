@@ -1,13 +1,9 @@
-"""Every link on the health pages the dashboard scan opens (#1293).
+"""Links and their scores (#1293).
 
-The scan (dashboard_scan.py) already opens each health page. When the private settings file ``link_finder.yaml`` is
-there, every https link on a page is also recorded: its address without session and tracking parameters, its
-text, the nearest heading above it, the page and its kind. No extra request is made. A linked health page on the
-same host that the sitemap copy doesn't list joins the scan's queue after the listed ones, inside the same page cap.
-Without the file the scan does what it did before.
-
-Records go to the private ops dataset (``links/latest/links.csv``). Nothing printed here names an address: the
-log is public.
+With the private settings file ``link_finder.yaml``, the dashboard scan records every link on every page it opens,
+and goes on through each site the file names (site_crawl.py). Without the file the scan does what it did before.
+This module reads the settings, takes the links off a page, and scores them: rules first, then the automated
+screen (discovery.py's client). Nothing printed here names an address: the log is public.
 """
 
 from __future__ import annotations
@@ -18,6 +14,7 @@ import io
 import json
 import os
 import re
+import sqlite3
 import sys
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -25,20 +22,24 @@ from dataclasses import asdict, dataclass, field, fields
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 import yaml
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 
 from health_data_registry import dashboard_scan as ds
 from health_data_registry import discovery, fetch, private_settings
 from health_data_registry.access import ScopeRefused, normalise, redact_url
-from health_data_registry.adapters.html import parse_html
+from health_data_registry.adapters.html import Element, parse_html
 from health_data_registry.registry import load_registry, load_yaml
 from health_data_registry.source_config import Strict
 
 LINKS_DIR: Final = Path("links")
-LINKS_CSV: Final = LINKS_DIR / "latest" / "links.csv"
+INVENTORY: Final = LINKS_DIR / "latest" / "inventory.sqlite"
+COVERAGE: Final = LINKS_DIR / "latest" / "coverage.json"
+FILE_LINKS_CSV: Final = LINKS_DIR / "latest" / "file_links.csv"
+# The question a new site joins on; asked only when the settings word it.
+SITE_QUESTION: Final = "michigan_health"
 # Query parameters that say who is reading or where they came from, never which file is meant.
 _TRACKING: Final = re.compile(
     r"(utm_.*|gclid|dclid|fbclid|msclkid|mc_cid|mc_eid|_ga|_gl|session_?id|jsessionid|phpsessid|aspsessionid.*"
@@ -50,11 +51,11 @@ _EXTENSIONS: Final = {
     ".csv": "csv", ".tsv": "csv", ".xlsx": "spreadsheet", ".xls": "spreadsheet", ".xlsm": "spreadsheet",
     ".pdf": "pdf", ".zip": "archive", ".json": "data_service", ".geojson": "data_service", ".doc": "document",
     ".docx": "document", ".ppt": "document", ".pptx": "document", ".png": "image", ".jpg": "image",
-    ".jpeg": "image", ".gif": "image", ".svg": "image", ".mp4": "image",
+    ".jpeg": "image", ".gif": "image", ".svg": "image", ".mp4": "image", ".js": "asset", ".css": "asset",
+    ".woff": "asset", ".woff2": "asset", ".ttf": "asset", ".eot": "asset", ".ico": "asset",
 }  # fmt: skip
 _DATA_PATHS: Final = ("/rest/services/", "/resource/", "/api/")
 _HEADINGS: Final = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
-_LINK_ATTRS: Final = {"a": "href", "area": "href", "iframe": "src", "tableau-viz": "src"}
 TEXT_CHARS: Final = 300
 SCORED_CSV: Final = LINKS_DIR / "latest" / "scored.csv"
 _FACTS_VERSION: Final = 1  # raise it when what is sent about a link changes
@@ -108,6 +109,30 @@ class Trial(Strict):
     max_bytes: int = Field(ge=1_000, le=50_000_000)
 
 
+class SiteSettings(Strict):
+    """One site to go through: its host, other names it answers under, the pages to start from, the sitemap copy
+    that lists its pages (a name in dashboard_scan.yaml), its health sections and its pages a run."""
+
+    host: str
+    aliases: list[str] = Field(default_factory=list)
+    start: list[str] = Field(min_length=1)
+    sitemap: str | None = None
+    health: list[str] = Field(default_factory=list)
+    cap: int = Field(ge=1, le=500)
+
+
+class Join(Strict):
+    """When a site seen for the first time joins: the screen's answer to michigan_health at or above ``score``,
+    linked from a health page, on a government host ending in one of ``suffixes``; other hosts are listed for a
+    person."""
+
+    score: float = Field(gt=0, le=1)
+    max_new_per_run: int = Field(ge=0, le=20)
+    cap: int = Field(ge=1, le=500)
+    suffixes: list[str] = Field(min_length=1)
+    never: list[str] = Field(default_factory=list)  # hosts ending so never join (federal, other states)
+
+
 class Settings(Strict):
     """``link_finder.yaml``."""
 
@@ -116,8 +141,22 @@ class Settings(Strict):
     nav_page_share: float = Field(gt=0, le=1)
     nav_min_pages: int = Field(ge=2)
     skip_link_hosts: list[str]  # social and other sites that never hold the data
+    sites: list[SiteSettings] = Field(min_length=1)
+    max_pages_per_run: int = Field(ge=1, le=3000)  # over every site
+    recheck_days: int = Field(ge=1)  # when a page with no date from its publisher is opened again
+    query_cap: int = Field(ge=1, le=10_000)  # pages of one address pattern with a query
+    number_cap: int = Field(ge=1, le=100_000)  # pages of one address pattern with numbers in it
+    health_words: list[str]  # in an address or link text: open these first
+    last_words: list[str]  # news and press releases: open these last
+    join: Join | None = None
     screen: Screen
     trial: Trial
+
+    @model_validator(mode="after")
+    def _join_is_asked(self) -> Settings:
+        if self.join is not None and self.screen.questions.get(SITE_QUESTION, {}).get("type") != "noul":
+            raise ValueError(f"join needs {SITE_QUESTION} as a yes-or-no question")
+        return self
 
 
 def load_settings(folder: Path) -> Settings | None:
@@ -168,23 +207,58 @@ class Link:
     first_seen: str = ""
 
 
+_EMBEDDED: Final = re.compile(
+    r"""["'](https?:(?:\\?/){2}[^"'\s<>]+|/[^"'\s<>]*\.(?:pdf|csv|xlsx?|zip|json))["']"""
+)
+
+
+def _address(raw: str, page_url: str) -> tuple[str, str] | None:
+    """(address, kind when it isn't decided by the address) for any link a page holds; None for a fragment, a
+    script or inline data."""
+    lowered = raw.lower()
+    if not raw or lowered.startswith(("#", "javascript:", "data:", "blob:")):
+        return None
+    if lowered.startswith(("mailto:", "tel:")):
+        return raw[:TEXT_CHARS], "mail" if lowered.startswith("m") else "phone"
+    try:
+        absolute = urljoin(page_url, raw)
+    except ValueError:
+        return None
+    if absolute.lower().startswith("http://"):  # recorded, never fetched
+        return redact_url(absolute), ""
+    clean = clean_address(absolute)
+    return None if clean is None else (clean, "")
+
+
+def _raw_links(el: Element) -> Iterable[str]:
+    """Every address an element holds: href, src, a data attribute that looks like one, and addresses written
+    into a script (embedded page data, "load more" lists)."""
+    if el.tag == "script":
+        text = "".join(c for c in el.children if isinstance(c, str))
+        yield from (m.group(1).replace("\\/", "/") for m in _EMBEDDED.finditer(text))
+    for name, value in el.attrs.items():
+        data = name.startswith("data-") and value.startswith(("https://", "http://", "/"))
+        if name in ("href", "src") or data:
+            yield value.strip()
+
+
+def _text_of(el: Element) -> str:
+    own = el.text() if el.tag in ("a", "button", "li", "option") else ""
+    return own or el.attrs.get("title") or el.attrs.get("aria-label") or el.attrs.get("alt") or ""
+
+
 def links_on(html: bytes | str, page_url: str, scan: ds.Config, today: str = "") -> list[Link]:
-    """Every https link on the page, each address once, with its text and the nearest heading above it."""
+    """Every link on the page, each address once, with its text and the nearest heading above it."""
     title = ds.page_title(html)[:TEXT_CHARS]
     found: dict[str, Link] = {}
     heading = ""
     for el in parse_html(html).iter():
         if el.tag in _HEADINGS:
             heading = el.text()[:TEXT_CHARS]
-        attr = _LINK_ATTRS.get(el.tag)
-        raw = el.attrs.get(attr, "").strip() if attr else ""
-        url = clean_address(raw, page_url) if raw and not raw.startswith("#") else None
-        if url is None:
-            continue
-        text = el.text() or el.attrs.get("title") or el.attrs.get("aria-label") or el.attrs.get("alt") or ""
-        link = Link(page_url, title, heading, text[:TEXT_CHARS], url, kind_of(url, scan), today)
-        if url not in found or (not found[url].text and link.text):
-            found[url] = link
+        for url, kind in filter(None, (_address(raw, page_url) for raw in _raw_links(el))):
+            text = _text_of(el)[:TEXT_CHARS]
+            if url not in found or (not found[url].text and text):
+                found[url] = Link(page_url, title, heading, text, url, kind or kind_of(url, scan), today)
     return list(found.values())
 
 
@@ -201,69 +275,6 @@ def write_csv(path: Path, columns: Sequence[str], rows: Iterable[Mapping[str, An
 def _link(row: Mapping[str, str]) -> Link:
     """A recorded or scored row as a Link; a field the row lacks is empty."""
     return Link(**{f.name: row.get(f.name, "") for f in fields(Link)})
-
-
-class LinkLog:
-    """The links of one scan run: what was on record, what each page read now holds, and the linked health pages
-    that join the queue."""
-
-    def __init__(self, scan: ds.Config, listed: Sequence[ds.ListedPage], previous: Path | None, today: str):
-        self.scan, self.today = scan, today
-        self.listed = list(listed)
-        self.known = {clean_address(p.loc) for p in listed}
-        self.pages: dict[str, list[Link]] = {}
-        for row in discovery.read_csv(previous / LINKS_CSV) if previous is not None else []:
-            link = _link(row)
-            self.pages.setdefault(link.page_url, []).append(link)
-        self.queued: set[str] = set()
-
-    def more(self, checkpoint: ds.Checkpoint, queue: Sequence[ds.ListedPage]) -> list[ds.ListedPage]:
-        """What to open after the scan's own queue: listed pages read before links were recorded, then linked
-        pages still waiting (the ones that failed last)."""
-        self.queued = {p.loc for p in queue}
-        unread = [
-            p for p in self.listed if p.loc in checkpoint.scanned and p.loc not in checkpoint.links_read
-        ]
-        waiting = sorted(
-            (u for u in checkpoint.linked if u not in checkpoint.links_read),
-            key=lambda u: u in checkpoint.failed,
-        )
-        return self._queue([*unread, *(ds.ListedPage(u, None, "linked") for u in waiting)])
-
-    def _queue(self, pages: Iterable[ds.ListedPage]) -> list[ds.ListedPage]:
-        out = [p for p in pages if p.loc not in self.queued]
-        self.queued.update(p.loc for p in out)
-        return out
-
-    def read(self, page: ds.ListedPage, body: bytes, checkpoint: ds.Checkpoint) -> list[ds.ListedPage]:
-        """Record the page's links; the linked health pages on its host that the sitemaps don't list."""
-        links = links_on(body, page.loc, self.scan, self.today)
-        seen = {x.url: x.first_seen for x in self.pages.get(page.loc, ())}
-        self.pages[page.loc] = [
-            Link(**{**asdict(x), "first_seen": seen.get(x.url) or x.first_seen}) for x in links
-        ]
-        checkpoint.links_read[page.loc] = self.today
-        host = urlsplit(page.loc).hostname
-        new = [
-            x.url
-            for x in links
-            if x.kind == "page"
-            and x.url not in self.known
-            and x.url not in checkpoint.scanned
-            and urlsplit(x.url).hostname == host
-            and not urlsplit(x.url).query  # a query is how a calendar or a search makes pages without end
-            and ds.is_health_page(x.url, self.scan)
-        ]
-        for url in new:
-            checkpoint.linked.setdefault(url, page.loc)
-        return self._queue(ds.ListedPage(u, None, "linked") for u in new)
-
-    def count(self) -> int:
-        return sum(len(v) for v in self.pages.values())
-
-    def write(self, out: Path) -> None:
-        rows = (asdict(x) for page in sorted(self.pages) for x in self.pages[page])
-        write_csv(out / LINKS_CSV, [f.name for f in fields(Link)], rows)
 
 
 # ------------------------------------------------------------------------------------------------- the score
@@ -286,9 +297,13 @@ def rule_for(link: Link, on_pages: int, pages: int, settings: Settings, held: Ma
     host = urlsplit(link.url).hostname or ""
     if link.url in held:
         return "already in the catalog"
-    if any(host == h or host.endswith("." + h) for h in settings.skip_link_hosts):
+    if link.kind in ("mail", "phone") or any(
+        host == h or host.endswith("." + h) for h in settings.skip_link_hosts
+    ):
         return "mail or social link"
-    if link.url == clean_address(link.page_url) or link.kind == "image":
+    if not link.url.startswith("https://"):
+        return "not an https link"
+    if link.url == clean_address(link.page_url) or link.kind in ("image", "asset"):
         return "not a data file or page"
     if pages >= settings.nav_min_pages and on_pages / pages > settings.nav_page_share:
         return "site navigation"
@@ -407,21 +422,21 @@ def _ask_batch(
             out.notes[link.url] = f"the screen gave no usable answer: {e}"
 
 
-def recorded(folder: Path) -> dict[str, tuple[Link, int]]:
-    """Each recorded address once (the first record with a text), with the number of pages that link it; and
-    nothing else."""
-    out: dict[str, tuple[Link, set[str]]] = {}
-    for row in discovery.read_csv(folder / LINKS_CSV):
-        link = _link(row)
-        best, pages = out.setdefault(link.url, (link, set()))
-        pages.add(link.page_url)
-        if not best.text and link.text:
-            out[link.url] = link, pages
-    return {url: (link, len(pages)) for url, (link, pages) in out.items()}
-
-
-def _page_count(folder: Path) -> int:
-    return len({r["page_url"] for r in discovery.read_csv(folder / LINKS_CSV)})
+def recorded(folder: Path) -> tuple[dict[str, tuple[Link, int]], int]:
+    """Each recorded link with the number of pages it is on, from the inventory; and the number of pages read."""
+    path = folder / INVENTORY
+    if not path.is_file():
+        return {}, 0
+    db = sqlite3.connect(path)
+    try:
+        rows = db.execute(
+            "SELECT l.page_url, l.page_title, l.heading, l.text, l.url, l.kind, l.first_seen, "
+            "(SELECT COUNT(*) FROM seen s WHERE s.url = l.url) FROM links l"
+        ).fetchall()
+        pages = db.execute("SELECT COUNT(DISTINCT page_url) FROM seen").fetchone()[0]
+    finally:
+        db.close()
+    return {r[4]: (Link(*r[:7]), int(r[7])) for r in rows}, int(pages)
 
 
 def scored_columns(screen: Screen) -> list[str]:
@@ -430,7 +445,7 @@ def scored_columns(screen: Screen) -> list[str]:
         c for q in screen.parsed() for c in ([q.name, f"{q.name}_p"] if q.type == "choice" else [q.name])
     )
     return [
-        "url", "text", "heading", "page_title", "page_url", "kind", "rule", *answers,
+        "url", "text", "heading", "page_title", "page_url", "pages", "kind", "rule", *answers,
         "screened_at", "model", "screen_version", "screen_note",
     ]  # fmt: skip
 
@@ -469,15 +484,17 @@ def score(
     """Rules first, then the screen for what is left: ``links/latest/scored.csv``, and the run's counts."""
     screen = settings.screen
     held = catalogued(registry)
-    links = recorded(previous)
-    pages = _page_count(previous)
+    links, pages = recorded(previous)
     before = {r["url"]: r for r in discovery.read_csv(previous / SCORED_CSV)}
     columns = scored_columns(screen)
     rows = {
-        url: asdict(link) | {"rule": rule_for(link, on_pages, pages, settings, held)}
+        url: asdict(link) | {"pages": on_pages, "rule": rule_for(link, on_pages, pages, settings, held)}
         for url, (link, on_pages) in sorted(links.items())
     }
-    pending = [links[url][0] for url in _unanswered(rows, before, screen, columns)]
+    pending = sorted(
+        (links[url][0] for url in _unanswered(rows, before, screen, columns)),
+        key=lambda x: (x.kind == "page", x.url),  # files, data services and dashboards before pages
+    )
     asked = ask(pending[: screen.max_per_run], screen, key, post=post, sleep=sleep) if key else Asked()
     stamp = {"screened_at": today, "model": screen.model, "screen_version": screen.version}
     for link in pending:
@@ -530,7 +547,7 @@ def known_links(registry: Iterable[Any], negatives: Path, previous: Path | None)
         url = str(item["address"])
         out.setdefault(url, (Link("", "", str(item["heading"]), str(item["text"]), url, "page"), False))
     if previous is not None:
-        out.update({url: (link, True) for url, (link, _) in recorded(previous).items() if url in held})
+        out.update({url: (link, True) for url, (link, _) in recorded(previous)[0].items() if url in held})
         for row in discovery.read_csv(previous / SCORED_CSV):
             if row.get("rule") in ("site navigation", "mail or social link"):
                 out.setdefault(row["url"], (_link(row), False))

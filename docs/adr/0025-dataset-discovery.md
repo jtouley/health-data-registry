@@ -131,5 +131,11 @@ record didn't allow are now allowed ([automation.md](../dev/automation.md#link-f
   to the private ops dataset only. A file read as one row per person is flagged and not drafted. Nothing is loaded,
   published or used in an answer: that still needs a catalogued host and a reviewed contract.
 
+The same day the maintainer widened it to every county and major city in Michigan, "self-growing from the links
+that it thinks might be valuable". So the scan follows every page of each site in its private settings, and a
+government site the screen rates as Michigan public health joins on its own, with robots.txt obeyed. Health
+departments whose own domain isn't under a government suffix are added to `registry.GOVERNMENT_DOMAINS`, each
+named, reviewed with the change that added them. Files on a vendor's host are not fetched: government hosts only.
+
 This widens hard rule 6's narrow exception for finding data: a found file, on a government host, is fetched to see
 what it is.

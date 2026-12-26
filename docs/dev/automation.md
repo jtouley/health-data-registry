@@ -506,11 +506,23 @@ them fetches the file into a folder (`private_settings.py`); the run records its
 Part of `dashboard-scan.yml`, and on only when the private settings dataset holds `link_finder.yaml`
 ([ADR 0025](../adr/0025-dataset-discovery.md), note of 26 Dec 2026). Without it the run is the dashboard scan alone.
 
-1. **Links** (`link_finder.py`, the `scan` job). Every https link on each health page the scan opens is recorded:
-   its address without session, tracking or key parameters, its text, the heading above it, the page and its
-   kind. No extra request is made. `mailto:` and `http:` links aren't recorded. A linked health page on the same
-   host that the sitemaps don't list, with no query in its address, joins the queue after the listed ones, inside
-   the same page cap. A page read before links were recorded is read once more.
+1. **Every link** (`link_finder.py` and `site_crawl.py`, the `scan` job). Every link on every page opened is
+   kept, `mailto:`, `tel:` and `http:` ones too: from `href`, `src`, data attributes and addresses written into
+   the page's scripts, as the page reads after its scripts ran. Session, tracking and key parameters are removed.
+   After the listed health pages and the Tableau tabs, the run goes through each site the settings name, one page
+   of each in turn, so their 10-second waits overlap. Every page on the site is followed until none is left. The
+   caps are per run (a site's, and one over all sites), inside the run's 90 minutes; the rest waits.
+   - **Order:** never-opened before opened before; health and data pages and pages the screen scored high first,
+     news and press releases last.
+   - **Endless pages:** addresses that differ only in numbers or query values share a pattern, capped
+     (`query_cap`, `number_cap`); those past it are set aside and counted by pattern. A path more than 12 folders
+     deep is set aside too.
+   - **Changes:** a page a sitemap redates is opened again; any other after `recheck_days`.
+   - **Refused:** the site waits 7 days; the others go on. The run doesn't fail for it.
+   - **New sites** (`join`): a government host a health page links to, that the screen rates a Michigan public
+     health site, joins on its own, a few a run. Other hosts go to a list for a person. robots.txt is obeyed on
+     every site; only a catalog entry's `government_host` turns that off.
+   - **Schedule:** Mondays, and daily while there are pages never opened.
 2. **Score** (the `score` job, in the `discovery` environment). Rules first: already in the catalog, a social
    host, the page itself or an image, or navigation (on more than a set share of the pages read). The rest go to
    the automated screen ADR 0025 names, several links a request, with their text, heading, page title and address
@@ -529,11 +541,18 @@ Part of `dashboard-scan.yml`, and on only when the private settings dataset hold
    from it.
 
 - **Where:** the private ops dataset `<owner>/health-data-registry-ops-source-index`, under `links/`:
-  `latest/links.csv`, `latest/scored.csv`, `latest/trials.csv`, `files/`, `trials/` (one report a file) and
-  `drafts/`. The log gives counts only.
+  `latest/inventory.sqlite` (every link, the pages it is on, the queue, the joined sites, the patterns set aside),
+  `latest/coverage.json` (per site: pages known, opened, left, failed, set aside, refused, and links by kind),
+  `latest/scored.csv` (each link once, with the rule that set it aside or its score), `latest/trials.csv`,
+  `latest/file_links.csv` (links inside pulled files), `files/`, `trials/` (one report a file) and `drafts/`. The
+  log gives counts only. A site is done when its coverage shows nothing left.
 - **Settings** (`link_finder.yaml`, [private](#private-settings)): `version` (1), `nav_page_share`,
-  `nav_min_pages`, `skip_link_hosts`; `screen` (`url`, `model`, `links_per_request`, `max_per_run`, `max_retries`,
-  `max_wait_seconds`, `max_run_minutes`, `questions`, with `holds_data` yes-or-no); `trial` (`cutoff`,
+  `nav_min_pages`, `skip_link_hosts`; `sites` (each `host`, `aliases`, `start`, `sitemap` (a name in
+  `dashboard_scan.yaml`), `health` path prefixes, `cap`), `max_pages_per_run`, `recheck_days`, `query_cap`,
+  `number_cap`, `health_words`, `last_words`; `join` (`score`, `max_new_per_run`, `cap`, `suffixes`, `never`);
+  `screen` (`url`, `model`, `links_per_request`, `max_per_run`, `max_retries`,
+  `max_wait_seconds`, `max_run_minutes`, `questions`, with `holds_data` yes-or-no and, for `join`,
+  `michigan_health`); `trial` (`cutoff`,
   `max_per_run`, `max_bytes`).
 - **How good the score is:** run by hand, with the screen's key as `GEMINI_API_KEY`:
   `health-data-registry link-check --settings DIR [--previous DIR]` scores links whose answer is known

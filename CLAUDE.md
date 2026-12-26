@@ -276,8 +276,10 @@ src/health_data_registry/
                   through each portal's own catalog API, marks what the catalog holds, asks an automated screen
                   about new or changed datasets (a suggestion, never a fact) and writes the run for the private ops
                   dataset
-  link_finder.py  every link on the dashboard scan's health pages, scored by rules then the discovery screen (#1293,
-                  ADR 0025's note); on only with the private link_finder.yaml
+  link_finder.py  links off the dashboard scan's pages, scored by rules then the discovery screen (#1293, ADR 0025's
+                  note); on only with the private link_finder.yaml
+  site_crawl.py   the scan carried on through every page of each site those settings name, keeping the private link
+                  inventory, coverage per site and newly joined sites
   link_trial.py   one fetch of each of the best new links, kept privately with its profile (link_profile.py: tables,
                   periods, places, flags, the row guard) and, when population-level, a draft catalog entry, contract
                   and semantic model (link_drafts.py)

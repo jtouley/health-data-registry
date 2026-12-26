@@ -16,6 +16,7 @@ from health_data_registry import link_trial as lt
 from health_data_registry.access import stopped_until
 from health_data_registry.crawl import REFUSALS
 from health_data_registry.link_profile import profile
+from health_data_registry.site_crawl import Inventory
 from health_data_registry.sitemaps import Pace
 from tests.scan_settings_helpers import write_settings
 
@@ -166,9 +167,14 @@ def test_the_commands_print_counts_and_never_an_address(
         assert lt.command(ROOT, settings, previous, tmp_path / "out", tmp_path / "hosts") == 0
     finally:
         REFUSALS.reset(token)
-    lf.write_csv(
-        previous / lf.LINKS_CSV, ["page_url", "url", "text"], [{"page_url": "p", "url": f"{HOST}/x"}]
+    settings_read = lf.load_settings(FIXTURES)
+    assert settings_read is not None
+    config = ds.load_config(write_settings(tmp_path))
+    inventory = Inventory(
+        settings_read, config, out=previous, previous=None, sitemaps=None, today="2026-12-26"
     )
+    inventory.add(lf.Link(f"{HOST}/p", "", "", "toy", f"{HOST}/x", "page"))
+    inventory.close()
     assert lf.score_command(ROOT, settings, previous, tmp_path / "scored") == 0
     said = capsys.readouterr().out
     assert "read: 1" in said and "waiting: 1" in said and "example" not in said
@@ -176,3 +182,11 @@ def test_the_commands_print_counts_and_never_an_address(
     (settings / "link_finder.yaml").unlink()
     assert lt.command(ROOT, settings, previous, tmp_path / "out", tmp_path / "hosts") == 1
     assert lf.score_command(ROOT, settings, previous, tmp_path / "out") == 1
+
+
+def test_the_links_inside_a_pulled_file_are_kept(tmp_path: Path) -> None:
+    _scored(tmp_path, [(f"{HOST}/a.csv", "csv", 0.95)])
+    inside = b"County,Link\nAlpha,https://www.example.gov/more.pdf\n"
+    _trial(tmp_path, tmp_path / "out", lambda url, hosts: _got(url, inside))
+    rows = discovery.read_csv(tmp_path / "out" / lf.FILE_LINKS_CSV)
+    assert rows == [{"page_url": f"{HOST}/a.csv", "url": f"{HOST}/more.pdf"}]

@@ -1,0 +1,140 @@
+"""Going through every page of each named site, and the inventory it keeps (site_crawl.py). Made-up sites only."""
+
+from __future__ import annotations
+
+import copy
+import json
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from health_data_registry import dashboard_scan as ds
+from health_data_registry import link_finder as lf
+from health_data_registry.fetch import FetchRefused
+from health_data_registry.site_crawl import pattern_of
+from health_data_registry.sitemaps import Pace
+from tests.scan_settings_helpers import SETTINGS, write_settings
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURES = ROOT / "tests" / "fixtures" / "settings"
+A = "https://www.example.gov"
+B = "https://county.example.gov"
+
+
+def _page(*hrefs: str) -> bytes:
+    return ("<html><title>t</title>" + "".join(f"<a href='{h}'>{h}</a>" for h in hrefs) + "</html>").encode()
+
+
+SITE_A = {
+    f"{A}/health/one": _page(
+        "/about", "/news/one", "/health/two", f"{B}/", "/cal?m=1", "/cal?m=2", "/cal?m=3"
+    ),
+    f"{A}/health/two": _page("/health/deeper", "/about"),
+}
+
+
+def _settings(**over: Any) -> dict[str, Any]:
+    doc = yaml.safe_load((FIXTURES / "link_finder.yaml").read_text(encoding="utf-8"))
+    return copy.deepcopy(doc) | over
+
+
+def _run(
+    tmp_path: Path, pages: dict[str, bytes], links: dict[str, Any], *, previous: Path | None = None,
+    day: int = 26, refuse: str = "",
+) -> tuple[list[str], Path, ds.Report]:  # fmt: skip
+    settings = tmp_path / "settings"
+    settings.mkdir(exist_ok=True)
+    write_settings(settings, dict(SETTINGS, max_pages_per_run=1))
+    (settings / "link_finder.yaml").write_text(yaml.safe_dump(links), encoding="utf-8")
+    copies = tmp_path / "copies"
+    for seed, locs in (("health", [f"{A}/health/one"]), ("outbreaks", [])):
+        path = ds.sitemap_copy_path(copies, "www.example.gov", seed)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"pages": [{"loc": u, "lastmod": "a"} for u in locs]}), encoding="utf-8")
+    opened: list[str] = []
+
+    def fetch(url: str, hosts: frozenset[str]) -> bytes:
+        opened.append(url)
+        if refuse and url.startswith(refuse):
+            raise FetchRefused("blocked", "refused", status=403)
+        return pages.get(url, _page())
+
+    out = tmp_path / f"out{len(list(tmp_path.glob('out*')))}"
+    report = ds.weekly_run(
+        root=ROOT, settings=settings, sitemaps=copies, out=out, robots=None, previous=previous, fetch=fetch,
+        fetch_view=lambda url, hosts: ds.View(b"<html></html>", ()), today=date(2026, 12, day), registry=[],
+        pace=Pace(10, sleep=lambda s: None),
+    )  # fmt: skip
+    return opened, out, report
+
+
+def _coverage(out: Path) -> dict[str, Any]:
+    doc: dict[str, Any] = json.loads((out / lf.COVERAGE).read_text(encoding="utf-8"))
+    return doc
+
+
+def test_without_link_settings_the_scan_is_the_dashboard_scan(tmp_path: Path) -> None:
+    settings = write_settings(tmp_path).parent
+    assert ds.open_inventory(
+        settings, ds.load_config(settings / "dashboard_scan.yaml"), out=tmp_path / "out", previous=None,
+        sitemaps=tmp_path, day="2026-12-26",
+    ) is None  # fmt: skip
+    assert not (tmp_path / "out").exists()
+
+
+def test_every_page_of_a_site_is_followed_health_first_and_news_last(tmp_path: Path) -> None:
+    opened, out, report = _run(tmp_path, SITE_A, _settings(join=None))
+    assert opened[:3] == [f"{A}/health/one", f"{A}/health/two", f"{A}/health/deeper"]
+    assert opened[-1] == f"{A}/news/one"
+    assert sorted(opened[3:-1]) == [f"{A}/about", f"{A}/cal?m=1", f"{A}/cal?m=2"]  # the third is set aside
+    site = _coverage(out)["sites"]["www.example.gov"]
+    assert (site["opened"], site["left"], site["set_aside"]) == (7, 0, 1)
+    assert _coverage(out)["patterns_set_aside"] == [["www.example.gov/cal?m", 1]]
+    assert _coverage(out)["never_opened"] == 0
+    assert report.links == site["links"]["page"] == 8
+
+
+def test_a_cap_leaves_the_rest_for_the_next_run(tmp_path: Path) -> None:
+    links = _settings(join=None, max_pages_per_run=2)
+    first, out, _ = _run(tmp_path, SITE_A, links)
+    assert _coverage(out)["never_opened"] > 0
+    again, _, _ = _run(tmp_path, SITE_A, links, previous=out)
+    assert again and not set(again) & set(first)
+
+
+def test_sites_take_turns_and_a_refusal_leaves_the_other_going(tmp_path: Path) -> None:
+    links = _settings(join=None)
+    links["sites"].append({"host": "county.example.gov", "start": [f"{B}/", f"{B}/two"], "cap": 5})
+    opened, out, report = _run(tmp_path, SITE_A, links, refuse=B)
+    assert opened[1:3] == [f"{A}/health/two", f"{B}/"]  # one of each in turn
+    assert f"{B}/two" not in opened and len(opened) == 8
+    assert _coverage(out)["sites"]["county.example.gov"]["refused"] is True
+    assert report.problem() == ""  # a crawled site's refusal is in the coverage, not a failed run
+    later, _, _ = _run(tmp_path, SITE_A, links, previous=out, day=27)
+    assert not any(u.startswith(B) for u in later)  # the wait holds into the next run
+
+
+def test_a_public_health_site_the_screen_rates_joins(tmp_path: Path) -> None:
+    pages = {f"{A}/health/one": _page("https://health.example.mi.us/x", "https://clinic.example.org/")}
+    links = _settings()
+    _, out, _ = _run(tmp_path, pages, links)
+    lf.write_csv(
+        out / lf.SCORED_CSV,
+        ["url", "michigan_health"],
+        [
+            {"url": "https://health.example.mi.us/x", "michigan_health": "0.95"},
+            {"url": "https://clinic.example.org/", "michigan_health": "0.99"},
+        ],
+    )
+    opened, again, _ = _run(tmp_path, pages, links, previous=out, day=27)
+    assert opened == ["https://health.example.mi.us/"]
+    assert _coverage(again)["hosts_for_a_person"] == ["clinic.example.org"]
+    assert "health.example.mi.us" in _coverage(again)["sites"]
+    third, _, _ = _run(tmp_path, pages, links, previous=again, day=28)
+    assert third == []  # it stays joined, and nothing is opened twice
+
+
+def test_addresses_of_one_run_of_pages_share_a_pattern() -> None:
+    assert pattern_of(f"{A}/e/2026/04?view=a&d=1") == pattern_of(f"{A}/e/1999/12?d=7&view=b")

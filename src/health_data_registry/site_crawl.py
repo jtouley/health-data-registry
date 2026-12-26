@@ -1,0 +1,407 @@
+"""Every link on every page of each site the link settings name, until none is left (#1293).
+
+This is the dashboard scan's run carried on (dashboard_scan.PageRun): the same browser, pace, robots.txt policy,
+refusal stop and time limit, after the listed health pages and Tableau tabs, one page of each site in turn, so the
+waits overlap and one large site can't crowd out the rest. Caps are per run; what is left waits for the next one.
+A page's score and words set the order it is opened in, never whether it is.
+
+What it knows is one SQLite file in the private ops dataset (``links/latest/inventory.sqlite``): every link, the
+pages it is on, the page queue, the sites that joined and the address patterns set aside. ``coverage.json`` beside
+it says, per site, how far it has got. Nothing printed names an address.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import sqlite3
+from collections import Counter
+from dataclasses import dataclass
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Final
+from urllib.parse import parse_qsl, urlsplit
+
+from health_data_registry import dashboard_scan as ds
+from health_data_registry import discovery
+from health_data_registry import link_finder as lf
+from health_data_registry.registry import is_government_host
+from health_data_registry.source_config import Fetching
+
+MAX_SEGMENTS: Final = 12  # a deeper path is a page linking into itself, again and again
+_DIGITS: Final = re.compile(r"\d+")
+_SCHEMA: Final = """
+CREATE TABLE IF NOT EXISTS links(url TEXT PRIMARY KEY, text TEXT, heading TEXT, page_title TEXT, page_url TEXT,
+  kind TEXT, first_seen TEXT);
+CREATE TABLE IF NOT EXISTS seen(url TEXT, page_url TEXT, PRIMARY KEY(url, page_url));
+CREATE TABLE IF NOT EXISTS pages(url TEXT PRIMARY KEY, site TEXT, tier INTEGER, score REAL DEFAULT -1,
+  seq INTEGER, state TEXT DEFAULT 'queued', opened_on TEXT, lastmod TEXT, reason TEXT);
+CREATE INDEX IF NOT EXISTS pages_queue ON pages(site, state, (opened_on IS NOT NULL), tier, score DESC, seq);
+CREATE INDEX IF NOT EXISTS seen_page ON seen(page_url);
+CREATE TABLE IF NOT EXISTS sites(site TEXT PRIMARY KEY, start TEXT, joined_on TEXT, refused_on TEXT);
+CREATE TABLE IF NOT EXISTS patterns(pattern TEXT PRIMARY KEY, site TEXT, queued INTEGER, set_aside INTEGER);
+"""
+
+
+@dataclass(frozen=True)
+class Site:
+    name: str  # its main host
+    hosts: frozenset[str]
+    start: tuple[str, ...]
+    health: tuple[str, ...]
+    cap: int
+    sitemap: str | None = None
+
+
+def _variants(host: str) -> set[str]:
+    return {host, host.removeprefix("www.") if host.startswith("www.") else f"www.{host}"}
+
+
+def pattern_of(url: str) -> str:
+    """The address with its numbers and query values taken out: what an endless run of pages has in common."""
+    parts = urlsplit(url)
+    query = "&".join(sorted({k for k, _ in parse_qsl(parts.query, keep_blank_values=True)}))
+    path = f"{parts.hostname}{_DIGITS.sub('#', parts.path)}"
+    return f"{path}?{query}" if query else path
+
+
+class Inventory:
+    def __init__(
+        self,
+        settings: lf.Settings,
+        scan: ds.Config,
+        *,
+        out: Path,
+        previous: Path | None,
+        sitemaps: Path | None,
+        today: str,
+    ) -> None:
+        self.settings, self.scan, self.today = settings, scan, today
+        self.path = out / lf.INVENTORY
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        if previous is not None and (previous / lf.INVENTORY).is_file():
+            shutil.copyfile(previous / lf.INVENTORY, self.path)
+        self.db = sqlite3.connect(self.path)
+        self.db.executescript(_SCHEMA)
+        self.seq = int(self.db.execute("SELECT COALESCE(MAX(seq), 0) FROM pages").fetchone()[0])
+        self.for_a_person: list[str] = []
+        self.sites = self._configured()
+        if previous is not None:
+            self._learn(previous)
+        for site in list(self.sites.values()):
+            self._seed(site, sitemaps)
+        if previous is not None:
+            self._files(previous)
+        self._reopen()
+        self.db.commit()
+
+    # ------------------------------------------------------------------------------------------------- the sites
+
+    def _may_open(self, host: str) -> bool:
+        return host not in self.scan.skip_hosts and is_government_host(host)
+
+    def _configured(self) -> dict[str, Site]:
+        out: dict[str, Site] = {}
+        for s in self.settings.sites:
+            hosts = frozenset(h for x in (s.host, *s.aliases) for h in _variants(x) if self._may_open(h))
+            if hosts:
+                out[s.host] = Site(s.host, hosts, tuple(s.start), tuple(s.health), s.cap, s.sitemap)
+        return out
+
+    def _site_of(self, url: str) -> Site | None:
+        host = urlsplit(url).hostname or ""
+        return next((s for s in self.sites.values() if host in s.hosts), None)
+
+    def hosts(self) -> frozenset[str]:
+        return frozenset(h for s in self.sites.values() for h in s.hosts)
+
+    def _joined(self, name: str, start: str) -> None:
+        join = self.settings.join
+        if join is not None:
+            self.sites[name] = Site(
+                name, frozenset(h for h in _variants(name) if self._may_open(h)), (start,), (), join.cap
+            )
+
+    def _learn(self, previous: Path) -> None:
+        """What the screen's answers change: the order of the queue, and new public-health sites."""
+        rows = discovery.read_csv(previous / lf.SCORED_CSV)
+        self.db.executemany(
+            "UPDATE pages SET score = ? WHERE url = ?",
+            [(lf.as_score(r.get(lf.SCORE)), r["url"]) for r in rows if r.get(lf.SCORE)],
+        )
+        for name, start in self.db.execute(
+            "SELECT site, start FROM sites WHERE joined_on IS NOT NULL"
+        ).fetchall():
+            if name not in self.sites:
+                self._joined(name, start)
+        join = self.settings.join
+        if join is None:
+            return
+        new = 0
+        for row in sorted(rows, key=lambda r: -lf.as_score(r.get(lf.SITE_QUESTION))):
+            url = row["url"]
+            host = (urlsplit(url).hostname or "").lower()
+            if (
+                lf.as_score(row.get(lf.SITE_QUESTION)) < join.score
+                or not url.startswith("https://")
+                or self._site_of(url) is not None
+                or host in self.scan.skip_hosts
+                or host.endswith(tuple(join.never))
+                or not self._linked_from_health(url)
+            ):
+                continue
+            if not (host.endswith(tuple(join.suffixes)) and is_government_host(host)):
+                self.for_a_person.append(host)
+            elif new < join.max_new_per_run:
+                new += 1
+                name = host.removeprefix("www.")
+                start = f"https://{host}/"
+                self.db.execute(
+                    "INSERT OR IGNORE INTO sites(site, start, joined_on) VALUES (?, ?, ?)",
+                    (name, start, self.today),
+                )
+                self._joined(name, start)
+
+    def _linked_from_health(self, url: str) -> bool:
+        found = self.db.execute(
+            "SELECT 1 FROM seen JOIN pages ON pages.url = seen.page_url WHERE seen.url = ? AND pages.tier = 0",
+            (url,),
+        ).fetchone()
+        return found is not None
+
+    # ------------------------------------------------------------------------------------------------- the queue
+
+    def _tier(self, site: Site, url: str, text: str) -> int:
+        """0: a health or data page. 2: news and press releases, last. 1: the rest."""
+        path = urlsplit(url).path
+        words = f"{path} {text}".lower()
+        if any(w in words for w in self.settings.last_words):
+            return 2
+        health = any(path.startswith(p) for p in site.health) or any(
+            w in words for w in self.settings.health_words
+        )
+        return 0 if health else 1
+
+    def _endless(self, site: Site, url: str) -> bool:
+        """Whether this address is one more of a generated run already at its cap; counted either way."""
+        pattern = pattern_of(url)
+        if "?" in pattern:
+            cap = self.settings.query_cap
+        elif "#" in pattern:
+            cap = self.settings.number_cap
+        else:
+            cap = 0
+        if urlsplit(url).path.count("/") > MAX_SEGMENTS:
+            pattern, cap = f"{urlsplit(url).hostname}: too many folders", -1
+        if cap == 0:
+            return False
+        row = self.db.execute("SELECT queued FROM patterns WHERE pattern = ?", (pattern,)).fetchone()
+        over = cap < 0 or (row is not None and row[0] >= cap)
+        self.db.execute(
+            "INSERT INTO patterns VALUES (?, ?, ?, ?) ON CONFLICT(pattern) DO UPDATE SET "
+            "queued = queued + excluded.queued, set_aside = set_aside + excluded.set_aside",
+            (pattern, site.name, int(not over), int(over)),
+        )
+        return over
+
+    def queue(self, site: Site, url: str, text: str = "", *, lastmod: str | None = None) -> None:
+        known = self.db.execute("SELECT lastmod FROM pages WHERE url = ?", (url,)).fetchone()
+        if known is not None:
+            if lastmod and known[0] != lastmod:  # the publisher says it changed: opened again
+                self.db.execute(
+                    "UPDATE pages SET lastmod = ?, state = 'queued' WHERE url = ?", (lastmod, url)
+                )
+            return
+        # A pattern already over its cap was counted when first met; a listed page is the publisher's own, never a trap.
+        if lastmod is None and self._endless(site, url):
+            self.db.execute(
+                "INSERT INTO pages(url, site, state) VALUES (?, ?, 'set aside')", (url, site.name)
+            )
+            return
+        self.seq += 1
+        self.db.execute(
+            "INSERT INTO pages(url, site, tier, seq, lastmod) VALUES (?, ?, ?, ?, ?)",
+            (url, site.name, self._tier(site, url, text), self.seq, lastmod),
+        )
+
+    def _seed(self, site: Site, sitemaps: Path | None) -> None:
+        for start in site.start:
+            if (url := lf.clean_address(start)) is not None:
+                self.queue(site, url)
+        listed = next((s for s in self.scan.sitemaps if s.name == site.sitemap), None)
+        if listed is None or sitemaps is None:
+            return
+        for page in ds.read_sitemap_copy(
+            ds.sitemap_copy_path(sitemaps, listed.host, listed.name), "a sitemap copy"
+        ):
+            url = lf.clean_address(page.loc)
+            if (
+                url is not None
+                and urlsplit(url).hostname in site.hosts
+                and lf.kind_of(url, self.scan) == "page"
+            ):
+                self.queue(site, url, lastmod=page.lastmod or "listed")
+
+    def _reopen(self) -> None:
+        """A page with no date from its publisher is opened again after recheck_days; a failed one too."""
+        before = (date.fromisoformat(self.today) - timedelta(days=self.settings.recheck_days)).isoformat()
+        self.db.execute(
+            "UPDATE pages SET state = 'queued' WHERE state IN ('opened', 'failed') AND opened_on <= ? "
+            "AND (lastmod IS NULL OR state = 'failed')",
+            (before,),
+        )
+
+    # ------------------------------------------------------------------------------------------------- records
+
+    def add(self, link: lf.Link) -> None:
+        self.db.execute(
+            "INSERT INTO links VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(url) DO UPDATE SET "
+            "text = CASE WHEN text = '' THEN excluded.text ELSE text END",
+            (link.url, link.text, link.heading, link.page_title, link.page_url, link.kind, link.first_seen),
+        )
+        self.db.execute("INSERT OR IGNORE INTO seen VALUES (?, ?)", (link.url, link.page_url))
+
+    def read(self, url: str, body: bytes, lastmod: str | None = None) -> None:
+        """Record every link on an opened page, queue the site's own pages among them, and mark the page."""
+        site = self._site_of(url)
+        is_page = body.lstrip()[:1] == b"<"
+        for link in lf.links_on(body, url, self.scan, self.today) if is_page else []:
+            self.add(link)
+            own = site is not None and urlsplit(link.url).hostname in site.hosts
+            if site is not None and own and link.kind == "page" and link.url.startswith("https://"):
+                self.queue(site, link.url, link.text)
+        if not is_page:  # the address turned out to be a file: the trial reads it by its bytes
+            self.db.execute("UPDATE links SET kind = 'file' WHERE url = ?", (url,))
+        if site is not None:
+            self.queue(site, url)
+        self.db.execute(
+            "UPDATE pages SET state = 'opened', opened_on = ?, lastmod = COALESCE(?, lastmod), reason = NULL "
+            "WHERE url = ?",
+            (self.today, lastmod, url),
+        )
+        self.db.commit()
+
+    def _files(self, previous: Path) -> None:
+        """The links inside the files the trial pulled."""
+        for row in discovery.read_csv(previous / lf.FILE_LINKS_CSV):
+            url = row["url"]
+            self.add(lf.Link(row["page_url"], "", "", "", url, lf.kind_of(url, self.scan), self.today))
+
+    # --------------------------------------------------------------------------------------------------- the run
+
+    def _refused_lately(self, site: str) -> bool:
+        row = self.db.execute("SELECT refused_on FROM sites WHERE site = ?", (site,)).fetchone()
+        if row is None or row[0] is None:
+            return False
+        wait = timedelta(hours=Fetching().refused_wait_hours)
+        return date.fromisoformat(self.today) - date.fromisoformat(row[0]) < wait
+
+    def _next(self, site: str) -> str | None:
+        """The site's next page: never-opened before reopened, then by tier, score and age."""
+        row = self.db.execute(
+            "SELECT url FROM pages WHERE site = ? AND state = 'queued' "
+            "ORDER BY opened_on IS NOT NULL, tier, score DESC, seq LIMIT 1",
+            (site,),
+        ).fetchone()
+        return None if row is None else str(row[0])
+
+    def crawl(self, run: ds.PageRun, fetch: ds.FetchPage, listed: dict[str, str]) -> None:
+        """One page of each site in turn until the run's pages or time are used, or nothing is queued. ``listed``:
+        the scan's own health pages with their dates, so it doesn't open them again."""
+        taken: Counter[str] = Counter()
+        sites = [s for s in self.sites.values() if not self._refused_lately(s.name)]
+        busy = True
+        while busy:
+            busy = False
+            for site in sites:
+                if taken.total() >= self.settings.max_pages_per_run or run.clock() >= run.stop_at:
+                    return
+                if taken[site.name] >= site.cap or (url := self._next(site.name)) is None:
+                    continue
+                if site.hosts & run.stopped:
+                    continue
+                busy = True
+                taken[site.name] += 1
+                self._open(run, fetch, site, url, listed)
+
+    def _open(
+        self, run: ds.PageRun, fetch: ds.FetchPage, site: Site, url: str, listed: dict[str, str]
+    ) -> None:
+        body = None
+        if run.may_open(url):
+            body = run.load(url, url, lambda ask, _: fetch(ask, site.hosts))
+        if body is not None:
+            try:
+                run.found.extend(ds.dashboards_on(body, url, run.config))
+                self.read(url, body)
+            except Exception as e:  # a page too large to read is recorded; the run continues
+                run.fail(url, e)
+                body = None
+        if body is None:
+            reason = run.failures[-1].reason
+            self.db.execute(
+                "UPDATE pages SET state = 'failed', opened_on = ?, reason = ? WHERE url = ?",
+                (self.today, reason, url),
+            )
+            if urlsplit(url).hostname in run.stopped:  # a refusal: the site waits
+                self.db.execute(
+                    "INSERT INTO sites(site, refused_on) VALUES (?, ?) ON CONFLICT(site) DO UPDATE SET "
+                    "refused_on = excluded.refused_on",
+                    (site.name, self.today),
+                )
+            self.db.commit()
+            run.checkpoint.failed.pop(
+                url, None
+            )  # the inventory keeps a crawled page's failure, not the checkpoint
+            return
+        if url in listed:
+            run.checkpoint.scanned[url] = listed[url]
+        run.done(url)
+        run.saved()
+
+    # ------------------------------------------------------------------------------------------------- coverage
+
+    def coverage(self) -> dict[str, object]:
+        """Per site: pages known, opened, left, failed, set aside, whether it refused, and links by kind."""
+        sites: dict[str, object] = {}
+        never = 0
+        for name in sorted(self.sites):
+            states = dict(
+                self.db.execute(
+                    "SELECT state, COUNT(*) FROM pages WHERE site = ? GROUP BY state", (name,)
+                ).fetchall()
+            )
+            fresh = self.db.execute(
+                "SELECT COUNT(*) FROM pages WHERE site = ? AND state = 'queued' AND opened_on IS NULL",
+                (name,),
+            ).fetchone()[0]
+            refused = self._refused_lately(name)
+            never += 0 if refused else fresh
+            kinds = self.db.execute(
+                "SELECT l.kind, COUNT(DISTINCT l.url) FROM links l JOIN seen s ON s.url = l.url JOIN pages p "
+                "ON p.url = s.page_url WHERE p.site = ? GROUP BY l.kind",
+                (name,),
+            ).fetchall()
+            sites[name] = {
+                "known": sum(states.values()), "opened": states.get("opened", 0), "left": states.get("queued", 0),
+                "failed": states.get("failed", 0), "set_aside": states.get("set aside", 0), "refused": refused,
+                "links": dict(kinds),
+            }  # fmt: skip
+        patterns = self.db.execute(
+            "SELECT pattern, set_aside FROM patterns WHERE set_aside > 0 ORDER BY set_aside DESC"
+        ).fetchall()
+        return {
+            "day": self.today, "never_opened": never, "sites": sites, "patterns_set_aside": patterns,
+            "hosts_for_a_person": sorted(set(self.for_a_person)),
+        }  # fmt: skip
+
+    def write_coverage(self, out: Path) -> None:
+        ds.write_text(out / lf.COVERAGE, json.dumps(self.coverage(), indent=1) + "\n")
+
+    def link_count(self) -> int:
+        return int(self.db.execute("SELECT COUNT(*) FROM links").fetchone()[0])
+
+    def close(self) -> None:
+        self.db.commit()
+        self.db.close()

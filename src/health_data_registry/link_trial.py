@@ -27,7 +27,7 @@ from health_data_registry import link_finder as lf
 from health_data_registry.access import STOPS_ENV, record_stop, stopped_until
 from health_data_registry.crawl import REFUSALS
 from health_data_registry.fetch import FetchRefused, FetchResult
-from health_data_registry.link_profile import Profile, Table, profile
+from health_data_registry.link_profile import Profile, Table, file_links, profile
 from health_data_registry.registry import is_government_host, load_registry
 from health_data_registry.sitemaps import BrowserRobots, Pace
 from health_data_registry.source_config import Fetching
@@ -114,7 +114,14 @@ def _draft(
     return link_drafts.write_draft(folder, docs)
 
 
-def _keep(out: Path, row: Mapping[str, str], got: FetchResult, scan: ds.Config, today: str) -> dict[str, Any]:
+def _keep(
+    out: Path,
+    row: Mapping[str, str],
+    got: FetchResult,
+    scan: ds.Config,
+    today: str,
+    inside: list[dict[str, str]],
+) -> dict[str, Any]:
     """Save the file, its report and its draft; the link's line of trials.csv."""
     words = " ".join([row.get("text", ""), row.get("heading", ""), urlsplit(row["url"]).path])
     found, encoding, tables = profile(got.content, words)
@@ -122,6 +129,7 @@ def _keep(out: Path, row: Mapping[str, str], got: FetchResult, scan: ds.Config, 
     saved = out / lf.LINKS_DIR / "files" / name
     saved.parent.mkdir(parents=True, exist_ok=True)
     saved.write_bytes(got.content)
+    inside.extend({"page_url": row["url"], "url": u} for u in file_links(got.content, tables))
     report = {
         "link": dict(row),
         "file": name,
@@ -164,10 +172,12 @@ def trial(
     run = ds.PageRun(scan, hosts, pace, robots, ds.Checkpoint())
     fetch = _keeping_refusals(get, stops)
     before = discovery.read_csv(previous / TRIALS_CSV)
+    inside = discovery.read_csv(previous / lf.FILE_LINKS_CSV)
     read = 0
 
     def save() -> None:
         lf.write_csv(out / TRIALS_CSV, COLUMNS, [*before, *done])
+        lf.write_csv(out / lf.FILE_LINKS_CSV, ("page_url", "url"), inside)
 
     save()
     for row in queue:
@@ -181,7 +191,7 @@ def trial(
             done.append({"url": url, "status": "refused or not read", "tried_at": today, "note": why})
         else:
             read += 1
-            done.append(_keep(out, row, got, scan, today))
+            done.append(_keep(out, row, got, scan, today, inside))
         save()
     return {
         "links tried": run.loads,
