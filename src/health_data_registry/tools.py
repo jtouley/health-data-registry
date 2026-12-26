@@ -2864,10 +2864,17 @@ def _suggest_literature(
             + ": it answers from reviewed published base rates.",
         )
     notes.append(NO_PATIENT_DATA)
-    return Result(
-        ["source_id", "can_answer", "why", "what_it_supports", "role", *PROVENANCE_COLUMNS],
+    columns = ["source_id", "can_answer", "why", "what_it_supports", "role", *PROVENANCE_COLUMNS]
+    # A "no" here holds numbers, or another meeting: one short line, as on the data path.
+    short, cut_note = _briefly(
+        columns,
         [[*r[:4], {"yes": "direct", "unknown": "unknown"}.get(r[1], "none"), *r[4:]] for r in rows],
-        notes,
+        (),
+    )
+    return Result(
+        columns,
+        short,
+        [*notes, *cut_note],
         extra={"presentation_rules": PRESENTATION_RULES, "hand_off_to": list(LITERATURE_CONNECTORS)},
     ).render(fmt)
 
@@ -4204,15 +4211,14 @@ def suggest_datasets(
     ).render(fmt)
 
 
-# Every source is in the table. A "no" one has no figure to cite, so it comes without its citation and record, and one
-# that doesn't cover the condition asked without its series too: with them the answer to one question ran past what a
-# client can read. Its licence and review state stay.
+# Every source is in the table. A "no" one has no figure to cite, so it takes one short line: its id and why, and,
+# when it covers a condition asked, what it holds; its licence stays. The lines are grouped by reason (#1302): with every column filled
+# the answer to one question ran past what a client can read.
 BRIEF_NO_ROWS = (
-    "To keep this answer readable, a source marked no comes without its citation, and, unless it covers a condition "
-    "you asked about, without what it supports. None is left out: describing a source gives the rest."
+    "To keep this answer readable, a source marked no takes one short line, grouped by reason: why, and, if it "
+    "covers a condition you asked about, what it holds. None is left out: describing a source gives the rest."
 )
-_NO_ROW_DROPS = frozenset({"citation", "audit_raw_sha256", "audit_snapshot_id", "audit_contract_version"})
-_UNRELATED_DROPS = _NO_ROW_DROPS | {"what_it_supports", "source_url", "retrieved_at"}
+_NO_ROW_KEEPS = frozenset({"source_id", "can_answer", "why", "role", "licence"})
 
 
 def _about(registry: Registry, hits: Mapping[str, set[str]], specific: set[str]) -> set[str]:
@@ -4223,17 +4229,16 @@ def _about(registry: Registry, hits: Mapping[str, set[str]], specific: set[str])
 def _briefly(
     columns: Sequence[str], rows: list[list[Any]], about: Collection[str]
 ) -> tuple[list[list[Any]], list[str]]:
-    """Each "no" row without its citation and record, and one for a source not `about` the condition asked without
-    its series too; and the note that says so, where any was cut."""
-    related = {i for i, c in enumerate(columns) if c in _NO_ROW_DROPS}
-    unrelated = {i for i, c in enumerate(columns) if c in _UNRELATED_DROPS}
+    """Each "no" row cut to one short line, after the others, those `about` the condition asked first and the rest
+    by reason; and the note that says so, where there is one."""
+    keep_related = {i for i, c in enumerate(columns) if c in _NO_ROW_KEEPS | {"what_it_supports"}}
+    keep = {i for i, c in enumerate(columns) if c in _NO_ROW_KEEPS}
+    fits = [r for r in rows if r[1] != "no"]
+    cannot = sorted((r for r in rows if r[1] == "no"), key=lambda r: (r[0] not in about, r[2], r[0]))
     short = [
-        ["" if i in (related if r[0] in about else unrelated) else v for i, v in enumerate(r)]
-        if r[1] == "no"
-        else r
-        for r in rows
+        [v if i in (keep_related if r[0] in about else keep) else "" for i, v in enumerate(r)] for r in cannot
     ]
-    return short, [BRIEF_NO_ROWS] if short != rows else []
+    return [*fits, *short], [BRIEF_NO_ROWS] if short else []
 
 
 # The county note of #922, said by the feasibility sentences instead whenever they speak (never twice).
