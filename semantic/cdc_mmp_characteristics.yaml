@@ -219,7 +219,6 @@ series:
   time_dimension: year
   asked_with:
   - flu shot
-  - influenza
 - condition: HIV
   label: 'Adults with diagnosed HIV: sustained viral suppression over the past 12 months (medical record) (%), United States (CDC Medical Monitoring Project)'
   metric: item_percent
