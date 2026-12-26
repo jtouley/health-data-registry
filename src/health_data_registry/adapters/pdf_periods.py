@@ -135,8 +135,7 @@ class _Page:
                 head = [w for w in head if w.x0 >= self.label_left - 2]
             self.section = _text(head)
             self.title, self.heading, self.in_notes = self.heading, "", False
-        elif self.in_notes:
-            assert self.cols is not None  # noqa: S101 - notes start only under a header
+        elif self.in_notes and self.cols is not None:  # notes start only under a header
             if self._fills_every_column(line, self.cols):
                 raise PdfLayoutError(f"page {self.number}: a row of values sits among the notes: {text!r}")
             self.notes.append(text)
