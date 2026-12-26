@@ -1,0 +1,236 @@
+# 0.1.0: MDHHS's printed counts, the newest report's figure for each year, never added up.
+dataset: mdhhs_vpd_annual
+version: 0.1.0
+dimensions:
+- name: place
+  column: place
+  type: categorical
+  non_additive: false
+  description: Michigan.
+- name: year
+  column: year
+  type: time
+  grain: year
+  non_additive: false
+  description: The year the figure counts, 1995 to 2025; no report held prints 2015-2017.
+- name: condition
+  column: condition
+  type: categorical
+  non_additive: true
+  non_additive_reason: different diseases, and H. influenzae rows of different ages
+  description: The disease.
+- name: age_group
+  column: age_group
+  type: categorical
+  non_additive: true
+  non_additive_reason: All holds the under-5 cases
+  description: All, or Under 5 years (1995-2003).
+- name: report_edition
+  column: report_edition
+  type: categorical
+  non_additive: true
+  non_additive_reason: two reports print the same cases
+  description: The year of the report that printed the figure.
+measures:
+- name: cases
+  column: cases
+  kind: count
+  unit: cases
+  description: Reported cases in the year.
+metrics:
+- name: reported_cases
+  description: Reported cases of one disease in Michigan for a year, from MDHHS's newest report that prints the year; never
+    added up.
+  measure: cases
+  aggregation: none
+  exclude_total_rows: false
+  uncertainty: none
+  uncertainty_reason: 'MDHHS prints no interval: these are counts of reported cases.'
+  newest_release: report_edition
+series:
+- condition: Congenital rubella
+  label: Congenital rubella, reported cases (MDHHS annual summaries)
+  metric: reported_cases
+  measure: cases
+  filters:
+    condition: Congenital rubella
+    age_group: All
+  location_dimension: place
+  time_dimension: year
+  no_gbd_measure: MDHHS counts reported cases; GBD's incidence is modelled new infections, so the two are not the same figure.
+- condition: Diphtheria
+  label: Diphtheria, reported cases (MDHHS annual summaries)
+  metric: reported_cases
+  measure: cases
+  filters:
+    condition: Diphtheria
+    age_group: All
+  location_dimension: place
+  time_dimension: year
+  no_gbd_measure: MDHHS counts reported cases; GBD's incidence is modelled new infections, so the two are not the same figure.
+- condition: Haemophilus influenzae invasive disease
+  label: Haemophilus influenzae invasive disease, reported cases (MDHHS annual summaries)
+  metric: reported_cases
+  measure: cases
+  filters:
+    condition: Haemophilus influenzae invasive disease
+    age_group: All
+  location_dimension: place
+  time_dimension: year
+  no_gbd_measure: MDHHS counts reported cases; GBD's incidence is modelled new infections, so the two are not the same figure.
+- condition: Haemophilus influenzae invasive disease, under 15 years
+  label: Haemophilus influenzae invasive disease, under 15 years, reported cases (MDHHS annual summaries)
+  metric: reported_cases
+  measure: cases
+  filters:
+    condition: Haemophilus influenzae invasive disease, under 15 years
+    age_group: All
+  location_dimension: place
+  time_dimension: year
+  no_gbd_measure: MDHHS counts reported cases; GBD's incidence is modelled new infections, so the two are not the same figure.
+- condition: Haemophilus influenzae invasive disease, under 5 years
+  label: Haemophilus influenzae invasive disease, under 5 years, reported cases (MDHHS annual summaries)
+  metric: reported_cases
+  measure: cases
+  filters:
+    condition: Haemophilus influenzae invasive disease, under 5 years
+    age_group: All
+  location_dimension: place
+  time_dimension: year
+  no_gbd_measure: MDHHS counts reported cases; GBD's incidence is modelled new infections, so the two are not the same figure.
+- condition: Hepatitis B
+  label: Hepatitis B, reported cases (MDHHS annual summaries)
+  metric: reported_cases
+  measure: cases
+  filters:
+    condition: Hepatitis B
+    age_group: All
+  location_dimension: place
+  time_dimension: year
+  no_gbd_measure: MDHHS counts reported cases; GBD's incidence is modelled new infections, so the two are not the same figure.
+- condition: Measles
+  label: Measles, reported cases (MDHHS annual summaries)
+  metric: reported_cases
+  measure: cases
+  filters:
+    condition: Measles
+    age_group: All
+  location_dimension: place
+  time_dimension: year
+  no_gbd_measure: MDHHS counts reported cases; GBD's incidence is modelled new infections, so the two are not the same figure.
+- condition: Meningococcal disease
+  label: Meningococcal disease, reported cases (MDHHS annual summaries)
+  metric: reported_cases
+  measure: cases
+  filters:
+    condition: Meningococcal disease
+    age_group: All
+  location_dimension: place
+  time_dimension: year
+  no_gbd_measure: MDHHS counts reported cases; GBD's incidence is modelled new infections, so the two are not the same figure.
+- condition: Mpox
+  label: Mpox, reported cases (MDHHS annual summaries)
+  metric: reported_cases
+  measure: cases
+  filters:
+    condition: Mpox
+    age_group: All
+  location_dimension: place
+  time_dimension: year
+  no_gbd_measure: MDHHS counts reported cases; GBD's incidence is modelled new infections, so the two are not the same figure.
+- condition: Mumps
+  label: Mumps, reported cases (MDHHS annual summaries)
+  metric: reported_cases
+  measure: cases
+  filters:
+    condition: Mumps
+    age_group: All
+  location_dimension: place
+  time_dimension: year
+  no_gbd_measure: MDHHS counts reported cases; GBD's incidence is modelled new infections, so the two are not the same figure.
+- condition: Pertussis
+  label: Pertussis, reported cases (MDHHS annual summaries)
+  metric: reported_cases
+  measure: cases
+  filters:
+    condition: Pertussis
+    age_group: All
+  location_dimension: place
+  time_dimension: year
+  no_gbd_measure: MDHHS counts reported cases; GBD's incidence is modelled new infections, so the two are not the same figure.
+- condition: Poliomyelitis
+  label: Poliomyelitis, reported cases (MDHHS annual summaries)
+  metric: reported_cases
+  measure: cases
+  filters:
+    condition: Poliomyelitis
+    age_group: All
+  location_dimension: place
+  time_dimension: year
+  no_gbd_measure: MDHHS counts reported cases; GBD's incidence is modelled new infections, so the two are not the same figure.
+- condition: Rubella
+  label: Rubella, reported cases (MDHHS annual summaries)
+  metric: reported_cases
+  measure: cases
+  filters:
+    condition: Rubella
+    age_group: All
+  location_dimension: place
+  time_dimension: year
+  no_gbd_measure: MDHHS counts reported cases; GBD's incidence is modelled new infections, so the two are not the same figure.
+- condition: Streptococcus pneumoniae invasive disease, under 5 years
+  label: Streptococcus pneumoniae invasive disease, under 5 years, reported cases (MDHHS annual summaries)
+  metric: reported_cases
+  measure: cases
+  filters:
+    condition: Streptococcus pneumoniae invasive disease, under 5 years
+    age_group: All
+  location_dimension: place
+  time_dimension: year
+  no_gbd_measure: MDHHS counts reported cases; GBD's incidence is modelled new infections, so the two are not the same figure.
+- condition: Tetanus
+  label: Tetanus, reported cases (MDHHS annual summaries)
+  metric: reported_cases
+  measure: cases
+  filters:
+    condition: Tetanus
+    age_group: All
+  location_dimension: place
+  time_dimension: year
+  no_gbd_measure: MDHHS counts reported cases; GBD's incidence is modelled new infections, so the two are not the same figure.
+- condition: Varicella
+  label: Varicella, reported cases (MDHHS annual summaries)
+  metric: reported_cases
+  measure: cases
+  filters:
+    condition: Varicella
+    age_group: All
+  location_dimension: place
+  time_dimension: year
+  no_gbd_measure: MDHHS counts reported cases; GBD's incidence is modelled new infections, so the two are not the same figure.
+generic_series:
+- metric: reported_cases
+  measure: cases
+  location_dimension: place
+  time_dimension: year
+breakdowns:
+- by: age_group
+  dimension: age_group
+  label: '{label}, ages {value}'
+  source: MDHHS's 'Cases < 5 y.o.' columns
+  note: Printed for the reports of 1996 to 2003 only.
+condition_synonyms:
+- synonym: chickenpox
+  labels:
+  - Varicella
+  kind: other_name
+  source: https://www.michigan.gov/mdhhs/-/media/Project/Websites/mdhhs/Adult-and-Childrens-Services/Children-and-Families/Immunization-Information/VPDs/VPDSUM2021.pdf
+  quote: varicella (chickenpox)
+  note: MDHHS's own wording in its 2021 report.
+- synonym: whooping cough
+  labels:
+  - Pertussis
+  kind: other_name
+  source: https://ndc.services.cdc.gov/conditions/pertussis/
+  quote: Pertussis / Whooping Cough (Bordetella pertussis)
+  note: Whooping cough is another name for pertussis.

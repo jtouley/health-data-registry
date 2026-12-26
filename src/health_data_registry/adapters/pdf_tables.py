@@ -133,6 +133,8 @@ class TableSpec:
     header_words: frozenset[str] = frozenset({"total", "totals", "average", "group", "ytd"})
     # A ruled table with no group column: a row whose label this matches (fullmatch) heads the rows under it.
     section_rows: Any = None  # a compiled pattern with .fullmatch (RE2 for a catalogued one)
+    # A ruled table only: a further cell kept as printed, with no number (a compiled pattern with .fullmatch).
+    noted_value: Any = None
 
 
 def _is_header_word(text: str, spec: TableSpec) -> bool:
@@ -533,6 +535,21 @@ def _header_columns(grid: Grid, lead: int, depth: int, separator: str | None, pa
     return columns
 
 
+def _ruled_cell(column: str, text: str, spec: TableSpec, label: str, page: int) -> Cell:
+    """One data cell of a ruled table: blank only where the spec allows it, a declared noted value kept as printed
+    with no number, and otherwise a printed value or nothing is guessed."""
+    if not text:
+        if not spec.allow_blank:
+            raise PdfLayoutError(f"page {page}: no value in column {column!r} for {label!r}")
+        return Cell(column=column, raw=None, value=None, suppressed=False)
+    if spec.noted_value is not None and spec.noted_value.fullmatch(text):
+        return Cell(column=column, raw=text, value=None, suppressed=False)
+    if not is_value_token(text, spec):
+        raise PdfLayoutError(f"page {page}: {text!r} in column {column!r} is not a printed value")
+    value, suppressed = parse_value(text, spec)
+    return Cell(column=column, raw=text, value=value, suppressed=suppressed)
+
+
 def parse_ruled(
     pages: Sequence[PageGeometry], spec: TableSpec | None = None, *, header_separator: str | None = None
 ) -> list[TableRow]:
@@ -597,21 +614,10 @@ def parse_ruled(
                     group = section
                 else:
                     group = texts[0] if spec.group_header else ""
-                out = []
-                for col, text in zip(columns, texts[len(lead) :], strict=True):
-                    if not text:
-                        if not spec.allow_blank:
-                            raise PdfLayoutError(
-                                f"page {page.number}: no value in column {col!r} for {label!r}"
-                            )
-                        out.append(Cell(column=col, raw=None, value=None, suppressed=False))
-                        continue
-                    if not is_value_token(text, spec):
-                        raise PdfLayoutError(
-                            f"page {page.number}: {text!r} in column {col!r} is not a printed value"
-                        )
-                    value, suppressed = parse_value(text, spec)
-                    out.append(Cell(column=col, raw=text, value=value, suppressed=suppressed))
+                out = [
+                    _ruled_cell(col, text, spec, label, page.number)
+                    for col, text in zip(columns, texts[len(lead) :], strict=True)
+                ]
                 rows.append(TableRow(page=page.number, group=group, label=label, cells=tuple(out)))
     return rows
 

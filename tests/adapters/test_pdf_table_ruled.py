@@ -277,9 +277,23 @@ def test_sections_group_rows_only_when_declared() -> None:
     assert [r.group for r in parse_ruled([_page(("Area", "A"), ("R1", "1"))], SPEC)] == [""]
 
 
+def test_a_declared_cell_with_a_remark_is_kept_as_printed_and_any_other_is_refused() -> None:
+    noted = Ruled(
+        (HEADER, (("New England",), ("6 (0)",), ("47 (27 suspect)",)), (("Maine",), ("2",), ("1",)))
+    )
+    spec = {**TABLE_SPEC, "noted_value": r"\d+ ?\(\d+( suspect)?\)"}
+    site = {item(1): landing(pdf(1)), pdf(1): render_ruled(noted)}
+    got = published(_read({"item_pages": [item(1)], "layout": "wide", "table": spec}, site)[1])
+    assert got[0]["Shiga toxin-producing"] == "6 (0)"
+    assert got[0]["Q fever, Total†"] == "47 (27 suspect)"
+    with pytest.raises(LayoutError, match="not a printed value"):
+        _read({"item_pages": [item(1)], "table": TABLE_SPEC}, site)
+
+
 @pytest.mark.parametrize(
     ("block", "match"),
     [
+        ({"table": {"noted_value": r"\d+"}}, "noted_value is for a ruled table"),
         ({"table": {"group_header": None}}, "group column"),
         ({"table": {"section_rows": "x"}}, "group column"),
         ({"table": {**TABLE_SPEC, "trailing_total": "Total"}}, "inside its grid"),

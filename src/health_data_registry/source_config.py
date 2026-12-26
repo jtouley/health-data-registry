@@ -1408,8 +1408,11 @@ class PdfTableSpec(Strict):
     # ruled only: a header of several levels (a condition over its subtypes) is each column's stacked cells joined
     # with this; unset, such a header is refused
     header_separator: str | None = Field(default=None, min_length=1, max_length=10)
+    # ruled only: a further cell a column may hold, matched whole, such as a count with a remark in parentheses
+    # ("6 (0)"). The cell is kept as printed and has no number of its own, so no total is checked against it
+    noted_value: str | None = None
 
-    @field_validator("trailing_total", "section_rows")
+    @field_validator("trailing_total", "section_rows", "noted_value")
     @classmethod
     def _total(cls, v: str | None) -> str | None:
         return None if v is None else safe_pattern(v)
@@ -1439,6 +1442,8 @@ class PdfTableSpec(Strict):
                 "header_separator; "
                 "a table without one is read with cells: ruled"
             )
+        if self.cells != "ruled" and self.noted_value is not None:
+            raise ValueError("noted_value is for a ruled table (cells: ruled)")
         if self.cells == "ruled" and self.trailing_total is not None:
             raise ValueError("a ruled table's total rows are inside its grid; trailing_total is for geometry")
         return self

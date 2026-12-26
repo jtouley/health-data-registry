@@ -1,0 +1,360 @@
+# MDHHS's Vaccine Preventable Disease Annual Summaries, 1996 on: the case table of each yearly PDF.
+apiVersion: v3.2.0
+kind: DataContract
+id: mdhhs_vpd_annual
+name: 'Vaccine-preventable disease cases in Michigan, 1995-2025: MDHHS annual summaries'
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: Yearly counts of reported cases of pertussis, mumps, measles, rubella, tetanus, varicella, meningococcal disease,
+    invasive H. influenzae, hepatitis B and other vaccine-preventable diseases in Michigan, from the Table 1 of MDHHS's annual
+    summaries, 1995-2014 and 2018-2025.
+  usage: Read one disease's statewide count for a year, or compare years. Each year's figure comes from the newest report
+    that prints it. Read from this source's private copy of the PDFs, never published.
+  limitations: 'Statewide counts only: no rates, counties or hepatitis A. No report held prints 2015, 2016 or 2017. What a
+    row counts changes over the years (H. influenzae ages, suspect mumps cases, how varicella was counted); the figure carries
+    MDHHS''s note where it gives one.'
+context:
+  instructions: Michigan's reported cases of vaccine-preventable diseases by year, as MDHHS's annual summaries print them.
+    For CDC's notifiable disease figures by state, use cdc_nndss_annual_tables or cdc_nndss_weekly, never added to these.
+servers:
+- id: michigan_gov
+  server: www.michigan.gov
+  type: custom
+  location: https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/data-statistics/vaccine-preventable-disease-annual-summaries
+  description: 'MDHHS''s page of annual summaries links one PDF per year. The adapter reads the drawn case table of each (pdf_table,
+    cells: ruled), every cell as printed; staging adds columns that say what the headers and labels stand for. No value is
+    changed.'
+schema:
+- name: mdhhs_vpd_annual
+  physicalName: mdhhs_vpd_annual
+  physicalType: table
+  logicalType: object
+  description: One row per printed figure of a report's Table 1.
+  dataGranularityDescription: report x disease x year x age group
+  context:
+    instructions: Read one disease and year with age_group All unless under-5 cases are asked for. Where a year has rows from
+      two reports, the newer report's figure is the one an answer reads.
+    constraints:
+    - id: not-rates
+      constraint: Do not call these counts rates or incidence. The reports print no population.
+    - id: nndss-apart
+      constraint: Do not add or merge these with CDC's NNDSS figures. MDHHS's reports say totals may vary from other publications
+        owing to the date variables used, and that suspect mumps cases are not in CDC's final data.
+    - id: hflu-ages
+      constraint: 'Do not join the H. influenzae rows into one series without saying that they count different ages: all ages
+        to 2004, under 5 years from 2005, under 15 years from 2018.'
+    - id: suspect-mumps
+      constraint: Do not compare mumps counts across years without saying that some include suspect cases.
+    - id: varicella-counting
+      constraint: Do not compare varicella counts across 2005 without saying that counting changed from weekly aggregate reports
+        to individual case reports.
+    - id: gap-years
+      constraint: Do not fill in or estimate 2015, 2016 or 2017. No report held prints them.
+    verifiedStatements:
+    - question: How many pertussis cases did Michigan report each year?
+    - question: How many mumps cases did Michigan report in 2019?
+    - question: How many measles cases did Michigan report in 2011?
+  customProperties:
+  - property: totalRows
+    value: none
+    description: No row adds up other rows. The under-5 rows are a part of the All rows and are never added to them.
+  - property: tableShape
+    value: surveillance_series
+  - property: conformedDimensions
+    description: Michigan is the only place.
+    value:
+      place:
+        match: label
+        column: place
+        places:
+          Michigan:
+            key: US-26
+            level: state
+  - property: idDimensions
+    description: Diseases from the tables' row labels. The year is the column's; case classes are MDHHS's note where given.
+    value:
+      caseDefinition: null
+      caseStatus: null
+      condition: condition
+      organismResistance: null
+      period: year
+      provisionalFlag: null
+  quality:
+  - id: one_row_per_report_disease_year_and_age
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: 'Grain: one figure per report, disease, year and age group.'
+    query: SELECT COUNT(*) FROM (SELECT report_edition, condition, year, age_group FROM {object} GROUP BY ALL HAVING COUNT(*)
+      > 1) AS t
+    mustBe: 0
+  - id: some_counts_read
+    dimension: completeness
+    severity: error
+    type: sql
+    description: At least one row holds a count.
+    query: SELECT COUNT(cases) FROM {object}
+    mustBeGreaterThan: 0
+  - id: under_five_not_above_all
+    dimension: consistency
+    severity: warn
+    type: sql
+    description: A report's under-5 count is no larger than its count of all cases.
+    query: SELECT COUNT(*) FROM {object} AS u JOIN {object} AS a ON a.report_edition = u.report_edition AND a.condition =
+      u.condition AND a.year = u.year AND a.age_group = 'All' WHERE u.age_group = 'Under 5 years' AND u.cases > a.cases
+    mustBe: 0
+  - id: serotype_b_not_above_cases
+    dimension: consistency
+    severity: warn
+    type: sql
+    description: Serotype b cases are part of the row's cases.
+    query: SELECT COUNT(*) FROM {object} WHERE serotype_b_cases > cases
+    mustBe: 0
+  - id: figures_within_report_years
+    dimension: consistency
+    severity: warn
+    type: sql
+    description: No report prints a year after its own.
+    query: SELECT COUNT(*) FROM {object} WHERE year > report_edition
+    mustBe: 0
+  properties:
+  - customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: report_edition
+    description: The year the report that printed the figure is for (for the 2022-2025 report, 2025). A year printed by two
+      reports has a row from each.
+    logicalType: integer
+    name: report_edition
+    physicalType: BIGINT
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 1
+  - customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: condition
+    description: The disease, from the table's row label written out; its label says where MDHHS counts only some ages. Added
+      by the catalog's label_columns step; the printed label is kept.
+    logicalType: string
+    name: condition
+    physicalType: VARCHAR
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 2
+  - customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: year
+    description: The year the figure counts, from the column header.
+    logicalType: integer
+    name: year
+    physicalType: BIGINT
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 3
+  - customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: age_group
+    description: '''Under 5 years'' for the ''Cases < 5 y.o.'' columns; All for every case the row counts.'
+    logicalType: string
+    name: age_group
+    physicalType: VARCHAR
+    required: true
+    primaryKey: true
+    primaryKeyPosition: 4
+  - customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: place
+    description: 'Michigan: every table is statewide.'
+    logicalType: string
+    name: place
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: count_printed
+    - property: thousandsSeparator
+      value: ','
+    - property: measureMeaning
+      value:
+        is: cases of the disease reported in Michigan for the year, as MDHHS's annual summary prints them
+        isNot: a rate, the number of people ever infected, or a figure from CDC's notifiable disease tables
+    description: Reported cases, as printed. Empty where the cell holds no count.
+    logicalType: integer
+    name: cases
+    physicalType: BIGINT
+    required: false
+    quality:
+    - id: cases_not_negative
+      dimension: conformity
+      severity: error
+      type: sql
+      description: Counts are never negative.
+      query: SELECT COUNT(*) FROM {object} WHERE cases < 0
+      mustBe: 0
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: count_printed
+    - property: flagFor
+      value: cases
+    - property: inlineCodes
+      value: true
+    description: 'The cell''s text where it holds no count: the report prints ''--'' and explains no such mark.'
+    logicalType: string
+    name: value_flag
+    physicalType: VARCHAR
+    required: false
+  - customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: serotype_b
+    - property: measureMeaning
+      value:
+        is: the serotype b cases among the row's invasive H. influenzae cases, as printed in parentheses
+        isNot: cases in addition to the row total
+    description: 'For the H. influenzae rows that count under 5 or under 15 years: the serotype b cases MDHHS prints in parentheses,
+      a part of cases.'
+    logicalType: integer
+    name: serotype_b_cases
+    physicalType: BIGINT
+    required: false
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: case_note
+    - property: noteFor
+      value: cases
+    description: What MDHHS says about the cases the figure counts (case classes, how varicella was counted), where it says.
+    logicalType: string
+    name: case_note
+    physicalType: VARCHAR
+    required: false
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: date_note
+    - property: noteFor
+      value: cases
+    description: What MDHHS says about the dates the report counts by, where it says.
+    logicalType: string
+    name: date_note
+    physicalType: VARCHAR
+    required: false
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: Disease
+    description: The table's row label, as printed.
+    logicalType: string
+    name: printed_label
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: column_header
+    description: The column's header, as printed.
+    logicalType: string
+    name: column_header
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: cell_text
+    description: The cell exactly as printed, a count with its remark in parentheses where it has one.
+    logicalType: string
+    name: cell_text
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: report_years
+    description: The year or years on the report's title, as printed.
+    logicalType: string
+    name: report_years
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_url
+    description: The PDF's address (metadata the adapter adds).
+    logicalType: string
+    name: document_url
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_sha256
+    description: The sha256 fingerprint of the PDF's bytes (metadata the adapter adds).
+    logicalType: string
+    name: document_sha256
+    physicalType: VARCHAR
+    required: true
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: document_retrieved_at
+    description: When the PDF was fetched, in UTC (metadata the adapter adds).
+    logicalType: timestamp
+    name: document_retrieved_at
+    physicalType: TIMESTAMP
+    required: true
+slaProperties:
+- property: frequency
+  value: 1
+  unit: y
+  driver: analytics
+customProperties:
+- property: licence
+  value: michigan-gov-policies
+- property: redistribution
+  value: false
+- property: tier
+  value: private
+- property: licenceNote
+  value: michigan.gov's policies forbid copying without the State's written permission; the maintainer asked on 26 December
+    2026 for everything on MDHHS's Immunization Data and Statistics page, kept privately and never published (#1278)
+- property: attribution
+  value: Data from the Michigan Department of Health and Human Services (MDHHS), under michigan.gov's terms (https://www.michigan.gov/som/footer/policies),
+    which forbid copying without the State's written permission.
+- property: unreliableRule
+  value:
+    kind: none
+    description: MDHHS states no rule for unreliable counts in these reports.
+- property: openQuestions
+  value:
+  - Why do the 1995 report text and the 1996 report table give different 1995 mumps counts? The 1995 report has no table and
+    is not loaded.
+  - Which case classes do the tables before 2019 count?
+  - What does '--' in the 2006 report mean?
+  - What happened to the 2015-2017 reports the page links, which no longer open?
+  - Why do the 2020 and 2021 reports print different 2020 counts for two diseases? (MDHHS names date variables for differences
+    from other publications.)
