@@ -226,14 +226,29 @@ def json_name(header: str) -> str:
 
 def csv_records(text: str) -> list[dict[str, str]]:
     """A CSV answer's rows as {field name: cell}, read past its notes (lines starting '#'), headers read back to
-    the field names fmt="json" uses."""
+    the field names fmt="json" uses. A source suggest_datasets names only in its grouped "can't answer" lines is
+    read back as a "no" row with that reason."""
     lines = [line for line in io.StringIO(text) if not line.startswith("#") and line.strip()]
     reader = csv.reader(lines)
     head = next(reader, None)
     if head is None:
         return []
     keys = [json_name(h) for h in head]
-    return [dict(zip(keys, r, strict=False)) for r in reader]
+    return [*(dict(zip(keys, r, strict=False)) for r in reader), *_grouped_records(text, keys)]
+
+
+def _grouped_records(text: str, keys: Sequence[str]) -> list[dict[str, str]]:
+    _, found, after = text.partition(f"# {GROUPED_NO_ROWS}\n")
+    records: list[dict[str, str]] = []
+    for line in after.splitlines() if found else []:
+        if not line.startswith("#   "):
+            break
+        why, _, ids = line[4:].removesuffix(".").rpartition(": ")
+        records += [
+            {**dict.fromkeys(keys, ""), "source_id": i, "can_answer": "no", "why": why, "role": "none"}
+            for i in ids.split(", ")
+        ]
+    return records
 
 
 # Named parts a clinician reads before the table: a short plan of the calls to run.
@@ -2885,6 +2900,7 @@ def _suggest_literature(
         columns,
         [[*r[:4], {"yes": "direct", "unknown": "unknown"}.get(r[1], "none"), *r[4:]] for r in rows],
         (),
+        fmt,
     )
     return Result(
         columns,
@@ -4142,7 +4158,7 @@ def suggest_datasets(
             1,
             "This registry holds observed figures only"
             + (
-                f"; for this condition: {_listed(held_here)} (each row's why says what it holds; use get_series)."
+                f"; for this condition: {_listed(held_here)} (describe_dataset says what each holds; use get_series)."
                 if held_here
                 else ", and none of them reports this condition."
             ),  # fmt: skip
@@ -4217,7 +4233,10 @@ def suggest_datasets(
     columns = ["source_id", "can_answer", "why", "what_it_supports", "role", *PROVENANCE_COLUMNS]
     extra |= _study_plan(registry, question, rows, picked_by_source, place_names)
     short, cut_note = _briefly(
-        columns, [[*r[:4], roles[r[0]], *r[5:]] for r in rows], _about(registry, hits_by_source, specific)
+        columns,
+        [[*r[:4], roles[r[0]], *r[5:]] for r in rows],
+        _about(registry, hits_by_source, specific),
+        fmt,
     )
     return Result(
         columns,
@@ -4227,12 +4246,14 @@ def suggest_datasets(
     ).render(fmt)
 
 
-# Every source is in the table. A "no" one has no figure to cite, so it takes one short line: its id and why, and,
-# when it covers a condition asked, what it holds; its licence stays. The lines are grouped by reason (#1302): with every column filled
-# the answer to one question ran past what a client can read.
+# Every source is named. One that can't answer has no figure to cite, so it isn't given a row of its own in the
+# text a client reads: the sources are grouped by reason, one line each (#1302). JSON keeps a short row for each.
 BRIEF_NO_ROWS = (
-    "To keep this answer readable, a source marked no takes one short line, grouped by reason: why, and, if it "
-    "covers a condition you asked about, what it holds. None is left out: describing a source gives the rest."
+    "To keep this answer readable, a source marked no takes one short line: why, its licence and, if it covers a "
+    "condition you asked about, what it holds. None is left out: describing a source gives the rest."
+)
+GROUPED_NO_ROWS = (
+    "Sources that can't answer, grouped by reason (describe_dataset gives each one's licence and more):"
 )
 _NO_ROW_KEEPS = frozenset({"source_id", "can_answer", "why", "role", "licence"})
 
@@ -4243,18 +4264,34 @@ def _about(registry: Registry, hits: Mapping[str, set[str]], specific: set[str])
 
 
 def _briefly(
-    columns: Sequence[str], rows: list[list[Any]], about: Collection[str]
+    columns: Sequence[str], rows: list[list[Any]], about: Collection[str], fmt: Fmt
 ) -> tuple[list[list[Any]], list[str]]:
-    """Each "no" row cut to one short line, after the others, those `about` the condition asked first and the rest
-    by reason; and the note that says so, where there is one."""
-    keep_related = {i for i, c in enumerate(columns) if c in _NO_ROW_KEEPS | {"what_it_supports"}}
-    keep = {i for i, c in enumerate(columns) if c in _NO_ROW_KEEPS}
-    fits = [r for r in rows if r[1] != "no"]
+    """The rows to show and the notes on the sources that can't answer. In text, each reason is said once with its
+    sources' names (the ones `about` the condition asked first); a "no" row shown as context stays in the table."""
     cannot = sorted((r for r in rows if r[1] == "no"), key=lambda r: (r[0] not in about, r[2], r[0]))
-    short = [
-        [v if i in (keep_related if r[0] in about else keep) else "" for i, v in enumerate(r)] for r in cannot
-    ]
-    return [*fits, *short], [BRIEF_NO_ROWS] if short else []
+    if not cannot:
+        return rows, []
+    fits = [r for r in rows if r[1] != "no"]
+    if fmt == "json":
+        return [*fits, *_short_rows(columns, cannot, about)], [BRIEF_NO_ROWS]
+    at = columns.index("role")
+    context = [r for r in cannot if r[at] == "context"]
+    reasons: dict[str, list[str]] = {}
+    for r in cannot:
+        if r[at] != "context":
+            # A source that covers the condition asked keeps its whole reason; any other is grouped by its first.
+            why = str(r[2]) if r[0] in about else str(r[2]).split("; ")[0]
+            reasons.setdefault(why, []).append(r[0])
+    lines = [f"  {why}: {', '.join(ids)}." for why, ids in reasons.items()]
+    return [*fits, *_short_rows(columns, context, about)], [GROUPED_NO_ROWS, *lines] if lines else []
+
+
+def _short_rows(
+    columns: Sequence[str], rows: Sequence[Sequence[Any]], about: Collection[str]
+) -> list[list[Any]]:
+    keep = {i for i, c in enumerate(columns) if c in _NO_ROW_KEEPS}
+    related = keep | {i for i, c in enumerate(columns) if c == "what_it_supports"}
+    return [[v if i in (related if r[0] in about else keep) else "" for i, v in enumerate(r)] for r in rows]
 
 
 def _about_literature(question: str, meetings: Sequence[str]) -> bool:

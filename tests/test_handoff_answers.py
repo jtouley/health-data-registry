@@ -87,3 +87,13 @@ def test_a_call_given_for_two_reasons_is_listed_once() -> None:
     assert lines == [
         "1. PubMed connector: search_articles(query='Legionellosis AND Michigan'). Why: First. Second."
     ]
+
+
+def test_sources_that_cannot_answer_are_grouped_by_reason_and_all_named() -> None:
+    reg = load_registry()
+    out: Any = tools.suggest_datasets(reg, "What are the DALYs from tuberculosis in Michigan?")
+    assert len(out) < 12_000, len(out)  # short enough to read before helping (#1302)
+    assert f"# {tools.GROUPED_NO_ROWS}" in out
+    assert {r["source_id"] for r in tools.csv_records(out)} == {ds.id for ds in reg}
+    table = out.split("\n\n", 1)[0]
+    assert "michigan.gov's terms" not in table  # no licence repeated for a source that can't answer

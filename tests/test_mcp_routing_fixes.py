@@ -95,8 +95,7 @@ def eng(catalogue: Registry, tmp_path: Path) -> Engine:
 def _table(out: Any) -> tuple[list[dict[str, str]], list[str]]:
     text = out if isinstance(out, str) else out.render("csv")
     lines = text.splitlines()
-    body = [x for x in lines if not x.startswith("#")]
-    return csv_records("\n".join(body)), [x[2:] for x in lines if x.startswith("# ")]
+    return csv_records(text), [x[2:] for x in lines if x.startswith("# ")]
 
 
 def _suggest(catalogue: Registry, question: str, eng: Engine | None = None) -> dict[str, str]:
