@@ -95,8 +95,7 @@ def eng(catalogue: Registry, tmp_path: Path) -> Engine:
 def _table(out: Any) -> tuple[list[dict[str, str]], list[str]]:
     text = out if isinstance(out, str) else out.render("csv")
     lines = text.splitlines()
-    body = [x for x in lines if not x.startswith("#")]
-    return csv_records("\n".join(body)), [x[2:] for x in lines if x.startswith("# ")]
+    return csv_records(text), [x[2:] for x in lines if x.startswith("# ")]
 
 
 def _suggest(catalogue: Registry, question: str, eng: Engine | None = None) -> dict[str, str]:
@@ -280,7 +279,7 @@ def test_aligned_gives_the_gbd_call_when_no_row_is_keyed(catalogue: Registry, en
         fmt="json",
     )
     assert isinstance(out, dict)
-    assert out["suggested_gbd_call"] and "Kentucky" in out["suggested_gbd_call"][0]
+    assert out["gbd_context"] and "Kentucky" in out["gbd_context"][0]
 
 
 def test_aligned_for_an_unknown_condition_in_a_country_still_hands_off(
