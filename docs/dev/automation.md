@@ -515,7 +515,8 @@ Part of `dashboard-scan.yml`, and on only when the private settings dataset hold
      the crawl. The `shared_group` holds the hosts other scheduled jobs also read (`www.michigan.gov`): it crawls
      in `publisher-reads`, in two turns of at most 60 minutes, so a waiting fill goes in between and never waits
      longer than for the scan itself. Each other group (at most 6) is a job of its own, side by side, for at most
-     90 minutes. A job takes its sites in turn in proportion to their caps, so their 10-second waits overlap.
+     90 minutes. Each job crawls in three parts and saves after each, so a job that dies loses at most its last third;
+     a part no merge took in is taken in by the next scan. A job takes its sites in turn in proportion to their caps, so their 10-second waits overlap.
      Pages any job opened that day count against a site's cap, so a cap is a day's cap.
    - **Merge:** each job uploads its own part; the `merge` job takes in the parts that arrived. A failed job costs
      only its own sites' progress, which the next run makes up.
@@ -526,16 +527,18 @@ Part of `dashboard-scan.yml`, and on only when the private settings dataset hold
      deep is set aside too.
    - **Changes:** a page a sitemap redates is opened again; any other after `recheck_days`.
    - **Refused:** a refusal from any phase goes to the jobs' shared record of refusals, so nothing asks that host
-     again for 7 days; a crawled site shows it in its coverage and the others go on.
+     again for 7 days, a 429 included; a crawled site shows it in its coverage and the others go on.
    - **robots.txt:** obeyed on every host the crawl and the trial ask. A reviewed source's `government_host`
      override is for reading its known data, and applies only to the listed health pages and Tableau tabs, as before.
+     A page it closes stays in the inventory, marked "closed by robots.txt" and counted in its site's coverage.
    - **New sites** (`join`): a government host a health page links to, that the screen rates a Michigan public
      health site, joins on its own, a few a run and no more than `max_joined` in all. Hosts ending as `never` lists
      don't join, and one added there after joining is left. Other hosts go to a list for a person. A data file on a
      host the job doesn't open, such as a county's file vendor, is marked for a person in `scored.csv`.
    - **Schedule:** Mondays, and daily while there are pages never opened. A small `due` job decides that without
      taking a place in `publisher-reads`. On those other days the scan opens only health pages never opened and no
-     Tableau tab.
+     Tableau tab, and the crawl jobs only pages never opened. An address that can't be read is counted as
+     "unreadable" in the coverage and costs nothing else.
 2. **Score** (the `score` job, in the `discovery` environment). Rules first: already in the catalog, a social
    host, the page itself or an image, or navigation (on more than a set share of the pages read). The rest go to
    the automated screen ADR 0025 names, several links a request, with their text, heading, page title and address
@@ -548,8 +551,9 @@ Part of `dashboard-scan.yml`, and on only when the private settings dataset hold
    and profiled: columns, rows, blanks, periods, places and marks. The row guard reads each table under its header and
    under each leading row taken as one, so a title can't hide it. A file is called population-level only when all
    of it was read: more than 10 tables, a hidden sheet or any PDF (only ruled tables are read) is "not checked",
-   flagged when a table shows a person and never drafted. Links written inside a population-level file join the
-   inventory, cleaned like any other, and are never sent to the screen. A file it
+   flagged when a table shows a person and never drafted. Links written inside any pulled file stay in the
+   private inventory, cleaned like any other, and are never sent to the screen. Each link's turn is saved before it
+   is fetched, so a job that dies never pulls a file twice. A file it
    reads as one row per person, or whose wording uses a person-level term, is flagged and not drafted; one with no
    readable table is not checked, so not drafted either. Dashboards are recorded as found and not tried.
 4. **Drafts** (`link_drafts.py`). A draft catalog entry, contract and semantic model, loaded through the

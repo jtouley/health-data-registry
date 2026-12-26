@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import copy
 import json
+import sqlite3
+from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -45,6 +47,7 @@ def _settings(**over: Any) -> dict[str, Any]:
 def _run(
     tmp_path: Path, pages: dict[str, bytes], links: dict[str, Any], *, previous: Path | None = None,
     day: int = 26, refuse: str = "", failing: tuple[int, ...] = (), backlog: bool = False, crawl: bool = True,
+    gate: Callable[[str], None] | None = None,
 ) -> tuple[list[str], Path, ds.Report]:  # fmt: skip
     settings = tmp_path / "settings"
     settings.mkdir(exist_ok=True)
@@ -59,6 +62,8 @@ def _run(
 
     def fetch(url: str, hosts: frozenset[str]) -> bytes:
         opened.append(url)
+        if gate is not None:
+            gate(url)
         if refuse and url.startswith(refuse):
             raise FetchRefused("blocked", "refused", status=403)
         return pages.get(url, _page())
@@ -97,6 +102,12 @@ def _run(
 def _coverage(out: Path) -> dict[str, Any]:
     doc: dict[str, Any] = json.loads((out / lf.COVERAGE).read_text(encoding="utf-8"))
     return doc
+
+
+def _rate(out: Path, michigan_health: str) -> None:
+    """The screen's answer for the made-up outside site; empty when it gave none."""
+    row = {"url": "https://health.example.mi.us/x", "michigan_health": michigan_health}
+    lf.write_csv(out / lf.SCORED_CSV, ["url", "michigan_health"], [row])
 
 
 def test_without_link_settings_the_scan_is_the_dashboard_scan(tmp_path: Path) -> None:
@@ -228,10 +239,84 @@ def test_joining_needs_a_never_list_and_stops_at_its_total(tmp_path: Path) -> No
 def test_a_host_named_never_after_it_joined_is_left(tmp_path: Path) -> None:
     pages = {f"{A}/health/one": _page("https://health.example.mi.us/x")}
     _, out, _ = _run(tmp_path, pages, _settings())
-    lf.write_csv(out / lf.SCORED_CSV, ["url", "michigan_health"],
-                 [{"url": "https://health.example.mi.us/x", "michigan_health": "0.95"}])  # fmt: skip
+    _rate(out, "0.95")
     _, again, _ = _run(tmp_path, pages, _settings(), previous=out, day=27)
     links = _settings()
     links["join"]["never"] = ["example.mi.us"]
     _, third, _ = _run(tmp_path, pages, links, previous=again, day=28)
     assert "health.example.mi.us" not in _coverage(third)["sites"]
+
+
+def _part(
+    tmp_path: Path, previous: Path, out: Path, fetch: ds.FetchPage, day: int = 26, minutes: int = 60
+) -> int:
+    config, scan = crawl_jobs.settings_in(tmp_path / "settings")
+    ticks = iter(range(0, 10_000, 30))  # each look at the clock is half a minute on
+    return crawl_jobs.crawl_part(
+        config, scan, previous=previous, out=out, stops=tmp_path / "stops", number=1, minutes=minutes,
+        fetch=fetch, robots=None, pace=Pace(10, sleep=lambda s: None), today=date(2026, 12, day).isoformat(),
+        clock=lambda: next(ticks),
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize("how", ["time", "killed"])
+def test_a_group_stopped_partway_goes_on_from_what_it_saved(tmp_path: Path, how: str) -> None:
+    pages = {f"{B}/": _page(*(f"/{c}" for c in "abcdef"))}
+    links = _grouped()
+    _, scanned, _ = _run(tmp_path, pages, links, failing=(1,))
+    opened: list[str] = []
+
+    def fetch(url: str, hosts: frozenset[str]) -> bytes:
+        if how == "killed" and len(opened) == 3:
+            raise KeyboardInterrupt  # the job dies here: nothing after this line of it runs
+        opened.append(url)
+        return pages.get(url, _page())
+
+    first = tmp_path / "first"
+    if how == "killed":
+        with pytest.raises(KeyboardInterrupt):
+            _part(tmp_path, scanned, first, fetch)
+    else:
+        _part(tmp_path, scanned, first, fetch, minutes=3)
+    assert 0 < len(opened) < 7
+    done = len(opened)
+    how = "resumed"
+    # The next run's scan takes in the part that was saved, before anything is opened.
+    (scanned / "links" / "parts" / "1" / "1").parent.mkdir(parents=True)
+    first.rename(scanned / "links" / "parts" / "1" / "1")
+    _, after, _ = _run(tmp_path, pages, links, previous=scanned, day=27, failing=(1,))
+    _part(
+        tmp_path, after.parent / f"scan{after.name.removeprefix('out')}", tmp_path / "second", fetch, day=27
+    )
+    assert len(opened) == len(set(opened)) == 7 and len(opened) > done  # every page once
+    second = tmp_path / "second" / lf.INVENTORY
+    with sqlite3.connect(second) as db:
+        kept = {u for (u,) in db.execute("SELECT url FROM links")}
+    assert {f"{B}/{c}" for c in "abcdef"} <= kept
+
+
+def test_a_page_robots_txt_closes_is_marked_and_counted(tmp_path: Path) -> None:
+    pages = SITE_A
+
+    def closed(url: str) -> None:
+        if url.endswith("/about"):
+            raise FetchRefused("robots_disallowed", "The publisher's robots.txt asks tools not to read this.")
+
+    opened, out, _ = _run(tmp_path, pages, _settings(join=None), gate=closed)
+    site = _coverage(out)["sites"]["www.example.gov"]
+    assert site["closed_by_robots"] == 1 and site["failed"] == 0 and f"{A}/about" in opened
+
+
+def test_a_screen_with_no_answer_joins_nothing(tmp_path: Path) -> None:
+    pages = {f"{A}/health/one": _page("https://health.example.mi.us/x")}
+    _, out, _ = _run(tmp_path, pages, _settings())
+    _rate(out, "")
+    _, again, _ = _run(tmp_path, pages, _settings(), previous=out, day=27)
+    assert "health.example.mi.us" not in _coverage(again)["sites"]
+
+
+def test_an_address_that_cannot_be_read_is_counted_and_nothing_stops(tmp_path: Path) -> None:
+    pages = {f"{A}/health/one": _page("https://[bad", "/health/two")}
+    opened, out, _ = _run(tmp_path, pages, _settings(join=None))
+    assert f"{A}/health/two" in opened
+    assert _coverage(out)["sites"]["www.example.gov"]["links"]["unreadable"] == 1

@@ -42,6 +42,7 @@ CREATE INDEX IF NOT EXISTS seen_page ON seen(page_url);
 CREATE TABLE IF NOT EXISTS sites(site TEXT PRIMARY KEY, start TEXT, joined_on TEXT, refused_on TEXT);
 CREATE TABLE IF NOT EXISTS patterns(pattern TEXT PRIMARY KEY, site TEXT, queued INTEGER, set_aside INTEGER);
 CREATE TABLE IF NOT EXISTS for_person(host TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS part_group(name TEXT PRIMARY KEY);
 """
 
 # A part's rows: everything it newly found, then how far its own group's sites got.
@@ -98,7 +99,7 @@ class Inventory:
         self.settings, self.scan, self.today = settings, scan, today
         self.path = out / lf.INVENTORY
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        if previous is not None and (previous / lf.INVENTORY).is_file():
+        if previous is not None and previous != out and (previous / lf.INVENTORY).is_file():
             shutil.copyfile(previous / lf.INVENTORY, self.path)
         self.db = sqlite3.connect(self.path)
         self.db.executescript(_SCHEMA)
@@ -280,7 +281,7 @@ class Inventory:
         """A page with no date from its publisher is opened again after recheck_days; a failed one too."""
         before = (date.fromisoformat(self.today) - timedelta(days=self.settings.recheck_days)).isoformat()
         self.db.execute(
-            "UPDATE pages SET state = 'queued' WHERE state IN ('opened', 'failed') AND opened_on <= ? "
+            "UPDATE pages SET state = 'queued' WHERE state IN ('opened', 'failed', 'closed by robots.txt') AND opened_on <= ? "
             "AND (lastmod IS NULL OR state = 'failed')",
             (before,),
         )
@@ -330,16 +331,16 @@ class Inventory:
         wait = timedelta(hours=Fetching().refused_wait_hours)
         return date.fromisoformat(self.today) - date.fromisoformat(row[0]) < wait
 
-    def _next(self, site: str) -> str | None:
+    def _next(self, site: str, backlog: bool = False) -> str | None:
         """The site's next page: never-opened before reopened, then by tier, score and age."""
         row = self.db.execute(
-            "SELECT url FROM pages WHERE site = ? AND state = 'queued' "
+            "SELECT url FROM pages WHERE site = ? AND state = 'queued' AND (NOT ? OR opened_on IS NULL) "
             "ORDER BY opened_on IS NOT NULL, tier, score DESC, seq LIMIT 1",
-            (site,),
+            (site, backlog),
         ).fetchone()
         return None if row is None else str(row[0])
 
-    def crawl(self, run: ds.PageRun, fetch: ds.FetchPage, group: str) -> int:
+    def crawl(self, run: ds.PageRun, fetch: ds.FetchPage, group: str, *, backlog: bool = False) -> int:
         """Open this group's queued pages until the job's pages or time are used, or nothing is queued. Each
         site gets a share in proportion to its cap, so their waits overlap, a large site reaches its cap and
         can't crowd out the rest. Pages any job opened today count against a site's cap. The pages opened."""
@@ -350,10 +351,12 @@ class Inventory:
                 ).fetchall()
             )
         )
+        self.db.execute("INSERT OR IGNORE INTO part_group VALUES (?)", (group,))
+        self.db.commit()
         sites = [s for s in self.sites.values() if s.group == group and not self._refused_lately(s.name)]
         opened = 0
         while opened < self.settings.max_pages_per_run and run.clock() < run.stop_at:
-            turn = self._turn(run, sites, taken)
+            turn = self._turn(run, sites, taken, backlog)
             if turn is None:
                 break
             site, url = turn
@@ -362,11 +365,12 @@ class Inventory:
             self._open(run, fetch, site, url)
         return opened
 
-    def merge(self, part: Path, group: str) -> None:
+    def merge(self, part: Path) -> None:
         """Take in one crawl job's part: every link and newly queued page it found, and how far its own group's
         sites got. A part that never arrives leaves those sites as they were and costs nothing else."""
-        own = [s.name for s in self.sites.values() if s.group == group]
         self.db.execute("ATTACH DATABASE ? AS part", (str(part),))
+        groups = {g for (g,) in self.db.execute("SELECT name FROM part.part_group")}
+        own = [s.name for s in self.sites.values() if s.group in groups]
         for everything in _TAKE_ALL:
             self.db.execute(everything)
         for name in own:
@@ -375,11 +379,13 @@ class Inventory:
         self.db.commit()
         self.db.execute("DETACH DATABASE part")
 
-    def _turn(self, run: ds.PageRun, sites: list[Site], taken: Counter[str]) -> tuple[Site, str] | None:
+    def _turn(
+        self, run: ds.PageRun, sites: list[Site], taken: Counter[str], backlog: bool
+    ) -> tuple[Site, str] | None:
         """The site furthest behind its share that has a page waiting, and that page."""
         waiting = [s for s in sites if taken[s.name] < s.cap and not s.hosts & run.stopped]
         for site in sorted(waiting, key=lambda s: (taken[s.name] + 1) / s.cap):
-            if (url := self._next(site.name)) is not None:
+            if (url := self._next(site.name, backlog)) is not None:
                 return site, url
         return None
 
@@ -395,10 +401,15 @@ class Inventory:
                 run.fail(url, e)
                 body = None
         if body is None:
-            reason = run.failures[-1].reason
+            closed = run.last_code == "robots_disallowed"
             self.db.execute(
-                "UPDATE pages SET state = 'failed', opened_on = ?, reason = ? WHERE url = ?",
-                (self.today, reason, url),
+                "UPDATE pages SET state = ?, opened_on = ?, reason = ? WHERE url = ?",
+                (
+                    "closed by robots.txt" if closed else "failed",
+                    self.today,
+                    "closed by robots.txt" if closed else run.failures[-1].reason,
+                    url,
+                ),
             )
             if urlsplit(url).hostname in run.stopped:  # a refusal: the site waits
                 self.db.execute(
@@ -436,6 +447,7 @@ class Inventory:
             sites[name] = {
                 "known": sum(states.values()), "opened": states.get("opened", 0), "left": states.get("queued", 0),
                 "failed": states.get("failed", 0), "set_aside": states.get("set aside", 0), "refused": refused,
+                "closed_by_robots": states.get("closed by robots.txt", 0),
                 "links": dict(kinds),
             }  # fmt: skip
         patterns = self.db.execute(

@@ -63,7 +63,7 @@ def matrix(settings: lf.Settings) -> dict[str, str]:
 
 def record_refusal(stops: Path, host: str, status: int | None) -> None:
     """A refusal, for every job that reads this host (access.record_stop)."""
-    record_stop(stops, host, hours=Fetching().refused_wait_hours, status=status)
+    record_stop(stops, host, hours=Fetching().refused_wait_hours, status=status, whole=True)
 
 
 def keeping_refusals[T](
@@ -94,6 +94,7 @@ def crawl_part(
     pace: Pace,
     today: str,
     clock: Callable[[], float] = time.monotonic,
+    backlog: bool = False,
 ) -> int:
     """One job's share of the crawl, written under ``out``; the pages opened."""
     inventory = Inventory(
@@ -102,7 +103,8 @@ def crawl_part(
     run = ds.PageRun(scan, inventory.hosts(), pace, robots, ds.Checkpoint(), clock=clock)
     run.stop_at = clock() + min(minutes, MAX_MINUTES) * 60
     before = _found(previous)
-    opened = inventory.crawl(run, keeping_refusals(fetch, stops), group_name(settings, number))
+    name = group_name(settings, number)
+    opened = inventory.crawl(run, keeping_refusals(fetch, stops), name, backlog=backlog)
     inventory.close()
     ds.write_text(out / FOUND, json.dumps([*before, *map(asdict, run.found)]) + "\n")
     return opened
@@ -135,7 +137,7 @@ def merge_parts(
     for number in range(len(settings.groups()) + 1):
         folder = parts / str(number)
         if (folder / lf.INVENTORY).is_file():
-            inventory.merge(folder / lf.INVENTORY, group_name(settings, number))
+            inventory.merge(folder / lf.INVENTORY)
             found += [ds.FoundDashboard(**item) for item in _found(folder)]
             merged += 1
     inventory.write_coverage(out)
@@ -158,6 +160,7 @@ def add_crawl_arguments(p: Any) -> None:
     p.add_argument("--hosts", type=Path, required=True, help="folder of recorded refusals (host-state)")
     p.add_argument("--group", type=int, required=True, help="0: the shared group; then the others in order")
     p.add_argument("--minutes", type=int, default=MAX_MINUTES, help="how long to ask for pages")
+    p.add_argument("--backlog", action="store_true", help="only pages never opened")
 
 
 def add_merge_arguments(p: Any) -> None:
@@ -182,7 +185,7 @@ def _crawl(root: Path, a: Any) -> str:
     opened = crawl_part(
         settings, scan, previous=a.previous, out=a.out, stops=a.hosts, number=a.group, minutes=a.minutes,
         fetch=ds.browser_fetch_page(allowed, allow=robots.allowed), robots=robots, pace=pace,
-        today=datetime.now(UTC).date().isoformat(),
+        today=datetime.now(UTC).date().isoformat(), backlog=a.backlog,
     )  # fmt: skip
     return f"{opened} page(s) opened"
 

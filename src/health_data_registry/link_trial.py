@@ -26,13 +26,14 @@ from health_data_registry import discovery, link_drafts, private_settings
 from health_data_registry import link_finder as lf
 from health_data_registry.access import STOPS_ENV, stopped_until
 from health_data_registry.crawl import REFUSALS
-from health_data_registry.crawl_jobs import keeping_refusals, record_refusal
+from health_data_registry.crawl_jobs import keeping_refusals, record_refusal, settings_in
 from health_data_registry.fetch import FetchResult
 from health_data_registry.link_profile import Profile, Table, file_links, profile
 from health_data_registry.registry import is_government_host
 from health_data_registry.sitemaps import BrowserRobots, Pace
 
 TRIALS_CSV: Final = lf.LINKS_DIR / "latest" / "trials.csv"
+RESERVED: Final = "reserved"
 MAX_MINUTES: Final = 60  # the workflow's step allows longer, so the run ends itself first
 COLUMNS: Final = ("url", "status", "tried_at", "sha256", "format", "person_level", "rows", "draft", "note")
 _SUFFIX: Final = {
@@ -113,11 +114,9 @@ def _keep(
     saved = out / lf.LINKS_DIR / "files" / name
     saved.parent.mkdir(parents=True, exist_ok=True)
     saved.write_bytes(got.content)
-    if (
-        found.person_level == "no"
-    ):  # nothing is taken out of a file that may hold people, or wasn't read whole
-        cleaned = (lf.clean_address(u) for u in file_links(got.content, tables))
-        inside.extend({"page_url": row["url"], "url": u} for u in dict.fromkeys(cleaned) if u is not None)
+    # Kept in the private inventory, cleaned, and never sent to the screen (link_finder.rule_for).
+    cleaned = (lf.clean_address(u) for u in file_links(got.content, tables))
+    inside.extend({"page_url": row["url"], "url": u} for u in dict.fromkeys(cleaned) if u is not None)
     report = {
         "link": dict(row),
         "file": name,
@@ -155,6 +154,40 @@ def _one(
         line.update(status="not kept", note=private_settings.where(e))
 
 
+def _queue(
+    previous: Path, settings: lf.Settings, scan: ds.Config, today: str
+) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    """What is recorded without a fetch, and what is fetched: today's reserved links when there are any."""
+    reserved = {
+        r["url"]
+        for r in discovery.read_csv(previous / TRIALS_CSV)
+        if r.get("status") == RESERVED and r.get("tried_at") == today
+    }
+    if reserved:
+        rows = discovery.read_csv(previous / lf.SCORED_CSV)
+        return [], [r for r in rows if r["url"] in reserved]
+    done: list[dict[str, Any]] = []
+    queue: list[dict[str, str]] = []
+    for row in candidates(previous, settings.trial.cutoff):
+        if why := _why_not(row, scan):
+            done.append({"url": row["url"], "status": "not fetched", "tried_at": today, "note": why})
+        elif len(queue) < settings.trial.max_per_run:
+            queue.append(row)
+    return done, queue
+
+
+def reserve(previous: Path, settings: lf.Settings, scan: ds.Config, today: str) -> int:
+    """Take each chosen link's one turn in ``trials.csv`` before anything is fetched, so it can be saved off the
+    runner first: a job killed partway never pulls a file twice."""
+    done, queue = _queue(previous, settings, scan, today)
+    taken = [{"url": r["url"], "status": RESERVED, "tried_at": today} for r in queue]
+    before = [
+        r for r in discovery.read_csv(previous / TRIALS_CSV) if r["url"] not in {t["url"] for t in taken}
+    ]
+    lf.write_csv(previous / TRIALS_CSV, COLUMNS, [*before, *done, *taken])
+    return len(taken)
+
+
 def trial(
     previous: Path,
     out: Path,
@@ -169,18 +202,13 @@ def trial(
 ) -> dict[str, int]:
     """Try the best new links and write ``trials.csv`` after each one, so a run that stops early asks for none of
     them again; the run's counts."""
-    done: list[dict[str, Any]] = []
-    queue: list[dict[str, str]] = []
-    for row in candidates(previous, settings.trial.cutoff):
-        if why := _why_not(row, scan):
-            done.append({"url": row["url"], "status": "not fetched", "tried_at": today, "note": why})
-        elif len(queue) < settings.trial.max_per_run:
-            queue.append(row)
+    done, queue = _queue(previous, settings, scan, today)
     hosts = frozenset(urlsplit(r["url"]).hostname or "" for r in queue)
     run = ds.PageRun(scan, hosts, pace, robots, ds.Checkpoint())
     run.stop_at = run.clock() + MAX_MINUTES * 60
     fetch = keeping_refusals(get, stops)
-    before = discovery.read_csv(previous / TRIALS_CSV)
+    held = {r["url"] for r in queue}
+    before = [r for r in discovery.read_csv(previous / TRIALS_CSV) if r["url"] not in held]
     inside = discovery.read_csv(previous / lf.FILE_LINKS_CSV)
     read = 0
 
@@ -219,6 +247,7 @@ def add_arguments(p: Any) -> None:
     p.add_argument("--previous", type=Path, required=True, help="local copy of the private source index")
     p.add_argument("--out", type=Path, required=True, help="folder the source-index files are written to")
     p.add_argument("--hosts", type=Path, required=True, help="folder of recorded refusals (host-state)")
+    p.add_argument("--reserve", action="store_true", help="only take the chosen links' turns in trials.csv")
 
 
 def _run(settings: Path, previous: Path, out: Path, hosts: Path) -> dict[str, int]:
@@ -239,11 +268,16 @@ def _run(settings: Path, previous: Path, out: Path, hosts: Path) -> dict[str, in
     )  # fmt: skip
 
 
-def command(settings: Path, previous: Path, out: Path, hosts: Path) -> int:
+def _reserve(settings: Path, previous: Path) -> dict[str, int]:
+    links, scan = settings_in(settings)
+    return {"links reserved": reserve(previous, links, scan, datetime.now(UTC).date().isoformat())}
+
+
+def command(settings: Path, previous: Path, out: Path, hosts: Path, only_reserve: bool = False) -> int:
     """``link-trial``: counts only are printed."""
     with private_settings.quiet_logs():
         try:
-            counts = _run(settings, previous, out, hosts)
+            counts = _reserve(settings, previous) if only_reserve else _run(settings, previous, out, hosts)
         except (ds.ScanError, private_settings.SettingsUnavailable) as e:
             print(f"::error::{e}", file=sys.stderr)
             return 1

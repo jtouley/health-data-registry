@@ -1233,7 +1233,7 @@ def _link_command(a: Any) -> int:
     if a.cmd == "link-trial":
         from health_data_registry import link_trial
 
-        return link_trial.command(a.settings, a.previous, a.out, a.hosts)
+        return link_trial.command(a.settings, a.previous, a.out, a.hosts, a.reserve)
     return link_finder.score_command(root, a.settings, a.previous, a.out)
 
 

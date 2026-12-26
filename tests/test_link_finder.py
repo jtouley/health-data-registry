@@ -197,9 +197,10 @@ def test_the_workflows_commands_parse(monkeypatch: pytest.MonkeyPatch) -> None:
         ("trial", "link-trial"),
     ):
         text = "\n".join(s.get("run", "") for s in jobs[job]["steps"])
-        line = next(x for x in text.splitlines() if f"health-data-registry {command}" in x)
-        argv = line.split("health-data-registry ", 1)[1].split(" >> ")[0].replace("${{ matrix.group }}", "1")
-        assert cli.main(shlex.split(argv)) == 0
+        lines = [x for x in text.splitlines() if f"health-data-registry {command}" in x]
+        for line in lines[-1:]:
+            argv = line.split("health-data-registry ", 1)[1].split(" >> ")[0].split(" ${{ needs")[0]
+            assert cli.main(shlex.split(argv.replace("${{ matrix.group }}", "1"))) == 0
     assert seen == ["link-groups", "link-crawl", "link-crawl", "link-merge", "score", "trial"]
     # Only the step that asks the screen holds its key, and the steps that read publishers hold no token.
     keyed = [s["name"] for s in jobs["score"]["steps"] if "DISCOVERY_SCREEN_KEY" in str(s.get("env"))]
@@ -207,10 +208,18 @@ def test_the_workflows_commands_parse(monkeypatch: pytest.MonkeyPatch) -> None:
     # A day with nothing due never takes the shared queue, and every job that reads a publisher keeps its refusals.
     assert "concurrency" not in jobs["due"] and jobs["scan"]["needs"] == "due"
     for job in ("scan", "crawl", "crawl-shared", "trial"):
-        kept = [s for s in jobs[job]["steps"] if "naming ops host-state" in s.get("run", "")]
-        assert [s["if"] for s in kept] == ["always()"], job
-    for job, step in (("trial", "Trial pull"), ("crawl", "Crawl"), ("crawl-shared", "Crawl")):
-        assert "env" not in next(s for s in jobs[job]["steps"] if s.get("name") == step)
+        saves = ("naming ops host-state", "scripts/save_crawl_part.sh")
+        kept = [s for s in jobs[job]["steps"] if any(mark in s.get("run", "") for mark in saves)]
+        assert kept and {s["if"] for s in kept} == {"always()"}, job
+    for job in ("trial", "crawl", "crawl-shared"):
+        reading = [
+            s for s in jobs[job]["steps"] if s.get("name", "").startswith(("Trial pull", "Crawl (", "Choose"))
+        ]
+        assert reading and not any("env" in s for s in reading), job
+    # A job that dies loses at most a third of its turn, and the trial saves its choice before it fetches.
+    assert sum(s.get("name", "").startswith("Save (") for s in jobs["crawl"]["steps"]) == 3
+    names = [s.get("name") for s in jobs["trial"]["steps"]]
+    assert names.index("Choose the links") < names.index("Save the choice") < names.index("Trial pull")
     # The shared group takes turns with the other publisher reads, never two at once; each other group alone.
     assert jobs["crawl-shared"]["strategy"]["max-parallel"] == 1
     assert jobs["crawl"]["concurrency"]["group"] == "link-crawl-${{ matrix.group }}"

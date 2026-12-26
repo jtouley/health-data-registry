@@ -239,8 +239,8 @@ def _address(raw: str, page_url: str) -> tuple[str, str] | None:
         return raw[:TEXT_CHARS], "mail" if lowered.startswith("m") else "phone"
     try:
         absolute = urljoin(page_url, raw)
-    except ValueError:
-        return None
+    except ValueError:  # kept as a count (coverage's links by kind), never the text itself
+        return "unreadable:", "unreadable"
     if absolute.lower().startswith("http://"):  # recorded, never fetched
         return redact_url(absolute), ""
     clean = clean_address(absolute)

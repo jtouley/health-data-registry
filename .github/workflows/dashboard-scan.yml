@@ -155,7 +155,7 @@ jobs:
             || { echo "::error::The sitemap copies could not be read."; exit 1; }
           mkdir -p previous
           uv run --no-sync hf download "$index" --repo-type dataset --include "dashboards/**" \
-            --include "links/latest/*" --local-dir previous > /dev/null 2>&1 \
+            --include "links/latest/*" --include "links/parts/*" --local-dir previous > /dev/null 2>&1 \
             || { echo "::error::The last scan could not be read."; exit 1; }
 
       # A host that gave a job of ours a refusal isn't asked by this one either, until its wait is over.
@@ -203,7 +203,7 @@ jobs:
           uv run --no-sync hf upload "$repo" run/dashboards dashboards --repo-type dataset --private \
             --exclude "*.tmp" --commit-message "Dashboard scan ${GITHUB_RUN_ID}"
           if [ -d run/links ]; then
-            uv run --no-sync hf upload "$repo" run/links links --repo-type dataset --private \
+            uv run --no-sync hf upload "$repo" run/links links --repo-type dataset --private --delete "parts/*" \
               --exclude "*.tmp" --commit-message "Links ${GITHUB_RUN_ID}" > /dev/null 2>&1 \
               || { echo "::error::The links could not be uploaded."; exit 1; }
           fi
@@ -215,7 +215,7 @@ jobs:
 
   crawl-shared:
     name: Crawl the shared sites
-    needs: scan
+    needs: [due, scan]
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.scan.outputs.shared == 'true' }}
     strategy:
       fail-fast: false
@@ -260,41 +260,50 @@ jobs:
             || { echo "::error::The link inventory could not be read."; exit 1; }
           uv run --no-sync health-data-registry host-state --to "$RUNNER_TEMP/host-state"
       # No token here: this step opens publishers' pages.
-      - name: Crawl
-        timeout-minutes: 70
+      - name: Crawl (1 of 3)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 30
         run: |
           from=previous
           # The second turn goes on from the first one's part.
           if [ -d "previous/links/parts/${GITHUB_RUN_ID}/0" ]; then from="previous/links/parts/${GITHUB_RUN_ID}/0"; fi
-          uv run --no-sync health-data-registry link-crawl --settings "$RUNNER_TEMP/settings" --previous "$from" --out run --hosts "$RUNNER_TEMP/host-state" --group "0" --minutes 60
-      - name: Upload this job's part and any refusal
+          uv run --no-sync health-data-registry link-crawl --settings "$RUNNER_TEMP/settings" --previous "$from" --out run --hosts "$RUNNER_TEMP/host-state" --group "0" --minutes 20 ${{ needs.due.outputs.backlog == 'true' && '--backlog' || '' }}
+      - name: Save (1 of 3)
         if: always()
         env:
           HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
           PART: 0
+        run: bash scripts/save_crawl_part.sh
+      # No token here: this step opens publishers' pages.
+      - name: Crawl (2 of 3)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 30
         run: |
-          if [ -d "$RUNNER_TEMP/host-state/hosts" ]; then
-            state=$(uv run --no-sync python -m health_data_registry.naming ops host-state)
-            uv run --no-sync python -m health_data_registry.naming assert-private "$state"
-            uv run --no-sync hf upload "$state" "$RUNNER_TEMP/host-state/hosts" hosts --repo-type dataset --private \
-              --exclude "*.tmp" --commit-message "Link crawl ${GITHUB_RUN_ID}" > /dev/null 2>&1 \
-              || { echo "::error::The refusal record could not be uploaded."; exit 1; }
-          fi
-          [ -d run/links ] || exit 0
-          repo=$(uv run --no-sync python -m health_data_registry.naming ops source-index)
-          uv run --no-sync python -m health_data_registry.naming assert-private "$repo"
-          # Jobs side by side commit to one dataset, so an upload that loses the race is sent again.
-          for attempt in 1 2 3 4 5; do
-            uv run --no-sync hf upload "$repo" run "links/parts/${GITHUB_RUN_ID}/$PART" --repo-type dataset \
-              --private --exclude "*.tmp" --commit-message "Link crawl ${GITHUB_RUN_ID}" > /dev/null 2>&1 && exit 0
-            sleep $((attempt * 20))
-          done
-          echo "::error::This job's part could not be uploaded."
-          exit 1
+          from=run
+          uv run --no-sync health-data-registry link-crawl --settings "$RUNNER_TEMP/settings" --previous "$from" --out run --hosts "$RUNNER_TEMP/host-state" --group "0" --minutes 20 ${{ needs.due.outputs.backlog == 'true' && '--backlog' || '' }}
+      - name: Save (2 of 3)
+        if: always()
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+          PART: 0
+        run: bash scripts/save_crawl_part.sh
+      # No token here: this step opens publishers' pages.
+      - name: Crawl (3 of 3)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 30
+        run: |
+          from=run
+          uv run --no-sync health-data-registry link-crawl --settings "$RUNNER_TEMP/settings" --previous "$from" --out run --hosts "$RUNNER_TEMP/host-state" --group "0" --minutes 20 ${{ needs.due.outputs.backlog == 'true' && '--backlog' || '' }}
+      - name: Save (3 of 3)
+        if: always()
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+          PART: 0
+        run: bash scripts/save_crawl_part.sh
 
   crawl:
     name: Crawl group ${{ matrix.group }}
-    needs: scan
+    needs: [due, scan]
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.scan.outputs.links == 'true' && needs.scan.outputs.groups != '[]' }}
     strategy:
       fail-fast: false
@@ -337,35 +346,44 @@ jobs:
             || { echo "::error::The link inventory could not be read."; exit 1; }
           uv run --no-sync health-data-registry host-state --to "$RUNNER_TEMP/host-state"
       # No token here: this step opens publishers' pages.
-      - name: Crawl
-        timeout-minutes: 100
+      - name: Crawl (1 of 3)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 40
         run: |
           from=previous
-          uv run --no-sync health-data-registry link-crawl --settings "$RUNNER_TEMP/settings" --previous "$from" --out run --hosts "$RUNNER_TEMP/host-state" --group "${{ matrix.group }}" --minutes 90
-      - name: Upload this job's part and any refusal
+          uv run --no-sync health-data-registry link-crawl --settings "$RUNNER_TEMP/settings" --previous "$from" --out run --hosts "$RUNNER_TEMP/host-state" --group "${{ matrix.group }}" --minutes 30 ${{ needs.due.outputs.backlog == 'true' && '--backlog' || '' }}
+      - name: Save (1 of 3)
         if: always()
         env:
           HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
           PART: ${{ matrix.group }}
+        run: bash scripts/save_crawl_part.sh
+      # No token here: this step opens publishers' pages.
+      - name: Crawl (2 of 3)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 40
         run: |
-          if [ -d "$RUNNER_TEMP/host-state/hosts" ]; then
-            state=$(uv run --no-sync python -m health_data_registry.naming ops host-state)
-            uv run --no-sync python -m health_data_registry.naming assert-private "$state"
-            uv run --no-sync hf upload "$state" "$RUNNER_TEMP/host-state/hosts" hosts --repo-type dataset --private \
-              --exclude "*.tmp" --commit-message "Link crawl ${GITHUB_RUN_ID}" > /dev/null 2>&1 \
-              || { echo "::error::The refusal record could not be uploaded."; exit 1; }
-          fi
-          [ -d run/links ] || exit 0
-          repo=$(uv run --no-sync python -m health_data_registry.naming ops source-index)
-          uv run --no-sync python -m health_data_registry.naming assert-private "$repo"
-          # Jobs side by side commit to one dataset, so an upload that loses the race is sent again.
-          for attempt in 1 2 3 4 5; do
-            uv run --no-sync hf upload "$repo" run "links/parts/${GITHUB_RUN_ID}/$PART" --repo-type dataset \
-              --private --exclude "*.tmp" --commit-message "Link crawl ${GITHUB_RUN_ID}" > /dev/null 2>&1 && exit 0
-            sleep $((attempt * 20))
-          done
-          echo "::error::This job's part could not be uploaded."
-          exit 1
+          from=run
+          uv run --no-sync health-data-registry link-crawl --settings "$RUNNER_TEMP/settings" --previous "$from" --out run --hosts "$RUNNER_TEMP/host-state" --group "${{ matrix.group }}" --minutes 30 ${{ needs.due.outputs.backlog == 'true' && '--backlog' || '' }}
+      - name: Save (2 of 3)
+        if: always()
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+          PART: ${{ matrix.group }}
+        run: bash scripts/save_crawl_part.sh
+      # No token here: this step opens publishers' pages.
+      - name: Crawl (3 of 3)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 40
+        run: |
+          from=run
+          uv run --no-sync health-data-registry link-crawl --settings "$RUNNER_TEMP/settings" --previous "$from" --out run --hosts "$RUNNER_TEMP/host-state" --group "${{ matrix.group }}" --minutes 30 ${{ needs.due.outputs.backlog == 'true' && '--backlog' || '' }}
+      - name: Save (3 of 3)
+        if: always()
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+          PART: ${{ matrix.group }}
+        run: bash scripts/save_crawl_part.sh
 
   merge:
     name: Merge the crawl's parts
@@ -509,6 +527,20 @@ jobs:
             --local-dir previous > /dev/null 2>&1 \
             || { echo "::error::The scored links could not be read."; exit 1; }
           uv run --no-sync health-data-registry host-state --to "$RUNNER_TEMP/host-state"
+      # Each chosen link's one turn is taken and saved first, so a job that dies never pulls a file twice.
+      - name: Choose the links
+        run: |
+          uv run --no-sync health-data-registry link-trial --reserve --settings "$RUNNER_TEMP/settings" --previous previous --out run --hosts "$RUNNER_TEMP/host-state"
+      - name: Save the choice
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+        run: |
+          [ -f previous/links/latest/trials.csv ] || exit 0
+          repo=$(uv run --no-sync python -m health_data_registry.naming ops source-index)
+          uv run --no-sync python -m health_data_registry.naming assert-private "$repo"
+          uv run --no-sync hf upload "$repo" previous/links/latest/trials.csv links/latest/trials.csv \
+            --repo-type dataset --private --commit-message "Link trial ${GITHUB_RUN_ID}" > /dev/null 2>&1 \
+            || { echo "::error::The chosen links could not be saved, so none is fetched."; exit 1; }
       # No token here: this step opens publishers' pages and reads their files.
       - name: Trial pull
         timeout-minutes: 70

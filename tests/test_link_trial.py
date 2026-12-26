@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +17,7 @@ from health_data_registry import link_finder as lf
 from health_data_registry import link_trial as lt
 from health_data_registry.access import stopped_until
 from health_data_registry.crawl import REFUSALS
+from health_data_registry.crawl_jobs import record_refusal
 from health_data_registry.link_profile import profile
 from health_data_registry.site_crawl import Inventory
 from health_data_registry.sitemaps import Pace
@@ -252,3 +253,27 @@ def test_a_file_that_cannot_be_kept_costs_only_itself(
     _trial(tmp_path, tmp_path / "out", lambda url, hosts: _got(url, CSV))
     rows = {r["url"]: r["status"] for r in discovery.read_csv(tmp_path / "out" / lt.TRIALS_CSV)}
     assert rows == {f"{HOST}/a.csv": "not kept", f"{HOST}/b.csv": "read"}
+
+
+def test_a_job_killed_mid_trial_never_pulls_the_file_again(tmp_path: Path) -> None:
+    _scored(tmp_path, [(f"{HOST}/a.csv", "csv", 0.95), (f"{HOST}/b.csv", "csv", 0.9)])
+    settings = lf.load_settings(FIXTURES)
+    assert settings is not None
+    scan = ds.load_config(write_settings(tmp_path))
+    assert lt.reserve(tmp_path, settings, scan, "2026-12-26") == 2  # saved off the runner before any fetch
+    asked: list[str] = []
+
+    def dies(url: str, hosts: frozenset[str]) -> fetch.FetchResult:
+        asked.append(url)
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        _trial(tmp_path, tmp_path / "out", dies)
+    # The next day's job starts from the dataset, which holds the choice and nothing else.
+    assert lt.candidates(tmp_path, settings.trial.cutoff) == [] and asked == [f"{HOST}/a.csv"]
+
+
+def test_a_refusal_rests_a_host_the_whole_wait_a_429_included(tmp_path: Path) -> None:
+    record_refusal(tmp_path, "www.example.gov", 429)
+    until = stopped_until("www.example.gov", root=tmp_path)
+    assert until and datetime.fromisoformat(until) - datetime.now(UTC) > timedelta(days=6)

@@ -540,6 +540,7 @@ class PageRun:
     stopped: set[str] = field(default_factory=set)
     loads: int = 0
     tried: int = 0
+    last_code: str | None = None  # the last failure's refusal code, when it was a refusal
     stop_at: float = 0.0
     links: Inventory | None = None
 
@@ -573,6 +574,7 @@ class PageRun:
 
     def fail(self, url: str, err: BaseException) -> None:
         reason = _reason(err)
+        self.last_code = getattr(err, "code", None)
         self.failures.append(PageFailure(url, reason))
         self.checkpoint.failed.pop(url, None)  # to the back of the line
         self.checkpoint.failed[url] = reason
@@ -1036,7 +1038,11 @@ def open_inventory(
         return None
     if links is None:
         return None
-    return Inventory(links, config, out=out, previous=previous, sitemaps=sitemaps, today=day)
+    inventory = Inventory(links, config, out=out, previous=previous, sitemaps=sitemaps, today=day)
+    if previous is not None:
+        for part in sorted((previous / link_finder.LINKS_DIR / "parts").glob(f"*/*/{link_finder.INVENTORY}")):
+            inventory.merge(part)
+    return inventory
 
 
 def _links_unusable(settings: Path) -> bool:
