@@ -3,7 +3,7 @@ kind: DataContract
 id: detroit_dhd_resp_ed_demographics
 name: Detroit emergency department visit shares by age and by race and ethnicity (Respiratory Virus Dashboard,
   Illness)
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -11,14 +11,14 @@ description:
     and by race and ethnicity.
   usage: Read one diagnosis and one group. Never add shares. The weekly share of all visits is detroit_dhd_resp_ed_weekly.
     Read live; never stored.
-  limitations: 'A dashboard, not a dataset: the period is not on these charts, and the layout hash stops the
+  limitations: 'A dashboard, not a dataset: the period is not a column of this table, and the layout hash stops the
     load if columns change.'
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness
     description: Dashboard view read (fetched 2026-12-23)
 context:
-  instructions: "Shares for COVID-19, influenza and RSV emergency department visits in Detroit, split by age group and by race and ethnicity, from the city's respiratory virus dashboard. The charts carry no date or week."
+  instructions: "Shares for COVID-19, influenza and RSV emergency department visits and hospitalizations in Detroit, split by age group and by race and ethnicity, from the city's respiratory virus dashboard. Each row says its season and visit type; none carries a date or week."
 servers:
 - id: detroit_tableau
   server: codtableau.detroitmi.gov
@@ -37,11 +37,11 @@ schema:
     instructions: "Read one illness and one age group or race and ethnicity group."
     constraints:
       - id: share-base
-        constraint: "Do not give a share as out of all emergency department visits, or out of that illness's visits, without saying that which it is has not been confirmed."
+        constraint: "Do not give a share as out of all emergency department visits: for each illness the shares add up to 100%, so each is a share of that illness's own visits in the chart."
       - id: not-a-count
         constraint: "Do not turn a share into a number of visits, cases or people."
       - id: shares-not-added
-        constraint: "Do not add shares across illnesses, age groups or race and ethnicity groups without saying that what each share is out of is not confirmed."
+        constraint: "Do not add shares across illnesses, age groups or race and ethnicity groups: each share is out of its own illness's visits, so different illnesses have different bases."
       - id: season-and-type
         constraint: "Do not give a share without its season and visit type, or as a week's figure: the charts carry no date."
       - id: not-across-bases
@@ -71,7 +71,7 @@ schema:
       organismResistance: null
       period: null
       provisionalFlag: null
-    description: Diagnosis1 names the condition. The period is not on these charts.
+    description: Diagnosis1 names the condition. The period is the season column; no row carries a date.
   properties:
   - name: view
     physicalType: VARCHAR
@@ -177,6 +177,13 @@ schema:
     - property: flagFor
       value: share
   quality:
+  - id: shares_add_to_one
+    dimension: consistency
+    severity: warn
+    type: sql
+    description: "An illness's shares on one chart don't add up to 100%, so they may not all be shares of that illness's own visits."
+    query: "SELECT COUNT(*) FROM (SELECT worksheet, diagnosis FROM {object} GROUP BY worksheet, diagnosis HAVING ABS(SUM(share) - 1) > 0.001) AS g"
+    mustBe: 0
   - id: grain_unique
     dimension: uniqueness
     severity: error
@@ -227,6 +234,9 @@ customProperties:
       are still read so a marker that appears later is kept.'
 - property: evidence
   value:
+  - retrieved_at: "2026-12-26T06:01Z"
+    url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness?:embed=y&:showVizHome=no
+    read: "The season filter opens on 2026-2027. Our arithmetic on the chart data: each illness's shares add up to 1 on each of the two charts."
   - retrieved_at: '2026-12-23T01:28:14Z'
     url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness?:embed=y&:showVizHome=no
     user_agent: health-data-registry/0.0.1 (+https://github.com/jtouley/health-data-registry)
@@ -246,10 +256,7 @@ customProperties:
     not_read: Diagnoses by Week is detroit_dhd_resp_ed_weekly. Geometry is not on these charts.
 - property: openQuestions
   value:
-  - 'Unit: SUM(Count) is a fraction. Is it each diagnosis''s visits split across the group, or a share of
-    all emergency department visits? Until that is confirmed, the figure is returned as published and never
-    turned into a count.'
-  - 'Period: these charts have no week. The Illness tab''s Case Timestamp showed a date with a year on 2026-12-23;
-    that date is not on these rows, so no time series is defined.'
+  - 'Period: the charts follow the page''s season filter (2026-2027 when read on 2026-12-26) and no row carries
+    it or a date, so no time series is defined.'
   - 'Licence: no terms of use are stated. Maintainer to confirm that live, unstored reads with attribution
     are acceptable.'

@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_resp_ed_demographics.odcs.yaml
     contract_id: detroit_dhd_resp_ed_demographics
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     primary_key: []
     staging_extensions:
     - name: label_columns

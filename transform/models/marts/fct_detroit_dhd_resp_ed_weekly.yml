@@ -88,9 +88,8 @@ models:
         name: fct_detroit_dhd_resp_ed_weekly_week_ending_not_null
   - name: share_of_ed_visits
     data_type: double
-    description: 'The share of all emergency department visits in the week that were diagnosed with this illness,
-      exactly as the chart''s data carry it: a fraction (e.g. 0.0042), which the chart''s axis labels ''Percent
-      of All ED Visits'' (so 0.0042 would show as 0.42%). Never recomputed.'
+    description: 'The share of all visits of the row''s visit type in the week that were diagnosed with this illness,
+      exactly as the chart''s data carry it: a fraction (0.0042 is 0.42%). Never recomputed.'
     meta:
       logical_type: number
       physical_type: DOUBLE

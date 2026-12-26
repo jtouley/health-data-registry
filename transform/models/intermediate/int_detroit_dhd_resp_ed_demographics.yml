@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_resp_ed_demographics.odcs.yaml
     contract_id: detroit_dhd_resp_ed_demographics
-    contract_version: 0.2.0
+    contract_version: 0.3.0
   data_tests:
   - odcs_check:
       name: detroit_dhd_resp_ed_demographics_has_rows
@@ -27,6 +27,20 @@ models:
           rule: has_rows
           contract: contracts/detroit_dhd_resp_ed_demographics.odcs.yaml
           checks: This copy of the source has no rows, so there is nothing to answer from.
+  - odcs_check:
+      name: detroit_dhd_resp_ed_demographics_shares_add_to_one
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM (SELECT worksheet, diagnosis FROM {object} GROUP BY worksheet, diagnosis
+          HAVING ABS(SUM(share) - 1) > 0.001) AS g
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: consistency
+          rule: shares_add_to_one
+          contract: contracts/detroit_dhd_resp_ed_demographics.odcs.yaml
+          checks: An illness's shares on one chart don't add up to 100%, so they may not all be shares of that illness's
+            own visits.
   - odcs_check:
       name: detroit_dhd_resp_ed_demographics_grain_unique
       arguments:

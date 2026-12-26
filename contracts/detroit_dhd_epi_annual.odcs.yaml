@@ -2,16 +2,16 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_epi_annual
 name: Detroit and Michigan annual cases and rates (Detroit Health Department Epidemiology Dashboard)
-version: 0.6.0
+version: 0.7.0
 status: draft
 domain: infectious_disease
 description:
-  purpose: "Annual case counts and rates for Detroit and for Michigan, as the Detroit Health Department's Epidemiology Dashboard charts them, for tuberculosis, chlamydia, gonorrhea, hepatitis B, hepatitis C and syphilis (primary and secondary, late and late latent, congenital)."
+  purpose: "Annual case counts and rates for Detroit and for Michigan, as the Detroit Health Department's Epidemiology Dashboard charts them, for tuberculosis, chlamydia, gonorrhea, hepatitis B, hepatitis C and syphilis (primary and secondary, latent including unknown duration or late, congenital)."
   usage: "Read one condition, place and year; compare Detroit with Michigan side by side; never add rates, and never add Detroit to Michigan. Read from this source's private copy of dated reads of the dashboard, read once a week and never published; when the copy can't be read, the dashboard is read live for that answer."
-  limitations: "A dashboard, not a dataset: the rate's denominator and the case definitions are not in the data, and the layout can change without notice (the worksheet layout hash stops the load when it does)."
+  limitations: "A dashboard, not a dataset: what its figures mean is in the footnote on each tab, not in the data. Case counts are confirmed and probable cases, preliminary and subject to change; the tuberculosis rates use another population than the other rates; and the layout can change without notice (the worksheet layout hash stops the load when it does)."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/MainMenu", description: "Dashboard read (fetched 2026-11-24)"}
-    - {type: businessDefinition, url: "https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/NotesResources", description: "The dashboard's Notes/Resources tab (fetched 2026-11-24; its text was not reviewed, see openQuestions)"}
+    - {type: businessDefinition, url: "https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/NotesResources", description: "The dashboard's Notes/Resources tab (read 2026-12-26): links, among them CDC's case definitions"}
 servers:
   - id: detroit_tableau
     server: codtableau.detroitmi.gov
@@ -48,7 +48,7 @@ schema:
           organismResistance: null
           period: year
           provisionalFlag: null
-        description: "The worksheet names the condition (TByear, ChlamydiaYear ...). Case definition, case status and provisional status are not published in the data."
+        description: "The worksheet names the condition (TByear, ChlamydiaYear ...). No field carries case definition, case status or provisional status; the footnote on each tab states the last two for all its figures (confirmed and probable; preliminary)."
     properties:
       - name: view
         physicalType: VARCHAR
@@ -64,7 +64,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The yearly chart the row was read from, which names the condition: TByear (tuberculosis), ChlamydiaYear, GonorrheaYear, HepByear (hepatitis B), HepCyear (hepatitis C), SyphilisPSyear (primary and secondary syphilis), SyphilisLyear (late syphilis), SyphilisCyear (congenital syphilis)."
+        description: "The yearly chart the row was read from, which names the condition: TByear (tuberculosis), ChlamydiaYear, GonorrheaYear, HepByear (hepatitis B), HepCyear (hepatitis C), SyphilisPSyear (primary and secondary syphilis), SyphilisLyear (latent syphilis, including unknown duration or late, by the tab's footnote), SyphilisCyear (congenital syphilis)."
         enum: [{value: TByear}, {value: ChlamydiaYear}, {value: GonorrheaYear}, {value: HepByear}, {value: HepCyear}, {value: SyphilisPSyear}, {value: SyphilisLyear}, {value: SyphilisCyear}]
         customProperties:
           - {property: role, value: dimension}
@@ -103,11 +103,11 @@ schema:
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "The case rate the chart plots for the place and year. The dashboard does not state its denominator in the data (see openQuestions), so it is shown as published, never recomputed."
+        description: "The case rate the chart plots for the place and year, per 100,000 population (congenital syphilis: per 100,000 live births), as published and never recomputed. The footnotes name the 2020 Census population for tuberculosis and American Community Survey 1-year estimates for chlamydia, gonorrhea, hepatitis B, hepatitis C and primary, secondary and latent syphilis; none for congenital syphilis."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: "SUM(Rate)"}
-          - {property: unit, value: "as published (denominator unconfirmed)"}
+          - {property: unit, value: "per 100,000 population (congenital syphilis: per 100,000 live births)"}
       - name: cases_flag
         physicalType: VARCHAR
         logicalType: string
@@ -180,11 +180,20 @@ customProperties:
   - {property: attribution, value: 'Data from the City of Detroit Health Department (DHD) dashboards, which state no terms of reuse; kept privately, never published.'}
   - {property: citation, value: "City of Detroit Health Department. Epidemiology Dashboard. https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/MainMenu"}
   - {property: refresh, value: annual}
-  - {property: rateDenominator, value: "unresolved: not stated in the dashboard's data; see openQuestions"}
-  - {property: geographyBasis, value: "unresolved: the dashboard does not say whether cases are counted by residence"}
+  - {property: rateDenominator, value: "as the tabs state it (read 2026-12-26): tuberculosis per 100,000 of the 2020 Census population counts printed on the tab; chlamydia, gonorrhea, hepatitis B, hepatitis C, primary and secondary and latent syphilis per 100,000 of American Community Survey 1-year estimates; congenital syphilis per 100,000 live births, its population source not named"}
+  - {property: geographyBasis, value: "residence: the Notes/Resources tab says a person first reported to live in Detroit is removed once their address is updated (read 2026-12-26)"}
   - {property: unreliableRule, value: {kind: none, description: "None stated for the yearly charts: no value in them is marked suppressed or unreliable. (Other charts on the same dashboard show '<6' for small counts; those charts are not read here.)"}}
   - property: evidence
     value:
+      - retrieved_at: "2026-12-26T05:54Z"
+        url: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/TB?:embed=y&:showVizHome=no
+        read: "The footnote: 'Case counts include confirmed and probable cases reported in the MDSS' and rates 'calculated using US 2020 Census population data'. The headline total is computed by the TB Summary worksheet."
+      - retrieved_at: "2026-12-26T05:56Z"
+        url: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/Syphilis-L?:embed=y&:showVizHome=no
+        read: "The footnote: rates use 'ACS 1-year population estimates'; 'latent syphilis numbers have been corrected to include Unknown Duration or Late syphilis cases'. The headline total is a text box, not a worksheet, as on the chlamydia, hepatitis C and syphilis tabs."
+      - retrieved_at: "2026-12-26T05:57Z"
+        url: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/NotesResources?:embed=y&:showVizHome=no
+        read: "'we may find that a person who was originally reported to live in Detroit no longer does. This person would be removed from our dataset'; 'A person's case status may also change'."
       - retrieved_at: "2026-11-24T21:03Z to 21:18Z"
         user_agent: "health-data-registry/0.0.1 (+https://github.com/jtouley/health-data-registry)"
         robots_txt: "404 (none published)"
@@ -208,11 +217,10 @@ customProperties:
         read: "HepByear: 12 rows, 2019-2024, the same columns as the other yearly charts. The tab's footnote: confirmed and probable cases reported in MDSS; rates use ACS 1-year population estimates; all numbers preliminary."
   - property: openQuestions
     value:
-      - "Rate denominator: not in the data. The figures fit per 100,000 population (e.g. TB, Detroit 2024: 44 cases, rate 6.81) and, for congenital syphilis, per 100,000 live births (Detroit 2019: 6 cases, rate 64.2), but that is inferred, not stated. Maintainer to confirm from DHD before any rate is compared with another source."
-      - "Population source and year for the rates (Census estimates? which vintage?) are not stated."
-      - "Case definitions and status (confirmed only, or confirmed and probable; hepatitis C acute, chronic or both; late syphilis stage names) are not in the data; the Notes/Resources tab was fetched but its text has not been reviewed."
-      - "Is a case counted by the person's residence in Detroit, or by the reporting provider? (geographyBasis is unresolved until then.)"
-      - "Years: the STI and hepatitis charts end in 2024 and TB in 2025 on 2026-11-24; the dashboard's STI timestamp reads Feb 10, 2026. Is 2024 final?"
+      - "Congenital syphilis: the tab does not name the source of its live births (it lists the American Community Survey and MDHHS Vital Statistics among its data sources)."
+      - "Which year of American Community Survey 1-year estimate divides each year's rate, and what stands for 2020, is not stated."
+      - "Are the hepatitis B and C counts acute, chronic or both? Which year's CDC case definition is used for each condition? Neither is stated."
+      - "Years: the STI and hepatitis charts end in 2024 and TB in 2025 (2026-12-26); every tab says all numbers are preliminary and subject to change."
       - "Licence: no terms of use are stated. Storage: decided: maintainer, 23 Dec 2026. No terms of use are stated; dated reads are kept in this source's own private store and never published."
       - "GBD causes: hepatitis C is not mapped (GBD splits acute hepatitis C from cirrhosis and liver cancer due to hepatitis C; which one the dashboard's count matches is not stated)."
       - "Gonorrhea and hepatitis B were added from the 2026-12-26 reads; HIV has its own layout and its own source, detroit_dhd_hiv_annual."

@@ -1283,9 +1283,9 @@ datasets:
   # detroit_dhd_covid_archive_daily
   detroit_dhd_covid_archive_daily:
     contract: contracts/detroit_dhd_covid_archive_daily.odcs.yaml
-    contract_version: 0.5.0
+    contract_version: 0.5.1
     # what the live read of detroit_dhd_covid_archive_daily runs
-    contract_sha256: e4099e2edf356eaede3a676f38850b7338ad0b13998200f4ba2387be9c0494c6
+    contract_sha256: af3e41999c9fb6f679536f884d21ac03b09da71298af22905b70893bc4793ee3
     mart_contract: contracts/models/fct_detroit_dhd_covid_archive_daily.odcs.yaml
     mart_contract_sha256: 0d073ff8397d8c69c7dcc75763e10734665320ac28e0c0b99df0b93c6f031251
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -1676,9 +1676,9 @@ datasets:
   # detroit_dhd_covid_hospital
   detroit_dhd_covid_hospital:
     contract: contracts/detroit_dhd_covid_hospital.odcs.yaml
-    contract_version: 0.1.1
+    contract_version: 0.1.2
     # what the live read of detroit_dhd_covid_hospital runs
-    contract_sha256: 23023465a105dc93cc7471a07714b0c9be1c5dac8172b7d9d9fc07f6f4baa0e2
+    contract_sha256: 0176bfb9f2a2155f5656544d075b80c23fbe1db19dc421b6c69b5a2b91c24f7d
     mart_contract: contracts/models/fct_detroit_dhd_covid_hospital.odcs.yaml
     mart_contract_sha256: 822b30bf562f48b14f50f86fac89390384d5ba5688fcc782ef3e21d82aa0f86e
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -1776,9 +1776,9 @@ datasets:
   # detroit_dhd_covid_vax_age
   detroit_dhd_covid_vax_age:
     contract: contracts/detroit_dhd_covid_vax_age.odcs.yaml
-    contract_version: 0.1.1
+    contract_version: 0.1.2
     # what the live read of detroit_dhd_covid_vax_age runs
-    contract_sha256: 540d9cb582bf55ce507e63497b1ebfb4f67de02951fec5e5c2fed61e29a86b84
+    contract_sha256: 8047630bd0ac29505ba8948759ec0fc480a80ca1d043b4729ce437b34cb0886b
     mart_contract: contracts/models/fct_detroit_dhd_covid_vax_age.odcs.yaml
     mart_contract_sha256: bd38381176afe1237a330e9fc68dc3ab949f79be803efc079c8183b394737a27
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -2181,9 +2181,9 @@ datasets:
   # detroit_dhd_covid_vax_sex
   detroit_dhd_covid_vax_sex:
     contract: contracts/detroit_dhd_covid_vax_sex.odcs.yaml
-    contract_version: 0.1.2
+    contract_version: 0.1.3
     # what the live read of detroit_dhd_covid_vax_sex runs
-    contract_sha256: 20c0fea576b40fa8251cb7088d4fa1fd677ccf375692b5acdba938513b6a299f
+    contract_sha256: a78c7b3b5dfd5e5ea6a1d75d89a6b281147e733b9416303d4799f8122f5f7118
     mart_contract: contracts/models/fct_detroit_dhd_covid_vax_sex.odcs.yaml
     mart_contract_sha256: d20cfa22e596a7917eb61fc570c43be157c1ae446cb8506a9666db946e57d41c
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -2490,11 +2490,11 @@ datasets:
   # detroit_dhd_epi_annual
   detroit_dhd_epi_annual:
     contract: contracts/detroit_dhd_epi_annual.odcs.yaml
-    contract_version: 0.6.0
+    contract_version: 0.7.0
     # what the live read of detroit_dhd_epi_annual runs
-    contract_sha256: 65c80529c3b3076788573215bc00a4b73aaaef63add8cfc95c2753a9b514f8bf
+    contract_sha256: 7346ae711c261f6f1f1056c6bcfbe8df9f816f745f458cac9e3b054fc2dc98fe
     mart_contract: contracts/models/fct_detroit_dhd_epi_annual.odcs.yaml
-    mart_contract_sha256: 6c47fc93773ff28072bc30d79af1552a83adefd3f6aadfe8c9d9412324dc9de2
+    mart_contract_sha256: 1d0c26586a62536134d0a9e0f536d7ac5400eef58da1a13b8da1592b9a0586b5
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
     raw_fields:
     - Location (alias)
@@ -2907,9 +2907,9 @@ datasets:
   # detroit_dhd_measles_cases
   detroit_dhd_measles_cases:
     contract: contracts/detroit_dhd_measles_cases.odcs.yaml
-    contract_version: 0.1.1
+    contract_version: 0.1.2
     # what the live read of detroit_dhd_measles_cases runs
-    contract_sha256: b6a723a87222d315f112866fdae5db98f11e458f87231f876c1fca7bcbcff366
+    contract_sha256: c48fcbbb0b815f094c30a04c39e2b5b4119c99bc41c8d3bdbbe04bd2e6e944c1
     mart_contract: contracts/models/fct_detroit_dhd_measles_cases.odcs.yaml
     mart_contract_sha256: 9a33616f326e127fb5fa7b845b875726fd9470d7c883ca433df559130b64e093
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -3027,9 +3027,9 @@ datasets:
   # detroit_dhd_measles_vaccination
   detroit_dhd_measles_vaccination:
     contract: contracts/detroit_dhd_measles_vaccination.odcs.yaml
-    contract_version: 0.1.2
+    contract_version: 0.2.0
     # what the live read of detroit_dhd_measles_vaccination runs
-    contract_sha256: 7bda0f3299ed661114f9a90a028938c567673ddf9ae9006df3ae545b90731e34
+    contract_sha256: 04645ce6629325cdea526b7d4d68def6045ba1f9471832dae94acc15b35201d5
     mart_contract: contracts/models/fct_detroit_dhd_measles_vaccination.odcs.yaml
     mart_contract_sha256: 39a7547b15416403c5141a8ea7fceb08895409407677937160f33131f5c6f5a8
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -3122,9 +3122,9 @@ datasets:
   # detroit_dhd_resp_ed_demographics
   detroit_dhd_resp_ed_demographics:
     contract: contracts/detroit_dhd_resp_ed_demographics.odcs.yaml
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     # what the live read of detroit_dhd_resp_ed_demographics runs
-    contract_sha256: 8494187779debd74fc71f15cd29337c969a35578fe79679bbbf6803035dde343
+    contract_sha256: d426e486fbb313095491e88bf76e67e87bb424cdb4b0716902c943416c42d912
     mart_contract: contracts/models/fct_detroit_dhd_resp_ed_demographics.odcs.yaml
     mart_contract_sha256: 944dc26d7afea16724fd5265c650079349cdc9011bb749dcc8fb59fa4b95ecbb
     staging_steps_sha256: d214337535a863edb121d5201f5f320591e96a7c71008c8e076dd0cb3fc1ff25
@@ -3256,11 +3256,11 @@ datasets:
   # detroit_dhd_resp_ed_weekly
   detroit_dhd_resp_ed_weekly:
     contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
-    contract_version: 0.5.0
+    contract_version: 0.6.0
     # what the live read of detroit_dhd_resp_ed_weekly runs
-    contract_sha256: b92954184b4538fb948b2b0d2f8a83f1706ff6dc7098c849e6ac60d228d5d092
+    contract_sha256: 896d0b6c5275ee9e721c4841b012e6a59962c72db7c9809b0d15e83534b0ee1f
     mart_contract: contracts/models/fct_detroit_dhd_resp_ed_weekly.odcs.yaml
-    mart_contract_sha256: a2a92e0117fe0775173085ff76f4c32846893c9135e3ec01c3b8900cb304eb06
+    mart_contract_sha256: 625968fe102ebf4b36f4b0ecc5ac6e2f94da67d1ed7e4a5b6be27cf7f52bc4cb
     staging_steps_sha256: 8dd4f31652ae4df1fb4fa851c036f76d860fd31eab73a6a472fc2616016df2eb
     raw_fields:
     - Diagnosis1
@@ -3403,7 +3403,7 @@ datasets:
     contract: contracts/detroit_dhd_resp_immunization.odcs.yaml
     contract_version: 0.2.0
     # what the live read of detroit_dhd_resp_immunization runs
-    contract_sha256: 5a8a674755a87c240ba9847b142df84075bd7f78133a02686cb2d0ad4ff81cb2
+    contract_sha256: eb598902c034666a28d984f03aad63588650fad1776e67fa295304b1eac3ee56
     mart_contract: contracts/models/fct_detroit_dhd_resp_immunization.odcs.yaml
     mart_contract_sha256: 68c55208af8f30afa9f7aef5b3b150d88b2f822f9704716d70c41491bb4e0a4d
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde

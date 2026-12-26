@@ -34,7 +34,7 @@ from health_data_registry import deadline, geo, history, naming, private
 from health_data_registry.adapters.errors import LiveReadTooLarge
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.hub import contract_compatible
-from health_data_registry.ingest import STORE_FILES
+from health_data_registry.ingest import PAGE_RECORDS, PAGE_UPLOADS, STORE_FILES, _say, _say_if_stopped
 from health_data_registry.live import (
     LiveTable,
     Scope,
@@ -44,6 +44,7 @@ from health_data_registry.live import (
     load_live,
     models_for,
 )
+from health_data_registry.page_pictures import PageKeeper
 from health_data_registry.quality import expected_ids, unchecked_message
 from health_data_registry.registry import Dataset, Registry
 from health_data_registry.store import Manifest
@@ -464,13 +465,17 @@ def _repo(api: Any) -> str:
 
 
 def restore(api: Any, lake: Path, ds: Dataset) -> None:
-    """The stored copies' manifests and the date of the last read, so unchanged figures are not saved again; for a
-    dashboard with views read once, also the newest copy's tables, whose earlier figures the next copy carries."""
+    """The stored copies' manifests and the date of the last read, so unchanged figures are not saved again, and
+    the page records, so an unchanged page isn't either; for a dashboard with views read once, also the newest
+    copy's tables, whose earlier figures the next copy carries."""
     api.snapshot_download(
         _repo(api),
         repo_type="dataset",
         local_dir=str(private.private_root(lake)),
-        allow_patterns=[f"{ds.id}/{private.KEPT_DIR}/*{private.MANIFEST_SUFFIX}"],
+        allow_patterns=[
+            f"{ds.id}/{private.KEPT_DIR}/*{private.MANIFEST_SUFFIX}",
+            f"{ds.id}/{PAGE_RECORDS}",
+        ],
     )
     held = _newest(private.kept_area(lake, ds.id))
     if held is not None and _once_columns(ds):
@@ -495,6 +500,22 @@ def upload(api: Any, lake: Path, ds: Dataset) -> None:
     )
 
 
+def upload_pages(api: Any, lake: Path, ds: Dataset) -> None:
+    """Send this run's page pictures, into the source's own folder of the same private dataset."""
+    area = private.area(lake, ds.id)
+    if not any(area.glob(PAGE_UPLOADS)):
+        return
+    api.upload_folder(
+        repo_id=_repo(api),
+        repo_type="dataset",
+        folder_path=str(area),
+        path_in_repo=ds.id,
+        allow_patterns=[PAGE_UPLOADS],
+        ignore_patterns=["*.tmp"],
+        commit_message=f"keep pages of {ds.id}",
+    )
+
+
 def transient(error: BaseException) -> bool:
     """Whether a read's failure may pass on its own. A refusal, a block, a held host or a changed layout won't."""
     if isinstance(error, LiveReadTooLarge):
@@ -507,6 +528,41 @@ def transient(error: BaseException) -> bool:
     return isinstance(error, OSError)
 
 
+def _read(
+    lake: Path,
+    ds: Dataset,
+    get: Any,
+    retry_waits_s: Sequence[float],
+    sleep: Callable[[float], None],
+) -> tuple[bool, str | None]:
+    """Read and save, trying a passing publisher error again: whether it was read, and the new copy's name."""
+    waits = list(retry_waits_s)
+    while True:
+        try:
+            return True, read_and_save(lake, ds, get)
+        except Exception as e:  # noqa: BLE001 - a passing publisher error is tried again, anything else is not
+            if not waits or not transient(e):
+                print(f"FAIL {ds.id}: {e}", file=sys.stderr)
+                return False, None
+            print(f"{ds.id}: {e}; trying again in {waits[0]:.0f} s")
+            sleep(waits.pop(0))
+
+
+def _keep_pages(pages: PageKeeper | None, get: Any, read: bool, api: Any, lake: Path, ds: Dataset) -> None:
+    """The notes tab, the scan and the upload of this run's pictures, after the tables are stored. A failed read's
+    pictures are kept too (a redesigned tab's shows why). Nothing here fails the run."""
+    if pages is None:
+        return
+    _say(pages.finish(get if read else None))
+    _say_if_stopped(ds.entry.source.host, lake)
+    if api is None:
+        return
+    try:
+        upload_pages(api, lake, ds)
+    except Exception as e:  # noqa: BLE001 - the tables are stored; a picture upload never fails the run
+        _say([f"::warning::{ds.id}: the page pictures weren't uploaded ({type(e).__name__})"])
+
+
 def run(
     lake: Path,
     ds: Dataset,
@@ -517,6 +573,7 @@ def run(
     max_age_days: int | None,
     retry_waits_s: Sequence[float],
     sleep: Callable[[float], None],
+    pages: PageKeeper | None = None,
 ) -> int:
     """`health-data-registry ingest <live source>`: restore the manifests, read if due, save, send. 0 when it
     finished. Ingest's checkpoint is not used: it keeps every response, and no raw response of these is saved."""
@@ -526,18 +583,11 @@ def run(
     if scheduled and not is_due(lake, ds, datetime.now(UTC).date(), max_age_days):
         print(f"{ds.id}: last read {_checked_on(lake, ds)}, so no read is due yet; nothing was fetched")
         return 0
-    waits = list(retry_waits_s)
-    while True:
-        try:
-            name = read_and_save(lake, ds, get)
-            break
-        except Exception as e:  # noqa: BLE001 - a passing publisher error is tried again, anything else is not
-            if not waits or not transient(e):
-                print(f"FAIL {ds.id}: {e}", file=sys.stderr)
-                return 1
-            print(f"{ds.id}: {e}; trying again in {waits[0]:.0f} s")
-            sleep(waits.pop(0))
-    if api is not None:
+    read, name = _read(lake, ds, get, retry_waits_s, sleep)
+    if read and api is not None:
         upload(api, lake, ds)
+    _keep_pages(pages, get, read, api, lake, ds)
+    if not read:
+        return 1
     print(f"{ds.id}: saved {name}" if name else f"{ds.id}: unchanged since the newest saved copy")
     return 0

@@ -52,11 +52,12 @@ source:
     - {view: Illness, worksheets: {"Diagnoses by Age": dfb583f6b13b70b8201fff34fae1819146c193dd768be2330991042c0e4fc8e8, "Diagnoses by RaceEth": dfb583f6b13b70b8201fff34fae1819146c193dd768be2330991042c0e4fc8e8}, filters: {"Visit Type": [inpt], Season1: ['2020-2021', '2021-2022', '2022-2023', '2023-2024', '2024-2025', '2025-2026']}, once: true}
 codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness
 caveats:
-- "Each figure is a share, given as the percent the chart prints, not a case count. The dashboard doesn't say whether it is a share of the diagnosis's own visits or of all emergency department visits."
+- "Each figure is a share, given as the percent the chart prints, not a case count. By our own arithmetic on the published figures, each illness's shares add up to 100% across the age bands, and again across the race and ethnicity groups, so each is a share of that illness's own visits in the chart."
 - "Each season (from 2019-2020) is read once it has passed, so a later correction to it isn't picked up. No age or race chart is sent for 2019-2020 hospitalizations. With no saved copy, only the current season is read."
 - Shares are never added across diagnoses, age bands or race and ethnicity groups.
 - The Detroit Health Department states no terms for reuse.
 - "The charts give no week or date: a row is for the season picked, with its visit type."
+- "Visits are classified by their discharge diagnoses, from the Michigan Syndromic Surveillance System."
 gbd:
   location_column: null
   causes:

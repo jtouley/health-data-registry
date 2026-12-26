@@ -85,9 +85,8 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: 'The share of all emergency department visits in the week that were diagnosed with this illness, exactly
-      as the chart''s data carry it: a fraction (e.g. 0.0042), which the chart''s axis labels ''Percent of All ED Visits''
-      (so 0.0042 would show as 0.42%). Never recomputed.'
+    description: 'The share of all visits of the row''s visit type in the week that were diagnosed with this illness, exactly
+      as the chart''s data carry it: a fraction (0.0042 is 0.42%). Never recomputed.'
     customProperties:
     - property: role
       value: measure

@@ -2,13 +2,13 @@ apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_resp_ed_weekly
 name: Share of Detroit emergency department visits for COVID-19, influenza and RSV, by week (Detroit Health Department Respiratory Virus Dashboard)
-version: 0.5.0
+version: 0.6.0
 status: draft
 domain: infectious_disease
 description:
-  purpose: "The weekly share of emergency department visits diagnosed as COVID-19, influenza or RSV that the Detroit Health Department's Respiratory Virus Dashboard charts on its Illness tab."
+  purpose: "The weekly share of emergency department visits diagnosed as COVID-19, influenza or RSV that the Detroit Health Department's Respiratory Virus Dashboard charts on its Illness tab, and the share of hospitalizations the same chart shows under its Visit Type filter."
   usage: "Read one diagnosis and week, or follow one diagnosis over the weeks shown; never add shares across diagnoses or weeks. Read from this source's private copy of dated reads of the dashboard, read once a week and never published; when the copy can't be read, the dashboard is read live for that answer."
-  limitations: "A dashboard, not a dataset: only the most recent weeks are shown, the ED network and the diagnosis codes are not in the data (visits are classified by their discharge diagnoses, the dashboard's Notes say), and the layout can change without notice (the worksheet layout hash stops the load when it does)."
+  limitations: "A dashboard, not a dataset: an earlier season is read once and a later correction to it isn't picked up, the ED network and the diagnosis codes are not in the data (visits are classified by their discharge diagnoses, the dashboard's Notes say), and the layout can change without notice (the worksheet layout hash stops the load when it does)."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness", description: "Dashboard view read (fetched 2026-11-24)"}
 context:
@@ -27,10 +27,10 @@ schema:
     description: "One row per diagnosis and week."
     dataGranularityDescription: "diagnosis (COVID-19, influenza, RSV) x week ending date"
     context:
-      instructions: "Read one illness in one week, or follow one illness over the weeks held."
+      instructions: "Read one illness in one week for one visit type, or follow one illness over the weeks held. Visits and hospitalizations have different bases."
       constraints:
-        - id: scale-unconfirmed
-          constraint: "Do not turn a share into a percent without saying that the Detroit Health Department has not confirmed its scale."
+        - id: share-scale
+          constraint: "Do not read share_of_ed_visits as a percent: it is a fraction, so 0.01 is 1%. The percent column is the share as the page prints it."
         - id: not-cases
           constraint: "Do not call a share a number of cases or an incidence. It also moves with how many people come to the emergency department for anything else."
         - id: shares-not-added
@@ -229,6 +229,9 @@ customProperties:
   - {property: unreliableRule, value: {kind: none, description: "None stated: the weekly chart marks no value as suppressed or unreliable, and no suppression marker appears in its data."}}
   - property: evidence
     value:
+      - retrieved_at: "2026-12-26T06:01Z"
+        url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness?:embed=y&:showVizHome=no
+        read: "The weekly chart's axis, 'Percent of All ED Visits', draws the data's fractions as percents (0.01 as 1%). The season filter opens on 2026-2027."
       - retrieved_at: "2026-11-24T21:36:30Z"
         url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness?:embed=y&:showVizHome=no
         user_agent: "health-data-registry/0.0.1 (+https://github.com/jtouley/health-data-registry)"
@@ -252,6 +255,6 @@ customProperties:
     value:
       - "Denominator and network: the dashboard's Notes name the source, 'Data Source: Michigan Syndromic Surveillance System (MSSS)' (read 2026-12-01; see evidence). Still open: which emergency departments in MSSS are counted, and whether the denominator is all ED visits at them or only visits by Detroit residents."
       - "Diagnosis definition: settled in part by the dashboard's Notes, 'COVID-19, influenza, and RSV visits are classified by their discharge diagnoses.' (read 2026-12-01; see evidence). Still open: which diagnosis codes. A visit classed by diagnosis is not a case, so no case status is stated for the series."
-      - "History: the dashboard shows only its latest weeks (7 on 2026-11-24, 10 on 2026-12-22). Are earlier weeks published anywhere by DHD? Weeks seen since 23 Dec 2026 are kept in the private copy, and earlier seasons are read through the Season filter."
+      - "History: the Season filter goes back to 2019-2020; are weeks before January 2020, or figures revised after a season was read, published anywhere by DHD?"
       - "Licence: no terms of use are stated. Storage: decided: maintainer, 23 Dec 2026. No terms of use are stated; dated reads are kept in this source's own private store and never published."
       - "GBD alignment: an ED-visit share is not an incidence; COVID-19, influenza and RSV map to GBD causes for keying only, and no comparison with GBD estimates is implied."
