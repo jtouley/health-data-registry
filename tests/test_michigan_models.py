@@ -370,3 +370,31 @@ def test_a_coverage_trend_never_runs_across_the_start_of_a_new_season(
         ("season: 2026-2027]", 1.0),
     ]
     assert all("starts again from near zero when a new season begins" in r["Condition"] for r in rows)
+
+
+def hiv(label: str, value: str) -> dict[str, Any]:
+    return {"view": "HIV", "worksheet": "HIV Line", "Measure Names (alias)": label, "Measure Values": value,
+            "YEAR(Year)": "2023"}  # fmt: skip
+
+
+def test_a_question_about_hiv_never_reads_the_death_rate_unasked(catalogue: Registry, tmp_path: Path) -> None:
+    rows = [hiv("Detroit Case Rate", "20.0"), hiv("Detroit Death Rate", "3.0")]
+    eng = engine(catalogue, tmp_path, "detroit_dhd_hiv_annual", rows)
+
+    def said(condition: str) -> str:
+        got = str(tools.get_series(eng.registry, eng, condition=condition, locations=["Detroit"]))
+        return "\n".join(line for line in got.splitlines() if ",detroit_dhd_hiv_annual," in line)
+
+    assert "New HIV diagnosis rate" in said("HIV") and "HIV death rate" not in said("HIV")
+    assert "HIV death rate" in said("HIV deaths") and "New HIV diagnosis rate" not in said("HIV deaths")
+
+
+def test_a_hospitalization_with_no_axis_title_is_never_read_as_an_emergency_visit(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    visit = ed("COVID", "2026-11-14", 0.0042)
+    admitted = {**ed("COVID", "2026-11-14", 0.009), "Visit Type": "inpt", "Y Axis Title": ""}
+    eng = engine(catalogue, tmp_path, "detroit_dhd_resp_ed_weekly", [visit, admitted])
+    out = eng.query_metric("detroit_dhd_resp_ed_weekly", "weekly_share_of_ed_visits",
+                           filters={"visit_type": "Emergency department visits"}, group_by=["week_ending"])  # fmt: skip
+    assert [r[1] for r in out["rows"]] == [0.42]

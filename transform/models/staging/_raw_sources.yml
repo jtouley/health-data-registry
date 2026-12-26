@@ -12034,8 +12034,8 @@ sources:
         as 2025-2026.)
     - name: Visit Type
       data_type: varchar
-      description: 'Publisher field Visit Type, as text; read into visit_type (The dashboard''s Visit Type filter
-        value: visits (emergency department visits) or inpt (hospitalizations).)'
+      description: 'Publisher field Visit Type, as text; read into visit_type_filter (The dashboard''s Visit Type
+        filter value the row was read with: visits or inpt.)'
     - name: view
       data_type: varchar
       description: Publisher field view, as text; read into view (The dashboard tab the row was read from; for provenance.)
@@ -12083,9 +12083,8 @@ sources:
     columns:
     - name: Diagnosis1
       data_type: varchar
-      description: 'Publisher field Diagnosis1, as text; read into diagnosis (The respiratory illness the emergency
-        department visits were diagnosed with, as the dashboard codes it: COVID (shown as COVID-19), Influenza or
-        RSV.)'
+      description: 'Publisher field Diagnosis1, as text; read into diagnosis (The respiratory illness the visits
+        were diagnosed with, as the dashboard codes it: COVID (shown as COVID-19), Influenza or RSV.)'
     - name: SUM(Percent)
       data_type: varchar
       description: 'Publisher field SUM(Percent), as text; read into share_of_ed_visits (The share of all visits

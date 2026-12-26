@@ -1,18 +1,18 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_resp_ed_weekly
-name: Share of Detroit emergency department visits for COVID-19, influenza and RSV, by week (Detroit Health Department Respiratory Virus Dashboard)
+name: Share of Detroit emergency department visits and hospitalizations for COVID-19, influenza and RSV, by week (Detroit Health Department Respiratory Virus Dashboard)
 version: 0.6.0
 status: draft
 domain: infectious_disease
 description:
   purpose: "The weekly share of emergency department visits diagnosed as COVID-19, influenza or RSV that the Detroit Health Department's Respiratory Virus Dashboard charts on its Illness tab, and the share of hospitalizations the same chart shows under its Visit Type filter."
-  usage: "Read one diagnosis and week, or follow one diagnosis over the weeks shown; never add shares across diagnoses or weeks. Read from this source's private copy of dated reads of the dashboard, read once a week and never published; when the copy can't be read, the dashboard is read live for that answer."
+  usage: "Read one diagnosis, week and visit type, or follow one diagnosis over the weeks held; never add shares across diagnoses or weeks. Read from this source's private copy of dated reads of the dashboard, read once a week and never published; when the copy can't be read, the dashboard is read live for that answer."
   limitations: "A dashboard, not a dataset: an earlier season is read once and a later correction to it isn't picked up, the ED network and the diagnosis codes are not in the data (visits are classified by their discharge diagnoses, the dashboard's Notes say), and the layout can change without notice (the worksheet layout hash stops the load when it does)."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness", description: "Dashboard view read (fetched 2026-11-24)"}
 context:
-  instructions: "The weekly share of emergency department visits diagnosed as COVID-19, influenza or RSV, from the city's respiratory virus dashboard. It is a share of visits, not a count of cases."
+  instructions: "The weekly share of emergency department visits, and of hospitalizations, diagnosed as COVID-19, influenza or RSV, from the city's respiratory virus dashboard. Each is a share of its own visit type, not a count of cases."
 servers:
   - id: detroit_tableau
     server: codtableau.detroitmi.gov
@@ -24,13 +24,15 @@ schema:
     physicalName: detroit_dhd_resp_ed_weekly
     physicalType: table
     logicalType: object
-    description: "One row per diagnosis and week."
-    dataGranularityDescription: "diagnosis (COVID-19, influenza, RSV) x week ending date"
+    description: "One row per diagnosis, week and visit type."
+    dataGranularityDescription: "diagnosis (COVID-19, influenza, RSV) x week ending date x visit type (emergency department visits, hospitalizations)"
     context:
       instructions: "Read one illness in one week for one visit type, or follow one illness over the weeks held. Visits and hospitalizations have different bases."
       constraints:
         - id: share-scale
           constraint: "Do not read share_of_ed_visits as a percent: it is the fraction the data carry. Give the percent column, the share as the page prints it."
+        - id: not-across-bases
+          constraint: "Do not compare an emergency department share with a hospitalization share as if they were out of the same visits."
         - id: not-cases
           constraint: "Do not call a share a number of cases or an incidence. It also moves with how many people come to the emergency department for anything else."
         - id: shares-not-added
@@ -87,7 +89,7 @@ schema:
         physicalType: VARCHAR
         logicalType: string
         required: true
-        description: "The respiratory illness the emergency department visits were diagnosed with, as the dashboard codes it: COVID (shown as COVID-19), Influenza or RSV."
+        description: "The respiratory illness the visits were diagnosed with, as the dashboard codes it: COVID (shown as COVID-19), Influenza or RSV."
         enum: [{value: COVID}, {value: Influenza}, {value: RSV}]
         customProperties:
           - {property: role, value: dimension}
@@ -251,6 +253,10 @@ customProperties:
           - "COVID-19, influenza, and RSV visits are classified by their discharge diagnoses. This page is updated weekly by Friday."
           - "Data Source: Michigan Syndromic Surveillance System (MSSS)"
         settles: "How a visit is classed (discharge diagnoses) and the data source (MSSS). The diagnosis codes, the EDs counted and the denominator stay open."
+      - retrieved_at: "2026-12-26"
+        url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness?:embed=y&:showVizHome=no&:toolbar=no&Visit%20Type=inpt&Season1=2025-2026
+        raw_sha256: 24d872511e96b1db116d1c02b22e7bbb7cec2da6e48a655f9f9b0f40ade6af4e
+        read: "With Visit Type = inpt the weekly chart's axis reads 'Percent of All Hospitalizations'. The Visit Type filter offers visits and inpt; the Season1 filter offers 2019-2020 to 2026-2027. No week appears in two seasons on any of the season reads."
   - property: openQuestions
     value:
       - "Denominator and network: the dashboard's Notes name the source, 'Data Source: Michigan Syndromic Surveillance System (MSSS)' (read 2026-12-01; see evidence). Still open: which emergency departments in MSSS are counted, and whether the denominator is all ED visits at them or only visits by Detroit residents."

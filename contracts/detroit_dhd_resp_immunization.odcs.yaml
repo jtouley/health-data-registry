@@ -8,7 +8,7 @@ domain: infectious_disease
 description:
   purpose: Coverage by age, coverage by week and doses by week from the Respiratory Virus Dashboard Immunization
     tab.
-  usage: Read one vaccine and age group, or one vaccine and week. Never add coverage. Read live; never stored.
+  usage: Read one vaccine and age group, or one vaccine and week in one season. Never add coverage.
   limitations: 'A dashboard: the layout hash stops the load if columns change.'
   authoritativeDefinitions:
   - type: canonicalUrl
@@ -28,6 +28,13 @@ schema:
   logicalType: object
   description: One row per chart, vaccine, and age group or week.
   dataGranularityDescription: worksheet x vaccine x age group or week x season
+  context:
+    instructions: Read a week together with its season.
+    constraints:
+      - id: week-with-season
+        constraint: "Do not give a week's figure without its season: a week at the edge of two seasons can appear in both."
+      - id: not-across-seasons
+        constraint: "Do not compare cumulative coverage across seasons without saying that each season's coverage starts again."
   customProperties:
   - property: conformedDimensions
     value:

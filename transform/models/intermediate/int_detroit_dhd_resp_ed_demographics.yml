@@ -30,8 +30,8 @@ models:
   - odcs_check:
       name: detroit_dhd_resp_ed_demographics_shares_add_to_one
       arguments:
-        measure_sql: SELECT COUNT(*) FROM (SELECT worksheet, diagnosis FROM {object} GROUP BY worksheet, diagnosis
-          HAVING ABS(SUM(share) - 1) > 0.001) AS g
+        measure_sql: SELECT COUNT(*) FROM (SELECT worksheet, diagnosis FROM {object} GROUP BY worksheet, diagnosis,
+          visit_type, season HAVING ABS(SUM(share) - 1) > 0.001) AS g
         condition: measured = 0
       config:
         severity: warn
@@ -92,6 +92,20 @@ models:
           rule: no_figure_beside_its_mark
           contract: contracts/detroit_dhd_resp_ed_demographics.odcs.yaml
           checks: 'A marked figure is stored empty: no row holds both a figure and a mark for it.'
+  - odcs_check:
+      name: detroit_dhd_resp_ed_demographics_enum_visit_type
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("visit_type" IS NULL OR trim(CAST("visit_type" AS
+          VARCHAR)) = '') AND "visit_type" NOT IN ('Emergency department visits', 'Hospitalizations')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_visit_type
+          contract: contracts/detroit_dhd_resp_ed_demographics.odcs.yaml
+          checks: 'A value of visit_type is not one the contract lists for it: a new value to review, never read
+            as one of the listed ones.'
   - odcs_check:
       name: detroit_dhd_resp_ed_demographics_fill_rate_share
       arguments:
@@ -163,7 +177,18 @@ models:
       missing_codes: []
   - name: visit_type
     data_type: varchar
-    description: 'The dashboard''s Visit Type filter value: visits (emergency department visits) or inpt (hospitalizations).'
+    description: 'Which visits the share is of: ''Emergency department visits'' or ''Hospitalizations'', from the
+      dashboard''s Visit Type filter.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: visit_type_shown
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: visit_type_filter
+    data_type: varchar
+    description: 'The dashboard''s Visit Type filter value the row was read with: visits or inpt.'
     meta:
       logical_type: string
       physical_type: VARCHAR

@@ -44,7 +44,7 @@ source:
             - {when: {"Measure Names (alias)": "(Detroit|Michigan) Death Rate"}, then: "Deaths"}
 codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/HIV
 caveats:
-  - "Each rate is per 100,000 population, divided by the American Community Survey 2022 5-year estimate for Detroit (the tab prints it), for every year. Another source's rate may use another population."
+  - "Rates are per 100,000 population. The tab says they use the American Community Survey 2022 5-year estimate for Detroit; it doesn't say whether that divides every year's rate. Another source's rate may use another population."
   - "The tab says all numbers are preliminary and subject to change, and names MDHHS and the American Community Survey as sources. It reads 'Data as of: September, 2025' (read 2026-12-26)."
   - "Death rates stop a year before the new-diagnosis rates. The tab doesn't say whether a death counted is any death of a person with HIV or one caused by HIV."
   - "The tab names no population for Michigan's rates."

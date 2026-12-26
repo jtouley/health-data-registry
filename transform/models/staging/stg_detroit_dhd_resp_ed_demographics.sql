@@ -11,11 +11,12 @@ select
   CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
   CASE WHEN trim("Demographic1") <> '' THEN "Demographic1" END AS "demographic",
   CASE WHEN trim("Diagnosis1") <> '' THEN "Diagnosis1" END AS "diagnosis",
-  CASE WHEN trim("Visit Type") <> '' THEN "Visit Type" END AS "visit_type",
+  CASE WHEN trim("visit_type_shown") <> '' THEN "visit_type_shown" END AS "visit_type",
+  CASE WHEN trim("Visit Type") <> '' THEN "Visit Type" END AS "visit_type_filter",
   CASE WHEN trim("Season1") <> '' THEN "Season1" END AS "season",
   nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("SUM(Count)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("SUM(Count)") END AS DOUBLE), 'inf'), '-inf') AS "share",
   nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("percent_shown"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("percent_shown") END AS DOUBLE), 'inf'), '-inf') AS "percent",
   "SUM(Count) flag" AS "share_flag",
   "_snapshot_id",
   "_raw_sha256"
-from (SELECT *, CAST(round(TRY_CAST("SUM(Count)" AS DOUBLE) * 100, 10) AS VARCHAR) AS "percent_shown" FROM {{ source('raw', 'detroit_dhd_resp_ed_demographics') }})
+from (SELECT *, CASE WHEN regexp_matches(coalesce("Visit Type", ''), '^(?:visits)$') THEN 'Emergency department visits' WHEN regexp_matches(coalesce("Visit Type", ''), '^(?:inpt)$') THEN 'Hospitalizations' ELSE NULL END AS "visit_type_shown", CAST(round(TRY_CAST("SUM(Count)" AS DOUBLE) * 100, 10) AS VARCHAR) AS "percent_shown" FROM {{ source('raw', 'detroit_dhd_resp_ed_demographics') }})

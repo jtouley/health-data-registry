@@ -2,23 +2,32 @@ dataset: detroit_dhd_resp_immunization
 version: 0.2.0
 dimensions:
 - name: vaccine
+  non_additive: true
+  non_additive_reason: each is a different vaccine
   column: vaccine
   type: categorical
   description: Influenza, COVID-19, RSV adult vaccine or RSV infant antibody, by the dashboard's code.
 - name: age_group
+  non_additive: true
+  non_additive_reason: the age bands overlap
   column: age_group
   type: categorical
   description: Age group on the coverage-by-age chart.
 - name: week_ending
+  non_additive: false
   column: week_ending
   type: time
   grain: week
   description: Week-ending date on the weekly charts.
 - name: chart
+  non_additive: true
+  non_additive_reason: the charts repeat the same doses and coverage
   column: worksheet
   type: categorical
   description: Which Immunization chart the row came from.
 - name: season
+  non_additive: true
+  non_additive_reason: each season's coverage starts again
   column: season
   type: categorical
   description: The dashboard's season, on the weekly charts.

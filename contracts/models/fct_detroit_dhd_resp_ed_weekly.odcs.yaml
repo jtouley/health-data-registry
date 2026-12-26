@@ -1,7 +1,7 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: fct_detroit_dhd_resp_ed_weekly
-name: Fact - Share of Detroit emergency department visits diagnosed as COVID-19, influenza or RSV, by week (Detroit Health
+name: Fact - Share of Detroit emergency department visits and hospitalizations diagnosed as COVID-19, influenza or RSV, by week (Detroit Health
   Department Respiratory Virus Dashboard)
 version: 0.5.0
 status: draft

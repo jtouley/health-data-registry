@@ -10,6 +10,7 @@ select
   "share" as "share",
   "share_flag" as "share_flag",
   "visit_type" as "visit_type",
+  "visit_type_filter" as "visit_type_filter",
   "season" as "season",
   "percent" as "percent",
   "is_total_row" as "is_total_row",

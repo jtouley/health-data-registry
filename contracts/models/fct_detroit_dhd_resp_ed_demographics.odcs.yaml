@@ -1,7 +1,7 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: fct_detroit_dhd_resp_ed_demographics
-name: Fact - Detroit emergency department visit shares by age and by race and ethnicity (Respiratory Virus
+name: Fact - Detroit emergency department visit and hospitalization shares by age and by race and ethnicity (Respiratory Virus
   Dashboard, Illness)
 version: 0.4.0
 status: draft
@@ -106,6 +106,14 @@ schema:
     customProperties:
     - property: role
       value: dimension
+  - name: visit_type_filter
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "The dashboard's Visit Type filter value the row was read with: visits or inpt."
+    customProperties:
+    - property: role
+      value: attribute
   - name: season
     physicalType: VARCHAR
     logicalType: string

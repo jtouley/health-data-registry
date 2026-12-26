@@ -924,7 +924,7 @@ outputPorts:
     - property: tier
       value: live
   - name: detroit_dhd_resp_ed_demographics
-    description: Share of Detroit emergency department visits for COVID-19, influenza or RSV, by age and by race and ethnicity (Detroit Health Department Respiratory Virus Dashboard). Listed, not hosted (no terms of reuse stated).
+    description: Share of Detroit emergency department visits and hospitalizations for COVID-19, influenza or RSV, by age and by race and ethnicity (Detroit Health Department Respiratory Virus Dashboard). Listed, not hosted (no terms of reuse stated).
     type: tables
     version: 0.3.0
     contractId: detroit_dhd_resp_ed_demographics

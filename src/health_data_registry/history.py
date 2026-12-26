@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from itertools import product
@@ -80,32 +80,55 @@ def _row(record: Record, read_date: str, revised_after: str | None) -> dict[str,
     return {**record, READ_DATE: read_date, REVISED_AFTER: revised_after}
 
 
-def _combos(view: TableauView) -> set[tuple[str, ...]]:
-    return set(product(*view.filters.values()))
+def views_to_read(
+    tableau: Sequence[TableauView], fetched: Collection[str], url_of: Callable[[str, Mapping[str, str]], str]
+) -> list[TableauView]:
+    """The views a scheduled read opens: all but each view read once whose every address the stored reads already
+    fetched. The address names the filter values, so a season the current view happened to show is still read once
+    through its own view after the catalog lists it."""
+
+    def held(v: TableauView) -> bool:
+        return all(
+            url_of(v.view, dict(zip(v.filters, values, strict=True))) in fetched
+            for values in product(*v.filters.values())
+        )
+
+    return [v for v in tableau if not (v.once and held(v))]
 
 
-def _read_as(view: TableauView, tableau: Sequence[TableauView], record: Record) -> tuple[str, ...] | None:
-    """The filter values a record was read with, if it could be a row of this view: of the same tab, and holding no
-    filter that a sibling view of that tab sets and this one leaves at its default (which would make it another
-    view's row, such as a hospitalization beside an emergency visit)."""
-    if record.get("view") != view.view:
-        return None
-    others = {f for v in tableau if v.view == view.view for f in v.filters} - set(view.filters)
-    if any(record.get(f) not in (None, "") for f in others):
-        return None
-    return tuple(str(record.get(f)) for f in view.filters)
+def reported_values(tableau: Sequence[TableauView], records: Sequence[Record]) -> dict[str, set[str]]:
+    """For each filter the views report (a season the page opens on), the values these records hold."""
+    fields = {f for v in tableau for f in v.reports}
+    return {f: {str(r[f]) for r in records if r.get(f) not in (None, "")} for f in fields}
 
 
-def is_settled(tableau: Sequence[TableauView], record: Record) -> bool:
-    """Whether a record holds figures of a view read once (TableauView.once): a later read doesn't ask for them, so
-    its not listing them says nothing about the dashboard."""
-    return any(v.once and _read_as(v, tableau, record) in _combos(v) for v in tableau)
+def unlisted(tableau: Sequence[TableauView], stored: Sequence[Record], now: Sequence[Record]) -> list[str]:
+    """Values the page no longer opens on that no view read once lists: a season that ended, whose final figures
+    are read only once the catalog lists it."""
+    shown = reported_values(tableau, now)
+    out = []
+    for field, held in reported_values(tableau, stored).items():
+        listed = {value for v in tableau if v.once for value in v.filters.get(field, ())}
+        out += sorted(held - shown[field] - listed) if shown[field] else []
+    return out
 
 
-def views_to_read(tableau: Sequence[TableauView], records: Sequence[Record]) -> list[TableauView]:
-    """The views a scheduled read opens: all but each view read once whose every filter value the stored reads
-    already hold."""
-    return [v for v in tableau if not v.once or not _combos(v) <= {_read_as(v, tableau, r) for r in records}]
+def _behind_filter(record: Record, shown: Mapping[str, set[str]]) -> bool:
+    """Whether a row is of a value the newest read's pages didn't open on: its not being listed says nothing about
+    the dashboard."""
+    return any(
+        record.get(f) not in (None, "") and values and str(record[f]) not in values
+        for f, values in shown.items()
+    )
+
+
+def _differs(rule: History, earlier: Record, now: Record) -> bool:
+    """Whether a row changed between two reads: a field the registry began to write after the earlier one (empty
+    there) is not a change the publisher made."""
+    skip = {f for f in rule.added_fields if earlier.get(f) in (None, "")}
+    return {k: v for k, v in earlier.items() if k not in skip} != {
+        k: v for k, v in now.items() if k not in skip
+    }
 
 
 def reading(ds: Dataset, views: list[TableauView]) -> Dataset:
@@ -137,7 +160,7 @@ class Served:
 
 def serve(rule: History, reads: Sequence[Read], views: Sequence[TableauView] = ()) -> Served:
     """The rows an answer reads from dated reads, oldest first by date. ``views`` are the source's dashboard views:
-    a row of one read once isn't counted as dropped by the dashboard."""
+    a row of a season the newest read's pages didn't open on isn't counted as dropped by the dashboard."""
     ordered = sorted(reads, key=lambda r: r.read_date)
     if rule.added_fields:  # a read stored before a field began to be written holds it empty
         empty = dict.fromkeys(rule.added_fields)
@@ -173,7 +196,7 @@ def _observations(rule: History, ordered: Sequence[Read]) -> Served:
     for read in daily:
         for key, record in _keyed(rule, read.records).items():
             was = before.get(key)
-            changed = was[1] if was is not None and was[0] != record else None
+            changed = was[1] if was is not None and _differs(rule, was[0], record) else None
             rows.append(_row(record, read.read_date, changed))
             before[key] = (record, _last_seen(read))
     return Served(rows, revised=sum(1 for r in rows if r[REVISED_AFTER] is not None))
@@ -191,14 +214,15 @@ def _latest(rule: History, ordered: Sequence[Read], views: Sequence[TableauView]
             del held[key]
         for key, record in now.items():
             was = held.get(key)
-            revised_after = None if was is None else (seen[key] if was[0] != record else was[2])
+            revised_after = None if was is None else (seen[key] if _differs(rule, was[0], record) else was[2])
             held[key] = (record, read.read_date, revised_after)
             seen[key] = _last_seen(read)
     keys = [k for k in held if rule.keep == "latest_of_each" or k in newest]
+    shown = reported_values(views, ordered[-1].records) if ordered else {}
     rows = [_row(*held[k]) for k in keys]
     return Served(
         rows,
-        dropped=sum(1 for k in keys if k not in newest and not is_settled(views, held[k][0])),
+        dropped=sum(1 for k in keys if k not in newest and not _behind_filter(held[k][0], shown)),
         revised=sum(1 for r in rows if r[REVISED_AFTER] is not None),
     )
 

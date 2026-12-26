@@ -123,32 +123,24 @@ def row(season: str, view: str = "Main", cases: str = "1") -> dict[str, str]:
     return {"view": view, "Season": season, "cases": cases}
 
 
-def test_a_view_read_once_is_read_until_the_stored_reads_hold_every_value() -> None:
+def test_a_view_read_once_is_read_until_every_value_s_address_was_fetched() -> None:
     views = [CURRENT, EARLIER]
-    assert history.views_to_read(views, []) == views
-    assert history.views_to_read(views, [row("2024")]) == views  # one value still missing
-    assert history.views_to_read(views, [row("2024"), row("2025")]) == [CURRENT]
-    assert history.views_to_read(views, [row("2024", "Other"), row("2025", "Other")]) == views
+    assert history.views_to_read(views, [], address) == views
+    assert history.views_to_read(views, ["Main?Season=2024"], address) == views  # one value still missing
+    assert history.views_to_read(views, ["Main?Season=2024", "Main?Season=2025"], address) == [CURRENT]
 
 
 def test_a_season_read_once_is_not_counted_as_dropped_by_the_dashboard() -> None:
-    rule = History(read_every_days=7, key=["view", "Season"], keep="latest_of_each")
+    week = {**row("2026"), "week": "2"}
     reads = [
-        history.Read("2026-01-01", [row("2024"), row("2026"), row("2023")]),
+        history.Read("2026-01-01", [row("2024"), row("2026"), week]),
         history.Read("2026-01-08", [row("2026", cases="2")]),
     ]
+    rule = History(read_every_days=7, key=["view", "Season", "week"], keep="latest_of_each")
     served = history.serve(rule, reads, [CURRENT, EARLIER])
     assert len(served.rows) == 3
-    assert served.dropped == 1  # 2023 is in no view read once, so the dashboard did drop it
+    assert served.dropped == 1  # the 2026 week the page no longer lists; 2024 is only behind the filter
     assert history.serve(rule, reads).dropped == 2
-
-
-def test_a_sibling_view_s_rows_do_not_count_as_the_default_view_s() -> None:
-    default = view("Main", filters={"Season": ["2024"]}, once=True)
-    admitted = view("Main", filters={"Visit Type": ["inpt"], "Season": ["2024"]}, once=True)
-    held = [{"view": "Main", "Season": "2024", "Visit Type": "inpt"}]
-    assert history.views_to_read([default, admitted], held) == [default]
-    assert history.views_to_read([default, admitted], [{"view": "Main", "Season": "2024"}]) == [admitted]
 
 
 def test_a_read_stored_before_a_field_was_written_holds_it_empty() -> None:
@@ -157,3 +149,38 @@ def test_a_read_stored_before_a_field_was_written_holds_it_empty() -> None:
     )
     served = history.serve(rule, [history.Read("2026-01-01", [{"view": "Main"}])])
     assert served.rows[0]["Visit Type"] is None
+
+
+DATED = History(
+    read_every_days=7, key=["view", "week"], keep="latest_of_each", added_fields=["Season", "Axis"]
+)
+
+
+@pytest.mark.parametrize(("figure", "revised"), [("1", 0), ("2", 1)])
+def test_a_field_the_registry_began_to_write_is_not_a_revision(figure: str, revised: int) -> None:
+    before = history.Read("2026-01-01", [{"view": "Main", "week": "1", "cases": "1"}])
+    after = history.Read(
+        "2026-01-08", [{"view": "Main", "week": "1", "cases": figure, "Season": "2026", "Axis": "Percent"}]
+    )
+    assert history.serve(DATED, [before, after]).revised == revised
+
+
+def address(name: str, chosen: Any) -> str:
+    return f"{name}?" + "&".join(f"{k}={v}" for k, v in chosen.items())
+
+
+def test_a_season_listed_after_the_page_moved_on_is_read_once_more() -> None:
+    listed = view("Main", filters={"Season": ["2025", "2026"]}, once=True)
+    weekly = ["Main?"]  # the current season's own reads never used the filter
+    assert history.views_to_read([CURRENT, listed], [*weekly, "Main?Season=2025"], address) == [
+        CURRENT,
+        listed,
+    ]
+    both = ["Main?Season=2025", "Main?Season=2026"]
+    assert history.views_to_read([CURRENT, listed], both, address) == [CURRENT]
+
+
+def test_a_season_that_ended_and_is_listed_nowhere_is_named() -> None:
+    stored = [row("2024"), row("2026")]
+    assert history.unlisted([CURRENT, EARLIER], stored, [row("2027")]) == ["2026"]
+    assert history.unlisted([CURRENT, EARLIER], stored, [row("2026")]) == []

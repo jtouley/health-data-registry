@@ -2,8 +2,8 @@
 version: 2
 models:
 - name: stg_detroit_dhd_resp_ed_weekly
-  description: 'One row per diagnosis and week. Staging reshapes the raw load (label_columns): one row per raw row;
-    no row is dropped.'
+  description: 'One row per diagnosis, week and visit type. Staging reshapes the raw load (label_columns): one row
+    per raw row; no row is dropped.'
   config:
     materialized: table
     contract:
@@ -58,8 +58,8 @@ models:
         name: stg_detroit_dhd_resp_ed_weekly_worksheet_not_null
   - name: diagnosis
     data_type: varchar
-    description: 'The respiratory illness the emergency department visits were diagnosed with, as the dashboard
-      codes it: COVID (shown as COVID-19), Influenza or RSV.'
+    description: 'The respiratory illness the visits were diagnosed with, as the dashboard codes it: COVID (shown
+      as COVID-19), Influenza or RSV.'
     meta:
       logical_type: string
       physical_type: VARCHAR

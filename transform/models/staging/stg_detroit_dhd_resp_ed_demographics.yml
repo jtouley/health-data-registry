@@ -77,7 +77,21 @@ models:
         name: stg_detroit_dhd_resp_ed_demographics_diagnosis_not_null
   - name: visit_type
     data_type: varchar
-    description: 'The dashboard''s Visit Type filter value: visits (emergency department visits) or inpt (hospitalizations).'
+    description: 'Which visits the share is of: ''Emergency department visits'' or ''Hospitalizations'', from the
+      dashboard''s Visit Type filter.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: visit_type_shown
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_resp_ed_demographics_visit_type_not_null
+  - name: visit_type_filter
+    data_type: varchar
+    description: 'The dashboard''s Visit Type filter value the row was read with: visits or inpt.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -87,7 +101,7 @@ models:
       missing_codes: []
     data_tests:
     - not_null:
-        name: stg_detroit_dhd_resp_ed_demographics_visit_type_not_null
+        name: stg_detroit_dhd_resp_ed_demographics_visit_type_filter_not_null
   - name: season
     data_type: varchar
     description: The season picked on the dashboard, such as 2025-2026.

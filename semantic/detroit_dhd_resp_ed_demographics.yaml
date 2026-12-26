@@ -23,7 +23,7 @@ dimensions:
   type: categorical
   non_additive: true
   non_additive_reason: the two visit types have different bases
-  description: visits (emergency department) or inpt (hospitalizations).
+  description: Emergency department visits or hospitalizations.
 - name: season
   column: season
   type: categorical

@@ -2,7 +2,7 @@
 version: 2
 models:
 - name: int_detroit_dhd_resp_ed_weekly
-  description: One row per diagnosis and week.
+  description: One row per diagnosis, week and visit type.
   config:
     materialized: view
     contract:
@@ -158,8 +158,8 @@ models:
       missing_codes: []
   - name: diagnosis
     data_type: varchar
-    description: 'The respiratory illness the emergency department visits were diagnosed with, as the dashboard
-      codes it: COVID (shown as COVID-19), Influenza or RSV.'
+    description: 'The respiratory illness the visits were diagnosed with, as the dashboard codes it: COVID (shown
+      as COVID-19), Influenza or RSV.'
     meta:
       logical_type: string
       physical_type: VARCHAR

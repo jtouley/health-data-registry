@@ -55,7 +55,8 @@ models:
   - odcs_check:
       name: detroit_dhd_epi_demographics_no_share_where_suppressed
       arguments:
-        measure_sql: SELECT COUNT(*) FROM {object} WHERE cases_flag IS NOT NULL AND share IS NOT NULL
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE (cases_flag IS NOT NULL OR share_flag IS NOT NULL) AND
+          share IS NOT NULL
         condition: measured = 0
       config:
         severity: error

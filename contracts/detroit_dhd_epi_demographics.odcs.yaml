@@ -15,9 +15,11 @@ context:
   instructions: "One row is one group of one breakdown of one condition in Detroit, over all the years in period_covered. For yearly Detroit and Michigan totals use detroit_dhd_epi_annual (HIV rates: detroit_dhd_hiv_annual)."
   constraints:
     - id: not-one-year
-      constraint: "Do not give a figure as one year's: it counts all the years in period_covered together."
+      constraint: "Do not give a figure as one year's: it counts all the years in period_covered together. Where period_covered is empty (HIV), say the tab states no period."
     - id: splits-not-added
       constraint: "Do not add rows of different breakdowns: each splits the same cases."
+    - id: total-not-a-group
+      constraint: "Do not add the 'All' row to the groups: it is the chart's own total of them."
     - id: suppressed-not-zero
       constraint: "Do not give a number, or zero, for a count marked '<6'."
     - id: no-deriving-marked
@@ -195,7 +197,7 @@ schema:
         severity: error
         type: sql
         description: "A suppressed count carries no share either."
-        query: "SELECT COUNT(*) FROM {object} WHERE cases_flag IS NOT NULL AND share IS NOT NULL"
+        query: "SELECT COUNT(*) FROM {object} WHERE (cases_flag IS NOT NULL OR share_flag IS NOT NULL) AND share IS NOT NULL"
         mustBe: 0
       - id: share_in_range
         dimension: conformity

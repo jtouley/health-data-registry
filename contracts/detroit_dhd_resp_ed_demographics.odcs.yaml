@@ -1,18 +1,18 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_resp_ed_demographics
-name: Detroit emergency department visit shares by age and by race and ethnicity (Respiratory Virus Dashboard,
-  Illness)
+name: Detroit emergency department visit and hospitalization shares by age and by race and ethnicity (Respiratory
+  Virus Dashboard, Illness)
 version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
-  purpose: The Illness tab's splits of COVID-19, influenza and RSV emergency department visits by age band
-    and by race and ethnicity.
-  usage: Read one diagnosis and one group. Never add shares. The weekly share of all visits is detroit_dhd_resp_ed_weekly.
-    Read live; never stored.
-  limitations: 'A dashboard, not a dataset: the period is not a column of this table, and the layout hash stops the
-    load if columns change.'
+  purpose: The Illness tab's splits of COVID-19, influenza and RSV emergency department visits and hospitalizations
+    by age band and by race and ethnicity, by season.
+  usage: Read one diagnosis and one group in one season and visit type. Never add shares. The weekly share of all visits
+    is detroit_dhd_resp_ed_weekly.
+  limitations: 'A dashboard, not a dataset: each row says its season and visit type but no date or week, and the layout
+    hash stops the load if columns change.'
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness
@@ -119,10 +119,21 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: "The dashboard's Visit Type filter value: visits (emergency department visits) or inpt (hospitalizations)."
+    description: "Which visits the share is of: 'Emergency department visits' or 'Hospitalizations', from the dashboard's Visit Type filter."
+    enum: [{value: Emergency department visits}, {value: Hospitalizations}]
     customProperties:
     - property: role
       value: dimension
+    - property: sourceField
+      value: visit_type_shown
+  - name: visit_type_filter
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "The dashboard's Visit Type filter value the row was read with: visits or inpt."
+    customProperties:
+    - property: role
+      value: attribute
     - property: sourceField
       value: Visit Type
   - name: season
@@ -182,7 +193,7 @@ schema:
     severity: warn
     type: sql
     description: "An illness's shares on one chart don't add up to 100%, so they may not all be shares of that illness's own visits."
-    query: "SELECT COUNT(*) FROM (SELECT worksheet, diagnosis FROM {object} GROUP BY worksheet, diagnosis HAVING ABS(SUM(share) - 1) > 0.001) AS g"
+    query: "SELECT COUNT(*) FROM (SELECT worksheet, diagnosis FROM {object} GROUP BY worksheet, diagnosis, visit_type, season HAVING ABS(SUM(share) - 1) > 0.001) AS g"
     mustBe: 0
   - id: grain_unique
     dimension: uniqueness
@@ -254,9 +265,13 @@ customProperties:
       years. Race and ethnicity: Hispanic, NH Black/African American, NH White, NH Other. No suppression markers.
       Case Timestamp shows a date with a year; it is not a column of these charts.'
     not_read: Diagnoses by Week is detroit_dhd_resp_ed_weekly. Geometry is not on these charts.
+  - retrieved_at: '2026-12-26'
+    url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness?:embed=y&:showVizHome=no&:toolbar=no&Visit%20Type=inpt&Season1=2025-2026
+    raw_sha256: 24d872511e96b1db116d1c02b22e7bbb7cec2da6e48a655f9f9b0f40ade6af4e
+    read: "Diagnoses by Age and by RaceEth under Visit Type = inpt, titled 'Respiratory Illness Hospitalizations by Age' and by Race/Ethnicity. The Visit Type filter offers visits and inpt; the Season1 filter offers 2019-2020 to 2026-2027. No age or race chart is sent for 2019-2020 hospitalizations."
 - property: openQuestions
   value:
-  - 'Period: the charts follow the page''s season filter (2026-2027 when read on 2026-12-26) and no row carries
-    it or a date, so no time series is defined.'
+  - 'Period: the charts follow the page''s season filter and carry no date, so a figure is a season''s and no time
+    series is defined. Which dates of the season the current one covers is not stated.'
   - 'Licence: no terms of use are stated. Maintainer to confirm that live, unstored reads with attribution
     are acceptable.'

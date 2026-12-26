@@ -1,7 +1,7 @@
 id: detroit_dhd_resp_ed_demographics
 title: Share of Detroit emergency department visits and hospitalizations for COVID-19, influenza or RSV, by age and by race
   and ethnicity (Detroit Health Department Respiratory Virus Dashboard)
-summary: "Share of Detroit emergency department visits for COVID-19, influenza or RSV, by age and by race and ethnicity (Detroit Health Department Respiratory Virus Dashboard). Listed, not hosted (no terms of reuse stated)."
+summary: "Share of Detroit emergency department visits and hospitalizations for COVID-19, influenza or RSV, by age and by race and ethnicity (Detroit Health Department Respiratory Virus Dashboard). Listed, not hosted (no terms of reuse stated)."
 agency: Detroit Health Department
 publisher: City of Detroit Health Department (DHD)
 level: city
@@ -43,6 +43,9 @@ source:
       hook: staging
       args:
         columns:
+          visit_type_shown:
+            - {when: {"Visit Type": "visits"}, then: "Emergency department visits"}
+            - {when: {"Visit Type": "inpt"}, then: "Hospitalizations"}
           percent_shown:
             - {percent_of: "SUM(Count)"}
   tableau:
@@ -53,7 +56,7 @@ source:
 codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness
 caveats:
 - "Each figure is a share, given as the percent the chart prints, not a case count. By our own arithmetic on the published figures, each illness's shares add up to 100% across the age bands, and again across the race and ethnicity groups, so each is a share of that illness's own visits in the chart."
-- "Each season (from 2019-2020) is read once it has passed, so a later correction to it isn't picked up. No age or race chart is sent for 2019-2020 hospitalizations. With no saved copy, only the current season is read."
+- "Each earlier season (from 2019-2020) is read once, so a later correction to it isn't picked up. A season that has just ended keeps its last figures until it joins the earlier ones, when it is read once more. No age or race chart is sent for 2019-2020 hospitalizations. With no saved copy, only the current season is read."
 - Shares are never added across diagnoses, age bands or race and ethnicity groups.
 - The Detroit Health Department states no terms for reuse.
 - "The charts give no week or date: a row is for the season picked, with its visit type."
