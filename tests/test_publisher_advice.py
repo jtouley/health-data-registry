@@ -215,7 +215,9 @@ def test_every_declared_sentence_is_free_of_internal_names() -> None:
             [Read(ds, s, frozenset(years)) for s in ds.semantic.series] or [],
             [PLACES, YEARS, TREND],
         )
-        assert all(ds.id not in n and "https://" not in n and "semantic" not in n for n in got), ds.id
+        # A declared contract constraint opens with its source's id on purpose; only that opening is set aside.
+        said = [n.removeprefix(f"{ds.id}: with these figures: ") for n in got]
+        assert all(ds.id not in n and "https://" not in n and "semantic" not in n for n in said), ds.id
 
 
 @pytest.mark.parametrize("virus", ["eee", "jcv", "lac", "pow", "sle", "wnv"])

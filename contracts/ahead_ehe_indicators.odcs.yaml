@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: ahead_ehe_indicators
 name: "AHEAD: Ending the HIV Epidemic indicators by state"
-version: 0.4.0
+version: 0.4.1
 status: draft
 domain: infectious_disease
 description:
@@ -13,6 +13,7 @@ description:
     - {type: canonicalUrl, url: "https://ahead.hiv.gov/", description: "AHEAD dashboard; its 'Download All Data (XLSX/Excel)' button serves the workbook"}
     - {type: businessDefinition, url: "https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx", description: "The workbook; AHEAD's technical notes (I-XIV) are printed under the data on each sheet and are the codebook cited here"}
     - {type: businessDefinition, url: "https://ahead.hiv.gov/about/methods", description: "AHEAD data methods pages"}
+    - {type: businessDefinition, url: "https://ahead.hiv.gov/about/methods/target-values/", description: "AHEAD's 'Target Values for EHE indicators': the 2025 and 2030 targets (read 2026-12-25)"}
 context:
   instructions: "Six Ending the HIV Epidemic (EHE) indicators from AHEAD for each state, DC and Puerto Rico, by year. The nation and the EHE counties are not here."
 servers:
@@ -57,6 +58,14 @@ schema:
             - {type: businessDefinition, url: "https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx"}
         - id: incidence-bounds-are-a-rate
           constraint: "Do not read the percentage bounds on incidence rows as percentages. They are read as the interval of the rate per 100,000, which AHEAD doesn't state."
+        - id: ehe-target-reductions
+          constraint: "Do not compare HIV diagnoses or estimated incidence with an Ending the HIV Epidemic target without saying that AHEAD states it as a reduction from 2017, 75% by 2025 and 90% by 2030, and that AHEAD's target page (read 2026-12-25) states no separate target for a state."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://ahead.hiv.gov/about/methods/target-values/"}
+        - id: ehe-target-percentages
+          constraint: "Do not compare knowledge of status, linkage to care, viral suppression or PrEP coverage with an Ending the HIV Epidemic target without saying that AHEAD gives the same value for 2025 and 2030, 95% for knowledge of status, linkage to care and viral suppression and 50% for PrEP coverage, and that its target page (read 2026-12-25) states no separate target for a state."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://ahead.hiv.gov/about/methods/target-values/"}
         - id: no-adding
           constraint: "Do not add rates or percentages, or add across indicators or years, without saying that the sum is not a figure AHEAD gives: each indicator counts different people, and people living with HIV are counted again each year."
       verifiedStatements:
@@ -313,7 +322,7 @@ schema:
             dimension: consistency
             severity: warn
             type: sql
-            description: "On incidence rows the percentage bounds bracketed rate_per_100000 in all 228 rows with a rate on 2026-12-11, which is why they are read as the rate's interval (an open question until a maintainer confirms it)."
+            description: "On incidence rows the percentage bounds bracketed rate_per_100000 in all 228 rows with a rate on 2026-12-11, which is why they are read as the rate's interval; AHEAD doesn't say they are (an open question until a maintainer confirms it)."
             query: "SELECT COUNT(*) FROM {object} WHERE indicator = 'Incidence' AND rate_per_100000 IS NOT NULL AND (percentage_lower_95 > rate_per_100000 OR percentage_upper_95 < rate_per_100000)"
             mustBe: 0
       - name: percentage_upper_95
@@ -415,7 +424,7 @@ customProperties:
       - "Linkage and viral suppression percentages match 100 x count / denominator to one decimal in every row (2026-12-11), but the notes state the formula only for PrEP (XIV.d); share_matches_counts asserts it as a warning until a maintainer confirms it from CDC's technical notes."
       - "Float noise: some values are stored with float noise in the workbook (e.g. 73.90000000000001 for 73.9; 386 percentages and 44 rates on 2026-12-11). Kept as stored (hard rule 15)."
       - "Rate denominator: AHEAD labels it 'Total persons alive'; its size fits people aged 13 and over, as note V.a implies, but the Census estimates behind it are not named."
-      - "EHE targets: may they be recorded as a reviewed declaration (hard rule 1)? They are not in the workbook, so none is held or used here. AHEAD's page https://ahead.hiv.gov/about/methods/target-values/ (read 2026-12-25) says: 'For Incidence and Diagnoses, the stated EHE 2030 goal is a 90% reduction from baseline year (2017) and the stated 2025 target is a 75% reduction', and 'The stated 2030 and 2025 target values for other EHE indicators are as follows': Knowledge of Status 95%, Linkage to Care 95%, Viral Suppression 95%, PrEP Coverage 50%. Under its 'Sources' heading the page says its citations are placeholders."
+      - "EHE targets: AHEAD's target page gives the 2030 goal as a 90% reduction from 2017 and its footer says at least 90 percent; it does not say whether a state has its own target. Which wording applies, and to which places?"
       - "Download size: the workbook was 47,536,958 bytes on 2026-12-11, close to the fetcher's 50,000,000-byte limit. A larger file would be refused, never half read. Should the limit be raised before AHEAD's file reaches it?"
       - "Are any years revised in later releases beyond the preliminary 2025 and 2026? AHEAD keeps no earlier releases at a stable address."
   - property: evidence

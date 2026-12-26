@@ -466,3 +466,20 @@ def test_notes_two_rows_longer_refuse_the_read() -> None:
     """The first row skipped is then a note, not the blank row before the notes. AHEAD's other sheet ends alike."""
     with pytest.raises(ValueError, match="first of the 58 footer rows"):
         _records(_workbook(ROWS, footer=60))
+
+
+def test_an_answer_says_ahead_s_target_for_the_indicator_it_shows(
+    real: tuple[Registry, Engine, Path],
+) -> None:
+    """AHEAD's own EHE targets travel with its figures (#575): reductions from 2017 beside diagnoses and incidence,
+    percentages beside the other indicators, and never the other kind."""
+    reg, eng, _ = real
+
+    def said(condition: str) -> str:
+        return str(
+            tools.get_series(reg, eng, condition=condition, locations=["Michigan"], source_id=DS, fmt="json")
+        )
+
+    diagnoses, suppression = said("HIV diagnoses"), said("viral suppression")
+    assert "75% by 2025 and 90% by 2030" in diagnoses and "95% for knowledge of status" not in diagnoses
+    assert "95% for knowledge of status" in suppression and "75% by 2025" not in suppression
