@@ -59,3 +59,10 @@ already computed from the two texts, and only one class is ever accepted.
   metadata against the installed contract (a later schema change) is simply not read.
 - A mistake in `_change_classes.yaml` that files an answer-changing path as metadata now takes effect without a
   decision. That file changes only in a pull request of its own, for the maintainer to approve (hard rule 16).
+
+## Amendment: private stores (#1273)
+
+A partition of a private store of records is read by the same rule (`hub.stored_contract_compatible`: decision 1
+above, applied to a third kind of stored copy). Its manifest now records the contract's sha256. A partition written
+before that records only a version, so it is read only when every text of that version kept in `contracts/_history`
+is read, and at least one is kept.

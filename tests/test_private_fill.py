@@ -346,7 +346,7 @@ def test_the_fill_checks_each_place_through_the_models_before_storing_it(
 @pytest.mark.parametrize(
     ("change", "why"),
     [
-        ({"contract_version": "0.0.1"}, "an earlier definition of this source"),
+        ({"contract_version": "0.0.1"}, "saved before the registry changed how it reads these tables"),
         ({"sha256": "0" * 64}, "don't match the manifest"),
         (
             {"store": "rows"},

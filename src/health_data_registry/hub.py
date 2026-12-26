@@ -55,7 +55,7 @@ from typing import Any
 from health_data_registry import deadline
 from health_data_registry.build_manifest import BUILD_ID, SHA256, BuildManifestError, read_manifest
 from health_data_registry.contract_changes import ChangeConfigError, load_config
-from health_data_registry.contract_history import readable_from
+from health_data_registry.contract_history import kept_shas, readable_from
 from health_data_registry.data_findings import LOAD_RESULTS
 from health_data_registry.publish import CONTRACT_FILE, HF_PREFIX, data_path, hf_repo_id
 from health_data_registry.registry import Dataset
@@ -197,6 +197,16 @@ def contract_compatible(ds: Dataset, release_version: str, release_sha256: str |
         _log_metadata_read(ds, release_version, release_sha256)
         return True
     return False
+
+
+def stored_contract_compatible(ds: Dataset, version: str, sha256: str | None) -> bool:
+    """contract_compatible for a partition of a private store. One written before manifests recorded the contract's
+    sha256 names only its version, so it is read only when that version is the installed one, or every text of it kept
+    in contracts/_history is read (and at least one is kept)."""
+    if sha256 is not None or version == ds.contract.version:
+        return contract_compatible(ds, version, sha256)
+    shas = kept_shas(ds.root, ds.contract.id, version) if ds.root is not None else frozenset()
+    return bool(shas) and all(contract_compatible(ds, version, s) for s in sorted(shas))
 
 
 _METADATA_READS_LOGGED: set[tuple[str, str, str]] = set()
