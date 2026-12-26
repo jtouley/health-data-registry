@@ -160,6 +160,10 @@ def test_the_commands_print_counts_and_never_an_address(
     monkeypatch.setattr(lt, "browser_get", lambda *a: lambda url, hosts: _got(url, CSV))
     # robots.txt is read by the browser too: a fake one, so nothing is requested.
     monkeypatch.setattr(ds, "browser_fetch_page", lambda *a, **k: lambda url, hosts: b"")
+    # No real 10-second waits, and no whole catalog loaded three times over.
+    monkeypatch.setattr(lt, "Pace", lambda seconds: Pace(seconds, sleep=lambda s: None))
+    monkeypatch.setattr(lt, "load_registry", lambda root: [])
+    monkeypatch.setattr(lf, "load_registry", lambda root: [])
     monkeypatch.delenv(discovery.KEY_ENV, raising=False)
     monkeypatch.setenv("HDR_HOST_STOPS", str(tmp_path / "hosts"))
     token = REFUSALS.set(None)
