@@ -148,6 +148,9 @@ class FetchRefused(Exception):
         self.sent = sent  # False: a timeout before the connection was made, so the publisher got no request
 
 
+STOPPED: Final = "Left alone after a refusal"  # scripts/live_checks_nightly.py reads it
+
+
 def refuse_stopped(host: str) -> None:
     """Refuse a host that answered an earlier job with a refusal, until its wait is over (access.stopped_until)."""
     from health_data_registry.access import stopped_until  # imports this module's callers
@@ -155,8 +158,7 @@ def refuse_stopped(host: str) -> None:
     if until := stopped_until(host):
         raise FetchRefused(
             "host_stopped",
-            f"{host} gave this program a refusal, so nothing is asked of it until {until}. This is recorded and not "
-            "worked around.",
+            f"{STOPPED}: nothing is asked of {host} until {until}. This is recorded and not worked around.",
             final=True,
         )
 

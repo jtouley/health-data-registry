@@ -97,6 +97,7 @@ def site(sources: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr(fetch_module, "fetch", made.fetch)
     monkeypatch.setattr(browser_fetch, "browser_fetch", made.browser)
     monkeypatch.setattr(crawl, "shared_robots", lambda reg: crawl.policy_for(reg, sleep=sleep))
+    monkeypatch.setattr(crawl, "fetcher", functools.partial(crawl.fetcher, sleep=sleep))
     monkeypatch.setattr(
         private_fill, "fill", functools.partial(private_fill.fill, clock=lambda: now[0], sleep=sleep)
     )
@@ -133,6 +134,18 @@ def crawl_jobs(sources: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     return Jobs(sources, tmp_path, monkeypatch)
 
 
+class SimpleDay:
+    """``datetime`` as ingest reads it, on a day the test moves."""
+
+    def __init__(self, at: list[datetime]) -> None:
+        self.at = at
+
+    def now(self, tz: Any = None) -> datetime:
+        return self.at[0]
+
+    fromisoformat = staticmethod(datetime.fromisoformat)
+
+
 def declare(sources: Registry, source: str, field: str, value: Any) -> None:
     """Change one of a source's declarations, on this test's own registry."""
     object.__setattr__(sources.get(source).entry.source.fetching, field, value)
@@ -165,11 +178,16 @@ def test_a_new_edition_is_the_only_file_asked_for(crawl_jobs: Jobs, site: Publis
     assert site.files == ["c.pdf?rev=c2"]
 
 
-def test_a_run_takes_its_batch_in_order_and_the_next_carries_on(crawl_jobs: Jobs, site: Publisher) -> None:
+def test_a_run_takes_its_batch_in_order_and_the_next_carries_on(
+    crawl_jobs: Jobs, site: Publisher, monkeypatch: pytest.MonkeyPatch
+) -> None:
     sources = crawl_jobs.sources
     declare(sources, FIRST, "files_per_run", 2)
+    today = [datetime.now(UTC)]
+    monkeypatch.setattr(ingest, "datetime", SimpleDay(today))
     taken = []
     for number in (1, 2, 3):
+        today[0] += timedelta(days=1)
         site.asked.clear()
         assert crawl_jobs.run(number) == 0
         taken.append([name[0] for name in site.files])
@@ -188,9 +206,15 @@ def test_one_runs_jobs_on_a_host_share_the_listing_and_the_batch(crawl_jobs: Job
     assert len(site.files) == 3
 
 
-@pytest.mark.parametrize("status", [401, 403, 429])
-def test_the_first_refusal_stops_every_source_on_the_host_and_keeps_the_copy(
-    crawl_jobs: Jobs, site: Publisher, status: int
+def _stop(lake: Path, host: str = HOST) -> dict[str, Any]:
+    (record,) = access.stop_folder(lake, host).glob("*.json")
+    found: dict[str, Any] = json.loads(record.read_text(encoding="utf-8"))
+    return found
+
+
+@pytest.mark.parametrize(("status", "asked"), [(401, 1), (403, 1), (429, 2)])
+def test_a_refusal_stops_every_source_on_the_host_and_keeps_the_copy(
+    crawl_jobs: Jobs, site: Publisher, capsys: pytest.CaptureFixture[str], status: int, asked: int
 ) -> None:
     sources = crawl_jobs.sources
     assert crawl_jobs.run(1) == 0
@@ -199,17 +223,95 @@ def test_the_first_refusal_stops_every_source_on_the_host_and_keeps_the_copy(
     site.pages[listing] = site.pages[listing].replace(b"?rev=b", b"?rev=b2").replace(b"?rev=c", b"?rev=c2")
     site.refuse[f"{MEDIA}/b.pdf?rev=b2"] = status
     site.asked.clear()
+    capsys.readouterr()
     assert crawl_jobs.run(2) == 1
-    assert site.files == ["b.pdf?rev=b2"]  # asked once: no retry, and nothing after it
+    assert site.files == ["b.pdf?rev=b2"] * asked  # a 429 is waited out once; nothing after it
+    assert "::error title=Publisher refused::" in capsys.readouterr().out  # the hourly retry leaves it
     for name, files in stored.items():  # nothing saved before is removed
         assert set(files) <= set(crawl_jobs.hub.repos[name])
     assert private.partitions(crawl_jobs.lake(2), sources.get(FIRST)) == ["all"]
     site.asked.clear()
     assert crawl_jobs.run(3, SECOND) == 1
     assert site.asked == []  # not even robots.txt
-    stop = json.loads((crawl_jobs.lake(3) / "hosts" / HOST / "stop.json").read_text())
-    wait = datetime.fromisoformat(stop["until"]) - datetime.fromisoformat(stop["refused_at"])
-    assert wait == timedelta(hours=168) and stop["status"] == status
+    stop = _stop(crawl_jobs.lake(3))
+    refused, until = (datetime.fromisoformat(stop[k]) for k in ("refused_at", "until"))
+    assert stop["status"] == status
+    if status == 429:  # until the next day, not a week
+        assert until.date() == refused.date() + timedelta(days=1) and until.hour == until.minute == 0
+    else:
+        assert until - refused == timedelta(hours=168)
+
+
+def test_one_429_that_clears_leaves_no_stop(crawl_jobs: Jobs, site: Publisher) -> None:
+    url = f"{MEDIA}/b.pdf?rev=b"
+    answer = site.answer
+
+    def once(asked: str) -> FetchResult:
+        if asked == url and url not in site.asked:
+            site.asked.append(asked)
+            raise FetchRefused("http_error", "status 429", status=429, retry_after=30.0)
+        return answer(asked)
+
+    site.answer = once  # type: ignore[method-assign]
+    assert crawl_jobs.run(1) == 0
+    assert len(site.files) == 6 and not list(access.stop_folder(crawl_jobs.lake(1), HOST).glob("*"))
+
+
+def test_a_later_day_of_the_fill_on_a_stopped_host_is_unread_not_failed(
+    crawl_jobs: Jobs, site: Publisher, capsys: pytest.CaptureFixture[str]
+) -> None:
+    site.refuse[f"{MEDIA}/a.pdf?rev=a"] = 403
+    assert crawl_jobs.run(1, scheduled=True) == 1
+    site.asked.clear()
+    capsys.readouterr()
+    assert crawl_jobs.run(2, scheduled=True) == 0
+    assert site.asked == [] and "::notice title=Partial read::" in capsys.readouterr().out
+
+
+def test_every_host_a_source_reads_is_stopped_and_no_older_copy_undoes_it(tmp_path: Path) -> None:
+    ds = load_registry(ROOT).get("idweek_abstracts")
+    other = "api.openalex.org"
+    assert ds.entry.source.host != other and other in ds.entry.source.hosts
+    hub = FakeHub()
+    old = datetime.now(UTC) - timedelta(days=30)
+    seeded = ingest.HostState.of(tmp_path / "seed", ds, hub)
+    access.record_stop(seeded.lake, other, hours=24, status=403, now=old)  # long over
+    seeded.save()
+    first, second = (ingest.HostState.of(tmp_path / n, ds, hub) for n in ("a", "b"))
+    first.restore()
+    second.restore()  # both hold the old record
+    with ingest._minding(second, ds):
+        crawl._tell_refusal(other, 403)
+    second.save()
+    first.save()  # ends later, holding only what it restored
+    third = ingest.HostState.of(tmp_path / "c", ds, hub)
+    third.restore()
+    assert access.stopped_until(other, root=third.lake) is not None
+
+
+def test_a_record_that_cannot_be_sent_does_not_lose_what_was_read(
+    crawl_jobs: Jobs, site: Publisher, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(self: ingest.HostState) -> None:
+        raise OSError("the host record can't be sent")
+
+    monkeypatch.setattr(ingest.HostState, "save", broken)
+    with pytest.raises(OSError, match="can't be sent"):
+        crawl_jobs.run(1)
+    store = next(files for name, files in crawl_jobs.hub.repos.items() if "private-mdhhs" in name)
+    assert "all.manifest.json" in store
+
+
+def test_a_re_run_reads_the_listing_again_and_gets_no_fresh_batch(
+    crawl_jobs: Jobs, site: Publisher, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    declare(crawl_jobs.sources, FIRST, "files_per_run", 2)
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
+    assert crawl_jobs.run(1) == 0
+    site.asked.clear()
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "2")
+    assert crawl_jobs.run(1, lake=crawl_jobs.lake(2)) == 0
+    assert site.asked.count(crawl_jobs.sources.get(FIRST).entry.source.api_url) == 1 and site.files == []
 
 
 def test_a_stopped_host_is_refused_by_the_fetcher_until_its_wait_is_over(
@@ -218,14 +320,15 @@ def test_a_stopped_host_is_refused_by_the_fetcher_until_its_wait_is_over(
     an_hour_ago = datetime.now(UTC) - timedelta(hours=1)
     access.record_stop(tmp_path, HOST, hours=24, status=403)
     monkeypatch.setenv(access.STOPS_ENV, str(tmp_path))
-    with pytest.raises(FetchRefused, match="nothing is asked of it until") as refused:
+    with pytest.raises(FetchRefused, match="nothing is asked of") as refused:
         fetch_module.fetch(f"https://{HOST}/x", allowed_hosts=frozenset({HOST}))
     assert refused.value.code == "host_stopped"
     assert access.stopped_until(HOST, root=tmp_path, now=datetime.now(UTC) + timedelta(hours=25)) is None
-    access.record_stop(tmp_path, HOST, hours=1, status=429, now=an_hour_ago)
-    assert access.stopped_until(HOST, root=tmp_path) is not None  # a shorter stop never cuts a longer one
-    access.stop_path(tmp_path, HOST).write_text("damaged", encoding="utf-8")
-    assert access.stopped_until(HOST, root=tmp_path) is not None
+    access.record_stop(tmp_path, HOST, hours=1, status=403, now=an_hour_ago)
+    later = datetime.now(UTC) + timedelta(hours=2)
+    assert access.stopped_until(HOST, root=tmp_path, now=later) is not None  # a shorter one cuts nothing
+    (access.stop_folder(tmp_path, HOST) / "damaged.json").write_text("damaged", encoding="utf-8")
+    assert access.stopped_until(HOST, root=tmp_path, now=later + timedelta(days=30)) is not None
 
 
 def test_a_file_with_no_edition_marker_is_asked_for_only_if_it_changed(

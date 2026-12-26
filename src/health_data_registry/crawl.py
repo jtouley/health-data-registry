@@ -115,12 +115,12 @@ def _after_failure(
 
     if not _backed_off(e):
         wait = _retry_wait(e, slow, floor=floor, plain=plain)
-    elif limited < RATE_LIMIT_TRIES:
+    elif limited < _rate_limit_tries():
         wait = backoff(limited - 1, e.retry_after, floor=floor, jitter=jitter)
     else:
         return FetchRefused(
             "blocked",
-            f"{host} kept answering that it had too many requests (status 429) after {RATE_LIMIT_TRIES} tries "
+            f"{host} kept answering that it had too many requests (status 429) after {_rate_limit_tries()} tries "
             "with back-off, so nothing more is fetched from it in this run. This is recorded and not worked "
             "around.",
             status=e.status,
@@ -208,15 +208,16 @@ def backoff(
 
 Getter = Callable[[str], RawFetch]
 # Set while a private-store job reads (ingest.py): called with a host that refuses this program, so later jobs leave
-# it alone too. In such a run the first 429 is a refusal like a 401 or 403: it is not backed off and asked again.
+# it alone too. In such a run a 429 is backed off once; if it comes again, or asks for a longer wait than a run
+# makes, the host is left for the rest of the run and until the next day (access.record_stop).
 REFUSALS: ContextVar[Callable[[str, int | None], None] | None] = ContextVar("refusals", default=None)
 # The path of the answer that carries a Tableau view's data (the tableau type declares it as browser_capture).
 TABLEAU_DATA = "/bootstrapSession/"
 
 
 def _rate_limit_tries() -> int:
-    """How often a 429 is asked: once in a private-store job, where the first one is a refusal."""
-    return 1 if REFUSALS.get() is not None else RATE_LIMIT_TRIES
+    """How often a 429 is asked in all: twice in a private-store job, else RATE_LIMIT_TRIES times."""
+    return 2 if REFUSALS.get() is not None else RATE_LIMIT_TRIES
 
 
 def _stops_at(status: int | None) -> bool:
@@ -230,8 +231,7 @@ def _tell_refusal(host: str, status: int | None) -> None:
 
 
 def _as_block(e: FetchRefused, host: str) -> FetchRefused:
-    """A failed attempt as the access policy reads it: a 401 or 403 is a block (fetch.py calls it an http_error), and
-    in a private-store job so is the first 429."""
+    """A failed attempt as the access policy reads it: a 401 or 403 is a block (fetch.py calls it an http_error)."""
     from health_data_registry.fetch import FetchRefused
 
     if e.status in BLOCK_STATUSES and e.code != "blocked":
@@ -240,14 +240,6 @@ def _as_block(e: FetchRefused, host: str) -> FetchRefused:
             f"{host} refused this program's request (status {e.status}), so nothing more is fetched from it in this "
             "run. This is recorded and not worked around.",
             status=e.status,
-        )
-    if _stops_at(e.status):
-        return FetchRefused(
-            "blocked",
-            f"{host} answered that it had too many requests (status 429), so nothing more is fetched from it in this "
-            "run. This is recorded and not worked around.",
-            status=e.status,
-            final=True,
         )
     return e
 
@@ -890,7 +882,7 @@ def fetcher(
                 if isinstance(after, float):
                     sleep(after)
                     continue
-                if _backed_off(e) and _log_code(after) == "blocked":
+                if _backed_off(e) and (_log_code(after) == "blocked" or _stops_at(e.status)):
                     block(host, e.status)
                 raise after from (e if isinstance(after, deadline.DeadlineExceeded) else None)
             if r.status != 200:
