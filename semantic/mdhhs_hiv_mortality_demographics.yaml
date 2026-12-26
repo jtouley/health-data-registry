@@ -19,7 +19,7 @@ measures:
   column: rate
   kind: rate
   unit: as published
-  description: Rate as plotted.
+  description: Deaths per 1,000 persons with HIV, as plotted.
 metrics:
 - name: group_rate
   description: The published rate for one category and group, never added.

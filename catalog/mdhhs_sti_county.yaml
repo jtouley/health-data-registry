@@ -270,7 +270,8 @@ caveats:
   - "Total (both sexes) includes cases of unknown sex, so it can be more than male plus female; it is never re-added from them."
   - "Cases are Michigan residents, including Michigan residents tested out of state (MDHHS's notes)."
   - "Michigan's rows are MDHHS's own statewide figures, never summed from the counties."
-  - "Each rate is printed with a margin after it; MDHHS's notes don't say what it is (a confidence interval's half-width is likely but not stated), so it is kept as printed and not used as an interval."
+  - "Each rate is printed with a number after '±'; MDHHS's note says that adding it to and subtracting it from the
+    rate gives the 95% interval for the true rate."
   - "Wayne County includes the City of Detroit, which has its own health department; MDHHS's county figures are by county of residence."
   - 'michigan.gov''s terms forbid copying its content without the State''s written permission. MDHHS''s tables are
     kept in a private copy used only to answer questions here: never published, never in a public release, and the

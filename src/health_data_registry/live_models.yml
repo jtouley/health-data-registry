@@ -3259,9 +3259,9 @@ datasets:
   # mdhhs_hiv_causes_of_death
   mdhhs_hiv_causes_of_death:
     contract: contracts/mdhhs_hiv_causes_of_death.odcs.yaml
-    contract_version: 0.1.1
+    contract_version: 0.1.2
     # what the live read of mdhhs_hiv_causes_of_death runs
-    contract_sha256: e69a32a18055a4090c72557fff3cb550f51762b8dfb8f3ed47c20a2b191e094c
+    contract_sha256: b2def28ca861c92e3c4a7edd1eea68b8cfe47cc3fd99ed519173d6b262e32a16
     mart_contract: contracts/models/fct_mdhhs_hiv_causes_of_death.odcs.yaml
     mart_contract_sha256: 35e5d4b7fb92e190e72c02db87f06d75d404b781f78eecb2600e9a96fcfa852a
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -3396,11 +3396,11 @@ datasets:
   # mdhhs_hiv_deaths_by_year
   mdhhs_hiv_deaths_by_year:
     contract: contracts/mdhhs_hiv_deaths_by_year.odcs.yaml
-    contract_version: 0.1.1
+    contract_version: 0.1.2
     # what the live read of mdhhs_hiv_deaths_by_year runs
-    contract_sha256: e57a07c5059914fdbea75879407c503756e0c685faace5649534533ab36c09cb
+    contract_sha256: 966bcd9804082526750111ae8915bf74763eaa3e25d73095a668fe1a5c9d4365
     mart_contract: contracts/models/fct_mdhhs_hiv_deaths_by_year.odcs.yaml
-    mart_contract_sha256: effd45d340131a43a155e737db3fba785d6d794e6391ae6645ad4e4fa16dc0c5
+    mart_contract_sha256: 7ecd78140311c0c99a8256f97c144cc58bd582b0423478efc2be175bc48ea21d
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
     raw_fields:
     - Measure Names (alias)
@@ -3518,11 +3518,11 @@ datasets:
   # mdhhs_hiv_mortality_demographics
   mdhhs_hiv_mortality_demographics:
     contract: contracts/mdhhs_hiv_mortality_demographics.odcs.yaml
-    contract_version: 0.1.1
+    contract_version: 0.1.2
     # what the live read of mdhhs_hiv_mortality_demographics runs
-    contract_sha256: 0ab1114f0891be9574655e08f0f23293485e650afcbdd8e44c4957228562bae0
+    contract_sha256: 37a0b689a9cdd463b1dc966eae00b7541940f0f5a55a6e7ce66777774242ca5e
     mart_contract: contracts/models/fct_mdhhs_hiv_mortality_demographics.odcs.yaml
-    mart_contract_sha256: fc36f10911c8d1ac0b34e63e7e73f70515f6aa217eaef4835dd459cac3342d54
+    mart_contract_sha256: 554f3d2901de1241274f78fb8d3bfe32b7c1f33e7fcfdf4e6a30ed003af1bb31
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
     raw_fields:
     - AGG(Rate (figure)) (alias)
@@ -4308,9 +4308,9 @@ datasets:
   # mdhhs_resp_admissions
   mdhhs_resp_admissions:
     contract: contracts/mdhhs_resp_admissions.odcs.yaml
-    contract_version: 0.1.1
+    contract_version: 0.1.2
     # what the live read of mdhhs_resp_admissions runs
-    contract_sha256: cc78cdcdcff70aae2647e8cc9059119182fe840f4e31d8df2f4d8eec1978be35
+    contract_sha256: a6bc3d32c993e1a38d69730b598db598e3677d7787c03fa5b378f67352d6df4e
     mart_contract: contracts/models/fct_mdhhs_resp_admissions.odcs.yaml
     mart_contract_sha256: 7280bd229d7e825f2cd1e2cef57ee00369e82d4e25c03be5c705d145ca13ffbe
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -4438,9 +4438,9 @@ datasets:
   # mdhhs_resp_ed_overall
   mdhhs_resp_ed_overall:
     contract: contracts/mdhhs_resp_ed_overall.odcs.yaml
-    contract_version: 0.1.2
+    contract_version: 0.1.3
     # what the live read of mdhhs_resp_ed_overall runs
-    contract_sha256: c5b1cf09fea69661508eb09a5cb8bc9a64774e15c764abc80ae85466935e1739
+    contract_sha256: 8d8ba5e0da35de31fa391e203cea26aaf3027729ecce1df12f70a74395bf6b05
     mart_contract: contracts/models/fct_mdhhs_resp_ed_overall.odcs.yaml
     mart_contract_sha256: 4806264322fad5e96c172092e73f09c6c7cff136859d36549bef4437063921a1
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -4540,9 +4540,9 @@ datasets:
   # mdhhs_resp_imm_covid_state_coverage
   mdhhs_resp_imm_covid_state_coverage:
     contract: contracts/mdhhs_resp_imm_covid_state_coverage.odcs.yaml
-    contract_version: 0.1.4
+    contract_version: 0.1.5
     # what the live read of mdhhs_resp_imm_covid_state_coverage runs
-    contract_sha256: 94867f9e01e463b9674e4a0040900d1cd5d68382b7ef6551b9d0b63bff168143
+    contract_sha256: 86adb12bc4fa3eaf90a98a1eb3056298b95916e29462151aeee271ca3fc1cfe0
     mart_contract: contracts/models/fct_mdhhs_resp_imm_covid_state_coverage.odcs.yaml
     mart_contract_sha256: 7d96d16102b070151027bee1dfd6645d02aa54b19fee6d88fb837c05a3467b0c
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -4664,9 +4664,9 @@ datasets:
   # mdhhs_resp_imm_covid_state_doses
   mdhhs_resp_imm_covid_state_doses:
     contract: contracts/mdhhs_resp_imm_covid_state_doses.odcs.yaml
-    contract_version: 0.1.3
+    contract_version: 0.1.4
     # what the live read of mdhhs_resp_imm_covid_state_doses runs
-    contract_sha256: 0837167dabd4a5a06b67f2743a6f0c56fa87d7b452bb045550d50e0dcaa1e2ce
+    contract_sha256: 8ee8de625125ba44b51049b7cd7ceabf87dde58d7c71f6d0fb4630e0dc09a542
     mart_contract: contracts/models/fct_mdhhs_resp_imm_covid_state_doses.odcs.yaml
     mart_contract_sha256: f7b7057e2d5782bb3082f24fe2f0cedffb0623bff4f682f1af3f4c8b077505ca
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -4771,9 +4771,9 @@ datasets:
   # mdhhs_resp_imm_flu_state_coverage
   mdhhs_resp_imm_flu_state_coverage:
     contract: contracts/mdhhs_resp_imm_flu_state_coverage.odcs.yaml
-    contract_version: 0.1.4
+    contract_version: 0.1.5
     # what the live read of mdhhs_resp_imm_flu_state_coverage runs
-    contract_sha256: 20e079b991d70b1d9fa861e4de05563c501a62c7a8907193a8fdb828be7d1069
+    contract_sha256: df9934a5cfa63f9c96ae53d3ea81485ae2374a0f1d32f20e823b3a10b1565652
     mart_contract: contracts/models/fct_mdhhs_resp_imm_flu_state_coverage.odcs.yaml
     mart_contract_sha256: 708cb39ebab9fb781050fd86699b847704e13c68183671498084603b47693f01
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -4895,9 +4895,9 @@ datasets:
   # mdhhs_resp_imm_flu_state_doses
   mdhhs_resp_imm_flu_state_doses:
     contract: contracts/mdhhs_resp_imm_flu_state_doses.odcs.yaml
-    contract_version: 0.1.3
+    contract_version: 0.1.4
     # what the live read of mdhhs_resp_imm_flu_state_doses runs
-    contract_sha256: 9a2c0e38fe9c0e5018234650d2f4468edb7a299276586756646259727287caaf
+    contract_sha256: dd415cbd4dc14cdd307871935891962774ae9ac27623fb320cbd499c50919589
     mart_contract: contracts/models/fct_mdhhs_resp_imm_flu_state_doses.odcs.yaml
     mart_contract_sha256: a77097e99e18f6d766966f91c2e42ecb001145940022f19a3807fc791c76cff0
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -5002,9 +5002,9 @@ datasets:
   # mdhhs_resp_imm_rsv_infant
   mdhhs_resp_imm_rsv_infant:
     contract: contracts/mdhhs_resp_imm_rsv_infant.odcs.yaml
-    contract_version: 0.1.3
+    contract_version: 0.1.4
     # what the live read of mdhhs_resp_imm_rsv_infant runs
-    contract_sha256: 3ddd664a496947fd6aa6e9dd64fd17cb9289f0b3e27459e84951368d896774b8
+    contract_sha256: 08d3e025dede4c837c64469adf80a0d06e5dc3cff77cafb68b9643b7b833a698
     mart_contract: contracts/models/fct_mdhhs_resp_imm_rsv_infant.odcs.yaml
     mart_contract_sha256: 9645b55bfe66b329a0331941bd9cd6d353d3fbac5bbbdf366c64b889edb008e3
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -5130,9 +5130,9 @@ datasets:
   # mdhhs_resp_imm_rsv_older
   mdhhs_resp_imm_rsv_older:
     contract: contracts/mdhhs_resp_imm_rsv_older.odcs.yaml
-    contract_version: 0.1.2
+    contract_version: 0.1.3
     # what the live read of mdhhs_resp_imm_rsv_older runs
-    contract_sha256: bbebe91cc307db00e9564dfc9b7e57fbe385e2e39d4945bb84c4d1cddb9fe4b5
+    contract_sha256: 2a4d8e5966b7600a851d699b029506751e122ee2d7c39acfd83a024e1881839a
     mart_contract: contracts/models/fct_mdhhs_resp_imm_rsv_older.odcs.yaml
     mart_contract_sha256: 329e4e3b36582c2f3138c9fb4146970c4cb2354a17b8abba9bec315ad249a23d
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -5262,11 +5262,11 @@ datasets:
   # mdhhs_resp_imm_state_age
   mdhhs_resp_imm_state_age:
     contract: contracts/mdhhs_resp_imm_state_age.odcs.yaml
-    contract_version: 0.1.2
+    contract_version: 0.1.3
     # what the live read of mdhhs_resp_imm_state_age runs
-    contract_sha256: 46938d410b8a1712a18e79f66f96c4ccb2633320e2b4ac8eed86bab0fbec90f2
+    contract_sha256: 54f27fd74ed712bc06bafd81e4a1dd070955ef912d04dfba7142def84cfa482d
     mart_contract: contracts/models/fct_mdhhs_resp_imm_state_age.odcs.yaml
-    mart_contract_sha256: 62bb3e489d35dcf73823a73e1584e976f1455b29c8607a7cfea0f893b3361e4d
+    mart_contract_sha256: 5ca3228c88b9359310b1018e79a8336dc9b0011ac8cbee8feba0839d210ffd27
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
     raw_fields:
     - AGG(Censor cvg text) (alias)
@@ -5377,9 +5377,9 @@ datasets:
   # mdhhs_resp_imm_summary
   mdhhs_resp_imm_summary:
     contract: contracts/mdhhs_resp_imm_summary.odcs.yaml
-    contract_version: 0.1.1
+    contract_version: 0.1.2
     # what the live read of mdhhs_resp_imm_summary runs
-    contract_sha256: 3192a28a633780149dbf0fa1d929a535c1011a92ca34ee31da9349f7f005d92b
+    contract_sha256: 2b648cc869f40b005407a91f0bf0e9e1bfbc1f635c8635a4c0cfaaddb2c94fbc
     mart_contract: contracts/models/fct_mdhhs_resp_imm_summary.odcs.yaml
     mart_contract_sha256: 372e01206ef840b3bdc2eabeafb71c1d14b35fe2c28961bd85d2fa9355b75a38
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -5487,9 +5487,9 @@ datasets:
   # mdhhs_resp_imm_summary_places
   mdhhs_resp_imm_summary_places:
     contract: contracts/mdhhs_resp_imm_summary_places.odcs.yaml
-    contract_version: 0.1.1
+    contract_version: 0.1.2
     # what the live read of mdhhs_resp_imm_summary_places runs
-    contract_sha256: 36ed0e26280dc7388a0854628517ce8c31213f941740de565cb60b005257e492
+    contract_sha256: 1e765ca0aac7e613ee434b73111bca11b4636cef110f3ba99fa02125f8c45202
     mart_contract: contracts/models/fct_mdhhs_resp_imm_summary_places.odcs.yaml
     mart_contract_sha256: c042cf09fe032c52f859784712894201282edbc5d20ff3a696b638f05653a23c
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -5613,11 +5613,11 @@ datasets:
   # mdhhs_sti_county
   mdhhs_sti_county:
     contract: contracts/mdhhs_sti_county.odcs.yaml
-    contract_version: 0.4.1
+    contract_version: 0.4.2
     # what the live read of mdhhs_sti_county runs
-    contract_sha256: fd98551ea9e0145a922eca05266d0880d8cdb7a3e48678a382b8feed9c2162f4
+    contract_sha256: cfe011780160540412fa23bb719f9eb1736d107b32ae265af4c35f2dbbf46c78
     mart_contract: contracts/models/fct_mdhhs_sti_county.odcs.yaml
-    mart_contract_sha256: 443a0a2eb897ad154f0f1dffb7de2797840fad243f1f374d90e82e0c13b740da
+    mart_contract_sha256: d8b2e5a209b7490809768087d8e6fecc18dcbaed18f8599322afae52c511415c
     staging_steps_sha256: 376034dbd34f659334177b10f14f107d66fd64f612d2a4862c385a67829d4ccd
     raw_fields:
     - '2001'

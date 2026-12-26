@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_resp_imm_rsv_infant
 name: RSV antibody coverage for infants in Michigan, statewide and by county (MDHHS)
-version: 0.1.3
+version: 0.1.4
 status: draft
 domain: infectious_disease
 description:
@@ -614,7 +614,8 @@ customProperties:
 - property: refresh
   value: weekly
 - property: geographyBasis
-  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place named'
+  value: 'residence: coverage counts Michigan residents with a vaccination recorded in MCIR, over the 2020 Census
+    estimate of the group (dashboard Summary and Learn More tabs)'
 - property: unreliableRule
   value:
     kind: none
@@ -622,6 +623,30 @@ customProperties:
       as shown.
 - property: evidence
   value:
+  - retrieved_at: '2026-12-26'
+    url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/LearnMore
+    supports: Read for the rule behind marks such as '<10' or 'SUPRESSED' and for any suppression rule, with
+      the dashboard's other tabs; it doesn't say.
+  - retrieved_at: '2026-12-26'
+    url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/Summary
+    supports: Read for whether the county map's Wayne County includes Detroit, with the RSV, age and Learn More
+      tabs; it doesn't say.
+  - retrieved_at: '2026-12-26'
+    url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/Summary
+    quotes:
+    - of residents are vaccinated
+    supports: Coverage is worded as the percent of residents vaccinated.
+  - retrieved_at: '2026-12-26'
+    url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/LearnMore
+    quotes:
+    - Not all vaccinations given to Michigan residents are captured in MCIR.
+    - Reporting vaccines for adults aged 20 and older are strongly encouraged but not required.
+    - The Centers for Disease Control and Prevention (CDC) gets vaccine data from some places that don’t report
+      to MCIR.
+    - Vaccination coverage is the estimated percentage of people in a specific population group who have received
+      a vaccine. It is calculated by dividing the number of people with a documented vaccination in MCIR by the
+      2020 U.S. Census estimate for that group’s population.
+    supports: Where the data come from, what may be missing and how coverage is calculated.
   - retrieved_at: '2026-12-23'
     url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/MIRespiratoryImmunizationsDashboard/RSVmAb-Covg?:embed=y&:showVizHome=no
     read: mAb Covg - All is statewide by week. mAb Map has 83 counties and no Detroit. Suppressed doses and
