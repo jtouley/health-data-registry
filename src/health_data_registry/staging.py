@@ -703,7 +703,8 @@ def _after_steps(
     person_level = ""
     try:
         staged = sorted(fields if fields is not None else made_fields(entry))
-        check_grain(f"{entry.id} (staged)", staged, figures=contract.area_figures)
+        figures = contract.area_figures if contract is not None else ()
+        check_grain(f"{entry.id} (staged)", staged, figures=figures)
     except RowLevelRefused as e:
         if not flag_person_level:  # serving from it: refused. A load being stored carries the flag instead
             raise

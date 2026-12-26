@@ -925,7 +925,7 @@ def test_a_person_level_year_is_read_saved_and_flagged_and_its_rows_not_stored(
     recorded, and only the rows the source is served from are held back (hard rule 4)."""
     from health_data_registry.adapters import row_guard
 
-    def reads_as_persons(name: str, *_a: object) -> None:
+    def reads_as_persons(name: str, *_a: object, **_k: object) -> None:
         raise row_guard.RowLevelRefused(f"{name}: one row per person")
 
     monkeypatch.setattr(row_guard, "check_grain", reads_as_persons)
@@ -1154,7 +1154,7 @@ def test_nothing_is_stored_when_the_saved_pages_cannot_be_trusted(
         (path / "checkpoint.json").write_text("not json")
     else:
 
-        def reads_as_persons(name: str, *_a: object) -> None:
+        def reads_as_persons(name: str, *_a: object, **_k: object) -> None:
             raise row_guard.RowLevelRefused(f"{name}: one row per person")
 
         monkeypatch.setattr(row_guard, "check_grain", reads_as_persons)
