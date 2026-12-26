@@ -31,7 +31,7 @@ from health_data_registry import dashboard_scan as ds
 from health_data_registry import discovery, fetch, private_settings
 from health_data_registry.access import ScopeRefused, normalise, redact_url
 from health_data_registry.adapters.html import Element, parse_html
-from health_data_registry.registry import load_registry, load_yaml
+from health_data_registry.registry import is_government_host, load_registry, load_yaml
 from health_data_registry.source_config import Strict
 
 LINKS_DIR: Final = Path("links")
@@ -471,9 +471,16 @@ def scored_columns(screen: Screen) -> list[str]:
         c for q in screen.parsed() for c in ([q.name, f"{q.name}_p"] if q.type == "choice" else [q.name])
     )
     return [
-        "url", "text", "heading", "page_title", "page_url", "pages", "kind", "rule", *answers,
+        "url", "text", "heading", "page_title", "page_url", "pages", "kind", "rule", "for_a_person", *answers,
         "screened_at", "model", "screen_version", "screen_note",
     ]  # fmt: skip
+
+
+def _for_a_person(link: Link) -> str:
+    """A data file on a host this job doesn't open, such as a county's file vendor: kept and marked."""
+    files = ("csv", "spreadsheet", "pdf", "archive", "data_service")
+    outside = not is_government_host(urlsplit(link.url).hostname or "")
+    return "a file on another host" if link.kind in files and outside else ""
 
 
 def _unanswered(
@@ -483,7 +490,7 @@ def _unanswered(
     columns: Sequence[str],
 ) -> list[str]:
     """The addresses the screen still has to be asked about; an earlier answer of the same fingerprint is kept."""
-    answered = columns[columns.index("rule") + 1 :]
+    answered = columns[columns.index("for_a_person") + 1 :]
     out = []
     for url, row in rows.items():
         old = before.get(url, {})
@@ -516,7 +523,8 @@ def score(
     columns = scored_columns(screen)
     rows = {
         url: asdict(link)
-        | {"pages": on_pages, "rule": rule_for(link, on_pages, pages, settings, held, files)}
+        | {"pages": on_pages, "for_a_person": _for_a_person(link)}
+        | {"rule": rule_for(link, on_pages, pages, settings, held, files)}
         for url, (link, on_pages) in sorted(links.items())
     }
     pending = sorted(

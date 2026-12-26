@@ -122,7 +122,8 @@ record didn't allow are now allowed ([automation.md](../dev/automation.md#link-f
 
 - **Links and their wording may be sent to the screen.** For a link found on a government health page: its text,
   the heading above it, the page's title and its address, with session, tracking and key parameters removed.
-  Nothing from inside a linked file and no data row is sent. One request may ask about several links. The job is
+  Nothing from inside a linked file and no data row is sent: addresses a pulled file holds are kept in the private
+  inventory and never sent. One request may ask about several links. The job is
   `dashboard-scan.yml`'s `score`, in the `discovery` environment, to the same host, with the same key. Never the MCP
   server. The score is a suggestion (hard rule 9).
 - **A trial pull may fetch a found file from a government host before it is catalogued.** One fetch per link, ever,

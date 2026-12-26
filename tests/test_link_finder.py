@@ -214,3 +214,13 @@ def test_the_workflows_commands_parse(monkeypatch: pytest.MonkeyPatch) -> None:
     # The shared group takes turns with the other publisher reads, never two at once; each other group alone.
     assert jobs["crawl-shared"]["strategy"]["max-parallel"] == 1
     assert jobs["crawl"]["concurrency"]["group"] == "link-crawl-${{ matrix.group }}"
+
+
+def test_a_data_file_on_another_host_is_marked_for_a_person(tmp_path: Path) -> None:
+    link = lf.Link(
+        f"{HOST}/health/one", "Toy", "Data", "Toy report", "https://files.example.com/a.pdf", "pdf"
+    )
+    _index(tmp_path, [link, _link(f"{HOST}/b")])
+    lf.score(tmp_path, tmp_path, _settings(), None, [])
+    rows = {r["url"]: r["for_a_person"] for r in discovery.read_csv(tmp_path / lf.SCORED_CSV)}
+    assert rows == {"https://files.example.com/a.pdf": "a file on another host", f"{HOST}/b": ""}

@@ -419,6 +419,22 @@ GOVERNMENT_DOMAINS: tuple[str, ...] = (
     "vbcassdhd.org",  # Van Buren/Cass District Health Department
     "wuphd.org",  # Western Upper Peninsula Health Department
     "health.ingham.org",  # Ingham County Health Department
+    # Michigan cities of about 50,000 people or more (#1293). Evidence for each, from web search results only on
+    # 26 Dec 2026 (no page was opened): pages on the domain carry the city's own City Hall address or departments,
+    # and a directory or encyclopedia entry gives the domain as the city's official site. No county or state page
+    # linking any of them was found.
+    "cityofwarren.org",  # Warren: One City Square on its own pages
+    "a2gov.org",  # Ann Arbor: its own news releases; listed by usgs.gov as the city partner
+    "cityofwestland.com",  # Westland: council agendas and assessment pages
+    "fhgov.com",  # Farmington Hills: resident information pages
+    "cityofflint.com",  # Flint: City Hall, 1101 S. Saginaw St., and department pages
+    "cityofsouthfield.com",  # Southfield: 26000 Evergreen Road
+    "rochesterhills.org",  # Rochester Hills: 1000 Rochester Hills Dr. and the mayor's office
+    "kalamazoocity.org",  # Kalamazoo: 241 W South Street
+    "cityofnovi.org",  # Novi: 45175 Ten Mile Road
+    "cityoftaylor.com",  # Taylor: 23555 Goddard Road
+    "kentwood.us",  # Kentwood: its mayor's office pages
+    "scsmi.net",  # St. Clair Shores: 27600 Jefferson; less sure, older listings give stclairshores.net
 )
 
 

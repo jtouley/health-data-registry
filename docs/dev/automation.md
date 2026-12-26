@@ -525,11 +525,17 @@ Part of `dashboard-scan.yml`, and on only when the private settings dataset hold
      (`query_cap`, `number_cap`); those past it are set aside and counted by pattern. A path more than 12 folders
      deep is set aside too.
    - **Changes:** a page a sitemap redates is opened again; any other after `recheck_days`.
-   - **Refused:** the site waits 7 days; the others go on. The run doesn't fail for it.
+   - **Refused:** a refusal from any phase goes to the jobs' shared record of refusals, so nothing asks that host
+     again for 7 days; a crawled site shows it in its coverage and the others go on.
+   - **robots.txt:** obeyed on every host the crawl and the trial ask. A reviewed source's `government_host`
+     override is for reading its known data, and applies only to the listed health pages and Tableau tabs, as before.
    - **New sites** (`join`): a government host a health page links to, that the screen rates a Michigan public
-     health site, joins on its own, a few a run. Other hosts go to a list for a person. robots.txt is obeyed on
-     every site; only a catalog entry's `government_host` turns that off.
-   - **Schedule:** Mondays, and daily while there are pages never opened.
+     health site, joins on its own, a few a run and no more than `max_joined` in all. Hosts ending as `never` lists
+     don't join, and one added there after joining is left. Other hosts go to a list for a person. A data file on a
+     host the job doesn't open, such as a county's file vendor, is marked for a person in `scored.csv`.
+   - **Schedule:** Mondays, and daily while there are pages never opened. A small `due` job decides that without
+     taking a place in `publisher-reads`. On those other days the scan opens only health pages never opened and no
+     Tableau tab.
 2. **Score** (the `score` job, in the `discovery` environment). Rules first: already in the catalog, a social
    host, the page itself or an image, or navigation (on more than a set share of the pages read). The rest go to
    the automated screen ADR 0025 names, several links a request, with their text, heading, page title and address
@@ -539,7 +545,11 @@ Part of `dashboard-scan.yml`, and on only when the private settings dataset hold
    cut-off, up to the cap, are each fetched once ever, with the scan's browser fetcher, robots.txt policy and pace,
    on government hosts only and up to the size cap. A refusal stops the host and is recorded for every job that
    reads it. The file is read by what its bytes are (CSV, TSV, xlsx, ruled PDF tables, HTML tables, JSON records)
-   and profiled: columns, rows, blanks, periods, places and marks. The row guard reads every table. A file it
+   and profiled: columns, rows, blanks, periods, places and marks. The row guard reads each table under its header and
+   under each leading row taken as one, so a title can't hide it. A file is called population-level only when all
+   of it was read: more than 10 tables, a hidden sheet or any PDF (only ruled tables are read) is "not checked",
+   flagged when a table shows a person and never drafted. Links written inside a population-level file join the
+   inventory, cleaned like any other, and are never sent to the screen. A file it
    reads as one row per person, or whose wording uses a person-level term, is flagged and not drafted; one with no
    readable table is not checked, so not drafted either. Dashboards are recorded as found and not tried.
 4. **Drafts** (`link_drafts.py`). A draft catalog entry, contract and semantic model, loaded through the
@@ -556,7 +566,7 @@ Part of `dashboard-scan.yml`, and on only when the private settings dataset hold
 - **Settings** (`link_finder.yaml`, [private](#private-settings)): `version` (1), `nav_page_share`,
   `nav_min_pages`, `skip_link_hosts`; `sites` (each `host`, `aliases`, `start`, `sitemap` (a name in
   `dashboard_scan.yaml`), `health` path prefixes, `cap`), `max_pages_per_run`, `recheck_days`, `query_cap`,
-  `number_cap`, `health_words`, `last_words`, `shared_group` (each site and `join` also name a `group`); `join` (`score`, `max_new_per_run`, `cap`, `suffixes`, `never`);
+  `number_cap`, `health_words`, `last_words`, `shared_group` (each site and `join` also name a `group`); `join` (`score`, `max_new_per_run`, `max_joined`, `cap`, `suffixes`, `never`);
   `screen` (`url`, `model`, `links_per_request`, `max_per_run`, `max_retries`,
   `max_wait_seconds`, `max_run_minutes`, `questions`, with `holds_data` yes-or-no and, for `join`,
   `michigan_health`); `trial` (`cutoff`,
