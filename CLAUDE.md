@@ -122,7 +122,7 @@ and runs none of its workflow (no scripts, installers, suites, builds or file ed
 
 Once the reviews are posted, the builder answers every finding once (the maintainer's decision, 9 Dec 2026, after
 an audit against Anthropic's agent-harness guidance; reviews stay with fresh agents), with the criteria in
-[the fix-round skill](.claude/skills/fix-round/SKILL.md): every finding is either fixed in the PR or noted in the PR
+the fix-round skill: every finding is either fixed in the PR or noted in the PR
 as a nit, and nothing else: no follow-up issues. A finding posted later is handled the same way, in the same PR; it
 never starts a second review round. The round ends when the PR's head has a green "CI result".
 
@@ -535,11 +535,11 @@ Rules for every skill:
 - A skill is a review agent only in the [review round](#review-round), in a fresh agent started as
   `/<skill> <PR number>`. The builder's [fix round](#fix-round) uses the fix-round skill and any skill that matches
   the files it touches.
-- Five skills are versioned in the repo, under `.claude/skills/`: our own add-source, fix-round and site-design, and
+- Four skills are versioned in the repo, under `.claude/skills/`: our own add-source and site-design, and
   odcs-data-contracts and odcs-context ([docs/dev/outside-skills.md](docs/dev/outside-skills.md#the-odcs-skills)). The other outside skills
   are installed in each session's `~/.claude/skills`, outside the repo, from the sources in the table below: their
   markdown files only, with their `allowed-tools` lines removed. They are never committed; `.gitignore` ignores
-  everything under `.claude/skills/` except those five as a guard (the `.claude/skills/*` form is needed so the
+  everything under `.claude/skills/` except those four as a guard (the `.claude/skills/*` form is needed so the
   exceptions can re-include their directories).
 - Builders use odcs-data-contracts for every contract and odcs-context for every `context` block. A question only a
   person can answer becomes an open question in the contract (hard rules 1 and 9), and the work doesn't wait for it.
@@ -566,7 +566,7 @@ Rules for every skill:
 | Catalog site, later | Owl-Listener designer-skills, Krehel UI set, no-ai-design-slop | Only when a public catalog page is built. Rated 4–4.5 |
 | CI and merge gating | deployment-pipeline-design, github-actions-templates ([wshobson/agents](https://github.com/wshobson/agents)) | CI and merge gating: every change to workflows or the ruleset (github-actions-templates also reviews it; [Review round](#review-round)). Unrated (on trial) |
 | Review round | code-review (built into Claude Code), plus one or two area reviews: sharp-edges, odcs-data-contracts, using-dbt-for-analytics-engineering, github-actions-templates or better-writing | The one review round only, up to three fresh agents: `/code-review <PR number>` always, then the first area that applies (security, ODCS, data, CI and merge gating, docs), and a second only when the PR spans two or more areas ([Review round](#review-round)). Each agent's entire prompt is the skill name and the PR number, and each posts its full review to the PR itself. Every other skill here is a builder criterion, not a review agent |
-| Fix round | fix-round (this repo, [.claude/skills/fix-round/](.claude/skills/fix-round/SKILL.md)) | The one fix round only, run by the builder once the reviews are posted ([Fix round](#fix-round)) |
+| Fix round | fix-round | The one fix round only, run by the builder once the reviews are posted ([Fix round](#fix-round)) |
 | Fix round | simplify (built into Claude Code) | Optional, inside the one fix round only; never a separate round |
 
 Left out: DuckDB's duckdb-skills (rated 1; DuckDB's own docs are more useful), wshobson data-quality-frameworks
