@@ -248,9 +248,14 @@ class Result:
     first_page_only: frozenset[str] = frozenset()
     # query_sql answers under the columns its own SELECT names, as written, never reworded.
     raw_headers: bool = False
+    # Lines about the rows shown, worked out from them: a paged answer says them for each page's rows alone.
+    page_notes: Callable[[Sequence[Sequence[Any]]], list[str]] | None = None
 
     def render(self, fmt: Fmt = "csv") -> Out:
-        self.notes = list(dict.fromkeys(self.notes))  # one dataset with several series repeats its notes
+        about = self.page_notes(self.rows) if self.page_notes is not None else []
+        self.notes = list(
+            dict.fromkeys([*self.notes, *about])
+        )  # one dataset with several series repeats its notes
         if fmt == "json":
             return {
                 "columns": self.columns,
@@ -8431,6 +8436,7 @@ def find_prior_work(
             refused="bad_years",
             next_step=next_step_for("bad_years"),
         )
+    requests: dict[str, str] = {}
     rows: list[list[Any]] = []
     counted: list[tuple[str, int, str, str, str]] = []  # (conference, year, doi, tag kind, tag) for count_by
     searched: set[tuple[str, int]] = set()  # (conference, year) held and searched: a group with no match is 0
@@ -8545,7 +8551,7 @@ def find_prior_work(
             "FROM", table, "WHERE", " AND ".join(where), "ORDER BY year DESC,", abstract,
         )  # fmt: skip
         _, found = engine.select(ds.id, sql, [*exact_params, *params])
-        urls = _request_urls(engine, ds)
+        requests.update(_request_urls(engine, ds))
         # An empty text cell says why, in plain words (a gap is data, hard rule 2): no text is held for the
         # abstract, or the store that holds it could not be read for this answer.
         unread_store = linked is not None and store_text is None
@@ -8554,7 +8560,6 @@ def find_prior_work(
             (conf, y, title, doi, link, c_tags, d_tags, s_tags, g_tags, text, authors, journal, licence,
              apis, when, src, sha, one, pmid, types, fixes, retracted, as_written, *key) = r  # fmt: skip
             seen["hit"].add(str(one))
-            src = _address(urls, src, sha)
             if by:
                 for (kind, _), tags in zip(_TAG_KINDS, (c_tags, d_tags, s_tags, g_tags), strict=True):
                     for t in [x for x in str(tags or "").split("; ") if x] or [NO_TAG]:
@@ -8714,22 +8719,32 @@ def find_prior_work(
         )  # fmt: skip
     if not rows:
         notes.insert(0, none_matched)
-    return Result(cols, rows, [*unloaded, *notes], extra=record(bool(rows)))
+    about = functools.partial(_requests_note, requests, cols)
+    return Result(cols, rows, [*unloaded, *notes], extra=record(bool(rows)), page_notes=about)
 
 
-def _request_urls(engine: Engine, ds: Dataset) -> dict[str, str] | None:
+def _request_urls(engine: Engine, ds: Dataset) -> dict[str, str]:
     """For a source whose rows name the request apart from their own page: each request's address by the sha256 of
-    what it returned. The query then asks for the hash alone, since one address of up to 1,900 characters repeated on
-    tens of thousands of matching rows is more than a hosted query may reply with."""
+    what it returned. A row gives the hash alone, since one address of up to 1,900 characters covers up to 200 rows."""
     if "request_url" not in ds.contract.column_names:
-        return None
+        return {}
     m = engine.manifest(ds.id)
     return dict(zip(m.raw_sha256, m.source_urls, strict=True))
 
 
-def _address(urls: Mapping[str, str] | None, selected: Any, sha: object) -> Any:
-    """A row's metadata_url: as selected, or looked up by its hash (_request_urls)."""
-    return selected if urls is None else urls.get(str(sha))
+def _requests_note(
+    requests: Mapping[str, str], cols: Sequence[str], rows: Sequence[Sequence[Any]]
+) -> list[str]:
+    """Each request the rows shown were read by, once, beside its hash."""
+    at = cols.index("metadata_sha256")
+    shown = [sha for sha in dict.fromkeys(str(r[at]) for r in rows) if sha in requests]
+    if not shown:
+        return []
+    return [
+        "A PubMed row's metadata_url is empty: its link is the record's own page, and its metadata_sha256 is the hash "
+        "of the request it was read by, each listed once here (get_provenance lists them all):",
+        *(f"{sha} {requests[sha]}" for sha in shown),
+    ]
 
 
 def _record_url_col(ds: Dataset) -> str:
