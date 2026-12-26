@@ -72,6 +72,8 @@ schema:
     logicalType: integer
     required: false
     description: The year picked in the dashboard's 'Select Year' filter when the row was read.
+    primaryKey: true
+    primaryKeyPosition: 2
     customProperties:
     - property: role
       value: dimension
@@ -206,7 +208,7 @@ schema:
       A later read that found the dashboard unchanged is noted as a check and stored once. Not a date of illness,
       death or visit.
     primaryKey: true
-    primaryKeyPosition: 2
+    primaryKeyPosition: 3
     customProperties:
     - property: role
       value: dimension

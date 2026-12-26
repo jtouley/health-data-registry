@@ -52,6 +52,21 @@ models:
           rule: no_empty_counts
           contract: contracts/mdhhs_measles_state.odcs.yaml
           checks: Every row read carries its figure.
+  - odcs_check:
+      name: mdhhs_measles_state_fill_rate_figure_count
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("figure_count" IS NULL
+          OR trim(CAST("figure_count" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_figure_count
+          contract: contracts/mdhhs_measles_state.odcs.yaml
+          checks: 'No row has a value for the statewide count the worksheet shows: confirmed cases (Case count),
+            hospitalizations (Hospitalized count), deaths (Death count) or outbreak cases (County table''s outbreak
+            grand total).'
   columns:
   - name: view
     data_type: varchar
@@ -79,7 +94,7 @@ models:
     meta:
       logical_type: integer
       physical_type: BIGINT
-      source_field: period
+      source_field: Year (str)
       unit: null
       codes: []
       missing_codes: []

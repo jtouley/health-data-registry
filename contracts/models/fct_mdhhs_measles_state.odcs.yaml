@@ -3,7 +3,7 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: fct_mdhhs_measles_state
-name: Fact - Michigan statewide measles cases, hospitalizations, deaths and outbreak cases by year (MDHHS)
+name: Fact - Michigan statewide annual measles cases, hospitalizations, deaths and outbreak cases (MDHHS)
 version: 0.1.0
 status: draft
 domain: infectious_disease
@@ -83,7 +83,7 @@ schema:
   - name: figure_count
     physicalType: BIGINT
     logicalType: integer
-    required: true
+    required: false
     description: 'The statewide count the worksheet shows: confirmed cases (Case count), hospitalizations (Hospitalized
       count), deaths (Death count) or outbreak cases (County table''s outbreak grand total).'
     customProperties:
@@ -93,6 +93,24 @@ schema:
       value: people
     - property: sourceField
       value: figure_count
+  - name: figure_count_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: Whether a number was read in figure_count on this row. Where none was, the publisher's cell was
+      empty, held a code, or held text that couldn't be read as a number. Every row is kept; an empty number is
+      never a zero.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: figure_count
+            filled: true
+          then: published
+        otherwise: no number read from the publisher's cell
   - name: read_date
     physicalType: DATE
     logicalType: date

@@ -7,6 +7,7 @@ select
   "worksheet" as "worksheet",
   "year" as "year",
   "figure_count" as "figure_count",
+  case when "figure_count" is not null then 'published' else 'no number read from the publisher''s cell' end as "figure_count_status",
   "read_date" as "read_date",
   "revised_after" as "revised_after",
   "_snapshot_id" as "snapshot_id",

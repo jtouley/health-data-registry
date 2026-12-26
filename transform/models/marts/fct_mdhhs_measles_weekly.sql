@@ -8,6 +8,7 @@ select
   "year" as "year",
   "week_ending" as "week_ending",
   "cases" as "cases",
+  case when "cases" is not null then 'published' else 'no number read from the publisher''s cell' end as "cases_status",
   "read_date" as "read_date",
   "revised_after" as "revised_after",
   "_snapshot_id" as "snapshot_id",

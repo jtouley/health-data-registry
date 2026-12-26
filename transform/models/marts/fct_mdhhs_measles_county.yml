@@ -16,6 +16,7 @@ models:
     contract_version: 0.7.0
     primary_key: &id001
     - county
+    - year
     - read_date
     conformed_dimensions:
       place:
@@ -28,7 +29,7 @@ models:
         grain: year
   data_tests:
   - one_row_per_key:
-      name: fct_mdhhs_measles_county_one_row_per_county_read_date
+      name: fct_mdhhs_measles_county_one_row_per_county_year_read_date
       arguments:
         columns: *id001
   - dbt_expectations.expect_table_row_count_to_equal_other_table:

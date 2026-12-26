@@ -260,12 +260,14 @@ class TableauView(_Strict):
     # The period every figure on the view covers, in the words of the dashboard's own period selector ("All Time"),
     # where no worksheet carries a date. Metadata the adapter writes on each row as "period", like the view's name.
     period: str | None = Field(default=None, min_length=1)
-    # Dashboard filters set in the view's address (the filter's own field name -> one of its values), for a
-    # filter whose default isn't the figures wanted, such as a year.
-    filters: Annotated[dict[str, str], LATER] = {}
-    # What the data must show when the address was taken: field -> the one value, checked on every record of the
-    # view that carries the field, and on at least one. A filter the dashboard ignored would otherwise be stored
-    # under the period asked for.
+    # Dashboard filters set in the view's address, for a filter whose default isn't the figures wanted (a year, a
+    # season, a visit type, chosen with checkboxes or one at a time): the filter's own field name -> the values
+    # read. The view is read once for each value (each combination, for several filters), and every row keeps the
+    # value it was read with under the filter's name.
+    filters: Annotated[dict[str, list[str]], LATER] = {}
+    # What the data must show for the value asked: a data field -> the filter whose value it holds, checked on
+    # every record of the view that carries the field, and on at least one. A filter the dashboard ignored would
+    # otherwise be stored under the value asked for.
     shows: Annotated[dict[str, str], LATER] = {}
     # Which of a worksheet's marks are read: worksheet -> field -> the value it holds, or null for any value. A
     # map draws each place once per layer, and a table may print its totals beside its rows.
@@ -277,8 +279,13 @@ class TableauView(_Strict):
             raise ValueError(
                 "a view with filters declares what its data shows, so an ignored filter is caught"
             )
-        if any(not k.strip() or not v.strip() for k, v in [*self.filters.items(), *self.shows.items()]):
-            raise ValueError("filters and shows map a field to the dashboard's own value, never blank")
+        for name, values in self.filters.items():
+            if not name.strip() or not values or any(not v.strip() for v in values):
+                raise ValueError("filters map a filter's name to the values read, never blank")
+            if len(set(values)) != len(values):
+                raise ValueError(f"filters lists a value of {name} twice")
+        if any(not k.strip() or v not in self.filters for k, v in self.shows.items()):
+            raise ValueError("shows maps a data field to the name of one of the view's filters")
         unknown = sorted(set(self.only_marks) - set(self.worksheets))
         if unknown:
             raise ValueError(f"only_marks names a worksheet this view doesn't read: {unknown[0]}")

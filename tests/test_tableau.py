@@ -524,9 +524,8 @@ def _filtered_entry(body: bytes, **kw: Any) -> CatalogEntry:
 
 
 FILTERED = {
-    "period": "2025",
-    "filters": {"Year (str)": "2025"},
-    "shows": {"AGG(Year title heading) (alias)": "2025"},
+    "filters": {"Year (str)": ["2025"]},
+    "shows": {"AGG(Year title heading) (alias)": "Year (str)"},
     "only_marks": {"Map": {"State (alias)": "Michigan"}},
 }
 
@@ -539,7 +538,27 @@ def test_a_view_s_filter_goes_in_its_address_and_one_layer_of_a_map_is_read() ->
     assert asked == [
         "https://dash.example.gov/views/Toy/Outbreaks?:embed=y&:showVizHome=no&Year%20(str)=2025"
     ]
-    assert [(r["County (alias)"], r["period"]) for r in page.records] == [("Kent", "2025"), ("Wayne", "2025")]
+    got = [(r["County (alias)"], r["Year (str)"]) for r in page.records]
+    assert got == [("Kent", "2025"), ("Wayne", "2025")]
+
+
+def test_each_declared_filter_value_is_read_and_kept_on_its_rows() -> None:
+    body = _map_answer()
+    e = _filtered_entry(
+        body,
+        filters={"Visit Type": ["A & B", "C"], "Season": ["2024-25"]},
+        shows={"AGG(Year title heading) (alias)": "Season"},
+        only_marks={},
+    )
+    body = _map_answer(year="2024-25")
+    asked: list[str] = []
+    got = list(tb.pages(e, lambda url: (asked.append(url), raw(url, body))[1]))
+    assert [u.split("showVizHome=no")[1] for u in asked] == [
+        "&Visit%20Type=A%20%26%20B&Season=2024-25",
+        "&Visit%20Type=C&Season=2024-25",
+    ]
+    assert [p.records[0]["Visit Type"] for p in got] == ["A & B", "C"]
+    assert {p.records[0]["Season"] for p in got} == {"2024-25"}
 
 
 def test_a_filter_the_dashboard_ignored_stops_the_read() -> None:
@@ -578,7 +597,10 @@ def test_a_refusal_is_not_read_as_a_renamed_tab() -> None:
 @pytest.mark.parametrize(
     ("given_", "why"),
     [
-        ({"filters": {"Year": "2025"}}, "declares what its data shows"),
+        ({"filters": {"Year": ["2025"]}}, "declares what its data shows"),
+        ({"filters": {"Year": []}, "shows": {"F": "Year"}}, "never blank"),
+        ({"filters": {"Year": ["1", "1"]}, "shows": {"F": "Year"}}, "twice"),
+        ({"filters": {"Year": ["1"]}, "shows": {"F": "Season"}}, "name of one of the view's filters"),
         ({"only_marks": {"Other": {"State": None}}}, "doesn't read"),
         ({"only_marks": {"Map": {}}}, "at least one field"),
     ],

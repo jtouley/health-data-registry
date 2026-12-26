@@ -416,13 +416,19 @@ def _history_left_out(ds: Dataset, manifest: dict[str, Any], digest: str) -> str
         return "its rows don't match the manifest that names its pages"
     held = set(manifest.get("fields") or [])
     key = ds.entry.history.key if ds.entry.history else []
-    # "period" is what the adapter writes where the catalog declares a view's period: a read made before the view
-    # declared one holds none, and keeps its rows under an empty period.
-    if not set(key) - {PERIOD_FIELD} <= held <= _publisher_fields(ds):
+    # What the adapter writes from the catalog (a view's period, a filter's value) is on no read made before the
+    # view declared it: such a read keeps its rows, with that field empty.
+    if not set(key) - _declared_tags(ds) <= held <= _publisher_fields(ds):
         return (
             "stored for an earlier definition of this source's fields, which can't be read as the current one"
         )
     return None
+
+
+def _declared_tags(ds: Dataset) -> set[str]:
+    """The fields the adapter writes on rows from the catalog alone: the period and each dashboard filter's value."""
+    tableau = ds.entry.source.tableau
+    return {PERIOD_FIELD, *(name for view in (tableau.views if tableau else []) for name in view.filters)}
 
 
 def _publisher_fields(ds: Dataset) -> set[str]:

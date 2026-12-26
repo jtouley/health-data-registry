@@ -62,7 +62,7 @@ models:
     meta:
       logical_type: integer
       physical_type: BIGINT
-      source_field: period
+      source_field: Year (str)
       unit: null
       codes: []
       missing_codes: []
@@ -93,9 +93,6 @@ models:
       unit: cases
       codes: []
       missing_codes: []
-    data_tests:
-    - not_null:
-        name: stg_mdhhs_measles_breakdowns_cases_not_null
   - name: percent
     data_type: double
     description: The category's share of the split's cases, as MDHHS publishes it (percent).
@@ -106,9 +103,6 @@ models:
       unit: percent
       codes: []
       missing_codes: []
-    data_tests:
-    - not_null:
-        name: stg_mdhhs_measles_breakdowns_percent_not_null
   - name: read_date
     data_type: date
     description: The date (UTC) the dashboard was read and showed this row, from the stored read it comes from.

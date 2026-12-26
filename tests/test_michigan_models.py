@@ -159,7 +159,7 @@ def test_ed_shares_are_never_summed(catalogue: Registry, tmp_path: Path) -> None
 
 
 def measles(county: str, total: int, outbreak: int) -> dict[str, Any]:
-    return {"view": "Outbreaks", "worksheet": "Outbreak map", "period": 2026, "County (alias)": county,
+    return {"view": "Outbreaks", "worksheet": "Outbreak map", "Year (str)": 2026, "County (alias)": county,
             "SUM(County case count) (alias)": total, "SUM(Outbreak case count) (alias)": outbreak}  # fmt: skip
 
 

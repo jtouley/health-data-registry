@@ -21,7 +21,7 @@ geography:
 shape: frequency_table
 grain: One row is one Michigan county, one year and one read date, with the measles cases MDHHS shows for it and
   how many are part of an outbreak.
-refresh: daily
+refresh: weekly
 licence:
   id: michigan-gov-policies
   name: michigan.gov's terms, which forbid copying without the State's written permission; kept only in a private
@@ -36,7 +36,7 @@ source:
   portal: tableau
   host: mdhhstableau-public.michigan.gov
   dataset: MeaslesTrackingDashboardv2
-  landing_url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Outbreaks
+  landing_url: https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates
   api_url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2
   government_host: true
   browser: true
@@ -45,23 +45,15 @@ source:
     - view: Outbreaks
       worksheets:
         Outbreak map: 015aff85f61e4f21a327982760b82827edd32cab74014f88e27da4e7078f39d1
-      period: '2025'
       filters:
-        Year (str): '2025'
+        Year (str):
+        - '2025'
+        - '2026'
       shows:
-        AGG(Year title heading) (alias): '2025'
-      only_marks: &id001
+        AGG(Year title heading) (alias): Year (str)
+      only_marks:
         Outbreak map:
           State (alias): Michigan
-    - view: Outbreaks
-      worksheets:
-        Outbreak map: 015aff85f61e4f21a327982760b82827edd32cab74014f88e27da4e7078f39d1
-      period: '2026'
-      filters:
-        Year (str): '2026'
-      shows:
-        AGG(Year title heading) (alias): '2026'
-      only_marks: *id001
   extensions:
   - name: field_by_value
     hook: staging
@@ -95,6 +87,15 @@ caveats:
   has since replaced are still there. The dashboard is read once a day, never live for an answer while a stored
   read exists.
 - A later read can differ. The change between two read dates is not cases by date of illness.
+- 'MDHHS''s measles page (https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates,
+  read 26 December 2026) says: "This dashboard is updated weekly on Thursdays."'
+- 'MDHHS says on https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates (read
+  26 December 2026): "The totals displayed on the Michigan Measles Dashboard may differ from figures reported by
+  the CDC or other sources due to variations in the criteria used to assign reported cases to specific states or
+  jurisdictions". Say this beside any answer that sets these counts beside CDC''s.'
+- For 2025, MDHHS's measles page (https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates,
+  read 26 December 2026) and the dashboard give different counts of outbreak-associated cases. The dashboard's is
+  shown here.
 - 'michigan.gov''s terms forbid copying its content without the State''s written permission. A private copy is kept
   and used only to answer questions here: never published, and the terms are shown with every answer.'
 - The dashboard's exposure-site lists (sites with street addresses) are never read.
@@ -112,7 +113,7 @@ history:
   - view
   - worksheet
   - County (alias)
-  - period
+  - Year (str)
   keep: every_read
   retired_fields:
   - c_Case Indicator (alias)

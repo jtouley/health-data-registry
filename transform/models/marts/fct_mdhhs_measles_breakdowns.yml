@@ -101,9 +101,35 @@ models:
       unit: cases
       codes: []
       missing_codes: []
+  - name: cases_status
+    data_type: varchar
+    description: Whether a number was read in cases on this row. Where none was, the publisher's cell was empty,
+      held a code, or held text that couldn't be read as a number. Every row is kept; an empty number is never a
+      zero.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: cases
+            filled: true
+          then: published
+        otherwise: no number read from the publisher's cell
     data_tests:
     - not_null:
-        name: fct_mdhhs_measles_breakdowns_cases_not_null
+        name: fct_mdhhs_measles_breakdowns_cases_status_not_null
+    - accepted_values:
+        name: fct_mdhhs_measles_breakdowns_cases_status_declared
+        arguments:
+          values:
+          - '''published'''
+          - '''no number read from the publisher''''s cell'''
+          quote: false
   - name: percent
     data_type: double
     description: The category's share of the split's cases, as MDHHS publishes it (percent).
@@ -114,9 +140,35 @@ models:
       unit: percent
       codes: []
       missing_codes: []
+  - name: percent_status
+    data_type: varchar
+    description: Whether a number was read in percent on this row. Where none was, the publisher's cell was empty,
+      held a code, or held text that couldn't be read as a number. Every row is kept; an empty number is never a
+      zero.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: null
+      unit: null
+      codes: []
+      missing_codes: []
+      derived_by:
+        cases:
+        - when:
+            column: percent
+            filled: true
+          then: published
+        otherwise: no number read from the publisher's cell
     data_tests:
     - not_null:
-        name: fct_mdhhs_measles_breakdowns_percent_not_null
+        name: fct_mdhhs_measles_breakdowns_percent_status_not_null
+    - accepted_values:
+        name: fct_mdhhs_measles_breakdowns_percent_status_declared
+        arguments:
+          values:
+          - '''published'''
+          - '''no number read from the publisher''''s cell'''
+          quote: false
   - name: read_date
     data_type: date
     description: The date (UTC) the dashboard was read and showed this row, from the stored read it comes from.

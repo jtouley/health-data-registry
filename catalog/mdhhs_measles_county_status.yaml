@@ -18,7 +18,7 @@ geography:
 - county
 shape: frequency_table
 grain: One row is one Michigan county's measles status as MDHHS showed it on the latest read.
-refresh: daily
+refresh: weekly
 licence:
   id: michigan-gov-policies
   name: michigan.gov's terms, which forbid copying without the State's written permission; kept only in a private
@@ -33,7 +33,7 @@ source:
   portal: tableau
   host: mdhhstableau-public.michigan.gov
   dataset: MeaslesTrackingDashboardv2
-  landing_url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Forproviders
+  landing_url: https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates
   api_url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2
   government_host: true
   browser: true
@@ -76,6 +76,10 @@ caveats:
 - 'MDHHS: "Counties can be added or removed as cases are reported, so check the map at each visit. Report suspected
   measles to your local health department right away."'
 - The status is what the dashboard showed on the read date.
+- 'MDHHS''s measles page (https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates,
+  read 26 December 2026) says: "This dashboard is updated weekly on Thursdays."'
+- 'MDHHS''s measles page links its chief medical executive''s standing recommendation for early MMR, dated 17 December
+  2026: https://www.michigan.gov/mdhhs/inside-mdhhs/newsroom/2026/12/17/mmr-rec'
 - 'michigan.gov''s terms forbid copying its content without the State''s written permission. A private copy is kept
   and used only to answer questions here: never published, and the terms are shown with every answer.'
 - The dashboard's exposure-site lists (sites with street addresses) are never read.

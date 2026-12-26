@@ -50,7 +50,7 @@ def week(ending: str, share: str, diagnosis: str = "COVID") -> dict[str, Any]:
 
 
 def county(name: str, total: int, year: str = "2026") -> dict[str, Any]:
-    return {"view": "Outbreaks", "worksheet": "Outbreak map", "period": year, "County (alias)": name,
+    return {"view": "Outbreaks", "worksheet": "Outbreak map", "Year (str)": year, "County (alias)": name,
             "SUM(County case count) (alias)": str(total), "SUM(Outbreak case count) (alias)": "0"}  # fmt: skip
 
 

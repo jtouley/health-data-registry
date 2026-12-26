@@ -12810,9 +12810,9 @@ sources:
       - SUM(Cases) (alias)
       - SUM(cases (By!Hospitalization)) (alias)
       - SUM(cases (By!Vaccination)) (alias)
+      - Year (str)
       - hdr_read_date
       - hdr_revised_after
-      - period
       - vaccination_status (group) (alias)
       - view
       - worksheet
@@ -12849,6 +12849,10 @@ sources:
       data_type: varchar
       description: Publisher field SUM(cases (By!Vaccination)) (alias), as text; read by staging (field_by_value)
         and kept as it is
+    - name: Year (str)
+      data_type: varchar
+      description: Publisher field Year (str), as text; read into year (The year picked in the dashboard's 'Select
+        Year' filter when the row was read.)
     - name: hdr_read_date
       data_type: varchar
       description: Publisher field hdr_read_date, as text; read into read_date (The date (UTC) the dashboard was
@@ -12859,10 +12863,6 @@ sources:
       description: 'Publisher field hdr_revised_after, as text; read into revised_after (For a row that differs
         from the read before: the date of that earlier read. The change is between two read dates, not cases by
         date of illness.)'
-    - name: period
-      data_type: varchar
-      description: Publisher field period, as text; read into year (The year picked in the dashboard's 'Select Year'
-        filter when the row was read.)
     - name: vaccination_status (group) (alias)
       data_type: varchar
       description: Publisher field vaccination_status (group) (alias), as text; read by staging (field_by_value)
@@ -12907,10 +12907,10 @@ sources:
       - SUM(c_Outbreak Cases) flag
       - SUM(c_Total Cases Reported) (alias)
       - SUM(c_Total Cases Reported) flag
+      - Year (str)
       - c_Case Indicator (alias)
       - hdr_read_date
       - hdr_revised_after
-      - period
       - view
       - worksheet
       live_only: true
@@ -12951,6 +12951,10 @@ sources:
       data_type: varchar
       description: Publisher field SUM(c_Total Cases Reported) flag, as text; read by staging (field_by_value) and
         kept as it is
+    - name: Year (str)
+      data_type: varchar
+      description: Publisher field Year (str), as text; read into year (The year picked in the dashboard's 'Select
+        Year' filter when the row was read.)
     - name: c_Case Indicator (alias)
       data_type: varchar
       description: Publisher field c_Case Indicator (alias), as text; read into case_indicator (The earlier dashboard
@@ -12965,10 +12969,6 @@ sources:
       description: 'Publisher field hdr_revised_after, as text; read into revised_after (For a row that differs
         from the read before: the date of that earlier read. The change is between two read dates, not cases by
         date of illness.)'
-    - name: period
-      data_type: varchar
-      description: Publisher field period, as text; read into year (The year picked in the dashboard's 'Select Year'
-        filter when the row was read.)
     - name: view
       data_type: varchar
       description: Publisher field view, as text; read into view (The dashboard tab the row was read from; for provenance.)
@@ -13071,8 +13071,8 @@ sources:
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
   - name: mdhhs_measles_state
-    description: 'Raw records of Michigan statewide measles cases, hospitalizations, deaths and outbreak cases by
-      year (MDHHS) as the adapter hands them on, every value as text: the columns staging reads, as the publisher
+    description: 'Raw records of Michigan statewide annual measles cases, hospitalizations, deaths and outbreak
+      cases (MDHHS) as the adapter hands them on, every value as text: the columns staging reads, as the publisher
       laid them out; staging reshapes them (field_by_value). Private store (ADR 0009, the maintainer''s decision):
       never in the lake or a public release. The server reads the publisher''s records from this source''s own private
       copy, or from the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads
@@ -13090,9 +13090,9 @@ sources:
       - SUM(cases (By!Date)) (alias)
       - SUM(cases (By!Died)) (alias)
       - SUM(cases (By!Hospitalization)) (alias)
+      - Year (str)
       - hdr_read_date
       - hdr_revised_after
-      - period
       - view
       - worksheet
       live_only: true
@@ -13113,6 +13113,10 @@ sources:
       data_type: varchar
       description: Publisher field SUM(cases (By!Hospitalization)) (alias), as text; read by staging (field_by_value)
         and kept as it is
+    - name: Year (str)
+      data_type: varchar
+      description: Publisher field Year (str), as text; read into year (The year picked in the dashboard's 'Select
+        Year' filter when the row was read.)
     - name: hdr_read_date
       data_type: varchar
       description: Publisher field hdr_read_date, as text; read into read_date (The date (UTC) the dashboard was
@@ -13123,10 +13127,6 @@ sources:
       description: 'Publisher field hdr_revised_after, as text; read into revised_after (For a row that differs
         from the read before: the date of that earlier read. The change is between two read dates, not cases by
         date of illness.)'
-    - name: period
-      data_type: varchar
-      description: Publisher field period, as text; read into year (The year picked in the dashboard's 'Select Year'
-        filter when the row was read.)
     - name: view
       data_type: varchar
       description: Publisher field view, as text; read into view (The dashboard tab the row was read from; for provenance.)
@@ -13160,9 +13160,9 @@ sources:
       source_fields:
       - Case Date
       - SUM(cases (By!Date)) (alias)
+      - Year (str)
       - hdr_read_date
       - hdr_revised_after
-      - period
       - view
       - worksheet
       live_only: true
@@ -13175,6 +13175,10 @@ sources:
       data_type: varchar
       description: Publisher field SUM(cases (By!Date)) (alias), as text; read into cases (Measles cases whose case
         date falls in the week, by MDHHS's rule for the case date.)
+    - name: Year (str)
+      data_type: varchar
+      description: Publisher field Year (str), as text; read into year (The year picked in the dashboard's 'Select
+        Year' filter when the row was read.)
     - name: hdr_read_date
       data_type: varchar
       description: Publisher field hdr_read_date, as text; read into read_date (The date (UTC) the dashboard was
@@ -13185,10 +13189,6 @@ sources:
       description: 'Publisher field hdr_revised_after, as text; read into revised_after (For a row that differs
         from the read before: the date of that earlier read. The change is between two read dates, not cases by
         date of illness.)'
-    - name: period
-      data_type: varchar
-      description: Publisher field period, as text; read into year (The year picked in the dashboard's 'Select Year'
-        filter when the row was read.)
     - name: view
       data_type: varchar
       description: Publisher field view, as text; read into view (The dashboard tab the row was read from; for provenance.)

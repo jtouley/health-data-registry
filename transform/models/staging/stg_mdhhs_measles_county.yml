@@ -17,6 +17,7 @@ models:
     contract_version: 0.7.0
     primary_key: &id001
     - county
+    - year
     - read_date
     staging_extensions:
     - name: field_by_value
@@ -25,7 +26,7 @@ models:
       adds_to_grain: []
   data_tests:
   - one_row_per_key:
-      name: stg_mdhhs_measles_county_one_row_per_county_read_date
+      name: stg_mdhhs_measles_county_one_row_per_county_year_read_date
       arguments:
         columns: *id001
   columns:
@@ -61,7 +62,7 @@ models:
     meta:
       logical_type: integer
       physical_type: BIGINT
-      source_field: period
+      source_field: Year (str)
       unit: null
       codes: []
       missing_codes: []

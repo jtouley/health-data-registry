@@ -13,12 +13,12 @@ description:
   limitations: 'A dashboard, not a dataset: the layout can change without notice (the worksheet layout hash stops
     the load when it does).'
   authoritativeDefinitions:
+  - type: businessDefinition
+    url: https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates
+    description: 'MDHHS measles page: how often the dashboard is updated, and that its totals may differ from CDC''s'
   - type: canonicalUrl
     url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Outbreaks
     description: Dashboard tab read (read 2026-12-26)
-  - type: businessDefinition
-    url: https://www.michigan.gov/measles
-    description: MDHHS measles page (not fetched; see openQuestions)
 context:
   instructions: Measles cases MDHHS shows for each Michigan county on its Measles Tracking Dashboard, for one year
     picked on the dashboard, on each date it was read.
@@ -101,6 +101,8 @@ schema:
     - property: sourceField
       value: worksheet
   - name: year
+    primaryKey: true
+    primaryKeyPosition: 2
     physicalType: BIGINT
     logicalType: integer
     required: false
@@ -109,7 +111,7 @@ schema:
     - property: role
       value: dimension
     - property: sourceField
-      value: period
+      value: Year (str)
     - property: mayBeEmpty
       value: true
       description: Empty on reads from the earlier dashboard, which did not state a period.
@@ -291,7 +293,7 @@ schema:
       value: outbreak_cases
   - name: read_date
     primaryKey: true
-    primaryKeyPosition: 2
+    primaryKeyPosition: 3
     physicalType: DATE
     logicalType: date
     required: true
@@ -389,7 +391,7 @@ customProperties:
 - property: citation
   value: Michigan Department of Health and Human Services. Measles Tracking Dashboard. https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Outbreaks
 - property: refresh
-  value: daily
+  value: weekly
 - property: unreliableRule
   value:
     kind: none
@@ -406,8 +408,17 @@ customProperties:
     user_agent: health-data-registry/0.0.1 (+https://github.com/jtouley/health-data-registry)
     raw_sha256: 80c94adbea702297cfff1419503c82d552d06357dae656fee95363d9643c18cf
     read: 'Outbreak map: the county layer (83 marks) and the outbreak-marker layer; the county layer is read.'
+  - retrieved_at: '2026-12-26'
+    url: https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates
+    read: 'Read by the session that leads this work, with a browser under the registry''s own name (HTTP 200); michigan.gov
+      refused the request made while building this source, so it was not read again. It says: "This dashboard is
+      updated weekly on Thursdays." and "The totals displayed on the Michigan Measles Dashboard may differ from
+      figures reported by the CDC or other sources due to variations in the criteria used to assign reported cases
+      to specific states or jurisdictions".'
 - property: openQuestions
   value:
+  - MDHHS's measles page and its dashboard give different 2025 counts of outbreak-associated cases (read 26 December
+    2026). Which one is current?
   - Is the county the county of residence for reads made before 2026-12-26? The earlier dashboard did not say.
   - Detroit appears in MDHHS data as part of Wayne County here; the City of Detroit is its own local health jurisdiction.
     Confirm how MDHHS attributes Detroit's cases.

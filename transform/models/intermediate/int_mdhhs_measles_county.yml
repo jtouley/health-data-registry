@@ -160,7 +160,7 @@ models:
     meta:
       logical_type: integer
       physical_type: BIGINT
-      source_field: period
+      source_field: Year (str)
       unit: null
       codes: []
       missing_codes: []

@@ -33,6 +33,7 @@ import json
 import re
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from itertools import product
 from typing import Any, Final
 from urllib.parse import quote
 
@@ -388,10 +389,18 @@ def view_url(entry: CatalogEntry, view: str, filters: Mapping[str, str] | None =
     return f"{base}/{view}?:embed=y&:showVizHome=no{picked}"
 
 
-def _read_view(entry: CatalogEntry, fetcher: Fetcher, view: TableauView) -> tuple[Any, dict[str, Worksheet]]:
+def _choices(view: TableauView) -> list[dict[str, str]]:
+    """Each set of filter values the view is read with: every combination of the declared values, and one empty
+    set for a view with no filter."""
+    return [dict(zip(view.filters, values, strict=True)) for values in product(*view.filters.values())]
+
+
+def _read_view(
+    entry: CatalogEntry, fetcher: Fetcher, view: TableauView, chosen: Mapping[str, str]
+) -> tuple[Any, dict[str, Worksheet]]:
     """One view's answer and worksheets. A tab that sends nothing is named, so a rename is seen in one run."""
     try:
-        raw = fetcher(view_url(entry, view.view, view.filters))
+        raw = fetcher(view_url(entry, view.view, chosen))
     except FetchRefused as e:
         if e.code not in ("no_data", "http_error"):
             raise
@@ -402,12 +411,15 @@ def _read_view(entry: CatalogEntry, fetcher: Fetcher, view: TableauView) -> tupl
             status=e.status,
         ) from e
     sheets = read_worksheets(raw.content)
-    _check_shows(entry.id, view, sheets)
+    _check_shows(entry.id, view, chosen, sheets)
     return raw, sheets
 
 
-def _check_shows(dataset: str, view: TableauView, sheets: Mapping[str, Worksheet]) -> None:
-    for field, wanted in view.shows.items():
+def _check_shows(
+    dataset: str, view: TableauView, chosen: Mapping[str, str], sheets: Mapping[str, Worksheet]
+) -> None:
+    for field, name in view.shows.items():
+        wanted = chosen[name]
         found = {
             str(r[field]).strip()
             for ws in sheets.values()
@@ -436,9 +448,10 @@ def _picked(dataset: str, view: TableauView, ws_name: str, ws: Worksheet) -> lis
     return kept
 
 
-def _view_tags(view: TableauView) -> dict[str, str]:
-    """What the adapter writes on every row of a view: its name and, where the catalog declares one, its period."""
-    return {VIEW_FIELD: view.view, **({PERIOD_FIELD: view.period} if view.period else {})}
+def _view_tags(view: TableauView, chosen: Mapping[str, str]) -> dict[str, str]:
+    """What the adapter writes on every row of a view: its name, its period where the catalog declares one, and each
+    filter value the view was read with."""
+    return {VIEW_FIELD: view.view, **({PERIOD_FIELD: view.period} if view.period else {}), **chosen}
 
 
 def pages(
@@ -451,8 +464,8 @@ def pages(
         raise TableauLayoutError(f"{entry.id}: no tableau views are catalogued")
     left = max_rows
     wanted = set(fields) if fields else None
-    for view in spec.views:
-        raw, sheets = _read_view(entry, fetcher, view)
+    for view, chosen in ((v, c) for v in spec.views for c in _choices(v)):
+        raw, sheets = _read_view(entry, fetcher, view, chosen)
         _check_declared_captions(entry.id, view, sheets)
         recs: list[dict[str, Any]] = []
         layout: dict[str, str] = {}
@@ -474,7 +487,7 @@ def pages(
             layout[f"{view.view}/{ws_name}"] = ws.layout_hash
             for r in _picked(entry.id, view, ws_name, ws):
                 rec = {
-                    **_view_tags(view),
+                    **_view_tags(view, chosen),
                     WORKSHEET_FIELD: ws_name,
                     **apply_suppressed_by(
                         r, view.suppressed_by, view.suppression_words, f"{entry.id}: {view.view}/{ws_name}"
@@ -500,11 +513,11 @@ def publisher_fields(entry: CatalogEntry, fetcher: Fetcher) -> set[str]:
     out = {VIEW_FIELD, WORKSHEET_FIELD}
     spec = entry.source.tableau
     for view in spec.views if spec else []:
-        _raw, sheets = _read_view(entry, fetcher, view)
+        _raw, sheets = _read_view(entry, fetcher, view, _choices(view)[0])
         for ws_name in view.worksheets:
             if ws_name in sheets:
                 out |= set(sheets[ws_name].fields)
                 out |= {c.caption + FLAG_SUFFIX for c in sheets[ws_name].columns if COUNTING.match(c.caption)}
         out |= {f + FLAG_SUFFIX for pair in view.suppressed_by.items() for f in pair}
-        out |= set(_view_tags(view))
+        out |= set(_view_tags(view, _choices(view)[0]))
     return out

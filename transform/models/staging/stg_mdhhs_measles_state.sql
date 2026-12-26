@@ -9,7 +9,7 @@
 select
   CASE WHEN trim("view") <> '' THEN "view" END AS "view",
   CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
-  CASE WHEN regexp_full_match(trim("period"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("period") AS BIGINT) WHEN regexp_full_match(trim("period"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("period") AS DOUBLE) = trunc(TRY_CAST(trim("period") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("period") AS DOUBLE) AS BIGINT) END END AS "year",
+  CASE WHEN regexp_full_match(trim("Year (str)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("Year (str)") AS BIGINT) WHEN regexp_full_match(trim("Year (str)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("Year (str)") AS DOUBLE) = trunc(TRY_CAST(trim("Year (str)") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("Year (str)") AS DOUBLE) AS BIGINT) END END AS "year",
   CASE WHEN regexp_full_match(trim("figure_count"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("figure_count") AS BIGINT) WHEN regexp_full_match(trim("figure_count"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("figure_count") AS DOUBLE) = trunc(TRY_CAST(trim("figure_count") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("figure_count") AS DOUBLE) AS BIGINT) END END AS "figure_count",
   TRY_CAST(TRY_CAST(NULLIF(trim("hdr_read_date"), '') AS TIMESTAMP) AS DATE) AS "read_date",
   TRY_CAST(TRY_CAST(NULLIF(trim("hdr_revised_after"), '') AS TIMESTAMP) AS DATE) AS "revised_after",

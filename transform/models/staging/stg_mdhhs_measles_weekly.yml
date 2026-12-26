@@ -55,7 +55,7 @@ models:
     meta:
       logical_type: integer
       physical_type: BIGINT
-      source_field: period
+      source_field: Year (str)
       unit: null
       codes: []
       missing_codes: []
@@ -85,9 +85,6 @@ models:
       unit: cases
       codes: []
       missing_codes: []
-    data_tests:
-    - not_null:
-        name: stg_mdhhs_measles_weekly_cases_not_null
   - name: read_date
     data_type: date
     description: The date (UTC) the dashboard was read and showed this row, from the stored read it comes from.

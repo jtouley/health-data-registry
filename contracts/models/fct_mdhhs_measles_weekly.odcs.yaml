@@ -93,7 +93,7 @@ schema:
   - name: cases
     physicalType: BIGINT
     logicalType: integer
-    required: true
+    required: false
     description: Measles cases whose case date falls in the week, by MDHHS's rule for the case date.
     customProperties:
     - property: role
@@ -102,6 +102,24 @@ schema:
       value: cases
     - property: sourceField
       value: cases
+  - name: cases_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: Whether a number was read in cases on this row. Where none was, the publisher's cell was empty,
+      held a code, or held text that couldn't be read as a number. Every row is kept; an empty number is never a
+      zero.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: cases
+            filled: true
+          then: published
+        otherwise: no number read from the publisher's cell
   - name: read_date
     physicalType: DATE
     logicalType: date

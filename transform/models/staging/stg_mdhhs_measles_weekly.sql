@@ -6,7 +6,7 @@
 select
   CASE WHEN trim("view") <> '' THEN "view" END AS "view",
   CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
-  CASE WHEN regexp_full_match(trim("period"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("period") AS BIGINT) WHEN regexp_full_match(trim("period"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("period") AS DOUBLE) = trunc(TRY_CAST(trim("period") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("period") AS DOUBLE) AS BIGINT) END END AS "year",
+  CASE WHEN regexp_full_match(trim("Year (str)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("Year (str)") AS BIGINT) WHEN regexp_full_match(trim("Year (str)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("Year (str)") AS DOUBLE) = trunc(TRY_CAST(trim("Year (str)") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("Year (str)") AS DOUBLE) AS BIGINT) END END AS "year",
   TRY_CAST(TRY_CAST(NULLIF(trim("Case Date"), '') AS TIMESTAMP) AS DATE) AS "week_ending",
   CASE WHEN regexp_full_match(trim("SUM(cases (By!Date)) (alias)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("SUM(cases (By!Date)) (alias)") AS BIGINT) WHEN regexp_full_match(trim("SUM(cases (By!Date)) (alias)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("SUM(cases (By!Date)) (alias)") AS DOUBLE) = trunc(TRY_CAST(trim("SUM(cases (By!Date)) (alias)") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("SUM(cases (By!Date)) (alias)") AS DOUBLE) AS BIGINT) END END AS "cases",
   TRY_CAST(TRY_CAST(NULLIF(trim("hdr_read_date"), '') AS TIMESTAMP) AS DATE) AS "read_date",

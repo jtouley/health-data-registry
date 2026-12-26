@@ -4190,9 +4190,9 @@ datasets:
     contract: contracts/mdhhs_measles_breakdowns.odcs.yaml
     contract_version: 0.1.0
     # what the live read of mdhhs_measles_breakdowns runs
-    contract_sha256: 5c2aadee3f94d715f22fa0804625936aedbbc1e500f3a4edfed7d7cfd45efd9c
+    contract_sha256: 3db03419f4431453b528f02490cc3ce83bc7e9b21523e566f8f2e9fd66fc8c8c
     mart_contract: contracts/models/fct_mdhhs_measles_breakdowns.odcs.yaml
-    mart_contract_sha256: 66faddbdb9f4b33aee48facc69be7d8af7f38b18ecf02f0d1c2484ee8da66c74
+    mart_contract_sha256: 69f74ad12cec4a6be64fd447f7586359f536490c567c94e62687a02d219d6fa5
     staging_steps_sha256: c9490defa83cfb6ea8750fd82440ad329161458be21a506bebe43d7834bb4141
     raw_fields:
     - AGG(% age) (alias)
@@ -4203,9 +4203,9 @@ datasets:
     - SUM(Cases) (alias)
     - SUM(cases (By!Hospitalization)) (alias)
     - SUM(cases (By!Vaccination)) (alias)
+    - Year (str)
     - hdr_read_date
     - hdr_revised_after
-    - period
     - vaccination_status (group) (alias)
     - view
     - worksheet
@@ -4224,7 +4224,7 @@ datasets:
         select
           CASE WHEN trim("view") <> '' THEN "view" END AS "view",
           CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
-          CASE WHEN regexp_full_match(trim("period"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("period") AS BIGINT) WHEN regexp_full_match(trim("period"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("period") AS DOUBLE) = trunc(TRY_CAST(trim("period") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("period") AS DOUBLE) AS BIGINT) END END AS "year",
+          CASE WHEN regexp_full_match(trim("Year (str)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("Year (str)") AS BIGINT) WHEN regexp_full_match(trim("Year (str)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("Year (str)") AS DOUBLE) = trunc(TRY_CAST(trim("Year (str)") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("Year (str)") AS DOUBLE) AS BIGINT) END END AS "year",
           CASE WHEN trim("category_shown") <> '' THEN "category_shown" END AS "category",
           CASE WHEN regexp_full_match(trim("category_cases"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("category_cases") AS BIGINT) WHEN regexp_full_match(trim("category_cases"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("category_cases") AS DOUBLE) = trunc(TRY_CAST(trim("category_cases") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("category_cases") AS DOUBLE) AS BIGINT) END END AS "cases",
           nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("category_percent"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("category_percent") END AS DOUBLE), 'inf'), '-inf') AS "percent",
@@ -4257,7 +4257,9 @@ datasets:
           "year" as "year",
           "category" as "category",
           "cases" as "cases",
+          case when "cases" is not null then 'published' else 'no number read from the publisher''s cell' end as "cases_status",
           "percent" as "percent",
+          case when "percent" is not null then 'published' else 'no number read from the publisher''s cell' end as "percent_status",
           "read_date" as "read_date",
           "revised_after" as "revised_after",
           "_snapshot_id" as "snapshot_id",
@@ -4291,14 +4293,28 @@ datasets:
         severity: error
         test: not_null
         column: category
-      - id: fct_mdhhs_measles_breakdowns_cases_not_null
+      - id: fct_mdhhs_measles_breakdowns_cases_status_not_null
         severity: error
         test: not_null
-        column: cases
-      - id: fct_mdhhs_measles_breakdowns_percent_not_null
+        column: cases_status
+      - id: fct_mdhhs_measles_breakdowns_cases_status_declared
+        severity: error
+        test: accepted_values
+        column: cases_status
+        values:
+        - published
+        - no number read from the publisher's cell
+      - id: fct_mdhhs_measles_breakdowns_percent_status_not_null
         severity: error
         test: not_null
-        column: percent
+        column: percent_status
+      - id: fct_mdhhs_measles_breakdowns_percent_status_declared
+        severity: error
+        test: accepted_values
+        column: percent_status
+        values:
+        - published
+        - no number read from the publisher's cell
       - id: fct_mdhhs_measles_breakdowns_read_date_not_null
         severity: error
         test: not_null
@@ -4317,9 +4333,9 @@ datasets:
     contract: contracts/mdhhs_measles_county.odcs.yaml
     contract_version: 0.7.0
     # what the live read of mdhhs_measles_county runs
-    contract_sha256: 94b717cd4c4c6b212b692b0658d6ca078c03d0069e2c0fc0fa6c254d6cdcdc79
+    contract_sha256: 321316d42bb41af3308577059ef33cee34408599b746841e1dc6e1c074cdf522
     mart_contract: contracts/models/fct_mdhhs_measles_county.odcs.yaml
-    mart_contract_sha256: e697db40b6f4de1386436ab04b73889489b3deb9d5de326c416c723c0261b0b2
+    mart_contract_sha256: 3761fde8c2c2c4fe69eee2c21e15431dac30f10624050b49f7dae8210fad935e
     staging_steps_sha256: 3b02ac0e012bf19b9b0e647ad8fb468bf5397d463dfad22bb3e91b358b78388d
     raw_fields:
     - County (alias)
@@ -4331,10 +4347,10 @@ datasets:
     - SUM(c_Outbreak Cases) flag
     - SUM(c_Total Cases Reported) (alias)
     - SUM(c_Total Cases Reported) flag
+    - Year (str)
     - c_Case Indicator (alias)
     - hdr_read_date
     - hdr_revised_after
-    - period
     - view
     - worksheet
     models:
@@ -4352,7 +4368,7 @@ datasets:
         select
           CASE WHEN trim("view") <> '' THEN "view" END AS "view",
           CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
-          CASE WHEN regexp_full_match(trim("period"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("period") AS BIGINT) WHEN regexp_full_match(trim("period"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("period") AS DOUBLE) = trunc(TRY_CAST(trim("period") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("period") AS DOUBLE) AS BIGINT) END END AS "year",
+          CASE WHEN regexp_full_match(trim("Year (str)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("Year (str)") AS BIGINT) WHEN regexp_full_match(trim("Year (str)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("Year (str)") AS DOUBLE) = trunc(TRY_CAST(trim("Year (str)") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("Year (str)") AS DOUBLE) AS BIGINT) END END AS "year",
           CASE WHEN trim("County (alias)") <> '' THEN "County (alias)" END AS "county",
           "c_Case Indicator (alias)" AS "case_indicator",
           CASE WHEN regexp_full_match(trim("county_total_cases"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("county_total_cases") AS BIGINT) WHEN regexp_full_match(trim("county_total_cases"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("county_total_cases") AS DOUBLE) = trunc(TRY_CAST(trim("county_total_cases") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("county_total_cases") AS DOUBLE) AS BIGINT) END END AS "total_cases",
@@ -4400,11 +4416,12 @@ datasets:
           "_raw_sha256" as "raw_sha256"
         from "int_mdhhs_measles_county"
       checks:
-      - id: fct_mdhhs_measles_county_one_row_per_county_read_date
+      - id: fct_mdhhs_measles_county_one_row_per_county_year_read_date
         severity: error
         test: one_row_per_key
         columns:
         - county
+        - year
         - read_date
       - id: fct_mdhhs_measles_county_rows_match_int_mdhhs_measles_county
         severity: error
@@ -4464,7 +4481,7 @@ datasets:
     contract: contracts/mdhhs_measles_county_status.odcs.yaml
     contract_version: 0.1.0
     # what the live read of mdhhs_measles_county_status runs
-    contract_sha256: fad0db805f01bcf415553cfe77f9763127665adc056a55fd601c2e2c09b52cbd
+    contract_sha256: a005156b1f61fe2a80b680bbfa66ea288299e701dd8e062c34a325ad032191a9
     mart_contract: contracts/models/fct_mdhhs_measles_county_status.odcs.yaml
     mart_contract_sha256: eee65865fd4c23a727f194cb431a7610aaa2196e8fb35f3ef2e898123728edf3
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -4584,18 +4601,18 @@ datasets:
     contract: contracts/mdhhs_measles_state.odcs.yaml
     contract_version: 0.1.0
     # what the live read of mdhhs_measles_state runs
-    contract_sha256: 6909e8aa9ee69c50c93e6b0df8615a2a98597f1f93bc24e3c4d87590044d8dd6
+    contract_sha256: 10cac2d3b98e9d9efcdf2ab379123fa8209f89e5b93cbf27aae2a9ea9a1f4b79
     mart_contract: contracts/models/fct_mdhhs_measles_state.odcs.yaml
-    mart_contract_sha256: 93691501e4f6a1202938d87188cfa168f09b0d73ea9e1e6d627b52368009680e
+    mart_contract_sha256: 7c94676c2de542e91ba9dbfcfd0b492a7846079a4cea243fd7b1fe82f2769598
     staging_steps_sha256: 4469da950d49d2acca64ff6cbe5060dacf7fd5b087dac8335bbfd7ac12abb420
     raw_fields:
     - AGG(cases w 0s) (alias)
     - SUM(cases (By!Date)) (alias)
     - SUM(cases (By!Died)) (alias)
     - SUM(cases (By!Hospitalization)) (alias)
+    - Year (str)
     - hdr_read_date
     - hdr_revised_after
-    - period
     - view
     - worksheet
     models:
@@ -4613,7 +4630,7 @@ datasets:
         select
           CASE WHEN trim("view") <> '' THEN "view" END AS "view",
           CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
-          CASE WHEN regexp_full_match(trim("period"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("period") AS BIGINT) WHEN regexp_full_match(trim("period"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("period") AS DOUBLE) = trunc(TRY_CAST(trim("period") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("period") AS DOUBLE) AS BIGINT) END END AS "year",
+          CASE WHEN regexp_full_match(trim("Year (str)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("Year (str)") AS BIGINT) WHEN regexp_full_match(trim("Year (str)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("Year (str)") AS DOUBLE) = trunc(TRY_CAST(trim("Year (str)") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("Year (str)") AS DOUBLE) AS BIGINT) END END AS "year",
           CASE WHEN regexp_full_match(trim("figure_count"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("figure_count") AS BIGINT) WHEN regexp_full_match(trim("figure_count"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("figure_count") AS DOUBLE) = trunc(TRY_CAST(trim("figure_count") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("figure_count") AS DOUBLE) AS BIGINT) END END AS "figure_count",
           TRY_CAST(TRY_CAST(NULLIF(trim("hdr_read_date"), '') AS TIMESTAMP) AS DATE) AS "read_date",
           TRY_CAST(TRY_CAST(NULLIF(trim("hdr_revised_after"), '') AS TIMESTAMP) AS DATE) AS "revised_after",
@@ -4643,6 +4660,7 @@ datasets:
           "worksheet" as "worksheet",
           "year" as "year",
           "figure_count" as "figure_count",
+          case when "figure_count" is not null then 'published' else 'no number read from the publisher''s cell' end as "figure_count_status",
           "read_date" as "read_date",
           "revised_after" as "revised_after",
           "_snapshot_id" as "snapshot_id",
@@ -4671,10 +4689,17 @@ datasets:
         severity: error
         test: not_null
         column: year
-      - id: fct_mdhhs_measles_state_figure_count_not_null
+      - id: fct_mdhhs_measles_state_figure_count_status_not_null
         severity: error
         test: not_null
-        column: figure_count
+        column: figure_count_status
+      - id: fct_mdhhs_measles_state_figure_count_status_declared
+        severity: error
+        test: accepted_values
+        column: figure_count_status
+        values:
+        - published
+        - no number read from the publisher's cell
       - id: fct_mdhhs_measles_state_read_date_not_null
         severity: error
         test: not_null
@@ -4693,16 +4718,16 @@ datasets:
     contract: contracts/mdhhs_measles_weekly.odcs.yaml
     contract_version: 0.1.0
     # what the live read of mdhhs_measles_weekly runs
-    contract_sha256: ece2be5b622a62d640a33bfb619ce133f17b342293e526e06428e9f1e2554d08
+    contract_sha256: f7937baf1a433491ef4bf803f2745b9ffa5c6fcfcc3b1789b229de7236c7c0e4
     mart_contract: contracts/models/fct_mdhhs_measles_weekly.odcs.yaml
-    mart_contract_sha256: 03c6b805254a3d45ae1c44744d265c763af360fd507c64780e5e8bda3de676d2
+    mart_contract_sha256: 0dd9a6c0bc6f421fbd17d98bccaf2e2eeee2af1c7440411cd7fa1fa01175320a
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
     raw_fields:
     - Case Date
     - SUM(cases (By!Date)) (alias)
+    - Year (str)
     - hdr_read_date
     - hdr_revised_after
-    - period
     - view
     - worksheet
     models:
@@ -4717,7 +4742,7 @@ datasets:
         select
           CASE WHEN trim("view") <> '' THEN "view" END AS "view",
           CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
-          CASE WHEN regexp_full_match(trim("period"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("period") AS BIGINT) WHEN regexp_full_match(trim("period"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("period") AS DOUBLE) = trunc(TRY_CAST(trim("period") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("period") AS DOUBLE) AS BIGINT) END END AS "year",
+          CASE WHEN regexp_full_match(trim("Year (str)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("Year (str)") AS BIGINT) WHEN regexp_full_match(trim("Year (str)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("Year (str)") AS DOUBLE) = trunc(TRY_CAST(trim("Year (str)") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("Year (str)") AS DOUBLE) AS BIGINT) END END AS "year",
           TRY_CAST(TRY_CAST(NULLIF(trim("Case Date"), '') AS TIMESTAMP) AS DATE) AS "week_ending",
           CASE WHEN regexp_full_match(trim("SUM(cases (By!Date)) (alias)"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("SUM(cases (By!Date)) (alias)") AS BIGINT) WHEN regexp_full_match(trim("SUM(cases (By!Date)) (alias)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("SUM(cases (By!Date)) (alias)") AS DOUBLE) = trunc(TRY_CAST(trim("SUM(cases (By!Date)) (alias)") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("SUM(cases (By!Date)) (alias)") AS DOUBLE) AS BIGINT) END END AS "cases",
           TRY_CAST(TRY_CAST(NULLIF(trim("hdr_read_date"), '') AS TIMESTAMP) AS DATE) AS "read_date",
@@ -4749,6 +4774,7 @@ datasets:
           "year" as "year",
           "week_ending" as "week_ending",
           "cases" as "cases",
+          case when "cases" is not null then 'published' else 'no number read from the publisher''s cell' end as "cases_status",
           "read_date" as "read_date",
           "revised_after" as "revised_after",
           "_snapshot_id" as "snapshot_id",
@@ -4781,10 +4807,17 @@ datasets:
         severity: error
         test: not_null
         column: week_ending
-      - id: fct_mdhhs_measles_weekly_cases_not_null
+      - id: fct_mdhhs_measles_weekly_cases_status_not_null
         severity: error
         test: not_null
-        column: cases
+        column: cases_status
+      - id: fct_mdhhs_measles_weekly_cases_status_declared
+        severity: error
+        test: accepted_values
+        column: cases_status
+        values:
+        - published
+        - no number read from the publisher's cell
       - id: fct_mdhhs_measles_weekly_read_date_not_null
         severity: error
         test: not_null

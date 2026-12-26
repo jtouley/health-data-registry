@@ -64,6 +64,20 @@ models:
           rule: no_empty_counts
           contract: contracts/mdhhs_measles_weekly.odcs.yaml
           checks: Every row read carries its figure.
+  - odcs_check:
+      name: mdhhs_measles_weekly_fill_rate_cases
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("cases" IS NULL OR trim(CAST("cases"
+          AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_cases
+          contract: contracts/mdhhs_measles_weekly.odcs.yaml
+          checks: No row has a value for measles cases whose case date falls in the week, by MDHHS's rule for the
+            case date.
   columns:
   - name: view
     data_type: varchar
@@ -91,7 +105,7 @@ models:
     meta:
       logical_type: integer
       physical_type: BIGINT
-      source_field: period
+      source_field: Year (str)
       unit: null
       codes: []
       missing_codes: []

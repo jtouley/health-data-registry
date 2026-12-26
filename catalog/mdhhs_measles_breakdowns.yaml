@@ -16,8 +16,8 @@ years:
 geography:
 - state
 shape: frequency_table
-grain: One row is one category of one split (age, hospitalization or vaccine status) for one year.
-refresh: daily
+grain: One row is one category of one split (age, hospitalization or vaccine status) for 2025 or 2026.
+refresh: weekly
 licence:
   id: michigan-gov-policies
   name: michigan.gov's terms, which forbid copying without the State's written permission; kept only in a private
@@ -32,7 +32,7 @@ source:
   portal: tableau
   host: mdhhstableau-public.michigan.gov
   dataset: MeaslesTrackingDashboardv2
-  landing_url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Caseinformation
+  landing_url: https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates
   api_url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2
   government_host: true
   browser: true
@@ -43,21 +43,12 @@ source:
         Age: 2eb6095e684e00c164dfe56b4f273c2c8a46953d1490983b09c6adb7083e9720
         Hospitalized: 5cae87cde3e85d4652266419bf7b6218d0147d0840c2c843c52c6512a8c1897f
         Vaccinated: 106e6d0baf91c1b475d85727e7d643123b172ff84959b10353ddaa860519b37f
-      period: '2025'
       filters:
-        Year (str): '2025'
+        Year (str):
+        - '2025'
+        - '2026'
       shows:
-        AGG(Year title heading) (alias): '2025'
-    - view: Caseinformation
-      worksheets:
-        Age: 2eb6095e684e00c164dfe56b4f273c2c8a46953d1490983b09c6adb7083e9720
-        Hospitalized: 5cae87cde3e85d4652266419bf7b6218d0147d0840c2c843c52c6512a8c1897f
-        Vaccinated: 106e6d0baf91c1b475d85727e7d643123b172ff84959b10353ddaa860519b37f
-      period: '2026'
-      filters:
-        Year (str): '2026'
-      shows:
-        AGG(Year title heading) (alias): '2026'
+        AGG(Year title heading) (alias): Year (str)
   extensions:
   - name: field_by_value
     hook: staging
@@ -83,6 +74,12 @@ caveats:
 - 'MDHHS: "* Includes cases with no record of a measles vaccine, as well as those who got vaccinated less than 14
   days before they were exposed or got sick." (Case Information tab, the note on Unvaccinated/Unknown, read 2026-12-26)'
 - The figures are for the year picked in the dashboard's 'Select Year' filter (2025 or 2026).
+- 'MDHHS''s measles page (https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates,
+  read 26 December 2026) says: "This dashboard is updated weekly on Thursdays."'
+- 'MDHHS says on https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates (read
+  26 December 2026): "The totals displayed on the Michigan Measles Dashboard may differ from figures reported by
+  the CDC or other sources due to variations in the criteria used to assign reported cases to specific states or
+  jurisdictions". Say this beside any answer that sets these counts beside CDC''s.'
 - 'michigan.gov''s terms forbid copying its content without the State''s written permission. A private copy is kept
   and used only to answer questions here: never published, and the terms are shown with every answer.'
 - The dashboard's exposure-site lists (sites with street addresses) are never read.
@@ -99,7 +96,7 @@ history:
   key:
   - view
   - worksheet
-  - period
+  - Year (str)
   - Age Group
   - Hospitalized (alias)
   - vaccination_status (group) (alias)

@@ -11,12 +11,12 @@ description:
   limitations: 'A dashboard, not a dataset: the layout can change without notice (the worksheet layout hash stops
     the load when it does).'
   authoritativeDefinitions:
+  - type: businessDefinition
+    url: https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates
+    description: 'MDHHS measles page: how often the dashboard is updated, and that its totals may differ from CDC''s'
   - type: canonicalUrl
     url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Forproviders
     description: Dashboard tab read (read 2026-12-26)
-  - type: businessDefinition
-    url: https://www.michigan.gov/measles
-    description: MDHHS measles page (not fetched; see openQuestions)
 context:
   instructions: MDHHS's county measles status for providers.
 servers:
@@ -344,7 +344,7 @@ customProperties:
 - property: citation
   value: Michigan Department of Health and Human Services. Measles Tracking Dashboard. https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Forproviders
 - property: refresh
-  value: daily
+  value: weekly
 - property: unreliableRule
   value:
     kind: none
@@ -356,6 +356,13 @@ customProperties:
     user_agent: health-data-registry/0.0.1 (+https://github.com/jtouley/health-data-registry)
     raw_sha256: 27e065e85bca899f32aafcb71e30bd8deed2c4250c0f36b3295e8719ee9a71ff
     read: 'Vax recommendation map: the status layer (one mark per county).'
+  - retrieved_at: '2026-12-26'
+    url: https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates
+    read: 'Read by the session that leads this work, with a browser under the registry''s own name (HTTP 200); michigan.gov
+      refused the request made while building this source, so it was not read again. It says: "This dashboard is
+      updated weekly on Thursdays." and "The totals displayed on the Michigan Measles Dashboard may differ from
+      figures reported by the CDC or other sources due to variations in the criteria used to assign reported cases
+      to specific states or jurisdictions".'
 - property: openQuestions
   value:
   - Which day does a status change take effect? The dashboard shows the current status only.
