@@ -1,6 +1,7 @@
 """The ingest job (ADR 0029): every source that isn't a whole-file refresh, run by one command from the catalog.
 
-    health-data-registry ingest-jobs <kind> [--scheduled]     the catalog's sources of one kind, for a job matrix
+    health-data-registry ingest-jobs <kind> [--scheduled] [--since REF]
+                                                              the catalog's sources of one kind, for a job matrix
     health-data-registry ingest <source> [--years Y] [--scheduled] [--no-store]
 
 A source's kind is read from its catalog entry, so a new source of an existing kind needs no code and no workflow:
@@ -95,6 +96,24 @@ def jobs(registry: Registry, kind: str, *, scheduled: bool = False) -> list[str]
         if members(registry, ds)[0].id == ds.id:
             found.append(name_of(ds))
     return sorted(found)
+
+
+def unread_since(registry: Registry, names: Sequence[str], ref: str) -> list[str]:
+    """Those of the jobs `names` with a source whose private copy, saved under its contract at the commit `ref`, is no
+    longer read: not every change since is metadata (ADR 0026, the rule the server reads a copy by), or it had no
+    contract then. A git failure raises, so it is never read as nothing to do."""
+    from health_data_registry.contract_changes import load_config
+    from health_data_registry.contract_check import show
+    from health_data_registry.contract_history import metadata_only
+    from health_data_registry.registry import load_yaml
+
+    config = load_config(registry.root)
+
+    def unread(ds: Dataset) -> bool:
+        old = show(registry.root, ref, ds.entry.contract)
+        return old is None or not metadata_only(load_yaml(old.decode("utf-8")), ds.contract.raw, config)
+
+    return [n for n in names if any(unread(ds) for ds in members(registry, dataset(registry, n)))]
 
 
 @dataclass

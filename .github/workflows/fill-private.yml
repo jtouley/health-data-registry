@@ -11,6 +11,11 @@
 # Secrets: HF_CRAWL_TOKEN (a token limited to the private datasets), else HF_TOKEN. With neither the job fails with a
 # note in its summary.
 #
+# A copy is read while every change to its contract since it was saved is metadata (ADR 0026). After a Space deploy,
+# deploy-space.yml starts this with the new `release`: it waits for the server to run that release, takes its code, and
+# fills only the sources whose copy that code no longer reads since the release before it. Not on a merge to main:
+# the server runs a release, and could not read a copy saved for a contract it doesn't have yet.
+#
 # The dashboards read in dated snapshots (catalog `history`) are filled by fill-dashboards.yml.
 # The DOI conference abstracts are harvested by crawl-doi.yml.
 name: Private-store fill
@@ -22,6 +27,10 @@ on:
     # the hour, away from the other crawls. The pace is the catalog's (min_interval_s), never set here.
     - cron: "13 9 17 * *"
   workflow_dispatch:
+    inputs:
+      release:
+        description: "Fill only what this release no longer reads, once the server runs it (deploy-space.yml sets it)."
+        type: string
 
 permissions:
   contents: read
@@ -30,12 +39,53 @@ jobs:
   plan:
     name: List the private stores to fill
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 45
     outputs:
       sources: ${{ steps.list.outputs.sources }}
+      commit: ${{ steps.release.outputs.commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+      - name: Find the release the hosted server runs
+        id: release
+        if: inputs.release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WANTED: ${{ inputs.release }}
+          TRIES: 40   # a deploy rebuilds the Space, which takes a few minutes
+          WAIT_S: 60
+        run: |
+          set -euo pipefail
+          url=$(python3 -I -c 'import tomllib
+          print(tomllib.load(open("pyproject.toml", "rb"))["tool"]["health-data-registry"]["HDR_PUBLIC_URL"])')
+          tag=""
+          for try in $(seq 1 "$TRIES"); do
+            version=$(curl -sS --max-time 60 "${url%/mcp}/healthz" | jq -r '.version // empty') || version=""
+            if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && { [ -z "$WANTED" ] || [ "v$version" = "$WANTED" ]; }; then
+              tag="v$version"
+              break
+            fi
+            echo "The server says version '${version}'; waiting."
+            if [ "$try" -lt "$TRIES" ]; then sleep "$WAIT_S"; fi
+          done
+          if [ -z "$tag" ]; then
+            echo "::error::The hosted server did not report ${WANTED:-a release}. Nothing read."
+            exit 1
+          fi
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$tag" --jq .sha)
+          # This code is given the token, so it must be main's own history, not only a tag.
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$commit" --jq .status)
+          if [ "$status" != "behind" ] && [ "$status" != "identical" ]; then
+            echo "::error::The commit of $tag is not on main. Nothing read."
+            exit 1
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "::notice::Saving copies with the code of $tag, which the hosted server runs."
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.release.outputs.commit || github.sha }}
+          fetch-depth: 0 # the release before this one
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
@@ -46,7 +96,12 @@ jobs:
         run: uv sync --locked --no-dev
       - name: List the catalog's sources
         id: list
-        run: uv run --no-sync health-data-registry ingest-jobs fill --scheduled >> "$GITHUB_OUTPUT"
+        env:
+          RELEASE: ${{ inputs.release }}
+        run: |
+          since=""
+          if [ -n "$RELEASE" ]; then since="$(git describe --tags --abbrev=0 --match 'v[0-9]*' 'HEAD^')"; fi
+          uv run --no-sync health-data-registry ingest-jobs fill --scheduled ${since:+--since "$since"} >> "$GITHUB_OUTPUT"
 
   fill:
     name: Fill ${{ matrix.source }}
@@ -72,6 +127,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.plan.outputs.commit }}
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
