@@ -910,8 +910,8 @@ def test_an_answer_links_a_record_by_its_own_page(catalogue: Registry, tmp_path:
     assert row["metadata_url"] is None
     stored = private.stored_rows(tmp_path, catalogue.get(SOURCE), "year=2024")[("11",)]
     assert stored["source_url"] == row["link"]
-    listed = f"{row['metadata_sha256']} {stored['request_url']}"
-    assert [n for n in out["notes"] if n == listed] == [listed]  # the request once, beside its hash
+    paired = tools.get_provenance(catalogue, _engine(catalogue, tmp_path), source_id=SOURCE, fmt="json")
+    assert isinstance(paired, dict) and stored["request_url"] in {r[1] for r in paired["rows"]}
 
 
 _MATH = 'xmlns:mml="http://www.w3.org/1998/Math/MathML"'
@@ -1126,3 +1126,62 @@ def test_a_text_column_named_in_part_or_an_empty_busy_phrase_is_refused(catalogu
         )
     with pytest.raises(ValidationError):
         EutilsConfig(database="pubmed", term="x", first_year=1940, busy_phrases=[""])
+
+
+def _many_batches(catalogue: Registry, lake: Path, rows: int, batches: int) -> None:
+    """``rows`` stored records read by ``batches`` requests, each address as long as one for 200 ids."""
+    ds = catalogue.get(SOURCE)
+    _harvest(catalogue, lake, {"1": (2024, article("1", title="Endocarditis."))})
+    [held] = private.stored_rows(lake, ds, "year=2024").values()
+    made = [
+        held
+        | {
+            "pmid": str(1000 + i),
+            "article_ids": json.dumps([{"IdType": "doi", "value": f"10.5555/synthetic.{1000 + i}"}]),
+            "request_url": f"https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?id={'9' * 1800}&b={i % batches}",
+            "raw_sha256": f"{i % batches:064x}",
+        }
+        for i in range(rows)
+    ]
+    private.write_rows(lake, ds, "year=2024", made, complete=True, replace=True)
+
+
+@pytest.mark.parametrize("batches", [200, 1])
+def test_pages_fill_and_no_row_carries_its_request_address(
+    catalogue: Registry, tmp_path: Path, batches: int
+) -> None:
+    _many_batches(catalogue, tmp_path, 300, batches)
+    engine = _engine(catalogue, tmp_path)
+    first = tools.find_prior_work(catalogue, engine, condition="endocarditis", fmt="json")
+    assert isinstance(first, dict)
+    assert first["page"]["pages"] < 15 and len(first["rows"]) > 20
+    assert "efetch.fcgi" not in json.dumps(first)
+    said = [n for n in first["notes"] if "get_provenance gives the address" in n]
+    assert len(said) == 1
+    text = tools.find_prior_work(catalogue, _engine(catalogue, tmp_path), condition="endocarditis")
+    assert "get_provenance gives the address" in str(text) and "efetch.fcgi" not in str(text)
+    row = _named(first)[0]
+    assert row["link"].startswith("https://pubmed.ncbi.nlm.nih.gov/") and row["metadata_sha256"]
+    assert row["metadata_url"] is None and row["retrieved_at"]
+
+
+def test_get_provenance_pairs_each_hash_with_its_address_a_page_at_a_time(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    _many_batches(catalogue, tmp_path, 300, 300)
+    engine = _engine(catalogue, tmp_path)
+    out = tools.get_provenance(catalogue, engine, source_id=SOURCE, fmt="json")
+    assert isinstance(out, dict) and out["page"]["pages"] > 1
+    pairs: dict[str, str] = {}
+    while True:
+        assert len(json.dumps(out)) < 80_000  # one page, never the whole list at once
+        at = {name: i for i, name in enumerate(out["columns"])}
+        pairs |= {r[at["audit_content_sha256"]]: r[at["url"]] for r in out["rows"]}
+        if out["page"]["page"] == out["page"]["pages"]:
+            break
+        out = tools.get_provenance(
+            catalogue, engine, source_id=SOURCE, fmt="json",
+            page=out["page"]["page"] + 1, pin=out["page"]["pin"],
+        )  # fmt: skip
+    assert len(pairs) == 300
+    assert all(url.endswith(f"&b={int(sha, 16)}") for sha, url in pairs.items())

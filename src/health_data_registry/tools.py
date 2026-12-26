@@ -81,6 +81,7 @@ from health_data_registry.registry import (
     spelling_key,
 )
 from health_data_registry.sql_quoting import quote_ident as _q
+from health_data_registry.store import UNCONFIRMED_NOTE
 
 Fmt = Literal["csv", "json"]
 Out = str | dict[str, Any]
@@ -281,14 +282,9 @@ class Result:
     # The sources with something in this answer: a paged answer gives provenance and citation for these only
     # (#1302). None: every source it read.
     shown: set[str] | None = None
-    # Lines about the rows shown, worked out from them: a paged answer says them for each page's rows alone.
-    page_notes: Callable[[Sequence[Sequence[Any]]], list[str]] | None = None
 
     def render(self, fmt: Fmt = "csv") -> Out:
-        about = self.page_notes(self.rows) if self.page_notes is not None else []
-        self.notes = list(
-            dict.fromkeys([*self.notes, *about])
-        )  # one dataset with several series repeats its notes
+        self.notes = list(dict.fromkeys(self.notes))  # one dataset with several series repeats its notes
         if fmt == "json":
             return {
                 "columns": self.columns,
@@ -7917,7 +7913,8 @@ def get_provenance(
         notes.insert(1, f"The whole loaded copy these fetches made, every year in it, holds: {profile}.")
     if year is not None:
         notes.insert(0, f"Every row for {year} in this source comes from the fetches listed.")
-    notes[0:0] = [n for n in m.notes if n.startswith(SCOPE_NOTE)]  # a live read of some places' pages says so
+    # A live read of some places' pages says so, and a fact about how the load was read is recorded here alone.
+    notes[0:0] = [n for n in m.notes if n.startswith(SCOPE_NOTE) or n == UNCONFIRMED_NOTE]
     cols = [
         "source_id",
         "url",
@@ -8868,7 +8865,6 @@ def find_prior_work(
             refused="bad_years",
             next_step=next_step_for("bad_years"),
         )
-    requests: dict[str, str] = {}
     rows: list[list[Any]] = []
     counted: list[tuple[str, int, str, str, str]] = []  # (conference, year, doi, tag kind, tag) for count_by
     searched: set[tuple[str, int]] = set()  # (conference, year) held and searched: a group with no match is 0
@@ -8983,7 +8979,6 @@ def find_prior_work(
             "FROM", table, "WHERE", " AND ".join(where), "ORDER BY year DESC,", abstract,
         )  # fmt: skip
         _, found = engine.select(ds.id, sql, [*exact_params, *params])
-        requests.update(_request_urls(engine, ds))
         # An empty text cell says why, in plain words (a gap is data, hard rule 2): no text is held for the
         # abstract, or the store that holds it could not be read for this answer.
         unread_store = linked is not None and store_text is None
@@ -9127,11 +9122,7 @@ def find_prior_work(
             "design_tags", "data_source_tags", "geography_tags", "authors", "journal", "abstract_licence",
             "publication_types", "corrections", *(["abstract_text"] if with_text else []),
             "metadata_from", "retrieved_at", "metadata_url", "metadata_sha256"]  # fmt: skip
-    notes.append(
-        "metadata_from names the services an abstract's record and text came from; metadata_url and "
-        "metadata_sha256 are the request the record was read by and the hash of what it returned; link is the "
-        "record's own page."
-    )
+    notes.append(_metadata_note(rows, cols))
     notes += _raised_text_note([dict(zip(cols, r, strict=True)) for r in rows])
     if not rows and gaps:
         # Never "no match" for a year the index doesn't hold in full: say which years were searched, and how, for
@@ -9153,37 +9144,26 @@ def find_prior_work(
         notes.insert(0, none_matched)
     listed = {str(r[0]) for r in rows}
     listed |= {linked[0].id for i in listed if (linked := _text_store(registry, registry.get(i)))}
-    about = functools.partial(_requests_note, requests, cols)
-    return Result(cols, rows, [*unloaded, *notes], extra=record(bool(rows)), shown=listed, page_notes=about)
-
-
-def _request_urls(engine: Engine, ds: Dataset) -> dict[str, str]:
-    """For a source whose rows name the request apart from their own page: each request's address by the sha256 of
-    what it returned. A row gives the hash alone, since one address of up to 1,900 characters covers up to 200 rows."""
-    if "request_url" not in ds.contract.column_names:
-        return {}
-    m = engine.manifest(ds.id)
-    return dict(zip(m.raw_sha256, m.source_urls, strict=True))
-
-
-def _requests_note(
-    requests: Mapping[str, str], cols: Sequence[str], rows: Sequence[Sequence[Any]]
-) -> list[str]:
-    """Each request the rows shown were read by, once, beside its hash."""
-    at = cols.index("metadata_sha256")
-    shown = [sha for sha in dict.fromkeys(str(r[at]) for r in rows) if sha in requests]
-    if not shown:
-        return []
-    return [
-        "A PubMed row's metadata_url is empty: its link is the record's own page, and its metadata_sha256 is the hash "
-        "of the request it was read by, each listed once here (get_provenance lists them all):",
-        *(f"{sha} {requests[sha]}" for sha in shown),
-    ]
+    return Result(cols, rows, [*unloaded, *notes], extra=record(bool(rows)), shown=listed)
 
 
 def _record_url_col(ds: Dataset) -> str:
-    """The address metadata_sha256 is the hash of, as selected; none where it is looked up after (_request_urls)."""
+    """The address metadata_sha256 is the hash of. None for a row that names its request apart from its own page:
+    one address of up to 1,900 characters covers up to 200 rows, and get_provenance pairs it with the hash."""
     return "NULL" if "request_url" in ds.contract.column_names else _q("source_url")
+
+
+def _metadata_note(rows: Sequence[Sequence[Any]], cols: Sequence[str]) -> str:
+    """What the metadata columns are. Where a row's request is longer than a row should carry (a PubMed record, one
+    of up to 200 in a request), the one line that says where it is."""
+    said = "metadata_from names the services an abstract's record and text came from; "
+    at = cols.index("metadata_url")
+    if all(r[at] for r in rows):
+        return said + "metadata_url and metadata_sha256 are the record's."
+    return said + (
+        "metadata_url and metadata_sha256 are the record's. A PubMed row's metadata_url is empty: its link is the "
+        "record's own page, and get_provenance gives the address of the request behind its metadata_sha256."
+    )
 
 
 def _raised_text_note(rows: Sequence[Mapping[str, Any]]) -> list[str]:

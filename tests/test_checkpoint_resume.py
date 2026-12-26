@@ -17,11 +17,11 @@ import pytest
 from health_data_registry import crawl, eutils_harvest, ingest, private, retries
 from health_data_registry import fetch as fetch_module
 from health_data_registry.adapters import socrata
-from health_data_registry.crawl import UNCONFIRMED_NOTE, refresh_dataset
+from health_data_registry.crawl import refresh_dataset
 from health_data_registry.fetch import FetchRefused, FetchResult
 from health_data_registry.landing import ingestion
 from health_data_registry.registry import Registry
-from health_data_registry.store import Manifest, RawFetch
+from health_data_registry.store import UNCONFIRMED_NOTE, Manifest, RawFetch
 from tests.conftest import RECORDS
 from tests.pubmed_helpers import SOURCE, FakePubmed, article
 
@@ -198,3 +198,11 @@ def test_a_resumed_load_is_checked_after_its_last_page(
     assert _data(network) == data
     assert network.asked.index("mark") > network.asked.index("page 6")  # nothing is asked between the pages
     assert any(n == UNCONFIRMED_NOTE for n in made.notes) is noted
+
+
+def test_a_closing_check_the_host_refuses_blocks_it_as_on_main(
+    registry: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    network = Network([403], fails={2})
+    _load(registry, tmp_path, monkeypatch, network, [0.0])
+    assert network.asked[-1] == "mark"  # nothing is asked of the host after it refused

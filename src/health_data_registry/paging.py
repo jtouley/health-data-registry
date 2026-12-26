@@ -339,9 +339,7 @@ def _render_page(res: Result, lo: int, hi: int, page: int, bounds: Sequence[tupl
         if k in res.extra and page > 1
     ]
     notes = [*nxt, *guidance, *res.notes, *extra, *on_first]
-    body = Result(
-        res.columns, res.rows[lo:hi], notes, kept, raw_headers=res.raw_headers, page_notes=res.page_notes
-    ).render(fmt)
+    body = Result(res.columns, res.rows[lo:hi], notes, kept, raw_headers=res.raw_headers).render(fmt)
     if isinstance(body, dict):
         info = {
             "page": page,

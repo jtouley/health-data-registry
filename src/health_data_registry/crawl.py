@@ -40,6 +40,7 @@ if TYPE_CHECKING:
 from health_data_registry.quality import PersonLevelFlagged
 from health_data_registry.store import (
     PAGES_SCRATCH,
+    UNCONFIRMED_NOTE,
     FetchLog,
     Manifest,
     RawFetch,
@@ -1315,13 +1316,6 @@ def _differs(state: tuple[int, int], started: int, rows: int) -> bool:
     return state[0] >= started or rows != state[1]
 
 
-# The note on a load holding pages of an earlier try whose version the publisher couldn't confirm.
-UNCONFIRMED_NOTE = (
-    "Part of this load was read on an earlier try, and the publisher couldn't be asked whether the table changed in "
-    "between. Some rows may be missing or counted twice."
-)
-
-
 def _count_note(state: tuple[int, int], started: int, rows: int) -> str:
     changed = " The table changed while it was being read." if state[0] >= started else ""
     return (
@@ -1466,7 +1460,7 @@ def rebuild_dataset(ds: Dataset, kept: Path, out: Path) -> Manifest:
     if [f["sha256"] for f in meta["fetches"]] != old.raw_sha256:
         raise CantRebuild(f"{ds.id}: the kept load's records of its fetches don't match its snapshot")
     verify_raw(kept, old.raw_sha256)
-    said = next((n for n in old.notes if n.startswith(COUNT_NOTE)), "")
+    said = next((n for n in old.notes if n.startswith(COUNT_NOTE) or n == UNCONFIRMED_NOTE), "")
     replay = _replay(ds, kept, meta, old.notes)
     new = _refresh(ds, out, replay, max_rows=None, rebuilt_from=old.snapshot_id, count_note=said)
     if new.raw_sha256 != old.raw_sha256:
