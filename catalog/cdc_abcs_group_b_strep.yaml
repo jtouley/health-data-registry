@@ -43,7 +43,7 @@ caveats:
     is a share of 1 (0.245 means 24.5%), as CDC's dashboard plots it. It is shown as sent, never rescaled."
   - "The infant early-onset and late-onset case rates (about 0.1 to 0.3) are labelled Per 100,000 population, yet the same table gives infants under 1 year a rate near 38 per 100,000. CDC's
     dashboard and report give them per 1,000 live births, not per 100,000, so never compare them with the other
-    rates without converting the unit."
+    rates."
   - "Each topic is its own measure and is never added to another. Rates are never added; the age, race and onset groups sit beside Overall and are never added; serotype, alpha-like protein and antibiotic figures are each their own share."
   - "CDC revised the 2020 group B Streptococcus figures: the first release (23 Nov 2022 to 20 Sep 2023) was replaced by revised final case counts and rates on 20 Sep 2023 (dataset footnote)."
   - "Small numbers for some topics can make year-to-year changes hard to read (dataset footnote)."

@@ -26,7 +26,7 @@ schema:
         description: "How this mart is keyed to the conformed dimensions (ADR 0020): the column holding each. The rates' place is the ABCs surveillance areas pooled, at the level of pooled surveillance sites (the catalog's geography, surveillance_sites), never a state; the
           counts are CDC's national estimates. dim_place has no key for the ABCs catchment yet (#223), so place is declared none until one exists: the place, place_level and coverage_note columns qualify every row but join to nothing."
         value:
-          place: {none: "The rates cover the ABCs surveillance areas pooled, with no state values, and the counts may be CDC's national estimates (place, place_level, coverage_note); dim_place has no key for the ABCs catchment yet (#223)."}
+          place: {none: "The rates cover the ABCs surveillance areas pooled, with no state values, and the counts are CDC's national estimates (place, place_level, coverage_note); dim_place has no key for the ABCs catchment yet (#223)."}
           condition: {column: bacterium, keyedBy: label}
           time: {column: year, grain: year}
       - {property: source, value: cdc_abcs_group_b_strep}

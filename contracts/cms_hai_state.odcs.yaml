@@ -8,7 +8,7 @@ domain: infectious_disease
 description:
   purpose: "CMS's state-level results for six healthcare-associated infection measures (CLABSI, CAUTI, SSI after colon surgery, SSI after abdominal hysterectomy, MRSA bacteremia, C. difficile): each state's standardized infection ratio (observed / predicted infections) with its published lower and upper confidence limits, for one 12-month reporting period, as CMS published them on its Provider Data Catalog."
   usage: "Read one state, one measure and one statistic for the period. Read a SIR together with its two limit rows (the same state, Measure ID prefix and period). Never average, add or pool SIRs across states, measures or periods."
-  limitations: "State level only (the hospital-level file is not read: issue 556). One reporting period per release. The limits sit on rows of their own, not on the SIR's row. The
+  limitations: "State level only (the hospital-level file is not loaded: issue 556). One reporting period per release. The limits sit on rows of their own, not on the SIR's row. The
     limits are 95% confidence limits. The licence and the NHSN baseline are open questions."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://data.cms.gov/provider-data/dataset/k2ze-bqvw", description: "Publisher dataset page (Provider Data Catalog)"}

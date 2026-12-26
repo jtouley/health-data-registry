@@ -4723,7 +4723,7 @@ customProperties:
         56 state, DC and territory rows and the sum of the ten regions for COVID-19 and influenza admissions."
       - "The 'Above 80%' and 'Above 90%' indicators are read as 1 = above. CDC calls them binary indicators of
         jurisdictions with more than 80% (or 90%) of hospitals reporting; on 2026-12-26 every COVID-19 80% flag of
-        1 had a percent above 80 and every 0 had 80 or less. The other five flags were not checked."
+        1 had a percent above 80 and every 0 had 80 or less. "
       - "'Percent Hospitals Reporting' divides by hospitals with an active NHSN registration (facStatus A) of the
         types HOSP-GEN, HOSP-CAH, HOSP-LTAC, HOSP-SURG, HOSP-CHLD, HOSP-ORTHO, HOSP-ONC, HOSP-WOM, HOSP-WOMCHILD,
         HOSP-VA and HOSP-MIL (Data Processing and Quality Assurance Reference Guide, May 2025). Is that list still

@@ -6,7 +6,7 @@ version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
-  purpose: "Annual figures for invasive Streptococcus pneumoniae disease from CDC's Active Bacterial Core surveillance since 1997: case and death rates, serotype-group rates, syndromes and antibiotic resistance for the ABCs surveillance areas, and rounded counts of cases and deaths that may be the areas' or CDC's US estimates (see openQuestions) (dataset description, https://data.cdc.gov/api/views/en3s-hzsr.json)."
+  purpose: "Annual figures for invasive Streptococcus pneumoniae disease from CDC's Active Bacterial Core surveillance since 1997: case and death rates, serotype-group rates, syndromes and antibiotic resistance for the ABCs surveillance areas, and rounded counts of cases and deaths that are CDC's estimates for the United States (dataset description, https://data.cdc.gov/api/views/en3s-hzsr.json)."
   usage: "Read one topic, stratum and year as published, or follow one over the years. Never add across topics, age groups, race groups or serotype groups, and never add rates. Name the place of a rate or share as the ABCs surveillance areas, never the United States; a
     count of cases, deaths or survivals is CDC's estimate for the United States."
   limitations: "Rates and shares are for a surveillance catchment, not the whole country; the rounded counts are
@@ -168,7 +168,7 @@ schema:
             dimension: conformity
             severity: error
             type: sql
-            description: "A value the publisher's units column gives as Percent (of cases with a syndrome, or of isolates not susceptible to an antibiotic) lies between 0 and 100. Every one lay between 0 and 1 on 2026-12-11, so this bound holds on either reading of the scale; whether 0.25 means 25% is an open question."
+            description: "A value the publisher's units column gives as Percent (of cases with a syndrome, or of isolates not susceptible to an antibiotic) lies between 0 and 100. Every one lay between 0 and 1 on 2026-12-11, and CDC's values are shares of 1, which this bound also holds."
             query: "SELECT COUNT(*) FROM {object} WHERE units = 'Percent' AND (value < 0 OR value > 100)"
             mustBe: 0
           - id: rates_and_counts_not_negative
@@ -182,7 +182,7 @@ schema:
             dimension: conformity
             severity: error
             type: sql
-            description: "A value the publisher's units column gives as Counts (cases, deaths, survivals, isolates) is a whole number. A projected count need not be whole, but the published counts of cases, deaths and survivals are rounded to tens, so the rule holds whether they are the surveillance areas' counts or CDC's US estimates (open question, #683); it is reviewed with the open questions on crude or projected figures."
+            description: "A value the publisher's units column gives as Counts (cases, deaths, survivals, isolates) is a whole number. The case and death counts are CDC's estimates for the United States, published rounded."
             query: "SELECT COUNT(*) FROM {object} WHERE units = 'Counts' AND value <> floor(value)"
             mustBe: 0
           - id: percent_values_present
@@ -236,7 +236,7 @@ customProperties:
   - {property: unreliableRule, value: {kind: none, description: "None with a threshold: the dataset footnote says small numbers for some topics or filters may make year-to-year changes difficult to interpret, but states no cut-off and marks no value."}}
   - property: openQuestions
     value:
-      - "One table mixes rates, counts and percents (topic and units). Each topic is its own measure and is never added. Is every value in a topic the same kind of figure, and does 'Antibiotic resistance' Percent mean resistant or nonsusceptible (for penicillin these differ, since nonsusceptible includes intermediate isolates)? Until confirmed, every description says 'not susceptible as CDC reports it'."
+      - "One table mixes rates, counts and percents (topic and units). Each topic is its own measure and is never added. Is every value in a topic the same kind of figure? (CDC's dashboard says its resistant share includes intermediate isolates.)"
       - "The viewby/viewby2 strata and their total rows: do the age groups and race groups add up to Overall, and do Number of deaths and Number of survivals add up to Total cases? Not stated; totalRows marks the labelled totals and nothing is added."
       - "The revision policy for recent years: are the latest years revised in later releases (rowsUpdatedAt 2026-04-22)?"
       - "The topic and units value lists (quality rules topic_is_a_known_topic and units_is_a_known_unit) are every distinct value on the full table on 2026-11-25, not a list the publisher publishes. A maintainer confirms they are the intended sets."
@@ -246,6 +246,15 @@ customProperties:
       - "Race and Hispanic origin: CDC does not say whether the Race view's groups (Black, White, Other races) count Hispanic patients. What CDC does publish (read 2026-12-20): its 2024 ABCs surveillance report (https://www.cdc.gov/abcs/media/pdfs/2026/04/SPN_Surveillance_Report_2024.pdf) prints the same race rates as this table's 2024 Race rows (Black 16.0, White 9.4, Other 6.6 per 100,000) and print race with no ethnicity table; the ABCs reports say missing race was multiply imputed and missing ethnicity was not; and the ABCs case report form (https://www.cdc.gov/abcs/downloads/abcs-case-rpt-form.pdf) asks race and/or ethnicity in one check-all-that-apply item that lists Hispanic or Latino beside the race groups. None of these says how a Hispanic patient is placed in a race group. Until CDC states it, each race row says CDC does not say whether it counts Hispanic patients, and no answer reads it as a non-Hispanic group."
   - property: evidence
     value:
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/abcs/media/pdfs/2026/04/SPN_Surveillance_Report_2024.pdf
+      supports: "The 2024 report prints meningitis 6.6%, bacteremia without focus 11.1% and bacteremia with pneumonia 73.5% where the table has 0.066, 0.111 and 0.735: the values are shares of 1 (arithmetic)."
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/abcs/bact-facts/data-dashboard.html
+      quotes:
+      - "Percent of invasive SPN isolates resistant* to select antibiotics in ABCs areas"
+      - "Resistant includes those isolates intermediate or fully resistant to antibiotics tested."
+      supports: "The charts give these series as percents. Resistant includes intermediate."
     - retrieved_at: '2026-12-26'
       url: https://www.cdc.gov/abcs/downloads/abcs-surveillance-matrix.pdf
       supports: Counties and population under surveillance by year and pathogen.

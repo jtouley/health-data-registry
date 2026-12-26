@@ -11,7 +11,7 @@
 # 3. The missing-data method note turns on CDC's 2010 change (stated in this table's own description): 2009 is
 #    before it, 2010 is the first year after it, and a year before the series (1996) still reads as before. The place
 #    and its level turn on the row as the coverage note does (#703): a count names the areas or the United States,
-#    CDC does not say which, even with spaces around its topic; a rate or a share names the areas; and a row the
+#    as CDC's national estimate, even with spaces around its topic; a rate or a share names the areas; and a row the
 #    coverage note does not yet describe says not stated, pointing to coverage_note (#705). The period grain and
 #    the interval note are the same on every row.
 version: 2

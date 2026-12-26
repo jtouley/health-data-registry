@@ -10,7 +10,7 @@
 #    the surveillance areas. The missing-data method note turns on CDC's 2010 change: 2009 is
 #    before it, 2010 is the first year after it, and a year before the series (1996) still reads as before. The
 #    place and its level turn on the row as the coverage note does (#703): a count of cases or deaths names the ABCs
-#    surveillance areas or the United States, CDC does not say which; a rate, a share or a number of isolates names
+#    surveillance areas (a rate) or CDC's national estimate (a count); a rate, a share or a number of isolates names
 #    the areas. The period grain and the interval note are the same on every row.
 version: 2
 unit_tests:

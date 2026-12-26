@@ -137,7 +137,7 @@ models:
           contract: contracts/cdc_abcs_pneumococcal.odcs.yaml
           checks: A value the publisher's units column gives as Percent (of cases with a syndrome, or of isolates
             not susceptible to an antibiotic) lies between 0 and 100. Every one lay between 0 and 1 on 2026-12-11,
-            so this bound holds on either reading of the scale; whether 0.25 means 25% isn't established.
+            and CDC's values are shares of 1, which this bound also holds.
   - odcs_check:
       name: cdc_abcs_pneumococcal_rates_and_counts_not_negative
       arguments:
@@ -163,10 +163,8 @@ models:
           dimension: conformity
           rule: counts_are_whole_numbers
           contract: contracts/cdc_abcs_pneumococcal.odcs.yaml
-          checks: 'A value the publisher''s units column gives as Counts (cases, deaths, survivals, isolates) is
-            a whole number. A projected count need not be whole, but the published counts of cases, deaths and survivals
-            are rounded to tens, so the rule holds whether they are the surveillance areas'' counts or CDC''s US
-            estimates (open question, #683); it is reviewed with the open questions on crude or projected figures.'
+          checks: A value the publisher's units column gives as Counts (cases, deaths, survivals, isolates) is a
+            whole number. The case and death counts are CDC's estimates for the United States, published rounded.
   - odcs_check:
       name: cdc_abcs_pneumococcal_percent_values_present
       arguments:

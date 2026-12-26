@@ -19,7 +19,7 @@ models:
     primary_key: []
     conformed_dimensions:
       place:
-        none: The rates cover the ABCs surveillance areas pooled, with no state values, and the counts may be CDC's
+        none: The rates cover the ABCs surveillance areas pooled, with no state values, and the counts are CDC's
           national estimates (place, place_level, coverage_note); dim_place has no key for the ABCs catchment yet
           (#223).
       condition:

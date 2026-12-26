@@ -10,7 +10,7 @@ description:
   usage: "Read one topic, view, stratum and year as published, or follow one over the years. Never add across topics, age groups, race groups, onset groups, serotypes, protein groups or antibiotics, and never add rates. Name the place of a rate as the ABCs surveillance areas, never the United States or a state; the
     counts are CDC's estimates for the United States."
   limitations: "Rates are for a surveillance catchment, not the whole country; the areas and the methods changed over time (missing data handled by multiple imputation from 2010); the figures labelled Percent lie between 0 and 1; the
-    infant early- and late-onset rates are per 1,000 live births; the counts are CDC's national estimates."
+    infant early- and late-onset rates are per 1,000 live births; the case and death counts are CDC's national estimates; no count series serves them yet (group A strep, meningococcal and pneumococcal have one)."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/95m5-agj4", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/95m5-agj4.json", description: "Socrata metadata (dataset description, footnotes, column names), read 2026-12-11"}
@@ -134,7 +134,7 @@ schema:
         required: true
         description: "The unit of the figure as CDC labels it: Per 100,000 population, Percent, or Counts. The
           infant early- and late-onset case rate rows are labelled Per 100,000 population but are per 1,000 live
-          births (CDC's dashboard and 2024 report). Every Percent figure lies between 0 and 1 (see openQuestions)."
+          births (CDC's dashboard and 2024 report). Every Percent figure is a share of 1."
         enum: [{value: "Per 100,000 population"}, {value: Percent}, {value: Counts}]
         customProperties:
           - {property: role, value: attribute}
@@ -164,7 +164,7 @@ schema:
             dimension: conformity
             severity: error
             type: sql
-            description: "A value the publisher's units column gives as Percent (of cases with a syndrome, of isolates with a serotype or protein group, or of isolates not susceptible to an antibiotic) lies between 0 and 100. Every one lay between 0 and 1 on 2026-12-11; this rule asserts only the label's own bound, since the scale is an open question."
+            description: "A value the publisher's units column gives as Percent (of cases with a syndrome, of isolates with a serotype or protein group, or of isolates not susceptible to an antibiotic) lies between 0 and 100. Every one lay between 0 and 1 on 2026-12-11; this rule asserts only the label's own bound, though CDC's values are shares of 1."
             query: "SELECT COUNT(*) FROM {object} WHERE units = 'Percent' AND (value < 0 OR value > 100)"
             mustBe: 0
           - id: percents_still_published_0_to_1
@@ -185,7 +185,7 @@ schema:
             dimension: conformity
             severity: error
             type: sql
-            description: "A value the publisher's units column gives as Counts (cases, deaths, survivals, isolates) is a whole number. Every one was on 2026-12-11. If the counts prove to be projected national estimates (an open question), this rule is reviewed with that question."
+            description: "A value the publisher's units column gives as Counts (cases, deaths, survivals, isolates) is a whole number. Every one was on 2026-12-11. The counts are CDC's national estimates, which it publishes as whole numbers."
             query: "SELECT COUNT(*) FROM {object} WHERE units = 'Counts' AND value <> floor(value)"
             mustBe: 0
           - id: percent_values_present
@@ -262,6 +262,15 @@ customProperties:
       - "Race and Hispanic origin: CDC does not say whether the Race view's groups (Black, White, Other races) count Hispanic patients. What CDC does publish (read 2026-12-20): its 2024 ABCs surveillance report (https://www.cdc.gov/abcs/media/pdfs/2026/04/GBS_Surveillance_Report_2024.pdf) prints the same race rates as this table's 2024 Race rows (Black 8.6, White 8.9, Other 5.0 per 100,000) and report ethnicity (Hispanic, Non-Hispanic, Unknown) in a table of its own; the ABCs reports say missing race was multiply imputed and missing ethnicity was not; and the ABCs case report form (https://www.cdc.gov/abcs/downloads/abcs-case-rpt-form.pdf) asks race and/or ethnicity in one check-all-that-apply item that lists Hispanic or Latino beside the race groups. None of these says how a Hispanic patient is placed in a race group. Until CDC states it, each race row says CDC does not say whether it counts Hispanic patients, and no answer reads it as a non-Hispanic group."
   - property: evidence
     value:
+    - retrieved_at: '2026-12-26'
+      url: https://data.cdc.gov/resource/95m5-agj4.json
+      supports: "The 2024 serotype values for all isolates add to 0.999, so they are shares of 1."
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/abcs/bact-facts/data-dashboard.html
+      quotes:
+      - "Percent of invasive GBS isolates resistant* to select antibiotics in ABCs areas"
+      - "Resistant includes those isolates intermediate or fully resistant to antibiotics tested."
+      supports: "The charts give these series as percents. Resistant includes intermediate."
     - retrieved_at: '2026-12-26'
       url: https://www.cdc.gov/abcs/bact-facts/data-dashboard.html#infants
       quotes:

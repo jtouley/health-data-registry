@@ -477,9 +477,7 @@ customProperties:
     value:
       - "Licence: AtlasPlus states no licence; public-domain-us-federal assumed from its being a CDC work. Maintainer to confirm."
       - "Column positions: the 16 positions are read from AtlasPlus's page script (2026-12-12), not from a CDC data dictionary. Ask CDC to confirm the order and the meaning of positions 11 to 15 (ADR 0023, open question 3)."
-      - "Suppressed rows with a count: on 2026-12-12, 2,430 of 10,452 'Data suppressed' rows for 2020-2023 carried a count. Kept
-        as sent with the code beside them. AtlasPlus's page script shows the count and withholds only the rate on
-        rows coded 401 or 402."
+      - "Suppression codes on CDC's AtlasPlus page (its page script, read 2026-12-26): rows coded 401, 402 and 405 to 414 show words in place of the rate; rows coded 403 to 414 show words in place of the case count. What does CDC mean a reader to take from each code?"
       - "'Unknown' race and age: CDC's codebook lists 'Unknown' as a race/ethnicity group and an age group, but its notes say cases missing race are left out of rates by race. Rates on 'Unknown' rows are read as sent; what population CDC divides them by is not stated."
       - "Year 2024: the codebook's STI combinations run to 2024 while the technical notes describe data to 2023 with 2024 provisional and national only. Kept as served."
   - property: evidence

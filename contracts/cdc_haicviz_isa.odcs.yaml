@@ -46,7 +46,7 @@ schema:
           organismResistance: null
           period: yearname
           provisionalFlag: null
-        description: "The whole dataset is one organism (invasive Staphylococcus aureus), so there is no condition column. Whether it is MRSA only is not stated, so no resistance column is named. Hospital-onset, healthcare-associated community-onset and community-associated are epidemiologic classes (series under viewby 'Epi class'), not a case status. PFGE strain types (USA 100, USA 300, Other) sit in series under the PFGE topics. No case definition, case status or provisional column."
+        description: "The whole dataset is one organism (invasive Staphylococcus aureus), so there is no condition column. The table doesn't say whether it is MRSA only, so no resistance column is named; its all-cases case rates equal CDC's MRSA profile (arithmetic). Hospital-onset, healthcare-associated community-onset and community-associated are epidemiologic classes (series under viewby 'Epi class'), not a case status. PFGE strain types (USA 100, USA 300, Other) sit in series under the PFGE topics. No case definition, case status or provisional column."
     properties:
       - name: yearname
         physicalType: BIGINT
@@ -113,11 +113,11 @@ schema:
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "The published figure for the row's topic and group: a rate for Case rates and Death rates, or a share of cases (values between 0 and 1 on 2026-11-25; unit not stated) for Syndromes and the PFGE topics. Empty in 27 rows on 2026-11-25 (the 1-year age group in 2018, 2020 and 2021, and every PFGE row in 2020 and 2021), and an empty one is never read as zero."
+        description: "The published figure for the row's topic and group: a rate for Case rates and Death rates, or a share of cases (values between 0 and 1 on 2026-11-25; the table states no unit) for Syndromes and the PFGE topics. Empty in 27 rows on 2026-11-25 (the 1-year age group in 2018, 2020 and 2021, and every PFGE row in 2020 and 2021), and an empty one is never read as zero."
         customProperties:
           - {property: role, value: measure}
           - {property: sourceField, value: value}
-          - {property: unit, value: "see topic: a rate (per 100,000 assumed, not stated) or a share of cases"}
+          - {property: unit, value: "see topic: a rate (per 100,000 on CDC's MRSA profile; the table states no unit) or a share of cases"}
         quality:
           - id: values_not_negative
             dimension: conformity
@@ -199,7 +199,7 @@ customProperties:
   - property: openQuestions
     value:
       - CDC's MRSA profile and 2024 report give units (per 100,000; dialysis per 100,000 dialysis patients, USRDS)
-        and crude rates. Should the organism (MRSA), rateDenominator and units be declared from them?
+        and crude rates. The all-cases case rates for 2005-2021 equal the MRSA profile's (arithmetic, 2026-12-26). Should the organism (MRSA), rateDenominator and units be declared from them, and for which rows?
       - "Licence: no licence field in the Socrata metadata (2026-11-25); public-domain-us-federal is assumed from its being a CDC work. A maintainer confirms the wording."
       - "Unit and denominator: the table states no unit. Are Case rates and Death rates per 100,000 catchment residents, from which census estimates, and are they crude? What population is the Dialysis rate (2064.7 in 2019) per?"
       - "Syndromes and PFGE topics: the values are fractions (the three syndrome values for a year sum to about 1). Are they shares of all cases, of typed isolates, or something else? No metric reads them until this is confirmed."

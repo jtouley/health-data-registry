@@ -98,7 +98,7 @@ models:
     data_type: varchar
     description: 'The unit of the figure as CDC labels it: Per 100,000 population, Percent, or Counts. The infant
       early- and late-onset case rate rows are labelled Per 100,000 population but are per 1,000 live births (CDC''s
-      dashboard and 2024 report). Every Percent figure lies between 0 and 1.'
+      dashboard and 2024 report). Every Percent figure is a share of 1.'
     meta:
       logical_type: string
       physical_type: VARCHAR

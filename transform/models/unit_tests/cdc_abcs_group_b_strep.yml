@@ -10,7 +10,7 @@
 #    a share labelled Percent says it is a share from ABCs, a number of isolates says it is from ABCs, and every
 #    rate names the surveillance areas; the missing-data note turns on CDC's 2010 change (2009
 #    before, 2010 after, and 1996, before the series, before). Place and level turn on the row as the coverage note
-#    does (#703): a count names the areas or the United States, CDC does not say which; a rate, a share or a number
+#    does (#703): a count names CDC's national estimate; a rate, a share or a number
 #    of isolates names the areas. Period grain and interval note are the same on every row.
 version: 2
 unit_tests:

@@ -140,7 +140,7 @@ models:
           contract: contracts/cdc_abcs_group_a_strep.odcs.yaml
           checks: A value the publisher's units column gives as Percent (an emm type's share, or the share of isolates
             not susceptible to an antibiotic) lies between 0 and 100. Every such value was between 0 and 1 on 2026-12-11;
-            this rule asserts only what the unit label implies, not the narrower range, which isn't established.
+            this rule asserts only what the unit label implies, not the narrower range of a share of 1.
   - odcs_check:
       name: cdc_abcs_group_a_strep_percents_still_published_0_to_1
       arguments:

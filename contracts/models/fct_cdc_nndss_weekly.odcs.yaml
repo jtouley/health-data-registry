@@ -243,7 +243,7 @@ schema:
       infections) and 2 naming no case status (Q fever, a total of Acute and Chronic; Carbapenemase-Producing
       Organisms (CPO), which CDC's 2023 annual table gives as the sum of carbapenemase-producing
       carbapenem-resistant Enterobacteriaceae cases and CPO clinical and screening cases, never to be added to
-      them). That a Total holds the series beside it is read from the label, not checked against the counts,
+      them). That a Total holds the series beside it is read from the label,
       so adding it to them may count the same cases twice. Which cases any other label counts is set by CDC's
       publication criteria for the year (the Print Criteria of its Event Code List), not printed in the name
       (legionellosis counts confirmed cases; salmonellosis counts confirmed and probable cases). Where a label

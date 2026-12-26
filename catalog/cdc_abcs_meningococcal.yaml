@@ -35,8 +35,7 @@ source:
   api_url: https://data.cdc.gov/resource/8bda-nhxv.json
 codebook_url: https://www.cdc.gov/abcs/methodology/index.html
 caveats:
-  - "The table has no place column. ABCs surveillance covers a catchment of selected counties in some states; The
-    rates and shares are for those areas; the case, death and survivor numbers are CDC's estimates for the whole
+  - "The table has no place column. ABCs surveillance covers a catchment of selected counties in some states. The rates and shares are for those areas. The case, death and survivor numbers are CDC's estimates for the whole
     United States, worked out from the rates in the ABCs surveillance areas; they are not counts of cases found in
     those areas. Nothing is keyed to a GBD location."
   - "The surveillance areas, the laboratory isolate collection areas and the methods have changed over time, and the handling of missing data changed in 2010 (to multiple imputation), so CDC says trends should be read with caution."
@@ -58,7 +57,7 @@ caveats:
 # Said beside an answer about this organism (the count series are the nation's, the rate series the areas').
 condition_caveats:
   "Neisseria meningitidis":
-  - &nation_counts "Counts of cases and deaths here are CDC's estimates for the whole United States, worked out from the rates in the ABCs surveillance areas, not cases counted nationwide. A rate or interval worked out from such a count does not include the error of that estimate."
+  - &nation_counts "Counts of cases and deaths here are CDC's estimates for the whole United States, rounded (to tens in recent years), worked out from the rates in the ABCs surveillance areas, not cases counted nationwide. A rate or interval worked out from such a count does not include the uncertainty of that estimate."
 gbd:
   # No GBD cause yet (hard rules 1 and 3). Invasive meningococcal disease spans GBD causes (meningitis, and
   # bacteremia and pneumonia, which are not one GBD cause), so no one cause covers a figure here, and

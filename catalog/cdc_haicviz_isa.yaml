@@ -35,9 +35,9 @@ caveats:
   - Population-based surveillance in the Emerging Infections Program sites, not all US states; the figures are pooled
     across sites and give no state values (dataset description). CDC's iSA surveillance page (read 2026-11-25) names
     7 EIP sites as the program runs now; which sites took part in earlier years is not in the data.
-  - 'These are methicillin-resistant S. aureus (MRSA) figures. The table doesn''t name the organism, but its
+  - 'The table doesn''t say whether it counts all invasive S. aureus or methicillin-resistant (MRSA) only. Its
     all-cases case rates for 2005 to 2021 equal those on CDC''s MRSA profile year for year (compared by
-    arithmetic).'
+    arithmetic), so don''t quote them as all S. aureus; that comparison covers no other figure.'
   - Rates are never added. Age, sex, race and epidemiologic class are separate breakdowns of the same year and topic,
     each with an 'All cases' row of its own (CDC's labels, checked on the full table on data.cdc.gov 2026-11-25).
     CDC doesn't say whether a breakdown's groups add up to that row.

@@ -153,8 +153,8 @@ models:
           contract: contracts/cdc_abcs_group_b_strep.odcs.yaml
           checks: A value the publisher's units column gives as Percent (of cases with a syndrome, of isolates with
             a serotype or protein group, or of isolates not susceptible to an antibiotic) lies between 0 and 100.
-            Every one lay between 0 and 1 on 2026-12-11; this rule asserts only the label's own bound, since the
-            scale isn't established.
+            Every one lay between 0 and 1 on 2026-12-11; this rule asserts only the label's own bound, though CDC's
+            values are shares of 1.
   - odcs_check:
       name: cdc_abcs_group_b_strep_percents_still_published_0_to_1
       arguments:
@@ -197,8 +197,8 @@ models:
           rule: counts_are_whole_numbers
           contract: contracts/cdc_abcs_group_b_strep.odcs.yaml
           checks: A value the publisher's units column gives as Counts (cases, deaths, survivals, isolates) is a
-            whole number. Every one was on 2026-12-11. If the counts prove to be projected national estimates, this
-            rule is reviewed with that question.
+            whole number. Every one was on 2026-12-11. The counts are CDC's national estimates, which it publishes
+            as whole numbers.
   - odcs_check:
       name: cdc_abcs_group_b_strep_percent_values_present
       arguments:
@@ -358,7 +358,7 @@ models:
     data_type: varchar
     description: 'The unit of the figure as CDC labels it: Per 100,000 population, Percent, or Counts. The infant
       early- and late-onset case rate rows are labelled Per 100,000 population but are per 1,000 live births (CDC''s
-      dashboard and 2024 report). Every Percent figure lies between 0 and 1.'
+      dashboard and 2024 report). Every Percent figure is a share of 1.'
     meta:
       logical_type: string
       physical_type: VARCHAR

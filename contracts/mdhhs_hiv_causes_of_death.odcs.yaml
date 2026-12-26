@@ -40,9 +40,8 @@ schema:
         constraint: "Do not add total_deaths across rows without saying that it is the year's total, repeated on each cause's row."
       - id: shares-not-added
         constraint: "Do not add shares without saying that the sum is not a published share."
-      - id: underlying-causes
-        constraint: "Do not read a share as every death in which the condition played a part. These are underlying
-          causes, as MDHHS's Leading Causes tab opens; the dashboard also covers contributing causes."
+      - id: underlying-causes-by-comparison
+        constraint: "Do not read a share as every death in which the condition played a part. MDHHS's Leading Causes tab opens on underlying causes, and these shares match that view (our comparison, the chart itself has no cause-type label); the dashboard also covers contributing causes."
     verifiedStatements:
       - question: "What were the leading causes of death among persons with HIV in Michigan in the latest year?"
       - question: "How has the share of one cause of death among persons with HIV changed from year to year?"

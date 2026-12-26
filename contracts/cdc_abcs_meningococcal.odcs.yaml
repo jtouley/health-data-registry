@@ -166,7 +166,7 @@ schema:
             dimension: conformity
             severity: error
             type: sql
-            description: "A value the publisher's units column gives as Percent (the share of cases with a syndrome) lies between 0 and 100. This holds whether the values are percents or fractions; which they are is an open question."
+            description: "A value the publisher's units column gives as Percent (the share of cases with a syndrome) lies between 0 and 100. CDC's values are shares of 1, which this bound also holds."
             query: "SELECT COUNT(*) FROM {object} WHERE units = 'Percent' AND (value < 0 OR value > 100)"
             mustBe: 0
           - id: percents_still_published_0_to_1
@@ -187,7 +187,7 @@ schema:
             dimension: conformity
             severity: error
             type: sql
-            description: "A value the publisher's units column gives as Counts (cases, deaths, survivals, NNDSS total cases) is a whole number (all 112 were on 2026-12-11). A count projected to the United States need not be whole; this rule is reviewed with the open question on crude or projected figures."
+            description: "A value the publisher's units column gives as Counts (cases, deaths, survivals, NNDSS total cases) is a whole number (all 112 were on 2026-12-11). The case and death counts are CDC's estimates for the United States, published as whole numbers."
             query: "SELECT COUNT(*) FROM {object} WHERE units = 'Counts' AND value <> floor(value)"
             mustBe: 0
           - id: percent_values_present
@@ -267,6 +267,14 @@ customProperties:
       - "Race and Hispanic origin: CDC does not say whether the Race view's groups (Black, White, Other races) count Hispanic patients. What CDC does publish (read 2026-12-20): its 2024 ABCs surveillance report (https://www.cdc.gov/abcs/media/pdfs/2026/04/NMEN_Surveillance_Report_2024.pdf) prints the same race rates as this table's 2024 Race rows (Black 0.35, White 0.13, Other 0.18 per 100,000) and print race with no ethnicity table; the ABCs reports say missing race was multiply imputed and missing ethnicity was not; and the ABCs case report form (https://www.cdc.gov/abcs/downloads/abcs-case-rpt-form.pdf) asks race and/or ethnicity in one check-all-that-apply item that lists Hispanic or Latino beside the race groups. None of these says how a Hispanic patient is placed in a race group. Until CDC states it, each race row says CDC does not say whether it counts Hispanic patients, and no answer reads it as a non-Hispanic group."
   - property: evidence
     value:
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/abcs/media/pdfs/2026/04/NMEN_Surveillance_Report_2024.pdf
+      supports: "The 2024 report prints meningitis 38.3% and bacteremia without focus 22.2% where the table has 0.38 and 0.22: the values are shares of 1 (arithmetic)."
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/abcs/bact-facts/data-dashboard.html
+      quotes:
+      - "Percent of invasive NMen infections with select syndromes in ABCs areas"
+      supports: "The charts give these series as percents."
     - retrieved_at: '2026-12-26'
       url: https://www.cdc.gov/abcs/downloads/abcs-surveillance-matrix.pdf
       supports: Counties and population under surveillance by year and pathogen.

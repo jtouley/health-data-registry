@@ -167,7 +167,7 @@ schema:
             dimension: conformity
             severity: error
             type: sql
-            description: "A value the publisher's units column gives as Percent (an emm type's share, or the share of isolates not susceptible to an antibiotic) lies between 0 and 100. Every such value was between 0 and 1 on 2026-12-11; this rule asserts only what the unit label implies, not the narrower range, which is an open question."
+            description: "A value the publisher's units column gives as Percent (an emm type's share, or the share of isolates not susceptible to an antibiotic) lies between 0 and 100. Every such value was between 0 and 1 on 2026-12-11; this rule asserts only what the unit label implies, not the narrower range of a share of 1."
             query: "SELECT COUNT(*) FROM {object} WHERE units = 'Percent' AND (value < 0 OR value > 100)"
             mustBe: 0
           - id: percents_still_published_0_to_1
@@ -257,6 +257,15 @@ customProperties:
       - "Race and Hispanic origin: CDC does not say whether the Race view's groups (Black, White, Other races) count Hispanic patients. What CDC does publish (read 2026-12-20): its 2024 ABCs surveillance report (https://www.cdc.gov/abcs/media/pdfs/2026/04/GAS_Surveillance_Report_2024.pdf) prints the same race rates as this table's 2024 Race rows (Black 11.7, White 13.0, Other 8.2 per 100,000) and report ethnicity (Hispanic, Non-Hispanic, Unknown) in a table of its own; the ABCs reports say missing race was multiply imputed and missing ethnicity was not; and the ABCs case report form (https://www.cdc.gov/abcs/downloads/abcs-case-rpt-form.pdf) asks race and/or ethnicity in one check-all-that-apply item that lists Hispanic or Latino beside the race groups. None of these says how a Hispanic patient is placed in a race group. Until CDC states it, each race row says CDC does not say whether it counts Hispanic patients, and no answer reads it as a non-Hispanic group."
   - property: evidence
     value:
+    - retrieved_at: '2026-12-26'
+      url: https://data.cdc.gov/resource/9y49-tura.json
+      supports: "Each emm type's share times the typed isolates gives its count (2024: 632 isolates of emm 1 at 0.1689, 157 of emm 11 at 0.042, both of about 3,740), so the values are shares of 1."
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/abcs/bact-facts/data-dashboard.html
+      quotes:
+      - "Percent of invasive GAS isolates resistant* to select antibiotics in ABCs areas"
+      - "Resistant includes those isolates intermediate or fully resistant to antibiotics tested."
+      supports: "The charts give these series as percents. Resistant includes intermediate."
     - retrieved_at: '2026-12-26'
       url: https://www.cdc.gov/abcs/downloads/abcs-surveillance-matrix.pdf
       supports: Counties and population under surveillance by year and pathogen.

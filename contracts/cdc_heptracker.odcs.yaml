@@ -8,11 +8,11 @@ domain: infectious_disease
 description:
   purpose: "Annual counts and rates per 100,000 of hepatitis A, B and C cases reported to NNDSS and of viral hepatitis deaths from NVSS, nationwide and by state, age group, sex, race and ethnicity, HHS region and (acute infections only) risk exposure: the data behind CDC's HepTracker dashboard (dataset description, https://data.cdc.gov/api/views/jkcx-ndu8.json)."
   usage: "Read one condition, year, grouping, group and case or death figure as published, with CDC's code beside it where no number was published. Never add rates, never add across groupings, and never add a state to the nationwide 'Total' row."
-  limitations: "Cases are reports to NNDSS, not all infections; the case definitions, the population estimates behind the rates and the meaning of each code beyond its name are in CDC's Technical Notes, not the data."
+  limitations: "Cases are reports to NNDSS, not all infections; the case definitions, the population estimates behind the rates and the meaning of each code beyond its name are on CDC's HepTracker and methodology pages, not in the data."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/jkcx-ndu8", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/jkcx-ndu8.json", description: "Socrata metadata: dataset description and column descriptions (the codes for counts, the grouping categories, rates per 100,000), read 2026-11-25"}
-    - {type: businessDefinition, url: "https://www.cdc.gov/hepatitis/php/data-research/methodology.html", description: "CDC viral hepatitis Technical Notes, linked from the dataset description (not fetched; see openQuestions)"}
+    - {type: businessDefinition, url: "https://www.cdc.gov/hepatitis/php/data-research/methodology.html", description: "CDC viral hepatitis Technical Notes, linked from the dataset description (read 2026-12-26)"}
 context:
   instructions: "Reported hepatitis A, B and C cases, and deaths, by year and one grouping at a time. Cases are reports to CDC's surveillance system, not all infections."
 servers:
@@ -63,7 +63,7 @@ schema:
           organismResistance: null
           period: year
           provisionalFlag: null
-        description: "The condition is the Event column (Viral Hepatitis Condition). Acute, chronic and perinatal infection are separate conditions as CDC names them. Case definitions and case status are in CDC's Technical Notes, not the data. No provisional column."
+        description: "The condition is the Event column (Viral Hepatitis Condition). Acute, chronic and perinatal infection are separate conditions as CDC names them. CDC's HepTracker page says the cases are confirmed cases; the case definitions are not in the data. No provisional column."
     properties:
       - name: condition
         physicalType: VARCHAR

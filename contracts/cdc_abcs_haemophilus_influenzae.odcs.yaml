@@ -11,7 +11,7 @@ description:
     counts are CDC's estimates for the United States."
   limitations: "A surveillance catchment, not one state; the areas and the methods changed over time (missing data handled by multiple imputation from 2010); rates
     and shares are for the surveillance areas, counts are CDC's national estimates, and the 'Percent' values are
-    shares of 1."
+    shares of 1. The case and death counts are CDC's national estimates; no count series serves them yet (group A strep, meningococcal and pneumococcal have one)."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/uxwq-vny5", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/uxwq-vny5.json", description: "Socrata metadata (dataset description, footnotes, column names), read 2026-12-11"}
@@ -160,7 +160,7 @@ schema:
             dimension: conformity
             severity: error
             type: sql
-            description: "A value the publisher's units column gives as Percent (the share of cases with a syndrome) lies between 0 and 100. On 2026-12-11 every one lay between 0 and 1 (a proportion); this rule checks only the labelled range, and the proportion reading is an open question."
+            description: "A value the publisher's units column gives as Percent (the share of cases with a syndrome) lies between 0 and 100. On 2026-12-11 every one lay between 0 and 1 (a proportion); this rule checks only the labelled range, though CDC's values are shares of 1."
             query: "SELECT COUNT(*) FROM {object} WHERE units = 'Percent' AND (value < 0 OR value > 100)"
             mustBe: 0
           - id: percents_still_published_0_to_1
@@ -248,6 +248,14 @@ customProperties:
       - "Race and Hispanic origin: CDC does not say whether the Race view's groups (Black, White, Other races) count Hispanic patients. What CDC does publish (read 2026-12-20): its 2024 ABCs surveillance report (https://www.cdc.gov/abcs/media/pdfs/2026/04/HFLU_Surveillance_Report_2024.pdf) prints the same race rates as this table's 2024 Race rows (Black 3.2, White 2.4, Other 1.4 per 100,000) and print race with no ethnicity table; the ABCs reports say missing race was multiply imputed and missing ethnicity was not; and the ABCs case report form (https://www.cdc.gov/abcs/downloads/abcs-case-rpt-form.pdf) asks race and/or ethnicity in one check-all-that-apply item that lists Hispanic or Latino beside the race groups. None of these says how a Hispanic patient is placed in a race group. Until CDC states it, each race row says CDC does not say whether it counts Hispanic patients, and no answer reads it as a non-Hispanic group."
   - property: evidence
     value:
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/abcs/media/pdfs/2026/04/HFLU_Surveillance_Report_2024.pdf
+      supports: "The 2024 report prints meningitis 8.8% and bacteremia with pneumonia 56.2% where the table has 0.088 and 0.562: the values are shares of 1 (arithmetic)."
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/abcs/bact-facts/data-dashboard.html
+      quotes:
+      - "Percent of invasive HFlu infections with select syndromes in ABCs areas"
+      supports: "The charts give these series as percents."
     - retrieved_at: '2026-12-26'
       url: https://www.cdc.gov/abcs/downloads/abcs-surveillance-matrix.pdf
       supports: Counties and population under surveillance by year and pathogen.

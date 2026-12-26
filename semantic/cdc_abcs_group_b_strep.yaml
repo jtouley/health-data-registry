@@ -4,8 +4,8 @@ dataset: cdc_abcs_group_b_strep
 # added (rates never; counts only as published). The figures CDC labels Percent are published from 0 to 1, so their
 # measure is "estimate", not "percent" (a percent beside 0.245 would understate it a hundredfold, or overstate it, and
 # which is not yet confirmed). Death Rates (to 2018) and Death rates (from 2019) are kept apart: no metric joins two
-# labels on a guess. Counts may be CDC's national estimates (an open question), so no series offers them as the
-# surveillance areas' counts; the metrics read them as published.
+# labels on a guess. Counts are CDC's national estimates; no series reads them yet, and the
+# metrics read them as published.
 # 0.2.0: CDC's case rates by age (CDC publishes no sex view of this table), declared as breakdowns, so get_series answers a question about an age group from CDC's own rows.
 # 0.4.0: CDC's case rates by race (its Race view, under CDC's own labels, which don't say whether they count Hispanic patients), declared as a breakdown read through the by-race metric.
 version: 0.4.0

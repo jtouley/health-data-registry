@@ -56,10 +56,6 @@ caveats:
 - michigan.gov's terms forbid copying its content without the State's written permission; the terms are shown with every
   answer.
 - The statewide trend names no place; it is read as Michigan.
-- Coverage is people with a vaccination recorded in Michigan's registry (MCIR), divided by the 2020 Census
-  estimate of the group. Doses for adults 20 and older need not be reported, and doses from federal providers
-  or other states may be missing, so coverage may be undercounted. MDHHS says some estimates may look higher
-  than expected, especially for groups the Census may undercount.
 gbd:
   location_column: null
   causes:

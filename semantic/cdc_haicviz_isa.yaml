@@ -30,7 +30,7 @@ dimensions:
 measures:
   - {name: isa_rate, column: value, kind: rate, unit: "per 100,000 population for Case rates and Death rates (CDC's
     MRSA profile); Dialysis is per 100,000 dialysis patients, and Syndromes and PFGE rows are shares, not rates", description: "The published figure, as CDC gives it. Only the Case rates and Death rates rows are cases or deaths per population in the EIP sites; the
-    Dialysis row is per 100,000 dialysis patients, Syndromes rows are shares of MRSA cases and PFGE rows shares of
+    Dialysis row is per 100,000 dialysis patients, Syndromes rows are shares of cases and PFGE rows shares of
     typed isolates. Every metric here reads Case rates or Death rates rows only."}
 metrics:
   - name: isa_case_rate
@@ -76,14 +76,14 @@ series:
     measure: rate
     place_coverage: "the Emerging Infections Program sites combined, not by state"
     time_dimension: year
-    case_definition: "HAIC invasive S. aureus MRSA (definition in CDC's reports)"
+    case_definition: "HAIC invasive S. aureus (definition, and whether MRSA only, in CDC's reports; not yet in the contract)"
   - condition: "Invasive Staphylococcus aureus"
     label: "Invasive Staphylococcus aureus death rate (EIP sites, all ages)"
     metric: isa_death_rate
     measure: rate
     place_coverage: "the Emerging Infections Program sites combined, not by state"
     time_dimension: year
-    case_definition: "HAIC invasive S. aureus MRSA (definition in CDC's reports)"
+    case_definition: "HAIC invasive S. aureus (definition, and whether MRSA only, in CDC's reports; not yet in the contract)"
 # The publisher's own subgroup rows for the case rate: CDC's Age and Sex views (viewby), one row per age group or sex
 # (series), read through isa_case_rate_by_stratum, which leaves out the All cases rows.
 breakdowns:

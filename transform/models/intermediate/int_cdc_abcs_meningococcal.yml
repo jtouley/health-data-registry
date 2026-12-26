@@ -167,7 +167,7 @@ models:
           rule: percents_between_0_and_100
           contract: contracts/cdc_abcs_meningococcal.odcs.yaml
           checks: A value the publisher's units column gives as Percent (the share of cases with a syndrome) lies
-            between 0 and 100. This holds whether the values are percents or fractions; which they are isn't established.
+            between 0 and 100. CDC's values are shares of 1, which this bound also holds.
   - odcs_check:
       name: cdc_abcs_meningococcal_percents_still_published_0_to_1
       arguments:
@@ -210,8 +210,8 @@ models:
           rule: counts_are_whole_numbers
           contract: contracts/cdc_abcs_meningococcal.odcs.yaml
           checks: A value the publisher's units column gives as Counts (cases, deaths, survivals, NNDSS total cases)
-            is a whole number (all 112 were on 2026-12-11). A count projected to the United States need not be whole;
-            this rule is reviewed with the open question on crude or projected figures.
+            is a whole number (all 112 were on 2026-12-11). The case and death counts are CDC's estimates for the
+            United States, published as whole numbers.
   - odcs_check:
       name: cdc_abcs_meningococcal_percent_values_present
       arguments:

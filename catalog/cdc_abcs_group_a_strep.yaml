@@ -60,7 +60,7 @@ caveats:
 # Said beside an answer about this organism (the count series are the nation's, the rate series the areas').
 condition_caveats:
   "group A Streptococcus":
-  - &nation_counts "Counts of cases and deaths here are CDC's estimates for the whole United States, worked out from the rates in the ABCs surveillance areas, not cases counted nationwide. A rate or interval worked out from such a count does not include the error of that estimate."
+  - &nation_counts "Counts of cases and deaths here are CDC's estimates for the whole United States, rounded (to tens in recent years), worked out from the rates in the ABCs surveillance areas, not cases counted nationwide. A rate or interval worked out from such a count does not include the uncertainty of that estimate."
 gbd:
   # No GBD cause yet (hard rules 1 and 3). Invasive group A streptococcal disease spans GBD causes (cellulitis,
   # lower respiratory infections, among others) and bacteremia, streptococcal toxic shock and necrotizing fasciitis,

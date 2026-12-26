@@ -614,8 +614,7 @@ customProperties:
 - property: refresh
   value: weekly
 - property: geographyBasis
-  value: 'residence: coverage counts Michigan residents with a vaccination recorded in MCIR, over the 2020 Census
-    estimate of the group (dashboard Summary and Learn More tabs)'
+  value: 'unresolved: the dashboard does not say whether a person is counted by residence in the place named'
 - property: unreliableRule
   value:
     kind: none
@@ -653,5 +652,7 @@ customProperties:
       population are kept as shown.
 - property: openQuestions
   value:
+  - MDHHS's Learn More tab defines vaccination coverage (MCIR over the 2020 Census estimate of the group). Does
+    the infant antibody view use the same numerator and denominator? Its tab does not say.
   - The statewide trend has no place column; it is catalogued as Michigan.
   - The map has no Detroit row.

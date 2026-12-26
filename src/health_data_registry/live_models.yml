@@ -3261,7 +3261,7 @@ datasets:
     contract: contracts/mdhhs_hiv_causes_of_death.odcs.yaml
     contract_version: 0.1.2
     # what the live read of mdhhs_hiv_causes_of_death runs
-    contract_sha256: b2def28ca861c92e3c4a7edd1eea68b8cfe47cc3fd99ed519173d6b262e32a16
+    contract_sha256: 375805305d0ae2680b72e0ccbdb824e8911956008c2ae3f652a90ee499cc424c
     mart_contract: contracts/models/fct_mdhhs_hiv_causes_of_death.odcs.yaml
     mart_contract_sha256: 35e5d4b7fb92e190e72c02db87f06d75d404b781f78eecb2600e9a96fcfa852a
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
@@ -5004,7 +5004,7 @@ datasets:
     contract: contracts/mdhhs_resp_imm_rsv_infant.odcs.yaml
     contract_version: 0.1.4
     # what the live read of mdhhs_resp_imm_rsv_infant runs
-    contract_sha256: 08d3e025dede4c837c64469adf80a0d06e5dc3cff77cafb68b9643b7b833a698
+    contract_sha256: 6275523c13b3bad0090c2e7ddf999bce307cf5be807b58890658a90aa39a8eb5
     mart_contract: contracts/models/fct_mdhhs_resp_imm_rsv_infant.odcs.yaml
     mart_contract_sha256: 9645b55bfe66b329a0331941bd9cd6d353d3fbac5bbbdf366c64b889edb008e3
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde

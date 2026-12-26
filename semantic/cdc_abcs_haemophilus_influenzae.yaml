@@ -135,8 +135,8 @@ series:
     time_dimension: year
     case_definition: "ABCs invasive Haemophilus influenzae disease (definition in the ABCs reports; not yet in the contract)"
 # Any catalogued bacterium label (catalog conditions.labels): the overall case rate, as published, never added.
-# The counts have no series yet: whether they are counted in the surveillance areas or estimated for the United
-# States is an open question, and a series must name its place.
+# The counts have no series yet. They are CDC's estimates for the United States; adding their series is a
+# change of its own.
 generic_series:
   - metric: hi_case_rate
     measure: rate

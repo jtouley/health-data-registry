@@ -137,7 +137,7 @@ models:
           contract: contracts/cdc_abcs_haemophilus_influenzae.odcs.yaml
           checks: A value the publisher's units column gives as Percent (the share of cases with a syndrome) lies
             between 0 and 100. On 2026-12-11 every one lay between 0 and 1 (a proportion); this rule checks only
-            the labelled range, and the proportion reading isn't established.
+            the labelled range, though CDC's values are shares of 1.
   - odcs_check:
       name: cdc_abcs_haemophilus_influenzae_percents_still_published_0_to_1
       arguments:
