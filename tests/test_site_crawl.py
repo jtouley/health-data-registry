@@ -471,3 +471,57 @@ def test_no_scheduled_job_keeps_or_replays_pages(
     assert ("by hand" if on_actions else "--replay needs --pages") in said
     workflow = (ROOT / ".github" / "workflows" / "dashboard-scan.yml").read_text(encoding="utf-8")
     assert "--pages" not in workflow and "--replay" not in workflow
+
+
+def _crawl_pages(tmp_path: Path, answer: Callable[[str], bytes], day: str = "2026-12-26") -> int:
+    settings, scan = crawl_jobs.settings_in(tmp_path / "settings")
+    ticks = iter(range(0, 1_000_000, 100))
+    return crawl_jobs.crawl_part(
+        settings, scan, previous=tmp_path / "run", out=tmp_path / "run", stops=tmp_path / "stops", number=1,
+        minutes=60, fetch=lambda url, hosts: answer(url), robots=None, pace=Pace(10, sleep=lambda s: None),
+        today=day, clock=lambda: next(ticks),
+    )  # fmt: skip
+
+
+def test_a_server_error_is_asked_twice_more_and_again_next_run(tmp_path: Path) -> None:
+    _folder_with(tmp_path, _grouped())
+    asked: list[str] = []
+
+    def down(url: str) -> bytes:
+        asked.append(url)
+        raise FetchRefused("http_error", "status 502", status=502)
+
+    assert _crawl_pages(tmp_path, down) == 3 and asked == [f"{B}/"] * 3
+    assert _queued(tmp_path / "run")[0][0] == "unreachable"
+    config, scan = crawl_jobs.settings_in(tmp_path / "settings")
+    later = Inventory(config, scan, out=tmp_path / "run", previous=None, sitemaps=None, today="2026-12-28")
+    later.close()
+    assert _queued(tmp_path / "run")[0][0] == "queued"
+
+
+def test_only_what_a_person_clicks_is_followed_and_a_file_is_listed_not_read(tmp_path: Path) -> None:
+    _folder_with(tmp_path, _grouped())
+    start = (
+        b'<html><a href="/report">Report</a><a href="/wp-json/x">json</a><link href="/style">'
+        b'<a href="https://county.example.gov/report">same</a><script>"https://county.example.gov/hidden.zip"</script>'
+    )
+    pages = {f"{B}/": start, f"{B}/report": b"%PDF-1.4 made up"}
+    asked: list[str] = []
+    assert _crawl_pages(tmp_path, lambda url: asked.append(url) or pages[url]) == 2
+    assert asked == [f"{B}/", f"{B}/report"]
+    states = dict((url, state) for state, url in _queued(tmp_path / "run"))
+    assert states[f"{B}/report"] == "file"
+    with sqlite3.connect(tmp_path / "run" / lf.INVENTORY) as db:
+        assert db.execute("SELECT kind FROM links WHERE url = ?", (f"{B}/report",)).fetchone() == ("file",)
+
+
+def test_a_www_and_a_bare_address_are_one_page_at_one_pace(tmp_path: Path) -> None:
+    _folder_with(tmp_path, _grouped())
+    asked: list[str] = []
+    page = _page("/a", "https://www.county.example.gov/a")
+    assert _crawl_pages(tmp_path, lambda url: asked.append(url) or page) == 2
+    waits: list[float] = []
+    pace = crawl_jobs.SitePace(10, sleep=waits.append, clock=lambda: 0.0)
+    pace.wait(f"{B}/a")
+    pace.wait("https://www.county.example.gov/b")
+    assert waits == [10]

@@ -541,6 +541,7 @@ class PageRun:
     loads: int = 0
     tried: int = 0
     last_code: str | None = None  # the last failure's refusal code, when it was a refusal
+    last_status: int | None = None
     stop_at: float = 0.0
     links: Inventory | None = None
 
@@ -575,6 +576,7 @@ class PageRun:
     def fail(self, url: str, err: BaseException) -> None:
         reason = _reason(err)
         self.last_code = getattr(err, "code", None)
+        self.last_status = getattr(err, "status", None)
         self.failures.append(PageFailure(url, reason))
         self.checkpoint.failed.pop(url, None)  # to the back of the line
         self.checkpoint.failed[url] = reason
@@ -654,6 +656,11 @@ def browser_fetch_page(
     def fetch(url: str, hosts: frozenset[str]) -> bytes:
         from health_data_registry.browser_fetch import browser_fetch
 
+        if (
+            allow is not None
+        ):  # read now: a robots.txt asked for inside a load would start a browser within one
+            for host in sorted(hosts - {_host(url)}):
+                allow(f"https://{host}/")
         got = browser_fetch(url, allowed_hosts=hosts or allowed_hosts, rendered=rendered, allow=allow)
         return got.page.content
 

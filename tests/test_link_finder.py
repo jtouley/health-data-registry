@@ -64,7 +64,9 @@ def test_every_link_is_kept_from_attributes_and_scripts_too(scan_config: ds.Conf
     assert got["https://tableau.example.gov/views/Toy/Main"].text == "Toy dashboard"
     assert got["https://tableau.example.gov/views/Toy/Main"].kind == "dashboard"
     assert got["https://maps.example.gov/apps/dashboards/toy"].heading == "Maps"
-    assert got["mailto:someone@example.gov"].kind == "mail" and got["tel:5551234"].kind == "phone"
+    mail = [x for x in got.values() if x.kind in ("mail", "phone")]
+    assert sorted(x.kind for x in mail) == ["mail", "phone"]  # counted
+    assert not any("someone" in x.url or "5551234" in x.url or x.text for x in mail)  # never kept
     assert got["http://www.example.gov/old.pdf"].kind == "pdf"
     assert {f"{HOST}/health/more", f"{HOST}/health/hidden.xlsx"} <= set(got)
     assert len(got) == 11
@@ -244,3 +246,28 @@ def test_the_run_says_how_the_reports_found_by_hand_fare(tmp_path: Path) -> None
     assert said == (2, 1, 1)
     rows = {r["url"]: r["found"] for r in discovery.read_csv(tmp_path / lf.KNOWN_CSV)}
     assert rows == {there: "yes", missed: "no"}
+    other = settings.model_copy(update={"known_links": [there.replace("://www.", "://")]})
+    assert lf.score(tmp_path, tmp_path, other, "key", [], post=_screen([]))["known found"] == 1
+
+
+def test_addresses_are_read_against_the_pages_base_and_picture_lists_are_split(
+    scan_config: ds.Config,
+) -> None:
+    page = (
+        b'<html><head><base href="/health/"></head><body><a href="report">Report</a>'
+        b'<img data-srcset="a.png 1x, b.png 2x"><script>"https://www.example.gov/_api/v1/access-tokens"</script>'
+    )
+    urls = {x.url for x in lf.links_on(page, f"{HOST}/health/one/two", scan_config, "2026-12-26")}
+    assert {f"{HOST}/health/report", f"{HOST}/health/a.png", f"{HOST}/health/b.png"} <= urls
+    assert not any("_api" in u for u in urls)
+    assert lf.clicked(page, f"{HOST}/health/one/two") == {f"{HOST}/health/report"}
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/wp-content/plugins/x/", "/xmlrpc.php", "/wp-json/wp/v2", "/news/feed/", "/?feed=rss2", "/a.rss",
+     "/LinkImages/logo", "/PdfImages/1", "/ImageRepository/Document?documentID=1", "/_api/v1/access-tokens"],
+)  # fmt: skip
+def test_a_machine_or_picture_address_is_never_opened(path: str) -> None:
+    assert not lf.openable(HOST + path)
+    assert lf.openable(f"{HOST}/health/feeding-and-disease")

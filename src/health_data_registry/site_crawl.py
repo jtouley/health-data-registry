@@ -20,7 +20,7 @@ import sqlite3
 import sys
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Final
@@ -34,6 +34,8 @@ from health_data_registry.source_config import Fetching
 
 MAX_SEGMENTS: Final = 12  # a deeper path is a page linking into itself, again and again
 _DIGITS: Final = re.compile(r"\d+")
+RETRIES: Final = 2  # a server error or timeout is asked again this often in the same run
+RETRY_WAIT_S: Final = 300  # before the first retry, and twice this before the second
 _SCHEMA: Final = """
 CREATE TABLE IF NOT EXISTS links(url TEXT PRIMARY KEY, text TEXT, heading TEXT, page_title TEXT, page_url TEXT,
   kind TEXT, first_seen TEXT);
@@ -56,6 +58,10 @@ _TAKE_ALL: Final = (
     "INSERT OR IGNORE INTO for_person SELECT * FROM part.for_person",
     "UPDATE links SET kind = 'file' WHERE url IN (SELECT url FROM part.links WHERE kind = 'file')",
 )
+_TWIN: Final = {
+    "pages": "SELECT 1 FROM pages WHERE url = ?",
+    "links": "SELECT 1 FROM links WHERE url = ?",
+}
 _TAKE_SITE: Final = (
     "INSERT OR REPLACE INTO pages SELECT * FROM part.pages WHERE site = ?",
     "INSERT OR REPLACE INTO patterns SELECT * FROM part.patterns WHERE site = ?",
@@ -98,6 +104,8 @@ class Inventory:
         which also learns from the last scores, seeds the sites and queues what is due again."""
         self.settings, self.scan, self.today = settings, scan, today
         self.only: Callable[[str], bool] | None = None  # a replay: the pages it has a kept copy of
+        self.tries: Counter[str] = Counter()
+        self.later: list[tuple[float, str]] = []  # when a page that failed for the moment is asked again
         self.path = out / lf.INVENTORY
         self.path.parent.mkdir(parents=True, exist_ok=True)
         if previous is not None and previous != out and (previous / lf.INVENTORY).is_file():
@@ -237,7 +245,17 @@ class Inventory:
         )
         return over
 
+    def _twin(self, table: str, url: str) -> str:
+        """``url`` as ``table`` already holds it under its ``www.`` or bare host, else as given."""
+        query = _TWIN[table]
+        other = lf.bare(url) if lf.bare(url) != url else url.replace("://", "://www.", 1)
+        held = self.db.execute(query, (url,)).fetchone() is None
+        return other if held and self.db.execute(query, (other,)).fetchone() is not None else url
+
     def queue(self, site: Site, url: str, text: str = "", *, lastmod: str | None = None) -> None:
+        if not lf.openable(url):
+            return
+        url = self._twin("pages", url)
         known = self.db.execute("SELECT lastmod FROM pages WHERE url = ?", (url,)).fetchone()
         if known is not None:
             if lastmod and known[0] != lastmod:  # the publisher says it changed: opened again
@@ -286,10 +304,15 @@ class Inventory:
             "AND (lastmod IS NULL OR state IN ('failed', 'closed by robots.txt'))",
             (before,),
         )
+        # A page the last run couldn't reach is asked again in this one.
+        self.db.execute(
+            "UPDATE pages SET state = 'queued' WHERE state = 'unreachable' AND opened_on < ?", (self.today,)
+        )
 
     # ------------------------------------------------------------------------------------------------- records
 
     def add(self, link: lf.Link) -> None:
+        link = replace(link, url=self._twin("links", link.url))
         self.db.execute(
             "INSERT INTO links VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(url) DO UPDATE SET "
             "text = CASE WHEN text = '' THEN excluded.text ELSE text END",
@@ -301,10 +324,12 @@ class Inventory:
         """Record every link on an opened page, queue the site's own pages among them, and mark the page."""
         site = self._site_of(url)
         is_page = body.lstrip()[:1] == b"<"
+        clicked = lf.clicked(body, url) if is_page else frozenset()
         for link in lf.links_on(body, url, self.scan, self.today) if is_page else []:
             self.add(link)
             own = site is not None and urlsplit(link.url).hostname in site.hosts
-            if site is not None and own and link.kind == "page" and link.url.startswith("https://"):
+            follow = own and link.kind == "page" and link.url in clicked
+            if site is not None and follow and link.url.startswith("https://"):
                 self.queue(site, link.url, link.text)
         if not is_page:  # the address turned out to be a file: the trial reads it by its bytes
             self.db.execute("UPDATE links SET kind = 'file' WHERE url = ?", (url,))
@@ -324,6 +349,28 @@ class Inventory:
             self.add(lf.Link(row["page_url"], "", "", "", url, lf.kind_of(url, self.scan), self.today))
 
     # --------------------------------------------------------------------------------------------------- the run
+
+    def _tidy(self) -> None:
+        """What an inventory from before these rules still holds, and a killed job's waiting pages."""
+        self.db.execute("UPDATE pages SET state = 'queued' WHERE state IN ('not saved', 'waiting')")
+        self.db.execute("DELETE FROM links WHERE instr(lower(url), '/_api/') > 0")
+        self.db.execute("DELETE FROM pages WHERE instr(lower(url), '/_api/') > 0")
+        queued = self.db.execute("SELECT url FROM pages WHERE state = 'queued'").fetchall()
+        self.db.executemany(
+            "UPDATE pages SET state = 'set aside' WHERE url = ?",
+            [(u,) for (u,) in queued if not lf.openable(u)],
+        )
+
+    def _due(self, run: ds.PageRun, sleep: Callable[[float], None], idle: bool) -> None:
+        """Put back in the queue each page whose wait is over; with nothing else to do, wait for the next one."""
+        if not self.later:
+            return
+        ready = min(when for when, _ in self.later)
+        if idle and ready < run.stop_at:
+            sleep(max(0.0, ready - run.clock()))
+        for item in [i for i in self.later if i[0] <= max(run.clock(), ready if idle else 0.0)]:
+            self.later.remove(item)
+            self.db.execute("UPDATE pages SET state = 'queued' WHERE url = ?", (item[1],))
 
     def _refused_lately(self, site: str) -> bool:
         row = self.db.execute("SELECT refused_on FROM sites WHERE site = ?", (site,)).fetchone()
@@ -353,14 +400,18 @@ class Inventory:
             )
         )
         self.db.execute("INSERT OR IGNORE INTO part_group(name) VALUES (?)", (group,))
-        self.db.execute("UPDATE pages SET state = 'queued' WHERE state = 'not saved'")  # a replay left them
+        self._tidy()
         self.db.commit()
         sites = [s for s in self.sites.values() if s.group == group and not self._refused_lately(s.name)]
         # What an earlier third or turn of this run opened (this job's part says) counts against its pages.
         earlier = self.db.execute("SELECT opened FROM part_group WHERE name = ?", (group,)).fetchone()[0]
         opened = 0
         while earlier + opened < self.settings.max_pages_per_run and run.clock() < run.stop_at:
+            self._due(run, run.paced.sleep, idle=False)
             turn = self._turn(run, sites, taken, backlog)
+            if turn is None and self.later:
+                self._due(run, run.paced.sleep, idle=True)
+                turn = self._turn(run, sites, taken, backlog)
             if turn is None:
                 break
             site, url = turn
@@ -371,6 +422,11 @@ class Inventory:
                 opened -= 1
                 taken[site.name] -= 1
                 self.db.execute("UPDATE part_group SET opened = ? WHERE name = ?", (earlier + opened, group))
+        # Still waiting when the run ended: the next run asks again.
+        self.db.execute(
+            "UPDATE pages SET state = 'unreachable', opened_on = ? WHERE state = 'waiting'", (self.today,)
+        )
+        self.later.clear()
         self.db.commit()
         return opened
 
@@ -425,7 +481,14 @@ class Inventory:
         body = None
         if run.may_open(url):
             body = run.load(url, url, lambda ask, _: fetch(ask, site.hosts))
-        if body is not None:
+        if body is not None and lf.is_file(body):  # an address with no extension that is a file
+            self.db.execute("UPDATE links SET kind = 'file' WHERE url = ?", (url,))
+            self.db.execute(
+                "UPDATE pages SET state = 'file', opened_on = ?, reason = NULL WHERE url = ?",
+                (self.today, url),
+            )
+            self.db.commit()
+        elif body is not None:
             try:
                 run.found.extend(ds.dashboards_on(body, url, run.config))
                 run.saved()  # its dashboards are on disk before the inventory marks it opened
@@ -445,6 +508,22 @@ class Inventory:
         return True
 
     def _not_opened(self, run: ds.PageRun, site: Site, url: str) -> None:
+        # A server error, a timeout or a dropped connection says nothing about the page: never a month's rest.
+        passing = run.last_code in ("timeout", "connect_failed") or (
+            run.last_code == "http_error" and (run.last_status or 0) >= 500
+        )
+        if passing:
+            self.tries[url] += 1
+            again = self.tries[url] <= RETRIES
+            if again:
+                self.later.append((run.clock() + RETRY_WAIT_S * self.tries[url], url))
+            self.db.execute(
+                "UPDATE pages SET state = ?, opened_on = ?, reason = ? WHERE url = ?",
+                ("waiting" if again else "unreachable", None if again else self.today,
+                 run.failures[-1].reason, url),
+            )  # fmt: skip
+            self.db.commit()
+            return
         closed = run.last_code == "robots_disallowed"
         self.db.execute(
             "UPDATE pages SET state = ?, opened_on = ?, reason = ? WHERE url = ?",
@@ -488,7 +567,8 @@ class Inventory:
             ).fetchall()
             sites[name] = {
                 "known": sum(states.values()), "opened": states.get("opened", 0), "left": states.get("queued", 0),
-                "failed": states.get("failed", 0), "set_aside": states.get("set aside", 0), "refused": refused,
+                "failed": states.get("failed", 0) + states.get("unreachable", 0),
+                "files": states.get("file", 0), "set_aside": states.get("set aside", 0), "refused": refused,
                 "closed_by_robots": states.get("closed by robots.txt", 0),
                 "links": dict(kinds),
             }  # fmt: skip

@@ -246,6 +246,34 @@ _EMBEDDED: Final = re.compile(
 )
 
 
+# Addresses no person clicks through to a page of data, so a crawl never asks for one: plugin folders, machine
+# interfaces, feeds and image stores. A limit that protects publishers, so it stays in code.
+_NEVER_OPEN: Final = re.compile(
+    r"/wp-content/plugins/|/xmlrpc\.php|/wp-json\b|/feed/?($|\?)|[?&]feed=|\.(rss|atom|xml)($|\?)"
+    r"|/(linkimages|pdfimages|imagerepository)/",
+    re.I,
+)
+# A platform's own programming interface (Wix's hands out access tokens here): never opened, never kept.
+_NEVER_KEEP: Final = "/_api/"
+
+
+def openable(url: str) -> bool:
+    return _NEVER_OPEN.search(url) is None and _NEVER_KEEP not in url.lower()
+
+
+def bare(url: str) -> str:
+    """The address with its host's ``www.`` taken off: the two name one page."""
+    return url.replace("://www.", "://", 1)
+
+
+# The first bytes of a PDF, a zip-based or older Office file, and an image: an address that turned out to be a file.
+_FILE_STARTS: Final = (b"%PDF", b"PK\x03\x04", b"\xd0\xcf\x11\xe0", b"\x89PNG", b"\xff\xd8\xff", b"GIF8")
+
+
+def is_file(body: bytes) -> bool:
+    return body.startswith(_FILE_STARTS)
+
+
 def _address(raw: str, page_url: str) -> tuple[str, str] | None:
     """(address, kind when it isn't decided by the address) for any link a page holds; None for a fragment, a
     script or inline data."""
@@ -253,7 +281,9 @@ def _address(raw: str, page_url: str) -> tuple[str, str] | None:
     if not raw or lowered.startswith(("#", "javascript:", "data:", "blob:")):
         return None
     if lowered.startswith(("mailto:", "tel:")):
-        return raw[:TEXT_CHARS], "mail" if lowered.startswith("m") else "phone"
+        # Counted, never kept: an address or number is a person's, and leads to no data.
+        kind = "mail" if lowered.startswith("m") else "phone"
+        return f"{kind}:{hashlib.sha256(raw.encode()).hexdigest()[:12]}", kind
     try:
         absolute = urljoin(page_url, raw)
     except ValueError:  # kept as a count (coverage's links by kind), never the text itself
@@ -261,7 +291,7 @@ def _address(raw: str, page_url: str) -> tuple[str, str] | None:
     if absolute.lower().startswith("http://"):  # recorded, never fetched
         return redact_url(absolute), ""
     clean = clean_address(absolute)
-    return None if clean is None else (clean, "")
+    return None if clean is None or _NEVER_KEEP in clean.lower() else (clean, "")
 
 
 def _raw_links(el: Element) -> Iterable[str]:
@@ -272,8 +302,27 @@ def _raw_links(el: Element) -> Iterable[str]:
         yield from (m.group(1).replace("\\/", "/") for m in _EMBEDDED.finditer(text))
     for name, value in el.attrs.items():
         data = name.startswith("data-") and value.startswith(("https://", "http://", "/"))
-        if name in ("href", "src") or data:
+        if name.startswith("data-") and name.endswith("srcset"):  # pictures: each an address and its width
+            yield from (part.split()[0] for part in value.split(",") if part.split())
+        elif (name in ("href", "src") and el.tag != "base") or data:
             yield value.strip()
+
+
+def _base(root: Element, page_url: str) -> str:
+    """What the page's relative addresses are read against: its ``<base href>``, else its own address."""
+    href = next((el.attrs["href"] for el in root.iter() if el.tag == "base" and el.attrs.get("href")), "")
+    try:
+        return urljoin(page_url, href.strip())
+    except ValueError:
+        return page_url
+
+
+def clicked(html: bytes | str, page_url: str) -> frozenset[str]:
+    """The addresses a person can click on the page: its links, not what it loads or names in a script."""
+    root = parse_html(html)
+    base = _base(root, page_url)
+    hrefs = (el.attrs.get("href", "").strip() for el in root.iter() if el.tag in ("a", "area"))
+    return frozenset(found[0] for found in (_address(h, base) for h in hrefs) if found is not None)
 
 
 def _text_of(el: Element) -> str:
@@ -286,11 +335,13 @@ def links_on(html: bytes | str, page_url: str, scan: ds.Config, today: str = "")
     title = ds.page_title(html)[:TEXT_CHARS]
     found: dict[str, Link] = {}
     heading = ""
-    for el in parse_html(html).iter():
+    root = parse_html(html)
+    base = _base(root, page_url)
+    for el in root.iter():
         if el.tag in _HEADINGS:
             heading = el.text()[:TEXT_CHARS]
-        for url, kind in filter(None, (_address(raw, page_url) for raw in _raw_links(el))):
-            text = _text_of(el)[:TEXT_CHARS]
+        for url, kind in filter(None, (_address(raw, base) for raw in _raw_links(el))):
+            text = "" if kind in ("mail", "phone") else _text_of(el)[:TEXT_CHARS]
             if url not in found or (not found[url].text and text):
                 found[url] = Link(page_url, title, heading, text, url, kind or kind_of(url, scan), today)
     return list(found.values())
@@ -568,7 +619,8 @@ def _known(out: Path, settings: Settings, rows: Mapping[str, Mapping[str, Any]])
     if not settings.known_links:
         return {}
     urls = [clean_address(url) or url for url in settings.known_links]
-    found = [rows.get(url, {}) for url in urls]
+    held = {bare(url): row for url, row in rows.items()}
+    found = [held.get(bare(url), {}) for url in urls]
     write_csv(
         out / KNOWN_CSV,
         ("url", "found", SCORE, "rule"),

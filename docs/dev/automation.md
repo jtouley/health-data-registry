@@ -528,6 +528,13 @@ Part of `dashboard-scan.yml`, and on only when the private settings dataset hold
    - **Endless pages:** addresses that differ only in numbers or query values share a pattern, capped
      (`query_cap`, `number_cap`); those past it are set aside and counted by pattern. A path more than 12 folders
      deep is set aside too.
+   - **What is opened:** only what a person can click (a page's links, not what it loads or names in a script),
+     read against its `<base href>`. Never plugin folders, `xmlrpc.php`, `wp-json`, feeds or image stores; nothing
+     under `/_api/` is opened or kept. An address that turns out to be a file is listed as one. `www.` and the bare
+     host are one page at one pace. Mail and phone links are counted, not kept.
+   - **A server error or timeout** is asked again twice in the same run, 5 and 10 minutes later, then in the next run.
+   - **Redirects** are judged before they are followed: the page's own redirect off its hosts refuses the page; an
+     image's or script's is dropped and the page kept; `http` on an allowed host is asked for by `https`.
    - **Changes:** a page a sitemap redates is opened again; any other after `recheck_days`.
    - **Refused:** a refusal from any phase goes to the jobs' shared record of refusals, so nothing asks that host
      again for 7 days, a 429 included; a crawled site shows it in its coverage and the others go on.

@@ -72,6 +72,13 @@ def _catalogued_are_shared(settings: lf.Settings, catalogued: frozenset[str]) ->
             raise ds.ScanError("a site on a catalogued source's host must be in the shared crawl group")
 
 
+class SitePace(Pace):
+    """One pace for a site, under ``www.`` or its bare host."""
+
+    def wait(self, url: str) -> None:
+        super().wait(lf.bare(url))
+
+
 def kept_page(folder: Path, url: str) -> Path:
     """Where a run by hand keeps ``url``'s text."""
     return folder / hashlib.sha256(url.encode()).hexdigest()
@@ -86,6 +93,8 @@ def keeping_pages(fetch: ds.FetchPage, folder: Path) -> ds.FetchPage:
         if kept.is_file():
             return kept.read_bytes()
         body = fetch(url, hosts)
+        if lf.is_file(body):  # listed as a file, not kept
+            return body
         folder.mkdir(parents=True, exist_ok=True)
         kept.write_bytes(body)
         return body
@@ -224,7 +233,7 @@ def _crawl(root: Path, a: Any) -> str:
     if a.replay and not a.pages:
         raise ds.ScanError("--replay needs --pages, the folder of kept pages")
     settings, scan = settings_in(a.settings)
-    pace = Pace(scan.pace_s, sleep=lambda s: None) if a.replay else Pace(scan.pace_s)
+    pace = SitePace(scan.pace_s, sleep=lambda s: None) if a.replay else SitePace(scan.pace_s)
     # The hosts of the settings' sites and of those that joined.
     with tempfile.TemporaryDirectory() as scratch:  # writes nothing under --out, which may start empty
         probe = Inventory(

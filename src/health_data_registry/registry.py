@@ -421,6 +421,7 @@ GOVERNMENT_DOMAINS: tuple[str, ...] = (
     "tchd.us",  # Tuscola County Health Department
     "vbcassdhd.org",  # Van Buren/Cass District Health Department
     "wuphd.org",  # Western Upper Peninsula Health Department
+    "wupdhd.org",  # The same department's other domain, on its own 2018 assessment (web search, 26 Dec 2026)
     "health.ingham.org",  # Ingham County Health Department
     # Michigan cities of about 50,000 people or more (#1293). Evidence for each, from web search results only on
     # 26 Dec 2026 (no page was opened): pages on the domain carry the city's own City Hall address or departments,

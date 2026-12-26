@@ -9,12 +9,14 @@ import time
 from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from health_data_registry import browser_fetch as bf
 from health_data_registry import crawl
+from health_data_registry import dashboard_scan as ds
 from health_data_registry.fetch import USER_AGENT, FetchRefused, NotInstalled
 from health_data_registry.registry import load_registry
 
@@ -140,6 +142,7 @@ class FakeSession:
 
     def on(self, event: str, handler: Callable[[Any], None]) -> None:
         assert event in (
+            "Fetch.requestPaused",
             "Network.responseReceived",
             "Network.dataReceived",
             "Page.downloadWillBegin",
@@ -166,6 +169,9 @@ class FakeSession:
 
     def send(self, method: str, params: dict[str, Any] | None = None) -> Any:
         if params is None:  # Page.enable, and the byte counter's plain Network.enable
+            return {}
+        if method.startswith("Fetch."):
+            self.record.setdefault("redirects", []).append((method, params))
             return {}
         self.record.setdefault("devtools", []).append((method, params))
         if method == "Network.enable":
@@ -1391,3 +1397,67 @@ def test_a_block_during_the_picture_counts_when_the_load_fails_anyway() -> None:
     with pytest.raises(FetchRefused) as e:
         run(script, capture=["/bootstrapSession/"], picture=True)
     assert e.value.code == "blocked" and e.value.status == 403
+
+
+class _Devtools:
+    """The DevTools session the redirect guard watches: it records what each paused request was answered with."""
+
+    def __init__(self) -> None:
+        self.said: list[tuple[str, str]] = []
+        self.paused: Callable[[Any], None] = lambda event: None
+
+    def new_cdp_session(self, page: Any) -> _Devtools:
+        return self
+
+    def on(self, event: str, handler: Callable[[Any], None]) -> None:
+        self.paused = handler
+
+    def send(self, method: str, params: dict[str, Any] | None = None) -> Any:
+        if method == "Page.getFrameTree":
+            return {"frameTree": {"frame": {"id": "top"}}}
+        if params and "requestId" in params:
+            self.said.append((params["requestId"], method.removeprefix("Fetch.")))
+        return {}
+
+    def step(
+        self, name: str, url: str, kind: str = "Document", frame: str = "top", first: bool = False
+    ) -> None:
+        hop = {} if first else {"redirectedRequestId": "before"}
+        self.paused(
+            {"requestId": name, "request": {"url": url}, "resourceType": kind, "frameId": frame} | hop
+        )
+
+
+def test_a_redirect_is_judged_before_it_is_sent() -> None:
+    devtools = _Devtools()
+    guard = bf._Redirects(
+        frozenset({"www.example.gov"}), lambda url: "cdn.example.com" not in url,
+        lambda url: "/closed" not in url, [],
+    )  # fmt: skip
+    guard.watch(devtools, object())
+    devtools.step("first", "https://cdn.example.com/x", first=True)  # route() has judged a first request
+    devtools.step("image", "https://cdn.example.com/a.png", kind="Image")
+    devtools.step("frame", "https://cdn.example.com/f", frame="child")
+    devtools.step("page", "https://cdn.example.com/page")
+    devtools.step("closed", "https://www.example.gov/closed")
+    devtools.step("plain", "http://www.example.gov/health")
+    devtools.step("fine", "https://www.example.gov/health")
+    assert devtools.said == [
+        ("first", "continueRequest"), ("image", "failRequest"), ("frame", "failRequest"),
+        ("page", "failRequest"), ("closed", "failRequest"), ("plain", "fulfillRequest"),
+        ("fine", "continueRequest"),
+    ]  # fmt: skip
+    assert guard.sent_astray() == ["https://cdn.example.com/page"]  # only the page's own refuses the load
+    assert guard.closed == ["https://www.example.gov/closed"]
+
+
+def test_the_crawl_reads_every_hosts_robots_before_the_browser_opens(monkeypatch: pytest.MonkeyPatch) -> None:
+    order: list[str] = []
+    monkeypatch.setattr(
+        bf,
+        "browser_fetch",
+        lambda url, **k: order.append(url) or SimpleNamespace(page=SimpleNamespace(content=b"")),
+    )
+    fetch = ds.browser_fetch_page(frozenset(), allow=lambda url: bool(order.append(url) or True))
+    fetch("https://www.example.gov/a", frozenset({"www.example.gov", "example.gov"}))
+    assert order == ["https://example.gov/", "https://www.example.gov/a"]

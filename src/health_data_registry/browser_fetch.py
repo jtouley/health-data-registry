@@ -21,10 +21,12 @@ these rules. They follow fetch.py's where a browser allows it; where it doesn't,
   before the request; Chromium then resolves the name again itself, so unlike fetch.py a host whose DNS answer
   changes between the check and the connection is not caught. The operator's egress proxy
   is the backstop for that.
-- Redirects are checked after the load. A redirect does not pass through the request handler again, so every
-  response the page receives, and each step of its redirect chain, is checked against the allowlist and the
-  address check once the page has loaded; one that fails refuses the whole fetch (``redirect_refused``) and
-  names the stray host(s).
+- Redirects are checked before they are followed. A redirect does not pass through the request handler again, so
+  each step of the page's own process is paused through DevTools and checked against the allowlist, the address
+  check and ``allow``; one that fails is never sent. The page's own redirect then refuses the fetch
+  (``redirect_refused``, naming the host); an image's, script's or frame's is dropped and the page is kept. A step
+  to ``http`` on an allowed host is asked for by ``https`` instead. What DevTools on the page doesn't see (a popup, a
+  cross-site frame's own process, a worker) is still checked after the load, and refuses the fetch.
 - A block is final. A 401/403/407/429 answer, or an edge challenge page (Akamai "Access Denied", Cloudflare
   "Just a moment") whatever its status, to the page or to a data answer named in ``capture``, raises
   ``FetchRefused("blocked")`` and nothing from the load is kept: it is recorded by the caller and the fetch stops;
@@ -63,7 +65,7 @@ import re
 import time
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import AbstractContextManager, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Final
 from urllib.parse import urljoin, urlsplit
@@ -592,6 +594,81 @@ def _keep_download(downloads: list[Any], guards: _DownloadGuards) -> FetchResult
     return _result(guards.asked, str(download.url), status, body, {"content-type": kind, **validators})
 
 
+@dataclass
+class _Redirects:
+    """What the rules made of each redirect step before it was sent."""
+
+    allowed_hosts: frozenset[str]
+    reached: Callable[[str], bool]
+    allow: Callable[[str], bool] | None
+    strays: list[str]  # the page's own redirect to an address the rules don't allow
+    unsent: set[str] = field(default_factory=set)  # other steps never sent: they don't refuse the page
+    closed: list[str] = field(default_factory=list)  # the page's own redirect that ``allow`` refused
+    main_frame: str | None = None
+
+    def watch(self, context: Any, page: Any) -> None:
+        session = context.new_cdp_session(page)
+        tree = session.send("Page.getFrameTree") or {}
+        self.main_frame = tree.get("frameTree", {}).get("frame", {}).get("id")
+
+        def paused(event: Any) -> None:
+            method, extra = "Fetch.failRequest", {"errorReason": "BlockedByClient"}
+            try:
+                method, extra = self._verdict(event) or (method, extra)
+            finally:  # a check that fails leaves the step unsent, never waiting
+                try:
+                    session.send(method, {"requestId": event["requestId"], **extra})
+                except Exception:  # noqa: BLE001 - the page closed first, so nothing is sent
+                    logger.info("browser fetch: a request's page closed before it was answered")
+
+        session.on("Fetch.requestPaused", paused)
+        session.send("Fetch.enable", {"patterns": [{"urlPattern": "*", "requestStage": "Request"}]})
+
+    def _verdict(self, event: Any) -> tuple[str, dict[str, Any]] | None:
+        """How this paused request goes on; None when it is not to be sent."""
+        if "redirectedRequestId" not in event:  # a first request: route() has checked it
+            return "Fetch.continueRequest", {}
+        url = str(event["request"]["url"])
+        top = event.get("resourceType") == "Document" and (
+            self.main_frame is None or event.get("frameId") == self.main_frame
+        )
+        secure = "https://" + url[len("http://") :]
+        if url.startswith("http://") and request_allowed(secure, self.allowed_hosts):
+            self.unsent.add(url)
+            headers = [{"name": "Location", "value": secure}]
+            return "Fetch.fulfillRequest", {"responseCode": 307, "responseHeaders": headers}
+        if not self.reached(url):
+            if top:
+                self.strays.append(url)
+            else:
+                self.unsent.add(url)
+            return None
+        if self.allow is not None and not self.allow(url):
+            if top:
+                self.closed.append(url)
+            else:
+                self.unsent.add(url)
+            return None
+        return "Fetch.continueRequest", {}
+
+    def judged(self, host: str) -> list[str]:
+        """Once the load is over: the page's own stray addresses; a redirect ``allow`` refused is raised."""
+        if self.closed:
+            raise _closed_by_robots(host)
+        return self.sent_astray()
+
+    def sent_astray(self) -> list[str]:
+        return [u for u in self.strays if u not in self.unsent]
+
+
+def _closed_by_robots(host: str) -> FetchRefused:
+    return FetchRefused(
+        "robots_disallowed",
+        f"The publisher's robots.txt at {host} asks automated tools not to read this address, so it was not "
+        "fetched.",
+    )
+
+
 def _open_page(
     page: Any,
     url: str,
@@ -599,7 +676,7 @@ def _open_page(
     timeout: float,
     host: str,
     downloads: list[Any],
-    strays: Sequence[str],
+    redirects: _Redirects,
 ) -> tuple[Any, bool]:
     """Load the page. The second value is true when Chromium started a download instead."""
     try:
@@ -607,7 +684,9 @@ def _open_page(
     except FetchRefused:
         raise
     except Exception as e:  # noqa: BLE001 - Playwright's TimeoutError and navigation errors
-        return None, _goto_failed(e, host, downloads, strays)
+        if redirects.closed:
+            raise _closed_by_robots(host) from e
+        return None, _goto_failed(e, host, downloads, redirects.sent_astray())
 
 
 def _names_a_file(url: str) -> bool:
@@ -972,6 +1051,7 @@ def browser_fetch(
             popups.append(p)
             p.close()
 
+    redirects = _Redirects(allowed_hosts, reached, allow, strays)
     with _unchanged_or(unchanged), playwright() as pw:
         browser = _launch(pw, launch)
         try:
@@ -993,10 +1073,13 @@ def browser_fetch(
             page.on("requestfailed", lambda request: failed.append(request.url))
             page.on("download", on_download)
             progress = _DownloadProgress(context, page)
+            redirects.watch(context, page)
             _watch_unchanged(context, page, unchanged, validators)
             until = time.monotonic() + timeout
             with _unless_stopped(oversized):
-                response, started_download = _open_page(page, url, capture, timeout, host, downloads, strays)
+                response, started_download = _open_page(
+                    page, url, capture, timeout, host, downloads, redirects
+                )
                 kept_file = _finish_load(
                     page,
                     started_download=started_download,
@@ -1029,7 +1112,7 @@ def browser_fetch(
     asked_for_file = any(_names_a_file(u) for u in (url, *(d.final_url for d in documents)))
     file = started_download or kept_file or asked_for_file
     with _counting_late_blocks(late_blocks, host):
-        _check_load(host, strays, oversized, refusals, documents, captured, file=file)
+        _check_load(host, redirects.judged(host), oversized, refusals, documents, captured, file=file)
         if (response is None and not kept_file) or not documents:  # nothing reached the page
             raise FetchRefused("connect_failed", f"The browser got no answer from {host}.")
         main = documents[-1]  # after any redirect, the page that was shown, or the file it went to
