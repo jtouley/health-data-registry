@@ -10,7 +10,7 @@ models:
     - live_only
   meta:
     contract: contracts/mdhhs_measles_county.odcs.yaml
-    contract_version: 0.6.1
+    contract_version: 0.7.0
   data_tests:
   - one_row_per_key:
       name: int_mdhhs_measles_county_place_keys_one_row_per_label
@@ -20,7 +20,8 @@ models:
   columns:
   - name: county
     data_type: varchar
-    description: The Michigan county MDHHS assigns the cases to, by its plain name (e.g. Washtenaw, St. Joseph).
+    description: 'The Michigan county of residence, by its plain name (e.g. Washtenaw, St. Joseph): MDHHS counts
+      cases "among county residents".'
   - name: row_count
     data_type: bigint
     description: How many of the source's rows carry this label.

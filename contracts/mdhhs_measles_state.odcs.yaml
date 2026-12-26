@@ -1,0 +1,214 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: mdhhs_measles_state
+name: Michigan statewide measles cases, hospitalizations, deaths and outbreak cases by year (MDHHS)
+version: 0.1.0
+status: draft
+domain: infectious_disease
+description:
+  purpose: 'Statewide measles figures MDHHS shows on its Measles Tracking Dashboard: confirmed cases, hospitalizations,
+    deaths and outbreak cases, by year.'
+  usage: Read one figure for one year; never add figures of different worksheets together.
+  limitations: 'A dashboard, not a dataset: the layout can change without notice (the worksheet layout hash stops
+    the load when it does).'
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Summary
+    description: Dashboard tab read (read 2026-12-26)
+  - type: canonicalUrl
+    url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Outbreaks
+    description: Dashboard tab read (read 2026-12-26)
+  - type: businessDefinition
+    url: https://www.michigan.gov/measles
+    description: MDHHS measles page (not fetched; see openQuestions)
+context:
+  instructions: Statewide measles counts from MDHHS's Summary and Outbreaks tabs for one year picked on the dashboard.
+servers:
+- id: mdhhs_tableau
+  server: mdhhstableau-public.michigan.gov
+  type: api
+  location: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2
+  description: Tableau Server guest view, read in a browser; the data come from each tab's bootstrapSession answer
+    (adapters/tableau.py).
+schema:
+- name: mdhhs_measles_state
+  physicalName: mdhhs_measles_state
+  physicalType: table
+  logicalType: object
+  description: One row per statewide figure and year.
+  dataGranularityDescription: worksheet x year
+  context:
+    instructions: 'Pick the worksheet for the figure asked: Case count, Hospitalized count, Death count, or County
+      table (outbreak cases).'
+    constraints:
+    - id: never-add-figures
+      constraint: Do not add cases, hospitalizations, deaths or outbreak cases together.
+    - id: county-questions
+      constraint: Do not answer a county question from this table; use mdhhs_measles_county.
+    verifiedStatements:
+    - question: How many measles cases has Michigan had this year?
+    - question: How many Michigan measles cases were hospitalized last year?
+  customProperties:
+  - property: totalRows
+    value: none
+    description: The marks read have no total row.
+  - property: tableShape
+    value: frequency_table
+  - property: conformedDimensions
+    description: 'Every row is statewide: Michigan (US-26).'
+    value:
+      place:
+        match: fixed
+        fixed:
+          key: US-26
+          level: state
+  - property: idDimensions
+    value:
+      condition: null
+      caseDefinition: null
+      caseStatus: null
+      organismResistance: null
+      period: null
+      provisionalFlag: null
+    description: 'No worksheet carries a condition, case definition or case status field: every row is measles,
+      as the dashboard''s title says.'
+  properties:
+  - name: view
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard tab the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: view
+  - name: worksheet
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The dashboard worksheet the row was read from; for provenance.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: worksheet
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: year
+    primaryKey: true
+    primaryKeyPosition: 2
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: The year picked in the dashboard's 'Select Year' filter when the row was read.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: period
+  - name: figure_count
+    physicalType: BIGINT
+    logicalType: integer
+    required: true
+    description: 'The statewide count the worksheet shows: confirmed cases (Case count), hospitalizations (Hospitalized
+      count), deaths (Death count) or outbreak cases (County table''s outbreak grand total).'
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: figure_count
+    - property: unit
+      value: people
+  - name: read_date
+    physicalType: DATE
+    logicalType: date
+    required: true
+    description: The date (UTC) the dashboard was read and showed this row, from the stored read it comes from.
+      A later read that found the dashboard unchanged is noted as a check and stored once. Not a date of illness,
+      death or visit.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: hdr_read_date
+  - name: revised_after
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: 'For a row that differs from the read before: the date of that earlier read. The change is between
+      two read dates, not cases by date of illness.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: hdr_revised_after
+    - property: mayBeEmpty
+      value: true
+      description: Empty unless the publisher changed the row between two stored reads.
+  quality:
+  - id: one_row_per_figure
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: 'Grain: each figure once per year.'
+    query: SELECT COUNT(*) FROM (SELECT worksheet, year FROM {object} GROUP BY worksheet, year HAVING COUNT(*) >
+      1)
+    mustBe: 0
+  - id: no_empty_counts
+    dimension: completeness
+    severity: error
+    type: sql
+    description: Every row read carries its figure.
+    query: SELECT COUNT(*) FROM {object} WHERE figure_count IS NULL
+    mustBe: 0
+customProperties:
+- property: licence
+  value: michigan-gov-policies
+- property: redistribution
+  value: false
+- property: tier
+  value: private
+- property: licenceNote
+  value: michigan.gov's policies forbid copying without the State's written permission; the maintainer decided on
+    23 Dec 2026 to keep a private copy anyway, never published
+- property: attribution
+  value: Data from the Michigan Department of Health and Human Services (MDHHS), Measles Tracking Dashboard, under
+    michigan.gov's terms (https://www.michigan.gov/som/footer/policies), which forbid copying without the State's
+    written permission; kept privately by the maintainer's decision.
+- property: citation
+  value: Michigan Department of Health and Human Services. Measles Tracking Dashboard. https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Summary
+- property: refresh
+  value: daily
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None stated: the dashboard shows whole counts down to 0 and marks nothing as suppressed or unreliable.'
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-26T05:42:12Z'
+    url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Summary (Select Year 2026)
+    user_agent: health-data-registry/0.0.1 (+https://github.com/jtouley/health-data-registry)
+    raw_sha256: 8a9b0e7d04c1e1eee24d055f591a605fed6d64594e35888043eb2f2c51007645
+    read: Case count, Hospitalized count, Death count (one mark each) and the County table's outbreak grand total.
+  - retrieved_at: '2026-12-26T05:44:13Z'
+    url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Summary (Select Year 2025)
+    user_agent: health-data-registry/0.0.1 (+https://github.com/jtouley/health-data-registry)
+    raw_sha256: e6e650327759da0b06477adc0fa06871cd50d6c7a8423b1403fc3eb2c551df84
+    read: Case count, Hospitalized count, Death count (one mark each) and the County table's outbreak grand total.
+  - retrieved_at: '2026-12-26T05:41:55Z'
+    url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Outbreaks (Select Year 2026)
+    user_agent: health-data-registry/0.0.1 (+https://github.com/jtouley/health-data-registry)
+    raw_sha256: fda0b082521243c95021f73f7f1034f99cdebc1b865bb35a619a161de16de39e
+    read: Case count, Hospitalized count, Death count (one mark each) and the County table's outbreak grand total.
+  - retrieved_at: '2026-12-26T05:43:53Z'
+    url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Outbreaks (Select Year 2025)
+    user_agent: health-data-registry/0.0.1 (+https://github.com/jtouley/health-data-registry)
+    raw_sha256: 80c94adbea702297cfff1419503c82d552d06357dae656fee95363d9643c18cf
+    read: Case count, Hospitalized count, Death count (one mark each) and the County table's outbreak grand total.
+- property: openQuestions
+  value:
+  - The year picker offers 2025 and 2026 (read 2026-12-26). A 2027 entry needs the catalog to list 2027.
+  - The Death count worksheet also carries a hospitalization sum that is not the hospitalized count; it is not read.
+  - 'Licence: michigan.gov''s policies forbid copying without written permission; storage decided by the maintainer
+    on 23 Dec 2026 (private store, never published). MDHHS''s written permission has not been sought.'

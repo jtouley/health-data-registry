@@ -2,7 +2,8 @@
 version: 2
 models:
 - name: stg_mdhhs_measles_county
-  description: One row per Michigan county and stored read date.
+  description: 'One row per Michigan county, year and stored read date. Staging reshapes the raw load (field_by_value):
+    one row per raw row; no row is dropped.'
   config:
     materialized: table
     contract:
@@ -13,10 +14,15 @@ models:
   meta:
     contract: contracts/mdhhs_measles_county.odcs.yaml
     contract_id: mdhhs_measles_county
-    contract_version: 0.6.1
+    contract_version: 0.7.0
     primary_key: &id001
     - county
     - read_date
+    staging_extensions:
+    - name: field_by_value
+      hook: staging
+      rows_per_row: 1
+      adds_to_grain: []
   data_tests:
   - one_row_per_key:
       name: stg_mdhhs_measles_county_one_row_per_county_read_date
@@ -25,7 +31,7 @@ models:
   columns:
   - name: view
     data_type: varchar
-    description: The dashboard view the row was read from (CaseMap); for provenance.
+    description: The dashboard tab the row was read from; for provenance.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -38,7 +44,7 @@ models:
         name: stg_mdhhs_measles_county_view_not_null
   - name: worksheet
     data_type: varchar
-    description: The dashboard worksheet the row was read from (Case By Cty Map); for provenance.
+    description: The dashboard worksheet the row was read from; for provenance.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -49,9 +55,20 @@ models:
     data_tests:
     - not_null:
         name: stg_mdhhs_measles_county_worksheet_not_null
+  - name: year
+    data_type: bigint
+    description: The year picked in the dashboard's 'Select Year' filter when the row was read.
+    meta:
+      logical_type: integer
+      physical_type: BIGINT
+      source_field: period
+      unit: null
+      codes: []
+      missing_codes: []
   - name: county
     data_type: varchar
-    description: The Michigan county MDHHS assigns the cases to, by its plain name (e.g. Washtenaw, St. Joseph).
+    description: 'The Michigan county of residence, by its plain name (e.g. Washtenaw, St. Joseph): MDHHS counts
+      cases "among county residents".'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -64,8 +81,7 @@ models:
         name: stg_mdhhs_measles_county_county_not_null
   - name: case_indicator
     data_type: varchar
-    description: 'The map''s colour key for the county: whether it has outbreak-associated cases, other reported
-      cases, or none.'
+    description: The earlier dashboard map's colour key for the county. Only on reads of the earlier dashboard.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -75,45 +91,44 @@ models:
       missing_codes: []
   - name: total_cases
     data_type: bigint
-    description: Measles cases MDHHS reports in the county, outbreak-associated or not.
+    description: All confirmed measles cases among county residents, including outbreak cases, as MDHHS defines
+      Total Cases.
     meta:
       logical_type: integer
       physical_type: BIGINT
-      source_field: SUM(c_Total Cases Reported) (alias)
+      source_field: county_total_cases
       unit: cases
       codes: []
       missing_codes: []
   - name: outbreak_cases
     data_type: bigint
-    description: Of the county's reported measles cases, those MDHHS counts as part of an outbreak; a subset of
-      total_cases.
+    description: Of the county's cases, those identified as part of an outbreak (three or more linked cases); a
+      subset of total_cases.
     meta:
       logical_type: integer
       physical_type: BIGINT
-      source_field: SUM(c_Outbreak Cases) (alias)
+      source_field: county_outbreak_cases
       unit: cases
       codes: []
       missing_codes: []
   - name: total_cases_flag
     data_type: varchar
-    description: A suppression marker on the county's reported cases, exactly as the dashboard would show it (such
-      as '<6'). The Case Map showed none on 2026-11-24, so no marker is quoted; this column is read so that a count
-      the dashboard starts to suppress comes back empty with its marker, never as a number.
+    description: A suppression marker on total_cases, exactly as the dashboard would show it (such as '<6'); read
+      so that a count the dashboard starts to suppress comes back empty with its marker, never as a number.
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: SUM(c_Total Cases Reported) flag
+      source_field: county_total_flag
       unit: null
       codes: []
       missing_codes: []
   - name: outbreak_cases_flag
     data_type: varchar
-    description: A suppression marker on the county's outbreak-associated cases, exactly as shown; none was shown
-      on 2026-11-24 (see total_cases_flag).
+    description: A suppression marker on outbreak_cases, exactly as shown.
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: SUM(c_Outbreak Cases) flag
+      source_field: county_outbreak_flag
       unit: null
       codes: []
       missing_codes: []
@@ -134,9 +149,8 @@ models:
         name: stg_mdhhs_measles_county_read_date_not_null
   - name: revised_after
     data_type: date
-    description: 'For a county whose totals differ from the read before: the date of that earlier read. The change
-      is between two read dates, not cases by date of onset. Empty when the totals are the same or there is no earlier
-      read.'
+    description: 'For a row that differs from the read before: the date of that earlier read. The change is between
+      two read dates, not cases by date of illness.'
     meta:
       logical_type: date
       physical_type: DATE

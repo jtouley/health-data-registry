@@ -159,9 +159,8 @@ def test_ed_shares_are_never_summed(catalogue: Registry, tmp_path: Path) -> None
 
 
 def measles(county: str, total: int, outbreak: int) -> dict[str, Any]:
-    return {"view": "CaseMap", "worksheet": "Case By Cty Map", "County (alias)": county,
-            "c_Case Indicator (alias)": "Reported Case(s)", "SUM(c_Total Cases Reported) (alias)": total,
-            "SUM(c_Outbreak Cases) (alias)": outbreak}  # fmt: skip
+    return {"view": "Outbreaks", "worksheet": "Outbreak map", "period": 2026, "County (alias)": county,
+            "SUM(County case count) (alias)": total, "SUM(Outbreak case count) (alias)": outbreak}  # fmt: skip
 
 
 def test_outbreak_measles_cases_are_never_added_to_all_cases(catalogue: Registry, tmp_path: Path) -> None:
@@ -172,8 +171,12 @@ def test_outbreak_measles_cases_are_never_added_to_all_cases(catalogue: Registry
     assert '"total_cases"' in total.sql and '"outbreak_cases"' not in total.sql
     eng = engine(catalogue, tmp_path, "mdhhs_measles_county",
                  [measles("Washtenaw", 30, 24), measles("St. Joseph", 7, 0), measles("Alcona", 0, 0)])  # fmt: skip
-    assert eng.query_metric("mdhhs_measles_county", "measles_cases_reported")["rows"][0][0] == 37
-    assert eng.query_metric("mdhhs_measles_county", "outbreak_measles_cases_reported")["rows"][0][0] == 24
+    for metric, want in (
+        ("measles_cases_reported", [0, 7, 30]),
+        ("outbreak_measles_cases_reported", [0, 0, 24]),
+    ):
+        got = eng.query_metric("mdhhs_measles_county", metric, group_by=["county"])["rows"]
+        assert sorted(r[1] for r in got) == want
 
 
 # ------------------------------------------------ COVID-19 deaths by day; cases and deaths by age, sex, race, ethnicity

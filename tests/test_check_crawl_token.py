@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 import re
 import warnings
@@ -52,7 +53,14 @@ def _restore_logging() -> Iterator[None]:
 
 def test_the_datasets_are_the_ones_the_jobs_use(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("HDR_PRIVATE_HF_OWNER", "someone")
-    used = script.datasets(load_registry())
+    reg = load_registry()
+    # One dashboard marked blocked, so the report's leaving it out is still seen when the catalog blocks none.
+    ds = reg.get("mdhhs_measles_county")
+    assert ds.entry.history is not None
+    rule = ds.entry.history.model_copy(update={"blocked": "sends no data"})
+    ds = dataclasses.replace(ds, entry=ds.entry.model_copy(update={"history": rule}))
+    reg = dataclasses.replace(reg, datasets={**reg.datasets, ds.id: ds})
+    used = script.datasets(reg)
     assert all(r.startswith("someone/health-data-registry-") for repos in used.values() for r in repos)
     croi = "someone/health-data-registry-private-croi-abstracts-"
     assert used["crawl-croi.yml"] == {
@@ -65,8 +73,8 @@ def test_the_datasets_are_the_ones_the_jobs_use(monkeypatch: pytest.MonkeyPatch)
     # The report's read check asks for every private store; a blocked source's is left out here.
     asked: list[str] = []
     read_check = load_script("scripts/read_check.py")
-    read_check.private_stores(load_registry(), Path(), lambda _lake, ds: asked.append(ds.id))
-    blocked = {d.id for d in load_registry() if d.entry.history and d.entry.history.blocked}
+    read_check.private_stores(reg, Path(), lambda _lake, ds: asked.append(ds.id))
+    blocked = {d.id for d in reg if d.entry.history and d.entry.history.blocked}
     assert blocked & set(asked)
     assert used["crawl-report.yml"] == {naming.private_dataset(i, "someone") for i in set(asked) - blocked}
     assert all(used.values())

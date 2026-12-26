@@ -1,0 +1,39 @@
+dataset: mdhhs_measles_weekly
+version: 0.1.0
+dimensions:
+- name: week_ending
+  column: week_ending
+  type: time
+  grain: week
+  non_additive: false
+  description: The Saturday ending the week.
+- name: year
+  column: year
+  type: time
+  grain: year
+  non_additive: false
+  description: The year picked on the dashboard. A week that spans two years holds each year's cases under that
+    year.
+measures:
+- name: cases
+  column: cases
+  kind: count
+  unit: cases
+  description: Measles cases in the week.
+metrics:
+- name: weekly_measles_cases
+  description: Measles cases in Michigan in each week.
+  measure: cases
+  aggregation: sum
+  exclude_total_rows: false
+  filters: []
+  uncertainty: none
+  uncertainty_reason: A count, with no interval.
+series:
+- condition: measles
+  label: Measles cases in Michigan by week (MDHHS)
+  metric: weekly_measles_cases
+  measure: cases
+  place_coverage: Michigan statewide (as MDHHS reports it)
+  place_is: Michigan
+  time_dimension: week_ending

@@ -1,35 +1,67 @@
 dataset: mdhhs_measles_county
-# 0.2.0: the county totals are kept as dated reads, so each is a running total read on one date (read_date).
-version: 0.2.0
-# Counties and the map's key add up: one row per county and no total row (the contract's grain check and totalRows).
+version: 0.3.0
 dimensions:
-  - {name: read_date, column: read_date, type: time, non_additive: true, non_additive_reason: "each county's figure is the running total the dashboard showed on that date, so adding dates counts the same cases again", description: "The date the dashboard was read and showed this total; not a date of illness."}
-  - {name: county, column: county, type: categorical, non_additive: false, description: "Michigan county the cases are assigned to."}
-  - {name: case_indicator, column: case_indicator, type: categorical, non_additive: false, description: "The map's key: outbreak-associated, other reported, or no reported cases."}
+- name: year
+  column: year
+  type: time
+  grain: year
+  non_additive: true
+  non_additive_reason: each year's figure is its own count; adding years mixes them
+  description: The year picked on the dashboard.
+- name: county
+  column: county
+  type: categorical
+  non_additive: false
+  description: Michigan county of residence.
+- name: read_date
+  column: read_date
+  type: categorical
+  non_additive: true
+  non_additive_reason: each read shows the year's figures again, so adding reads counts the same cases twice
+  description: The date the dashboard was read; not a date of illness.
 measures:
-  - {name: measles_cases, column: total_cases, kind: running_count, unit: "cases", description: "Measles cases MDHHS had reported in the county, as the dashboard showed it on the read date."}
-  - {name: outbreak_measles_cases, column: outbreak_cases, kind: running_count, unit: "cases", description: "Outbreak-associated measles cases in the county (a subset of the reported cases)."}
+- name: measles_cases
+  column: total_cases
+  kind: count
+  unit: cases
+  description: Confirmed measles cases among county residents, outbreak cases included.
+- name: outbreak_measles_cases
+  column: outbreak_cases
+  kind: count
+  unit: cases
+  description: Cases MDHHS identifies as part of an outbreak; a subset of all cases.
 metrics:
-  - name: measles_cases_reported
-    description: "Measles cases MDHHS reports, added up over the counties asked for."
-    measure: measles_cases
-    aggregation: sum
-    exclude_total_rows: false
-    filters: []
-    single_value_of: [read_date]
-  - name: outbreak_measles_cases_reported
-    description: "Outbreak-associated measles cases MDHHS reports, added up over the counties asked for; never added to measles_cases_reported."
-    measure: outbreak_measles_cases
-    aggregation: sum
-    exclude_total_rows: false
-    filters: []
-    single_value_of: [read_date]
-# The running total as read on each date: a difference between two dates is the change between two reads, never
-# cases by date of onset.
+- name: measles_cases_reported
+  description: Confirmed measles cases for a county and year, from the newest read that has them.
+  measure: measles_cases
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - year IS NOT NULL
+  newest_release: read_date
+  uncertainty: none
+  uncertainty_reason: A count, with no interval.
+- name: outbreak_measles_cases_reported
+  description: Measles cases part of an outbreak for a county and year, from the newest read; part of the total,
+    never added to it.
+  measure: outbreak_measles_cases
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - year IS NOT NULL
+  newest_release: read_date
+  uncertainty: none
+  uncertainty_reason: A count, with no interval.
 series:
-  - condition: measles
-    label: "Measles cases reported to date in Michigan counties, as the MDHHS dashboard showed them on each read date"
-    metric: measles_cases_reported
-    measure: cases
-    location_dimension: county
-    time_dimension: read_date
+- condition: measles
+  label: Confirmed measles cases by Michigan county and year (MDHHS)
+  metric: measles_cases_reported
+  measure: cases
+  location_dimension: county
+  time_dimension: year
+- condition: measles
+  label: Of those, measles cases MDHHS counts as part of an outbreak, by county and year
+  metric: outbreak_measles_cases_reported
+  measure: cases
+  location_dimension: county
+  time_dimension: year

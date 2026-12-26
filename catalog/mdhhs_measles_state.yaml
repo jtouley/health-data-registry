@@ -1,0 +1,120 @@
+id: mdhhs_measles_state
+title: Michigan statewide measles cases, hospitalizations, deaths and outbreak cases by year (MDHHS)
+summary: 'MDHHS Measles Tracking Dashboard: statewide confirmed measles cases, hospitalizations, deaths and outbreak
+  cases, 2025 and 2026. Private copy, never published.'
+agency: Michigan Department of Health and Human Services
+publisher: Michigan Department of Health and Human Services (MDHHS)
+level: state
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- vaccine_preventable
+years:
+  start: 2025
+  end: null
+geography:
+- state
+shape: frequency_table
+grain: One row is one statewide figure (confirmed cases, hospitalizations, deaths or outbreak cases) for one year.
+refresh: daily
+licence:
+  id: michigan-gov-policies
+  name: michigan.gov's terms, which forbid copying without the State's written permission; kept only in a private
+    store, and never published
+  redistribution: false
+  terms_url: https://www.michigan.gov/som/footer/policies
+citation: Michigan Department of Health and Human Services. Measles Tracking Dashboard. https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Summary
+  (accessed <retrieved_at>).
+apa:
+  author: Michigan Department of Health and Human Services
+source:
+  portal: tableau
+  host: mdhhstableau-public.michigan.gov
+  dataset: MeaslesTrackingDashboardv2
+  landing_url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Summary
+  api_url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2
+  government_host: true
+  browser: true
+  tableau:
+    views:
+    - view: Summary
+      worksheets:
+        Case count: 7532095a9150bd35abfd142fda4f014e83e6dea3a9a2949e96e8f8b33121bff8
+        Hospitalized count: b22ca9a95e066f7acee108bdaca1264decdbeb90e36406b73802eb7b6abe9156
+        Death count: 36ff04121f5638b7e957434dc1c35e22dd186092908ab18d195bdfbccc2b5ab8
+      period: '2025'
+      filters:
+        Year (str): '2025'
+      shows:
+        Year (str) (alias): '2025'
+    - view: Summary
+      worksheets:
+        Case count: 7532095a9150bd35abfd142fda4f014e83e6dea3a9a2949e96e8f8b33121bff8
+        Hospitalized count: b22ca9a95e066f7acee108bdaca1264decdbeb90e36406b73802eb7b6abe9156
+        Death count: 36ff04121f5638b7e957434dc1c35e22dd186092908ab18d195bdfbccc2b5ab8
+      period: '2026'
+      filters:
+        Year (str): '2026'
+      shows:
+        Year (str) (alias): '2026'
+    - view: Outbreaks
+      worksheets:
+        County table: 572fbf568bf23abd554708197b07c2a76a151b6ee9ae09bd9f065954bf338698
+      period: '2025'
+      filters:
+        Year (str): '2025'
+      shows:
+        AGG(Year title heading) (alias): '2025'
+      only_marks: &id001
+        County table:
+          County (alias): '%all%'
+          outbreak_case (alias): Outbreak Cases
+    - view: Outbreaks
+      worksheets:
+        County table: 572fbf568bf23abd554708197b07c2a76a151b6ee9ae09bd9f065954bf338698
+      period: '2026'
+      filters:
+        Year (str): '2026'
+      shows:
+        AGG(Year title heading) (alias): '2026'
+      only_marks: *id001
+  extensions:
+  - name: field_by_value
+    hook: staging
+    args:
+      by: worksheet
+      fields:
+        figure_count:
+          Case count: SUM(cases (By!Date)) (alias)
+          Hospitalized count: SUM(cases (By!Hospitalization)) (alias)
+          Death count: SUM(cases (By!Died)) (alias)
+          County table: AGG(cases w 0s) (alias)
+codebook_url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Summary
+caveats:
+- The figures are the dashboard's statewide counts for the year picked in its 'Select Year' filter (2025 or 2026),
+  not a measles season.
+- 'Outbreak cases are part of confirmed cases and are never added to them. MDHHS: "Outbreak Cases have been identified
+  as being part of an outbreak, defined as three or more linked cases." (Outbreaks tab, read 2026-12-26)'
+- A later read can differ; the latest read is shown, and earlier reads are kept.
+- 'michigan.gov''s terms forbid copying its content without the State''s written permission. A private copy is kept
+  and used only to answer questions here: never published, and the terms are shown with every answer.'
+- The dashboard's exposure-site lists (sites with street addresses) are never read.
+gbd:
+  location_column: null
+  causes:
+  - condition: measles
+    cause: Measles
+    pathogen: null
+hosting: private
+private_store: records
+history:
+  read_every_days: 1
+  key:
+  - view
+  - worksheet
+  - period
+  keep: latest_of_each
+contract: contracts/mdhhs_measles_state.odcs.yaml
+semantic_model: semantic/mdhhs_measles_state.yaml
+status: draft
