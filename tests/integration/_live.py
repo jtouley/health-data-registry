@@ -19,7 +19,9 @@ from typing import Any
 import duckdb
 import yaml
 
-from health_data_registry.registry import SemanticModel, unpinned_non_additive
+from health_data_registry.adapters import pages
+from health_data_registry.crawl import fetcher, shared_robots
+from health_data_registry.registry import SemanticModel, load_registry, unpinned_non_additive
 from health_data_registry.staging import PLAIN_NUMBER, ungroup, ungrouped_sql
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -36,6 +38,13 @@ def load(dataset_id: str) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any
     con = yaml.safe_load((ROOT / cat["contract"]).read_text(encoding="utf-8"))
     sem = yaml.safe_load((ROOT / cat["semantic_model"]).read_text(encoding="utf-8"))
     return cat, con, sem
+
+
+def as_refreshed(dataset_id: str) -> list[dict[str, Any]]:
+    """Every record of a source, read the way a refresh reads it: the catalog's own host, the polite getter."""
+    reg = load_registry()
+    got = pages(reg.get(dataset_id).entry, fetcher(reg, None, robots=shared_robots(reg)))
+    return [r for page in got for r in page.records]
 
 
 def get_bytes(cat: Mapping[str, Any], url: str) -> bytes:

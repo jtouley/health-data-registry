@@ -1,0 +1,63 @@
+id: cdc_hai_progress_clabsi
+title: "Central line-associated bloodstream infection (CLABSI) standardized infection ratios by state, acute care hospitals, 2024 (NHSN HAI Progress Report)"
+summary: "CDC's 2024 state-by-state CLABSI standardized infection ratios for acute care hospitals, with observed and predicted infections, 95% interval, from the National and State HAI Progress Report."
+agency: CDC
+publisher: "Centers for Disease Control and Prevention, National Healthcare Safety Network (NHSN)"
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [hais_amr]
+years: {start: 2024, end: 2024}
+geography: [nation, state]
+shape: estimate_table
+grain: "One row is one state, D.C. or other reporting area (or 'All US') for 2024: observed and predicted central line-associated bloodstream infections, the standardized infection ratio with its 95% interval."
+refresh: annual
+licence:
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: "Centers for Disease Control and Prevention. 2024 National and State Healthcare-Associated Infections Progress Report, acute care hospitals, Table 3a. https://www.cdc.gov/healthcare-associated-infections/php/data/progress-report.html (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
+source:
+  type: https_file
+  host: www.cdc.gov
+  dataset: hai-progress-report-2024-sir-ach-table-3a
+  landing_url: https://www.cdc.gov/healthcare-associated-infections/php/data/progress-report.html
+  api_url: https://www.cdc.gov/healthcare-associated-infections/media/excel/2024-SIR-ACH.xlsx
+  https_file:
+    format: xlsx
+    sheet: "Table 3a-State CLABSI Data"
+    header_row: 5
+    header_rows_above: 1
+    header_separator: " | "
+    skip_footer_rows: 17
+    # The year is printed only in the title rows; the second names it (read 2026-12-25).
+    printed_fields:
+      - {field: report_year, row: 2, pattern: "NHSN Acute Care Hospitals reporting during (\\d{4})"}
+codebook_url: https://www.cdc.gov/healthcare-associated-infections/php/data/progress-report.html
+caveats:
+  - "A standardized infection ratio (SIR) is observed events divided by the number predicted from a national baseline (CDC's 2015 baseline and risk adjustment, the workbook's READ ME sheet). It is not a rate per patient or per 100,000, and SIRs of different states or years are never added or averaged."
+  - "Acute care hospitals reporting to NHSN during 2024 only (CDC's table). All locations (ICUs, wards and neonatal ICUs); CLABSIs identified as Mucosal Barrier Injury are excluded from the SIRs (CDC's footnote 1)."
+  - "A '.' is what CDC prints where it did not calculate a figure; SIRs need at least 5 hospitals reporting that infection in the state (CDC's footnote 4). It is never zero."
+  - "Hospitals differ in patients and practice; the ratio is risk-adjusted by CDC's baseline, not a measure of how good a hospital or state is."
+gbd:
+  location_column: null
+  causes: []
+  no_cause: "a standardized infection ratio is not a GBD measure"
+conditions:
+  dimension: null
+  # Provenance: the sheet's title rows name the infection.
+  source: "Table 3a covers one infection only: central line-associated bloodstream infections (CLABSI), as CDC's title names it."
+  labels:
+    - "CLABSI"
+  aliases:
+    - alias: "central line-associated bloodstream infection"
+      label: "CLABSI"
+      source: "https://www.cdc.gov/healthcare-associated-infections/media/excel/2024-SIR-ACH.xlsx (Table 3a title: Central line-associated bloodstream infections (CLABSI); read 2026-12-25)"
+      review: publisher_codebook
+contract: contracts/cdc_hai_progress_clabsi.odcs.yaml
+semantic_model: semantic/cdc_hai_progress_clabsi.yaml
+status: draft
+hosting: public

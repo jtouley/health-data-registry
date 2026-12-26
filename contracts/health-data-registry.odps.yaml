@@ -329,6 +329,14 @@ outputPorts:
     customProperties:
     - property: hosted
       value: true
+  - name: cdc_flu_vaccine_effectiveness
+    description: CDC's season-by-season adjusted overall influenza vaccine effectiveness, with the study, its sites, number of patients and 95% confidence interval as printed.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_flu_vaccine_effectiveness
+    customProperties:
+    - property: hosted
+      value: true
   - name: cdc_fluvaxview_coverage
     description: FluVaxView influenza vaccination coverage, everyone 6 months and older, by season, month, place and age or race and ethnicity group, 2009-10 onward, with CDC's 95% intervals (as published text) and codes.
     type: tables
@@ -350,6 +358,14 @@ outputPorts:
     type: tables
     version: 0.4.1
     contractId: cdc_foodnet_annual
+    customProperties:
+    - property: hosted
+      value: true
+  - name: cdc_hai_progress_clabsi
+    description: CDC's 2024 state-by-state CLABSI standardized infection ratios for acute care hospitals, with observed and predicted infections, 95% interval, from the National and State HAI Progress Report.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_hai_progress_clabsi
     customProperties:
     - property: hosted
       value: true
@@ -742,6 +758,14 @@ outputPorts:
     type: tables
     version: 0.3.0
     contractId: cdc_tb_reporting_areas
+    customProperties:
+    - property: hosted
+      value: true
+  - name: cdc_vsd_pregnancy_flu_vax
+    description: Weekly cumulative percent of pregnant women 18-49 years in Vaccine Safety Datalink sites who had a flu shot, overall and by race and ethnicity, 2019-20 season on.
+    type: tables
+    version: 0.1.0
+    contractId: cdc_vsd_pregnancy_flu_vax
     customProperties:
     - property: hosted
       value: true
