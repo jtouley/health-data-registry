@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import tools
+from health_data_registry import next_steps, tools
 from health_data_registry.registry import load_registry
 from tests.toy_lake_helpers import toy_lake
 
@@ -69,3 +69,21 @@ def test_a_plain_count_or_rate_gets_no_plan(question: str) -> None:
     out: Any = tools.suggest_datasets(load_registry(), question, fmt="json")
     assert "plan" not in out and "gbd_context" not in out
     assert not any("PubMed" in str(n) or "OpenAlex" in str(n) for n in out["notes"])
+
+
+def test_a_county_gbd_call_is_for_the_state_and_only_background(tmp_path: Path) -> None:
+    reg, eng = toy_lake(tmp_path)
+    out: Any = tools.get_aligned_with_gbd(
+        reg, eng, condition="syphilis", locations=["Wayne County, Michigan"], fmt="json"
+    )
+    (line,) = out["gbd_context"]
+    assert "locations=['Michigan']" in line and not line.startswith("1.")
+    assert any("go no lower than the state" in n for n in out["notes"])
+
+
+def test_a_call_given_for_two_reasons_is_listed_once() -> None:
+    step = next_steps.pubmed_search("Legionellosis AND Michigan")
+    lines = next_steps.plan([step.because("First."), step.because("Second."), step.because("First.")])
+    assert lines == [
+        "1. PubMed connector: search_articles(query='Legionellosis AND Michigan'). Why: First. Second."
+    ]
