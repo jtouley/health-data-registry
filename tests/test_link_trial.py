@@ -14,11 +14,13 @@ from health_data_registry import discovery, fetch
 from health_data_registry import link_finder as lf
 from health_data_registry import link_trial as lt
 from health_data_registry.access import stopped_until
+from health_data_registry.crawl import REFUSALS
 from health_data_registry.link_profile import profile
 from health_data_registry.sitemaps import Pace
 from tests.scan_settings_helpers import write_settings
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "settings"
+ROOT = Path(__file__).resolve().parents[1]
 HOST = "https://www.example.gov"
 CSV = b"Year,County,Cases,Note\n2024,Alpha,12,\n2024,Beta,*,\n2025,Alpha,9,\n2025,Beta,30,x\n2025,Gamma,4,\n"
 PEOPLE = b"Onset Date,Age,Sex,City\n1/2/2025,44,F,Alpha\n"
@@ -139,3 +141,38 @@ def test_a_person_level_file_is_kept_flagged_and_never_drafted(tmp_path: Path) -
     drafted = rows[f"{HOST}/b.csv"]["draft"]
     assert (tmp_path / "out" / "links" / "drafts" / drafted / "catalog" / f"{drafted}.yaml").is_file()
     assert counts["drafts"] == 1 and "person-level" not in counts
+
+
+def _folders(tmp_path: Path) -> tuple[Path, Path]:
+    settings = tmp_path / "settings"
+    settings.mkdir()
+    write_settings(settings)
+    (settings / "link_finder.yaml").write_bytes((FIXTURES / "link_finder.yaml").read_bytes())
+    return settings, tmp_path / "previous"
+
+
+def test_the_commands_print_counts_and_never_an_address(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings, previous = _folders(tmp_path)
+    _scored(previous, [(f"{HOST}/a.csv", "csv", 0.95)])
+    monkeypatch.setattr(lt, "browser_get", lambda *a: lambda url, hosts: _got(url, CSV))
+    # robots.txt is read by the browser too: a fake one, so nothing is requested.
+    monkeypatch.setattr(ds, "browser_fetch_page", lambda *a, **k: lambda url, hosts: b"")
+    monkeypatch.delenv(discovery.KEY_ENV, raising=False)
+    monkeypatch.setenv("HDR_HOST_STOPS", str(tmp_path / "hosts"))
+    token = REFUSALS.set(None)
+    try:
+        assert lt.command(ROOT, settings, previous, tmp_path / "out", tmp_path / "hosts") == 0
+    finally:
+        REFUSALS.reset(token)
+    lf.write_csv(
+        previous / lf.LINKS_CSV, ["page_url", "url", "text"], [{"page_url": "p", "url": f"{HOST}/x"}]
+    )
+    assert lf.score_command(ROOT, settings, previous, tmp_path / "scored") == 0
+    said = capsys.readouterr().out
+    assert "read: 1" in said and "waiting: 1" in said and "example" not in said
+    assert lf.check_command(ROOT, settings, None, None) == 1  # no key: nothing is asked
+    (settings / "link_finder.yaml").unlink()
+    assert lt.command(ROOT, settings, previous, tmp_path / "out", tmp_path / "hosts") == 1
+    assert lf.score_command(ROOT, settings, previous, tmp_path / "out") == 1

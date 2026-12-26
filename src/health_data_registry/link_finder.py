@@ -198,8 +198,9 @@ def write_csv(path: Path, columns: Sequence[str], rows: Iterable[Mapping[str, An
     ds.write_text(path, text.getvalue())
 
 
-def _as[Row](cls: type[Row], row: Mapping[str, str]) -> Row:
-    return cls(**{f.name: row.get(f.name, "") for f in fields(cls)})  # type: ignore[arg-type]
+def _link(row: Mapping[str, str]) -> Link:
+    """A recorded or scored row as a Link; a field the row lacks is empty."""
+    return Link(**{f.name: row.get(f.name, "") for f in fields(Link)})
 
 
 class LinkLog:
@@ -212,7 +213,7 @@ class LinkLog:
         self.known = {clean_address(p.loc) for p in listed}
         self.pages: dict[str, list[Link]] = {}
         for row in discovery.read_csv(previous / LINKS_CSV) if previous is not None else []:
-            link = _as(Link, row)
+            link = _link(row)
             self.pages.setdefault(link.page_url, []).append(link)
         self.queued: set[str] = set()
 
@@ -411,7 +412,7 @@ def recorded(folder: Path) -> dict[str, tuple[Link, int]]:
     nothing else."""
     out: dict[str, tuple[Link, set[str]]] = {}
     for row in discovery.read_csv(folder / LINKS_CSV):
-        link = _as(Link, row)
+        link = _link(row)
         best, pages = out.setdefault(link.url, (link, set()))
         pages.add(link.page_url)
         if not best.text and link.text:
@@ -532,7 +533,7 @@ def known_links(registry: Iterable[Any], negatives: Path, previous: Path | None)
         out.update({url: (link, True) for url, (link, _) in recorded(previous).items() if url in held})
         for row in discovery.read_csv(previous / SCORED_CSV):
             if row.get("rule") in ("site navigation", "mail or social link"):
-                out.setdefault(row["url"], (_as(Link, row), False))
+                out.setdefault(row["url"], (_link(row), False))
     return list(out.values())
 
 
