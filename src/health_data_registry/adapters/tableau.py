@@ -567,6 +567,14 @@ def _read_every_time(entry: CatalogEntry) -> list[TableauView]:
     return [v for v in spec.views if not v.once] if spec else []
 
 
+def _views_of(entry: CatalogEntry, live: bool) -> list[TableauView]:
+    """The views one read opens: a live read leaves out those read once."""
+    spec = entry.source.tableau
+    if spec is None:  # pragma: no cover - the catalog model requires it for this portal
+        raise TableauLayoutError(f"{entry.id}: no tableau views are catalogued")
+    return _read_every_time(entry) if live else spec.views
+
+
 def pages(
     entry: CatalogEntry,
     fetcher: Fetcher,
@@ -577,13 +585,9 @@ def pages(
 ) -> Iterator[Page]:
     """One page per catalogued view: the declared worksheets' records, each tagged with view and worksheet
     (and with the period, where the catalog declares the view's)."""
-    spec = entry.source.tableau
-    if spec is None:  # pragma: no cover - the catalog model requires it for this portal
-        raise TableauLayoutError(f"{entry.id}: no tableau views are catalogued")
     left = max_rows
     wanted = set(fields) if fields else None
-    views = _read_every_time(entry) if live else spec.views
-    for view, chosen in ((v, c) for v in views for c in _choices(v)):
+    for view, chosen in ((v, c) for v in _views_of(entry, live) for c in _choices(v)):
         raw, sheets = _read_view(entry, fetcher, view, chosen)
         _check_declared_captions(entry.id, view, sheets)
         period = _period_tag(entry.id, view, raw.content)

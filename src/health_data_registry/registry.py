@@ -290,22 +290,10 @@ class TableauView(_Strict):
         # Each combination of values is one page load on the publisher's host.
         if len(self.filters) > 3 or math.prod(len(v) for v in self.filters.values()) > 24:
             raise ValueError("filters take at most 3 filters and 24 combinations of their values")
-        if reserved := sorted({"view", "worksheet", "period"} & {*self.filters, *self.reports}):
+        if reserved := sorted({"view", "worksheet", "period"} & set(self.filters)):
             raise ValueError(
                 f"filters can't be named {reserved[0]}: the adapter writes that field on every row"
             )
-        if both := sorted(set(self.filters) & set(self.reports)):
-            raise ValueError(f"reports names {both[0]}, which filters already writes")
-        if any(not n.strip() or len(n) > 100 for n in self.reports) or len(set(self.reports)) != len(
-            self.reports
-        ):
-            raise ValueError("reports lists filter names, each once")
-        if self.once and not self.filters:
-            raise ValueError("a view read once names the values it reads in filters")
-        if self.period_text is not None:
-            if self.period is not None:
-                raise ValueError("a view declares period or period_text, not both")
-            safe_pattern(self.period_text, groups=1)
         for name, values in self.filters.items():
             if (
                 not name.strip()
@@ -323,6 +311,25 @@ class TableauView(_Strict):
             raise ValueError(f"only_marks names a worksheet this view doesn't read: {unknown[0]}")
         if any(not fields for fields in self.only_marks.values()):
             raise ValueError("only_marks names at least one field for a worksheet")
+        return self
+
+    @model_validator(mode="after")
+    def _written(self) -> TableauView:
+        """What else the adapter writes on a row, and which views are read once."""
+        if reserved := sorted({"view", "worksheet", "period"} & set(self.reports)):
+            raise ValueError(f"reports can't name {reserved[0]}: the adapter writes that field on every row")
+        if both := sorted(set(self.filters) & set(self.reports)):
+            raise ValueError(f"reports names {both[0]}, which filters already writes")
+        if any(not n.strip() or len(n) > 100 for n in self.reports) or len(set(self.reports)) != len(
+            self.reports
+        ):
+            raise ValueError("reports lists filter names, each once")
+        if self.once and not self.filters:
+            raise ValueError("a view read once names the values it reads in filters")
+        if self.period_text is not None:
+            if self.period is not None:
+                raise ValueError("a view declares period or period_text, not both")
+            safe_pattern(self.period_text, groups=1)
         return self
 
     @field_validator("suppressed_by")
