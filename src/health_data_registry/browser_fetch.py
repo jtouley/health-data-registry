@@ -622,6 +622,7 @@ class _Redirects:
     asked: set[str] = field(default_factory=set)  # each request's network id, which its redirect steps keep
     main_frame: str | None = None
     host: str = ""  # the host the page was asked from
+    picture: bool = False  # a pictured load: an image or font that strays is just not drawn
 
     def unwanted(self, request: Any, skipped: frozenset[str], page: Any) -> bool:
         """What ``route`` never lets out: a resource not loaded, a popup's request (its redirects would go unseen), and
@@ -674,7 +675,7 @@ class _Redirects:
             return "Fetch.fulfillRequest", {"responseCode": 307, "responseHeaders": headers}
         if not self.reached(url):
             if redirected:  # a first request off the rules is just not made, as ever
-                self._refused(url, top)
+                self._refused(url, top, str(event.get("resourceType")))
         elif redirected and self.allow is not None and not self.allow(url):
             if top or not self.keep_page:  # only the link finder goes on without what was closed
                 self.closed.append(url)
@@ -704,7 +705,9 @@ class _Redirects:
         self._refused(url, not self.keep_page)
         return True
 
-    def _refused(self, url: str, own_redirect: bool) -> None:
+    def _refused(self, url: str, own_redirect: bool, kind: str = "") -> None:
+        if self.picture and kind in ("Image", "Font"):
+            return
         if own_redirect:
             self.strays.append(url)
         elif self.keep_page:
@@ -740,7 +743,7 @@ class _Redirects:
 _NO_NEW_CONTEXTS: Final = """(() => {
   const open = window.open.bind(window);
   window.open = (url, target, features) =>
-    ["_self", "_top", "_parent"].includes(target) ? open(url, target, features) : null;
+    ["_self", "_top", "_parent"].includes(String(target).toLowerCase()) ? open(url, target, features) : null;
   window.SharedWorker = undefined;
 })()"""
 
@@ -1147,7 +1150,9 @@ def browser_fetch(
             popups.append(p)
             p.close()
 
-    redirects = _Redirects(allowed_hosts, reached, allow, strays, keep_page_on_stray, host=host)
+    redirects = _Redirects(
+        allowed_hosts, reached, allow, strays, keep_page_on_stray, host=host, picture=picture
+    )
     with _unchanged_or(unchanged), playwright() as pw:
         browser = _launch(pw, launch)
         try:

@@ -88,7 +88,7 @@ def chromium(home: str) -> Iterator[Any]:
             def launch(self, **options: Any) -> Any:
                 options["args"] = [
                     "--no-proxy-server",
-                    "--host-resolver-rules=MAP *.test 127.0.0.1",
+                    "--host-resolver-rules=MAP *.test 127.0.0.1,MAP * ~NOTFOUND",
                 ]
                 options["env"] = {**options.get("env", {}), "HOME": home}
                 return pw.chromium.launch(executable_path=os.environ.get("HDR_CHROMIUM") or None, **options)

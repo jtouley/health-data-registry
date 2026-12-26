@@ -572,3 +572,15 @@ def test_first_words_go_ahead_and_a_new_word_reorders_what_waits(tmp_path: Path)
     (tmp_path / "settings" / "link_finder.yaml").write_text(yaml.safe_dump(links), encoding="utf-8")
     assert _crawl_pages(tmp_path, lambda url: asked.append(url) or page, day="2026-12-27") == 1
     assert asked[-1] == f"{B}/communicable-disease"
+
+
+def test_a_page_is_counted_before_it_is_asked_for(tmp_path: Path) -> None:
+    _folder_with(tmp_path, _grouped())
+
+    def killed(url: str) -> bytes:
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        _crawl_pages(tmp_path, killed)
+    with sqlite3.connect(tmp_path / "run" / lf.INVENTORY) as db:
+        assert db.execute("SELECT opened FROM counted").fetchall() == [(1,)]

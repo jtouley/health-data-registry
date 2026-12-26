@@ -471,6 +471,7 @@ class Inventory:
             opened += 1
             self._count(site.name, taken, 1)
             self.db.execute("UPDATE part_group SET opened = ? WHERE name = ?", (earlier + opened, group))
+            self.db.commit()  # counted before it is asked for: a job killed mid-load doesn't forget it
             if not self._open(run, fetch, site, url):  # not kept, in a replay: it takes no one's turn
                 opened -= 1
                 self._count(site.name, taken, -1)

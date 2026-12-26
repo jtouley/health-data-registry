@@ -1586,3 +1586,13 @@ def test_an_upgraded_step_is_known_however_the_address_is_written() -> None:
     devtools.step("one", "http://www.example.gov/")  # DevTools' spelling
     guard.strays.append("http://www.example.gov")  # the Location header's
     assert devtools.said == [("one", "fulfillRequest")] and guard.sent_astray() == []
+
+
+def test_a_pictured_loads_stray_image_is_not_drawn_and_never_refuses() -> None:
+    devtools = _Devtools()
+    guard = bf._Redirects(frozenset(), lambda url: "cdn.example.com" not in url, None, [], picture=True)
+    guard.watch(devtools, object())
+    devtools.step("image", "https://cdn.example.com/a.png", kind="Image")
+    assert dict(devtools.said) == {"image": "failRequest"} and guard.sent_astray() == []
+    devtools.step("script", "https://cdn.example.com/a.js", kind="Script")
+    assert guard.sent_astray() == ["https://cdn.example.com/a.js"]
