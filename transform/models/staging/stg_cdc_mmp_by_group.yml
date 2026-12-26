@@ -264,8 +264,8 @@ models:
         name: stg_cdc_mmp_by_group_race_ethnicity_not_null
   - name: age_group
     data_type: varchar
-    description: CDC's age group at the time of interview, or 'All'. 2021 and 2022 print 10-year groups (18–24,
-      25–34 ... ≥65) in some tables and 18–29 ... ≥50 in others; groups overlap across tables.
+    description: CDC's age group at the time of interview, or 'All'. The 2022 indicator tables (22a to 22c) print
+      10-year groups (18–24, 25–34 ... ≥65); every other table prints 18–29, 30–39, 40–49 and ≥50.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -436,6 +436,17 @@ models:
     data_tests:
     - not_null:
         name: stg_cdc_mmp_by_group_row_number_not_null
+  - name: unplaced_text
+    data_type: varchar
+    description: 'What of this row the reader couldn''t place: words as printed, or why (no label, no values, no
+      heading). Empty on a row read whole.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: unplaced_text
+      unit: null
+      codes: []
+      missing_codes: []
   - name: document_url
     data_type: varchar
     description: The report PDF on CDC Stacks.

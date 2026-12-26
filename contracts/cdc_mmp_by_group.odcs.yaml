@@ -434,8 +434,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: CDC's age group at the time of interview, or 'All'. 2021 and 2022 print 10-year groups (18–24, 25–34 ...
-      ≥65) in some tables and 18–29 ... ≥50 in others; groups overlap across tables.
+    description: CDC's age group at the time of interview, or 'All'. The 2022 indicator tables (22a to 22c) print 10-year
+      groups (18–24, 25–34 ... ≥65); every other table prints 18–29, 30–39, 40–49 and ≥50.
     customProperties:
     - property: role
       value: dimension
@@ -648,6 +648,27 @@ schema:
       value: attribute
     - property: sourceField
       value: row_number
+  - name: unplaced_text
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'What of this row the reader couldn''t place: words as printed, or why (no label, no values, no heading).
+      Empty on a row read whole.'
+    quality:
+    - id: every_cell_placed
+      dimension: conformity
+      severity: warn
+      type: sql
+      query: SELECT COUNT(*) FROM {object} WHERE unplaced_text IS NOT NULL
+      mustBe: 0
+      description: Every word of every row was placed in its column; a row kept with unplaced text may have an empty cell.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: unplaced_text
+    - property: mayBeEmpty
+      value: true
   - name: document_url
     physicalType: VARCHAR
     logicalType: string
@@ -714,8 +735,8 @@ customProperties:
     sex assigned at birth and gender, or answered transgender'); they are kept as printed.
   - The 2021 report on CDC Stacks is a browser print of CDC's web tables. Is there a typeset PDF of the same report that should
     replace it?
-  - 'Licence: the Stacks record says ''Public Domain'' (read 2026-12-26 on cdc/159149) and the reports that they are not copyrighted;
-    confirm for each cycle.'
+  - 'Licence: each report''s CDC Stacks record says ''Public Domain'' (all eight read 2026-12-26), and seven PDFs say the
+    report is not copyrighted; the 2021 browser print carries no statement of its own.'
 - property: evidence
   value:
   - retrieved_at: '2026-12-26'
@@ -724,6 +745,46 @@ customProperties:
     - The HIV Surveillance Special Report is not copyrighted and may be used and copied without permission.
     - Excluded are estimates with a coefficient of variation ≥ 0.30 and those based on a denominator sample size < 30.
     supports: Licence and suppression.
+  - retrieved_at: '2026-12-26'
+    url: https://stacks.cdc.gov/view/cdc/94012
+    quotes:
+    - 'Rights: Public Domain'
+    supports: Licence of the 2015 cycle report.
+  - retrieved_at: '2026-12-26'
+    url: https://stacks.cdc.gov/view/cdc/94011
+    quotes:
+    - 'Rights: Public Domain'
+    supports: Licence of the 2016 cycle report.
+  - retrieved_at: '2026-12-26'
+    url: https://stacks.cdc.gov/view/cdc/94010
+    quotes:
+    - 'Rights: Public Domain'
+    supports: Licence of the 2017 cycle report.
+  - retrieved_at: '2026-12-26'
+    url: https://stacks.cdc.gov/view/cdc/94009
+    quotes:
+    - 'Rights: Public Domain'
+    supports: Licence of the 2018 cycle report.
+  - retrieved_at: '2026-12-26'
+    url: https://stacks.cdc.gov/view/cdc/110355
+    quotes:
+    - 'Rights: Public Domain'
+    supports: Licence of the 2019 cycle report.
+  - retrieved_at: '2026-12-26'
+    url: https://stacks.cdc.gov/view/cdc/124117
+    quotes:
+    - 'Rights: Public Domain'
+    supports: Licence of the 2020 cycle report.
+  - retrieved_at: '2026-12-26'
+    url: https://stacks.cdc.gov/view/cdc/149083
+    quotes:
+    - 'Rights: Public Domain'
+    supports: Licence of the 2021 cycle report.
+  - retrieved_at: '2026-12-26'
+    url: https://stacks.cdc.gov/view/cdc/159149
+    quotes:
+    - 'Rights: Public Domain'
+    supports: Licence of the 2022 cycle report.
   - retrieved_at: '2026-12-26'
     url: https://stacks.cdc.gov/view/cdc/94012/cdc_94012_DS1.pdf
     quotes:

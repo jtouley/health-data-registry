@@ -61,6 +61,7 @@ source:
           - report: https://stacks.cdc.gov/view/cdc/159149
             pages: [40]
             table: Table 9a
+            rows: 19
             title: "Antiretroviral therapy (ART) prescription, ART dose adherence"
             blocks:
               -
@@ -71,6 +72,7 @@ source:
           - report: https://stacks.cdc.gov/view/cdc/159149
             pages: [54]
             table: Table 22a
+            rows: 29
             title: "Self-rated health and unmet needs for mental health services"
             blocks:
               -
@@ -79,6 +81,7 @@ source:
           - report: https://stacks.cdc.gov/view/cdc/159149
             pages: [55]
             table: Table 22b
+            rows: 29
             title: "Unstable housing or homelessness, unemployment, and hunger/food insecurity"
             blocks:
               -
@@ -88,6 +91,7 @@ source:
           - report: https://stacks.cdc.gov/view/cdc/159149
             pages: [56]
             table: Table 22c
+            rows: 29
             title: "Median HIV stigma scores"
             blocks:
               -
@@ -95,6 +99,7 @@ source:
           - report: https://stacks.cdc.gov/view/cdc/149083
             pages: [58, 59]
             table: Table 9a
+            rows: 38
             title: "Antiretroviral therapy (ART) prescription, ART dose adherence"
             blocks:
               -
@@ -106,6 +111,7 @@ source:
           - report: https://stacks.cdc.gov/view/cdc/149083
             pages: [71, 72, 73]
             table: Table 22a
+            rows: 27
             title: "Self-rated health and unmet needs for mental"
             blocks:
               -
@@ -114,6 +120,7 @@ source:
           - report: https://stacks.cdc.gov/view/cdc/149083
             pages: [74, 75]
             table: Table 23a
+            rows: 27
             title: "Unstable housing or homelessness"
             blocks:
               -
@@ -123,6 +130,7 @@ source:
           - report: https://stacks.cdc.gov/view/cdc/149083
             pages: [76, 77]
             table: Table 24a
+            rows: 27
             title: "Median HIV stigma scores"
             blocks:
               -
@@ -130,6 +138,7 @@ source:
           - report: https://stacks.cdc.gov/view/cdc/124117
             pages: [31]
             table: Table 9
+            rows: 19
             title: "Antiretroviral therapy (ART) prescription, ART dose adherence"
             blocks:
               -
@@ -140,6 +149,7 @@ source:
           - report: https://stacks.cdc.gov/view/cdc/124117
             pages: [44, 45]
             table: Table 22
+            rows: 38
             title: "homelessness, HIV stigma, and sex without using an HIV prevention strategy"
             blocks:
               -
@@ -151,6 +161,7 @@ source:
           - report: https://stacks.cdc.gov/view/cdc/110355
             pages: [32]
             table: Table 9
+            rows: 19
             title: "Antiretroviral therapy (ART) prescription, ART dose adherence"
             blocks:
               -
@@ -161,6 +172,7 @@ source:
           - report: https://stacks.cdc.gov/view/cdc/110355
             pages: [45]
             table: Table 22
+            rows: 19
             title: "homelessness, HIV stigma, and high-risk sex"
             blocks:
               -
@@ -171,6 +183,7 @@ source:
           - report: https://stacks.cdc.gov/view/cdc/94009
             pages: [19]
             table: Table 9
+            rows: 19
             title: "Antiretroviral therapy (ART) prescription, ART dose adherence"
             blocks:
               -
@@ -181,6 +194,7 @@ source:
           - report: https://stacks.cdc.gov/view/cdc/94009
             pages: [32]
             table: Table 22
+            rows: 19
             title: "homelessness, HIV stigma, and high-risk sex"
             blocks:
               -
@@ -190,6 +204,7 @@ source:
           - report: https://stacks.cdc.gov/view/cdc/94010
             pages: [18]
             table: Table 9
+            rows: 19
             title: "Antiretroviral therapy (ART) prescription, ART dose adherence"
             blocks:
               -
@@ -200,6 +215,7 @@ source:
           - report: https://stacks.cdc.gov/view/cdc/94010
             pages: [31]
             table: Table 22
+            rows: 19
             title: "homelessness, HIV stigma, and high-risk sex"
             blocks:
               -
@@ -209,6 +225,7 @@ source:
           - report: https://stacks.cdc.gov/view/cdc/94011
             pages: [18]
             table: Table 9
+            rows: 19
             title: "Antiretroviral therapy (ART) prescription, ART dose adherence"
             blocks:
               -
@@ -219,6 +236,7 @@ source:
           - report: https://stacks.cdc.gov/view/cdc/94011
             pages: [31]
             table: Table 22
+            rows: 19
             title: "homelessness, HIV stigma, and high-risk sex"
             blocks:
               -
@@ -228,6 +246,7 @@ source:
           - report: https://stacks.cdc.gov/view/cdc/94012
             pages: [18]
             table: Table 9
+            rows: 19
             title: "Antiretroviral therapy (ART) prescription, ART dose adherence"
             blocks:
               -
@@ -238,6 +257,7 @@ source:
           - report: https://stacks.cdc.gov/view/cdc/94012
             pages: [31]
             table: Table 22
+            rows: 19
             title: "homelessness, HIV stigma, and high-risk sex"
             blocks:
               -

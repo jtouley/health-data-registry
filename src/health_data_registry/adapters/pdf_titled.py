@@ -16,9 +16,12 @@ page is read from where its words sit:
 5. A line of words with no values is a section heading when it matches one, and otherwise the start of a label that
    wrapped. A line of values with no label finishes an interval broken after its dash, or is the values of a label
    printed just above it. A line the catalog declares (label_below) finishes the label of the row above.
+6. A word that is not a value, two values in one column, a row with no label or heading and a label with no values
+   are kept on their row as unplaced, never dropped or guessed.
 
 Every text is kept as printed, footnote letters included. A wrapped interval is joined; nothing else is changed.
-Anything these rules don't settle is refused, never guessed.
+A table that isn't found, is found twice, or whose header, columns, "Total" row or row count aren't as declared is
+refused by name; the saved report stays.
 """
 
 from __future__ import annotations
@@ -50,6 +53,7 @@ class TitledSpec:
     table: str
     title: str
     blocks: tuple[tuple[str, ...], ...]
+    rows: int  # how many rows the table prints, its blocks together
     headings: re.Pattern[str]
     furniture: re.Pattern[str] | None = None
     label_below: re.Pattern[str] | None = None  # a line that finishes the label of the row above it
@@ -62,6 +66,7 @@ class TitledRow:
     section: str
     label: str
     cells: list[str | None]
+    unplaced: list[str] = field(default_factory=list)  # what of the row couldn't be placed, as printed or why
 
 
 Line = tuple[int, list[Word]]  # (page number, its words)
@@ -89,39 +94,46 @@ class _Block:
         """Read one line; False when it isn't this block's (the block has its total, and this isn't more of it)."""
         if not self.totalled and self._repeated_header(line):
             return True
-        label = " ".join(w.text for w in line if w.x0 < self.label_right)
-        values = [w for w in line if w.x0 >= self.label_right]
-        if label and not any(_VALUE.fullmatch(w.text) for w in values):
-            label, values = _text(line), []  # a heading that runs on under the value columns
+        label, values = self._split(line)
         if not values:
             if self.totalled:
                 return False
-            self._label_only(label)
+            self._label_only(page, label)
             return True
-        if not all(_VALUE.fullmatch(w.text) for w in values):
-            if self.totalled:
-                return False
-            raise self.refuse(f"{_text(values)!r} is where values should be")
-        cells = self._cells(values)
-        if self._continues(label, cells):
+        cells, unplaced = self._cells(values)
+        if not unplaced and self._continues(label, cells):
             return True
         if self.totalled:
             return False
+        self._row(page, label, cells, unplaced)
+        return True
+
+    def _split(self, line: Sequence[Word]) -> tuple[str, list[Word]]:
+        label = " ".join(w.text for w in line if w.x0 < self.label_right)
+        values = [w for w in line if w.x0 >= self.label_right]
+        if label and not any(_VALUE.fullmatch(w.text) for w in values):
+            return _text(line), []  # a heading that runs on under the value columns
+        return label, values
+
+    def _row(self, page: int, label: str, cells: list[str | None], unplaced: list[str]) -> None:
+        """Keep one printed row, saying what of it couldn't be placed; nothing is dropped or guessed."""
         label = f"{self.pending} {label}".strip()
+        if not label and self.rows and all(c is None for c in cells):
+            self.rows[-1].unplaced += unplaced  # words alone among the columns, under the row above
+            return
         if not label:
-            raise self.refuse(f"a row of values ({values[0].text} ...) has no label")
+            unplaced = [*unplaced, "no label beside these values"]
         if not self.section:
-            raise self.refuse(f"the row {label!r} is under no declared section heading")
+            unplaced = [*unplaced, "no section heading above this row"]
         self.pending = ""
         self.totalled = label == _TOTAL
-        self.rows.append(TitledRow(page, self.block, self.section, label, cells))
-        return True
+        self.rows.append(TitledRow(page, self.block, self.section, label, cells, unplaced))
 
     def _repeated_header(self, line: Sequence[Word]) -> bool:
         """Is this the header again, over the columns, where a table runs on to another page."""
         return all(w.x0 >= self.label_right and w.text.startswith(self.header) for w in line)
 
-    def _label_only(self, label: str) -> None:
+    def _label_only(self, page: int, label: str) -> None:
         if (
             not self.pending
             and self.rows
@@ -134,18 +146,24 @@ class _Block:
         if self.spec.headings.fullmatch(text):
             self.section, self.pending = text, ""
         elif self.spec.headings.fullmatch(label):
-            raise self.refuse(f"{self.pending!r} has no values")
+            empty: list[str | None] = [None] * len(self.columns)
+            self._row(page, "", empty, ["no values beside this label"])
+            self.section = label
         else:
             self.pending = text
 
-    def _cells(self, values: Sequence[Word]) -> list[str | None]:
-        cells: list[str | None] = [None] * len(self.columns)
+    def _cells(self, values: Sequence[Word]) -> tuple[list[str | None], list[str]]:
+        """Each column's value, and the words no column can take: not a value, or two in one column."""
+        found: list[list[str]] = [[] for _ in self.columns]
+        unplaced: list[str] = []
         for w in values:
+            if not _VALUE.fullmatch(w.text):
+                unplaced.append(w.text)
+                continue
             k = min(range(len(self.columns)), key=lambda i: abs(self.columns[i] - self.edge(w)))
-            if cells[k] is not None:
-                raise self.refuse(f"two values, {cells[k]} and {w.text}, fall in one column")
-            cells[k] = w.text
-        return cells
+            found[k].append(w.text)
+        unplaced += [text for column in found if len(column) > 1 for text in column]
+        return [column[0] if len(column) == 1 else None for column in found], unplaced
 
     def _continues(self, label: str, cells: Sequence[str | None]) -> bool:
         """Join the second line of intervals broken after their dash, and of the label beside them, to the row
@@ -325,4 +343,8 @@ def parse_titled(pages: Sequence[PageGeometry], spec: TitledSpec) -> list[Titled
         if not block.totalled:
             raise block.refuse(f"the rows stop before the {_TOTAL!r} row")
         rows += block.rows
+    if len(rows) != spec.rows:
+        raise PdfLayoutError(
+            f"{spec.table} (page {spec.pages[0]}): {len(rows)} rows read, the catalog declares {spec.rows}"
+        )
     return rows

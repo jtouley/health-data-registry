@@ -296,6 +296,7 @@ def _titled_spec(declared: PdfTitled, t: PdfTitledTable) -> TitledSpec:
         table=t.table,
         title=t.title,
         blocks=tuple(tuple(o.name for o in block) for block in t.blocks),
+        rows=t.rows,
         headings=compile_pattern(declared.headings),
         furniture=compile_pattern(declared.furniture) if declared.furniture else None,
         label_below=compile_pattern(declared.label_below) if declared.label_below else None,
@@ -326,7 +327,7 @@ def _read_titled(
                 count, estimate, interval = row.cells[3 * k : 3 * k + 3]
                 said = (
                     t.table, t.title, row.section, row.label, o.name, count, estimate, interval, o.estimate,
-                    o.interval, str(row.page), str(len(out) + 1),
+                    o.interval, str(row.page), str(len(out) + 1), "; ".join(row.unplaced) or None,
                 )  # fmt: skip
                 out.append({**dict(zip(TITLED_FIELDS, said, strict=True)), **facts})
     fields = [*TITLED_FIELDS, *facts]

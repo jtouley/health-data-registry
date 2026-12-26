@@ -60,6 +60,7 @@ def spec(**over: object) -> TitledSpec:
         "table": "Table 9",
         "title": "Made-up outcome",
         "blocks": (("Unstable housing",),),
+        "rows": 4,
         "headings": HEADINGS,
         **over,
     }
@@ -105,7 +106,7 @@ def test_a_raised_footnote_letter_and_a_label_finished_below_stay_with_their_row
         *said("Total", 148),
         *figures(148, "5", "5.0", "1.0–9.0"),
     ]
-    rows = parse_titled([page(words)], spec(label_below=compile_pattern("Islander")))
+    rows = parse_titled([page(words)], spec(label_below=compile_pattern("Islander"), rows=3))
     assert [r.label for r in rows] == ["Transgender h", "Native Hawaiian/other Pacific Islander", "Total"]
     assert rows[1].cells == ["0", None, None]
 
@@ -122,7 +123,7 @@ def test_a_table_runs_on_to_the_next_page_past_its_repeated_header_and_page_furn
     ]
     rows = parse_titled(
         [page(first), page(second, 2)],
-        spec(pages=(1, 2), furniture=compile_pattern(r"\d+/\d+/\d+, .*")),
+        spec(pages=(1, 2), furniture=compile_pattern(r"\d+/\d+/\d+, .*"), rows=2),
     )
     assert [(r.label, r.page) for r in rows] == [("Male", 1), ("Total", 2)]
 
@@ -140,6 +141,7 @@ def test_words_left_of_the_captions_margin_are_not_the_tables() -> None:
         ({"blocks": (("Unemployment",),)}, "is not in the table's header"),
         ({"blocks": (("Unstable housing", "Unstable housing"),)}, "2 declared outcomes"),
         ({"headings": compile_pattern("Race")}, "no declared section heading"),
+        ({"rows": 5}, "Table 9 .page 1.: 4 rows read, the catalog declares 5"),
     ],
 )
 def test_a_table_that_is_not_as_declared_is_refused(over: dict[str, object], why: str) -> None:
@@ -153,7 +155,40 @@ def test_a_table_with_no_total_row_is_refused() -> None:
         parse_titled([page(words)], spec())
 
 
-def test_a_value_in_no_column_or_two_in_one_is_refused() -> None:
-    words = [*head(), *body(), at_right("7", COUNT_X - 8, 148)]
-    with pytest.raises(PdfLayoutError):
-        parse_titled([page(words)], spec())
+def test_what_cannot_be_placed_is_kept_on_its_row_and_said() -> None:
+    words = [
+        *head(),
+        *said("Gender", 100),
+        *said("Male", 112),
+        *figures(112, "1", "about", "0.5–1.5"),
+        at_right("7", COUNT_X - 8, 112),
+        *said("Female", 124),
+        *figures(124, "2", "2.0", "1.5–2.5"),
+        word("see", INTERVAL_X - 20, 133),
+        *said("Asian", 145),
+        *said("Priority populations", 157),
+        *said("Total", 169),
+        *figures(169, "3", "3.0", "2.0–4.0"),
+    ]
+    male, female, asian, total = parse_titled([page(words)], spec())
+    assert male.cells == [None, None, "0.5–1.5"]
+    assert sorted(male.unplaced) == ["1", "7", "about"]
+    assert (female.cells, female.unplaced) == (["2", "2.0", "1.5–2.5"], ["see"])
+    assert (asian.label, asian.cells, asian.unplaced) == (
+        "Asian",
+        [None] * 3,
+        ["no values beside this label"],
+    )
+    assert (total.section, total.unplaced) == ("Priority populations", [])
+
+
+def test_values_with_no_label_or_heading_are_kept_and_said() -> None:
+    words = [
+        *head(),
+        *said("Gender", 100),
+        *figures(112, "1", "1.0", "0.5–1.5"),
+        *said("Total", 124),
+        *figures(124, "1", "1.0", "0.5–1.5"),
+    ]
+    first, _total = parse_titled([page(words)], spec(rows=2))
+    assert (first.label, first.unplaced) == ("", ["no label beside these values"])

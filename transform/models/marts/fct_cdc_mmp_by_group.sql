@@ -32,6 +32,7 @@ select
   "interval_type" as "interval_type",
   "page_number" as "page_number",
   "row_number" as "row_number",
+  "unplaced_text" as "unplaced_text",
   "is_total_row" as "is_total_row",
   "estimate_mark_meaning" as "estimate_mark_meaning",
   "_snapshot_id" as "snapshot_id",

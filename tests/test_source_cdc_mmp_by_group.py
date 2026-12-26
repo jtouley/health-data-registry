@@ -31,6 +31,7 @@ def test_the_fixture_passes_every_rule(tmp_path: Path) -> None:
         ("Cisgender meng", {"estimate_text": "111.1"}, "estimate_in_range"),
         ("Cisgender meng", {"estimate_text": "99.0"}, "estimate_inside_interval"),
         ("Cisgender meng", {"row_label": "Cisgender womeng"}, "one_row_per_key"),
+        ("Cisgender meng", {"unplaced_text": "see"}, "every_cell_placed"),
     ],
 )
 def test_a_broken_load_fails_its_rule(tmp_path: Path, label: str, change: dict[str, str], rule: str) -> None:

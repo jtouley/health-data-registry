@@ -4296,6 +4296,7 @@ sources:
       - row_number
       - table_number
       - table_title
+      - unplaced_text
       live_only: false
     columns:
     - name: count_text
@@ -4370,6 +4371,10 @@ sources:
       data_type: varchar
       description: Publisher field table_title, as text; read into table_title (Words of the table's caption, as
         the catalog declares them and the reader found them.)
+    - name: unplaced_text
+      data_type: varchar
+      description: 'Publisher field unplaced_text, as text; read into unplaced_text (What of this row the reader
+        couldn''t place: words as printed, or why (no label, no values, no heading). Empty on a row read whole.)'
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
