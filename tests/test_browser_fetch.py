@@ -1375,3 +1375,19 @@ def test_an_image_from_elsewhere_never_refuses_a_pictured_load() -> None:
     assert run(script, capture=["/bootstrapSession/"], picture=True).captured
     with pytest.raises(FetchRefused):  # a plain load keeps the rule
         run(Script(responses=[pixel, DATA, Resp(VIEW)]), capture=["/bootstrapSession/"])
+
+
+def test_a_refused_load_is_not_pictured() -> None:
+    rec: dict[str, Any] = {}
+    refused = Resp(DATA.url, 403, content=DATA.content, request=DATA.request)
+    with pytest.raises(FetchRefused) as e:
+        run(Script(responses=[refused, Resp(VIEW)]), rec, capture=["/bootstrapSession/"], picture=True)
+    assert e.value.code == "blocked" and "screenshot" not in rec
+
+
+def test_a_block_during_the_picture_counts_when_the_load_fails_anyway() -> None:
+    later = Resp(DATA.url, 403, request=DATA.request)
+    script = Script(responses=[DATA, Resp(VIEW, 503)], while_drawn=[later])
+    with pytest.raises(FetchRefused) as e:
+        run(script, capture=["/bootstrapSession/"], picture=True)
+    assert e.value.code == "blocked" and e.value.status == 403

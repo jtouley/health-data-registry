@@ -34,7 +34,7 @@ from health_data_registry import deadline, geo, naming, private
 from health_data_registry.adapters.errors import LiveReadTooLarge
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.hub import contract_compatible
-from health_data_registry.ingest import PAGE_RECORDS, PAGE_UPLOADS, STORE_FILES, _say
+from health_data_registry.ingest import PAGE_RECORDS, PAGE_UPLOADS, STORE_FILES, _say, _say_if_stopped
 from health_data_registry.live import (
     LiveTable,
     Scope,
@@ -493,6 +493,7 @@ def _keep_pages(pages: PageKeeper | None, get: Any, read: bool, api: Any, lake: 
     if pages is None:
         return
     _say(pages.finish(get if read else None))
+    _say_if_stopped(ds.entry.source.host, lake)
     if api is None:
         return
     try:

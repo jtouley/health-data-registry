@@ -362,3 +362,12 @@ def test_pages_go_up_after_the_rows_in_their_own_commit(tmp_path: Path, epi: Dat
 def test_the_older_name_still_finds_detroits_latent_syphilis() -> None:
     found = series_for(load_registry(), "late syphilis", source_id=SOURCE)
     assert {s.condition for _ds, s in found} == {"SyphilisLyear"}
+
+
+@pytest.mark.parametrize("stopped", [True, False])
+def test_a_refusal_met_after_the_read_is_said_on_the_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], stopped: bool
+) -> None:
+    monkeypatch.setattr(ingest, "stopped_until", lambda _host, root: "tomorrow" if stopped else None)
+    ingest._say_if_stopped("dash.example.gov", tmp_path)
+    assert ("a refusal" in capsys.readouterr().out) is stopped

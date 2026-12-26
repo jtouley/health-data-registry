@@ -546,6 +546,12 @@ def _refusal_said() -> None:
     print(f"::error title={REFUSED_TITLE}::a refusal; nothing more is asked of that host for now")
 
 
+def _say_if_stopped(source_host: str, lake: Path) -> None:
+    """A run that met a refusal only while picturing, or on the notes tab, says so like any other."""
+    if stopped_until(source_host, root=lake) is not None:
+        _refusal_said()
+
+
 def _said_and_failed(line: str) -> int:
     print(line, file=sys.stderr)
     _summary([line])
@@ -906,12 +912,13 @@ def _unfinished(job: Job, crawl: checkpoint.Crawl, run: Run) -> int:
 
 def _pages(job: Job, held: Storage | None, host: HostState) -> None:
     """The page pictures, after the rows are stored, in a commit of their own. A refusal of the notes tab is
-    recorded for the host as any other is. Nothing here fails the run."""
+    recorded for the host as any other is. No picture step fails the run; a refusal record that can't be sent does."""
     if job.pages is None:
         return
     keeper, get = job.pages
     with _minding(host, job.ds):  # a host already stopped is refused by the getter itself
         _say(keeper.finish(get))
+    _say_if_stopped(job.ds.entry.source.host, job.lake)
     if held is not None:
         try:
             held.save_pages()

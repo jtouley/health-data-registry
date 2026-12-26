@@ -636,6 +636,31 @@ def _check_answer(
         raise FetchRefused("http_error", f"The publisher answered with status {status}.", status=status)
 
 
+def _unpictured(
+    oversized: Sequence[str], refusals: Sequence[int], documents: Sequence[FetchResult]
+) -> list[object]:
+    """Why no picture is taken of this load: a size cap, or a refusal, after which the page is not kept open."""
+    challenged = [d.url for d in documents if is_blocked(d.status, d.content)]
+    return [*oversized, *refusals, *challenged]
+
+
+@contextmanager
+def _counting_late_blocks(late_blocks: Sequence[int], host: str) -> Iterator[None]:
+    """A load that fails anyway, with a block answered while it was pictured, is refused as blocked: the host is
+    recorded and not asked again. A load that succeeds keeps its data (BrowserResult.late_block)."""
+    try:
+        yield
+    except FetchRefused as e:
+        if not late_blocks or e.code == "blocked":
+            raise
+        raise FetchRefused(
+            "blocked",
+            f"{host} refused this program's request (its firewall or edge network blocked it), so nothing was "
+            "fetched. This is recorded and not worked around.",
+            status=late_blocks[0],
+        ) from e
+
+
 def _check_load(
     host: str,
     strays: Sequence[str],
@@ -734,14 +759,14 @@ def _settle(page: Any, cap: _ByteCap, listener: Callable[[Any], None], late_bloc
 def _take_picture(
     page: Any,
     wanted: bool,
-    stopped: Sequence[str],
+    stopped: Sequence[object],
     cap: _ByteCap,
     listener: Callable[[Any], None],
     late_blocks: list[int],
 ) -> PagePicture | None:
     """A picture of the whole page and the text of its frames, once its charts have drawn. None when the browser
     can't give one: the data answer already captured is what the load is for, and never fails for a picture."""
-    if not wanted or stopped:  # ``stopped``: a load cut at a size cap has no page left to picture
+    if not wanted or stopped:  # ``stopped``: a load cut at a size cap, or refused (_unpictured)
         return None
     try:
         _settle(page, cap, listener, late_blocks)
@@ -997,18 +1022,20 @@ def browser_fetch(
                 if not kept_file:
                     _await_page_body(page, response, documents, oversized, until - time.monotonic())
                     dom = _document(page, host, rendered)
-                    shot = _take_picture(page, picture, oversized, cap, on_response, late_blocks)
+                    stopped = _unpictured(oversized, refusals, documents)
+                    shot = _take_picture(page, picture, stopped, cap, on_response, late_blocks)
         finally:
             browser.close()
     asked_for_file = any(_names_a_file(u) for u in (url, *(d.final_url for d in documents)))
     file = started_download or kept_file or asked_for_file
-    _check_load(host, strays, oversized, refusals, documents, captured, file=file)
-    if (response is None and not kept_file) or not documents:  # nothing reached the page
-        raise FetchRefused("connect_failed", f"The browser got no answer from {host}.")
-    main = documents[-1]  # after any redirect, the page that was shown, or the file it went to
-    if not main.content and not captured:  # never an empty page as a success
-        raise FetchRefused("connect_failed", f"The browser got an empty answer from {host}.")
-    main = _rendered(main, dom, max_bytes, host)
+    with _counting_late_blocks(late_blocks, host):
+        _check_load(host, strays, oversized, refusals, documents, captured, file=file)
+        if (response is None and not kept_file) or not documents:  # nothing reached the page
+            raise FetchRefused("connect_failed", f"The browser got no answer from {host}.")
+        main = documents[-1]  # after any redirect, the page that was shown, or the file it went to
+        if not main.content and not captured:  # never an empty page as a success
+            raise FetchRefused("connect_failed", f"The browser got an empty answer from {host}.")
+        main = _rendered(main, dom, max_bytes, host)
     if aborted:
         logger.info("browser fetch: %d requests to other hosts were not made (host=%s)", len(aborted), host)
     if refused_by_policy:
