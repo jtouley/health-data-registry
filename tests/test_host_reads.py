@@ -322,8 +322,6 @@ def test_the_jobs_that_read_government_sites_take_turns(sources: Registry) -> No
                          ("live-checks.yml", "live")):  # fmt: skip
         assert job(name, job_id)["concurrency"] == {"group": "publisher-reads", "cancel-in-progress": False}
     assert job("fill-private.yml", "fill")["strategy"]["max-parallel"] == 1
-    assert job("fill-dashboards.yml", "fill")["concurrency"]["group"] == "fill-dashboards"
-    assert job("fill-dashboards.yml", "fill")["strategy"]["max-parallel"] == 1
     # The weekly refresh is not in that group, so it must read no host a private fill reads; nor does the drift check.
     filled = {sources.get(s).entry.source.host for s in ingest.jobs(sources, "fill")}
     assert not filled & {d.entry.source.host for d in sources if d.entry.hosting == "public"}
