@@ -1,0 +1,275 @@
+id: cdc_mmp_services
+title: Medical Monitoring Project (adults with diagnosed HIV), needs for services
+summary: "CDC's Medical Monitoring Project, 2015-2022 cycles: the percentage of U.S. adults with diagnosed HIV who received, or needed but did not receive, services such as dental care, HIV case management, mental health care, food, transportation and shelter or housing."
+agency: CDC
+publisher: Centers for Disease Control and Prevention, National Center for HIV, Viral Hepatitis, STD, and TB Prevention
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [hiv]
+years: {start: 2015, end: 2022}
+geography: [nation]
+shape: rate_table
+grain: "One row is one answer (Yes, No or the total) for one service and one of CDC's columns in one cycle: an unweighted count, a weighted percentage and its 95% interval."
+refresh: irregular
+licence:
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: "Centers for Disease Control and Prevention. Behavioral and Clinical Characteristics of Persons with Diagnosed HIV Infection, Medical Monitoring Project, United States. HIV Surveillance Special Report. CDC Stacks (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
+source:
+  type: pdf_table
+  host: stacks.cdc.gov
+  dataset: mmp-surveillance-special-reports-services
+  landing_url: https://stacks.cdc.gov/view/cdc/159149
+  api_url: https://stacks.cdc.gov/view/cdc/159149
+  government_host: true
+  scope_paths:
+    - "/view/cdc/[0-9]+"
+    - "/view/cdc/[0-9]+/cdc_[0-9]+_DS1\\.pdf"
+  pdf_table:
+    index_link_pattern: "/view/cdc/[0-9]+/cdc_[0-9]+_DS1\\.pdf"
+    max_documents: 12
+    layout: long
+    max_pdf_bytes: 30000000
+    max_pdf_pages: 100
+    item_pages:
+      - https://stacks.cdc.gov/view/cdc/159149
+      - https://stacks.cdc.gov/view/cdc/149083
+      - https://stacks.cdc.gov/view/cdc/124117
+      - https://stacks.cdc.gov/view/cdc/110355
+      - https://stacks.cdc.gov/view/cdc/94009
+      - https://stacks.cdc.gov/view/cdc/94010
+      - https://stacks.cdc.gov/view/cdc/94011
+      - https://stacks.cdc.gov/view/cdc/94012
+    table:
+      cells: titled
+      # The 2015-2018 PDFs hold a ".0" painted white after some printed estimates: not read.
+      skip_white_text: [https://stacks.cdc.gov/view/cdc/94009, https://stacks.cdc.gov/view/cdc/94010, https://stacks.cdc.gov/view/cdc/94011, https://stacks.cdc.gov/view/cdc/94012]
+      titled:
+        headings: "HIV support services|Non-HIV medical services|Subsistence services|HIV case management services|Medicine through (?:Ryan White )?ADAP|Professional help remembering to take HIV medicines on time or correctly \\(adherence support services\\)|Patient navigation services|HIV peer group support|Dental care|Mental health services|Drug or alcohol counseling or treatment|Domestic violence services|Interpreter services|SNAP or WIC|Supplemental Nutrition Assistance Program \\(SNAP\\) or Special Supplemental Nutrition Program for Women, Infants, and Children \\(WIC\\)|Transportation assistance|Meal or food services[a-z]?|Shelter or housing services"
+        furniture: "[0-9]+/[0-9]+/[0-9]+, .*|https://.*"
+        tables:
+          - report: https://stacks.cdc.gov/view/cdc/159149
+            pages: [51]
+            table: Table 19
+            title: "Met and unmet needs"
+            rows: 27
+            blocks:
+              -
+                - {name: "Received services", estimate: "percent", interval: "95% CI"}
+                - {name: "Needed but did not receive services", estimate: "percent", interval: "95% CI"}
+                - {name: "Among persons with diagnosed HIV who had a need for the service Needed but did not receive services", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/149083
+            pages: [68, 69, 70]
+            table: Table 19
+            title: "Met and unmet needs"
+            rows: 27
+            blocks:
+              -
+                - {name: "Received services", estimate: "percent", interval: "95% CI"}
+                - {name: "Needed but did not receive services", estimate: "percent", interval: "95% CI"}
+                - {name: "Among persons with diagnosed HIV who had a need for the service Needed but did not receive services", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/124117
+            pages: [41]
+            table: Table 19
+            title: "Met and unmet needs"
+            rows: 27
+            blocks:
+              -
+                - {name: "received services", estimate: "percent", interval: "95% CI"}
+                - {name: "needed but did not receive", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/110355
+            pages: [42]
+            table: Table 19
+            title: "Met and unmet needs"
+            rows: 27
+            blocks:
+              -
+                - {name: "received services", estimate: "percent", interval: "95% CI"}
+                - {name: "needed but did not receive", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94009
+            pages: [29]
+            table: Table 19
+            title: "Met and unmet needs"
+            rows: 27
+            blocks:
+              -
+                - {name: "received services", estimate: "percent", interval: "95% CI"}
+                - {name: "needed but did not receive", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94010
+            pages: [28]
+            table: Table 19
+            title: "Met and unmet needs"
+            rows: 29
+            blocks:
+              -
+                - {name: "received services", estimate: "percent", interval: "95% CI"}
+                - {name: "needed but did not receive", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94011
+            pages: [28]
+            table: Table 19
+            title: "Met and unmet needs"
+            rows: 29
+            blocks:
+              -
+                - {name: "received services", estimate: "percent", interval: "95% CI"}
+                - {name: "needed but did not receive", estimate: "percent", interval: "95% CI"}
+          - report: https://stacks.cdc.gov/view/cdc/94012
+            pages: [28]
+            table: Table 19
+            title: "Met and unmet needs"
+            rows: 29
+            blocks:
+              -
+                - {name: "received services", estimate: "percent", interval: "95% CI"}
+                - {name: "needed but did not receive", estimate: "percent", interval: "95% CI"}
+  extensions:
+    - name: printed_line
+      hook: parse
+      args:
+        fields:
+          cycle: .*((?:19|20)[0-9][0-9] Cycle \(June (?:19|20)[0-9][0-9]–May (?:19|20)[0-9][0-9]\)).*
+          cycle_year: .*((?:19|20)[0-9][0-9]) Cycle \(June (?:19|20)[0-9][0-9]–May (?:19|20)[0-9][0-9]\).*
+    - name: label_columns
+      hook: staging
+      args:
+        columns:
+          measure:
+          - when:
+              outcome: received services
+            then: received_service
+          - when:
+              outcome: Received services
+            then: received_service
+          - when:
+              outcome: needed but did not receive
+            then: needed_not_received
+          - when:
+              outcome: Needed but did not receive services
+            then: needed_not_received
+          - when:
+              outcome: Among persons with diagnosed HIV who had a need for the service Needed but did not receive services
+            then: needed_not_received_among_need
+          service:
+          - when:
+              row_label: Total
+              table_number: Table 19
+            then: All services
+          - when:
+              row_label: Yes|No
+              row_group: HIV case management services
+            then: HIV case management services
+          - when:
+              row_label: Yes|No
+              row_group: Medicine through (?:Ryan White )?ADAP
+            then: Medicine through ADAP
+          - when:
+              row_label: Yes|No
+              row_group: Professional help remembering to take HIV medicines on time or correctly \(adherence support services\)
+            then: Adherence support services
+          - when:
+              row_label: Yes|No
+              row_group: Patient navigation services
+            then: Patient navigation services
+          - when:
+              row_label: Yes|No
+              row_group: HIV peer group support
+            then: HIV peer group support
+          - when:
+              row_label: Yes|No
+              row_group: Dental care
+            then: Dental care
+          - when:
+              row_label: Yes|No
+              row_group: Mental health services
+            then: Mental health services
+          - when:
+              row_label: Yes|No
+              row_group: Drug or alcohol counseling or treatment
+            then: Drug or alcohol counseling or treatment
+          - when:
+              row_label: Yes|No
+              row_group: Domestic violence services
+            then: Domestic violence services
+          - when:
+              row_label: Yes|No
+              row_group: Interpreter services
+            then: Interpreter services
+          - when:
+              row_label: Yes|No
+              row_group: SNAP or WIC|Supplemental Nutrition Assistance Program \(SNAP\) or Special Supplemental Nutrition Program for Women, Infants, and Children \(WIC\)
+            then: SNAP or WIC
+          - when:
+              row_label: Yes|No
+              row_group: Transportation assistance
+            then: Transportation assistance
+          - when:
+              row_label: Yes|No
+              row_group: Meal or food services[a-z]?
+            then: Meal or food services
+          - when:
+              row_label: Yes|No
+              row_group: Shelter or housing services
+            then: Shelter or housing services
+          response:
+          - when:
+              row_label: (Yes|No|Total)
+            from: row_label
+            then: \1
+          geography:
+          - when:
+              table_number: Table .*
+            then: United States
+          estimate_number:
+          - when:
+              estimate_text: ([0-9]+(?:\.[0-9]+)?)\*?
+            from: estimate_text
+            then: \1
+          estimate_mark:
+          - when:
+              estimate_text: '[0-9.]+(\*)'
+            from: estimate_text
+            then: \1
+          - when:
+              interval_text: '[^*]+(\*)'
+            from: interval_text
+            then: \1
+          - when:
+              estimate_text: ([—–])
+            from: estimate_text
+            then: \1
+          interval_low:
+          - when:
+              interval_text: ([0-9]+(?:\.[0-9]+)?)–([0-9]+(?:\.[0-9]+)?)\*?
+            from: interval_text
+            then: \1
+          interval_high:
+          - when:
+              interval_text: ([0-9]+(?:\.[0-9]+)?)–([0-9]+(?:\.[0-9]+)?)\*?
+            from: interval_text
+            then: \2
+contract: contracts/cdc_mmp_services.odcs.yaml
+semantic_model: semantic/cdc_mmp_services.yaml
+status: draft
+hosting: public
+codebook_url: https://stacks.cdc.gov/view/cdc/159149
+caveats:
+  - "All adults 18 and over with diagnosed HIV together (CDC's Medical Monitoring Project): these tables are not split by gender, age, race/ethnicity or sexual orientation."
+  - "Not the general population, and not people whose HIV is undiagnosed. Each cycle runs June to May; the year shown is the year the cycle began."
+  - "Needed but did not receive is a percentage of all adults with diagnosed HIV; the 2021 and 2022 reports also print it among those who had a need for the service, which is another figure."
+  - "CDC's 'No.' is the unweighted count of respondents, not a number of people with HIV. A dash means CDC withheld an unstable estimate; '*' means read it with caution. Suppression rules differ between reports."
+  - "A person could report receiving or needing more than one service: services are never added."
+gbd:
+  location_column: geography
+  causes:
+    - {condition: "HIV", cause: "HIV/AIDS", pathogen: null}
+conditions:
+  dimension: null
+  source: "Every table is of adults with diagnosed HIV infection (the report's title: 'Persons with Diagnosed HIV Infection')."
+  labels:
+    - "HIV"
+  aliases: []
