@@ -290,6 +290,13 @@ def test_a_declared_cell_with_a_remark_is_kept_as_printed_and_any_other_is_refus
         _read({"item_pages": [item(1)], "table": TABLE_SPEC}, site)
 
 
+def test_a_continuation_of_remarked_cells_without_its_header_is_refused_not_dropped() -> None:
+    spec = TableSpec(group_header=None, label_header="Disease", noted_value=compile_pattern(r"\d+ \(\d+\)"))
+    head = _page(("Disease", "2001"), ("Alpha", "1"))
+    with pytest.raises(PdfLayoutError, match="not its header"):
+        parse_ruled([head, _page(("Beta", "6 (0)"))], spec)
+
+
 @pytest.mark.parametrize(
     ("block", "match"),
     [

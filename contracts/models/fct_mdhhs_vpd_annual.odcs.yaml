@@ -168,7 +168,7 @@ schema:
     logicalType: integer
     required: false
     description: 'For the H. influenzae rows that count under 5 or under 15 years: the serotype b cases MDHHS prints
-      in parentheses, a part of cases.'
+      in parentheses, a part of cases. Empty on every other row, where it doesn''t apply.'
     customProperties:
     - property: role
       value: measure
@@ -192,17 +192,38 @@ schema:
             filled: true
           then: published
         otherwise: no number read from the publisher's cell
-  - name: case_note
+  - name: case_class_note
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: What MDHHS says about the cases the figure counts (case classes, how varicella was counted), where
-      it says.
+    description: What the report says about the case classes the figure counts, where it says.
     customProperties:
     - property: role
       value: attribute
     - property: sourceField
-      value: case_note
+      value: case_class_note
+  - name: remark_note
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: What MDHHS prints in parentheses beside the count.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: remark_note
+  - name: counting_note
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'How the year''s cases were counted, where MDHHS''s report text says: suspect mumps cases (the
+      text of the 2008-2014 reports, and the 2019 and 2020 reports for 2018-2020) and varicella before individual
+      case reporting (the 2006 report).'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: counting_note
   - name: date_note
     physicalType: VARCHAR
     logicalType: string

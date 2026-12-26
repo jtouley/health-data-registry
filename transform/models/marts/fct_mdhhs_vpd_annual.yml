@@ -176,7 +176,7 @@ models:
   - name: serotype_b_cases
     data_type: bigint
     description: 'For the H. influenzae rows that count under 5 or under 15 years: the serotype b cases MDHHS prints
-      in parentheses, a part of cases.'
+      in parentheses, a part of cases. Empty on every other row, where it doesn''t apply.'
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -213,14 +213,35 @@ models:
           - '''published'''
           - '''no number read from the publisher''''s cell'''
           quote: false
-  - name: case_note
+  - name: case_class_note
     data_type: varchar
-    description: What MDHHS says about the cases the figure counts (case classes, how varicella was counted), where
-      it says.
+    description: What the report says about the case classes the figure counts, where it says.
     meta:
       logical_type: string
       physical_type: VARCHAR
-      source_field: case_note
+      source_field: case_class_note
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: remark_note
+    data_type: varchar
+    description: What MDHHS prints in parentheses beside the count.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: remark_note
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: counting_note
+    data_type: varchar
+    description: 'How the year''s cases were counted, where MDHHS''s report text says: suspect mumps cases (the
+      text of the 2008-2014 reports, and the 2019 and 2020 reports for 2018-2020) and varicella before individual
+      case reporting (the 2006 report).'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: counting_note
       unit: null
       codes: []
       missing_codes: []

@@ -9,7 +9,8 @@ import pytest
 
 from health_data_registry import tools
 from health_data_registry.query import Engine
-from tests.mdhhs_pdf_helpers import fixture_records, private_engine, quality_of
+from health_data_registry.registry import load_registry
+from tests.mdhhs_pdf_helpers import ROOT, fixture_records, private_engine, quality_of
 
 DS = "mdhhs_vpd_annual"
 
@@ -65,3 +66,34 @@ def test_serotype_b_and_later_years_checks_can_fail(vpd: Engine) -> None:
     failed = {r["test"] for r in quality_of(vpd, DS, broken).results if r.get("status") != "pass"}
     assert any("serotype_b_not_above_cases" in t for t in failed)
     assert any("figures_within_report_years" in t for t in failed)
+
+
+def test_a_count_keeps_its_class_and_its_remark_together(vpd: Engine) -> None:
+    (hib,) = _rows(
+        vpd, "Haemophilus influenzae invasive disease, under 15 years", year_start=2019, year_end=2019
+    )
+    assert "H. influenzae serotype b" in str(hib) and "confirmed and probable" in str(hib)
+    (mumps,) = _rows(vpd, "Mumps", year_start=2019, year_end=2019)
+    assert "includes Suspect" in str(mumps) and "suspect cases among" in str(mumps)
+
+
+@pytest.mark.parametrize(
+    ("condition", "said"),
+    [("Varicella", "Do not compare varicella counts"), ("Mumps", "Do not compare mumps counts")],
+)
+def test_figures_across_a_change_in_counting_carry_the_warning(
+    vpd: Engine, condition: str, said: str
+) -> None:
+    out = tools.get_series(
+        vpd.registry, vpd, condition=condition, locations=["Michigan"], source_id=DS, fmt="json"
+    )
+    assert said in str(out)
+
+
+def test_a_count_of_some_ages_is_never_divided_by_everyone() -> None:
+    series = load_registry(ROOT).get(DS).semantic.series
+    ages = {s.condition: (s.ages.max if s.ages else None) for s in series}
+    assert ages["Haemophilus influenzae invasive disease, under 15 years"] == 14
+    assert ages["Haemophilus influenzae invasive disease, under 5 years"] == 4
+    assert ages["Streptococcus pneumoniae invasive disease, under 5 years"] == 4
+    assert ages["Pertussis"] is None

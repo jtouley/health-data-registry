@@ -88,6 +88,9 @@ series:
   location_dimension: place
   time_dimension: year
   no_gbd_measure: MDHHS counts reported cases; GBD's incidence is modelled new infections, so the two are not the same figure.
+  ages:
+    min: 0
+    max: 14
 - condition: Haemophilus influenzae invasive disease, under 5 years
   label: Haemophilus influenzae invasive disease, under 5 years, reported cases (MDHHS annual summaries)
   metric: reported_cases
@@ -98,6 +101,9 @@ series:
   location_dimension: place
   time_dimension: year
   no_gbd_measure: MDHHS counts reported cases; GBD's incidence is modelled new infections, so the two are not the same figure.
+  ages:
+    min: 0
+    max: 4
 - condition: Hepatitis B
   label: Hepatitis B, reported cases (MDHHS annual summaries)
   metric: reported_cases
@@ -188,6 +194,9 @@ series:
   location_dimension: place
   time_dimension: year
   no_gbd_measure: MDHHS counts reported cases; GBD's incidence is modelled new infections, so the two are not the same figure.
+  ages:
+    min: 0
+    max: 4
 - condition: Tetanus
   label: Tetanus, reported cases (MDHHS annual summaries)
   metric: reported_cases
@@ -208,6 +217,13 @@ series:
   location_dimension: place
   time_dimension: year
   no_gbd_measure: MDHHS counts reported cases; GBD's incidence is modelled new infections, so the two are not the same figure.
+constraint_notes:
+- constraint: suspect-mumps
+  conditions:
+  - Mumps
+- constraint: varicella-counting
+  conditions:
+  - Varicella
 generic_series:
 - metric: reported_cases
   measure: cases

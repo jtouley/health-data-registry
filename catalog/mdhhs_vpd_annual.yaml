@@ -1,6 +1,6 @@
 # MDHHS's Vaccine Preventable Disease Annual Summaries: one PDF a year, each with a table of case counts.
 # Asked for by the maintainer on 26 December 2026 (everything on MDHHS's Immunization Data and Statistics page, #1278).
-# Read 2026-12-26 from that page: 27 report links. Loaded here: the 21 reports from 1996 on that MDHHS still serves and
+# Read 2026-12-26 from that page: 27 report links. Loaded here: the 22 reports from 1996 on that MDHHS still serves and
 # that print a table. Not loaded: the 1995 report (no table; the 1996 report prints 1995), and the 2015-2018 report
 # links, which answer with MDHHS's own "page not found" page, so 2015-2017 are in no report held. The 2005 link opens
 # the 2004 report; the 2006 report prints 2005.
@@ -142,22 +142,39 @@ source:
             cell_text: '[0-9,]+ ?\(([0-9]+)\)'
           from: cell_text
           then: \1
-        case_note:
+        # What the report says about the case classes a figure counts.
+        case_class_note:
+        - when: {Disease: 'Measles\*'}
+          then: 'MDHHS marks measles in this report ''Confirmed only''.'
+        - when: {Disease: 'Mumps \(includes Suspect\)', report_years: '2019|2020|2021|2022 - 2025'}
+          then: 'MDHHS: confirmed and probable cases unless otherwise noted; it labels this row ''includes Suspect''.'
+        - when: {Disease: 'Mumps \(includes Suspect\)'}
+          then: 'MDHHS labels this row ''includes Suspect''.'
+        - when: {report_years: '2019|2020|2021|2022 - 2025'}
+          then: 'MDHHS: confirmed and probable cases unless otherwise noted.'
+        # A remark printed in parentheses beside the count, which the count alone would lose.
+        remark_note:
         - when:
-            Disease: H\. influenzae invasive <1?5 years \(serotype b\)
+            Disease: 'H\. influenzae invasive <1?5 years \(serotype b\)'
             cell_text: '[0-9,]+ ?\(([0-9]+)\)'
           from: cell_text
           then: 'MDHHS prints \1 of these as H. influenzae serotype b.'
-        - when: {Disease: 'Measles\*'}
-          then: 'MDHHS marks measles in this report ''Confirmed only''.'
-        - when: {Disease: Mumps.*, column_header: '.*(?:2008|2009|201[0-4]|2018|2019|2020)'}
-          then: 'MDHHS''s count includes suspect mumps cases; its reports say suspect mumps cases are not included in CDC''s final data.'
-        - when: {Disease: Varicella, column_header: '.*200[2-4]'}
+        - when: {cell_text: '[0-9,]+ ?\(([0-9]+) suspect\)'}
+          from: cell_text
+          then: 'MDHHS prints \1 of these as suspect.'
+        - when: {cell_text: '([0-9,]+ ?\(.*\))'}
+          from: cell_text
+          then: 'MDHHS prints this figure as ''\1''.'
+        # How a year's cases were counted, where MDHHS's report text says.
+        counting_note:
+        - when: {Disease: 'Mumps.*', column_header: '.*201[2-4]'}
+          then: 'MDHHS''s report for this year counts suspect cases among its mumps cases, and says suspect mumps cases are not included in CDC''s final data.'
+        - when: {Disease: 'Mumps.*', column_header: '.*(?:2008|2009|2010|2011|2018|2019|2020)'}
+          then: 'MDHHS''s report for this year counts suspect cases among its mumps cases.'
+        - when: {Disease: Varicella, column_header: '.*(?:199\d|200[0-4])'}
           then: 'MDHHS: before September 2005 varicella was counted from weekly aggregate reports by schools, day-care centers and providers, not case by case.'
         - when: {Disease: Varicella, column_header: '.*2005'}
           then: 'MDHHS began individual case reporting of varicella in September 2005; before that it was counted from weekly aggregate reports by schools, day-care centers and providers.'
-        - when: {report_years: '2019|2020|2021|2022 - 2025'}
-          then: 'MDHHS: confirmed and probable cases unless otherwise noted.'
         date_note:
         - when: {report_years: '2008|2009|2010|2011|2012|2013'}
           then: 'MDHHS''s report counts reports received January 1 to December 31.'

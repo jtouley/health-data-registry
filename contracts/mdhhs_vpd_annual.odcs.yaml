@@ -50,6 +50,9 @@ schema:
     - id: varicella-counting
       constraint: Do not compare varicella counts across 2005 without saying that counting changed from weekly aggregate reports
         to individual case reports.
+    - id: one-report-one-age
+      constraint: Do not add rows of different report_edition or age_group values. Two reports print the same cases, and All
+        holds the under-5 cases; for a year, take the newest report_edition.
     - id: gap-years
       constraint: Do not fill in or estimate 2015, 2016 or 2017. No report held prints them.
     verifiedStatements:
@@ -238,7 +241,7 @@ schema:
         is: the serotype b cases among the row's invasive H. influenzae cases, as printed in parentheses
         isNot: cases in addition to the row total
     description: 'For the H. influenzae rows that count under 5 or under 15 years: the serotype b cases MDHHS prints in parentheses,
-      a part of cases.'
+      a part of cases. Empty on every other row, where it doesn''t apply.'
     logicalType: integer
     name: serotype_b_cases
     physicalType: BIGINT
@@ -247,12 +250,38 @@ schema:
     - property: role
       value: attribute
     - property: sourceField
-      value: case_note
+      value: case_class_note
     - property: noteFor
       value: cases
-    description: What MDHHS says about the cases the figure counts (case classes, how varicella was counted), where it says.
+    description: What the report says about the case classes the figure counts, where it says.
     logicalType: string
-    name: case_note
+    name: case_class_note
+    physicalType: VARCHAR
+    required: false
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: remark_note
+    - property: noteFor
+      value: cases
+    description: What MDHHS prints in parentheses beside the count.
+    logicalType: string
+    name: remark_note
+    physicalType: VARCHAR
+    required: false
+  - customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: counting_note
+    - property: noteFor
+      value: cases
+    description: 'How the year''s cases were counted, where MDHHS''s report text says: suspect mumps cases (the text of the
+      2008-2014 reports, and the 2019 and 2020 reports for 2018-2020) and varicella before individual case reporting (the
+      2006 report).'
+    logicalType: string
+    name: counting_note
     physicalType: VARCHAR
     required: false
   - customProperties:

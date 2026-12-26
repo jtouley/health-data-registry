@@ -623,8 +623,13 @@ def parse_ruled(
 
 
 def _has_value_row(grid: Grid, lead: Sequence[str], spec: TableSpec) -> bool:
-    """Whether a row of the grid prints a value (a number or one of the spec's marks) in every value column."""
-    return any(all(is_value_token(str(_cell_text(c.text)), spec) for c in row[len(lead) :]) for row in grid)
+    """Whether a row of the grid prints a value (a number, one of the spec's marks or a declared noted value) in
+    every value column."""
+
+    def printed(text: str) -> bool:
+        return is_value_token(text, spec) or bool(spec.noted_value and spec.noted_value.fullmatch(text))
+
+    return any(all(printed(str(_cell_text(c.text))) for c in row[len(lead) :]) for row in grid)
 
 
 def _grid(table: Any) -> Grid:
