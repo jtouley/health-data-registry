@@ -43,12 +43,21 @@ series:
   - {condition: SyphilisPSyear, label: "Primary and secondary syphilis case rate (Detroit Health Department)", metric: annual_case_rate, measure: rate, filters: {condition: SyphilisPSyear}, location_dimension: place, time_dimension: year}
   - {condition: SyphilisLyear, label: "Latent syphilis (unknown duration or late) cases (Detroit Health Department)", metric: annual_cases, measure: cases, filters: {condition: SyphilisLyear}, location_dimension: place, time_dimension: year}
   - {condition: SyphilisLyear, label: "Latent syphilis (unknown duration or late) case rate (Detroit Health Department)", metric: annual_case_rate, measure: rate, filters: {condition: SyphilisLyear}, location_dimension: place, time_dimension: year}
-  - {condition: SyphilisCyear, label: "Congenital syphilis cases (Detroit Health Department)", metric: annual_cases, measure: cases, per_live_births: true, filters: {condition: SyphilisCyear}, location_dimension: place, time_dimension: year}
+  - {condition: SyphilisCyear, label: "Congenital syphilis cases (Detroit Health Department)", metric: annual_cases, measure: cases, filters: {condition: SyphilisCyear}, location_dimension: place, time_dimension: year}
   - {condition: SyphilisCyear, label: "Congenital syphilis case rate (Detroit Health Department)", metric: annual_case_rate, measure: rate, filters: {condition: SyphilisCyear}, location_dimension: place, time_dimension: year}
 condition_synonyms:
+  - synonym: "Syphilis, Congenital"
+    labels: ["SyphilisCyear"]
+    kind: other_name
+    source: "https://data.cdc.gov/d/x9gk-5huc"
+    quote: "Syphilis, Congenital"
+    note: "Syphilis, Congenital is CDC's weekly tables' name for congenital syphilis."
   - synonym: "late syphilis"
     labels: ["SyphilisLyear"]
     kind: other_name
     source: "https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/Syphilis-L"
     quote: "latent syphilis numbers have been corrected to include Unknown Duration or Late syphilis cases"
     note: "Detroit's tab is titled latent syphilis; its footnote says the figures include unknown duration or late syphilis cases."
+# Whom a count is limited to (#1288): these are infections passed from mother to child, rated per live births.
+label_scopes:
+  SyphilisCyear: {per_live_births: true}

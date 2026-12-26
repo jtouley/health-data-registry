@@ -35,7 +35,7 @@ def test_every_count_of_some_ages_or_of_births_declares_it() -> None:
             for words, s in _counts(ds)
             if NAMES_AGES_OR_BIRTHS.search(words)
             and not (s.ages or s.per_live_births or s.age_dimension or s.count_of_group)
-            and s.condition not in ds.semantic.label_scopes
+            and not ((scope := ds.semantic.label_scopes.get(s.condition)) and scope.everyone)
         }
     )
     assert undeclared == []

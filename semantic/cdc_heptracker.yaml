@@ -231,7 +231,6 @@ series:
     label: "Perinatal hepatitis B cases reported to CDC (NNDSS), nationwide"
     metric: national_case_count
     measure: cases
-    per_live_births: true
     filters: {condition: "Perinatal Hepatitis B"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
@@ -240,7 +239,6 @@ series:
     label: "Perinatal hepatitis B cases reported to CDC (NNDSS), by state"
     metric: state_case_count
     measure: cases
-    per_live_births: true
     filters: {condition: "Perinatal Hepatitis B"}
     location_dimension: stratum
     time_dimension: year
@@ -313,7 +311,6 @@ series:
     label: "Perinatal hepatitis C cases reported to CDC (NNDSS), nationwide"
     metric: national_case_count
     measure: cases
-    per_live_births: true
     filters: {condition: "Perinatal Hepatitis C"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
@@ -322,7 +319,6 @@ series:
     label: "Perinatal hepatitis C cases reported to CDC (NNDSS), by state"
     metric: state_case_count
     measure: cases
-    per_live_births: true
     filters: {condition: "Perinatal Hepatitis C"}
     location_dimension: stratum
     time_dimension: year

@@ -755,54 +755,49 @@ def test_a_count_of_people_13_and_over_is_divided_by_the_population_of_those_age
     )
 
 
-def _count_without_rate(row: dict[str, Any], place: str) -> None:
-    assert row["cases"] is not None and row["rate_per_100k"] is None and not row["population"]
-    assert f"no Census population of those ages is loaded for {place} in 2023, so no rate" in row["flags"]
-
-
-def _michigan_has_no_rate(reg: Registry, eng: Engine) -> dict[str, Any]:
-    out: dict[str, Any] = analysis.get_rate(
-        reg, eng, condition="legionellosis", year=2023, locations=["Michigan"], fmt="json"
-    )
-    _count_without_rate(_rows(out)["Michigan"], "Michigan")
-    return out
-
-
-def test_where_no_population_of_those_ages_is_loaded_no_rate_is_given(tmp_path: Path) -> None:
-    """#1288: Ohio has no population aged 13 and over here, so its count comes back with no rate, never set
-    against everyone."""
+def test_where_no_population_of_those_ages_is_loaded_the_rate_is_given_and_says_so(tmp_path: Path) -> None:
+    """ADR 0018: qualify, don't refuse. Ohio has no population aged 13 and over here, so the rate is set against
+    the whole population, and the row says so and that it is lower than the rate among people aged 13 and over."""
     reg, eng = _aged(tmp_path)
     out = analysis.get_rate(reg, eng, condition="legionellosis", year=2023, locations=["Ohio"], fmt="json")
     oh = _rows(out)["Ohio"]
-    _count_without_rate(oh, "Ohio")
-    assert "get_series shows the count" in oh["flags"]
+    assert oh["population_source"] == "toy_pop" and oh["rate_per_100k"] is not None
+    assert "no Census population of those ages is loaded for Ohio in 2023" in oh["flags"]
+    assert "lower than the rate among people aged 13 and over" in oh["flags"]
 
 
-def test_a_comparison_never_sets_a_side_without_those_ages_against_everyone(tmp_path: Path) -> None:
+def test_a_comparison_says_when_its_two_rates_have_different_denominators(tmp_path: Path) -> None:
     reg, eng = _aged(tmp_path)
     out = analysis.compare_rates(reg, eng, condition="legionellosis", location="Michigan", year=2023,
                                  other_location="Ohio", fmt="json")  # fmt: skip
-    assert not any(str(r[0]).startswith("rate ratio") for r in out["rows"])
-    assert any("Ohio in 2023 has no rate" in n for n in out["notes"])
+    assert any(
+        "divided by different populations" in n and "people aged 13 and over" in n for n in out["notes"]
+    )
+    same = analysis.compare_rates(reg, eng, condition="legionellosis", location="Michigan", year=2023,
+                                  other_year=2022, fmt="json")  # fmt: skip
+    assert not any("divided by different populations" in n for n in same["notes"])
 
 
-def test_a_trend_is_fitted_only_on_the_population_of_those_ages(tmp_path: Path) -> None:
+def test_a_trend_never_mixes_the_two_denominators(tmp_path: Path) -> None:
     reg, eng = _aged(tmp_path)
     inside = analysis.get_trend(reg, eng, condition="legionellosis", location="Michigan", year_start=2021,
                                 year_end=2023, fmt="json")  # fmt: skip
     assert any("divided by the Census population of people aged 13 and over" in n for n in inside["notes"])
-    # The case definition changes in 2020, so the fit starts there; 2020 has no population of those ages.
+    # 2020-2023 for Michigan (the toy's case definition changes in 2020, so the fit starts there): 2020 has no
+    # population of those ages, so every year of the fit uses everyone's.
     across = analysis.get_trend(reg, eng, condition="legionellosis", location="Michigan", year_start=2019,
                                 year_end=2023, fmt="json")  # fmt: skip
-    assert across["refused"] == "no_denominator"
-    assert "for Michigan in 2020, so no trend in rates" in across["message"]
-    assert 'fit_on="counts"' in across["message"]
+    note = next(n for n in across["notes"] if "no Census population of those ages" in n)
+    assert "for Michigan in 2020," in note and "the fit uses the whole population for every year" in note
+    assert all(r[across["columns"].index("years")] == "2020-2023" for r in across["rows"])
 
 
-def test_the_crude_row_beside_age_adjustment_has_no_rate_without_those_ages(tmp_path: Path) -> None:
-    reg, eng = _aged(tmp_path)
-    rows, _, _ = analysis._rate_rows(reg, eng, "legionellosis", ["Ohio"], 2023, 2023)
-    assert rows and all(r.est is None and r.pop_ages == "people aged 13 and over" for r in rows)
+def _michigan_rate(reg: Registry, eng: Engine) -> tuple[dict[str, Any], dict[str, Any]]:
+    """get_rate's answer for Michigan in 2023, and its Michigan row."""
+    out: dict[str, Any] = analysis.get_rate(
+        reg, eng, condition="legionellosis", year=2023, locations=["Michigan"], fmt="json"
+    )
+    return out, _rows(out)["Michigan"]
 
 
 def _births(tmp: Path) -> tuple[Registry, Engine]:
@@ -810,11 +805,21 @@ def _births(tmp: Path) -> tuple[Registry, Engine]:
     return _registry(tmp, {OTHER: _other(semantic=sem)}, with_weekly=False)
 
 
-@pytest.mark.parametrize("tool", ["get_rate", "compare_rates", "get_trend"])
-def test_a_count_rated_per_live_births_gets_no_rate_per_residents(tmp_path: Path, tool: str) -> None:
+def test_a_count_rated_per_live_births_is_shown_with_no_rate_per_residents(tmp_path: Path) -> None:
+    """#1288: with no rate of the publisher's own, get_rate keeps the count, gives no rate and says why."""
+    reg, eng = _births(tmp_path)
+    _, mi = _michigan_rate(reg, eng)
+    assert mi["cases"] is not None and mi["rate_per_100k"] is None and not mi["population"]
+    assert "rated per 100,000 live births, and no live births are loaded, so no rate" in mi["flags"]
+    assert "get_series" not in mi["flags"]
+
+
+@pytest.mark.parametrize("tool", ["compare_rates", "get_trend"])
+def test_a_count_rated_per_live_births_is_never_compared_or_fitted_per_resident(
+    tmp_path: Path, tool: str
+) -> None:
     reg, eng = _births(tmp_path)
     where: dict[str, Any] = {
-        "get_rate": {"year": 2023, "locations": ["Michigan"]},
         "compare_rates": {"location": "Michigan", "year": 2023, "other_year": 2022},
         "get_trend": {"location": "Michigan", "year_start": 2021, "year_end": 2023},
     }[tool]
@@ -840,11 +845,37 @@ def test_ages_is_checked_when_the_model_loads(tmp_path: Path, series: str, expec
         _registry(tmp_path, {OTHER: _other(semantic=sem)}, with_weekly=False)
 
 
-def test_a_population_of_those_ages_that_cant_be_read_gives_the_count_and_no_rate(
+def test_a_comparison_with_different_denominators_also_sets_both_against_the_whole_population(
+    tmp_path: Path,
+) -> None:
+    """ADR 0018: beside the mixed ratio, the same comparison with both counts over the whole population."""
+    reg, eng = _aged(tmp_path)
+    out = analysis.compare_rates(reg, eng, condition="legionellosis", location="Michigan", year=2023,
+                                 other_location="Ohio", fmt="json")  # fmt: skip
+    what = [r[out["columns"].index("what")] for r in out["rows"]]
+    whole = [w for w in what if "(both on the whole population)" in w]
+    # Two kinds of figure here (a year-end running total and its restatement), each with its 4 rows.
+    assert len(whole) == 8 and sum(w.startswith("rate ratio") for w in whole) == 2
+    mi = next(
+        r
+        for r in out["rows"]
+        if r[0].startswith("rate per 100,000: Michigan 2023")
+        and r[0].endswith("(both on the whole population)")
+    )
+    assert mi[out["columns"].index("population")] != BAND_POP["Michigan"]
+    assert "divided here by the whole population, as the other side's is" in mi[out["columns"].index("flags")]
+    assert any("both on the whole population' set both counts against the whole population" in n
+               for n in out["notes"])  # fmt: skip
+    same = analysis.compare_rates(reg, eng, condition="legionellosis", location="Michigan", year=2023,
+                                  other_year=2022, fmt="json")  # fmt: skip
+    assert not any("whole population" in r[0] for r in same["rows"])
+
+
+def test_a_population_of_those_ages_that_cant_be_read_never_sinks_the_rate(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A missing or unreadable Census copy of those ages gives the count with no rate, and a note naming the
-    source left out."""
+    """A missing or unreadable Census copy of those ages leaves the rate on the whole population, with its flag
+    and a note naming the source left out; before #817 that rate was given, and it still is."""
     reg, eng = _aged(tmp_path)
     real = Engine.manifest
 
@@ -854,19 +885,23 @@ def test_a_population_of_those_ages_that_cant_be_read_gives_the_count_and_no_rat
         return real(self, dataset_id)
 
     monkeypatch.setattr(Engine, "manifest", manifest)
-    out = _michigan_has_no_rate(reg, eng)
+    out, mi = _michigan_rate(reg, eng)
+    assert mi["population_source"] == "toy_pop" and mi["rate_per_100k"] is not None
+    assert "the Census population of those ages couldn't be read just now for Michigan in 2023" in mi["flags"]
     assert any(BAND in n and "left out" in n for n in out["notes"])
     trend = analysis.get_trend(reg, eng, condition="legionellosis", location="Michigan", year_start=2021,
                                year_end=2023, fmt="json")  # fmt: skip
-    assert trend["refused"]
+    assert "refused" not in trend and any("the fit uses the whole population" in n for n in trend["notes"])
 
 
 def test_a_population_of_0_counts_as_none_loaded_in_get_rate_and_get_trend_alike(tmp_path: Path) -> None:
     reg, eng = _aged(tmp_path, {"Michigan": 0})
-    _michigan_has_no_rate(reg, eng)
+    _, mi = _michigan_rate(reg, eng)
+    assert mi["population_source"] == "toy_pop" and mi["rate_per_100k"] is not None
+    assert "no Census population of those ages is loaded for Michigan in 2023" in mi["flags"]
     trend = analysis.get_trend(reg, eng, condition="legionellosis", location="Michigan", year_start=2021,
                                year_end=2023, fmt="json")  # fmt: skip
-    assert trend["refused"] == "no_denominator"
+    assert any("the fit uses the whole population" in n for n in trend["notes"])
 
 
 @pytest.mark.parametrize("filters", ['["age > 13"]', '["age >= 15"]', '["age >= 13", "age <= 64"]', "[]"])

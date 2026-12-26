@@ -5234,8 +5234,12 @@ def with_labelled_series(entry: CatalogEntry, semantic: SemanticModel) -> Semant
 
     Refused: a label the catalog doesn't list, labels with no generic templates or no condition dimension to pin
     them on, and a label that also has a hand-written named series (two definitions of one series)."""
+    # A label's ages or births go on the hand-written count series of that condition as on the bound ones.
+    written = [
+        scope.apply(s) if (scope := semantic.label_scopes.get(s.condition)) else s for s in semantic.series
+    ]
     if not semantic.series_labels:
-        return semantic
+        return semantic.model_copy(update={"series": written})
     dim = entry.conditions.dimension
     if not semantic.generic_series or dim is None:
         raise RegistryError(
@@ -5265,7 +5269,7 @@ def with_labelled_series(entry: CatalogEntry, semantic: SemanticModel) -> Semant
         if g.serves(label)
         for x in [g.bind(label, dim, shown)]
     ]
-    return semantic.model_copy(update={"series": [*semantic.series, *bound]})
+    return semantic.model_copy(update={"series": [*written, *bound]})
 
 
 def _check_place_is(entry: CatalogEntry, contract: Contract, semantic: SemanticModel) -> None:
