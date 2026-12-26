@@ -7339,7 +7339,7 @@ def _unmatched_measures_said(registry: Registry, matches: Sequence[tuple[Dataset
     if not only:
         return []
     return [
-        f"The calls below match only the rows whose measure is {_listed(mapped, 'or')}; rows whose measure is "
+        f"The calls below are for the rows whose measure is {_listed(mapped, 'or')}; rows whose measure is "
         f"{_listed(only, 'or')} have no GBD counterpart (a note above says why)."
     ]
 

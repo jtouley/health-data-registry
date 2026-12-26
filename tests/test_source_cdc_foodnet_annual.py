@@ -179,21 +179,22 @@ def test_a_hospitalization_answer_names_the_gbd_cause_but_suggests_no_incidence_
     assert "measure='incidence'" not in str(out)
 
 
-def test_the_infections_still_get_their_gbd_incidence_lookup_as_background(
+def test_the_infections_get_gbds_pathogen_lookup_as_background(
     real: tuple[Registry, Engine],
 ) -> None:
-    """In an answer that mixes them, the call is said to match the infection and death rows only, and the
+    """In an answer that mixes them, the call is said to be for the infection and death rows only, and the
     hospitalized rows keep their own reason (#752 review)."""
     reg, eng = real
     out = tools.get_aligned_with_gbd(reg, eng, condition="FoodNet Campylobacter", fmt="json")
-    # GBD's whole Diarrheal diseases cause covers more than Campylobacter: background only, never a row's
-    # counterpart, so the lookup is in gbd_context rather than suggested_gbd_call (#902).
+    # GBD's whole Diarrheal diseases cause covers far more than Campylobacter: its figure is never offered. GBD's
+    # pathogen lookup is, as background (#902, #1302).
     assert "suggested_gbd_call" not in out
     context = " ".join(out.get("gbd_context", []))
-    assert "measure='incidence'" in context and "Background only, not a counterpart" in context, out
+    assert "get_etiology(pathogen_name='Campylobacter'" in context, out
+    assert "background only, not a counterpart" in context and "get_multi_location_trend(" not in context
     notes = " ".join(out.get("notes", []))
-    assert "Those lookups are for the rows whose measure is cases or deaths" in notes
-    assert "the rows whose measure is hospitalized have no GBD counterpart" in notes
+    assert "The calls below are for the rows whose measure is cases or deaths" in notes
+    assert "rows whose measure is hospitalized have no GBD counterpart" in notes
     assert "GBD has no measure for that" in notes
 
 
