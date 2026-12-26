@@ -95,5 +95,37 @@ def test_sources_that_cannot_answer_are_grouped_by_reason_and_all_named() -> Non
     assert len(out) < 12_000, len(out)  # short enough to read before helping (#1302)
     assert f"# {tools.GROUPED_NO_ROWS}" in out
     assert {r["source_id"] for r in tools.csv_records(out)} == {ds.id for ds in reg}
+    (dalys_only,) = [x for x in out.splitlines() if x.startswith("#   DALYs is") and "holds: " in x]
+    assert "arbonet" not in dalys_only and "syphilis" not in dalys_only
     table = out.split("\n\n", 1)[0]
     assert "michigan.gov's terms" not in table  # no licence repeated for a source that can't answer
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "What has been published about legionellosis in Michigan? It's for a research project.",
+        "Has anyone presented abstracts on Candida auris? I have a research question about it.",
+    ],
+)
+def test_why_someone_asks_does_not_turn_a_literature_question_into_a_study_plan(question: str) -> None:
+    out: Any = tools.suggest_datasets(load_registry(), question, fmt="json")
+    assert "plan" not in out and out["hand_off_to"]
+
+
+def test_a_plan_keeps_every_place_and_the_years_and_names_its_source() -> None:
+    question = "I want to study legionellosis in Michigan and Ohio from 2019 to 2022."
+    out: Any = tools.suggest_datasets(load_registry(), question, fmt="json")
+    plan = "\n".join(out["plan"])
+    assert "locations=['Michigan', 'Ohio'], year_start=2019, year_end=2022, source_id=" in plan
+    assert "location='Michigan'" in plan and "location='Ohio'" in plan
+    assert "AND (Michigan OR Ohio)'" in plan
+    assert "other sources aren't in this call" in plan
+    assert "If nothing is found: Try the condition alone" in plan
+
+
+def test_a_search_uses_the_disease_name_and_offers_no_retry_without_a_place() -> None:
+    out: Any = tools.suggest_datasets(load_registry(), "Help me plan a study of syphilis.", fmt="json")
+    searches = [line for line in out["plan"] if "search_" in line]
+    assert searches and all("(query='syphilis')" in line.lower() for line in searches)
+    assert not any("Try the condition alone" in line for line in searches)

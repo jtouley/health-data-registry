@@ -94,6 +94,7 @@ class Relation:
     reasons: tuple[str, ...]
     note: str
     why: str = ""  # the reasons in plain words, without the lead
+    parts: tuple[str, ...] = ()  # the same, one for each of `reasons`
 
     @property
     def codes(self) -> str:
@@ -177,8 +178,9 @@ def relate(f: RowFacts) -> Relation:
         "pathogen_measures": ", ".join(MEASURE_WORDS.get(m, m) for m in f.pathogen_measures),
     }
     same_name = bool(words["gbd_scope_name"]) and str(words["gbd_scope_name"]).lower() in f.condition.lower()
-    why = "; ".join(
+    parts = tuple(
         (SAME_NAME_SCOPE if r == "scope_undeclared" and same_name else REASONS[r][1]).format(**words)
         for r in reasons
     )
-    return Relation(rel, reasons, f"{LEAD[rel]}: {why}." if why else f"{LEAD[rel]}.", why)
+    why = "; ".join(parts)
+    return Relation(rel, reasons, f"{LEAD[rel]}: {why}." if why else f"{LEAD[rel]}.", why, parts)

@@ -96,7 +96,7 @@ never says whether GBD or local data is right.
 ━━━ TOOL ROUTING ━━━
 Intent → tool. Each tool's own description carries its arguments and caveats.
   which sources could answer a question in plain words: suggest_datasets(question=...)
-  help planning a study: suggest_datasets(question=...) puts a plan ahead of its table; run its calls in order
+  help planning a study: suggest_datasets(question=...) may put a plan ahead of its table; run its calls in order
   find sources on a topic, place level or years: search_datasets(topic=..., geography=..., year_start=...)
   what one source holds, its condition labels and allowed filter values: describe_dataset(source_id) \
 (read condition_labels and dimension_values before filtering)
@@ -428,7 +428,8 @@ def build_server(
 
     @tool
     def suggest_datasets(question: str, fmt: Fmt = "csv") -> Out:
-        """For a research question in plain words: which sources can answer it, which can't and why."""
+        """For a research question in plain words: which sources can answer it, which can't and why. For help planning
+        a study it may also put the calls to run, in order, ahead of the table."""
         return safe(
             "suggest_datasets", lambda: tools.suggest_datasets(reg, question, engine=eng, fmt=fmt), fmt
         )

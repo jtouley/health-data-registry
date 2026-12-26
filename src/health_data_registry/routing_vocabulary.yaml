@@ -54,7 +54,7 @@ gbd_measures:
 # table. A plain count or rate has none of them, so it is pointed at no other tool (#1302).
 planning_phrases:
   [plan a study, planning a study, plan my study, design a study, designing a study, study plan, study design,
-   want to study, planning to study, research project, research question]
+   want to study, planning to study]
 
 # Phrases that make a question about the literature (papers, abstracts, prior work), not about counts: it goes to
 # the conference abstract tables here and to the fellow's own literature connectors, never to a surveillance source.

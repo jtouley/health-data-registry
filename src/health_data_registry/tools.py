@@ -32,7 +32,7 @@ from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefu
 from health_data_registry.conditions import Name
 from health_data_registry.data_findings import every_finding, other_notes, said_of
 from health_data_registry.deadline import DeadlineExceeded
-from health_data_registry.gbd_relation import Relation, RowFacts, Scope, relate
+from health_data_registry.gbd_relation import MEASURE_WORDS, Relation, RowFacts, Scope, relate
 from health_data_registry.live import SCOPE_NOTE, asking, asks_places
 from health_data_registry.paging import paged, respond
 from health_data_registry.period_status import PART_YEARS, not_final, row_status, year_not_over
@@ -3712,6 +3712,29 @@ def _level_gap(
     return only, ""
 
 
+def _modelled_burden_calls(
+    registry: Registry, words: str, places: Sequence[str], year: int | None
+) -> list[str]:
+    """The IHME GBD connector's calls for the causes the condition words name: a pathogen's in deaths, said to be,
+    since GBD has no incidence by pathogen."""
+    lines = []
+    for cause, pathogen in _gbd_crosswalk_named(registry, words):
+        named = f"{cause} ({pathogen})" if pathogen else cause
+        measure = "deaths" if pathogen else "incidence"
+        call = gbd_call(cause, pathogen, _gbd_places(places), None, year, measure)
+        instead = f" ({_pathogen_deaths_said('incidence')})" if pathogen else ""
+        lines.append(f"For modelled burden of {named}, ask the IHME GBD connector: {call}{instead}")
+    return lines or _gbd_causes_named(registry, words, places, year)
+
+
+def _modelled_why(measure: str, other_condition: object) -> list[str]:
+    """Why no source answers a question for a modelled GBD measure; a source of another disease says that too, so
+    it is never listed as holding this one."""
+    asked = measure.lower()
+    said = f"{MEASURE_WORDS.get(asked, asked)} is a modelled GBD estimate, which no source here holds"
+    return [said, NOT_COVERED] if other_condition else [said]
+
+
 def suggest_datasets(
     registry: Registry, question: str, *, engine: Engine | None = None, fmt: Fmt = "csv"
 ) -> Out:
@@ -3838,9 +3861,7 @@ def suggest_datasets(
         why_not: list[str] = []
         unknown: list[str] = []
         if gbd_measure:
-            why_not.append(
-                f"{gbd_measure.group(0).lower()} is a modelled GBD estimate, which no source here holds"
-            )
+            why_not += _modelled_why(gbd_measure.group(0), specific and cov.condition_words and not hits)
         elif COVARIATE in e.research_areas:
             pass  # no conditions by design: judged beside the disease sources (_covariates_beside_disease)
         elif asks_population and not names_condition and "denominator" in e.research_areas:
@@ -3854,7 +3875,7 @@ def suggest_datasets(
         elif not cov.condition_words:
             unknown.append("this source doesn't declare which conditions it covers")
         elif not hits:
-            why_not.append("doesn't cover this condition")
+            why_not.append(NOT_COVERED)
         if unplaced:
             unknown.append(_not_places(unplaced))
         held = {name: cov.holds(key, y0, y1) for name, key in named}
@@ -4122,11 +4143,7 @@ def suggest_datasets(
     if not any(r[1] == "yes" for r in rows) and not gbd_measure and not asks_deaths:
         # Nothing here fits: the GBD cause the condition words name, as a structured hand-off (outside_registry).
         words = " ".join(sorted(specific))
-        gbd = [
-            f"For modelled burden of {c}" + (f" ({p})" if p else "") + f", ask the IHME GBD connector: {call}"
-            for c, p in _gbd_crosswalk_named(registry, words)
-            for call in [gbd_call(c, p, _gbd_places(place_names), None, y1)]
-        ] or _gbd_causes_named(registry, words, place_names, y1)
+        gbd = _modelled_burden_calls(registry, words, place_names, y1)
         if gbd:
             extra["outside_registry"] = gbd
     if gbd_measure or asks_deaths:
@@ -4255,6 +4272,7 @@ BRIEF_NO_ROWS = (
 GROUPED_NO_ROWS = (
     "Sources that can't answer, grouped by reason (describe_dataset gives each one's licence and more):"
 )
+NOT_COVERED = "doesn't cover this condition"
 _NO_ROW_KEEPS = frozenset({"source_id", "can_answer", "why", "role", "licence"})
 
 
@@ -4279,8 +4297,10 @@ def _briefly(
     reasons: dict[str, list[str]] = {}
     for r in cannot:
         if r[at] != "context":
-            # A source that covers the condition asked keeps its whole reason; any other is grouped by its first.
-            why = str(r[2]) if r[0] in about else str(r[2]).split("; ")[0]
+            # A source that covers the condition asked keeps its whole reason; any other is grouped by one: that it
+            # doesn't cover the condition, where that is so, else its first.
+            said = str(r[2]).split("; ")
+            why = str(r[2]) if r[0] in about else NOT_COVERED if NOT_COVERED in said else said[0]
             reasons.setdefault(why, []).append(r[0])
     lines = [f"  {why}: {', '.join(ids)}." for why, ids in reasons.items()]
     return [*fits, *_short_rows(columns, context, about)], [GROUPED_NO_ROWS, *lines] if lines else []
@@ -4310,19 +4330,42 @@ def _study_plan(
     registry: Registry, question: str, rows: Sequence[Sequence[Any]], picked: Mapping[str, list[str]],
     places: Sequence[str],
 ) -> dict[str, list[str]]:  # fmt: skip
-    """For a question asking for help planning a study, the calls to run in order, built from the condition of the
-    best-fitting source, never from the sentence asked; and GBD's figure for it, as background unless its scope is
-    declared the same. {} for any other question (a plain count or rate is pointed at no other tool, #1302)."""
+    """For a question asking for help planning a study, the calls to run in order: the registry's from the series of
+    the best-fitting source, saying which it is; the searches under the disease's name; and GBD's figure, as
+    background unless its scope is declared the same. Every place and the years asked are kept. {} for any other
+    question (a plain count or rate is pointed at no other tool, #1302)."""
     if not _planning(question):
         return {}
     found = _planned_series(registry, rows, picked)
     if found is None:
         return {}
     ds, s = found
-    place = places[0] if places else None
-    steps, background = _gbd_for_plan(registry, ds, s, place)
-    steps = [*_registry_steps(s.condition, place), *steps, *_literature_steps(s.condition, place)]
+    years = [int(y) for y in re.findall(r"\b(19[5-9]\d|20[0-4]\d)\b", question)]
+    span = (min(years), max(years)) if years else (None, None)
+    name = _disease_name(registry, question, s.condition)
+    steps, background = _gbd_for_plan(registry, ds, s, places, span)
+    steps = [*_registry_steps(ds, s, name, places, span), *steps, *_literature_steps(name, places)]
     return {"plan": next_steps.plan(steps), "gbd_context": next_steps.background(background)}
+
+
+def _base_name(condition: str) -> str:
+    """A condition label without its qualifier: "Candida auris, clinical" -> "Candida auris"."""
+    return re.split(r",| \(", condition)[0].strip()
+
+
+def _disease_name(registry: Registry, question: str, condition: str) -> str:
+    """The disease as the question names it, where that is some condition's own name sharing a word with the planned
+    series' condition; else that condition without its qualifier. A search never uses a series' title."""
+    asked = f" {norm_label(question)} "
+    planned = coverage.words(condition.lower())
+    named = [
+        base
+        for ds in registry
+        for x in ds.semantic.series
+        if f" {norm_label(base := _base_name(x.condition))} " in asked
+        and coverage.words(base.lower()) & planned
+    ]
+    return max(sorted(named), key=len) if named else _base_name(condition)
 
 
 def _planned_series(
@@ -4338,48 +4381,75 @@ def _planned_series(
     return None
 
 
-def _registry_steps(condition: str, place: str | None) -> list[next_steps.Step]:
-    where = {"locations": [place]} if place else {}
-    steps = [next_steps.registry_call("get_series", "The observed figures, with their flags.",
-                                      condition=condition, **where)]  # fmt: skip
-    if place:
-        steps.append(next_steps.registry_call("get_trend", "Whether they are rising.",
-                                              condition=condition, location=place))  # fmt: skip
+def _registry_steps(
+    ds: Dataset, s: Series, name: str, places: Sequence[str], span: tuple[int | None, int | None]
+) -> list[next_steps.Step]:
+    y0, y1 = span
+    asked: dict[str, Any] = {"locations": list(places)} if places else {}
+    asked |= {"year_start": y0, "year_end": y1} if y0 else {}
+    what = (
+        f"The observed figures for '{s.condition}' from {_plain_name(ds)}, with their flags. Its other forms and "
+        "other sources aren't in this call; the table lists the sources."
+    )
+    steps = [next_steps.registry_call("get_series", what, condition=s.condition, **asked, source_id=ds.id)]
+    years = {"year_start": y0, "year_end": y1} if y0 != y1 else {}  # a trend needs more than one year
+    steps += [
+        next_steps.registry_call("get_trend", "Whether they are rising.", condition=s.condition, location=place,
+                                 **years, source_id=ds.id)
+        for place in places
+    ]  # fmt: skip
     steps.append(next_steps.registry_call("find_prior_work", "Abstracts and case reports held here.",
-                                          condition=condition))  # fmt: skip
+                                          condition=name))  # fmt: skip
     return steps
 
 
-def _literature_steps(condition: str, place: str | None) -> list[next_steps.Step]:
-    query = f"{condition} AND {place}" if place else condition
-    missed = "Try the condition alone; finding none doesn't show the topic is unstudied."
+def _literature_steps(name: str, places: Sequence[str]) -> list[next_steps.Step]:
+    where = f"({' OR '.join(places)})" if len(places) > 1 else "".join(places)
+    query = f"{name} AND {where}" if where else name
+    unstudied = "Finding none doesn't show the topic is unstudied."
+    missed = f"Try the condition alone. {unstudied}" if places else ""
+    also = "" if places else f" {unstudied}"
     return [
-        replace(next_steps.pubmed_search(query), why="Published papers, which are held here only in part.",
+        replace(next_steps.pubmed_search(query), why=f"Published papers, which are held here only in part.{also}",
                 otherwise=missed),
-        replace(next_steps.openalex_search(query), why="Follow-on work, meeting abstracts and papers outside PubMed.",
-                otherwise=missed),
+        replace(next_steps.openalex_search(query),
+                why=f"Follow-on work, meeting abstracts and papers outside PubMed.{also}", otherwise=missed),
     ]  # fmt: skip
 
 
+def _scope_said(name: str, scope: Scope | None) -> str:
+    """How GBD's cause or pathogen differs in what it counts from the figures here, by its declared scope; "" where it
+    is declared the same."""
+    if scope == "same":
+        return ""
+    if scope == "broader":
+        return f"GBD's {name} covers more than what these figures count"
+    if scope == "narrower":
+        return f"GBD's {name} covers less than what these figures count"
+    return (
+        f"GBD's {name} may cover more than what these figures count: it isn't stated that the two count the same "
+        "infections"
+    )
+
+
 def _gbd_for_plan(
-    registry: Registry, ds: Dataset, s: Series, place: str | None
+    registry: Registry, ds: Dataset, s: Series, places: Sequence[str], span: tuple[int | None, int | None]
 ) -> tuple[list[next_steps.Step], list[next_steps.Step]]:
     """(steps, background): GBD's modelled figure for the series' condition. It is a step of the plan only where its
     scope is declared the same; otherwise background with why, and nothing where the cause is declared broader."""
     xw = next((g for g in ds.entry.gbd.causes if g.condition == s.condition), None)
     measure = s.gbd_measure(registry.words.gbd_measure_for_series_measure)
-    if xw is None or not measure or place is None:
+    if xw is None or not measure or not places:
         return [], []
     scope = registry.gbd_scopes.scope(ds.id, xw.condition)
-    step = _row_step(xw, scope, _gbd_places([place]), GBD_LAST_YEAR, None, GBD_LAST_YEAR, measure)
+    y0, y1 = span
+    end = min(y1 or GBD_LAST_YEAR, GBD_LAST_YEAR)
+    step = _row_step(xw, scope, _gbd_places(places), end, y0, end, measure)
     if step is None:
         return [], []
     if scope == "same":
         return [step.because("GBD's modelled figure for the same condition.")], []
-    why = (
-        f"Background only: GBD's {xw.pathogen or xw.cause} may cover more than {s.label}, so it is no counterpart "
-        "to the observed figures."
-    )
+    why = f"Background only: not a counterpart to the observed figures. {_scope_said(xw.pathogen or xw.cause, scope)}."
     if xw.pathogen and measure not in ETIOLOGY_MEASURES:
         why += f" {_pathogen_deaths_said(measure)}."
     return [], [step.because(why)]
@@ -7223,6 +7293,10 @@ RUN_BACKGROUND = (
     "If GBD, or a comparison with it, was asked for: run the background calls listed under 'GBD lookups' and say "
     "how each figure differs from the rows. If it wasn't asked for, just offer them."
 )
+RUN_BACKGROUND_NO_ROWS = (
+    "If GBD was asked for: run the background calls listed under 'GBD lookups' and say they are GBD's modelled "
+    "estimates, not observed data. If it wasn't asked for, just offer them."
+)
 
 
 @dataclass
@@ -7238,8 +7312,12 @@ class _Background:
     def said(self) -> str:
         named = [f"{label} {_years_said(years)} ({source})" for (label, source), years in self.beside.items()]
         to = f" to {_listed(named)}" if named else " to the observed rows"
-        why = "; ".join(dict.fromkeys(part for said in self.because for part in said.split("; ")))
-        return f"background only, not a counterpart{to}" + (f": {why}." if why else ".")
+        why = [f"{part[0].upper()}{part[1:]}." for part in dict.fromkeys(self.because)]
+        asked = dict(self.step.args)
+        if self.step.tool == "get_etiology" and len({y for years in self.beside.values() for y in years}) > 1:
+            why.append(f"The call reads {asked['year']}: change the year to read another")
+            why[-1] += "."
+        return " ".join([f"Background only: not a counterpart{to}.", *why])
 
 
 def _years_said(years: set[str]) -> str:
@@ -7281,18 +7359,33 @@ def _keep_call(
     series: tuple[str, str], year: str, measure: str,
 ) -> str:  # fmt: skip
     """The call a row carries: only where GBD's figure could be its counterpart. Any other lookup still worth
-    offering is kept once in `background`, with this row beside it and why."""
+    offering is kept once in `background`, with this row beside it and why. A pathogen lookup reads one year, so its
+    years share one entry, with the call for the latest."""
     if step is None:
         return ""
     if rel.relationship == "comparable_candidate":
         return step.call + step.note
     if set(rel.reasons) <= BACKGROUND_REASONS:
-        kept = background.setdefault(step.call, _Background(step, xw.cause))
+        key = str([a for a in step.args if a[0] != "year"]) if xw.pathogen else step.call
+        kept = background.setdefault(key, _Background(step, xw.cause))
+        if xw.pathogen and dict(step.args)["year"] > dict(kept.step.args)["year"]:
+            kept.step = step
         kept.beside.setdefault(series, set()).add(year)
-        kept.because.append(rel.why)
-        if xw.pathogen and measure not in ETIOLOGY_MEASURES:
-            kept.because.append(_pathogen_deaths_said(measure))
+        kept.because += _background_why(rel, xw, year, measure)
     return ""
+
+
+def _background_why(rel: Relation, xw: GbdCause, year: str, measure: str) -> list[str]:
+    """A row's reasons as its background entry says them: once for all its years, and never twice the same fact."""
+    instead = xw.pathogen is not None and measure not in ETIOLOGY_MEASURES
+    said = []
+    for code, part in zip(rel.reasons, rel.parts, strict=True):
+        if code == "measure_unsupported" and instead:
+            continue  # the sentence on the deaths returned says it
+        if code == "period_provisional":
+            part = part.replace(f" for {year}", "")
+        said.append(part)
+    return [*said, _pathogen_deaths_said(measure)] if instead else said
 
 
 def _uncovered_gbd(
@@ -7335,13 +7428,13 @@ def _uncovered_gbd(
 
 def _uncovered_targets(
     crosswalks: Sequence[tuple[GbdCause, Series, Scope | None]], words: Sequence[str], covered: set[str]
-) -> dict[tuple[str, str | None], set[str]]:
-    """(cause, pathogen) -> the series it may cover more than. A cause a row already has a call for, and one
+) -> dict[tuple[str, str | None], set[Scope | None]]:
+    """(cause, pathogen) -> the declared scopes of its crosswalks. A cause a row already has a call for, and one
     declared broader than what was observed with no pathogen lookup, is left out."""
-    targets: dict[tuple[str, str | None], set[str]] = {(c, None): set() for c in words}
-    for x, s, scope in crosswalks:
+    targets: dict[tuple[str, str | None], set[Scope | None]] = {(c, None): set() for c in words}
+    for x, _, scope in crosswalks:
         if x.cause not in covered and (x.pathogen or scope != "broader"):
-            targets.setdefault((x.cause, x.pathogen), set()).add(s.label)
+            targets.setdefault((x.cause, x.pathogen), set()).add(scope)
     return targets
 
 
@@ -7382,15 +7475,15 @@ def _unmatched_measures_said(registry: Registry, matches: Sequence[tuple[Dataset
 
 
 def _fallback_calls(
-    targets: Mapping[tuple[str, str | None], set[str]], measures: Sequence[str], rows: Sequence[Sequence[Any]],
+    targets: Mapping[tuple[str, str | None], set[Scope | None]], measures: Sequence[str], rows: Sequence[Sequence[Any]],
     locations: list[str], years: tuple[int | None, int | None], background: dict[str, _Background],
 ) -> bool:  # fmt: skip
     """Add each target's call to `background` (never twice); whether any was added."""
     late = _all_late(years[0], rows)
     before = len(background)
-    for (cause, pathogen), labels in sorted(targets.items(), key=str):
+    for (cause, pathogen), scopes in sorted(targets.items(), key=str):
         for asked in measures:
-            kept = _fallback_call(cause, pathogen, labels, asked, locations, years, late)
+            kept = _fallback_call(cause, pathogen, scopes, asked, locations, years, late)
             background.setdefault(kept.step.call, kept)
     return len(background) > before
 
@@ -7404,7 +7497,7 @@ def _all_late(year_start: int | None, rows: Sequence[Sequence[Any]]) -> bool:
 
 
 def _fallback_call(
-    cause: str, pathogen: str | None, labels: set[str], asked: str, locations: list[str],
+    cause: str, pathogen: str | None, scopes: set[Scope | None], asked: str, locations: list[str],
     years: tuple[int | None, int | None], late: bool,
 ) -> _Background:  # fmt: skip
     measure = asked if not pathogen or asked in ETIOLOGY_MEASURES else "deaths"
@@ -7414,11 +7507,7 @@ def _fallback_call(
     step = gbd_step(cause, pathogen, _gbd_places(locations), y0, y1, measure)
     because = [f"GBD's estimates end in {GBD_LAST_YEAR}, before the years asked"] if late else []
     because += [_pathogen_deaths_said(asked)] if measure != asked else []
-    if labels:
-        because.append(
-            f"GBD's {pathogen or cause} may cover more than {_listed(sorted(labels))}: it isn't stated to count "
-            "the same infections"
-        )
+    because += [s for scope in sorted(scopes, key=str) if (s := _scope_said(pathogen or cause, scope))]
     return _Background(step, cause, because=because)
 
 
@@ -7626,7 +7715,7 @@ def get_aligned_with_gbd(
             registry, condition, matches, rows, list(locations), (year_start, year_end), covered, background
         )
     if background:
-        notes.append(RUN_BACKGROUND)
+        notes.append(RUN_BACKGROUND if rows else RUN_BACKGROUND_NO_ROWS)
         extra["gbd_context"] = next_steps.background(k.step.because(k.said()) for k in background.values())
     # The contract constraints declared to travel with these series, as in get_series.
     notes[0:0] = named_advice_notes(registry, engine, condition, answered, (), caveats_told=True)
