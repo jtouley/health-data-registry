@@ -382,6 +382,41 @@ WORKFLOWS: tuple[Workflow, ...] = (
         artifact="pitch",
     ),
     Workflow(
+        name="write-up-a-case",
+        gives="A table of the earlier published case reports, then what the full papers say.",
+        title="Write up a case report",
+        description=(
+            "Gathers the earlier published case reports of an infection into a table with each PMID and any notice "
+            "on it, then reads the full papers through the PubMed connector. Never paste patient details."
+        ),
+        argument_hint="[the infection and what makes it unusual, no patient details]",
+        args=("topic",),
+        intro="I'm writing a case report on: {topic}. Find the earlier reports.",
+        steps=(
+            Step(
+                "Search with find_prior_work, using clinical words only: the organism or condition, and what makes "
+                "it unusual. Never ask for or repeat patient details. Say which years it searched in full.",
+                ("find_prior_work",),
+            ),
+            Step(
+                "Lay the reports out in a table: first author, year, journal, PMID with its link, and any "
+                "retraction, expression of concern or correction. Say those first. Don't use a retracted report's "
+                "findings.",
+            ),
+            Step(
+                "For more than this collection holds, and for the whole text of a paper, use the PubMed connector "
+                "with the calls the answer lists; search words go to PubMed, so keep them clinical. If the connector "
+                "isn't on, say once what it would add and that Settings, then Connectors, turns it on, and give the "
+                "links instead. Cite PubMed and give each paper's DOI link.",
+            ),
+            Step(
+                "Draft only the review of earlier reports, in your own words, and leave the case itself as "
+                '"[your case, written outside this chat]". A case report describes one or a few patients: give no '
+                "rates from these."
+            ),
+        ),
+    ),
+    Workflow(
         name="choose-format",
         gives="Whether to aim for an abstract, a letter, a full paper or a viewpoint.",
         title="Which format should I aim for?",

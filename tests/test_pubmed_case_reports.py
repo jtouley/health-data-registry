@@ -1027,3 +1027,20 @@ def test_a_year_stored_in_an_earlier_shape_is_read_in_part_and_read_again(
     assert eutils_harvest.outdated_years(tmp_path, ds) == []
     monkeypatch.setattr(private, "RECORD_SHAPE", "a-later-shape")
     assert eutils_harvest.outdated_years(tmp_path, ds) == [2024]
+
+
+def test_an_answer_names_the_pubmed_connectors_next_calls(catalogue: Registry, tmp_path: Path) -> None:
+    _harvest(catalogue, tmp_path, {"1": (2024, article("1", title="Endocarditis."))})
+    out = tools.find_prior_work(catalogue, _engine(catalogue, tmp_path), condition="endocarditis", fmt="json")
+    assert isinstance(out, dict)
+    said = " ".join(out["outside_registry"])
+    assert "find_related_articles(pmids=['1'])" in said and "search_articles(query=" in said
+    assert "get_full_text_article" not in said  # no PMCID, so no full text to name
+    assert _named(out)[0]["doi_link"] == "https://doi.org/10.5555/synthetic.1"
+
+
+def test_a_retracted_paper_is_never_offered_to_be_read(catalogue: Registry, tmp_path: Path) -> None:
+    record = article("1", title="Endocarditis.", notices=("RetractionIn",))
+    _harvest(catalogue, tmp_path, {"1": (2024, record)})
+    out = tools.find_prior_work(catalogue, _engine(catalogue, tmp_path), condition="endocarditis", fmt="json")
+    assert isinstance(out, dict) and "find_related_articles" not in " ".join(out["outside_registry"])

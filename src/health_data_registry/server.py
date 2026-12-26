@@ -115,6 +115,9 @@ locations=[...])
   where a number came from, with its citation and its audit record: get_provenance(source_id)
   what the data can't tell you: list_caveats(source_id=..., condition=...)
   published case reports and conference abstracts: find_prior_work(condition=..., dataset=..., years=...)
+  after find_prior_work, the PubMed connector calls it lists under "Outside this registry" (outside_registry in \
+JSON) read a paper or search wider. If that connector isn't available, say once per chat what it adds and that \
+Settings, then Connectors, turns it on, and give the links instead. Say a paper's notices first.
   public data that exists but isn't loaded here (what publishers list, how current, worth loading?): \
 find_unloaded_data(topic=...)
   which output to aim for (abstract, research letter, manuscript, viewpoint): choose_output_format(\

@@ -11,7 +11,7 @@ Never put patient information in any chat, whichever tools you use.
 **Contents:** [What you need](#what-you-need) · [Claude on the web or Claude Desktop](#claude-on-the-web-or-claude-desktop) ·
 [Team and Enterprise plans](#team-and-enterprise-plans) · [Claude Code](#claude-code) ·
 [One-time install (for now)](#one-time-install-on-your-computer-for-now) · [IHME GBD](#ihme-gbd-connector) ·
-[PubMed](#pubmed-and-biorxivmedrxiv-connectors) · [OpenAlex](#openalex-connector-optional) · [Put the rules in your Project](#put-the-rules-in-your-project) ·
+[PubMed](#pubmed-and-biorxivmedrxiv-connectors) · [OpenAlex](#openalex-connector-recommended) · [Put the rules in your Project](#put-the-rules-in-your-project) ·
 [Permission prompts](#why-claude-asks-before-using-a-tool) · [Other tools](#other-optional-tools) ·
 [If something goes wrong](#if-something-goes-wrong)
 
@@ -231,7 +231,7 @@ PubMed finds published papers; bioRxiv and medRxiv find preprints. The PubMed st
 3. Test it: type "use PubMed: recent studies on community-onset C. difficile in older adults".
    You should see a list of papers with links.
 
-## OpenAlex connector (optional)
+## OpenAlex connector (recommended)
 
 OpenAlex searches papers, preprints and meeting abstracts. Use it to look for a paper that followed a conference
 abstract; the abstract itself may show up too. Claude's connector directory lists it, and it asks you to sign in to

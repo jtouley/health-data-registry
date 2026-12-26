@@ -27,7 +27,7 @@ import duckdb
 import sqlglot
 from sqlglot import exp
 
-from health_data_registry import coverage, geo
+from health_data_registry import coverage, geo, literature
 from health_data_registry.adapters import capabilities
 from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
 from health_data_registry.conditions import Name
@@ -8539,6 +8539,7 @@ def find_prior_work(
             _abstract_col(ds, "metadata_sources", f"'{ds.entry.source.dataset}'" if papers_source else "NULL") + ",",
             "retrieved_at,", _record_url_col(ds) + ", raw_sha256,", abstract + ",",
             _abstract_col(ds, "pmid", _abstract_col(ds, "pubmed_pmid")) + ",",
+            _abstract_col(ds, "pmcid") + ",",
             _abstract_col(ds, "publication_types") + ",",
             _abstract_col(ds, "corrections") + ",",
             _abstract_col(ds, "retracted") + ",",
@@ -8552,7 +8553,7 @@ def find_prior_work(
         no_text = NO_TEXT_SHOWN if unread_store else NO_TEXT_HELD
         for r in found:
             (conf, y, title, doi, link, c_tags, d_tags, s_tags, g_tags, text, authors, journal, licence,
-             apis, when, src, sha, one, pmid, types, fixes, retracted, as_written, *key) = r  # fmt: skip
+             apis, when, src, sha, one, pmid, pmcid, types, fixes, retracted, as_written, *key) = r  # fmt: skip
             seen["hit"].add(str(one))
             if by:
                 for (kind, _), tags in zip(_TAG_KINDS, (c_tags, d_tags, s_tags, g_tags), strict=True):
@@ -8570,7 +8571,9 @@ def find_prior_work(
                 y,
                 title,
                 doi,
+                _doi_link(doi),
                 pmid,
+                pmcid,
                 link,
                 c_tags,
                 d_tags,
@@ -8685,7 +8688,8 @@ def find_prior_work(
         return Result(cols, out, [*unloaded, *notes], extra=record(bool(counted)))
     # Those found as written first; the order within each set stays as read.
     rows = [r for _, r in sorted(zip(exact_flags, rows, strict=True), key=lambda pair: not pair[0])]
-    cols = ["source_id", "record_type", "conference", "year", "title", "doi", "pmid", "link", "condition_tags",
+    cols = ["source_id", "record_type", "conference", "year", "title", "doi", "doi_link", "pmid", "pmcid", "link",
+            "condition_tags",
             "design_tags", "data_source_tags", "geography_tags", "authors", "journal", "abstract_licence",
             "publication_types", "corrections", *(["abstract_text"] if with_text else []),
             "metadata_from", "retrieved_at", "metadata_url", "metadata_sha256"]  # fmt: skip
@@ -8712,13 +8716,35 @@ def find_prior_work(
         )  # fmt: skip
     if not rows:
         notes.insert(0, none_matched)
-    return Result(cols, rows, [*unloaded, *notes], extra=record(bool(rows)))
+    parts = record(bool(rows))
+    parts |= _pubmed_next(sources, cols, rows, asked, span)
+    return Result(cols, rows, [*unloaded, *notes], extra=parts)
 
 
 def _record_url_col(ds: Dataset) -> str:
     """The column an answer gives as a record's address. A PubMed record is linked by its own page: its source_url
     is one request for up to 200 records, kept in the store and listed by get_provenance."""
     return _q("page_url" if capabilities(ds.entry).selects_by_term else "source_url")
+
+
+def _doi_link(doi: object) -> str | None:
+    return f"https://doi.org/{doi}" if doi else None
+
+
+def _pubmed_next(
+    sources: Sequence[Dataset], cols: Sequence[str], rows: Sequence[Sequence[Any]],
+    asked: Sequence[tuple[str, str]], span: tuple[int, int] | None,
+) -> dict[str, list[str]]:  # fmt: skip
+    """The PubMed connector's calls after a search of the research index: none where no case reports were searched.
+    A retracted paper is never offered to be read."""
+    if not any(_record_type(ds) == "published_paper" for ds in sources):
+        return {}
+    at = {name: cols.index(name) for name in ("record_type", "pmid", "pmcid")}
+    usable = [r for r in rows if not str(r[at["record_type"]]).startswith(RETRACTED)]
+    pmids = [str(r[at["pmid"]]) for r in usable if r[at["pmid"]]]
+    pmcids = [str(r[at["pmcid"]]) for r in usable if r[at["pmcid"]]]
+    calls = literature.pubmed_next(_pubmed_query(asked, span), pmids, pmcids)
+    return {"outside_registry": calls} if calls else {}
 
 
 def _raised_text_note(rows: Sequence[Mapping[str, Any]]) -> list[str]:
