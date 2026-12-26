@@ -75,7 +75,7 @@ from health_data_registry.adapters.pdf_tables import (
     parse_tables,
     read_pdf,
 )
-from health_data_registry.adapters.pdf_titled import TitledSpec, parse_titled
+from health_data_registry.adapters.pdf_titled import Outcome, TitledSpec, parse_titled
 from health_data_registry.adapters.reconcile import FAILED_CHECKS, Row, as_text, failed_cells
 from health_data_registry.isolation import (
     DEFAULT_REPLY_MB,
@@ -295,7 +295,10 @@ def _titled_spec(declared: PdfTitled, t: PdfTitledTable) -> TitledSpec:
         pages=tuple(t.pages),
         table=t.table,
         title=t.title,
-        blocks=tuple(tuple(o.name for o in block) for block in t.blocks),
+        blocks=tuple(
+            tuple(Outcome(o.name, o.estimate, o.interval, o.estimate_header) for o in block)
+            for block in t.blocks
+        ),
         rows=t.rows,
         headings=compile_pattern(declared.headings),
         furniture=compile_pattern(declared.furniture) if declared.furniture else None,

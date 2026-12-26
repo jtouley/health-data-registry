@@ -11,8 +11,8 @@ from collections.abc import Sequence
 import pytest
 
 from health_data_registry.adapters.pdf_tables import PageGeometry, PdfLayoutError, Word
-from health_data_registry.adapters.pdf_titled import TitledSpec, parse_titled
-from health_data_registry.source_config import compile_pattern
+from health_data_registry.adapters.pdf_titled import Outcome, TitledSpec, parse_titled
+from health_data_registry.source_config import PdfTableSpec, compile_pattern
 
 HEADINGS = compile_pattern("Gender|Priority populations[a-z]?")
 LABEL_X = 50.0
@@ -59,7 +59,7 @@ def spec(**over: object) -> TitledSpec:
         "pages": (1,),
         "table": "Table 9",
         "title": "Made-up outcome",
-        "blocks": (("Unstable housing",),),
+        "blocks": ((Outcome("Unstable housing"),),),
         "rows": 4,
         "headings": HEADINGS,
         **over,
@@ -138,8 +138,12 @@ def test_words_left_of_the_captions_margin_are_not_the_tables() -> None:
     [
         ({"table": "Table 10"}, "captions starting Table 10"),
         ({"title": "Another outcome"}, "is not titled"),
-        ({"blocks": (("Unemployment",),)}, "is not in the table's header"),
-        ({"blocks": (("Unstable housing", "Unstable housing"),)}, "2 declared outcomes"),
+        ({"blocks": ((Outcome("Unemployment"),),)}, "is not in the header over its columns"),
+        (
+            {"blocks": ((Outcome("Unstable housing", estimate="median"),),)},
+            "is not in the header over its columns",
+        ),
+        ({"blocks": ((Outcome("Unstable housing"), Outcome("Unstable housing")),)}, "2 declared outcomes"),
         ({"headings": compile_pattern("Race")}, "no declared section heading"),
         ({"rows": 5}, "Table 9 .page 1.: 4 rows read, the catalog declares 5"),
     ],
@@ -192,3 +196,75 @@ def test_values_with_no_label_or_heading_are_kept_and_said() -> None:
     ]
     first, _total = parse_titled([page(words)], spec(rows=2))
     assert (first.label, first.unplaced) == ("", ["no label beside these values"])
+
+
+RIGHT_TWO = (220.0, 270.0, 330.0, 420.0, 470.0, 530.0)
+
+
+def two_outcomes(left: str, right: str) -> list[Word]:
+    words = said("Table 9. Made-up outcome in the past 12 months", 40)
+    for name, x in ((left, 196.0), (right, 396.0)):
+        words += [*said(name, 60, x), word("No.d", x, 75), word("%e", x + 62, 75), word("CIf", x + 116, 75)]
+    cells = ("1", "1.0", "0.5–1.5", "2", "2.0", "1.5–2.5")
+    words += [
+        *said("Gender", 100),
+        *said("Total", 112),
+        *[at_right(c, r, 112) for c, r in zip(cells, RIGHT_TWO, strict=True)],
+    ]
+    return words
+
+
+def test_each_outcome_is_named_over_its_own_columns() -> None:
+    words = two_outcomes("Employment", "Housing")
+    right = spec(blocks=((Outcome("Employment"), Outcome("Housing")),), rows=1)
+    assert parse_titled([page(words)], right)[0].cells == ["1", "1.0", "0.5–1.5", "2", "2.0", "1.5–2.5"]
+    with pytest.raises(PdfLayoutError, match="is not in the header over its columns"):
+        parse_titled([page(words)], spec(blocks=((Outcome("Housing"), Outcome("Employment")),), rows=1))
+
+
+def test_a_shorter_name_is_not_read_under_the_longer_header() -> None:
+    words = two_outcomes("HIV stigma past", "HIV stigma")
+    short_first = ((Outcome("HIV stigma"), Outcome("HIV stigma past")),)
+    with pytest.raises(PdfLayoutError, match="are headed 'HIV stigma past'"):
+        parse_titled([page(words)], spec(blocks=short_first, rows=1))
+
+
+def test_a_wrapped_number_that_the_caption_also_holds_is_joined_not_dropped() -> None:
+    words = [
+        *head(caption="Table 9. Made-up outcome in the past 12 months"),
+        *said("Gender", 100),
+        *said("Male", 112),
+        *figures(112, "1", "9.9", "8.8–"),
+        *figures(121, None, None, "12"),
+        *said("Total", 136),
+        *figures(136, "1", "9.9", "8.8–12.4"),
+    ]
+    first, _total = parse_titled([page(words)], spec(rows=2))
+    assert first.cells == ["1", "9.9", "8.8–12"]
+
+
+def test_a_withheld_short_dash_does_not_swallow_the_next_row() -> None:
+    words = [
+        *head(),
+        *said("Gender", 100),
+        *said("Male", 112),
+        *figures(112, "–", "–", "–"),
+        *said("Female", 124),
+        *figures(124, "2", "2.0", "1.5–2.5"),
+        *said("Total", 136),
+        *figures(136, "2", "2.0", "1.5–2.5"),
+    ]
+    assert [r.label for r in parse_titled([page(words)], spec(rows=3))] == ["Male", "Female", "Total"]
+
+
+def test_a_table_found_by_its_caption_takes_no_other_tables_settings() -> None:
+    outcome = {"name": "Housing", "estimate": "percent", "interval": "95% CI"}
+    table = {"report": "https://example.invalid/r", "pages": [1], "table": "Table 9", "title": "T", "rows": 1}
+    titled = {"headings": "Gender", "tables": [{**table, "blocks": [[outcome]]}]}
+    assert PdfTableSpec(cells="titled", titled=titled).titled is not None
+    with pytest.raises(ValueError, match="takes no trailing_total"):
+        PdfTableSpec(cells="titled", titled=titled, trailing_total="Total")
+    with pytest.raises(ValueError, match="estimate"):
+        PdfTableSpec(
+            cells="titled", titled={**titled, "tables": [{**table, "blocks": [[{"name": "Housing"}]]}]}
+        )

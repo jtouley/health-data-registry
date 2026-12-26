@@ -32,6 +32,8 @@ def test_the_fixture_passes_every_rule(tmp_path: Path) -> None:
         ("Cisgender meng", {"estimate_text": "99.0"}, "estimate_inside_interval"),
         ("Cisgender meng", {"row_label": "Cisgender womeng"}, "one_row_per_key"),
         ("Cisgender meng", {"unplaced_text": "see"}, "every_cell_placed"),
+        ("Cisgender meng", {"row_label": "Another genderg"}, "every_group_named"),
+        ("Cisgender meng", {"interval_text": "10.0–"}, "interval_read"),
     ],
 )
 def test_a_broken_load_fails_its_rule(tmp_path: Path, label: str, change: dict[str, str], rule: str) -> None:
@@ -54,3 +56,19 @@ def test_housing_by_gender_reads_cdcs_own_row(tmp_path: Path, sex: str, value: f
 def test_everyone_is_the_total_row_and_not_a_priority_population(tmp_path: Path) -> None:
     got = series(passing(tmp_path, DS), condition="HIV unstable housing", source_id=DS)
     assert [(r["year"], r["value"]) for r in got] == [(2022, 12.0)]
+
+
+def test_a_label_nobody_has_read_is_never_all_adults(tmp_path: Path) -> None:
+    records = fixture_records(DS)
+    _row(records, "Cisgender meng")["row_label"] = "Cisgender meng, h"
+    engine, _manifest = built(tmp_path, DS, records)
+    got = series(engine, condition="HIV unstable housing", source_id=DS)
+    assert [(r["year"], r["value"]) for r in got] == [(2022, 12.0)]
+
+
+def test_a_mark_printed_after_the_interval_is_kept(tmp_path: Path) -> None:
+    records = fixture_records(DS)
+    _row(records, "Cisgender meng")["interval_text"] = "10.0–12.2*"
+    engine, _manifest = built(tmp_path, DS, records)
+    got = series(engine, condition="HIV unstable housing", sex="men", source_id=DS)
+    assert [r["flag"].count("*") > 0 for r in got] == [True]

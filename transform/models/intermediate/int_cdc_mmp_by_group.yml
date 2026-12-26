@@ -27,6 +27,33 @@ models:
           contract: contracts/cdc_mmp_by_group.odcs.yaml
           checks: This copy of the source has no rows, so there is nothing to answer from.
   - odcs_check:
+      name: cdc_mmp_by_group_every_group_named
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE population IS NULL OR gender IS NULL OR sexual_orientation
+          IS NULL OR race_ethnicity IS NULL OR age_group IS NULL OR priority_population IS NULL
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: completeness
+          rule: every_group_named
+          contract: contracts/cdc_mmp_by_group.odcs.yaml
+          checks: Every row's label is one the catalog names under its heading; an unknown label is left empty,
+            never read as all adults.
+  - odcs_check:
+      name: cdc_mmp_by_group_interval_read
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE interval_text IS NOT NULL AND interval_text NOT IN ('—',
+          '–') AND (interval_low IS NULL OR interval_high IS NULL)
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: consistency
+          rule: interval_read
+          contract: contracts/cdc_mmp_by_group.odcs.yaml
+          checks: A printed interval that is not a dash is always read into both its ends.
+  - odcs_check:
       name: cdc_mmp_by_group_one_row_per_key
       arguments:
         measure_sql: SELECT COUNT(*) FROM (SELECT cycle_year, table_number, outcome, row_group, row_label FROM {object}
@@ -46,8 +73,8 @@ models:
           = '')) = 0 THEN NULL ELSE count(*) FILTER (WHERE NOT ("measure" IS NULL OR trim(CAST("measure" AS VARCHAR))
           = '') AND "measure" NOT IN ('art_prescription', 'art_dose_adherence', 'sustained_viral_suppression', 'cd4_200_or_more',
           'good_self_rated_health', 'unmet_need_mental_health', 'unstable_housing_or_homelessness', 'unemployment',
-          'food_insecurity', 'homeless_in_care', 'homeless', 'hiv_stigma', 'stigma_past_12_months', 'high_risk_sex',
-          'sex_without_prevention')) END FROM {object}
+          'food_insecurity', 'homeless_in_care', 'homeless', 'hiv_stigma_2015_2018', 'hiv_stigma', 'stigma_past_12_months',
+          'high_risk_sex', 'sex_without_prevention')) END FROM {object}
         condition: measured = 0
         nothing_to_judge: true
       config:
@@ -66,7 +93,7 @@ models:
           'Cisgender men', 'Cisgender women', 'Transgender', 'Transgender persons', 'Lesbian or gay', 'Heterosexual
           or straight', 'Bisexual', 'Other', 'American Indian/Alaska Native', 'Asian', 'Black/African American',
           'Hispanic/Latino', 'Native Hawaiian/other Pacific Islander', 'White', 'Multiple races', '18–24', '18–29',
-          '25–34', '30–39', '35–44', '40–49', '45–54', '55–64', '≥50', '≥65', 'All MSM', 'Black/African American
+          '25–34', '30–39', '35–44', '40–49', '45–54', '55–64', '≥50', '>50', '≥65', 'All MSM', 'Black/African American
           MSM', 'Hispanic/Latino MSM', 'American Indian/Alaska Native MSM', 'Persons aged 18–24 years', 'Persons
           who inject drugs', 'Black/African American cisgender women', 'Transgender women')) END FROM {object}
         condition: measured = 0
@@ -170,6 +197,36 @@ models:
           contract: contracts/cdc_mmp_by_group.odcs.yaml
           checks: An interval's lower end is never above its upper end (an exact structural fact of an interval).
   - odcs_check:
+      name: cdc_mmp_by_group_estimate_type_known
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) FILTER (WHERE NOT ("estimate_type" IS NULL OR trim(CAST("estimate_type"
+          AS VARCHAR)) = '')) = 0 THEN NULL ELSE count(*) FILTER (WHERE NOT ("estimate_type" IS NULL OR trim(CAST("estimate_type"
+          AS VARCHAR)) = '') AND "estimate_type" NOT IN ('percent', 'median')) END FROM {object}
+        condition: measured = 0
+        nothing_to_judge: true
+      config:
+        severity: error
+        meta:
+          dimension: conformity
+          rule: estimate_type_known
+          contract: contracts/cdc_mmp_by_group.odcs.yaml
+          checks: The two kinds the tables print.
+  - odcs_check:
+      name: cdc_mmp_by_group_interval_type_known
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) FILTER (WHERE NOT ("interval_type" IS NULL OR trim(CAST("interval_type"
+          AS VARCHAR)) = '')) = 0 THEN NULL ELSE count(*) FILTER (WHERE NOT ("interval_type" IS NULL OR trim(CAST("interval_type"
+          AS VARCHAR)) = '') AND "interval_type" NOT IN ('95% CI', 'Interquartile range')) END FROM {object}
+        condition: measured = 0
+        nothing_to_judge: true
+      config:
+        severity: error
+        meta:
+          dimension: conformity
+          rule: interval_type_known
+          contract: contracts/cdc_mmp_by_group.odcs.yaml
+          checks: The two kinds the tables print.
+  - odcs_check:
       name: cdc_mmp_by_group_every_cell_placed
       arguments:
         measure_sql: SELECT COUNT(*) FROM {object} WHERE unplaced_text IS NOT NULL
@@ -208,7 +265,8 @@ models:
           dimension: completeness
           rule: fill_rate_unweighted_count
           contract: contracts/cdc_mmp_by_group.odcs.yaml
-          checks: 'No row has a value for CDC''s ''No.'': the unweighted number of survey respondents with the outcome.'
+          checks: 'No row has a value for CDC''s ''No.'': an unweighted number of survey respondents (for a percentage,
+            those with the outcome; for a median score, those the score is of).'
   - odcs_check:
       name: cdc_mmp_by_group_fill_rate_count_text
       arguments:
@@ -335,8 +393,9 @@ models:
       missing_codes: []
   - name: outcome
     data_type: varchar
-    description: The outcome as that table's column header prints it, without footnote letters. Median stigma tables
-      of 2021 and 2022 head the column only 'Median'.
+    description: The catalog's declared name for the outcome's columns, made of words the table's header prints
+      over them (each checked there); not the whole header. The 2021 and 2022 stigma tables head the column only
+      'Median'.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -378,10 +437,14 @@ models:
       missing_codes: []
   - name: measure
     data_type: varchar
-    description: The outcome under one name wherever the reports' definitions agree. homeless_in_care is among persons
-      who received HIV care in the past 12 months (2015-2020); homeless is among all adults (2020); unstable_housing_or_homelessness
-      (2021 on) is a different, wider definition. hiv_stigma is the reports' unqualified 'HIV stigma' score (2015-2020);
-      stigma_past_12_months counts the past 12 months only.
+    description: 'The outcome under one name wherever the reports'' definitions agree, and who it is measured among.
+      art_prescription, sustained_viral_suppression, cd4_200_or_more (geometric mean CD4 count of 200 or more),
+      good_self_rated_health, unstable_housing_or_homelessness and food_insecurity: adults with diagnosed HIV. art_dose_adherence
+      (all doses, past 30 days): those taking ART. unmet_need_mental_health: those who needed mental health services.
+      homeless_in_care (2015-2020): those who received HIV care in the past 12 months. homeless: all adults (2020).
+      high_risk_sex (2015-2018) and sex_without_prevention (2019-2020): sexually active persons. unemployment: unemployed
+      at the time of interview (2022: not counting those unable to work). hiv_stigma_2015_2018, hiv_stigma (2019-2020,
+      since diagnosis) and stigma_past_12_months (2019-2022) are three separate scores.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -468,7 +531,9 @@ models:
   - name: age_group
     data_type: varchar
     description: CDC's age group at the time of interview, or 'All'. The 2022 indicator tables (22a to 22c) print
-      10-year groups (18–24, 25–34 ... ≥65); every other table prints 18–29, 30–39, 40–49 and ≥50.
+      10-year groups (18–24, 25–34 ... ≥65); every other table prints 18–29, 30–39, 40–49 and ≥50, except that 2021
+      Table 9a prints '>50' for the oldest group, kept as printed (the same report's Tables 22a to 24a and the 2020
+      report print ≥50 in that place).
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -478,9 +543,9 @@ models:
       missing_codes: []
   - name: unweighted_count
     data_type: bigint
-    description: 'CDC''s ''No.'': the unweighted number of survey respondents with the outcome. It is not a number
-      of people with HIV in the United States, and no rate or case count comes from it. Empty where CDC printed
-      a dash.'
+    description: 'CDC''s ''No.'': an unweighted number of survey respondents (for a percentage, those with the outcome;
+      for a median score, those the score is of). It is not a number of people with HIV in the United States, and
+      no rate or case count comes from it. Empty where CDC printed a dash; a printed 0 is kept as 0.'
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -503,8 +568,8 @@ models:
   - name: estimate
     data_type: double
     description: 'CDC''s weighted estimate: a percentage of the row''s population (estimate_type percent) or a median
-      HIV stigma score on a 0-100 scale (median). Empty where CDC printed a dash; a value CDC marks ''*'' is kept,
-      with the mark in estimate_mark.'
+      HIV stigma score on a 0-100 scale (median). Empty where CDC printed a dash, or nothing (some rows with a count
+      of 0 leave the percentage blank); a value CDC marks ''*'' is kept, with the mark in estimate_mark.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -574,8 +639,8 @@ models:
       missing_codes: []
   - name: estimate_type
     data_type: varchar
-    description: '''percent'' (a weighted percentage) or ''median'' (a weighted median score), from the table''s
-      column header.'
+    description: '''percent'' (a weighted percentage) or ''median'' (a weighted median score), as the catalog declares
+      the column.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -648,7 +713,7 @@ models:
     data_type: timestamp
     description: When the PDF was fetched (UTC).
     meta:
-      logical_type: date
+      logical_type: timestamp
       physical_type: TIMESTAMP
       source_field: document_retrieved_at
       unit: null

@@ -1524,8 +1524,11 @@ class PdfTitledOutcome(Strict):
     second and third columns hold."""
 
     name: str = Field(min_length=1)
-    estimate: Literal["percent", "median"] = "percent"
-    interval: Literal["95% CI", "Interquartile range"] = "95% CI"
+    estimate: Literal["percent", "median"]  # said, never assumed: it changes what the number means
+    interval: Literal["95% CI", "Interquartile range"]
+    # A word the estimate column's header prints, only where the report heads it otherwise than its kind would (a
+    # median score under "Row %"), as the report's own text shows: a reviewed fact.
+    estimate_header: str | None = Field(default=None, min_length=1)
 
 
 class PdfTitledTable(Strict):
@@ -1631,6 +1634,10 @@ class PdfTableSpec(Strict):
         unused = self.model_fields_set - {"cells", "lines", "suppression_marks"}
         if self.cells == "lines" and unused:
             raise ValueError(f"a table read by lines takes no {sorted(unused)[0]}")
+        if self.cells == "titled" and (
+            other := self.model_fields_set - {"cells", "titled", "skip_white_text"}
+        ):
+            raise ValueError(f"a table found by its caption takes no {sorted(other)[0]}")
         if self.cells == "geometry" and (
             self.group_header is None or self.section_rows is not None or self.header_separator is not None
         ):
