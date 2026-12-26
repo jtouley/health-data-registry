@@ -464,11 +464,14 @@ def unreliable_rule(ds: Dataset) -> UnreliableRule | None:
 CASE_DEFINITIONS = "caseDefinitions"
 
 
-def case_definition_years(ds: Dataset, condition: str) -> list[tuple[int, str]]:
-    """(effective year, definition) for a condition, from the contract's caseDefinitions, oldest first."""
+def case_definition_years(ds: Dataset, condition: str, *, whole: bool = False) -> list[tuple[int, str]]:
+    """(effective year, definition) for a condition, from the contract's caseDefinitions, oldest first. whole:
+    only entries that give a whole definition, leaving out those that say what changed (change: true)."""
     out: list[tuple[int, str]] = []
     for item in contract_property(ds, CASE_DEFINITIONS) or []:
         if isinstance(item, Mapping) and str(item.get("condition")) == condition:
+            if whole and item.get("change"):
+                continue
             try:
                 out.append((int(item["effectiveYear"]), str(item.get("definition") or "")))
             except (KeyError, TypeError, ValueError):
@@ -479,6 +482,30 @@ def case_definition_years(ds: Dataset, condition: str) -> list[tuple[int, str]]:
                     "helper to report it.",
                 ) from None
     return sorted(out)
+
+
+def definition_change_words(changes: Sequence[tuple[int, str]]) -> str:
+    """Each dated change in the publisher's own words, as the contract declares it: what every answer that says a
+    definition changed adds, so a reader knows what is counted differently."""
+    return " ".join(
+        f'{year}: "{words.rstrip(".")}."' if words.strip() else f"{year}." for year, words in changes
+    )
+
+
+def crossed_definition_note(
+    ds: Dataset, condition: str, label: str, years: Iterable[int], of: str
+) -> str | None:
+    """The one sentence for figures of `years` (named by `of`) that fall on both sides of a definition change, with
+    the publisher's words; None when they don't."""
+    held = sorted(set(years))
+    crossed = [c for c in case_definition_years(ds, condition) if held and held[0] < c[0] <= held[-1]]
+    if not crossed:
+        return None
+    return (
+        f"'{label}' ({ds.id}): the case definition changed in {', '.join(str(y) for y, _ in crossed)}, {of}: part of "
+        "any difference may be the definition, not the disease. In the publisher's words: "
+        f"{definition_change_words(crossed)}"
+    )
 
 
 def _span_words(years: Sequence[int]) -> str:
@@ -1167,7 +1194,7 @@ def left_out_note(title: str, e: QueryRefused, *, answered: bool = True) -> str:
     """Why one source was left out, in plain words: of an answer others give (answered), or beside a refusal."""
     text = plain(e)
     # A step the refusal carries apart from its message (a publisher's own page)
-    # is printed after it, as tools._failure_note does; a code's generic step is already in the message's words.
+    # is printed after it, as tools.failure_note does; a code's generic step is already in the message's words.
     step = e.next_step if e.next_step != next_step_for(e.code) and e.next_step not in text else ""
     tail = f" {NEXT_STEP_HEADING} {step}" if step else ""
     if not answered:
@@ -1913,7 +1940,8 @@ def _compare_rates_counts(
         changes = [y for y, _ in defs if min(a.year, b.year) < y <= max(a.year, b.year)]
         if changes:
             out_notes.insert(0, f"The case definition changed in {', '.join(map(str, changes))}, between the two "
-                             "years compared: part of any difference may be the definition, not the disease.")  # fmt: skip
+                             "years compared: part of any difference may be the definition, not the disease. In the "
+                             f"publisher's words: {definition_change_words([c for c in defs if c[0] in changes])}")  # fmt: skip
         elif not defs:
             out_notes[0:0] = _open_definition_notes(a.case_ds, sorted({a.year, b.year}))
     changing = {_change_flag(x.status, x.case_ds) for pair in pairs for x in pair} - {""}
@@ -2299,7 +2327,8 @@ def _get_trend_counts(
             if changes:
                 notes.append(
                     f"{ds.id}: the case definition changed in {', '.join(str(y) for y, _ in changes)}; the trend is "
-                    "split there and the parts are never joined."
+                    "split there and the parts are never joined. In the publisher's words: "
+                    f"{definition_change_words(changes)}"
                 )
             elif contract_property(ds, "caseDefinitionYearsUnrecorded"):
                 notes.append(_case_definition_note(ds, changes))
@@ -3300,6 +3329,15 @@ def compare_rates(
     )  # fmt: skip
 
 
+def _group_needs_both(fmt: Fmt) -> Out:
+    return message(
+        "To read one group, give both group_by (a dimension describe_dataset lists) and group.",
+        fmt,
+        refused="nothing_to_compare",
+        next_step="Ask again with group_by and group.",
+    )
+
+
 @asks_places("location")
 @paged("get_trend")
 @_whole_counts
@@ -3315,10 +3353,29 @@ def get_trend(
     fit_on: Literal["rates", "counts"] = "rates",
     source_id: str | None = None,
     weeks: int | None = None,
+    group_by: str | None = None,
+    group: str | None = None,
     fmt: Fmt = "csv",
 ) -> Result | Out:
     """Annual percent change from case counts (fit_on rates or counts); for a series the publisher computes
-    itself (a rate, percent or estimate, weekly or yearly), a least-squares trend through its own figures."""
+    itself (a rate, percent or estimate, weekly or yearly), a least-squares trend through its own figures. With
+    group_by and group, one group the publisher prints, from its own figures."""
+    if (group_by is None) != (group is None):
+        return _group_needs_both(fmt)
+    if group_by is not None:
+        if not published.matches(registry, condition, source_id, limits=False):
+            return message(
+                f"A trend for one group isn't available through this tool for '{condition}': it works from a "
+                "publisher's own rates, percents and estimates, and none is loaded for this condition.",
+                fmt,
+                refused="group_not_available",
+                next_step="Use get_series with sex, age_group or race_ethnicity to read the group's figures.",
+            )
+        return published.get_trend(
+            registry, engine, condition=condition, location=location, year_start=year_start, year_end=year_end,
+            weeks=weeks, include_provisional=include_provisional, fmt=fmt, source_id=source_id,
+            group_by=group_by, group=group,
+        )  # fmt: skip
     return published.either(
         fmt,
         condition,

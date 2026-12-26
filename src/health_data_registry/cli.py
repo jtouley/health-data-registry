@@ -791,7 +791,7 @@ def _add_analysis_commands(sub: Any) -> None:
     """The row-returning tools on the command line: the same functions the MCP tools call, the same output and
     the same pages (--page N, with --pin from the previous page's Next line)."""
     specs: dict[str, list[tuple[str, dict[str, Any]]]] = {
-        "get-series": [*_YEARS, ("--measure", {}), ("--source-id", {})],
+        "get-series": [*_YEARS, ("--measure", {}), ("--source-id", {}), ("--group-by", {}), ("--group", {})],
         "get-aligned-with-gbd": list(_YEARS),
         "get-provenance": [("--year", {"type": int})],
         "query-sql": [],
@@ -804,7 +804,8 @@ def _add_analysis_commands(sub: Any) -> None:
                           ("--group", {}), ("--other-group", {})],
         "get-trend": [("--location", {"required": True}), ("--year-start", {"type": int}),
                       ("--year-end", {"type": int}), ("--include-provisional", {"action": "store_true"}),
-                      ("--fit-on", {"choices": ["rates", "counts"], "default": "rates"}), ("--source-id", {})],
+                      ("--fit-on", {"choices": ["rates", "counts"], "default": "rates"}), ("--source-id", {}),
+                      ("--group-by", {}), ("--group", {})],
         "age-adjust": [("--location", {"required": True}), ("--year", {"type": int, "required": True}),
                        ("--source-id", {})],
         "check-signal": [("--location", {"required": True}), ("--year", {"type": int, "required": True}),
@@ -848,7 +849,7 @@ def run_analysis(registry: Registry, a: argparse.Namespace) -> int:
         "get-trend": lambda: analysis.get_trend(
             registry, eng, condition=a.condition, location=a.location, year_start=a.year_start,
             year_end=a.year_end, include_provisional=a.include_provisional, fit_on=a.fit_on, source_id=a.source_id,
-            **pg,
+            group_by=a.group_by, group=a.group, **pg,
         ),
         "age-adjust": lambda: analysis.age_adjust(
             registry, eng, condition=a.condition, location=a.location, year=a.year, source_id=a.source_id, **pg
@@ -863,7 +864,8 @@ def run_analysis(registry: Registry, a: argparse.Namespace) -> int:
         ),
         "get-series": lambda: tools.get_series(
             registry, eng, condition=a.condition, locations=a.location or [], year_start=a.year_start,
-            year_end=a.year_end, measure=a.measure, source_id=a.source_id, **pg,
+            year_end=a.year_end, measure=a.measure, source_id=a.source_id, group_by=a.group_by, group=a.group,
+            **pg,
         ),
         "get-aligned-with-gbd": lambda: tools.get_aligned_with_gbd(
             registry, eng, condition=a.condition, locations=a.location or [], year_start=a.year_start,

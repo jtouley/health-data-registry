@@ -351,7 +351,7 @@ TOOL_KINDS = frozenset({
     "bad_limit", "bad_partition", "bad_source_id", "blocked", "blocked_address", "browser_unavailable", "challenge_page", "disk_full",
     "host_stopped",
     "connect_failed", "crawl_delay_budget", "crawl_incomplete", "slice_spent", "damaged", "dns_failed", "dormant", "duplicate_key",
-    "empty", "empty_filter", "empty_read", "forbidden_construct", "forbidden_function", "host_not_allowed", "http_error",
+    "empty", "empty_filter", "empty_read", "forbidden_construct", "forbidden_function", "group_not_available", "host_not_allowed", "http_error",
     "hub_not_private", "hub_token_refused", "incomplete_history", "insecure_scheme", "invalid_url", "layout_changed", "missing_required",
     "multiple_statements", "needs_grouping", "needs_period", "no_age_groups", "no_data", "no_dataset_matched", "no_history", "no_pages", "partial_read",
     "no_population_by_age", "no_population_by_group", "no_primary_key", "no_reads", "no_rows", "no_signal", "no_time_dimension", "no_trend", "no_weekly_series", "not_allowed",
