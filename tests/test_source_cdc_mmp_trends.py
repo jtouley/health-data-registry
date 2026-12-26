@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from health_data_registry import tools
 from tests.fixture_lake_helpers import built, fixture_records, passing, rule_statuses, series
 
 DS = "cdc_mmp_trends"
@@ -71,3 +72,28 @@ def test_each_table_and_column_reads_its_own_measure(tmp_path: Path, metric: str
 def test_ages_18_to_24_read_their_own_row(tmp_path: Path) -> None:
     got = series(passing(tmp_path, DS), condition="HIV unstable housing", age_group="18-24", source_id=DS)
     assert [(r["year"], r["value"]) for r in got] == [(2022, 55.5)]
+
+
+@pytest.mark.parametrize(
+    ("asked", "group"),
+    [
+        ({"sex": "MSM"}, "All MSM"),
+        ({"sex": "men who have sex with men"}, "All MSM"),
+        ({"race_ethnicity": "American Indian"}, "American Indian/Alaska Native MSM"),
+        ({"sex": "people who inject drugs"}, "Persons who inject drugs"),
+    ],
+)
+def test_a_group_the_tools_cannot_read_is_named_with_the_query_that_reads_it(
+    tmp_path: Path, asked: dict[str, str], group: str
+) -> None:
+    engine = passing(tmp_path, DS)
+    out = tools.get_series(
+        engine.registry, engine, condition="HIV unstable housing", source_id=DS, fmt="json", **asked
+    )
+    assert isinstance(out, dict)
+    said = str(out)
+    note = out["notes"][0]
+    assert f"{DS} has rows for" in note and f"'{group}'" in note and "publishes it" not in said
+    sql = note.split('query_sql("', 1)[1].split('")', 1)[0]
+    ran = tools.query_sql(engine, sql, fmt="json")
+    assert isinstance(ran, dict) and group in str(ran["rows"])
