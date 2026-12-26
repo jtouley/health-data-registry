@@ -4850,8 +4850,13 @@ class Registry:
     @property
     def hosts(self) -> frozenset[str]:
         """Every source's own publisher host: the allowlist of every fetcher but a DOI harvest's. A doi source's
-        enrich_hosts are left out, so they are reachable only from that harvest's fetcher (Source.hosts)."""
-        return frozenset(d.entry.source.host for d in self.datasets.values())
+        enrich_hosts are left out, so they are reachable only from that harvest's fetcher (Source.hosts), and so is
+        the host of a source that only looks records up (OpenAlex, ADR 0032): no other fetcher reaches it."""
+        from health_data_registry.adapters import capabilities  # it imports this module
+
+        return frozenset(
+            d.entry.source.host for d in self.datasets.values() if not capabilities(d.entry).looks_up_stores
+        )
 
 
 class ModelledMeasure(_Strict):

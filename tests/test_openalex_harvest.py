@@ -298,6 +298,12 @@ def test_no_catalog_entry_may_ask_for_the_abstract() -> None:
         OpenAlexConfig(seeds=[], lookups="x_y", select=["id", "abstract_inverted_index"])
 
 
+def test_no_other_fetcher_reaches_openalex() -> None:
+    assert openalex.HOST not in REGISTRY.hosts
+    with pytest.raises(fetch.FetchRefused, match="not a catalogued publisher host"):
+        crawl.fetcher(REGISTRY, robots=False)("https://api.openalex.org/works")
+
+
 @pytest.mark.parametrize("key", ["synthetic-key", ""])
 def test_the_key_goes_in_the_authorization_header_to_openalex_alone(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, key: str
