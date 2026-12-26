@@ -48,3 +48,5 @@ src/health_data_registry/page_pictures.py :: except Exception as e:  # noqa: BLE
 src/health_data_registry/page_pictures.py :: except Exception as e:  # noqa: BLE001 - the notes tab never costs the data; a block still stands
 src/health_data_registry/ingest.py :: except Exception as e:  # noqa: BLE001 - the rows are stored; a picture upload never fails the run
 src/health_data_registry/kept_live.py :: except Exception as e:  # noqa: BLE001 - the tables are stored; a picture upload never fails the run
+# Not a test deselection: a Chromium switch, in a by-hand check that serves its own localhost certificate (#1293).
+scripts/check_browser_guard.py :: "--ignore-certificate-errors",
