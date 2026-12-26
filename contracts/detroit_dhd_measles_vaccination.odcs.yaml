@@ -1,20 +1,20 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: detroit_dhd_measles_vaccination
-name: MMR coverage in Detroit by age and year
-version: 0.2.0
+name: MMR coverage in Detroit by age, year and ZIP code
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
-  purpose: MMR and series coverage by age, and coverage by year, from the Measles Dashboard Vaccinations tab.
+  purpose: MMR and series coverage by age, coverage by year, and MMR 1-dose coverage by ZIP code, from the Measles Dashboard Vaccinations tab.
   usage: Read one labelled group or one year and series. Never add percentages. Read live; never stored.
-  limitations: MMR by Zip is not read (see caveats). The tab's notes say updates are paused while the Michigan Care Improvement Registry changes platform, expected to resume in January 2027.
+  limitations: The ZIP map is read only as the page opens it (1 dose, ages 19 to 35 months). The tab's notes say updates are paused while the Michigan Care Improvement Registry changes platform, expected to resume in January 2027.
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Vaccinations
     description: Dashboard view read (fetched 2026-12-23)
 context:
-  instructions: "MMR and childhood and adolescent vaccine series coverage in Detroit by age group and by year, from the Vaccinations tab of the city's measles dashboard."
+  instructions: "MMR and childhood and adolescent vaccine series coverage in Detroit by age group and by year, from the Vaccinations tab of the city's measles dashboard, with MMR 1-dose coverage by ZIP code from its map."
 servers:
 - id: detroit_tableau
   server: codtableau.detroitmi.gov
@@ -27,8 +27,8 @@ schema:
   physicalName: detroit_dhd_measles_vaccination
   physicalType: table
   logicalType: object
-  description: One row per chart, labelled group, and year when the chart has one.
-  dataGranularityDescription: worksheet x group label x year
+  description: One row per chart, labelled group, and year or ZIP code when the chart has one.
+  dataGranularityDescription: worksheet x group label x year x ZIP code
   context:
     instructions: "Read one age group, or one series in one year."
     constraints:
@@ -38,8 +38,12 @@ schema:
         constraint: "Do not give a childhood or adolescent series figure as MMR coverage."
       - id: year-only-on-yearly
         constraint: "Do not say which year an age group's coverage is for. Only the yearly chart carries a year."
-      - id: no-zip
-        constraint: "Do not give coverage for a ZIP code from this source. The dashboard's ZIP map is not read here."
+      - id: zip-is-part
+        constraint: "Do not give a ZIP code's coverage as Detroit's, or add or average ZIP figures into one."
+      - id: zip-missing
+        constraint: "Do not read a ZIP code with no figure as zero coverage: the page leaves out some with very low population."
+      - id: zip-is-one-dose
+        constraint: "Do not give a ZIP figure for any age or dose but MMR 1 dose at 19 to 35 months."
     verifiedStatements:
       - question: "How has MMR coverage in Detroit changed by year?"
       - question: "What is MMR coverage for Detroit children aged 19 to 35 months and teenagers aged 13 to 17?"
@@ -57,6 +61,10 @@ schema:
     description: No total row on the charts read on 2026-12-23.
   - property: tableShape
     value: frequency_table
+  - property: publishedAreaFigures
+    description: "The map's figure is a percent of a ZIP code's children, as the page prints it under 'Coverage (% Complete)' (read 2026-12-26); no row is one person."
+    value:
+      - {table: "Vaccinations/MMR by Zip", field: Measure Values, is: percent}
   - property: idDimensions
     value:
       condition: null
@@ -102,6 +110,19 @@ schema:
       value: true
       description: Not every worksheet of this source carries this field; a row from another chart leaves
         it empty.
+  - name: zip_code
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The ZIP code on the MMR by Zip map. Empty on the other charts.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Zip Code (alias)
+    - property: mayBeEmpty
+      value: true
+      description: Only the map carries it.
   - name: year
     physicalType: BIGINT
     logicalType: integer
@@ -120,12 +141,12 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: Coverage as the chart's data carry it, in percent (0 to 100).
+    description: Coverage in percent (0 to 100), as the chart's data carry it, or on the ZIP map as the page prints it. Empty where the map shows no figure for a ZIP code.
     customProperties:
     - property: role
       value: measure
     - property: sourceField
-      value: Measure Values
+      value: coverage_shown
     - property: unit
       value: percent (0 to 100), as the dashboard shows it
     - property: measureMeaning
@@ -162,9 +183,9 @@ schema:
     dimension: uniqueness
     severity: error
     type: sql
-    description: 'Grain: one row per chart, group label and year.'
-    query: SELECT COUNT(*) FROM (SELECT worksheet, group_label, year FROM {object} GROUP BY worksheet, group_label,
-      year HAVING COUNT(*) > 1)
+    description: 'Grain: one row per chart, group label, year and ZIP code.'
+    query: SELECT COUNT(*) FROM (SELECT worksheet, group_label, year, zip_code FROM {object} GROUP BY worksheet, group_label,
+      year, zip_code HAVING COUNT(*) > 1)
     mustBe: 0
   - id: some_coverage_present
     dimension: completeness
@@ -178,9 +199,9 @@ schema:
     dimension: consistency
     severity: error
     type: sql
-    description: A coverage is empty only where the dashboard shows a suppression marker, or where this chart
-      does not carry that figure.
-    query: SELECT COUNT(*) FROM {object} WHERE TRUE AND coverage IS NULL AND coverage_flag IS NULL
+    description: A coverage is empty only where the dashboard shows a suppression marker, or where the ZIP map
+      shows no figure for a ZIP code.
+    query: SELECT COUNT(*) FROM {object} WHERE worksheet <> 'MMR by Zip' AND coverage IS NULL AND coverage_flag IS NULL
     mustBe: 0
   - id: no_figure_beside_its_mark
     dimension: consistency

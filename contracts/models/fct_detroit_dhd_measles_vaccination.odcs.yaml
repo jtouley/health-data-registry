@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_detroit_dhd_measles_vaccination
 name: Fact - MMR coverage in Detroit by age and year
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -39,6 +39,9 @@ schema:
         grain: year
   - property: source
     value: detroit_dhd_measles_vaccination
+  - property: placeKeyWhere
+    description: A row with a ZIP code is about part of the city, so it takes no key.
+    value: {column: zip_code, filled: false}
   - property: totalRows
     value: none
   - property: tableShape
@@ -66,6 +69,14 @@ schema:
     required: false
     description: The age group or coverage series, as labelled. Empty when the yearly chart's measure name
       is read separately.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: zip_code
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The ZIP code on the MMR by Zip map. Empty on the other charts.
     customProperties:
     - property: role
       value: dimension

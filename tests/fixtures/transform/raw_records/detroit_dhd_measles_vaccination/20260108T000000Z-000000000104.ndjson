@@ -1,4 +1,6 @@
-{"view": "Vaccinations", "worksheet": "MMR by Age", "Measure Names (alias)": "19-35 months", "YEAR(Year) (alias)": null, "Measure Values": "40", "Measure Values flag": null}
-{"view": "Vaccinations", "worksheet": "Series by Age", "Measure Names (alias)": "19-35 months (4313314)", "YEAR(Year) (alias)": null, "Measure Values": "50", "Measure Values flag": null}
-{"view": "Vaccinations", "worksheet": "MMR by Year", "Measure Names (alias)": "MMR (1 dose)", "YEAR(Year) (alias)": "2025", "Measure Values": "70", "Measure Values flag": null}
-{"view": "Vaccinations", "worksheet": "MMR by Year", "Measure Names (alias)": "MMR (1 dose)", "YEAR(Year) (alias)": "2026", "Measure Values": null, "Measure Values flag": "<5"}
+{"view": "Vaccinations", "worksheet": "MMR by Age", "Measure Names (alias)": "19-35 months", "YEAR(Year) (alias)": null, "Measure Values": "40", "Measure Values flag": null, "Zip Code (alias)": null, "Measure Values (alias)": null}
+{"view": "Vaccinations", "worksheet": "Series by Age", "Measure Names (alias)": "19-35 months (4313314)", "YEAR(Year) (alias)": null, "Measure Values": "50", "Measure Values flag": null, "Zip Code (alias)": null, "Measure Values (alias)": null}
+{"view": "Vaccinations", "worksheet": "MMR by Year", "Measure Names (alias)": "MMR (1 dose)", "YEAR(Year) (alias)": "2025", "Measure Values": "70", "Measure Values flag": null, "Zip Code (alias)": null, "Measure Values (alias)": null}
+{"view": "Vaccinations", "worksheet": "MMR by Year", "Measure Names (alias)": "MMR (1 dose)", "YEAR(Year) (alias)": "2026", "Measure Values": null, "Measure Values flag": "<5", "Zip Code (alias)": null, "Measure Values (alias)": null}
+{"view": "Vaccinations", "worksheet": "MMR by Zip", "Measure Names (alias)": "19-35 months (1st dose)", "YEAR(Year) (alias)": null, "Measure Values": null, "Measure Values flag": null, "Zip Code (alias)": "99901", "Measure Values (alias)": "70.5%"}
+{"view": "Vaccinations", "worksheet": "MMR by Zip", "Measure Names (alias)": "19-35 months (1st dose)", "YEAR(Year) (alias)": null, "Measure Values": null, "Measure Values flag": null, "Zip Code (alias)": "99902", "Measure Values (alias)": ""}

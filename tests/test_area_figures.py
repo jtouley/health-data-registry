@@ -4,14 +4,16 @@ Made-up places and figures."""
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from health_data_registry.adapters import GuardTable, Page, guard_page
 from health_data_registry.adapters.row_guard import RowLevelRefused, check_grain
-from health_data_registry.registry import AreaFigure, RegistryError, _area_figures
+from health_data_registry.registry import AreaFigure, RegistryError, _area_figures, load_registry
 
+ROOT = Path(__file__).resolve().parents[1]
 TABLE = "Vaccinations/Map"
 PERCENT = AreaFigure(TABLE, "Measure Values", "percent")
 COUNT = AreaFigure(TABLE, "Measure Values", "count")
@@ -82,3 +84,12 @@ def test_a_live_page_is_opened_only_for_the_declared_table() -> None:
 def test_a_declaration_that_is_not_exact_is_refused(value: Any) -> None:
     with pytest.raises(RegistryError):
         _area_figures(value, "x")
+
+
+def test_only_detroits_measles_map_is_declared() -> None:
+    declared = {d.id: d.contract.area_figures for d in load_registry(ROOT) if d.contract.area_figures}
+    assert declared == {
+        "detroit_dhd_measles_vaccination": (
+            AreaFigure("Vaccinations/MMR by Zip", "Measure Values", "percent"),
+        )
+    }
