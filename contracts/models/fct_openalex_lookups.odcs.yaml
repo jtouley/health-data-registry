@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_openalex_lookups
 name: Fact - OpenAlex lookups (private tier)
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: research_landscape
 description:
@@ -46,7 +46,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: The id asked, as doi:<doi> (lower case, no address) or pmid:<digits>.
+    description: 'What was asked: doi:<doi> (lower case, no address) or pmid:<digits> for a record; author:<author id>@<year>
+      for the later works of the first author of an abstract of that year.'
     primaryKey: true
     customProperties:
     - property: role

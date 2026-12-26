@@ -65,6 +65,8 @@ LIVE_CHECKS_CONFIG = PurePosixPath("control_plane/live_checks.yaml")
 MUTATION_CONFIG = PurePosixPath("control_plane/mutation.toml")
 # Ingestion's limits (ADR 0029), read by landing.py, kept in pull requests of its own.
 INGESTION_CONFIG = PurePosixPath("control_plane/ingestion.yaml")
+# The abstract-to-paper rule's thresholds (ADR 0032), read by dbt.
+MATCH_CONFIG = PurePosixPath("control_plane/openalex_match.yaml")
 
 
 def _git(root: Path, *args: str) -> bytes:
@@ -141,7 +143,8 @@ def configs(root: Path, base: str) -> list[ChangeConfig]:
 def isolation(changed: Sequence[tuple[str, str]], base_has: Mapping[str, bool]) -> list[str]:
     """The change-class config, the owner-decision export, the go-live config and run export, the tag rules
     (control_plane/research_tags.yaml), the live checks' config (control_plane/live_checks.yaml), the mutation
-    run's sizing (control_plane/mutation.toml) and ingestion's limits (control_plane/ingestion.yaml) each change only
+    run's sizing (control_plane/mutation.toml) ingestion's limits (control_plane/ingestion.yaml) and the abstract-to-paper thresholds
+    (control_plane/openalex_match.yaml) each change only
     in a pull request of their own."""
     from health_data_registry import decisions, golive, research_tags
 
@@ -154,6 +157,7 @@ def isolation(changed: Sequence[tuple[str, str]], base_has: Mapping[str, bool]) 
     live_checks_config = LIVE_CHECKS_CONFIG.as_posix()
     mutation_config = MUTATION_CONFIG.as_posix()
     ingestion_config = INGESTION_CONFIG.as_posix()
+    match_config = MATCH_CONFIG.as_posix()
     groups: dict[str, tuple[Callable[[str], bool], str]] = {
         CONFIG.as_posix(): (lambda p: p == CONFIG.as_posix(), "the change-class config"),
         export: (lambda p: p.startswith(export + "/"), "the owner-decision export"),
@@ -163,6 +167,7 @@ def isolation(changed: Sequence[tuple[str, str]], base_has: Mapping[str, bool]) 
         live_checks_config: (lambda p: p == live_checks_config, "the live checks' config (hard rule 16)"),
         mutation_config: (lambda p: p == mutation_config, "the mutation run's sizing (hard rule 16)"),
         ingestion_config: (lambda p: p == ingestion_config, "ingestion's limits (hard rule 16)"),
+        match_config: (lambda p: p == match_config, "the abstract-to-paper rule's thresholds (hard rule 16)"),
     }
     for key, (member, what) in groups.items():
         mine = [p for p in paths if member(p)]

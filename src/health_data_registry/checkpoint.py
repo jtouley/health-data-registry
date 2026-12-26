@@ -19,7 +19,7 @@ from __future__ import annotations
 import hashlib
 import json
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from functools import partial
@@ -97,6 +97,13 @@ class Crawl:
         """Ask for every saved unit again: one of them may have answered with something that can't be read, and
         replaying it would fail every later run the same way. The saved bytes stay."""
         self.units = {}
+        self._write()
+
+    def keep_only(self, urls: Sequence[str]) -> None:
+        """Forget every saved unit but those of ``urls``: what the others held is stored, and these are a walk of
+        pages not yet read to its end, so they are still to be read. The saved bytes stay."""
+        keys = {_unit(url, (), {}) for url in urls}
+        self.units = {key: unit for key, unit in self.units.items() if key in keys}
         self._write()
 
     def unanswered(self, url: str, why: str, *args: Any, **kwargs: Any) -> None:

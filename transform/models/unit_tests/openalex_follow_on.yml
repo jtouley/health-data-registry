@@ -1,0 +1,50 @@
+# The abstract-to-paper rule on made-up rows, with made-up settings (the real ones are the maintainer's). Private
+# tier only, like the model.
+version: 2
+unit_tests:
+- name: int_openalex_works_follow_on_candidates_scores_every_later_work_and_marks_the_likely_one
+  model: int_openalex_works_follow_on_candidates
+  config:
+    enabled: "{{ var('private_tier', false) }}"
+  given:
+  - input: ref('int_openalex_works')
+    rows:
+    - {work_id: W1, title: "568. Synthetic fever in kidney transplant recipients", type: article, publication_date: "2021-01-10", publication_year: 2021, authorships: '[{"author_position":"first","raw_author_name":"Ana Example","author":{"id":"https://openalex.org/A1"}},{"author_position":"last","raw_author_name":"Bo Sample","author":{"id":"https://openalex.org/A2"}}]'}
+    - {work_id: W2, title: "Synthetic fever in kidney transplant recipients", type: article, publication_date: "2022-01-10", publication_year: 2022, authorships: '[{"author_position":"first","raw_author_name":"Example, Ana","author":{"id":"https://openalex.org/A1"}},{"author_position":"last","raw_author_name":"Bo Sample","author":{"id":"https://openalex.org/A2"}}]'}
+    - {work_id: W3, title: "An unrelated study of hand washing", type: article, publication_date: "2022-03-01", publication_year: 2022, authorships: '[{"author_position":"middle","raw_author_name":"Ana Example","author":{"id":"https://openalex.org/A1"}}]'}
+    - {work_id: W4, title: "Synthetic fever in kidney transplant recipients", type: conference-abstract, publication_date: "2022-04-01", publication_year: 2022, authorships: '[{"author_position":"first","raw_author_name":"Ana Example","author":{"id":"https://openalex.org/A1"}}]'}
+  - input: ref('int_openalex_lookups')
+    rows:
+    - {asked_id: "doi:10.9999/abstract", work_ids: '["W1"]', retrieved_at: "2026-12-26T00:00:00+00:00"}
+    - {asked_id: "author:A1@2021", work_ids: '["W1", "W2", "W3", "W4"]', retrieved_at: "2026-12-26T00:00:00+00:00"}
+  - input: source('control_plane', 'openalex_match')
+    format: sql  # the plugin makes the relation only when a model reads it, so dbt can't take its columns from it
+    rows: |
+      select 180::bigint as days_before, 1095::bigint as days_after,
+        0.5::double as min_title_overlap, 0.5::double as min_shared_authors
+  expect:
+    rows:
+    - {abstract_work_id: W1, work_id: W2, days_after_abstract: 365, title_overlap: 1.0, shared_authors: 2, abstract_authors: 2, first_author_same: true, likely: true}
+    - {abstract_work_id: W1, work_id: W3, days_after_abstract: 415, title_overlap: 0.0, shared_authors: 1, abstract_authors: 2, first_author_same: false, likely: false}
+- name: int_openalex_works_follow_on_candidates_marks_nothing_without_settings
+  model: int_openalex_works_follow_on_candidates
+  config:
+    enabled: "{{ var('private_tier', false) }}"
+  given:
+  - input: ref('int_openalex_works')
+    rows:
+    - {work_id: W1, title: "Synthetic fever", type: article, publication_date: "2021-01-10", publication_year: 2021, authorships: '[{"author_position":"first","raw_author_name":"Ana Example","author":{"id":"https://openalex.org/A1"}}]'}
+    - {work_id: W2, title: "Synthetic fever", type: article, publication_date: "2022-01-10", publication_year: 2022, authorships: '[{"author_position":"first","raw_author_name":"Ana Example","author":{"id":"https://openalex.org/A1"}}]'}
+  - input: ref('int_openalex_lookups')
+    rows:
+    - {asked_id: "doi:10.9999/abstract", work_ids: '["W1"]', retrieved_at: "2026-12-26T00:00:00+00:00"}
+    - {asked_id: "author:A1@2021", work_ids: '["W2"]', retrieved_at: "2026-12-26T00:00:00+00:00"}
+  - input: source('control_plane', 'openalex_match')
+    format: sql
+    rows: |
+      select null::bigint as days_before, null::bigint as days_after,
+        null::double as min_title_overlap, null::double as min_shared_authors
+      where false
+  expect:
+    rows:
+    - {abstract_work_id: W1, work_id: W2, title_overlap: 1.0, likely: null}

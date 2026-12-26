@@ -1,0 +1,63 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: openalex_match
+name: Abstract-to-paper rule settings (control plane)
+version: 0.1.0
+status: draft
+domain: research_landscape
+description:
+  purpose: The maintainer's thresholds for marking a candidate paper as a likely follow-on of a meeting abstract (ADR 0032, hard rule 16).
+  usage: Read by int_openalex_follow_on_candidates in the private dbt tier. One row, or none while no settings are given, and then no candidate is marked either way.
+  limitations: A likely follow-on is never a confirmed one. The thresholds are to be read with the error and miss rates measured for them.
+servers:
+  - id: control_plane
+    server: repository
+    type: local
+    path: control_plane/openalex_match.yaml
+    format: yaml
+    encoding: UTF-8
+    description: A file the maintainer changes in a pull request that changes nothing else.
+schema:
+  - name: openalex_match
+    physicalName: openalex_match
+    physicalType: table
+    logicalType: object
+    description: The settings, one row.
+    customProperties:
+      - {property: totalRows, value: none}
+      - {property: tableShape, value: registry}
+    properties:
+      - name: days_before
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        customProperties:
+          - {property: role, value: measure}
+        description: How many days before the abstract's record a paper may be dated. The record is often dated after the meeting.
+      - name: days_after
+        physicalType: BIGINT
+        logicalType: integer
+        required: true
+        customProperties:
+          - {property: role, value: measure}
+        description: How many days after the abstract's record a paper may be dated.
+      - name: min_title_overlap
+        physicalType: DOUBLE
+        logicalType: number
+        required: true
+        customProperties:
+          - {property: role, value: measure}
+        description: The least share of the two titles' words (both together) that must be in both, from 0 to 1.
+      - name: min_shared_authors
+        physicalType: DOUBLE
+        logicalType: number
+        required: true
+        customProperties:
+          - {property: role, value: measure}
+        description: The least share of the abstract's authors that must also be on the paper, from 0 to 1.
+customProperties:
+  - property: openQuestions
+    value:
+      - The values, until the rule has been measured on a hand-checked sample.
+  - property: unreliableRule
+    value: {kind: none, description: "None: settings hold no rates or counts."}

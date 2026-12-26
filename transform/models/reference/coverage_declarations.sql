@@ -57,10 +57,10 @@ from (values
     , ('mdhhs_measles_county', 'US-26', cast('2025' as bigint), cast(null as bigint), 'full', 'not_stated', 'year', 'whole', cast(null as varchar), 'https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Outbreaks', 'Structural, checked live 2026-12-26: the Outbreak map''s county layer has 83 marks, one per Michigan county, zero included, for 2025 and 2026.', '0.7.0', '0.7.0', cast('2026-12-26' as date), cast('2025' as bigint), cast(null as bigint), 'county state', cast(null as varchar))
     -- end of mdhhs_measles_county
     -- openalex_lookups
-    , ('openalex_lookups', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.1.0', cast(null as varchar), cast(null as date), cast('1940' as bigint), cast(null as bigint), 'world', cast(null as varchar))
+    , ('openalex_lookups', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.1.1', cast(null as varchar), cast(null as date), cast('1940' as bigint), cast(null as bigint), 'world', cast(null as varchar))
     -- end of openalex_lookups
     -- openalex_works
-    , ('openalex_works', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.1.0', cast(null as varchar), cast(null as date), cast('1940' as bigint), cast(null as bigint), 'world', cast(null as varchar))
+    , ('openalex_works', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.1.1', cast(null as varchar), cast(null as date), cast('1940' as bigint), cast(null as bigint), 'world', cast(null as varchar))
     -- end of openalex_works
     -- pubmed_case_reports
     , ('pubmed_case_reports', cast(null as varchar), cast(null as bigint), cast(null as bigint), 'study_reported', 'not_stated', 'year', cast(null as varchar), cast(null as varchar), cast(null as varchar), cast(null as varchar), '0.1.2', cast(null as varchar), cast(null as date), cast('1940' as bigint), cast(null as bigint), 'world', cast(null as varchar))

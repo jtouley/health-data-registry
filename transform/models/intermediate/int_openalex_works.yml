@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/openalex_works.odcs.yaml
     contract_id: openalex_works
-    contract_version: 0.1.0
+    contract_version: 0.1.1
   data_tests:
   - odcs_check:
       name: openalex_works_has_rows

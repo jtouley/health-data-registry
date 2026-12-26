@@ -14,11 +14,13 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
+import duckdb
 import pytest
 import yaml
 
-from health_data_registry import access, cli, crawl, fetch, ingest, landing, private
+from health_data_registry import access, cli, crawl, dbt_raw, fetch, ingest, landing, openalex_match, private
 from health_data_registry import openalex_harvest as harvest
 from health_data_registry.adapters import openalex
 from health_data_registry.registry import Registry, load_registry
@@ -54,12 +56,16 @@ class Fake:
             lambda kind, values: answer([work(sum(map(ord, v)), **{kind: v}) for v in values])
         )
 
+    def authors(self, url: str) -> bytes:
+        """A page of first authors' later works: none, unless a test says otherwise."""
+        return answer([])
+
     def __call__(self, url: str) -> RawFetch:
         if url.endswith("/rate-limit"):
             content = rate_limit(self.remaining)
         else:
             self.urls.append(url)
-            content = self.works(*asked(url))
+            content = self.authors(url) if "cursor=" in url else self.works(*asked(url))
         return RawFetch(url, content, hashlib.sha256(content).hexdigest(), NOW)
 
 
@@ -86,6 +92,11 @@ def _with(registry: Registry, **settings: Any) -> Registry:
     return dataclasses.replace(registry, datasets={**registry.datasets, ds.id: changed})
 
 
+def _records(lake: Path) -> list[dict[str, Any]]:
+    """The lookups of records: not those of first authors' later works."""
+    return [r for r in _rows(lake, LOOKUPS) if not r["asked_id"].startswith("author:")]
+
+
 def _a_day_later(lake: Path) -> None:
     """Move every recorded spend back by more than a day."""
     for path in (lake / "hosts" / openalex.HOST / "asked").glob("*/*.json"):
@@ -106,7 +117,7 @@ def test_every_seed_id_is_asked_once_and_its_answer_stored(seed_lake: Path) -> N
     assert ids["doi"] and ids["pmid"]
     got = _run(seed_lake, Fake())
     assert got.due == got.asked == got.found == total and got.stopped is None
-    looked = _rows(seed_lake, LOOKUPS)
+    looked = _records(seed_lake)
     assert {r["asked_id"] for r in looked} == {f"{k}:{v}" for k, values in ids.items() for v in values}
     assert len(_rows(seed_lake, WORKS)) == total
     again = Fake()
@@ -120,6 +131,25 @@ def test_an_id_with_no_work_is_recorded_as_looked_up(seed_lake: Path) -> None:
     assert not _rows(seed_lake, WORKS)
 
 
+def test_the_summary_counts_ids_without_a_work_and_ids_sharing_one(seed_lake: Path) -> None:
+    """Counted from the held rows, so a later run that asks nothing says the same."""
+
+    def works(kind: str, values: list[str]) -> bytes:
+        return answer([work(7, **{kind: v}) for v in values] if kind == "doi" else [])
+
+    ids, _ = harvest.seeds(REGISTRY, seed_lake, WORKS)
+    first = _run(seed_lake, Fake(works)).held
+    assert f"openalex_works: {len(ids['doi'])} ids share a work with another id (1 works)" in first
+    assert (
+        f"pubmed_case_reports: {len(ids['pmid'])} of {len(ids['pmid'])} ids looked up are without a work"
+        in first
+    )
+    assert all(": 0 of " in line for line in first[:-1] if not line.startswith("pubmed"))
+    again = _run(seed_lake, Fake(works))
+    assert again.due == 0 and again.held == first and set(first) <= set(again.lines())
+    assert not any(value in line for line in first for values in ids.values() for value in values)
+
+
 def test_an_answer_that_cannot_be_shared_out_is_asked_for_in_halves(seed_lake: Path) -> None:
     """A work found by another of its DOIs can't be told apart in a batch, so the batch is halved."""
 
@@ -129,7 +159,7 @@ def test_an_answer_that_cannot_be_shared_out_is_asked_for_in_halves(seed_lake: P
 
     got = _run(seed_lake, Fake(works))
     assert got.found == got.due
-    assert all(r["works_found"] == "1" for r in _rows(seed_lake, LOOKUPS))
+    assert all(r["works_found"] == "1" for r in _records(seed_lake))
 
 
 def test_the_daily_limit_stops_a_run_and_a_second_run_the_same_day(seed_lake: Path) -> None:
@@ -187,6 +217,13 @@ def _stored(lake: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         sorted(_rows(lake, WORKS), key=lambda r: str(r["id"])),
         sorted(_rows(lake, LOOKUPS), key=lambda r: str(r["asked_id"])),
     )
+
+
+def _goes_on(lake: Path, whole: Path, second: Fake, first: Fake, unbroken: Fake) -> None:
+    """A second run asks exactly what the first didn't, and ends with the stores of an unbroken run."""
+    assert ingest.ingest(_job(lake, second)) == 0
+    assert first.urls + second.urls == unbroken.urls
+    assert _stored(lake) == _stored(whole)
 
 
 class _Killed(BaseException):
@@ -253,10 +290,7 @@ def test_a_stopped_run_goes_on_where_it_stopped(
             _a_day_later(seed_lake)
     assert 0 < len(first.urls) < len(unbroken.urls)
 
-    second = Fake()
-    assert ingest.ingest(_job(seed_lake, second)) == 0
-    assert first.urls + second.urls == unbroken.urls
-    assert _stored(seed_lake) == _stored(whole)
+    _goes_on(seed_lake, whole, Fake(), first, unbroken)
     paid = len(unbroken.urls) * 0.0001
     spent = sum(
         usd
@@ -582,3 +616,111 @@ def test_the_workflow_step_fails_when_a_command_it_depends_on_does(
     )
     assert (done.returncode == 0) is passes, done.stderr
     assert (log.read_text().split() if log.exists() else []) == ran
+
+
+class Pages(Fake):
+    """Each abstract's record names its own first author; an author's later works come two pages long."""
+
+    def __init__(self, stop_at: int | None = None) -> None:
+        def records(kind: str, values: list[str]) -> bytes:
+            found = []
+            for v in values:
+                one = work(sum(map(ord, v)), **{kind: v})
+                one["authorships"][0]["author"]["id"] = f"https://openalex.org/A{sum(map(ord, v))}"
+                found.append(one)
+            return answer(found)
+
+        super().__init__(records)
+        self.stop_at = stop_at
+
+    def authors(self, url: str) -> bytes:
+        ids = parse_qs(urlsplit(url).query)["filter"][0].split(",")[0].partition(":")[2].split("|")
+        page = parse_qs(urlsplit(url).query)["cursor"][0]
+        later = []
+        for author in ids:
+            paper = work(int(author[1:]) * 10 + (page != "*"), title="A later paper")
+            paper["authorships"][0]["author"]["id"] = f"https://openalex.org/{author}"
+            later.append(paper)
+        return answer(later, cursor="next" if page == "*" else None)
+
+    def __call__(self, url: str) -> RawFetch:
+        if self.stop_at is not None and "cursor=next" in url:
+            self.stop_at -= 1
+            if self.stop_at < 0:
+                raise fetch.FetchRefused("http_error", "The publisher answered 500", status=500)
+        return super().__call__(url)
+
+
+def _authors(lake: Path) -> list[dict[str, Any]]:
+    return [r for r in _rows(lake, LOOKUPS) if r["asked_id"].startswith("author:")]
+
+
+def test_each_abstracts_first_author_is_asked_for_later_works(seed_lake: Path) -> None:
+    get = Pages()
+    got = _run(seed_lake, get)
+    abstracts = [r for r in _records(seed_lake) if r["asked_id"].startswith("doi:")]
+    # A case report (asked by PMID) has no follow-on paper to find.
+    assert got.authors_asked == got.authors_due == len(abstracts) == len(_authors(seed_lake))
+    held = {r["work_id"] for r in _rows(seed_lake, WORKS)}
+    for row in _authors(seed_lake):
+        author = row["asked_id"].partition(":")[2].partition("@")[0]
+        assert json.loads(row["work_ids"]) == sorted(
+            [f"W{int(author[1:]) * 10}", f"W{int(author[1:]) * 10 + 1}"]
+        )
+        assert set(json.loads(row["work_ids"])) <= held
+    walks = [u for u in get.urls if "cursor=" in u]
+    assert all(
+        "from_publication_date:2020-01-01" in u and "to_publication_date:2024-12-31" in u for u in walks
+    )
+    again = Pages()
+    assert _run(seed_lake, again).authors_due == 0 and not again.urls
+
+
+@pytest.mark.parametrize("how", ["daily limit", "publisher error"])
+def test_a_walk_stopped_between_pages_asks_no_page_twice(
+    seed_lake: Path, tmp_path_factory: pytest.TempPathFactory, how: str
+) -> None:
+    whole = tmp_path_factory.mktemp("whole")
+    shutil.copytree(seed_lake / "private", whole / "private")
+    unbroken = Pages()
+    assert ingest.ingest(_job(whole, unbroken)) == 0
+    records = sum("cursor=" not in u for u in unbroken.urls)
+    assert len(unbroken.urls) - records >= 2  # two pages a walk
+
+    if how == "daily limit":
+        first = Pages()
+        assert ingest.ingest(_job(seed_lake, first, limit=(records + 1) * 0.0001)) == 0
+        _a_day_later(seed_lake)
+    else:
+        first = Pages(stop_at=0)
+        assert ingest.ingest(_job(seed_lake, first)) == 1
+    assert sum("cursor=" in u for u in first.urls) == 1 and not _authors(seed_lake)  # stopped mid-walk
+
+    _goes_on(seed_lake, whole, Pages(), first, unbroken)
+
+
+def test_without_settings_the_rule_has_no_row_and_with_them_one(tmp_path: Path) -> None:
+    empty = duckdb.sql(openalex_match.sql(tmp_path)).fetchall()
+    assert empty == [] and openalex_match.load(tmp_path) is None
+    (tmp_path / "control_plane").mkdir()
+    (tmp_path / openalex_match.CONFIG_PATH).write_text(
+        "days_before: 180\ndays_after: 1095\nmin_title_overlap: 0.5\nmin_shared_authors: 0.25\n"
+    )
+    assert duckdb.sql(openalex_match.sql(tmp_path)).fetchall() == [(180, 1095, 0.5, 0.25)]
+
+
+@pytest.mark.parametrize("bad", ["min_title_overlap: 2", "min_title_overlap: .nan", "extra: 1"])
+def test_settings_that_make_no_sense_are_refused(tmp_path: Path, bad: str) -> None:
+    given = "days_before: 1\ndays_after: 1\nmin_title_overlap: 0.5\nmin_shared_authors: 0.5\n"
+    name = bad.split(":")[0]
+    lines = [line for line in given.splitlines() if not line.startswith(f"{name}:")]
+    (tmp_path / "control_plane").mkdir()
+    (tmp_path / openalex_match.CONFIG_PATH).write_text("\n".join([*lines, bad]) + "\n")
+    with pytest.raises(ValueError, match=name):
+        openalex_match.load(tmp_path)
+
+
+def test_a_build_pinned_without_the_settings_refuses_ones_added_since(tmp_path: Path) -> None:
+    with pytest.raises(dbt_raw.PinnedLoadRefused, match="pin the build again"):
+        dbt_raw.control_plane_sql(tmp_path, openalex_match.TABLE, {openalex_match.TABLE: "0" * 64})
+    assert dbt_raw.control_plane_sql(tmp_path, openalex_match.TABLE, {openalex_match.TABLE: None})

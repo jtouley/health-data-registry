@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: openalex_lookups
 name: OpenAlex lookups
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: research_landscape
 description:
@@ -22,9 +22,10 @@ description:
     url: https://help.openalex.org/api/authentication/
     description: Keys, the daily budget and rate limits (read 26 Dec 2026)
 context:
-  instructions: One row is one id asked of OpenAlex. works_found 0 means none found in OpenAlex as of retrieved_at, never
-    that there is none. In the private dbt tier, work_ids is a JSON array of openalex_works.work_id values; query_sql
-    reads one table at a time.
+  instructions: 'One row is one id asked of OpenAlex: a record, or (author:...) a first author''s later works, from the
+    year before the abstract''s year to three years after. works_found 0 means none found in OpenAlex as of retrieved_at,
+    never that there is none. In the private dbt tier, work_ids is a JSON array of openalex_works.work_id values; query_sql
+    reads one table at a time.'
   constraints:
   - id: none-found-has-a-date
     constraint: Do not say nothing was found without the date it was asked and that only OpenAlex was asked.
@@ -78,7 +79,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: The id asked, as doi:<doi> (lower case, no address) or pmid:<digits>.
+    description: 'What was asked: doi:<doi> (lower case, no address) or pmid:<digits> for a record; author:<author id>@<year>
+      for the later works of the first author of an abstract of that year.'
     primaryKey: true
     customProperties:
     - property: role

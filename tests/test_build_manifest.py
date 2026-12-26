@@ -88,7 +88,9 @@ def test_the_pin_names_every_input_and_its_id_covers_each(toy: tuple[Registry, P
     assert pinned["transform"] == {"transform/dbt_project.yml": bm.sha256_file(reg.root / bm.DBT_PROJECT)}
     assert pinned["vars"] == {"near_zero_ytd_max": 1}
     # No owner-decision export, go-live run export or go-live config beside this registry.
-    assert pinned["control_plane"] == {"owner_decisions": None, "readiness_runs": None, "golive_config": None}
+    assert pinned["control_plane"] == {
+        "owner_decisions": None, "readiness_runs": None, "golive_config": None, "openalex_match": None,
+    }  # fmt: skip
     first = bm.build_id_of(pinned)
     assert bm.BUILD_ID.fullmatch(first) and pin_toy_build(reg, lake) == pinned  # the same inputs, the same id
 

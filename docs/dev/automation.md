@@ -371,7 +371,8 @@ newest saved mart, downloaded with `HDR_PRIVATE_HF_TOKEN` (ADR 0009's note of 25
 
 `ingest openalex_works` reads the DOIs and PMIDs the private stores named in its catalog entry hold, asks OpenAlex
 for those not asked in the last `recheck_days`, many to a filter request, and writes the works and the lookups to
-their own private datasets ([ADR 0032](../adr/0032-openalex-lookups.md)). It stops at `daily_budget_usd` in any 24
+their own private datasets ([ADR 0032](../adr/0032-openalex-lookups.md)). It then asks for the later works of each
+abstract's first author. It stops at `daily_budget_usd` in any 24
 hours, or when the account has less than `account_reserve_usd` of its free day left, and the next run carries on.
 The job runs on main in the `crawl` environment, which holds `OPENALEX_API_KEY` (a free key) and reads the Hugging
 Face token. Start it by hand:

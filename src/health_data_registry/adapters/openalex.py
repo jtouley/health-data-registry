@@ -82,6 +82,54 @@ def works_url(base: str, kind: str, values: Sequence[str], select: Sequence[str]
     return f"{base.rstrip('/')}/works?{query}"
 
 
+def author_works_url(
+    base: str, authors: Sequence[str], first: str, last: str, select: Sequence[str], cursor: str
+) -> str:
+    """The works any of ``authors`` is on, published from ``first`` to ``last``, a page at a time."""
+    query = urlencode(
+        {
+            "filter": f"authorships.author.id:{'|'.join(authors)},from_publication_date:{first},"
+            f"to_publication_date:{last}",
+            "per_page": "100",
+            "include_pulled": "true",
+            "select": ",".join(select),
+            "cursor": cursor,
+        },
+        safe=":|/,*",
+    )
+    return f"{base.rstrip('/')}/works?{query}"
+
+
+def next_cursor(content: bytes) -> str | None:
+    """Where the next page starts; None after the last."""
+    body = _json(content, "not JSON")
+    meta = body.get("meta") if isinstance(body, Mapping) else None
+    if not isinstance(meta, Mapping) or "next_cursor" not in meta:
+        raise OpenAlexLayoutError("a page that doesn't say where the next one starts")
+    cursor = meta["next_cursor"]
+    return None if cursor is None else str(cursor)
+
+
+def author_key(author_id: Any) -> str | None:
+    """``https://openalex.org/A123`` as ``A123``; None for anything else."""
+    key = str(author_id or "").rsplit("/", 1)[-1]
+    return key if key.startswith("A") and key[1:].isdigit() else None
+
+
+def authors_of(work: Any) -> list[tuple[str, str]]:
+    """(position, author key) of each authorship of a work that names an author, as sent or as stored."""
+    authorships = work.get("authorships") if isinstance(work, Mapping) else None
+    if isinstance(authorships, str):
+        authorships = _json(authorships.encode(), "authorships that are not JSON")
+    out = []
+    for entry in authorships if isinstance(authorships, list) else []:
+        author = entry.get("author") if isinstance(entry, Mapping) else None
+        key = author_key(author.get("id")) if isinstance(author, Mapping) else None
+        if key:
+            out.append((str(entry.get("author_position") or ""), key))
+    return out
+
+
 def asked_of(url: str) -> tuple[str, list[str]]:
     """(doi or pmid, the ids) a ``works_url`` asks for."""
     kind, _, values = parse_qs(urlsplit(url).query)["filter"][0].partition(":")
