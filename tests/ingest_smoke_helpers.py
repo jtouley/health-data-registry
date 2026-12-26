@@ -292,22 +292,24 @@ def _pubmed(marker: str) -> Callable[[Registry], Publisher]:
     return publisher
 
 
-def _county_map(marker: str) -> bytes:
+def _county_map(marker: str, year: str = "2026") -> bytes:
     sheet = {
         "vizDataColumns": [
-            col("County", "cstring", [0], [0]),
-            col("c_Case Indicator", "cstring", [0], [1]),
-            col("SUM(c_Total Cases Reported)", "integer", [0], [2]),
-            col("SUM(c_Outbreak Cases)", "integer", [0], [3]),
+            col("State", "cstring", [0], [0]),
+            col("County", "cstring", [0], [1]),
+            col("SUM(County case count)", "integer", [0], [2]),
+            col("SUM(Outbreak case count)", "integer", [0], [3]),
+            col("AGG(Year title heading)", "cstring", [0], [4]),
         ],
         # A negative alias index is the display text of that place in the string list (Tableau's encoding).
-        "paneColumnsList": [pane(([], [-1]), ([], [-2]), ([], [-3]), ([], [-4]))],
+        "paneColumnsList": [pane(([], [-1]), ([], [-2]), ([], [-3]), ([], [-4]), ([], [-5]))],
     }
-    return boot({"Case By Cty Map": sheet}, {"cstring": ["Wayne", "Cases", marker, "0"]})
+    data = {"cstring": ["Michigan", "Wayne", marker, "0", year]}
+    return boot({"Outbreak map": sheet}, data, filters=(("Year (str)", year, ("Outbreak map",)),))
 
 
 def _measles(marker: str) -> Callable[[Registry], Publisher]:
-    return lambda _registry: lambda _url, _body: _county_map(marker)
+    return lambda _registry: lambda url, _body: _county_map(marker, "2025" if "2025" in url else "2026")
 
 
 def _measles_layout(registry: Registry) -> Registry:

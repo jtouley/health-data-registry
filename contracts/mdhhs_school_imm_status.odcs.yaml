@@ -9,8 +9,7 @@ description:
   purpose: Immunization and waiver status of kindergartners, seventh graders and new entrants in each Michigan school
     building.
   usage: Read one school, or list the schools of a county, one grade at a time.
-  limitations: Small schools are left out, and MDHHS asks for caution with small enrollments. No rows for Keweenaw
-    County.
+  limitations: MDHHS asks for caution with small enrollments. No rows for Keweenaw County.
   authoritativeDefinitions:
   - type: businessDefinition
     url: https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/data-statistics/schoolimmsdata
@@ -32,7 +31,7 @@ schema:
   description: one school building in one grade's file
   dataGranularityDescription: one school building in one grade's file
   context:
-    instructions: One row per school and grade. Keep MDHHS's caution note with any small school's figure.
+    instructions: One row per school and grade. Keep MDHHS's caution note with a school's figure.
     constraints:
     - id: never-add-percentages
       constraint: Do not add or average percentages across schools.

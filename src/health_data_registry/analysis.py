@@ -863,7 +863,7 @@ def count_series(
 def _why_not_by_year(ds: Dataset, s: Series) -> str | None:
     """Why the rate, trend and comparison methods, which work on a year's count, leave this count series to
     get_series, in plain words with what to ask instead; None when they can work from it."""
-    if ds.semantic.dimension(s.time_dimension).bucket is not None:
+    if s.by_week_only or ds.semantic.dimension(s.time_dimension).bucket is not None:
         # Adding its weeks up again would lose how many days had no number.
         return (
             "Counts by week are shown by get_series only. The rate, trend and comparison tools work year by year, "
@@ -1156,7 +1156,8 @@ class RateRow:
 # the contract, so it is the answer's own refusal, with its own next step; any other error is never hidden.
 SOURCE_UNAVAILABLE = frozenset({
     "publisher_unreachable", "publisher_bad_table", "live_models_stale", "quality_not_run", "no_snapshot", "lake_unverified",
-    "private_store_refused", "private_store_token_refused", "private_store_unavailable", "too_slow", "busy", "hub_unreachable", "hub_missing_file",
+    "private_store_refused", "private_store_token_refused", "private_store_unavailable", "private_store_left_out",
+    "too_slow", "busy", "hub_unreachable", "hub_missing_file",
     "hub_hash_mismatch", "hub_bad_manifest", "contract_mismatch", "not_a_release", "no_release", "not_on_hub",
     "not_reproducible", "not_checked_yet", "hub_bad_build", "release_not_found",
 })  # fmt: skip

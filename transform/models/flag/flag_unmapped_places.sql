@@ -377,6 +377,11 @@ from {{ ref('int_mdhhs_measles_county_place_keys') }} as src
 where src."county" is not null and src.place_key is null
 group by src."county"
 union all
+select 'mdhhs_measles_county_status' as dataset, cast(src."county" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_mdhhs_measles_county_status_place_keys') }} as src
+where src."county" is not null and src.place_key is null
+group by src."county"
+union all
 select 'mdhhs_resp_imm_rsv_infant' as dataset, cast(src."place" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_mdhhs_resp_imm_rsv_infant_place_keys') }} as src
 where src."place" is not null and src.place_key is null

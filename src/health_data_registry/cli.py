@@ -221,6 +221,10 @@ def build_private_marts(registry: Registry, dataset_id: str, *, lake: Path) -> i
 
 def private_command(registry: Registry, a: argparse.Namespace) -> int:
     """The private-store jobs: ingest (ingest.py), fill a source's reads, or build the marts over them."""
+    if a.cmd == "host-state":
+        from health_data_registry import ingest
+
+        return ingest.fetch_host_state(ingest.client(), Path(a.to))
     if a.cmd in ("ingest", "ingest-jobs"):
         return ingest_command(registry, a)
     if a.cmd == "build-private-marts":
@@ -238,7 +242,7 @@ def ingest_command(registry: Registry, a: argparse.Namespace) -> int:
         print(f"sources={json.dumps(ingest.jobs(registry, a.kind, scheduled=a.scheduled))}")
         return 0
     return ingest.command(registry, lake_root(), a.dataset, years=a.years, scheduled=a.scheduled,
-                          store=not a.no_store, max_requests=a.max_requests)  # fmt: skip
+                          store=not a.no_store, max_requests=a.max_requests, unread=a.unread)  # fmt: skip
 
 
 def _outside_odcs(root: Path) -> bool:
@@ -581,9 +585,13 @@ def _drift(ds: Dataset, reads: Sequence[str], served: set[str]) -> str:
     """Why the next load would refuse the fields the publisher serves today: one the load reads is gone, or a staging
     step's layout check says no (a pivot: a year column its layout doesn't list). Empty when it would read them."""
     from health_data_registry.adapters.extensions import ExtensionLayoutRefused
+    from health_data_registry.history import METADATA
     from health_data_registry.staging import staged_source
 
-    missing = sorted(set(reads) - served)
+    # What the registry adds to a stored read, and what only its stored reads hold, is never asked of the publisher.
+    history = ds.entry.history
+    ours = METADATA | set(history.retired_fields if history else ())
+    missing = sorted(set(reads) - served - ours)
     if missing:
         return f"publisher no longer serves {', '.join(missing)}"
     try:
@@ -602,8 +610,11 @@ def _served_line(reads: Sequence[str], contract_fields: Sequence[str]) -> str:
 
 def _drift_skip(entry: CatalogEntry) -> str | None:
     """Why the drift check doesn't ask the publisher about this source; None when it does."""
+    from health_data_registry import history
     from health_data_registry.adapters import capabilities
 
+    if entry.private_store == "records" and (entry.history is None or history.of_report_files(entry)):
+        return "filled by its own job, which checks what it reads; its publisher isn't asked a second time"
     if capabilities(entry).checks_layout_on_read:
         return "its adapter type checks the publisher's layout on every read"
     if getattr(entry.source.config(), "listing", None) is not None:
@@ -1235,10 +1246,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     ij = sub.add_parser("ingest-jobs", help="the catalog's sources of one kind of ingest, as a job matrix")
     ij.add_argument("kind", choices=["harvest", "listing", "fill", "dashboard", "keep"])
     ij.add_argument("--scheduled", action="store_true", help="leave out sources marked as blocked")
+    hs = sub.add_parser("host-state", help="copy the recorded refusals, for a job that reads publishers")
+    hs.add_argument("--to", required=True)
     ig = sub.add_parser("ingest", help="run one source's crawl, keeping it in private storage as it goes")
     ig.add_argument("dataset")
     ig.add_argument("--years", help="a year, a range, or all (default: the latest, or every listed year)")
     ig.add_argument("--scheduled", action="store_true", help="read a dashboard only when it is due")
+    ig.add_argument(
+        "--unread",
+        action="store_true",
+        help="read a store of records only when its stored copy isn't all read",
+    )
     ig.add_argument(
         "--max-requests",
         type=int,
@@ -1654,7 +1672,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     if a.cmd == "discover":
         return discover(registry, a.out, a.previous, a.settings)
-    if a.cmd in ("fill-private", "build-private-marts", "ingest", "ingest-jobs"):
+    if a.cmd in ("fill-private", "build-private-marts", "ingest", "ingest-jobs", "host-state"):
         return private_command(registry, a)
     if a.cmd in ONE_SOURCE:
         return ONE_SOURCE[a.cmd](registry, a, lake_root())

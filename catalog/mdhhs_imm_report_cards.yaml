@@ -40,6 +40,13 @@ source:
   government_host: true
   browser: true
   min_interval_s: 10
+  fetching:
+    files_per_run: 20
+    file_gap_s: 10
+    refused_wait_hours: 168
+    recheck_days: 6
+    version_params:
+    - rev
   scope_paths:
   - /mdhhs/-/media/Project/Websites/mdhhs/Adult-and-Childrens-Services/Children-and-Families/Immunization-Information/[A-Za-z0-9/_-]+\.xlsx
   https_file:
@@ -1105,4 +1112,3 @@ history:
   - sheet_column
   - document_sha256
   keep: latest_of_each
-  blocked: 'Not read on a schedule yet: the job that reads michigan.gov''s pages gently is being built.'

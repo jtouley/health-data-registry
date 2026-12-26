@@ -38,6 +38,13 @@ source:
   government_host: true
   browser: true
   min_interval_s: 10
+  fetching:
+    files_per_run: 20
+    file_gap_s: 10
+    refused_wait_hours: 168
+    recheck_days: 6
+    version_params:
+    - rev
   scope_paths:
   - /mdhhs/-/media/Project/Websites/mdhhs/Adult-and-Childrens-Services/Children-and-Families/Immunization-Information/[A-Za-z0-9/_-]+\.xlsx
   https_file:
@@ -76,8 +83,6 @@ codebook_url: https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/i
 caveats:
 - 'MDHHS''s note in the files: "Please use caution when interpreting the data in schools with small enrollments.
   Schools with less than 5 students are omitted from the data."'
-- 'MDHHS''s page says: "The reports do not include schools with less than 10 students." The files'' own note says
-  less than 5; the file''s note applies to these rows.'
 - MDHHS's building files have no rows for Keweenaw County.
 - COMP is "# of student who are complete for the recommended vaccines", PROV is "# of students who are provisional
   or in a dose waiting period", INCOM is "# of students with an incomplete vaccination record", PHIL is "philosophical
@@ -111,4 +116,3 @@ history:
   - sheet_row
   - document_sha256
   keep: latest_of_each
-  blocked: 'Not read on a schedule yet: the job that reads michigan.gov''s pages gently is being built.'

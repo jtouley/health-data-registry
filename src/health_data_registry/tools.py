@@ -8955,6 +8955,7 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
             "private_store_empty",
             "private_store_refused",
             "private_store_token_refused",
+            "private_store_left_out",
         )
         tail = "" if own else " " + SQL_OTHER_TOOLS
         if code.startswith("private_store"):

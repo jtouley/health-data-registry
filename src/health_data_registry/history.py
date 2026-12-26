@@ -51,6 +51,13 @@ def body(records: Sequence[Record]) -> list[str]:
     return sorted(json.dumps(dict(r), ensure_ascii=False, sort_keys=True) for r in records)
 
 
+def of_report_files(entry: Any) -> bool:
+    """Whether a source's dated reads are of files a page links (`linked`), not of a dashboard's screen. Files can
+    be fetched over several days and read from the saved copies, so a fill asks for them in small batches, and a
+    question never fetches them."""
+    return getattr(entry.source.config(), "linked", None) is not None
+
+
 def figures(record: Record) -> dict[str, Any]:
     """What a row says, without when and from where it was fetched."""
     return {k: v for k, v in record.items() if k not in FETCH_FIELDS}
@@ -72,6 +79,21 @@ def _keyed(rule: History, records: Sequence[Record]) -> dict[tuple[str, int], Re
         out[key, seen[key]] = record
         seen[key] += 1
     return out
+
+
+def _replaced(
+    rule: History, held: Mapping[tuple[str, int], Record], now: Mapping[tuple[str, int], Record]
+) -> list[tuple[str, int]]:
+    """The held rows a new read takes out: those of a published table it has (history.replaced_whole_by) that it no
+    longer lists."""
+    if not rule.replaced_whole_by:
+        return []
+    tables = {tuple(r.get(f) for f in rule.replaced_whole_by) for r in now.values()}
+    return [
+        k
+        for k, r in held.items()
+        if k not in now and tuple(r.get(f) for f in rule.replaced_whole_by) in tables
+    ]
 
 
 def _row(record: Record, read_date: str, revised_after: str | None) -> dict[str, Any]:
@@ -142,6 +164,8 @@ def _latest(rule: History, ordered: Sequence[Read]) -> Served:
     for read in ordered:
         now = _keyed(rule, read.records)
         newest = set(now)
+        for key in _replaced(rule, {k: record for k, (record, _, _) in held.items()}, now):
+            del held[key]
         for key, record in now.items():
             was = held.get(key)
             revised_after = (

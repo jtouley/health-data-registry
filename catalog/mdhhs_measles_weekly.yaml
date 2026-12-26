@@ -1,0 +1,90 @@
+id: mdhhs_measles_weekly
+title: Michigan measles cases by week (MDHHS Measles Tracking Dashboard)
+summary: 'MDHHS Measles Tracking Dashboard: statewide measles cases by week (Sunday to Saturday), 2025 and 2026.
+  Private copy, never published.'
+agency: Michigan Department of Health and Human Services
+publisher: Michigan Department of Health and Human Services (MDHHS)
+level: state
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- vaccine_preventable
+years:
+  start: 2025
+  end: null
+geography:
+- state
+shape: surveillance_series
+grain: One row is one week, listed under 2025 or 2026, with the Michigan measles cases MDHHS counts in it.
+refresh: weekly
+licence:
+  id: michigan-gov-policies
+  name: michigan.gov's terms, which forbid copying without the State's written permission; kept only in a private
+    store, and never published
+  redistribution: false
+  terms_url: https://www.michigan.gov/som/footer/policies
+citation: Michigan Department of Health and Human Services. Measles Tracking Dashboard. https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Summary
+  (accessed <retrieved_at>).
+apa:
+  author: Michigan Department of Health and Human Services
+source:
+  portal: tableau
+  host: mdhhstableau-public.michigan.gov
+  dataset: MeaslesTrackingDashboardv2
+  landing_url: https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates
+  api_url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2
+  government_host: true
+  browser: true
+  tableau:
+    views:
+    - view: Summary
+      worksheets:
+        Epi curve table: 099207802b0eb0fef779a55a16126b8b572b3f86716863c9df8c5922c9c9e043
+      filters:
+        Year (str):
+        - '2025'
+        - '2026'
+      shows:
+        Year (str) (alias): Year (str)
+codebook_url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Summary
+caveats:
+- 'MDHHS: "This epidemic curve shows measles cases over time, grouped into weekly totals (Sunday through Saturday).
+  The case date is based on when the rash started; if this is unavailable, then the date the case tested positive
+  or was reported to public health is used instead. The number of cases for the latest date are preliminary and
+  subject to change." (Summary tab, read 2026-12-26)'
+- Each week is listed under one year, the week that spans New Year under the new one. Weeks added up are a sum of
+  weeks, not MDHHS's yearly count, which mdhhs_measles_state holds.
+- A later read can change a week; the latest read is shown, and earlier reads are kept.
+- 'MDHHS''s measles page (https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates,
+  read 26 December 2026) says: "This dashboard is updated weekly on Thursdays."'
+- 'MDHHS says on https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates (read
+  26 December 2026): "The totals displayed on the Michigan Measles Dashboard may differ from figures reported by
+  the CDC or other sources due to variations in the criteria used to assign reported cases to specific states or
+  jurisdictions". Say this beside any answer that sets these counts beside CDC''s.'
+- 'michigan.gov''s terms forbid copying its content without the State''s written permission. A private copy is kept
+  and used only to answer questions here: never published, and the terms are shown with every answer.'
+- The dashboard's exposure-site lists (sites with street addresses) are never read.
+gbd:
+  location_column: null
+  causes:
+  - condition: measles
+    cause: Measles
+    pathogen: null
+hosting: private
+private_store: records
+history:
+  read_every_days: 7
+  key:
+  - view
+  - worksheet
+  - Case Date
+  - Year (str)
+  keep: latest_of_each
+  replaced_whole_by:
+  - view
+  - worksheet
+  - Year (str)
+contract: contracts/mdhhs_measles_weekly.odcs.yaml
+semantic_model: semantic/mdhhs_measles_weekly.yaml
+status: draft
