@@ -67,12 +67,29 @@ context:
     authoritativeDefinitions:
     - type: businessDefinition
       url: https://stacks.cdc.gov/view/cdc/159149
+  - id: groups-overlap
+    constraint: 'Do not add population groups together: gender, age, race/ethnicity, sexual orientation and priority-population
+      rows count the same respondents again.'
+    authoritativeDefinitions:
+    - type: businessDefinition
+      url: https://stacks.cdc.gov/view/cdc/159149
+  - id: not-the-general-population
+    constraint: Do not give a figure without saying it is of adults 18 and over with diagnosed HIV.
+    authoritativeDefinitions:
+    - type: businessDefinition
+      url: https://stacks.cdc.gov/view/cdc/159149
   - id: definitions-differ
     constraint: Do not join homeless_in_care or homeless to unstable_housing_or_homelessness, or hiv_stigma to stigma_past_12_months,
       as one trend.
     authoritativeDefinitions:
     - type: businessDefinition
       url: https://stacks.cdc.gov/view/cdc/149083
+  verifiedStatements:
+  - question: How many transgender women with HIV had unstable housing or homelessness, and how does that compare with men?
+  - question: What share of adults with diagnosed HIV had sustained viral suppression in each cycle?
+  - question: Did ART dose adherence differ by age group?
+  - question: How common was unmet need for mental health services among those who needed them?
+  - question: How did the median HIV stigma score differ by race/ethnicity?
 servers:
 - id: stacks_cdc_gov
   server: stacks.cdc.gov
