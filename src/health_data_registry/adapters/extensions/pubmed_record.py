@@ -62,8 +62,9 @@ def _math(value: str) -> str:
     for pattern, written in rules:
         text = f"regexp_replace({text}, '{pattern}', '{written}', 'g')"
     whole = rf"<{_NS}math[\s>].*?</{_NS}math>"
+    # Almost no record has a formula, and the rewriting is only run on one that does.
     return (
-        f"CASE WHEN regexp_matches({text}, '{_UNREAD}') "
+        f"CASE WHEN NOT contains({value}, 'math') THEN {value} WHEN regexp_matches({text}, '{_UNREAD}') "
         f"THEN regexp_replace({text}, '{whole}', '{FORMULA}', 'gs') ELSE {text} END"
     )
 
