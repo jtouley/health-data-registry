@@ -192,6 +192,7 @@ series:
     filters: {age: "All age groups", race: "All races/ethnicities", sex: "Both sexes", transmission: "All transmission categories"}
     location_dimension: place
     time_dimension: year
+    no_gbd_measure: "is a rate of syphilis reported as late or of unknown duration, a stage named for infections that are not recent, and GBD's incidence is new infections, so no GBD figure counts what this counts."
   - condition: "Congenital Syphilis"
     label: "Congenital syphilis cases, by state (CDC AtlasPlus, 2000-2024; 2024 provisional, national only)"
     metric: congenital_syphilis_cases
@@ -210,12 +211,14 @@ series:
 generic_series:
   - metric: sti_cases
     measure: cases
+    no_gbd_measure_labels: {"Unknown Duration or Late Syphilis": "counts syphilis reported as late or of unknown duration, a stage named for infections that are not recent, and GBD's incidence is new infections, so no GBD figure counts what this counts."}
     filters: {age: "All age groups", race: "All races/ethnicities", sex: "Both sexes", transmission: "All transmission categories"}
     location_dimension: place
     time_dimension: year
     label_template: "{label} cases (CDC AtlasPlus)"
   - metric: sti_rate
     measure: rate
+    no_gbd_measure_labels: {"Unknown Duration or Late Syphilis": "is a rate of syphilis reported as late or of unknown duration, a stage named for infections that are not recent, and GBD's incidence is new infections, so no GBD figure counts what this counts."}
     filters: {age: "All age groups", race: "All races/ethnicities", sex: "Both sexes", transmission: "All transmission categories"}
     location_dimension: place
     time_dimension: year

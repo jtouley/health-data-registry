@@ -3983,6 +3983,8 @@ class GenericSeries(_Strict):
     age_dimension: str | None = None
     ages: AgeBand | None = None  # as on Series
     no_gbd_measure: str | None = None  # as on Series
+    # The same, for one publisher label among those the template serves (a late stage beside the other infections).
+    no_gbd_measure_labels: dict[str, str] = Field(default_factory=dict)
     asked_with: list[str] = Field(default_factory=list)  # as on Series
     bare_label_asks: list[str] | None = None  # as on Series
     # How a bound series names itself in answers, with {label} for the publisher's label, e.g. "Kindergarten
@@ -4027,7 +4029,11 @@ class GenericSeries(_Strict):
     def bind(self, label: str, dimension: str | None, shown: str | None = None) -> Series:
         """The series for one publisher label: the template with `dimension` filtered to exactly that label, named
         `shown` in answers when given (the semantic model's series_labels), else by label_template."""
-        fields = self.model_dump(exclude={"label_template", "labels", "except_labels"})
+        fields = self.model_dump(
+            exclude={"label_template", "labels", "except_labels", "no_gbd_measure_labels"}
+        )
+        if why := self.no_gbd_measure_labels.get(label):
+            fields["no_gbd_measure"] = why
         if dimension is not None:
             fields["filters"] = {**self.filters, dimension: label}
         if shown is None:
@@ -5243,6 +5249,11 @@ def with_labelled_series(entry: CatalogEntry, semantic: SemanticModel) -> Semant
         raise RegistryError(
             f"{entry.id}: series_labels names labels to bind to the generic templates, so the model needs "
             "generic_series and the catalog needs conditions.dimension"
+        )
+    declared = {label for g in semantic.generic_series for label in g.no_gbd_measure_labels}
+    if unknown := sorted(declared - set(entry.conditions.labels)):
+        raise RegistryError(
+            f"{entry.id}: no_gbd_measure_labels names {unknown[0]!r}, which the catalog's conditions don't list"
         )
     named = {s.condition for s in semantic.series}
     for label in semantic.series_labels:

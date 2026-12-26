@@ -59,6 +59,7 @@ series:
     measure: rate
     location_dimension: area
     time_dimension: year
+    no_gbd_measure: "is a rate of HIV diagnoses made in the year, whatever the stage of infection, and GBD's incidence is new infections, so no GBD figure counts what this counts."
   - condition: "HIV prevalence"
     label: "Persons living with diagnosed HIV at year-end, all ages (CDC NHSS, 2024; preliminary death data)"
     metric: hiv_prevalence

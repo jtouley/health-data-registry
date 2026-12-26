@@ -4512,6 +4512,8 @@ def _gbd_for_plan(
         why += f" {_pathogen_deaths_said(measure)}."
     if s.measure == "cases":
         why += f" {REPORTED_CASES_SAID}"
+    if s.gbd_counterpart:
+        why += f" {s.gbd_counterpart.note}"
     return [], [step.because(why)]
 
 
@@ -7348,12 +7350,12 @@ def gbd_call(
     return step.call + step.note
 
 
-# Background says what a figure is, never that the call is skipped when GBD was asked for (#1302).
 # Said once beside background lookups for a series that counts reported cases, by its declared measure (#1302).
 REPORTED_CASES_SAID = (
     "GBD's figures are modelled estimates that include people never diagnosed; a count of reported cases holds only "
     "those reported."
 )
+# Background says what a figure is, never that the call is skipped when GBD was asked for (#1302).
 RUN_BACKGROUND = (
     "If GBD, or a comparison with it, was asked for: run the background calls listed under 'GBD lookups' and say "
     "how each figure differs from the rows. If it wasn't asked for, just offer them."
@@ -7516,18 +7518,33 @@ def _gbd_measures(registry: Registry, matches: Sequence[tuple[Dataset, Series]])
 
 
 def _background_said(
-    registry: Registry, matches: Sequence[tuple[Dataset, Series]], rows: Sequence[Sequence[Any]]
+    registry: Registry, answered: Sequence[Read], rows: Sequence[Sequence[Any]]
 ) -> list[str]:
-    """What to do with the background lookups, and, beside a count of reported cases, how GBD's figure differs."""
+    """What to do with the background lookups, and, beside rows of reported cases, how GBD's figure differs."""
     by_measure = registry.words.gbd_measure_for_series_measure
-    reported = any(s.measure == "cases" and s.gbd_measure(by_measure) for _, s in matches)
+    reported = any(r.series.measure == "cases" and r.series.gbd_measure(by_measure) for r in answered)
     run = RUN_BACKGROUND if rows else RUN_BACKGROUND_NO_ROWS
     return [run, REPORTED_CASES_SAID] if reported else [run]
 
 
-def _counterpart_said(ds: Dataset, s: Series, got: Sequence[Any]) -> list[str]:
-    """How a series' own declared GBD measure still differs from it, where it has rows."""
-    return [f"{ds.id}: '{s.label}': {s.gbd_counterpart.note}"] if s.gbd_counterpart and got else []
+def _counterparts_said(
+    matches: Sequence[tuple[Dataset, Series]], background: Mapping[str, Any], rows: Sequence[Sequence[Any]]
+) -> list[str]:
+    """How each series' own declared GBD measure still differs from it, said beside the call wherever one is offered,
+    whether or not the series had rows."""
+    if not background and not any(r[-1] for r in rows):
+        return []
+    return [f"{ds.id}: '{s.label}': {s.gbd_counterpart.note}" for ds, s in matches if s.gbd_counterpart]
+
+
+def _why_no_figure(s: Series, no_gbd: str | None, xw: GbdCause | None) -> str | None:
+    """Why no GBD figure counts the series: with no GBD cause listed, only the series' own reason is said."""
+    return no_gbd if xw is not None else s.no_gbd_measure
+
+
+def _no_figure_said(ds: Dataset, s: Series, why: str, xw: GbdCause | None) -> str:
+    named = f" Its rows name the GBD cause ({xw.cause}) but suggest no call." if xw else ""
+    return f"{ds.id}: '{s.label}' {why}{named}"
 
 
 def _no_row_said(rows: Sequence[Sequence[Any]]) -> list[str]:
@@ -7693,12 +7710,11 @@ def get_aligned_with_gbd(
             }
             gbd_measure = s.gbd_measure(registry.words.gbd_measure_for_series_measure)
             no_gbd = s.why_no_gbd_measure(registry.words.no_gbd_measure_for_series_measure)
-            if xw is not None and no_gbd and got:
+            unmapped_why = _why_no_figure(s, no_gbd, xw)
+            if unmapped_why and got:
                 # The series, or its series measure (a count of hospitalized patients), says why no GBD measure
                 # counts what it counts: the reason is shown whether or not its rows are keyed to a GBD location.
-                notes.append(
-                    f"{ds.id}: '{s.label}' {no_gbd} Its rows name the GBD cause ({xw.cause}) but suggest no call."
-                )
+                notes.append(_no_figure_said(ds, s, unmapped_why, xw))
             elif keyed and xw is not None and not gbd_measure:
                 # Which GBD measure matches a rate or a percent depends on what the source counts (a death rate, test
                 # positivity, a share of isolates resistant); nothing declares it, so no call is made up (hard rule 1).
@@ -7751,7 +7767,6 @@ def get_aligned_with_gbd(
                      call]
                 )  # fmt: skip
             notes += case_status_change_notes(ds, s, got)
-            notes += _counterpart_said(ds, s, got)
             if xw is None and got:
                 # The observed rows are still shown: only the GBD side is missing, and the catalog says why.
                 why = ds.entry.gbd.no_cause or "its catalog entry maps it to no GBD cause yet"
@@ -7803,8 +7818,9 @@ def get_aligned_with_gbd(
             registry, condition, matches, rows, list(locations), (year_start, year_end), covered, background
         )
     if background:
-        notes += _background_said(registry, matches, rows)
+        notes += _background_said(registry, answered, rows)
         extra["gbd_context"] = next_steps.background(k.step.because(k.said()) for k in background.values())
+    notes += _counterparts_said(matches, background, rows)
     # The contract constraints declared to travel with these series, as in get_series.
     notes[0:0] = named_advice_notes(registry, engine, condition, answered, (), caveats_told=True)
     if nothing:

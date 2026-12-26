@@ -5,6 +5,7 @@ and no GBD figure is stored (hard rule 7).
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -78,9 +79,15 @@ def _ask(tmp_path: Path, extra: str = "") -> tuple[str, Any]:
     return series, aligned
 
 
+def _figures(text: str) -> list[str]:
+    """The observed rows of a get_series answer, without the columns that differ from run to run."""
+    return [line.split(",")[2] for line in text.splitlines() if line.startswith("Michigan,")]
+
+
 def test_a_series_with_no_gbd_figure_is_offered_no_call(tmp_path: Path) -> None:
-    series, aligned = _ask(tmp_path, 'no_gbd_measure: "counts diagnoses."')
-    assert "get_multi_location_trend" not in series
+    series, aligned = _ask(tmp_path / "declared", 'no_gbd_measure: "counts diagnoses."')
+    plain, _ = _ask(tmp_path / "plain")
+    assert _figures(series) == _figures(plain) != []  # a declaration changes no observed figure
     assert "gbd_context" not in aligned
     assert any("counts diagnoses." in n for n in aligned["notes"])
     assert tools.REPORTED_CASES_SAID not in aligned["notes"]
@@ -90,12 +97,49 @@ def test_a_declared_counterpart_is_offered_with_its_difference(tmp_path: Path) -
     _, aligned = _ask(tmp_path, 'gbd_counterpart: {measure: deaths, note: "Ages differ."}')
     (line,) = aligned["gbd_context"]
     assert "measure='deaths'" in line
-    assert any(n.endswith("Ages differ.") for n in aligned["notes"])
+    assert sum(n.endswith("Ages differ.") for n in aligned["notes"]) == 1
+
+
+def test_the_difference_is_said_where_the_call_is_offered_with_no_rows(tmp_path: Path) -> None:
+    reg, eng = toy_lake(
+        tmp_path, semantic=_semantic('gbd_counterpart: {measure: deaths, note: "Ages differ."}')
+    )
+    out: Any = tools.get_aligned_with_gbd(reg, eng, condition="syphilis", locations=["Alaska"], fmt="json")
+    assert out["gbd_context"] and any(n.endswith("Ages differ.") for n in out["notes"])
+    assert tools.REPORTED_CASES_SAID not in out["notes"]  # no reported-case row is shown
 
 
 def test_reported_cases_are_said_once_to_differ_from_a_modelled_figure(tmp_path: Path) -> None:
     """Rule 3, and a series that fits no rule: it keeps its background call, never as a counterpart."""
-    series, aligned = _ask(tmp_path)
-    assert "get_multi_location_trend" not in series
+    _, aligned = _ask(tmp_path)
     assert aligned["notes"].count(tools.REPORTED_CASES_SAID) == 1
     assert all(r[-1] == "" for r in aligned["rows"]) and aligned["gbd_context"]
+
+
+# A diagnosis, a late or unknown-duration stage or an isolate count, by the words its own declarations use.
+NOT_A_NEW_INFECTION = re.compile(
+    r"(?i)unknown duration|late syphilis|syphilislyear|hiv diagnos|immunodeficiency virus diagnos|diagnoses|"
+    r"isolates from people"
+)
+
+
+def test_no_series_or_template_of_a_diagnosis_late_stage_or_isolate_count_has_a_gbd_measure() -> None:
+    reg = load_registry()
+    by_measure = reg.words.gbd_measure_for_series_measure
+    seen, missed = 0, []
+    for ds in reg:
+        bound = [s for label in ds.entry.conditions.labels for s in ds.condition_series(label)]
+        for s in [*ds.semantic.series, *bound]:
+            if s.measure in ("cases", "rate") and NOT_A_NEW_INFECTION.search(f"{s.condition} {s.label}"):
+                seen += 1
+                if s.gbd_measure(by_measure):
+                    missed.append((ds.id, s.label))
+    assert seen > 20 and not missed
+
+
+def test_the_study_plan_says_how_ahead_and_gbd_differ_in_age() -> None:
+    reg = load_registry()
+    ds = reg.get("ahead_ehe_indicators")
+    (s,) = [s for s in ds.semantic.series if s.metric == "hiv_incidence"]
+    _, (step,) = tools._gbd_for_plan(reg, ds, s, ["Michigan"], (None, None))
+    assert "13 and over" in step.why
