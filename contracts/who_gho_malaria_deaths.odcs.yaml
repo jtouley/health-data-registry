@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_malaria_deaths
 name: Estimated number of malaria deaths
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -14,9 +14,9 @@ description:
     on 2026-12-25); where WHO gives one, quote it. Counts, not rates: don''t compare countries of different size
     without a population. WHO''s table holds 107 countries (checked against WHO''s API on 2026-12-25); the United
     States has no row. A missing country is not a zero. WHO''s table has no row for India or the Russian Federation
-    (checked 2026-12-25). A missing country is not a zero. For countries in pre-elimination and elimination, and
-    those whose vital registration reports more than half of deaths, WHO derives the figure from reported deaths,
-    adjusted for completeness. WHO''s Terms and Conditions for datasets apply: public health purposes only, no commercial
+    (checked 2026-12-25); the World malaria report 2026 says India''s estimates are under review. A missing country is not a zero. For countries at or near elimination (the World malaria
+    report 2026''s Category 3), the figure is the deaths the national programme registered, without further
+    adjustment. WHO''s Terms and Conditions for datasets apply: public health purposes only, no commercial
     promotion, only minimal changes without WHO''s written authorization.'
   authoritativeDefinitions:
   - type: canonicalUrl
@@ -305,7 +305,7 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: Lower bound of WHO's range around the value (WHO's page does not say what level it is).
+    description: Lower bound of WHO's range around the value (a 95% interval, per the World malaria report 2026).
     customProperties:
     - property: role
       value: measure
@@ -317,7 +317,7 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: Upper bound of WHO's range around the value (WHO's page does not say what level it is).
+    description: Upper bound of WHO's range around the value (a 95% interval, per the World malaria report 2026).
     customProperties:
     - property: role
       value: measure
@@ -380,14 +380,21 @@ customProperties:
     for tuberculosis.'
   - WHO has announced a successor to the GHO OData API; when ghoapi.azureedge.net is retired the adapter and api_url
     must move. Current status not checked.
-  - What level is the Low-High range (95%)? Not stated in the GHO response or the indicator metadata read; until
-    confirmed, answers name it as WHO's range.
-  - Does WHO revise earlier years at each release? Not stated in the texts read for this indicator; the data are
-    read live and no copy is kept, so a figure quoted today may not be reproducible later.
-  - Why do some rows have no range (1,272 on 2026-12-25)? Whether they are the figures derived from reported deaths
-    is not stated.
+  - Why do some rows have no range (1,272 on 2026-12-25)? The World malaria report 2026 reports registered deaths
+    without adjustment for Category 3 countries, but does not say that every row with no range is one of them.
 - property: evidence
   value:
+  - retrieved_at: '2026-12-26'
+    url: https://www.who.int/publications/i/item/9789240127111
+    quotes:
+    - Estimated cases and deaths are presented with 95% confidence intervals in the global and regional tables
+      and figures in this chapter
+    - For the Category 3 method, the number of indigenous malaria deaths registered by NMPs is reported without
+      further adjustments.
+    - because the full time series is re-estimated for each report, estimates should be compared only within
+      the series presented in this report.
+    supports: 'World malaria report 2026: the 95% intervals, the Category 3 method, the yearly re-estimate and
+      India''s review. It replaces the older GHO metadata''s description of the method for elimination countries.'
   - retrieved_at: '2026-12-25'
     url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/estimated-number-of-malaria-deaths
     quotes:

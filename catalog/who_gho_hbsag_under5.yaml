@@ -40,7 +40,9 @@ codebook_url: https://www.who.int/data/gho/data/indicators/indicator-details/GHO
 caveats:
 - Children under 5 years only. It says nothing about adults or about a country's whole population.
 - Modelled estimates from serological surveys and other evidence; WHO says they may differ from national estimates.
-  Quote the bounds; WHO's page does not say what level they are.
+  Quote the bounds. The Low-High range is not a 95% or other statistical confidence interval. WHO's Global
+  hepatitis report 2026 says it comes from the highest and lowest plausible prevalence studies, and no separate
+  range is computed for new infections or deaths.
 - WHO says this table combines country-reported data with its modelled estimates, and that comparing the two, or countries
   with different kinds, should be done with caution. The data don't say which kind a row is.
 - WHO says the indicator is disseminated every two years.

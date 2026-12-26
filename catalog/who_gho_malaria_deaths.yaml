@@ -42,14 +42,16 @@ caveats:
 - 'Counts, not rates: don''t compare countries of different size without a population.'
 - WHO's table holds 107 countries (checked against WHO's API on 2026-12-25); the United States has no row. A missing
   country is not a zero.
-- WHO's table has no row for India or the Russian Federation (checked 2026-12-25). A missing country is not a zero.
-- For countries in pre-elimination and elimination, and those whose vital registration reports more than half of
-  deaths, WHO derives the figure from reported deaths, adjusted for completeness.
+- WHO's table has no row for India or the Russian Federation (checked 2026-12-25); the World malaria report 2026
+  says India's estimates are under review. A missing country is not a zero.
+- For countries at or near elimination (the World malaria report 2026's Category 3), the figure is the deaths the
+  national programme registered, without further adjustment.
 - WHO's Terms and Conditions for datasets (https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions,
   read 2026-11-25) allow use for public health purposes with attribution, forbid use in promoting a commercial enterprise,
   and allow only minimal changes without WHO's written authorization. The terms are shown with every result.
 - GHO WHO regions differ from GBD regions.
-- WHO's data don't state the level of the Low-High range (for example 95%).
+- WHO's World malaria report 2026 gives its estimates' ranges as 95% intervals. WHO re-estimates the whole series
+  for each report, so compare years only within one release.
 gbd:
   location_column: spatial_dim
   causes:

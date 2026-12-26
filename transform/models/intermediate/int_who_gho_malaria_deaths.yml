@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/who_gho_malaria_deaths.odcs.yaml
     contract_id: who_gho_malaria_deaths
-    contract_version: 0.1.0
+    contract_version: 0.1.1
   data_tests:
   - odcs_check:
       name: who_gho_malaria_deaths_has_rows
@@ -213,8 +213,8 @@ models:
           dimension: completeness
           rule: fill_rate_low
           contract: contracts/who_gho_malaria_deaths.odcs.yaml
-          checks: No row has a value for lower bound of WHO's range around the value (WHO's page does not say what
-            level it is).
+          checks: No row has a value for lower bound of WHO's range around the value (a 95% interval, per the World
+            malaria report 2026).
   - odcs_check:
       name: who_gho_malaria_deaths_fill_rate_high
       arguments:
@@ -227,8 +227,8 @@ models:
           dimension: completeness
           rule: fill_rate_high
           contract: contracts/who_gho_malaria_deaths.odcs.yaml
-          checks: No row has a value for upper bound of WHO's range around the value (WHO's page does not say what
-            level it is).
+          checks: No row has a value for upper bound of WHO's range around the value (a 95% interval, per the World
+            malaria report 2026).
   - odcs_check:
       name: who_gho_malaria_deaths_fill_rate_date
       arguments:
@@ -337,7 +337,7 @@ models:
       missing_codes: []
   - name: low
     data_type: double
-    description: Lower bound of WHO's range around the value (WHO's page does not say what level it is).
+    description: Lower bound of WHO's range around the value (a 95% interval, per the World malaria report 2026).
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -347,7 +347,7 @@ models:
       missing_codes: []
   - name: high
     data_type: double
-    description: Upper bound of WHO's range around the value (WHO's page does not say what level it is).
+    description: Upper bound of WHO's range around the value (a 95% interval, per the World malaria report 2026).
     meta:
       logical_type: number
       physical_type: DOUBLE

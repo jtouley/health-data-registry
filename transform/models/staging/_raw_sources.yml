@@ -14753,7 +14753,7 @@ sources:
       in the lake. The server reads it from the publisher on each question and runs these models in memory; dbt
       reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_amr_ecoli_3gc.odcs.yaml
       load: snapshot
       load_key: []
@@ -14831,7 +14831,7 @@ sources:
       in the lake. The server reads it from the publisher on each question and runs these models in memory; dbt
       reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_amr_mrsa.odcs.yaml
       load: snapshot
       load_key: []
@@ -14909,7 +14909,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_art_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -14941,8 +14941,8 @@ sources:
         (ISO 8601 with offset).)
     - name: High
       data_type: varchar
-      description: Publisher field High, as text; read into high (Upper bound of WHO's range around the value (WHO's
-        page does not say what level it is).)
+      description: Publisher field High, as text; read into high (Upper bound of WHO's range around the value (from
+        the uncertainty in the number of people living with HIV; no level given).)
     - name: Id
       data_type: varchar
       description: Publisher field Id, as text; read into id (WHO's row identifier in the GHO database; used only
@@ -14953,8 +14953,8 @@ sources:
         HIV_ARTCOVERAGE.)
     - name: Low
       data_type: varchar
-      description: Publisher field Low, as text; read into low (Lower bound of WHO's range around the value (WHO's
-        page does not say what level it is).)
+      description: Publisher field Low, as text; read into low (Lower bound of WHO's range around the value (from
+        the uncertainty in the number of people living with HIV; no level given).)
     - name: NumericValue
       data_type: varchar
       description: Publisher field NumericValue, as text; read into numeric_value (The estimated percentage of adults
@@ -15075,7 +15075,7 @@ sources:
       the lake. The server reads it from the publisher on each question and runs these models in memory; dbt reads
       it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.1
+      raw_contract_version: 0.1.2
       contract: contracts/who_gho_country.odcs.yaml
       load: snapshot
       load_key: []
@@ -15208,7 +15208,7 @@ sources:
       never in the lake. The server reads it from the publisher on each question and runs these models in memory;
       dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_dtp3_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -15468,7 +15468,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/who_gho_hbsag_under5.odcs.yaml
       load: snapshot
       load_key: []
@@ -15510,8 +15510,8 @@ sources:
         children under 5 years, the only value in this indicator.)'
     - name: High
       data_type: varchar
-      description: Publisher field High, as text; read into high (Upper bound of WHO's range around the value (WHO's
-        page does not say what level it is).)
+      description: Publisher field High, as text; read into high (Upper bound of WHO's range around the value (not
+        a statistical confidence interval; it reflects the spread of plausible prevalence studies).)
     - name: Id
       data_type: varchar
       description: Publisher field Id, as text; read into id (WHO's row identifier in the GHO database; used only
@@ -15522,8 +15522,8 @@ sources:
         SDGHEPHBSAGPRV.)
     - name: Low
       data_type: varchar
-      description: Publisher field Low, as text; read into low (Lower bound of WHO's range around the value (WHO's
-        page does not say what level it is).)
+      description: Publisher field Low, as text; read into low (Lower bound of WHO's range around the value (not
+        a statistical confidence interval; it reflects the spread of plausible prevalence studies).)
     - name: NumericValue
       data_type: varchar
       description: Publisher field NumericValue, as text; read into numeric_value (The estimated percentage of children
@@ -15566,7 +15566,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/who_gho_hbv_new_infections.odcs.yaml
       load: snapshot
       load_key: []
@@ -15605,8 +15605,8 @@ sources:
         own report, no range).)'
     - name: High
       data_type: varchar
-      description: Publisher field High, as text; read into high (Upper bound of WHO's range around the value (WHO's
-        page does not say what level it is).)
+      description: Publisher field High, as text; read into high (Upper bound of WHO's range around the value (not
+        a statistical confidence interval; it reflects the spread of plausible prevalence studies).)
     - name: Id
       data_type: varchar
       description: Publisher field Id, as text; read into id (WHO's row identifier in the GHO database; used only
@@ -15617,8 +15617,8 @@ sources:
         HEPATITIS_HBV_INFECTIONS_NEW_NUM.)
     - name: Low
       data_type: varchar
-      description: Publisher field Low, as text; read into low (Lower bound of WHO's range around the value (WHO's
-        page does not say what level it is).)
+      description: Publisher field Low, as text; read into low (Lower bound of WHO's range around the value (not
+        a statistical confidence interval; it reflects the spread of plausible prevalence studies).)
     - name: NumericValue
       data_type: varchar
       description: Publisher field NumericValue, as text; read into numeric_value (The number of new chronic hepatitis
@@ -15661,7 +15661,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/who_gho_hcv_new_infections.odcs.yaml
       load: snapshot
       load_key: []
@@ -15700,8 +15700,8 @@ sources:
         own report, no range).)'
     - name: High
       data_type: varchar
-      description: Publisher field High, as text; read into high (Upper bound of WHO's range around the value (WHO's
-        page does not say what level it is).)
+      description: Publisher field High, as text; read into high (Upper bound of WHO's range around the value (not
+        a statistical confidence interval; it reflects the spread of plausible prevalence studies).)
     - name: Id
       data_type: varchar
       description: Publisher field Id, as text; read into id (WHO's row identifier in the GHO database; used only
@@ -15712,8 +15712,8 @@ sources:
         HEPATITIS_HCV_INFECTIONS_NEW_NUM.)
     - name: Low
       data_type: varchar
-      description: Publisher field Low, as text; read into low (Lower bound of WHO's range around the value (WHO's
-        page does not say what level it is).)
+      description: Publisher field Low, as text; read into low (Lower bound of WHO's range around the value (not
+        a statistical confidence interval; it reflects the spread of plausible prevalence studies).)
     - name: NumericValue
       data_type: varchar
       description: Publisher field NumericValue, as text; read into numeric_value (The number of new and relapse
@@ -15756,7 +15756,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/who_gho_hepatitis_bc_deaths.odcs.yaml
       load: snapshot
       load_key: []
@@ -15795,8 +15795,8 @@ sources:
         own report, no range).)'
     - name: High
       data_type: varchar
-      description: Publisher field High, as text; read into high (Upper bound of WHO's range around the value (WHO's
-        page does not say what level it is).)
+      description: Publisher field High, as text; read into high (Upper bound of WHO's range around the value (not
+        a statistical confidence interval; it reflects the spread of plausible prevalence studies).)
     - name: Id
       data_type: varchar
       description: Publisher field Id, as text; read into id (WHO's row identifier in the GHO database; used only
@@ -15807,8 +15807,8 @@ sources:
         HEPATITIS_DEATHS_NUM.)
     - name: Low
       data_type: varchar
-      description: Publisher field Low, as text; read into low (Lower bound of WHO's range around the value (WHO's
-        page does not say what level it is).)
+      description: Publisher field Low, as text; read into low (Lower bound of WHO's range around the value (not
+        a statistical confidence interval; it reflects the spread of plausible prevalence studies).)
     - name: NumericValue
       data_type: varchar
       description: Publisher field NumericValue, as text; read into numeric_value (Deaths from liver cancer and
@@ -15851,7 +15851,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_hepb3_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -15930,7 +15930,7 @@ sources:
       the publisher on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture
       lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_hib3_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -16009,7 +16009,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.4.1
+      raw_contract_version: 0.4.2
       contract: contracts/who_gho_hiv_incidence.odcs.yaml
       load: snapshot
       load_key: []
@@ -16184,7 +16184,7 @@ sources:
       runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_leprosy_new_cases.odcs.yaml
       load: snapshot
       load_key: []
@@ -16263,7 +16263,7 @@ sources:
       and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_malaria_deaths.odcs.yaml
       load: snapshot
       load_key: []
@@ -16295,8 +16295,8 @@ sources:
         (ISO 8601 with offset).)
     - name: High
       data_type: varchar
-      description: Publisher field High, as text; read into high (Upper bound of WHO's range around the value (WHO's
-        page does not say what level it is).)
+      description: Publisher field High, as text; read into high (Upper bound of WHO's range around the value (a
+        95% interval, per the World malaria report 2026).)
     - name: Id
       data_type: varchar
       description: Publisher field Id, as text; read into id (WHO's row identifier in the GHO database; used only
@@ -16307,8 +16307,8 @@ sources:
         MALARIA_EST_DEATHS.)
     - name: Low
       data_type: varchar
-      description: Publisher field Low, as text; read into low (Lower bound of WHO's range around the value (WHO's
-        page does not say what level it is).)
+      description: Publisher field Low, as text; read into low (Lower bound of WHO's range around the value (a 95%
+        interval, per the World malaria report 2026).)
     - name: NumericValue
       data_type: varchar
       description: Publisher field NumericValue, as text; read into numeric_value (The estimated number of deaths
@@ -16351,7 +16351,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_malaria_incidence.odcs.yaml
       load: snapshot
       load_key: []
@@ -16437,7 +16437,7 @@ sources:
       the lake. The server reads it from the publisher on each question and runs these models in memory; dbt reads
       it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_mcv1_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -16516,7 +16516,7 @@ sources:
       never in the lake. The server reads it from the publisher on each question and runs these models in memory;
       dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_mcv2_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -16674,7 +16674,7 @@ sources:
       (ADR 0009): never in the lake. The server reads it from the publisher on each question and runs these models
       in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_pcv_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -17076,7 +17076,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_rr_tb_treatment_success.odcs.yaml
       load: snapshot
       load_key: []
@@ -17155,7 +17155,7 @@ sources:
       reads it from the publisher on each question and runs these models in memory; dbt reads it only from CI''s
       synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_tb_deaths.odcs.yaml
       load: snapshot
       load_key: []
@@ -17242,7 +17242,7 @@ sources:
       on each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with
       the var live_only_models set.'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.4.1
       contract: contracts/who_gho_tb_incidence.odcs.yaml
       load: snapshot
       load_key: []
@@ -17334,7 +17334,7 @@ sources:
       and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/who_gho_tb_treatment_coverage.odcs.yaml
       load: snapshot
       load_key: []

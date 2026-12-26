@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: who_gho_country
 name: WHO GHO COUNTRY dimension
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: reference
 description:
@@ -141,3 +141,8 @@ customProperties:
       - "ISO 3166-1: WHO's codes match the alpha-3 form, but this contract does not copy ISO's files. Whether every WHO Code is an ISO 3166-1 alpha-3 code is not stated on the DimensionValues response (read 2026-12-23)."
       - "Rows with no WHO region (CHI, HKG, MAC, ME1, PRS, XKX on 2026-12-23): WHO does not say why ParentCode is empty. They are kept, with an empty region."
       - "Country codes from UN M49 were not loaded: WHO's list is the one the GHO indicators use."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://ghoapi.azureedge.net/api/DIMENSION/COUNTRY/DimensionValues
+      supports: Read, with WHO's OData help page, for the code standard and the empty ParentCode. Neither says.
