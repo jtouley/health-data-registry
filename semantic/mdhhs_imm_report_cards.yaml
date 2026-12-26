@@ -1,0 +1,748 @@
+dataset: mdhhs_imm_report_cards
+version: 0.1.0
+vaccination_coverage:
+- immunization_percent
+dimensions:
+- name: place
+  column: place
+  type: categorical
+  non_additive: true
+  non_additive_reason: percentages are never added
+  description: Michigan, a county, or Detroit.
+- name: report
+  column: report
+  type: categorical
+  non_additive: true
+  non_additive_reason: percentages are never added
+  description: Which MDHHS file the figure is from; the same figure is in more than one.
+- name: measure
+  column: measure
+  type: categorical
+  non_additive: true
+  non_additive_reason: percentages are never added
+  description: What the figure is of.
+- name: population_group
+  column: population_group
+  type: categorical
+  non_additive: true
+  non_additive_reason: percentages are never added
+  description: Who the figure is about.
+- name: statistic
+  column: statistic
+  type: categorical
+  non_additive: true
+  non_additive_reason: percentages are never added
+  description: What kind of figure.
+- name: subgroup
+  column: subgroup
+  type: categorical
+  non_additive: true
+  non_additive_reason: percentages are never added
+  description: Race or ethnicity or school grade on the state report card; 'all' elsewhere.
+- name: dated_sheet
+  column: dated_sheet
+  type: categorical
+  non_additive: true
+  non_additive_reason: percentages are never added
+  description: Whether the sheet says the date its data run to.
+- name: period
+  column: period_date
+  type: time
+  non_additive: true
+  non_additive_reason: each date is its own running figure
+  description: The date MDHHS says the data run to.
+  grain: period_end
+- name: read_date
+  column: read_date
+  type: time
+  non_additive: true
+  non_additive_reason: each date is its own running figure
+  description: The date the registry read the file; MDHHS's all-counties workbook carries no date.
+  grain: period_end
+measures:
+- name: percent_value
+  column: value
+  kind: percent
+  unit: '%'
+  description: MDHHS's percentage.
+metrics:
+- name: immunization_percent
+  description: MDHHS's own percentage for one place, measure, group and date.
+  measure: percent_value
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - statistic = 'percent'
+  uncertainty: none
+  uncertainty_reason: MDHHS gives no interval.
+- name: school_waiver_percent
+  description: MDHHS's percentage of school children with a waiver for one place.
+  measure: percent_value
+  aggregation: none
+  exclude_total_rows: false
+  filters:
+  - statistic = 'percent'
+  uncertainty: none
+  uncertainty_reason: MDHHS gives no interval.
+series:
+- condition: MMR vaccination
+  label: 1+ MMR, children 19 through 35 months, percent (county report cards count against people in MCIR)
+  metric: immunization_percent
+  measure: percent
+  filters:
+    measure: 1+ MMR
+    population_group: children 19 through 35 months
+    statistic: percent
+    subgroup: all
+    dated_sheet: 'yes'
+  location_dimension: place
+  time_dimension: period
+  asked_with:
+  - vaccination
+  - vaccinations
+  - vaccinated
+  - vaccine
+  - vaccines
+  - immunization
+  - immunizations
+  - immunisation
+  - coverage
+  - up to date
+  - uptake
+  covers_ages:
+    groups:
+    - childhood
+    said: children 19 through 35 months
+- condition: DTaP vaccination
+  label: 4+ DTaP, children 19 through 35 months, percent (county report cards count against people in MCIR)
+  metric: immunization_percent
+  measure: percent
+  filters:
+    measure: 4+ DTaP
+    population_group: children 19 through 35 months
+    statistic: percent
+    subgroup: all
+    dated_sheet: 'yes'
+  location_dimension: place
+  time_dimension: period
+  asked_with:
+  - vaccination
+  - vaccinations
+  - vaccinated
+  - vaccine
+  - vaccines
+  - immunization
+  - immunizations
+  - immunisation
+  - coverage
+  - up to date
+  - uptake
+  covers_ages:
+    groups:
+    - childhood
+    said: children 19 through 35 months
+- condition: Hepatitis A vaccination
+  label: 2+ HepA, children 19 through 35 months, percent (county report cards count against people in MCIR)
+  metric: immunization_percent
+  measure: percent
+  filters:
+    measure: 2+ HepA
+    population_group: children 19 through 35 months
+    statistic: percent
+    subgroup: all
+    dated_sheet: 'yes'
+  location_dimension: place
+  time_dimension: period
+  asked_with:
+  - vaccination
+  - vaccinations
+  - vaccinated
+  - vaccine
+  - vaccines
+  - immunization
+  - immunizations
+  - immunisation
+  - coverage
+  - up to date
+  - uptake
+  covers_ages:
+    groups:
+    - childhood
+    said: children 19 through 35 months
+- condition: Hepatitis B vaccination
+  label: Birth dose HepB, children 19 through 35 months, percent (county report cards count against people in MCIR)
+  metric: immunization_percent
+  measure: percent
+  filters:
+    measure: Birth dose HepB
+    population_group: children 19 through 35 months
+    statistic: percent
+    subgroup: all
+    dated_sheet: 'yes'
+  location_dimension: place
+  time_dimension: period
+  asked_with:
+  - vaccination
+  - vaccinations
+  - vaccinated
+  - vaccine
+  - vaccines
+  - immunization
+  - immunizations
+  - immunisation
+  - coverage
+  - up to date
+  - uptake
+  covers_ages:
+    groups:
+    - childhood
+    said: children 19 through 35 months
+- condition: Pneumococcal vaccination
+  label: PCV complete, children 19 through 35 months, percent (county report cards count against people in MCIR)
+  metric: immunization_percent
+  measure: percent
+  filters:
+    measure: PCV complete
+    population_group: children 19 through 35 months
+    statistic: percent
+    subgroup: all
+    dated_sheet: 'yes'
+  location_dimension: place
+  time_dimension: period
+  asked_with:
+  - vaccination
+  - vaccinations
+  - vaccinated
+  - vaccine
+  - vaccines
+  - immunization
+  - immunizations
+  - immunisation
+  - coverage
+  - up to date
+  - uptake
+  covers_ages:
+    groups:
+    - childhood
+    said: children 19 through 35 months
+- condition: Rotavirus vaccination
+  label: Rotavirus complete, children 19 through 35 months, percent (county report cards count against people in
+    MCIR)
+  metric: immunization_percent
+  measure: percent
+  filters:
+    measure: Rotavirus complete
+    population_group: children 19 through 35 months
+    statistic: percent
+    subgroup: all
+    dated_sheet: 'yes'
+  location_dimension: place
+  time_dimension: period
+  asked_with:
+  - vaccination
+  - vaccinations
+  - vaccinated
+  - vaccine
+  - vaccines
+  - immunization
+  - immunizations
+  - immunisation
+  - coverage
+  - up to date
+  - uptake
+  covers_ages:
+    groups:
+    - childhood
+    said: children 19 through 35 months
+- condition: 4313314 vaccination series
+  label: 4313314 series, children 19 through 35 months, percent (county report cards count against people in MCIR)
+  metric: immunization_percent
+  measure: percent
+  filters:
+    measure: 4313314 series
+    population_group: children 19 through 35 months
+    statistic: percent
+    subgroup: all
+    dated_sheet: 'yes'
+  location_dimension: place
+  time_dimension: period
+  asked_with:
+  - vaccination
+  - vaccinations
+  - vaccinated
+  - vaccine
+  - vaccines
+  - immunization
+  - immunizations
+  - immunisation
+  - coverage
+  - up to date
+  - uptake
+  covers_ages:
+    groups:
+    - childhood
+    said: children 19 through 35 months
+- condition: 43133142 vaccination series
+  label: 43133142 series, children 19 through 35 months, percent (county report cards count against people in MCIR)
+  metric: immunization_percent
+  measure: percent
+  filters:
+    measure: 43133142 series
+    population_group: children 19 through 35 months
+    statistic: percent
+    subgroup: all
+    dated_sheet: 'yes'
+  location_dimension: place
+  time_dimension: period
+  asked_with:
+  - vaccination
+  - vaccinations
+  - vaccinated
+  - vaccine
+  - vaccines
+  - immunization
+  - immunizations
+  - immunisation
+  - coverage
+  - up to date
+  - uptake
+  covers_ages:
+    groups:
+    - childhood
+    said: children 19 through 35 months
+- condition: MMR vaccination
+  label: 2+ MMR, teens 13 through 17 years, percent (county report cards count against people in MCIR)
+  metric: immunization_percent
+  measure: percent
+  filters:
+    measure: 2+ MMR
+    population_group: teens 13 through 17 years
+    statistic: percent
+    subgroup: all
+    dated_sheet: 'yes'
+  location_dimension: place
+  time_dimension: period
+  asked_with:
+  - vaccination
+  - vaccinations
+  - vaccinated
+  - vaccine
+  - vaccines
+  - immunization
+  - immunizations
+  - immunisation
+  - coverage
+  - up to date
+  - uptake
+  covers_ages:
+    groups:
+    - teen
+    said: teens 13 through 17
+- condition: Tdap vaccination
+  label: 1+ Tdap (teens), teens 13 through 17 years, percent (county report cards count against people in MCIR)
+  metric: immunization_percent
+  measure: percent
+  filters:
+    measure: 1+ Tdap (teens)
+    population_group: teens 13 through 17 years
+    statistic: percent
+    subgroup: all
+    dated_sheet: 'yes'
+  location_dimension: place
+  time_dimension: period
+  asked_with:
+  - vaccination
+  - vaccinations
+  - vaccinated
+  - vaccine
+  - vaccines
+  - immunization
+  - immunizations
+  - immunisation
+  - coverage
+  - up to date
+  - uptake
+  covers_ages:
+    groups:
+    - teen
+    said: teens 13 through 17
+- condition: MenACWY vaccination
+  label: 1+ MenACWY, teens 13 through 17 years, percent (county report cards count against people in MCIR)
+  metric: immunization_percent
+  measure: percent
+  filters:
+    measure: 1+ MenACWY
+    population_group: teens 13 through 17 years
+    statistic: percent
+    subgroup: all
+    dated_sheet: 'yes'
+  location_dimension: place
+  time_dimension: period
+  asked_with:
+  - vaccination
+  - vaccinations
+  - vaccinated
+  - vaccine
+  - vaccines
+  - immunization
+  - immunizations
+  - immunisation
+  - coverage
+  - up to date
+  - uptake
+  covers_ages:
+    groups:
+    - teen
+    said: teens 13 through 17
+- condition: HPV vaccination
+  label: HPV complete, teens 13 through 17 years, percent (county report cards count against people in MCIR)
+  metric: immunization_percent
+  measure: percent
+  filters:
+    measure: HPV complete
+    population_group: teens 13 through 17 years
+    statistic: percent
+    subgroup: all
+    dated_sheet: 'yes'
+  location_dimension: place
+  time_dimension: period
+  asked_with:
+  - vaccination
+  - vaccinations
+  - vaccinated
+  - vaccine
+  - vaccines
+  - immunization
+  - immunizations
+  - immunisation
+  - coverage
+  - up to date
+  - uptake
+  covers_ages:
+    groups:
+    - teen
+    said: teens 13 through 17
+- condition: 132321 vaccination series
+  label: 132321 series, teens 13 through 17 years, percent (county report cards count against people in MCIR)
+  metric: immunization_percent
+  measure: percent
+  filters:
+    measure: 132321 series
+    population_group: teens 13 through 17 years
+    statistic: percent
+    subgroup: all
+    dated_sheet: 'yes'
+  location_dimension: place
+  time_dimension: period
+  asked_with:
+  - vaccination
+  - vaccinations
+  - vaccinated
+  - vaccine
+  - vaccines
+  - immunization
+  - immunizations
+  - immunisation
+  - coverage
+  - up to date
+  - uptake
+  covers_ages:
+    groups:
+    - teen
+    said: teens 13 through 17
+- condition: 1323213 vaccination series
+  label: 1323213 series, teens 13 through 17 years, percent (county report cards count against people in MCIR)
+  metric: immunization_percent
+  measure: percent
+  filters:
+    measure: 1323213 series
+    population_group: teens 13 through 17 years
+    statistic: percent
+    subgroup: all
+    dated_sheet: 'yes'
+  location_dimension: place
+  time_dimension: period
+  asked_with:
+  - vaccination
+  - vaccinations
+  - vaccinated
+  - vaccine
+  - vaccines
+  - immunization
+  - immunizations
+  - immunisation
+  - coverage
+  - up to date
+  - uptake
+  covers_ages:
+    groups:
+    - teen
+    said: teens 13 through 17
+- condition: Tdap vaccination
+  label: 1+ Tdap (adults 19-64), adults, percent (county report cards count against Census population)
+  metric: immunization_percent
+  measure: percent
+  filters:
+    measure: 1+ Tdap (adults 19-64)
+    population_group: adults
+    statistic: percent
+    subgroup: all
+    dated_sheet: 'yes'
+  location_dimension: place
+  time_dimension: period
+  asked_with:
+  - vaccination
+  - vaccinations
+  - vaccinated
+  - vaccine
+  - vaccines
+  - immunization
+  - immunizations
+  - immunisation
+  - coverage
+  - up to date
+  - uptake
+  covers_ages:
+    groups:
+    - adult
+    said: adults
+- condition: Pneumococcal vaccination
+  label: 1+ pneumococcal, adults, percent (county report cards count against Census population)
+  metric: immunization_percent
+  measure: percent
+  filters:
+    measure: 1+ pneumococcal
+    population_group: adults
+    statistic: percent
+    subgroup: all
+    dated_sheet: 'yes'
+  location_dimension: place
+  time_dimension: period
+  asked_with:
+  - vaccination
+  - vaccinations
+  - vaccinated
+  - vaccine
+  - vaccines
+  - immunization
+  - immunizations
+  - immunisation
+  - coverage
+  - up to date
+  - uptake
+  covers_ages:
+    groups:
+    - adult
+    said: adults
+- condition: Zoster vaccination
+  label: 1+ zoster, adults, percent (county report cards count against Census population)
+  metric: immunization_percent
+  measure: percent
+  filters:
+    measure: 1+ zoster
+    population_group: adults
+    statistic: percent
+    subgroup: all
+    dated_sheet: 'yes'
+  location_dimension: place
+  time_dimension: period
+  asked_with:
+  - vaccination
+  - vaccinations
+  - vaccinated
+  - vaccine
+  - vaccines
+  - immunization
+  - immunizations
+  - immunisation
+  - coverage
+  - up to date
+  - uptake
+  covers_ages:
+    groups:
+    - adult
+    said: adults
+- condition: Hepatitis B vaccination
+  label: 2+ HepB (adults), adults, percent (county report cards count against Census population)
+  metric: immunization_percent
+  measure: percent
+  filters:
+    measure: 2+ HepB (adults)
+    population_group: adults
+    statistic: percent
+    subgroup: all
+    dated_sheet: 'yes'
+  location_dimension: place
+  time_dimension: period
+  asked_with:
+  - vaccination
+  - vaccinations
+  - vaccinated
+  - vaccine
+  - vaccines
+  - immunization
+  - immunizations
+  - immunisation
+  - coverage
+  - up to date
+  - uptake
+  covers_ages:
+    groups:
+    - adult
+    said: adults
+- condition: Influenza vaccination
+  label: 1+ influenza (6 months to 17 years)
+  metric: immunization_percent
+  measure: percent
+  filters:
+    measure: 1+ influenza (6 months to 17 years)
+    population_group: influenza, ages in the measure name
+    statistic: percent
+    subgroup: all
+    dated_sheet: 'yes'
+  location_dimension: place
+  time_dimension: period
+  asked_with:
+  - vaccination
+  - vaccinations
+  - vaccinated
+  - vaccine
+  - vaccines
+  - immunization
+  - immunizations
+  - immunisation
+  - coverage
+  - up to date
+  - uptake
+  covers_ages:
+    groups:
+    - childhood
+    said: 1+ influenza (6 months to 17 years)
+- condition: Influenza vaccination
+  label: 1+ influenza (18 years and older)
+  metric: immunization_percent
+  measure: percent
+  filters:
+    measure: 1+ influenza (18 years and older)
+    population_group: influenza, ages in the measure name
+    statistic: percent
+    subgroup: all
+    dated_sheet: 'yes'
+  location_dimension: place
+  time_dimension: period
+  asked_with:
+  - vaccination
+  - vaccinations
+  - vaccinated
+  - vaccine
+  - vaccines
+  - immunization
+  - immunizations
+  - immunisation
+  - coverage
+  - up to date
+  - uptake
+  covers_ages:
+    groups:
+    - adult
+    said: 1+ influenza (18 years and older)
+- condition: COVID-19 vaccination
+  label: 1+ COVID-19 (18 years and older)
+  metric: immunization_percent
+  measure: percent
+  filters:
+    measure: 1+ COVID-19 (18 years and older)
+    population_group: COVID-19, ages in the measure name
+    statistic: percent
+    subgroup: all
+    dated_sheet: 'yes'
+  location_dimension: place
+  time_dimension: period
+  asked_with:
+  - vaccination
+  - vaccinations
+  - vaccinated
+  - vaccine
+  - vaccines
+  - immunization
+  - immunizations
+  - immunisation
+  - coverage
+  - up to date
+  - uptake
+  covers_ages:
+    groups:
+    - adult
+    said: adults
+- condition: School waivers
+  label: Percent of kindergartners, seventh graders and new entrants with a waiver
+  metric: school_waiver_percent
+  measure: percent
+  filters:
+    measure: 'Schools: percent waived, K + 7th + new entrants'
+    population_group: school children
+    statistic: percent
+    subgroup: all
+    dated_sheet: 'yes'
+  location_dimension: place
+  time_dimension: period
+  asked_with:
+  - waiver
+  - waivers
+  - exemption
+  - exemptions
+- condition: School waivers
+  label: Percent of kindergarten students with a waiver (the all-counties workbook carries no date)
+  metric: school_waiver_percent
+  measure: percent
+  filters:
+    measure: 'Schools: percent waived, kindergarten'
+    population_group: school children
+    statistic: percent
+    subgroup: all
+    report: all counties workbook
+  location_dimension: place
+  time_dimension: read_date
+  asked_with:
+  - waiver
+  - waivers
+  - exemption
+  - exemptions
+  covers_ages:
+    groups:
+    - kindergarten
+    said: kindergartners
+- condition: School waivers
+  label: Percent of seventh grade students with a waiver (the all-counties workbook carries no date)
+  metric: school_waiver_percent
+  measure: percent
+  filters:
+    measure: 'Schools: percent waived, seventh grade'
+    population_group: school children
+    statistic: percent
+    subgroup: all
+    report: all counties workbook
+  location_dimension: place
+  time_dimension: read_date
+  asked_with:
+  - waiver
+  - waivers
+  - exemption
+  - exemptions
+- condition: School waivers
+  label: Percent of new entrants students with a waiver (the all-counties workbook carries no date)
+  metric: school_waiver_percent
+  measure: percent
+  filters:
+    measure: 'Schools: percent waived, new entrants'
+    population_group: school children
+    statistic: percent
+    subgroup: all
+    report: all counties workbook
+  location_dimension: place
+  time_dimension: read_date
+  asked_with:
+  - waiver
+  - waivers
+  - exemption
+  - exemptions

@@ -964,6 +964,9 @@ class History(_Strict):
     # With latest_of_each: the fields that name one published table (a split of one year). The newest read that has
     # a table replaces it whole, so a category the publisher took out of it is not served beside the new figures.
     replaced_whole_by: list[str] = Field(default_factory=list)
+    # Fields that say where a row is printed (its row number), not what it says: a change in them alone between two
+    # reads is not a revision.
+    positions: list[str] = Field(default_factory=list)
 
 
 class CatalogEntry(_Strict):
@@ -3756,6 +3759,11 @@ class Series(_Strict):
     filters: dict[str, str | int | list[str | int]] = Field(default_factory=dict)
     location_dimension: str | None = None
     # For a series with no location_dimension: what its one figure per period covers, in plain words.
+    # Places the publisher's file has no rows for, each with the sentence a question naming it is given.
+    absent_places: dict[str, str] = Field(default_factory=dict)
+    # What an answer says when two of its rows read the same (place, period and the names beside them): the
+    # publisher lists them apart without saying what tells them apart.
+    shared_names: str | None = None
     place_coverage: str | None = None
     # Places (US states or the nation, as geo.place reads them) that the one figure may be for but the publisher does
     # not say it is, e.g. the United States for ABCs counts that may be CDC's national estimates. A question for one

@@ -48,7 +48,7 @@ from pathlib import Path
 from typing import Any, Final
 from urllib.parse import parse_qsl, unquote, urlsplit
 
-from health_data_registry import __version__, checkpoint, naming, private
+from health_data_registry import __version__, checkpoint, history, naming, private
 from health_data_registry.access import (
     STOPS_ENV,
     NotModified,
@@ -89,7 +89,7 @@ def kind_of(ds: Dataset) -> str | None:
     entry = ds.entry
     if capabilities(entry).runner == "harvest":
         return "harvest"
-    if entry.history is not None:
+    if entry.history is not None and not history.of_report_files(entry):
         return "dashboard"
     if entry.private_store == "records":
         return "fill"
@@ -568,7 +568,7 @@ def _ended_before_asking(job: Job, held: Storage | None, host: HostState) -> int
     job.host = host
     if (said := _refused_already(job)) is None:
         return None
-    if job.scheduled and kind_of(job.ds) == "fill" and job.ds.entry.history is None:
+    if job.scheduled and kind_of(job.ds) == "fill":
         # A later day of the month's fill: nothing is asked, so it is no new failure; the report counts it unread.
         _say([_partial(said.removeprefix("FAIL "))])
         return 0
@@ -754,7 +754,7 @@ def _listing(job: Job, crawl: checkpoint.Crawl) -> Run:
 def _fill(job: Job, crawl: checkpoint.Crawl) -> Run:
     from health_data_registry.private_fill import fill
 
-    dashboard = job.ds.entry.history is not None
+    dashboard = kind_of(job.ds) == "dashboard"
     # A dashboard's read is one dated reading of the screen: a saved one is never read again as a later day's.
     keeper = _keeper(job)
     polite = _polite(job, keeper)
@@ -765,7 +765,7 @@ def _fill(job: Job, crawl: checkpoint.Crawl) -> Run:
         if job.scheduled and (on := files.settled()) is not None:
             return Run(True, [f"everything was read on {on}, so no read is due yet; nothing was fetched"])
         get = Batched(job.ds, get, crawl.wrap(polite, replay=False), files, job.host)
-    summary = fill(job.lake, job.ds, get, if_due=dashboard and job.scheduled)
+    summary = fill(job.lake, job.ds, get, if_due=job.ds.entry.history is not None and job.scheduled)
     if keeper is not None and summary.not_due is None:  # the pictures wait until the rows are stored (_pages)
         job.pages = (keeper, polite if summary.failed is None else None)
     return _fill_outcome(job, summary, files)
