@@ -30,7 +30,7 @@ schema:
       instructions: "Read one illness in one week for one visit type, or follow one illness over the weeks held. Visits and hospitalizations have different bases."
       constraints:
         - id: share-scale
-          constraint: "Do not read share_of_ed_visits as a percent: it is a fraction, so 0.01 is 1%. The percent column is the share as the page prints it."
+          constraint: "Do not read share_of_ed_visits as a percent: it is the fraction the data carry. Give the percent column, the share as the page prints it."
         - id: not-cases
           constraint: "Do not call a share a number of cases or an incidence. It also moves with how many people come to the emergency department for anything else."
         - id: shares-not-added

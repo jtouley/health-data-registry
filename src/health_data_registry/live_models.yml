@@ -2622,7 +2622,7 @@ datasets:
     contract: contracts/detroit_dhd_epi_demographics.odcs.yaml
     contract_version: 0.1.0
     # what the live read of detroit_dhd_epi_demographics runs
-    contract_sha256: 5c416a9e8afd5d4ff6efc511d87b4ebb08e2257f1a17bf2bec3686bb59094b59
+    contract_sha256: a6f5efe974af557e39d3dffdc8609ad687aef59d61d96d420a477b673a0370d3
     mart_contract: contracts/models/fct_detroit_dhd_epi_demographics.odcs.yaml
     mart_contract_sha256: 290d1659e2621424cf1ffe626554f377c66a4d99c210f5a3f55e40c70bf13d71
     staging_steps_sha256: afcc7a7e8d0cd83a328f0fd21154026a7396eb995ac3285f3d431b4dedb14b9d
@@ -3258,7 +3258,7 @@ datasets:
     contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
     contract_version: 0.6.0
     # what the live read of detroit_dhd_resp_ed_weekly runs
-    contract_sha256: 896d0b6c5275ee9e721c4841b012e6a59962c72db7c9809b0d15e83534b0ee1f
+    contract_sha256: 8d39b2db0197fa8861f9d7245da99bd0ce4f43060213aa635e8f1116cf3fce90
     mart_contract: contracts/models/fct_detroit_dhd_resp_ed_weekly.odcs.yaml
     mart_contract_sha256: 625968fe102ebf4b36f4b0ecc5ac6e2f94da67d1ed7e4a5b6be27cf7f52bc4cb
     staging_steps_sha256: 8dd4f31652ae4df1fb4fa851c036f76d860fd31eab73a6a472fc2616016df2eb

@@ -20,6 +20,8 @@ context:
       constraint: "Do not add rows of different breakdowns: each splits the same cases."
     - id: suppressed-not-zero
       constraint: "Do not give a number, or zero, for a count marked '<6'."
+    - id: no-deriving-marked
+      constraint: "Do not derive a marked value from the others."
     - id: not-a-rate
       constraint: "Do not turn a share into a rate: no population for a group is given."
   verifiedStatements:

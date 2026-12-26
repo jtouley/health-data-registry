@@ -4841,8 +4841,8 @@ def is_share(unit: str) -> bool:
 
 def in_percent(unit: str, *values: float | None, points: bool = False) -> str:
     """A share of 1 said as the percent a clinician reads ("0.174%", or a change in percentage points), beside the
-    figure as published; "" for any other unit. Only a unit declared a proportion counts: one declared "fraction ...
-    as published" (Detroit's emergency visits) is not restated here (#1277).
+    figure as published; "" for any other unit. Only a unit declared a proportion counts: a source that serves the
+    percent its page prints declares that unit, and nothing is worked out again.
     Several values are a figure and its interval's bounds."""
     if not unit.startswith("proportion") or not values or values[0] is None:
         return ""
