@@ -1085,7 +1085,7 @@ def write_run(
     writer.writeheader()
     ranked = sorted(rows, key=lambda r: (-_as_float(r.get("usefulness")), str(r.get("name", ""))))
     for r in ranked:
-        writer.writerow({k: _cell(v) for k, v in r.items()})
+        writer.writerow({k: cell(v) for k, v in r.items()})
     (folder / "scored.csv").write_text(buf.getvalue(), encoding="utf-8")
     (folder / "questions.json").write_text(
         json.dumps(
@@ -1105,7 +1105,15 @@ def write_run(
 _FORMULA_START: Final = ("=", "+", "-", "@", "\t", "\r")
 
 
-def _cell(value: object) -> object:
+def read_csv(path: Path) -> list[dict[str, str]]:
+    """A CSV's rows, or none when there is no file."""
+    if not path.is_file():
+        return []
+    with path.open(encoding="utf-8", newline="") as f:
+        return [dict(r) for r in csv.DictReader(f)]
+
+
+def cell(value: object) -> object:
     if value is True or value is False:
         return "true" if value else "false"
     if isinstance(value, str) and value.startswith(_FORMULA_START):

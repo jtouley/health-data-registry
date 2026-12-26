@@ -27,11 +27,12 @@ import math
 import re
 import sys
 import time
+from collections import deque
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import yaml
@@ -43,6 +44,9 @@ from health_data_registry.adapters.tableau import split_chunks
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.registry import is_government_host, load_yaml
 from health_data_registry.sitemaps import PACE_S, BrowserRobots, Pace, Page
+
+if TYPE_CHECKING:
+    from health_data_registry.link_finder import LinkLog
 
 _KEYS: Final = frozenset(
     {
@@ -345,6 +349,10 @@ class Checkpoint:
     scanned: dict[str, str] = field(default_factory=dict)
     failed: dict[str, str] = field(default_factory=dict)
     tabs_listed: dict[str, str] = field(default_factory=dict)
+    # Link records only (link_finder.py): the day each page's links were read, and the linked health pages the
+    # sitemaps don't list, each with the page that linked it.
+    links_read: dict[str, str] = field(default_factory=dict)
+    linked: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -467,6 +475,8 @@ def read_checkpoint(folder: Path | None) -> Checkpoint:
         scanned=_str_map(doc.get("scanned")),
         failed=_str_map(doc.get("failed")),
         tabs_listed=_str_map(doc.get("tabs_listed")),
+        links_read=_str_map(doc.get("links_read")),
+        linked=_str_map(doc.get("linked")),
     )
 
 
@@ -476,7 +486,7 @@ def _str_map(value: object) -> dict[str, str]:
     return {str(k): str(v) for k, v in value.items()}
 
 
-def _write(path: Path, text: str) -> None:
+def write_text(path: Path, text: str) -> None:
     """Swapped in whole, so a run that is cut off never leaves half a file."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
@@ -485,11 +495,12 @@ def _write(path: Path, text: str) -> None:
 
 
 def _write_json(path: Path, doc: object) -> None:
-    _write(path, json.dumps(doc, indent=1) + "\n")
+    write_text(path, json.dumps(doc, indent=1) + "\n")
 
 
 def write_checkpoint(folder: Path, checkpoint: Checkpoint) -> None:
-    _write_json(folder / CHECKPOINT, checkpoint.__dict__)
+    kept = {k: v for k, v in checkpoint.__dict__.items() if v or k not in ("links_read", "linked")}
+    _write_json(folder / CHECKPOINT, kept)
 
 
 def _lastmod(page: ListedPage) -> str:
@@ -537,6 +548,7 @@ class _Run:
     loads: int = 0
     tried: int = 0
     stop_at: float = 0.0
+    links: LinkLog | None = None
 
     def __post_init__(self) -> None:
         self.stop_at = self.clock() + MAX_RUN_S
@@ -593,9 +605,11 @@ class _Run:
         self.opened.append(url)
 
     def open_pages(self, pages: Sequence[ListedPage], fetch: FetchPage) -> None:
-        for page in pages_to_open(pages, self.checkpoint):
-            if self.full():
-                break
+        queue = deque(pages_to_open(pages, self.checkpoint))
+        if self.links is not None:
+            queue.extend(self.links.more(self.checkpoint, queue))
+        while queue and not self.full():
+            page = queue.popleft()
             if not self.may_open(page.loc):
                 continue
             body = self.load(page.loc, page.loc, fetch)
@@ -603,6 +617,8 @@ class _Run:
                 continue
             try:
                 self.found.extend(dashboards_on(body, page.loc, self.config))
+                if self.links is not None:
+                    queue.extend(self.links.read(page, body, self.checkpoint))
             except Exception as e:  # a page too large to read is recorded; the run continues
                 self.fail(page.loc, e)
                 continue
@@ -859,7 +875,7 @@ def write_index(folder: Path, records: Sequence[IndexRecord], failures: Sequence
     for row in records:
         book = workbook_of(row.dashboard_url) if row.platform == "tableau" else None
         writer.writerow({**row.__dict__, "workbook": book or ""})
-    _write(folder / INDEX_CSV, text.getvalue())
+    write_text(folder / INDEX_CSV, text.getvalue())
     _write_json(folder / INDEX_FAILURES, [f.__dict__ for f in failures])
 
 
@@ -925,12 +941,14 @@ class Report:
     tried: int
     opened: int
     refused: bool
+    links: int | None = None  # None: links aren't recorded
 
     def summary(self) -> str:
-        return (
+        said = (
             f"{self.opened} of {self.tried} page(s) tried were loaded; "
             f"{len(self.records)} dashboard(s) on record"
         )
+        return said if self.links is None else f"{said}; {self.links} link(s) on record"
 
     def problem(self) -> str:
         """Why the run needs a person, or empty. Never quotes a settings value: the log is public."""
@@ -974,6 +992,7 @@ def weekly_run(
     checkpoint = read_checkpoint(previous / INDEX_DIR if previous is not None else None)
     prior = read_index_csv(previous / INDEX_CSV) if previous is not None else []
     day = (today or datetime.now(UTC).date()).isoformat()
+    links = _link_log(settings, config, pages, previous, day)
 
     def records(run: _Run) -> list[IndexRecord]:
         return merge_index(prior, run.found, today=day, registry=registry, config=config)
@@ -982,15 +1001,29 @@ def weekly_run(
         write_index(out, records(run), run.failures)
         if run.robots is not None:
             _write_json(out / ROBOTS_OVERRIDDEN, run.robots.overridden)
+        if run.links is not None:
+            run.links.write(out)
         write_checkpoint(out / INDEX_DIR, run.checkpoint)
 
     record_settings(out, source)
-    run = _Run(config, allowed, pace or Pace(config.pace_s), robots, checkpoint, save, clock)
+    run = _Run(config, allowed, pace or Pace(config.pace_s), robots, checkpoint, save, clock, links=links)
     run.open_pages(pages, fetch or browser_fetch_page(allowed))
     queue = _tab_queue(records(run), config, checkpoint)
     list_tableau_tabs(run, queue, fetch_view or browser_fetch_view(allowed), day)
     save(run)
-    return Report(records(run), len(pages), run.tried, len(run.opened), bool(run.stopped))
+    count = None if links is None else links.count()
+    return Report(records(run), len(pages), run.tried, len(run.opened), bool(run.stopped), count)
+
+
+def _link_log(
+    settings: Path, config: Config, pages: Sequence[ListedPage], previous: Path | None, day: str
+) -> LinkLog | None:
+    """The run's link records when the link settings are there, else None."""
+    from health_data_registry import link_finder
+
+    if link_finder.load_settings(settings) is None:
+        return None
+    return link_finder.LinkLog(config, pages, previous, day)
 
 
 def add_arguments(p: Any) -> None:
