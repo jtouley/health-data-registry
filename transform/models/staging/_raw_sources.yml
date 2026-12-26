@@ -12395,6 +12395,160 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: mdhhs_flu_coverage_2024_25
+    description: 'Raw records of Michigan flu vaccination coverage by county, age, sex and race, 2024-25 (MDHHS
+      flu dashboard file) as the adapter hands them on, every value as text: the columns staging reads, as the publisher
+      laid them out; staging reshapes them (label_columns). Private store (ADR 0009, the maintainer''s decision):
+      never in the lake or a public release. The server reads the publisher''s records from this source''s own private
+      copy, or from the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads
+      it only from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag
+      cover every source whose models run in memory).'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/mdhhs_flu_coverage_2024_25.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - Age_Group
+      - County
+      - Cumulative_Coverage
+      - Data_as_of
+      - Flu_Week
+      - Influenza_Season
+      - Local_Health_Department
+      - Population
+      - SEX
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      - month
+      - person_race_eth
+      - row_number
+      - Age_Group (number format)
+      - County (number format)
+      - Cumulative_Coverage (number format)
+      - Data_as_of (number format)
+      - Flu_Week (number format)
+      - Influenza_Season (number format)
+      - Local_Health_Department (number format)
+      - Population (number format)
+      - SEX (number format)
+      - month (number format)
+      - person_race_eth (number format)
+      live_only: true
+    columns:
+    - name: Age_Group
+      data_type: varchar
+      description: Publisher field Age_Group, as text; read into age_group (Age group, as printed.)
+    - name: County
+      data_type: varchar
+      description: Publisher field County, as text; read into county_printed (The county as the file prints it.)
+    - name: Cumulative_Coverage
+      data_type: varchar
+      description: Publisher field Cumulative_Coverage, as text; read into coverage (Percent of the group vaccinated
+        so far in the season, as printed; some are over 100. Empty where the file has none.)
+    - name: Data_as_of
+      data_type: varchar
+      description: Publisher field Data_as_of, as text; read into data_as_of_printed (The file's date cell as stored
+        (a spreadsheet day number).)
+    - name: Flu_Week
+      data_type: varchar
+      description: Publisher field Flu_Week, as text; read into flu_week (The week of the season, 1 (ending 6 July
+        2024) to 52, as printed.)
+    - name: Influenza_Season
+      data_type: varchar
+      description: Publisher field Influenza_Season, as text; read into season (The season as printed. Empty on
+        the lines that hold only a population.)
+    - name: Local_Health_Department
+      data_type: varchar
+      description: Publisher field Local_Health_Department, as text; read into health_department (The local health
+        department, as printed; empty on the population-only lines.)
+    - name: Population
+      data_type: varchar
+      description: Publisher field Population, as text; read into population (The population MDHHS divides by, as
+        printed.)
+    - name: SEX
+      data_type: varchar
+      description: 'Publisher field SEX, as text; read into sex (Sex code as printed: F, M, U, X, O or (one line)
+        m. The file doesn''t say what U, X and O mean.)'
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (When the file was fetched, in UTC (metadata the adapter adds).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (The sha256 fingerprint of the file''s bytes (metadata the adapter
+        adds).)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (The file''s address (metadata the adapter adds).)'
+    - name: month
+      data_type: varchar
+      description: Publisher field month, as text; read into month (Month name as printed, with its leading spaces.)
+    - name: person_race_eth
+      data_type: varchar
+      description: Publisher field person_race_eth, as text; read into race_ethnicity (Race and ethnicity group,
+        as printed (NH is not Hispanic).)
+    - name: row_number
+      data_type: varchar
+      description: Publisher field row_number, as text; read into row_number (The line's place in the file, from
+        2 (the header is line 1).)
+    - name: Age_Group (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Age_Group was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: County (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell County was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Cumulative_Coverage (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Cumulative_Coverage was read from
+        (for example 'General', '0.0%'); metadata, never read into a column
+    - name: Data_as_of (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Data_as_of was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Flu_Week (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Flu_Week was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: Influenza_Season (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Influenza_Season was read from (for
+        example 'General', '0.0%'); metadata, never read into a column
+    - name: Local_Health_Department (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Local_Health_Department was read
+        from (for example 'General', '0.0%'); metadata, never read into a column
+    - name: Population (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell Population was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: SEX (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell SEX was read from (for example 'General',
+        '0.0%'); metadata, never read into a column
+    - name: month (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell month was read from (for example
+        'General', '0.0%'); metadata, never read into a column
+    - name: person_race_eth (number format)
+      data_type: varchar
+      description: The adapter's record of the number format of the sheet cell person_race_eth was read from (for
+        example 'General', '0.0%'); metadata, never read into a column
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: mdhhs_flu_doses_2019_2021
     description: 'Raw records of Michigan flu vaccine doses by county and provider type, 2019-20 and 2020-21 (MDHHS
       flu dashboard file) as the adapter hands them on, every value as text: the columns staging reads, as the publisher

@@ -357,6 +357,11 @@ from {{ ref('int_detroit_dhd_epi_annual_place_keys') }} as src
 where src."location_label" is not null and src.place_key is null
 group by src."location_label"
 union all
+select 'mdhhs_flu_coverage_2024_25' as dataset, cast(src."place" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_mdhhs_flu_coverage_2024_25_place_keys') }} as src
+where src."place" is not null and src.place_key is null
+group by src."place"
+union all
 select 'mdhhs_flu_doses_2019_2021' as dataset, cast(src."place" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_mdhhs_flu_doses_2019_2021_place_keys') }} as src
 where src."place" is not null and src.place_key is null

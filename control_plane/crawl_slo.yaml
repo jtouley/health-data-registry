@@ -27,6 +27,6 @@ workflows:
        shea_abstracts, stihiv_abstracts, stjude_abstracts]
   fill-private.yml:
     job: "Fill {source}"
-    sources: [mdhhs_sti_county, mdhhs_hiv_trends, mdhhs_hiv_trends_2015_2024, mdhhs_sti_trends, mdhhs_sti_trends_2015_2024, mdhhs_vpd_annual, mdhhs_flu_doses_2019_2021, mdhhs_flu_doses_2024_25]
+    sources: [mdhhs_sti_county, mdhhs_hiv_trends, mdhhs_hiv_trends_2015_2024, mdhhs_sti_trends, mdhhs_sti_trends_2015_2024, mdhhs_vpd_annual, mdhhs_flu_doses_2019_2021, mdhhs_flu_doses_2024_25, mdhhs_flu_coverage_2024_25]
 # Scheduled jobs that pull no source of their own: reported beside the service level, never counted in it.
 checks: [discovery.yml, drift-check.yml, live-checks.yml, sitemaps.yml]

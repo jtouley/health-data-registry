@@ -8,3 +8,5 @@
 - A `page_link` step finds a file from its publisher's page by the words of its link.
 - MDHHS's last-season flu dashboard file: 2024-25 doses by county, age, sex, race and provider type, from a private
   copy (`mdhhs_flu_doses_2024_25`).
+- MDHHS's flu dashboard coverage file: 2024-25 running coverage by county, age, sex and race, from a private copy
+  (`mdhhs_flu_coverage_2024_25`). The dashboard stopped updating on 1 July 2025.

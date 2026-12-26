@@ -1,0 +1,68 @@
+# 0.1.0: the season's last week; each group is its own figure.
+dataset: mdhhs_flu_coverage_2024_25
+version: 0.1.0
+dimensions:
+- name: place
+  column: place
+  type: categorical
+  description: County, Detroit or No County Affiliation.
+  non_additive: true
+  non_additive_reason: percents are never added
+- name: week_ending
+  column: week_ending
+  type: time
+  description: Week-ending date.
+  non_additive: true
+  non_additive_reason: running figures overlap
+  grain: week
+- name: race_ethnicity
+  column: race_ethnicity
+  type: categorical
+  description: Race and ethnicity group.
+  non_additive: true
+  non_additive_reason: percents are never added
+  said_always: true
+- name: age_group
+  column: age_group
+  type: categorical
+  description: Age group.
+  non_additive: true
+  non_additive_reason: percents are never added
+  said_always: true
+- name: sex
+  column: sex
+  type: categorical
+  description: Sex code.
+  non_additive: true
+  non_additive_reason: percents are never added
+  said_always: true
+measures:
+- name: coverage
+  column: coverage
+  kind: percent
+  unit: percent
+  description: Percent vaccinated so far in the season.
+metrics:
+- name: coverage_to_week
+  description: A group's running coverage through one week, as printed; never added up.
+  measure: coverage
+  aggregation: none
+  exclude_total_rows: false
+  uncertainty: none
+  uncertainty_reason: MDHHS gives no interval.
+series:
+- condition: Influenza
+  label: Influenza immunization coverage by the end of 2024-25 (week ending 28 June 2025), each county, age, sex and race
+    and ethnicity group
+  metric: coverage_to_week
+  measure: percent
+  filters:
+    week_ending: '2025-06-28'
+  location_dimension: place
+  time_dimension: week_ending
+  asked_with:
+  - vaccination
+  - coverage
+  - immunization
+  - vaccine
+  - shot
