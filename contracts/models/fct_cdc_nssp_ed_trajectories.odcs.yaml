@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_nssp_ed_trajectories
 name: Fact - NSSP emergency department visit trajectories
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:
@@ -376,7 +376,8 @@ schema:
     description: 'CDC''s trend in COVID-19 emergency department visits in the week, exactly as written: Increasing, Decreasing,
       No Change, Sparse, Limited Data or Data Unavailable, or empty. For a Health Service Area, CDC calls a week increasing
       or decreasing when the 95% interval of the smoothed slope excludes zero, No Change when it includes zero, and Sparse
-      when too many weeks are 0% to fit a model; how the state and national trends are set is not stated. ''Limited Data'',
+      when too many weeks are 0% to fit a model; a state''s trend is increasing or decreasing when CDC''s model of
+      the rate of change is confident, otherwise No Change, or Sparse (CDC''s respiratory data FAQ). ''Limited Data'',
       ''Data Unavailable'' and an empty value are kept as written and never read as zero.'
     customProperties:
     - property: role
@@ -390,7 +391,8 @@ schema:
     description: 'CDC''s trend in influenza emergency department visits in the week, exactly as written: Increasing, Decreasing,
       No Change, Sparse, Limited Data or Data Unavailable, or empty. For a Health Service Area, CDC calls a week increasing
       or decreasing when the 95% interval of the smoothed slope excludes zero, No Change when it includes zero, and Sparse
-      when too many weeks are 0% to fit a model; how the state and national trends are set is not stated. ''Limited Data'',
+      when too many weeks are 0% to fit a model; a state''s trend is increasing or decreasing when CDC''s model of
+      the rate of change is confident, otherwise No Change, or Sparse (CDC''s respiratory data FAQ). ''Limited Data'',
       ''Data Unavailable'' and an empty value are kept as written and never read as zero.'
     customProperties:
     - property: role
@@ -404,7 +406,8 @@ schema:
     description: 'CDC''s trend in RSV emergency department visits in the week, exactly as written: Increasing, Decreasing,
       No Change, Sparse, Limited Data or Data Unavailable, or empty. For a Health Service Area, CDC calls a week increasing
       or decreasing when the 95% interval of the smoothed slope excludes zero, No Change when it includes zero, and Sparse
-      when too many weeks are 0% to fit a model; how the state and national trends are set is not stated. ''Limited Data'',
+      when too many weeks are 0% to fit a model; a state''s trend is increasing or decreasing when CDC''s model of
+      the rate of change is confident, otherwise No Change, or Sparse (CDC''s respiratory data FAQ). ''Limited Data'',
       ''Data Unavailable'' and an empty value are kept as written and never read as zero.'
     customProperties:
     - property: role

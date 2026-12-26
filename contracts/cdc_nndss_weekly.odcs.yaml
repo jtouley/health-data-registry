@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nndss_weekly
 name: NNDSS Weekly Data
-version: 0.9.0
+version: 0.9.1
 status: draft
 domain: infectious_disease
 description:
@@ -103,7 +103,10 @@ schema:
           organismResistance: null
           period: [year, week]
           provisionalFlag: null
-        description: "Condition is the publisher label (no NNDSS event code or ICD-10 code is published in this dataset). Case definitions are not in the data (see openQuestions; https://ndc.services.cdc.gov/). Case status is not a column; for some conditions it is in the label (structural, from the publisher's own labels, read 24 Nov 2026): 14 labels end in ', Confirmed' and 11 in ', Probable', each its own series, and 5 end in ', Total' or ', total': 3 beside Confirmed and Probable labels of the same condition (Coccidioidomycosis, under two spellings, and Novel Influenza A virus infections), and 2 that name no case status (Q fever, Total beside Acute and Chronic, so a total of subtypes, not of case statuses; Carbapenemase-Producing Organisms (CPO), Total, with no parts published). That a Total label holds the series beside it is read from the label, not checked against the counts. Every other label does not say which case statuses its count includes, and whether some of them overlap a status or Total label of the same condition is not confirmed (see openQuestions). Organism is part of the label for Candida auris only; no resistance field. Period is MMWR year and week. Provisional status is by reporting year per the dataset footnote, not a column."
+        description: "Condition is the publisher label (no NNDSS event code or ICD-10 code is published in this dataset). Case definitions are not in the data (see openQuestions; https://ndc.services.cdc.gov/). Case status is not a column; for some conditions it is in the label (structural, from the publisher's own labels, read 24 Nov 2026): 14 labels end in ', Confirmed' and 11 in ', Probable', each its own series, and 5 end in ', Total' or ', total': 3 beside Confirmed and Probable labels of the same condition (Coccidioidomycosis, under two spellings, and Novel Influenza A virus infections), and 2 that name no case status (Q fever, Total beside Acute and Chronic, so a total of subtypes, not of case statuses; Carbapenemase-Producing Organisms (CPO), Total, with no parts published). That a Total label holds the series beside it is read from the label, not checked against the counts. Every
+          other label prints no case status; CDC's Event Code List (Print Criteria) sets which cases it counts for
+          each year, and whether it overlaps a status or Total
+          label of the same condition is not confirmed (see openQuestions). Organism is part of the label for Candida auris only; no resistance field. Period is MMWR year and week. Provisional status is by reporting year per the dataset footnote, not a column."
     quality:
       - id: rows_raw_to_staging
         type: custom
@@ -493,7 +496,9 @@ customProperties:
     description: "Each refresh stores the complete table as a dated, append-only load. Incremental loading (only rows new or changed since the last load) waits for a reviewed row key and the publisher's update field."
   - property: geographyBasis
     value: "reporting jurisdiction, by country of usual residence: a case is counted in the jurisdiction that submits it to NNDSS when its country of usual residence is the United States, a US territory, unknown or not reported; otherwise under Non-U.S. Residents, in no jurisdiction"
-    description: "CDC WONDER's NNDSS help (https://wonder.cdc.gov/wonder/help/nndss.html, read 2026-12-17): 'Cases are assigned to the reporting jurisdiction submitting the case to NNDSS if the case's country of usual residence is the United States, a U.S. territory, unknown, or country is not reported; otherwise, the case is assigned to the Non-U.S. Residents category, beginning with cases reported in year 2020.' The Notice to Data Users (https://www.cdc.gov/nndss/infectious-disease/notice-to-data-users.html, 2020 annual tables) names this the country of usual residence (COUR) algorithm. CDC does not say here that the submitting jurisdiction is the state where the patient lives, so a place is the reporting jurisdiction, not a residence address."
+    description: "CDC WONDER's NNDSS help (https://wonder.cdc.gov/wonder/help/nndss.html, read 2026-12-17): 'Cases are assigned to the reporting jurisdiction submitting the case to NNDSS if the case's country of usual residence is the United States, a U.S. territory, unknown, or country is not reported; otherwise, the case is assigned to the Non-U.S. Residents category, beginning with cases reported in year 2020.' The Notice to Data Users (https://www.cdc.gov/nndss/infectious-disease/notice-to-data-users.html, 2020 annual tables) names this the country of usual residence (COUR) algorithm. The
+      national reporting guideline (CSTE 11-SI-04) says cases should be reported by the jurisdiction of the
+      person's usual residence at disease onset; a place is the reporting jurisdiction, not an address."
   - property: caseStatusByCondition
     value:
       - {condition: "Candida auris, clinical", fromYear: null, toYear: 2022, caseStatus: "confirmed and probable cases"}
@@ -530,6 +535,12 @@ customProperties:
           - {document: "NCBI Taxonomy, id 498019: Candidozyma auris (Satoh & Makimura) Q.M. Wang, Yurkov, Boekhout & F.Y. Bai, 2024", url: "https://www.ncbi.nlm.nih.gov/Taxonomy/Browser/wwwtax.cgi?id=498019"}
   - property: openQuestions
     value:
+      - CDC's Readers' Guide says data are provisional until reconciled after the calendar year ends and finalized
+        about 10 months after it, so 2026 is provisional; the data.cdc.gov footnote still names only 2024 and 2025.
+      - "Case status for labels that don't name one: which cases they count is set by the Print Criteria
+          column of CDC's Event Code List for the year. Should caseStatusByCondition declare it for every
+          label and year, from that column? Labels ending in ', Total' or without a status beside labels that
+          have one can still overlap them; CDC states the parts only for CPO (2023 annual table)."
       - "countsDeaths reads 'COVID-19-associated pediatric mortality' and 'Influenza-associated pediatric mortality' as deaths from CDC's condition names (each notified as a death, with its own case definition at https://ndc.services.cdc.gov/), so their series are served as deaths (#471). A maintainer confirms it against the case definitions."
       - "Freshness: the publisher's own last-update time is not stored, so load_within_refresh times our latest load against the weekly cadence (slaProperties frequency), not the publisher's update. The weekly refresh fetches every source into an empty lake, so there the load is minutes old and the check passes; it says something about the data only once it times the publisher's update. Store the publisher's update time (e.g. Socrata rowsUpdatedAt) in the snapshot manifest, then check that instead."
       - "Freshness grace: how long past the weekly cadence should a load count as stale? Nothing the publisher states sets a grace period, so load_within_refresh warns at exactly the cadence. With the warning at exactly the cadence, one missed weekly refresh warns only if this run reaches the test later in the day than last week's load was stamped, so a single miss is caught only some of the time. Maintainer to decide."
@@ -537,12 +548,41 @@ customProperties:
       - "Supporting evidence for the reviewer on the m3/m4 question, not a verification: for Michigan 2024, CDC's C. auris tracking page shows 184 clinical cases; NNDSS clinical is 174 at year end (m3) and 184 in the next year's table (m4); NNDSS screening is 643 at year end and 689 restated (spec research, branch claude/cauris-source-contracts, commit 1e4740c, docs/sources/c-auris/; not in this branch, not re-checked here). One matching state-year does not show the two count the same thing, and the California 2023 gap (1275 vs 551) is unexplained, so resolution_policy stays require_domain_review."
       - "A year-to-date that had a number and later weeks show only '-' (e.g. Minnesota, Candida auris, clinical, 2025: 1 through week 38, '-' for weeks 39-53): withdrawn, reset or missing? Reported as incomplete until answered."
       - "Licence: the Socrata metadata has no licence field for this dataset; public-domain-us-federal rests on CDC's statement that most of its website's information is in the public domain, 'with a few exceptions' (the licence description). Maintainer to confirm this dataset is not one of the exceptions."
-      - "The provisional footnote names reporting years 2024 and 2025; the provisional status of 2026 and the finalization date of earlier years are not stated in the dataset metadata."
       - "Should the adapter normalize the 2025+ title-case reporting-area names to the 2022-2024 upper-case form, or the reverse? Filters on states are case-sensitive today."
       - "Mapping Candida auris screening (colonisation) to GBD Candida spp. / Other infectious diseases is a coarse pairing; colonisation is not disease. Keep, or map screening to no GBD cause?"
       - "Three conditions are published under two spellings ('Salmonella Paratyphi infection' / 'SalmonellaParatyphi infection'; 'Hepatitis B, acute' / 'Hepatitis, B, acute'; 'Coccidioidomycosis, total' / 'Coccidioidomycosis, Total'), apparently in different years. Is each pair one condition, so the spellings can be read as one series? Until a maintainer declares it, every spelling is returned as its own series with a note naming the others, and they are never added."
       - "Earlier NNDSS weekly years (before 2022) sit in separate per-table Socrata datasets; not covered by this contract."
       - "Case definitions: which CSTE position statement and effective year applies to each condition and MMWR year (e.g. Legionellosis, syphilis stages, TB)? Not in the data. Only the 2023 Candida auris definitions (22-ID-05) are dated in caseDefinitions; the Notice to Data Users also lists revised 2023 definitions for animal rabies, carbapenemase-producing organisms, coccidioidomycosis, COVID-19, gonorrhea and melioidosis. Add the rest from https://ndc.services.cdc.gov/ after a maintainer reads it."
-      - "Case status for labels that don't name one: do those weekly counts include confirmed and probable cases together (per each condition's case definition)? The dataset does not say; until answered, they must be described as 'reported cases' with status unspecified. Labels ending in ', Confirmed' or ', Probable' name their status. A label ending in ', Total' reads as the total of the labels beside it (Confirmed and Probable for Coccidioidomycosis and Novel Influenza A virus infections; Acute and Chronic for Q fever; none published for CPO), so adding it to them may count the same cases twice; that is read from the label, not checked against the counts."
       - "Labels without a case status beside labels of the same condition that have one: 'Coccidioidomycosis' and 'Novel Influenza A virus infections' beside their Confirmed, Probable and Total labels; 'Carbapenemase-producing carbapenem-resistant Enterobacteriaceae' beside 'Carbapenemase-Producing Organisms (CPO), Total'; 'Hepatitis, A, acute' beside 'Hepatitis A, Confirmed'; 'Hepatitis B, acute' and 'Hepatitis, B, acute' beside 'Hepatitis B, acute, Confirmed' and 'Probable'; 'Hepatitis B, perinatal infection' beside 'Hepatitis B, perinatal, Confirmed'; 'Hepatitis C, perinatal infection' beside 'Hepatitis C, perinatal, Confirmed'. Do their counts overlap (the same cases under an older label in the same weeks, or one inside the other)? Not confirmed; until a maintainer declares it from CDC's codebook, each is returned as its own series and the caveat says adding them may count the same cases twice."
       - "Is a provisional/final indicator published anywhere for this dataset (e.g. a finalized annual table)? Not a column here."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://stacks.cdc.gov/view/cdc/251101/cdc_251101_DS1.pdf
+      quotes:
+      - CPO total is the sum of CP-CRE cases reported in MMWR year 2023, CPO, clinical cases, and CPO, screening
+        cases.
+      supports: What 'CPO, total' holds, and that CDC's C. auris tracking data are submitted separately.
+    - retrieved_at: '2026-12-26'
+      url: https://ndc.services.cdc.gov/wp-content/uploads/2021/02/11-SI-04.pdf
+      quotes:
+      - cases should be reported by
+      - the jurisdiction of the person’s “usual residence” at the time of disease onset.
+      supports: Which jurisdiction reports a case.
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/nndss/docs/Readers-Guide-WONDER-Tables-20210421-508.pdf
+      quotes:
+      - At this time, data are finalized approximately 10 months after the end of the year and are published as
+      - The case must meet the required case classification criteria for the condition
+      supports: Provisional and final data, print criteria, and why a year-to-date count can fall.
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/nndss/infectious-disease/notice-to-data-users.html
+      quotes:
+      - For syphilis, only confirmed and probable cases are published to align with the approved Council of State
+        and Territorial Epidemiologists (CSTE) position statement 25-ID-08, whereas in previous years, all case
+        classification statuses were published.
+      supports: Changes in which case statuses are published, and publication criteria.
+    - retrieved_at: '2026-12-26'
+      url: https://ndc.services.cdc.gov/event-codes-other-surveillance-resources/
+      supports: Which case statuses each condition's counts hold, by year (Print Criteria column of the 2022 to
+        2026 Event Code Lists).

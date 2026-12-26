@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nrevss_covid_regions
 name: COVID-19 NAAT Percent Positivity by HHS Region (NREVSS)
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -189,7 +189,8 @@ schema:
     primaryKey: true
     primaryKeyPosition: 1
     description: 'Geographic level: National for the United States, or HHS Region 1 to Region 10 (column level: ''Geographic
-      level (national or HHS Region)''). Which states make up each region is not in this table.'
+      level (national or HHS Region)''). The states in each region are on HHS''s regional offices page, which the
+      dataset description links.'
     examples:
     - National
     - Region 5
@@ -439,8 +440,9 @@ customProperties:
   description: Each refresh stores the complete table, every release it holds, as a dated, append-only load (101,963
     rows on 2026-12-25).
 - property: geographyBasis
-  value: the United States and HHS regions as CDC writes them; whether a laboratory's location or the patient's residence
-    places a test is not stated (the description says laboratories may receive samples from several states)
+  value: the United States and HHS regions as CDC writes them; laboratories may receive samples from several
+    states; CDC's RSV table from the same system says results from clinical laboratories are placed by testing
+    location, and this dataset's description does not repeat it
 - property: unreliableRule
   value:
     kind: none
@@ -449,8 +451,10 @@ customProperties:
 - property: openQuestions
   value:
   - 'perc_diff: the column says ''Percent change in weekly % test positivity between current and prior week''. Is it
-    a difference in percentage points or a relative change? Most rows match a percentage-point difference of the published
-    percents, but not all (checked 2026-12-25), so it is kept as published and read as neither.'
+    a difference in percentage points or a relative change? Most rows match a percentage-point difference of the
+    published percents, but not all (checked 2026-12-25), so it is kept as published and read as neither. On
+    2026-12-26 the four latest national weeks of the newest release matched a percentage-point difference, not a
+    relative change (arithmetic).'
   - '2-week and 4-week columns: how are they pooled, and why does number_tested_2_week differ from the sum of the two
     weekly counts (National week ending 14 March 2020: 9,540 tests for the past 2 weeks, 38,401 for the week; read 2026-12-25)?
     Kept as published; no series reads them.'
@@ -463,3 +467,21 @@ customProperties:
   - Does the national percent here agree with cdc_nrevss_positivity (seuz-s2cv)? Not checked; the two are never combined.
   - 'Proposed GBD key (catalog gbd.causes): COVID-19; a test percent is not a GBD measure. A maintainer reviews it.'
   - HHS region rows name no dim_place place, so they are queued in flag_unmapped_places with an empty place_key.
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-26'
+    url: https://www.cdc.gov/nrevss/php/dashboard/index.html
+    supports: Read for pooling, empty values and suppression; it does not say.
+  - retrieved_at: '2026-12-26'
+    url: https://data.cdc.gov/api/views/3cxc-4k8q.json
+    quotes:
+    - Geographic results from clinical laboratories are based on testing location and laboratories may test samples
+      from across one or more states.
+    supports: Where clinical laboratory results are placed (stated for RSV).
+  - retrieved_at: '2026-12-26'
+    url: https://data.cdc.gov/api/views/gvsb-yw6g.json
+    quotes:
+    - U.S. Department of HHS regions are defined here
+    - Some institutions may receive and test samples from sites across a given state or even from multiple states.
+    supports: HHS regions, laboratory participation, revision window. It does not define perc_diff as points
+      or relative change, how 2-week figures are pooled, or what an empty value means.

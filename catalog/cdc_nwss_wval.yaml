@@ -51,8 +51,8 @@ caveats:
   - Some rows' samples come from WastewaterSCAN, an academic programme whose sample results CDC elsewhere describes
     as experimental and under Stanford's non-commercial licence (the source column names it). CDC doesn't say whether
     those terms apply to its activity level.
-  - This table doesn't say whether its influenza A levels include virus from animal sources, and it gives no H5-specific
-    level.
+  - Influenza A in wastewater can come from infected animals or animal products such as milk from an infected cow,
+    not only from people. This table gives no H5-specific level.
 gbd:
   # Proposed GBD keys, not reviewed (hard rules 1 and 3): a wastewater activity level is not a GBD measure, so these
   # key a row to a cause only. A maintainer confirms them on review. No GBD location: location_column is null,

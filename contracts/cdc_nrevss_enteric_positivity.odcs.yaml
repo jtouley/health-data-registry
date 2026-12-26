@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nrevss_enteric_positivity
 name: Percent Positivity of Enteric Adenovirus, Norovirus and Rotavirus NAATs (NREVSS)
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -407,8 +407,9 @@ customProperties:
   description: Each refresh stores the complete table as a dated, append-only load; CDC replaces the table with each
     update, so the loads keep what earlier ones said.
 - property: geographyBasis
-  value: the United States and the four Census regions as CDC writes them; whether a laboratory's location or the patient's
-    residence places a test is not stated (the description says laboratories may receive specimens from several states)
+  value: the United States and the four Census regions as CDC writes them; laboratories may receive specimens from
+    several states; CDC's RSV table from the same system says results from clinical laboratories are placed by
+    testing location, and this dataset's description does not repeat it
 - property: unreliableRule
   value:
     kind: none
@@ -430,3 +431,20 @@ customProperties:
     checked against the GBD 2023 hierarchy with the IHME connector; a test percent is not a GBD measure. A maintainer
     reviews them.'
   - Census region rows name no dim_place place, so they are queued in flag_unmapped_places with an empty place_key.
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-26'
+    url: https://www.cdc.gov/nrevss/php/dashboard/index.html
+    quotes:
+    - All data are provisional and subject to change.
+    supports: The sources note of the dashboard view calls the data provisional; it does not say how the newest
+      week is averaged.
+  - retrieved_at: '2026-12-26'
+    url: https://data.cdc.gov/api/views/yewv-3x24.json
+    supports: Read for provisional status, how the newest week is averaged and empty values; it says recent weeks
+      are less complete and not the rest.
+  - retrieved_at: '2026-12-26'
+    url: https://data.cdc.gov/api/views/3cxc-4k8q.json
+    quotes:
+    - Geographic results from clinical laboratories are based on testing location
+    supports: Where clinical laboratory results are placed (stated for RSV, not enteric viruses).

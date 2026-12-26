@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_rsv_adult_coverage
 name: "Weekly Cumulative RSV Vaccination Coverage and Intent Among Adults 75 and Older and 50-74 Years with High-Risk Conditions"
-version: 0.4.0
+version: 0.4.1
 status: draft
 domain: infectious_disease
 description:
@@ -309,3 +309,8 @@ customProperties:
       - "Grain: age group x geography x demographic level x group x measure x category x week ending was unique over the whole table on 2026-11-25 (7,400 rows) and is declared as the key."
       - "Licence: the Socrata metadata licence is Public Domain U.S. Government; a maintainer confirms the wording."
       - "GBD mapping: none. A vaccination coverage share is not a GBD measure; a maintainer decides whether to key it to Lower respiratory infections (pathogen Respiratory syncytial virus)."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://data.cdc.gov/api/views/qeq7-f3ir.json
+      supports: Read for the half-width unit, the scale of the estimate and placement; it does not say.

@@ -196,7 +196,7 @@ outputPorts:
   - name: cdc_abcs_pneumococcal_serotypes
     description: ABCs case counts of invasive pneumococcal disease by serotype, age group and surveillance site, 1998 to 2024 (surveillance catchments, not states or the nation).
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_abcs_pneumococcal_serotypes
     customProperties:
     - property: hosted
@@ -204,7 +204,7 @@ outputPorts:
   - name: cdc_adult_vax_coverage
     description: AdultVaxView (BRFSS) pneumococcal, tetanus and zoster vaccination coverage among adults, by place, survey year, age group and race and Hispanic origin.
     type: tables
-    version: 0.2.1
+    version: 0.2.2
     contractId: cdc_adult_vax_coverage
     customProperties:
     - property: hosted
@@ -212,7 +212,7 @@ outputPorts:
   - name: cdc_arbonet_eee
     description: Human Eastern equine encephalitis virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2003-2025, all cases and neuroinvasive disease, from CDC's historic data.
     type: tables
-    version: 0.2.1
+    version: 0.2.2
     contractId: cdc_arbonet_eee
     customProperties:
     - property: hosted
@@ -220,7 +220,7 @@ outputPorts:
   - name: cdc_arbonet_jcv
     description: Human Jamestown Canyon virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2011-2025, all cases and neuroinvasive disease, from CDC's historic data.
     type: tables
-    version: 0.2.1
+    version: 0.2.2
     contractId: cdc_arbonet_jcv
     customProperties:
     - property: hosted
@@ -228,7 +228,7 @@ outputPorts:
   - name: cdc_arbonet_lac
     description: Human La Crosse virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2003-2025, all cases and neuroinvasive disease, from CDC's historic data.
     type: tables
-    version: 0.2.1
+    version: 0.2.2
     contractId: cdc_arbonet_lac
     customProperties:
     - property: hosted
@@ -236,7 +236,7 @@ outputPorts:
   - name: cdc_arbonet_pow
     description: Human Powassan virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2004-2025, all cases and neuroinvasive disease, from CDC's historic data.
     type: tables
-    version: 0.2.1
+    version: 0.2.2
     contractId: cdc_arbonet_pow
     customProperties:
     - property: hosted
@@ -244,7 +244,7 @@ outputPorts:
   - name: cdc_arbonet_sle
     description: Human St. Louis encephalitis virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 2003-2025, all cases and neuroinvasive disease, from CDC's historic data.
     type: tables
-    version: 0.2.1
+    version: 0.2.2
     contractId: cdc_arbonet_sle
     customProperties:
     - property: hosted
@@ -252,7 +252,7 @@ outputPorts:
   - name: cdc_arbonet_wnv
     description: Human West Nile virus disease cases reported to ArboNET by state of residence and year (probably of illness onset), 1999-2025, all cases and neuroinvasive disease, from CDC's West Nile virus historic data.
     type: tables
-    version: 0.2.1
+    version: 0.2.2
     contractId: cdc_arbonet_wnv
     customProperties:
     - property: hosted
@@ -260,7 +260,7 @@ outputPorts:
   - name: cdc_arln_cauris
     description: AR Lab Network antifungal resistance among Candida auris isolates tested, by drug, year and state (isolates, not cases).
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: cdc_arln_cauris
     customProperties:
     - property: hosted
@@ -268,7 +268,7 @@ outputPorts:
   - name: cdc_atlasplus_hepatitis
     description: CDC's reported acute hepatitis A, B and C cases and rates, by state, and for the United States also by race/ethnicity, sex or age group, 2000 to 2023.
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_atlasplus_hepatitis
     customProperties:
     - property: hosted
@@ -276,7 +276,7 @@ outputPorts:
   - name: cdc_atlasplus_hiv_historic
     description: National HIV surveillance and Medical Monitoring Project indicators, 2014-2024, by gender identity, age group, race/ethnicity and transmission category, from CDC's AtlasPlus Historical Data Extract (as of January 20, 2025; no longer updated).
     type: tables
-    version: 0.4.0
+    version: 0.4.1
     contractId: cdc_atlasplus_hiv_historic
     customProperties:
     - property: hosted
@@ -284,7 +284,7 @@ outputPorts:
   - name: cdc_atlasplus_sti
     description: Reported chlamydia, gonorrhea and syphilis (primary and secondary, early non-primary non-secondary, unknown duration or late, congenital) cases and CDC's own rates, 2000-2024, for the United States, each state, DC and five territories, by race/ethnicity, sex and age group, from CDC's NCHHSTP AtlasPlus.
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_atlasplus_sti
     customProperties:
     - property: hosted
@@ -292,7 +292,7 @@ outputPorts:
   - name: cdc_atlasplus_tb
     description: CDC's reported tuberculosis cases and rates for the United States, each state and the territories, 2000 to 2023, by race/ethnicity, sex or age group, and case counts (no rates) by U.S.-born status.
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_atlasplus_tb
     customProperties:
     - property: hosted
@@ -300,7 +300,7 @@ outputPorts:
   - name: cdc_beam_report
     description: BEAM Dashboard monthly enteric isolates (Salmonella, STEC, Campylobacter, Shigella, Vibrio) by state, source type, isolation site and serotype, with outbreak-associated isolates, new multistate outbreaks and isolates analysed by NARMS.
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: cdc_beam_report
     customProperties:
     - property: hosted
@@ -308,7 +308,7 @@ outputPorts:
   - name: cdc_covid_adult_coverage
     description: NIS-FRVM weekly cumulative COVID-19 vaccination coverage and intent among adults 18 and older, by season, place and demographic group.
     type: tables
-    version: 0.4.0
+    version: 0.4.1
     contractId: cdc_covid_adult_coverage
     customProperties:
     - property: hosted
@@ -316,7 +316,7 @@ outputPorts:
   - name: cdc_covid_variants
     description: SARS-CoV-2 variant proportions, the United States and HHS regions, every CDC release since May 2021, unweighted empiric, weighted and Nowcast estimates kept apart, with CDC's 95% intervals and reliability flags.
     type: tables
-    version: 0.4.1
+    version: 0.4.2
     contractId: cdc_covid_variants
     customProperties:
     - property: hosted
@@ -324,7 +324,7 @@ outputPorts:
   - name: cdc_covidnet_clinical
     description: COVID-NET clinical percents for hospitalized patients (underlying conditions, demographics) and monthly rates; the weekly and cumulative rates and outcomes are in cdc_respnet.
     type: tables
-    version: 0.3.1
+    version: 0.3.2
     contractId: cdc_covidnet_clinical
     customProperties:
     - property: hosted
@@ -348,7 +348,7 @@ outputPorts:
   - name: cdc_fluview_ilinet
     description: ILINet weekly outpatient visits for influenza-like illness (percent weighted and unweighted, visit counts by age group, providers and all visits), nation, HHS regions and states, 1997-98 onward (states from 2010-11), as FluView Interactive downloads it, with CDC's X kept.
     type: tables
-    version: 0.6.0
+    version: 0.6.1
     contractId: cdc_fluview_ilinet
     customProperties:
     - property: hosted
@@ -356,7 +356,7 @@ outputPorts:
   - name: cdc_foodnet_annual
     description: Laboratory-diagnosed infections and incidence per 100,000 for nine enteric pathogens in CDC's FoodNet surveillance sites by year, 1996-2024, for all sites, by site and by age group, with the patients among them who were hospitalized or died (all sites together), from FoodNet Fast's annual summaries (sites only, never a state or the nation).
     type: tables
-    version: 0.4.1
+    version: 0.4.2
     contractId: cdc_foodnet_annual
     customProperties:
     - property: hosted
@@ -364,7 +364,7 @@ outputPorts:
   - name: cdc_hai_progress_clabsi
     description: CDC's 2024 state-by-state CLABSI standardized infection ratios for acute care hospitals, with observed and predicted infections, 95% interval, from the National and State HAI Progress Report.
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_hai_progress_clabsi
     customProperties:
     - property: hosted
@@ -372,7 +372,7 @@ outputPorts:
   - name: cdc_haicviz_candidemia
     description: HAICViz - Candidemia (candidemia incidence, deaths, Candida species and antifungal resistance, Emerging Infections Program).
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_haicviz_candidemia
     customProperties:
     - property: hosted
@@ -396,7 +396,7 @@ outputPorts:
   - name: cdc_haicviz_mugsi
     description: HAICViz - MuGSI (carbapenem-resistant Enterobacterales and Acinetobacter baumannii case and death rates, Emerging Infections Program).
     type: tables
-    version: 0.4.0
+    version: 0.4.1
     contractId: cdc_haicviz_mugsi
     customProperties:
     - property: hosted
@@ -404,7 +404,7 @@ outputPorts:
   - name: cdc_hcp_flu_vax_coverage
     description: Influenza vaccination coverage among hospital health care personnel (NHSN), by nation and state, season and personnel group.
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_hcp_flu_vax_coverage
     customProperties:
     - property: hosted
@@ -420,7 +420,7 @@ outputPorts:
   - name: cdc_hiv_diagnoses_characteristics
     description: HIV diagnoses in the United States, 2020-2024, by sex, age, race/ethnicity, transmission category and region, counts and CDC's rates, from CDC's NHSS data release (Table 1a).
     type: tables
-    version: 0.2.3
+    version: 0.2.4
     contractId: cdc_hiv_diagnoses_characteristics
     customProperties:
     - property: hosted
@@ -428,7 +428,7 @@ outputPorts:
   - name: cdc_hiv_prevalence_characteristics
     description: Persons living with diagnosed HIV in the United States at year-end 2020-2024, by sex, age, race/ethnicity, transmission category and region, counts and CDC's rates, from CDC's NHSS data release (Table 12a).
     type: tables
-    version: 0.2.3
+    version: 0.2.4
     contractId: cdc_hiv_prevalence_characteristics
     customProperties:
     - property: hosted
@@ -436,7 +436,7 @@ outputPorts:
   - name: cdc_hiv_surveillance_report
     description: HIV diagnoses (2024) and persons living with diagnosed HIV (year-end 2024) by state and territory, counts and CDC's rates, from CDC's NHSS data release (Table 16).
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_hiv_surveillance_report
     customProperties:
     - property: hosted
@@ -444,7 +444,7 @@ outputPorts:
   - name: cdc_iis_covid_doses
     description: Monthly cumulative count and share of people with at least one COVID-19 vaccine dose this season, from jurisdictions' immunization registries (IIS), by age group and jurisdiction, 2023-24 onward.
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_iis_covid_doses
     customProperties:
     - property: hosted
@@ -452,7 +452,7 @@ outputPorts:
   - name: cdc_iis_flu_doses
     description: Children and adults with at least one flu vaccine dose in state and local immunization registries, by season, month, age group and jurisdiction, 2022-23 onward.
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_iis_flu_doses
     customProperties:
     - property: hosted
@@ -460,7 +460,7 @@ outputPorts:
   - name: cdc_lyme_county
     description: CDC Lyme disease cases by county of residence, case status, sex and age group, 2022 onward (2022 case definition).
     type: tables
-    version: 0.2.0
+    version: 0.2.1
     contractId: cdc_lyme_county
     customProperties:
     - property: hosted
@@ -484,7 +484,7 @@ outputPorts:
   - name: cdc_nhanes_id_prevalence
     description: NHANES herpes simplex virus type 1 and 2 antibody seroprevalence, US adults aged 20-49, 1999-2000 to 2017-2018, with 95% intervals.
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_nhanes_id_prevalence
     customProperties:
     - property: hosted
@@ -492,7 +492,7 @@ outputPorts:
   - name: cdc_nhsn_admission_levels
     description: NHSN weekly COVID-19, influenza and RSV admission rates and CDC's admission levels by state and nation, as first reported.
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_nhsn_admission_levels
     customProperties:
     - property: hosted
@@ -508,7 +508,7 @@ outputPorts:
   - name: cdc_nhsn_hrd
     description: NHSN weekly hospital respiratory data by jurisdiction (final release) - new hospital admissions, patients and bed use for COVID-19, influenza and RSV, with the percent of hospitals reporting each figure.
     type: tables
-    version: 0.2.1
+    version: 0.2.2
     contractId: cdc_nhsn_hrd
     customProperties:
     - property: hosted
@@ -516,7 +516,7 @@ outputPorts:
   - name: cdc_nhsn_nursing_home_resp
     description: NHSN weekly COVID-19, influenza and RSV infections, hospitalizations and vaccination among nursing home residents, by state and nation.
     type: tables
-    version: 0.3.1
+    version: 0.3.2
     contractId: cdc_nhsn_nursing_home_resp
     customProperties:
     - property: hosted
@@ -524,7 +524,7 @@ outputPorts:
   - name: cdc_nis_child_coverage
     description: NIS-Child vaccination coverage among children 0-35 months, by vaccine, place and birth year.
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_nis_child_coverage
     customProperties:
     - property: hosted
@@ -532,7 +532,7 @@ outputPorts:
   - name: cdc_nis_teen_coverage
     description: NIS-Teen vaccination coverage among adolescents 13-17 years, by vaccine, place and survey year.
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_nis_teen_coverage
     customProperties:
     - property: hosted
@@ -540,7 +540,7 @@ outputPorts:
   - name: cdc_nndss_annual_tables
     description: NNDSS finalized annual Table 2, reported cases of notifiable infectious diseases by reporting area, as CDC printed it (CDC Stacks).
     type: tables
-    version: 0.4.0
+    version: 0.4.1
     contractId: cdc_nndss_annual_tables
     customProperties:
     - property: hosted
@@ -548,7 +548,7 @@ outputPorts:
   - name: cdc_nndss_weekly
     description: NNDSS weekly provisional counts of notifiable infectious diseases.
     type: tables
-    version: 0.9.0
+    version: 0.9.1
     contractId: cdc_nndss_weekly
     customProperties:
     - property: hosted
@@ -556,7 +556,7 @@ outputPorts:
   - name: cdc_nors_outbreaks
     description: CDC National Outbreak Reporting System (NORS) foodborne, waterborne and enteric disease outbreaks, one row per outbreak, with etiology, setting, mode of transmission and illnesses, hospitalisations and deaths, by state of exposure.
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_nors_outbreaks
     customProperties:
     - property: hosted
@@ -564,7 +564,7 @@ outputPorts:
   - name: cdc_nrevss_covid_regions
     description: NREVSS weekly percent of COVID-19 NAATs positive with test counts, the United States and HHS regions, every release CDC has kept since July 2026.
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_nrevss_covid_regions
     customProperties:
     - property: hosted
@@ -572,7 +572,7 @@ outputPorts:
   - name: cdc_nrevss_enteric_positivity
     description: NREVSS weekly percent of NAATs positive for norovirus, rotavirus and enteric adenovirus (3-week centred moving average) with test counts, the United States and the four Census regions.
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_nrevss_enteric_positivity
     customProperties:
     - property: hosted
@@ -580,7 +580,7 @@ outputPorts:
   - name: cdc_nrevss_positivity
     description: NREVSS weekly national percent of laboratory tests positive for COVID-19, influenza and RSV.
     type: tables
-    version: 0.3.1
+    version: 0.3.2
     contractId: cdc_nrevss_positivity
     customProperties:
     - property: hosted
@@ -588,7 +588,7 @@ outputPorts:
   - name: cdc_nssp_ed_demographics
     description: NSSP weekly percent of US emergency department visits for COVID-19, influenza, RSV and combined, by age group, sex and race and ethnicity.
     type: tables
-    version: 0.3.1
+    version: 0.3.2
     contractId: cdc_nssp_ed_demographics
     customProperties:
     - property: hosted
@@ -596,7 +596,7 @@ outputPorts:
   - name: cdc_nssp_ed_trajectories
     description: NSSP weekly percent of emergency department visits for COVID-19, influenza, RSV and combined, with trends and levels, by state, Health Service Area and nationally.
     type: tables
-    version: 0.2.1
+    version: 0.2.2
     contractId: cdc_nssp_ed_trajectories
     customProperties:
     - property: hosted
@@ -604,7 +604,7 @@ outputPorts:
   - name: cdc_nssp_lab_positivity
     description: NSSP weekly commercial laboratory NAAT tests, positives and percent positive for COVID-19, influenza and RSV, by state.
     type: tables
-    version: 0.4.0
+    version: 0.4.1
     contractId: cdc_nssp_lab_positivity
     customProperties:
     - property: hosted
@@ -612,7 +612,7 @@ outputPorts:
   - name: cdc_nursing_home_vax_coverage
     description: Influenza and pneumococcal vaccination coverage among nursing home residents (CMS Minimum Data Set), by nation, HHS region and state, season or year and resident group.
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_nursing_home_vax_coverage
     customProperties:
     - property: hosted
@@ -620,7 +620,7 @@ outputPorts:
   - name: cdc_nvsn_positivity
     description: NVSN weekly percent of enrolled children with acute respiratory illness positive for each virus, by age group.
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_nvsn_positivity
     customProperties:
     - property: hosted
@@ -628,7 +628,7 @@ outputPorts:
   - name: cdc_nwss_h5
     description: NWSS influenza A(H5) wastewater sample results by sampling site (some results non-commercial).
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_nwss_h5
     customProperties:
     - property: hosted
@@ -638,7 +638,7 @@ outputPorts:
   - name: cdc_nwss_measles
     description: NWSS measles wastewater sample results by sampling site (some results non-commercial).
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_nwss_measles
     customProperties:
     - property: hosted
@@ -648,7 +648,7 @@ outputPorts:
   - name: cdc_nwss_mpox
     description: NWSS mpox and orthopoxvirus wastewater sample results by sampling site (some results non-commercial).
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_nwss_mpox
     customProperties:
     - property: hosted
@@ -658,7 +658,7 @@ outputPorts:
   - name: cdc_nwss_wval
     description: NWSS weekly wastewater viral activity level for SARS-CoV-2, influenza A and RSV, by sampling site.
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_nwss_wval
     customProperties:
     - property: hosted
@@ -666,7 +666,7 @@ outputPorts:
   - name: cdc_outpatient_antibiotic_rx
     description: CDC outpatient antibiotic prescriptions per 1,000 population by state and year, a covariate read beside an infectious-disease answer.
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_outpatient_antibiotic_rx
     customProperties:
     - property: hosted
@@ -676,7 +676,7 @@ outputPorts:
   - name: cdc_preliminary_covid_burden_estimates
     description: CDC's preliminary modelled ranges of cumulative US COVID-19 illnesses, outpatient visits, hospitalizations and deaths since the start of each respiratory season.
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_preliminary_covid_burden_estimates
     customProperties:
     - property: hosted
@@ -684,7 +684,7 @@ outputPorts:
   - name: cdc_preliminary_rsv_burden_estimates
     description: CDC's preliminary modelled ranges of cumulative US RSV outpatient visits, hospitalizations and deaths (no illnesses) since the start of each respiratory season.
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_preliminary_rsv_burden_estimates
     customProperties:
     - property: hosted
@@ -700,7 +700,7 @@ outputPorts:
   - name: cdc_rsv_adult_coverage
     description: NIS-FRVM weekly cumulative RSV vaccination coverage and intent among adults 75 and older and 50-74 with high-risk conditions, national and by HHS region.
     type: tables
-    version: 0.4.0
+    version: 0.4.1
     contractId: cdc_rsv_adult_coverage
     customProperties:
     - property: hosted
@@ -708,7 +708,7 @@ outputPorts:
   - name: cdc_rsvnet_clinical
     description: RSV-NET clinical percents for hospitalized patients (underlying conditions, demographics) and monthly rates; the weekly and cumulative rates and outcomes are in cdc_respnet.
     type: tables
-    version: 0.3.1
+    version: 0.3.2
     contractId: cdc_rsvnet_clinical
     customProperties:
     - property: hosted
@@ -716,7 +716,7 @@ outputPorts:
   - name: cdc_schoolvaxview_kindergarten
     description: SchoolVaxView vaccination coverage and exemptions among kindergartners, by state and school year.
     type: tables
-    version: 0.4.0
+    version: 0.4.1
     contractId: cdc_schoolvaxview_kindergarten
     customProperties:
     - property: hosted
@@ -724,7 +724,7 @@ outputPorts:
   - name: cdc_sti_annual
     description: Reported cases of chlamydia, gonorrhea and total syphilis, CDC's rates of chlamydia, gonorrhea and primary and secondary syphilis by sex, and syphilis cases by stage among women and among men, in the United States by year, 2015-2024 (2024 provisional), from CDC's STI Surveillance data files.
     type: tables
-    version: 0.4.0
+    version: 0.4.1
     contractId: cdc_sti_annual
     customProperties:
     - property: hosted
@@ -732,7 +732,7 @@ outputPorts:
   - name: cdc_sti_state_rates
     description: CDC STI Surveillance 2023 rates of chlamydia, gonorrhea, primary and secondary syphilis and congenital syphilis, by state and territory and year, 2014-2023.
     type: tables
-    version: 0.3.1
+    version: 0.3.2
     contractId: cdc_sti_state_rates
     customProperties:
     - property: hosted
@@ -740,7 +740,7 @@ outputPorts:
   - name: cdc_svi_county
     description: CDC/ATSDR Social Vulnerability Index 2022 for US counties, a covariate read beside an infectious-disease rate for the same places (never a denominator).
     type: tables
-    version: 0.2.2
+    version: 0.2.3
     contractId: cdc_svi_county
     customProperties:
     - property: hosted
@@ -748,7 +748,7 @@ outputPorts:
   - name: cdc_tb_age_group
     description: CDC tuberculosis cases, percentages and incidence rates by age group, United States, 1993-2024 (Reported Tuberculosis in the United States, 2024).
     type: tables
-    version: 0.2.3
+    version: 0.2.4
     contractId: cdc_tb_age_group
     customProperties:
     - property: hosted
@@ -756,7 +756,7 @@ outputPorts:
   - name: cdc_tb_race_ethnicity
     description: CDC tuberculosis cases, percentages and incidence rates by race and ethnicity, United States, 1993-2024 (Reported Tuberculosis in the United States, 2024).
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_tb_race_ethnicity
     customProperties:
     - property: hosted
@@ -764,7 +764,7 @@ outputPorts:
   - name: cdc_tb_reporting_areas
     description: CDC tuberculosis cases and incidence rates by U.S. reporting area, 2023 and 2024 (Reported Tuberculosis in the United States, 2024).
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: cdc_tb_reporting_areas
     customProperties:
     - property: hosted
@@ -772,7 +772,7 @@ outputPorts:
   - name: cdc_vsd_pregnancy_flu_vax
     description: Weekly cumulative percent of pregnant women 18-49 years in Vaccine Safety Datalink sites who had a flu shot, overall and by race and ethnicity, 2019-20 season on.
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: cdc_vsd_pregnancy_flu_vax
     customProperties:
     - property: hosted
@@ -780,7 +780,7 @@ outputPorts:
   - name: census_ansi_county
     description: 2020 Census codes for counties and county equivalents
     type: tables
-    version: 0.1.2
+    version: 0.1.3
     contractId: census_ansi_county
     customProperties:
     - property: hosted
@@ -788,7 +788,7 @@ outputPorts:
   - name: census_ansi_place
     description: 2020 Census codes for incorporated places and census designated places
     type: tables
-    version: 0.1.2
+    version: 0.1.3
     contractId: census_ansi_place
     customProperties:
     - property: hosted
@@ -796,7 +796,7 @@ outputPorts:
   - name: census_ansi_state
     description: 2020 Census codes for states, the District of Columbia, Puerto Rico and the Island Areas
     type: tables
-    version: 0.1.2
+    version: 0.1.3
     contractId: census_ansi_state
     customProperties:
     - property: hosted
@@ -804,7 +804,7 @@ outputPorts:
   - name: census_county_pop
     description: Census Bureau county and state resident population estimates, the denominator for rates.
     type: tables
-    version: 0.4.0
+    version: 0.4.1
     contractId: census_county_pop
     customProperties:
     - property: hosted
@@ -812,7 +812,7 @@ outputPorts:
   - name: census_state_pop_age
     description: Census Bureau state resident population estimates by single year of age, sex, race and Hispanic origin, the denominator for age-specific and age-adjusted rates.
     type: tables
-    version: 0.3.0
+    version: 0.3.1
     contractId: census_state_pop_age
     customProperties:
     - property: hosted
@@ -1104,7 +1104,7 @@ outputPorts:
   - name: nchs_covid_deaths_age_state
     description: NCHS provisional counts of deaths involving COVID-19, pneumonia and influenza by state, sex and age group, January 2020 to September 2023 (NCHS stopped updating the table on 27 September 2023).
     type: tables
-    version: 0.3.1
+    version: 0.3.2
     contractId: nchs_covid_deaths_age_state
     customProperties:
     - property: hosted
@@ -1112,7 +1112,7 @@ outputPorts:
   - name: nchs_covid_deaths_week_state
     description: NCHS provisional counts of deaths involving COVID-19, pneumonia and influenza, and deaths from all causes, by state, New York City and the United States, by week, month and year since 2020.
     type: tables
-    version: 0.3.1
+    version: 0.3.2
     contractId: nchs_covid_deaths_week_state
     customProperties:
     - property: hosted
@@ -1120,7 +1120,7 @@ outputPorts:
   - name: nchs_resp_deaths_pct
     description: NCHS provisional weekly percent of all deaths involving COVID-19, influenza and RSV, by age, sex and race and Hispanic origin, United States.
     type: tables
-    version: 0.5.0
+    version: 0.5.1
     contractId: nchs_resp_deaths_pct
     customProperties:
     - property: hosted
@@ -1128,7 +1128,7 @@ outputPorts:
   - name: nchs_resp_deaths_week_age
     description: NCHS provisional weekly counts of deaths involving COVID-19, pneumonia and influenza by state, HHS region and age group of residence, weeks of 2020 to October 2023.
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: nchs_resp_deaths_week_age
     customProperties:
     - property: hosted

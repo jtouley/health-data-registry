@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/models/cauris_nndss_weekly.odcs.yaml
     contract_id: cauris_nndss_weekly
-    contract_version: 0.4.1
+    contract_version: 0.4.2
     primary_key: []
     conformed_dimensions:
       place:
@@ -198,8 +198,9 @@ models:
         name: cauris_nndss_weekly_is_total_row_not_null
   - name: mmwr_year
     data_type: bigint
-    description: The MMWR (epidemiological) year of the weekly table. CDC's footnote calls 2024 and 2025 provisional;
-      whether 2026 is, and when earlier years became final, is not stated.
+    description: The MMWR (epidemiological) year of the weekly table. CDC's footnote calls 2024 and 2025 provisional.
+      CDC's Readers' Guide says a year's data stay provisional until reconciled after it ends and are final about
+      10 months after it, so 2026 is provisional too.
     meta:
       logical_type: integer
       physical_type: BIGINT

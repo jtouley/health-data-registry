@@ -2,13 +2,16 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_arbonet_lac
 name: "ArboNET La Crosse virus disease: human cases by state of residence and year, 2003-2025"
-version: 0.2.1
+version: 0.2.2
 status: draft
 domain: infectious_disease
 description:
   purpose: "Human La Crosse virus disease cases reported to ArboNET by state of residence and year (probably of illness onset; not stated for the file), 2003 to 2025, for all disease cases and for neuroinvasive disease cases, as CDC publishes them behind the state map of its La Crosse virus historic data page."
   usage: "Read one type of case for one state and year. Neuroinvasive cases are part of all disease cases, so the two are never added; the cumulative 2003-2025 rows are never added to the yearly rows. Compare places and years with the neuroinvasive rows (CDC's advice)."
-  limitations: "Counts by state of residence, not of exposure; only states with at least one case have a row; no state incidence; few cases a year; non-neuroinvasive disease is under-reported; finalized as of September 16, 2026; the file carries no column descriptions."
+  limitations: "Counts by state of residence, not of exposure; only states with at least one case have a row; no state
+    incidence; few cases a year; non-neuroinvasive disease is under-reported; finalized as of September 16,
+    2026; the file carries no column descriptions. CDC: surveillance data for non-neuroinvasive disease should
+    not be used to make comparisons of disease activity between different locations or over time."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://www.cdc.gov/la-crosse-encephalitis/data-maps/historic-data.html", description: "CDC's historic data page: what ArboNET is, what 'All disease cases' includes, the limitations of ArboNET data and the finalization date (read 2026-12-11)"}
     - {type: businessDefinition, url: "https://www.cdc.gov/la-crosse-encephalitis/data-research/facts-stats/explore-human-data.json", description: "The page's dashboard config: the state map that reads this file, its title and its filters (Type of case, Year) (read 2026-12-11)"}
@@ -218,6 +221,8 @@ customProperties:
   - {property: unreliableRule, value: {kind: none, description: "None stated: the file suppresses no count. CDC's advice that non-neuroinvasive disease is under-reported and not for comparisons across places or years is in the catalog caveats (list_caveats, describe_dataset), in the count's measureMeaning (get_series), and in the semantic model's publisher_advice, which the analysis tools say, with the neuroinvasive figure beside it."}}
   - property: openQuestions
     value:
+      - CDC's national publication criteria count confirmed and probable cases of this disease. Do the historic file's
+        counts hold both?
       - "Freshness: the publisher's own update date is not stored, so load_within_refresh times our latest load against the annual cadence."
       - "Licence: neither the file nor the page states a licence; public-domain-us-federal assumed from its being a CDC work. Maintainer to confirm."
       - "Codebook: the file has no column descriptions and CDC publishes no data dictionary for it. Column meanings come from the page, its dashboard config and the file's own structure."
@@ -229,3 +234,15 @@ customProperties:
       - "Legend bands: CDC's bands are '1 to 3', '4 to 6', '7 to 10' and '>10'; display only, never read in place of the count."
       - "One file per disease: West Nile (cdc_arbonet_wnv) and the other ArboNET diseases each have their own file at their own address, so each is its own dataset. Reading them as one dataset with a disease column would need an adapter that reads several files."
       - "GBD: GBD 2023 has no La Crosse virus cause (the IHME connector, 11 Dec 2026). Mapping neuroinvasive disease to GBD's 'Encephalitis' would be a guess, so none is made. Maintainer to decide."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/la-crosse-encephalitis/data-maps/historic-data.html
+      quotes:
+        - "Surveillance data for non-neuroinvasive disease should not be used to make comparisons of disease activity between different locations or over time."
+      supports: CDC's advice against comparing non-neuroinvasive disease across places and years.
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/nndss/media/pdfs/2023-NNDSS-Publication-Criteria.pdf
+      supports: National surveillance counts confirmed and probable cases of this disease; the historic file does
+        not say which it holds. Read, with the historic-data page, for the year basis and missing states; they
+        don't say.

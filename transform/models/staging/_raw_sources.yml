@@ -770,7 +770,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_abcs_pneumococcal_serotypes.odcs.yaml
       load: snapshot
       load_key: []
@@ -821,7 +821,7 @@ sources:
       value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them
       (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.2.2
       contract: contracts/cdc_adult_vax_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -852,9 +852,9 @@ sources:
         the place and group vaccinated (column ''Estimate (%)''), from the Behavioral Risk Factor Surveillance System.
         Empty where CDC published a symbol instead of a number; the symbol is kept in estimate_as_published.); estimate_as_published
         (The estimate exactly as CDC published it, number or symbol: ''*'' (CDC''s description: data not collected,
-        its text cut short) and ''NR'' (published, not defined). Kept so a symbol is never lost when coverage_estimate
-        is empty. Required: a row with no estimate at all refuses the load (none on 2026-11-25, checked by the live
-        test); an empty text ('''') is kept as sent.)'
+        its text cut short) and ''NR'' (not reported, AdultVaxView Data Notes). Kept so a symbol is never lost when
+        coverage_estimate is empty. Required: a row with no estimate at all refuses the load (none on 2026-11-25,
+        checked by the live test); an empty text ('''') is kept as sent.)'
     - name: dimension
       data_type: varchar
       description: 'Publisher field dimension, as text; read into dimension (The group within that age group, as
@@ -915,7 +915,7 @@ sources:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.2.2
       contract: contracts/cdc_arbonet_eee.odcs.yaml
       load: snapshot
       load_key: []
@@ -987,7 +987,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.2.2
       contract: contracts/cdc_arbonet_jcv.odcs.yaml
       load: snapshot
       load_key: []
@@ -1058,7 +1058,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.2.2
       contract: contracts/cdc_arbonet_lac.odcs.yaml
       load: snapshot
       load_key: []
@@ -1129,7 +1129,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.2.2
       contract: contracts/cdc_arbonet_pow.odcs.yaml
       load: snapshot
       load_key: []
@@ -1200,7 +1200,7 @@ sources:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.2.2
       contract: contracts/cdc_arbonet_sle.odcs.yaml
       load: snapshot
       load_key: []
@@ -1271,7 +1271,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.2.2
       contract: contracts/cdc_arbonet_wnv.odcs.yaml
       load: snapshot
       load_key: []
@@ -1341,7 +1341,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/cdc_arln_cauris.odcs.yaml
       load: snapshot
       load_key: []
@@ -1433,7 +1433,7 @@ sources:
       as the publisher laid them out; staging reshapes them (codebook_decode). Only the full load the dataset''s
       LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_atlasplus_hepatitis.odcs.yaml
       load: snapshot
       load_key: []
@@ -1583,7 +1583,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.4.1
       contract: contracts/cdc_atlasplus_hiv_historic.odcs.yaml
       load: snapshot
       load_key: []
@@ -1723,7 +1723,7 @@ sources:
       them out; staging reshapes them (codebook_decode). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/cdc_atlasplus_sti.odcs.yaml
       load: snapshot
       load_key: []
@@ -1875,7 +1875,7 @@ sources:
       laid them out; staging reshapes them (codebook_decode). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_atlasplus_tb.odcs.yaml
       load: snapshot
       load_key: []
@@ -2022,7 +2022,7 @@ sources:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/cdc_beam_report.odcs.yaml
       load: snapshot
       load_key: []
@@ -2136,7 +2136,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.4.1
       contract: contracts/cdc_covid_adult_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -2250,7 +2250,7 @@ sources:
       the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.4.1
+      raw_contract_version: 0.4.2
       contract: contracts/cdc_covid_variants.odcs.yaml
       load: snapshot
       load_key: []
@@ -2345,7 +2345,7 @@ sources:
       wide table the adapter''s structural reshaping of them (see the staging model). Only the full load the dataset''s
       LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.3.2
       contract: contracts/cdc_covidnet_clinical.odcs.yaml
       load: snapshot
       load_key: []
@@ -2591,7 +2591,7 @@ sources:
       as the adapter hands them on, every value as text: the columns staging reads, as the publisher laid them out;
       staging reshapes them (mmwr_week_ending). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.6.0
+      raw_contract_version: 0.6.1
       contract: contracts/cdc_fluview_ilinet.odcs.yaml
       load: snapshot
       load_key: []
@@ -2764,7 +2764,7 @@ sources:
       publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.4.1
+      raw_contract_version: 0.4.2
       contract: contracts/cdc_foodnet_annual.odcs.yaml
       load: snapshot
       load_key: []
@@ -2889,7 +2889,7 @@ sources:
       as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see
       the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_hai_progress_clabsi.odcs.yaml
       load: snapshot
       load_key: []
@@ -2994,7 +2994,7 @@ sources:
       for a wide table the adapter''s structural reshaping of them (see the staging model). Only the full load the
       dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/cdc_haicviz_candidemia.odcs.yaml
       load: snapshot
       load_key: []
@@ -3159,7 +3159,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.4.1
       contract: contracts/cdc_haicviz_mugsi.odcs.yaml
       load: snapshot
       load_key: []
@@ -3213,7 +3213,7 @@ sources:
       every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_hcp_flu_vax_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -3352,7 +3352,7 @@ sources:
       as text: the columns staging reads, as the publisher laid them out; staging reshapes them (wide_to_long).
       Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.3
+      raw_contract_version: 0.2.4
       contract: contracts/cdc_hiv_diagnoses_characteristics.odcs.yaml
       load: snapshot
       load_key: []
@@ -3547,7 +3547,7 @@ sources:
       them on, every value as text: the columns staging reads, as the publisher laid them out; staging reshapes
       them (wide_to_long). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.3
+      raw_contract_version: 0.2.4
       contract: contracts/cdc_hiv_prevalence_characteristics.odcs.yaml
       load: snapshot
       load_key: []
@@ -3741,7 +3741,7 @@ sources:
       publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see the staging
       model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/cdc_hiv_surveillance_report.odcs.yaml
       load: snapshot
       load_key: []
@@ -3948,7 +3948,7 @@ sources:
       staging reads, as the publisher laid them out; staging reshapes them (label_columns). Only the full load the
       dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_iis_covid_doses.odcs.yaml
       load: snapshot
       load_key: []
@@ -4029,7 +4029,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_iis_flu_doses.odcs.yaml
       load: snapshot
       load_key: []
@@ -4091,7 +4091,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.0
+      raw_contract_version: 0.2.1
       contract: contracts/cdc_lyme_county.odcs.yaml
       load: snapshot
       load_key: []
@@ -4270,7 +4270,7 @@ sources:
       them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/cdc_nhanes_id_prevalence.odcs.yaml
       load: snapshot
       load_key: []
@@ -4366,7 +4366,7 @@ sources:
       table the adapter''s structural reshaping of them (see the staging model). Only the full load the dataset''s
       LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/cdc_nhsn_admission_levels.odcs.yaml
       load: snapshot
       load_key: []
@@ -4603,7 +4603,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.2.2
       contract: contracts/cdc_nhsn_hrd.odcs.yaml
       load: snapshot
       load_key: []
@@ -4980,7 +4980,8 @@ sources:
       description: 'Publisher field numconfc19newadmadult18to49per100k, as text; read into numconfc19newadmadult18to49per100k
         (CDC: "Number of new hospital admissions of adult patients ages 18 to 49 years with confirmed COVID-19 captured
         during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population). Empty in 338 of 22,043 rows on 2026-12-02, never a zero.)'
+        or added (population: NCHS 2023 Census Vintage; territories from the 2020 Census). Empty in 338 of 22,043
+        rows on 2026-12-02, never a zero.)'
     - name: numconfc19newadmadult50to64
       data_type: varchar
       description: 'Publisher field numconfc19newadmadult50to64, as text; read into numconfc19newadmadult50to64
@@ -4998,7 +4999,8 @@ sources:
       description: 'Publisher field numconfc19newadmadult50to64per100k, as text; read into numconfc19newadmadult50to64per100k
         (CDC: "Number of new hospital admissions of adult patients ages 50 to 64 years with confirmed COVID-19 captured
         during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
+        or added (population: NCHS 2023 Census Vintage; territories from the 2020 Census). Empty in 14,700 of 22,043
+        rows on 2026-12-02, never a zero.)'
     - name: numconfc19newadmadult65to74
       data_type: varchar
       description: 'Publisher field numconfc19newadmadult65to74, as text; read into numconfc19newadmadult65to74
@@ -5016,7 +5018,8 @@ sources:
       description: 'Publisher field numconfc19newadmadult65to74per100k, as text; read into numconfc19newadmadult65to74per100k
         (CDC: "Number of new hospital admissions of adult patients ages 65 to 74 years with confirmed COVID-19 captured
         during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
+        or added (population: NCHS 2023 Census Vintage; territories from the 2020 Census). Empty in 14,700 of 22,043
+        rows on 2026-12-02, never a zero.)'
     - name: numconfc19newadmadult75plus
       data_type: varchar
       description: 'Publisher field numconfc19newadmadult75plus, as text; read into numconfc19newadmadult75plus
@@ -5035,7 +5038,8 @@ sources:
       description: 'Publisher field numconfc19newadmadult75plusper100k, as text; read into numconfc19newadmadult75plusper100k
         (CDC: "Number of new hospital admissions of adult patients ages 75 years and above with confirmed COVID-19
         captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
+        or added (population: NCHS 2023 Census Vintage; territories from the 2020 Census). Empty in 14,700 of 22,043
+        rows on 2026-12-02, never a zero.)'
     - name: numconfc19newadmped0to4
       data_type: varchar
       description: 'Publisher field numconfc19newadmped0to4, as text; read into numconfc19newadmped0to4 (CDC: "Number
@@ -5053,7 +5057,8 @@ sources:
       description: 'Publisher field numconfc19newadmped0to4per100k, as text; read into numconfc19newadmped0to4per100k
         (CDC: "Number of new hospital admissions of pediatric patients ages 0 to 4 years with confirmed COVID-19
         captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population). Empty in 5,309 of 22,043 rows on 2026-12-02, never a zero.)'
+        or added (population: NCHS 2023 Census Vintage; territories from the 2020 Census). Empty in 5,309 of 22,043
+        rows on 2026-12-02, never a zero.)'
     - name: numconfc19newadmped5to17
       data_type: varchar
       description: 'Publisher field numconfc19newadmped5to17, as text; read into numconfc19newadmped5to17 (CDC:
@@ -5071,7 +5076,8 @@ sources:
       description: 'Publisher field numconfc19newadmped5to17per100k, as text; read into numconfc19newadmped5to17per100k
         (CDC: "Number of new hospital admissions of pediatric patients ages 5 to 17 years with confirmed COVID-19
         captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population). Empty in 5,376 of 22,043 rows on 2026-12-02, never a zero.)'
+        or added (population: NCHS 2023 Census Vintage; territories from the 2020 Census). Empty in 5,376 of 22,043
+        rows on 2026-12-02, never a zero.)'
     - name: numconfc19newadmunk
       data_type: varchar
       description: 'Publisher field numconfc19newadmunk, as text; read into numconfc19newadmunk (CDC: "Number of
@@ -5119,7 +5125,8 @@ sources:
       description: 'Publisher field numconfflunewadmadult18to49per100k, as text; read into numconfflunewadmadult18to49per100k
         (CDC: "Number of new hospital admissions of adult patients ages 18 to 49 years with confirmed Influenza
         captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
+        or added (population: NCHS 2023 Census Vintage; territories from the 2020 Census). Empty in 14,700 of 22,043
+        rows on 2026-12-02, never a zero.)'
     - name: numconfflunewadmadult50to64
       data_type: varchar
       description: 'Publisher field numconfflunewadmadult50to64, as text; read into numconfflunewadmadult50to64
@@ -5138,7 +5145,8 @@ sources:
       description: 'Publisher field numconfflunewadmadult50to64per100k, as text; read into numconfflunewadmadult50to64per100k
         (CDC: "Number of new hospital admissions of adult patients ages 50 to 64 years with confirmed Influenza
         captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
+        or added (population: NCHS 2023 Census Vintage; territories from the 2020 Census). Empty in 14,700 of 22,043
+        rows on 2026-12-02, never a zero.)'
     - name: numconfflunewadmadult65to74
       data_type: varchar
       description: 'Publisher field numconfflunewadmadult65to74, as text; read into numconfflunewadmadult65to74
@@ -5157,7 +5165,8 @@ sources:
       description: 'Publisher field numconfflunewadmadult65to74per100k, as text; read into numconfflunewadmadult65to74per100k
         (CDC: "Number of new hospital admissions of adult patients ages 65 to 74 years with confirmed Influenza
         captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
+        or added (population: NCHS 2023 Census Vintage; territories from the 2020 Census). Empty in 14,700 of 22,043
+        rows on 2026-12-02, never a zero.)'
     - name: numconfflunewadmadult75plus
       data_type: varchar
       description: 'Publisher field numconfflunewadmadult75plus, as text; read into numconfflunewadmadult75plus
@@ -5176,7 +5185,8 @@ sources:
       description: 'Publisher field numconfflunewadmadult75plusper100k, as text; read into numconfflunewadmadult75plusper100k
         (CDC: "Number of new hospital admissions of adult patients ages 75 years and above with confirmed Influenza
         captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
+        or added (population: NCHS 2023 Census Vintage; territories from the 2020 Census). Empty in 14,700 of 22,043
+        rows on 2026-12-02, never a zero.)'
     - name: numconfflunewadmped0to4
       data_type: varchar
       description: 'Publisher field numconfflunewadmped0to4, as text; read into numconfflunewadmped0to4 (CDC: "Number
@@ -5194,7 +5204,8 @@ sources:
       description: 'Publisher field numconfflunewadmped0to4per100k, as text; read into numconfflunewadmped0to4per100k
         (CDC: "Number of new hospital admissions of pediatric patients ages 0 to 4 years with confirmed Influenza
         captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
+        or added (population: NCHS 2023 Census Vintage; territories from the 2020 Census). Empty in 14,700 of 22,043
+        rows on 2026-12-02, never a zero.)'
     - name: numconfflunewadmped5to17
       data_type: varchar
       description: 'Publisher field numconfflunewadmped5to17, as text; read into numconfflunewadmped5to17 (CDC:
@@ -5212,7 +5223,8 @@ sources:
       description: 'Publisher field numconfflunewadmped5to17per100k, as text; read into numconfflunewadmped5to17per100k
         (CDC: "Number of new hospital admissions of pediatric patients ages 5 to 17 years with confirmed Influenza
         captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
+        or added (population: NCHS 2023 Census Vintage; territories from the 2020 Census). Empty in 14,700 of 22,043
+        rows on 2026-12-02, never a zero.)'
     - name: numconfflunewadmunk
       data_type: varchar
       description: 'Publisher field numconfflunewadmunk, as text; read into numconfflunewadmunk (CDC: "Number of
@@ -5262,8 +5274,8 @@ sources:
       description: 'Publisher field numconfrsvnewadmadult18to49per100k, as text; read into numconfrsvnewadmadult18to49per100k
         (CDC: "Number of new hospital admissions of adult patients ages 18 to 49 years with confirmed RSV captured
         during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population). RSV was voluntary until 2024-11-01 (see the table description). Empty in 14,700 of
-        22,043 rows on 2026-12-02, never a zero.)'
+        or added (population: NCHS 2023 Census Vintage; territories from the 2020 Census). RSV was voluntary until
+        2024-11-01 (see the table description). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: numconfrsvnewadmadult50to64
       data_type: varchar
       description: 'Publisher field numconfrsvnewadmadult50to64, as text; read into numconfrsvnewadmadult50to64
@@ -5283,8 +5295,8 @@ sources:
       description: 'Publisher field numconfrsvnewadmadult50to64per100k, as text; read into numconfrsvnewadmadult50to64per100k
         (CDC: "Number of new hospital admissions of adult patients ages 50 to 64 years with confirmed RSV captured
         during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population). RSV was voluntary until 2024-11-01 (see the table description). Empty in 14,700 of
-        22,043 rows on 2026-12-02, never a zero.)'
+        or added (population: NCHS 2023 Census Vintage; territories from the 2020 Census). RSV was voluntary until
+        2024-11-01 (see the table description). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: numconfrsvnewadmadult65to74
       data_type: varchar
       description: 'Publisher field numconfrsvnewadmadult65to74, as text; read into numconfrsvnewadmadult65to74
@@ -5304,8 +5316,8 @@ sources:
       description: 'Publisher field numconfrsvnewadmadult65to74per100k, as text; read into numconfrsvnewadmadult65to74per100k
         (CDC: "Number of new hospital admissions of adult patients ages 65 to 74 years with confirmed RSV captured
         during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population). RSV was voluntary until 2024-11-01 (see the table description). Empty in 14,700 of
-        22,043 rows on 2026-12-02, never a zero.)'
+        or added (population: NCHS 2023 Census Vintage; territories from the 2020 Census). RSV was voluntary until
+        2024-11-01 (see the table description). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: numconfrsvnewadmadult75plus
       data_type: varchar
       description: 'Publisher field numconfrsvnewadmadult75plus, as text; read into numconfrsvnewadmadult75plus
@@ -5325,8 +5337,8 @@ sources:
       description: 'Publisher field numconfrsvnewadmadult75plusper100k, as text; read into numconfrsvnewadmadult75plusper100k
         (CDC: "Number of new hospital admissions of adult patients ages 75 years and above with confirmed RSV captured
         during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population). RSV was voluntary until 2024-11-01 (see the table description). Empty in 14,700 of
-        22,043 rows on 2026-12-02, never a zero.)'
+        or added (population: NCHS 2023 Census Vintage; territories from the 2020 Census). RSV was voluntary until
+        2024-11-01 (see the table description). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: numconfrsvnewadmped0to4
       data_type: varchar
       description: 'Publisher field numconfrsvnewadmped0to4, as text; read into numconfrsvnewadmped0to4 (CDC: "Number
@@ -5346,8 +5358,8 @@ sources:
       description: 'Publisher field numconfrsvnewadmped0to4per100k, as text; read into numconfrsvnewadmped0to4per100k
         (CDC: "Number of new hospital admissions of pediatric patients ages 0 to 4 years with confirmed RSV captured
         during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population). RSV was voluntary until 2024-11-01 (see the table description). Empty in 14,700 of
-        22,043 rows on 2026-12-02, never a zero.)'
+        or added (population: NCHS 2023 Census Vintage; territories from the 2020 Census). RSV was voluntary until
+        2024-11-01 (see the table description). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: numconfrsvnewadmped5to17
       data_type: varchar
       description: 'Publisher field numconfrsvnewadmped5to17, as text; read into numconfrsvnewadmped5to17 (CDC:
@@ -5367,8 +5379,8 @@ sources:
       description: 'Publisher field numconfrsvnewadmped5to17per100k, as text; read into numconfrsvnewadmped5to17per100k
         (CDC: "Number of new hospital admissions of pediatric patients ages 5 to 17 years with confirmed RSV captured
         during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed
-        or added (population). RSV was voluntary until 2024-11-01 (see the table description). Empty in 14,700 of
-        22,043 rows on 2026-12-02, never a zero.)'
+        or added (population: NCHS 2023 Census Vintage; territories from the 2020 Census). RSV was voluntary until
+        2024-11-01 (see the table description). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: numconfrsvnewadmunk
       data_type: varchar
       description: 'Publisher field numconfrsvnewadmunk, as text; read into numconfrsvnewadmunk (CDC: "Number of
@@ -6418,8 +6430,9 @@ sources:
       data_type: varchar
       description: 'Publisher field totalconfc19newadmadultper100k, as text; read into totalconfc19newadmadultper100k
         (CDC: "Number of new hospital admissions of adult patients with confirmed COVID-19 captured during the reporting
-        week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population).
-        Empty in 338 of 22,043 rows on 2026-12-02, never a zero.)'
+        week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
+        NCHS 2023 Census Vintage; territories from the 2020 Census). Empty in 338 of 22,043 rows on 2026-12-02,
+        never a zero.)'
     - name: totalconfc19newadmcumulativeseasonalsum
       data_type: varchar
       description: 'Publisher field totalconfc19newadmcumulativeseasonalsum, as text; read into totalconfc19newadmcumulativeseasonalsum
@@ -6466,8 +6479,9 @@ sources:
       data_type: varchar
       description: 'Publisher field totalconfc19newadmpedper100k, as text; read into totalconfc19newadmpedper100k
         (CDC: "Number of new hospital admissions of pediatric patients with confirmed COVID-19 captured during the
-        reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population).
-        Empty in 356 of 22,043 rows on 2026-12-02, never a zero.)'
+        reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
+        NCHS 2023 Census Vintage; territories from the 2020 Census). Empty in 356 of 22,043 rows on 2026-12-02,
+        never a zero.)'
     - name: totalconfc19newadmpedper_1
       data_type: varchar
       description: 'Publisher field totalconfc19newadmpedper_1, as text; read into totalconfc19newadmpedper_1 (CDC:
@@ -6478,8 +6492,9 @@ sources:
       data_type: varchar
       description: 'Publisher field totalconfc19newadmper100k, as text; read into totalconfc19newadmper100k (CDC:
         "Number of new hospital admissions of patients with confirmed COVID-19 captured during the reporting week
-        (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population). Empty
-        in 338 of 22,043 rows on 2026-12-02, never a zero.)'
+        (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population: NCHS
+        2023 Census Vintage; territories from the 2020 Census). Empty in 338 of 22,043 rows on 2026-12-02, never
+        a zero.)'
     - name: totalconfc19newadmpercho
       data_type: varchar
       description: 'Publisher field totalconfc19newadmpercho, as text; read into totalconfc19newadmpercho (CDC:
@@ -6497,13 +6512,15 @@ sources:
       description: 'Publisher field totalconfc19newadmperchosprepabove80pct, as text; read into totalconfc19newadmperchosprepabove80pct
         (CDC: "Binary indicator of jurisdictions with greater than 80% of total hospitals reporting new admissions
         of patients with confirmed COVID-19 for Sunday through Saturday of the reporting week". CDC''s binary indicator,
-        0 or 1; which value means above isn''t established. Empty in 0 of 22,043 rows on 2026-12-02, never a zero.)'
+        0 or 1; 1 means above (CDC names the indicator, and the published percents agree, checked by arithmetic
+        for the COVID-19 80% flag on 2026-12-26). Empty in 0 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: totalconfc19newadmperchosprepabove90pct
       data_type: varchar
       description: 'Publisher field totalconfc19newadmperchosprepabove90pct, as text; read into totalconfc19newadmperchosprepabove90pct
         (CDC: "Binary indicator of jurisdictions with greater than 90% of total hospitals reporting new admissions
         of patients with confirmed COVID-19 for Sunday through Saturday of the reporting week". CDC''s binary indicator,
-        0 or 1; which value means above isn''t established. Empty in 0 of 22,043 rows on 2026-12-02, never a zero.)'
+        0 or 1; 1 means above (CDC names the indicator, and the published percents agree, checked by arithmetic
+        for the COVID-19 80% flag on 2026-12-26). Empty in 0 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: totalconffluhosppats
       data_type: varchar
       description: 'Publisher field totalconffluhosppats, as text; read into totalconffluhosppats (CDC: "Total number
@@ -6591,8 +6608,9 @@ sources:
       data_type: varchar
       description: 'Publisher field totalconfflunewadmadultper100k, as text; read into totalconfflunewadmadultper100k
         (CDC: "Number of new hospital admissions of adult patients with confirmed Influenza captured during the
-        reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population).
-        Empty in 12,553 of 22,043 rows on 2026-12-02, never a zero.)'
+        reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
+        NCHS 2023 Census Vintage; territories from the 2020 Census). Empty in 12,553 of 22,043 rows on 2026-12-02,
+        never a zero.)'
     - name: totalconfflunewadmcumulativeseasonalsum
       data_type: varchar
       description: 'Publisher field totalconfflunewadmcumulativeseasonalsum, as text; read into totalconfflunewadmcumulativeseasonalsum
@@ -6640,7 +6658,8 @@ sources:
       description: 'Publisher field totalconfflunewadmpedper100k, as text; read into totalconfflunewadmpedper100k
         (CDC: "Number of new hospital admissions of pediatric patients with confirmed Influenza captured during
         the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added
-        (population). Empty in 12,559 of 22,043 rows on 2026-12-02, never a zero.)'
+        (population: NCHS 2023 Census Vintage; territories from the 2020 Census). Empty in 12,559 of 22,043 rows
+        on 2026-12-02, never a zero.)'
     - name: totalconfflunewadmpedper_1
       data_type: varchar
       description: 'Publisher field totalconfflunewadmpedper_1, as text; read into totalconfflunewadmpedper_1 (CDC:
@@ -6651,8 +6670,9 @@ sources:
       data_type: varchar
       description: 'Publisher field totalconfflunewadmper100k, as text; read into totalconfflunewadmper100k (CDC:
         "Number of new hospital admissions of patients with confirmed Influenza captured during the reporting week
-        (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population). Empty
-        in 893 of 22,043 rows on 2026-12-02, never a zero.)'
+        (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population: NCHS
+        2023 Census Vintage; territories from the 2020 Census). Empty in 893 of 22,043 rows on 2026-12-02, never
+        a zero.)'
     - name: totalconfflunewadmpercho
       data_type: varchar
       description: 'Publisher field totalconfflunewadmpercho, as text; read into totalconfflunewadmpercho (CDC:
@@ -6670,13 +6690,15 @@ sources:
       description: 'Publisher field totalconfflunewadmperchosprepabove80pct, as text; read into totalconfflunewadmperchosprepabove80pct
         (CDC: "Binary indicator of jurisdictions with greater than 80% of total hospitals reporting new admissions
         of patients with confirmed influenza for Sunday through Saturday of the reporting week". CDC''s binary indicator,
-        0 or 1; which value means above isn''t established. Empty in 0 of 22,043 rows on 2026-12-02, never a zero.)'
+        0 or 1; 1 means above (CDC names the indicator, and the published percents agree, checked by arithmetic
+        for the COVID-19 80% flag on 2026-12-26). Empty in 0 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: totalconfflunewadmperchosprepabove90pct
       data_type: varchar
       description: 'Publisher field totalconfflunewadmperchosprepabove90pct, as text; read into totalconfflunewadmperchosprepabove90pct
         (CDC: "Binary indicator of jurisdictions with greater than 90% of total hospitals reporting new admissions
         of patients with confirmed influenza for Sunday through Saturday of the reporting week". CDC''s binary indicator,
-        0 or 1; which value means above isn''t established. Empty in 0 of 22,043 rows on 2026-12-02, never a zero.)'
+        0 or 1; 1 means above (CDC names the indicator, and the published percents agree, checked by arithmetic
+        for the COVID-19 80% flag on 2026-12-26). Empty in 0 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: totalconfnewadmcumulativeseasonalsum
       data_type: varchar
       description: 'Publisher field totalconfnewadmcumulativeseasonalsum, as text; read into totalconfnewadmcumulativeseasonalsum
@@ -6774,9 +6796,9 @@ sources:
       data_type: varchar
       description: 'Publisher field totalconfrsvnewadmadultper100k, as text; read into totalconfrsvnewadmadultper100k
         (CDC: "Number of new hospital admissions of adult patients with confirmed RSV captured during the reporting
-        week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population).
-        RSV was voluntary until 2024-11-01 (see the table description). Empty in 12,461 of 22,043 rows on 2026-12-02,
-        never a zero.)'
+        week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
+        NCHS 2023 Census Vintage; territories from the 2020 Census). RSV was voluntary until 2024-11-01 (see the
+        table description). Empty in 12,461 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: totalconfrsvnewadmcumulativeseasonalsum
       data_type: varchar
       description: 'Publisher field totalconfrsvnewadmcumulativeseasonalsum, as text; read into totalconfrsvnewadmcumulativeseasonalsum
@@ -6826,9 +6848,9 @@ sources:
       data_type: varchar
       description: 'Publisher field totalconfrsvnewadmpedper100k, as text; read into totalconfrsvnewadmpedper100k
         (CDC: "Number of new hospital admissions of pediatric patients with confirmed RSV captured during the reporting
-        week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population).
-        RSV was voluntary until 2024-11-01 (see the table description). Empty in 12,461 of 22,043 rows on 2026-12-02,
-        never a zero.)'
+        week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
+        NCHS 2023 Census Vintage; territories from the 2020 Census). RSV was voluntary until 2024-11-01 (see the
+        table description). Empty in 12,461 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: totalconfrsvnewadmpedper_1
       data_type: varchar
       description: 'Publisher field totalconfrsvnewadmpedper_1, as text; read into totalconfrsvnewadmpedper_1 (CDC:
@@ -6839,8 +6861,9 @@ sources:
       data_type: varchar
       description: 'Publisher field totalconfrsvnewadmper100k, as text; read into totalconfrsvnewadmper100k (CDC:
         "Number of new hospital admissions of patients with confirmed RSV captured during the reporting week (Sunday
-        - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population). RSV was voluntary
-        until 2024-11-01 (see the table description). Empty in 12,458 of 22,043 rows on 2026-12-02, never a zero.)'
+        - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population: NCHS 2023 Census
+        Vintage; territories from the 2020 Census). RSV was voluntary until 2024-11-01 (see the table description).
+        Empty in 12,458 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: totalconfrsvnewadmpercho
       data_type: varchar
       description: 'Publisher field totalconfrsvnewadmpercho, as text; read into totalconfrsvnewadmpercho (CDC:
@@ -6858,13 +6881,15 @@ sources:
       description: 'Publisher field totalconfrsvnewadmperchosprepabove80pct, as text; read into totalconfrsvnewadmperchosprepabove80pct
         (CDC: "Binary indicator of jurisdictions with greater than 80% of total hospitals reporting new admissions
         of patients with confirmed RSV for Sunday through Saturday of the reporting week". CDC''s binary indicator,
-        0 or 1; which value means above isn''t established. Empty in 0 of 22,043 rows on 2026-12-02, never a zero.)'
+        0 or 1; 1 means above (CDC names the indicator, and the published percents agree, checked by arithmetic
+        for the COVID-19 80% flag on 2026-12-26). Empty in 0 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: totalconfrsvnewadmperchosprepabove90pct
       data_type: varchar
       description: 'Publisher field totalconfrsvnewadmperchosprepabove90pct, as text; read into totalconfrsvnewadmperchosprepabove90pct
         (CDC: "Binary indicator of jurisdictions with greater than 90% of total hospitals reporting new admissions
         of patients with confirmed RSV for Sunday through Saturday of the reporting week". CDC''s binary indicator,
-        0 or 1; which value means above isn''t established. Empty in 0 of 22,043 rows on 2026-12-02, never a zero.)'
+        0 or 1; 1 means above (CDC names the indicator, and the published percents agree, checked by arithmetic
+        for the COVID-19 80% flag on 2026-12-26). Empty in 0 of 22,043 rows on 2026-12-02, never a zero.)'
     - name: weekendingdate
       data_type: varchar
       description: 'Publisher field weekendingdate, as text; read into week_end (CDC: "MMWR week end date" (Week
@@ -6884,7 +6909,7 @@ sources:
       for a wide table the adapter''s structural reshaping of them (see the staging model). Only the full load the
       dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.3.2
       contract: contracts/cdc_nhsn_nursing_home_resp.odcs.yaml
       load: snapshot
       load_key: []
@@ -6994,7 +7019,8 @@ sources:
     - name: pct_totresuptodate
       data_type: varchar
       description: Publisher field pct_totresuptodate, as text; read into pct_totresuptodate (Percentage of residents
-        up to date with COVID-19 vaccines during the week (column description).)
+        up to date with COVID-19 vaccines during the week (column description), among residents who stayed at least
+        one day (24 hours) that week (NHSN protocol).)
     - name: survweekend
       data_type: varchar
       description: Publisher field survweekend, as text; read into survweekend (Week of data collection, its end
@@ -7016,7 +7042,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/cdc_nis_child_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -7111,7 +7137,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/cdc_nis_teen_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -7200,7 +7226,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.4.1
       contract: contracts/cdc_nndss_annual_tables.odcs.yaml
       load: snapshot
       load_key: []
@@ -7288,7 +7314,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.9.0
+      raw_contract_version: 0.9.1
       contract: contracts/cdc_nndss_weekly.odcs.yaml
       load: snapshot
       load_key: []
@@ -7408,7 +7434,7 @@ sources:
       as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see
       the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/cdc_nors_outbreaks.odcs.yaml
       load: snapshot
       load_key: []
@@ -7546,7 +7572,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_nrevss_covid_regions.odcs.yaml
       load: snapshot
       load_key: []
@@ -7568,8 +7594,8 @@ sources:
     - name: level
       data_type: varchar
       description: 'Publisher field level, as text; read into level (Geographic level: National for the United States,
-        or HHS Region 1 to Region 10 (column level: ''Geographic level (national or HHS Region)''). Which states
-        make up each region is not in this table.)'
+        or HHS Region 1 to Region 10 (column level: ''Geographic level (national or HHS Region)''). The states in
+        each region are on HHS''s regional offices page, which the dataset description links.)'
     - name: mmwrweek_end
       data_type: varchar
       description: Publisher field mmwrweek_end, as text; read into week_end (The Saturday that ends the reported
@@ -7626,7 +7652,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_nrevss_enteric_positivity.odcs.yaml
       load: snapshot
       load_key: []
@@ -7688,7 +7714,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.3.2
       contract: contracts/cdc_nrevss_positivity.odcs.yaml
       load: snapshot
       load_key: []
@@ -7715,7 +7741,8 @@ sources:
       description: 'Publisher field week_end, as text; read into week_end (The Saturday that ends the MMWR week
         (column description: ''Date of Saturday of the MMWR week''). For COVID-19 and RSV, the week the tests were
         performed (dataset description: laboratories report ''the total number of SARS-CoV-2 and RSV tests performed
-        that week''); which date puts an influenza test in a week is not stated.)'
+        that week''); influenza tests are also placed in the week the test was positive or performed (CDC''s FluView
+        surveillance methods).)'
     - name: _snapshot_id
       data_type: varchar
       description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
@@ -7730,7 +7757,7 @@ sources:
       the adapter''s structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST
       pointer names is read.'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.3.2
       contract: contracts/cdc_nssp_ed_demographics.odcs.yaml
       load: snapshot
       load_key: []
@@ -7783,7 +7810,7 @@ sources:
       or for a wide table the adapter''s structural reshaping of them (see the staging model). Only the full load
       the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.2.1
+      raw_contract_version: 0.2.2
       contract: contracts/cdc_nssp_ed_trajectories.odcs.yaml
       load: snapshot
       load_key: []
@@ -7884,9 +7911,9 @@ sources:
       data_type: varchar
       description: 'Publisher field percent_visits_combined, as text; read into percent_visits_combined (Percent
         of all emergency department visits in the week that were for COVID-19, influenza or RSV combined: CDC''s
-        published combined figure. How CDC builds it is in the NSSP Companion Guide, not in the data; it is never
-        computed here by adding the three virus columns. Empty in more rows than the single-virus columns (245,165
-        of 692,881 rows filled on 2026-11-25).)'
+        published combined figure. It counts a visit once if it has any one or more of the three (CDC''s column
+        description in the demographic table, data.cdc.gov 7xva-uux8); it is never computed here by adding the three
+        virus columns. Empty in more rows than the single-virus columns (245,165 of 692,881 rows filled on 2026-11-25).)'
     - name: percent_visits_covid
       data_type: varchar
       description: Publisher field percent_visits_covid, as text; read into percent_visits_covid (Percent of all
@@ -7944,7 +7971,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.4.1
       contract: contracts/cdc_nssp_lab_positivity.odcs.yaml
       load: snapshot
       load_key: []
@@ -8014,7 +8041,7 @@ sources:
       every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_nursing_home_vax_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -8086,7 +8113,7 @@ sources:
       for a wide table the adapter''s structural reshaping of them (see the staging model). Only the full load the
       dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/cdc_nvsn_positivity.odcs.yaml
       load: snapshot
       load_key: []
@@ -8140,7 +8167,7 @@ sources:
       each question and runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the
       var live_only_models set.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/cdc_nwss_h5.odcs.yaml
       load: snapshot
       load_key: []
@@ -8205,7 +8232,9 @@ sources:
     - name: pcr_target_detect
       data_type: varchar
       description: 'Publisher field pcr_target_detect, as text; read into pcr_target_detect (Whether the target
-        was detected in the sample: ''yes'' or ''no'', calculated after gene target aggregation (column description).)'
+        was detected in the sample: ''yes'' or ''no'', calculated after gene target aggregation (column description).
+        CDC''s data dictionary (v1.4) counts a State_Territory result at or above the limit of detection, and a
+        WastewaterSCAN or CDC_Verily result above zero.)'
     - name: pcr_target_units
       data_type: varchar
       description: 'Publisher field pcr_target_units, as text; read into pcr_target_units (Units of the concentration:
@@ -8262,7 +8291,7 @@ sources:
       runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/cdc_nwss_measles.odcs.yaml
       load: snapshot
       load_key: []
@@ -8327,7 +8356,9 @@ sources:
     - name: pcr_target_detect
       data_type: varchar
       description: 'Publisher field pcr_target_detect, as text; read into pcr_target_detect (Whether the target
-        was detected in the sample: ''yes'' or ''no'', calculated after gene target aggregation (column description).)'
+        was detected in the sample: ''yes'' or ''no'', calculated after gene target aggregation (column description).
+        CDC''s data dictionary (v1.4) counts a State_Territory result at or above the limit of detection, and a
+        WastewaterSCAN or CDC_Verily result above zero.)'
     - name: pcr_target_units
       data_type: varchar
       description: 'Publisher field pcr_target_units, as text; read into pcr_target_units (Units of the concentration:
@@ -8384,7 +8415,7 @@ sources:
       runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
       set.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/cdc_nwss_mpox.odcs.yaml
       load: snapshot
       load_key: []
@@ -8449,7 +8480,9 @@ sources:
     - name: pcr_target_detect
       data_type: varchar
       description: 'Publisher field pcr_target_detect, as text; read into pcr_target_detect (Whether the target
-        was detected in the sample: ''yes'' or ''no'', calculated after gene target aggregation (column description).)'
+        was detected in the sample: ''yes'' or ''no'', calculated after gene target aggregation (column description).
+        CDC''s data dictionary (v1.4) counts a State_Territory result at or above the limit of detection, and a
+        WastewaterSCAN or CDC_Verily result above zero.)'
     - name: pcr_target_units
       data_type: varchar
       description: 'Publisher field pcr_target_units, as text; read into pcr_target_units (Units of the concentration:
@@ -8505,7 +8538,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/cdc_nwss_wval.odcs.yaml
       load: snapshot
       load_key: []
@@ -8616,7 +8649,7 @@ sources:
       never in the lake. The server reads it from the publisher on each question and runs these models in memory;
       dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_outpatient_antibiotic_rx.odcs.yaml
       load: snapshot
       load_key: []
@@ -8684,7 +8717,7 @@ sources:
       value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them
       (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_preliminary_covid_burden_estimates.odcs.yaml
       load: snapshot
       load_key: []
@@ -8732,7 +8765,7 @@ sources:
       as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping of them (see
       the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_preliminary_rsv_burden_estimates.odcs.yaml
       load: snapshot
       load_key: []
@@ -8873,7 +8906,7 @@ sources:
       own fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.4.1
       contract: contracts/cdc_rsv_adult_coverage.odcs.yaml
       load: snapshot
       load_key: []
@@ -8981,7 +9014,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.3.2
       contract: contracts/cdc_rsvnet_clinical.odcs.yaml
       load: snapshot
       load_key: []
@@ -9056,7 +9089,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.4.1
       contract: contracts/cdc_schoolvaxview_kindergarten.odcs.yaml
       load: snapshot
       load_key: []
@@ -9149,8 +9182,8 @@ sources:
     - name: vaccine
       data_type: varchar
       description: Publisher field vaccine, as text; read into vaccine (The vaccine the row is for, as CDC names
-        it, or 'Exemption' for exemption rows (column 'Vaccine/Exemption'). 'MMR (PAC)' is a separate MMR measure
-        whose meaning isn't established ('MMR (PAC)').)
+        it, or 'Exemption' for exemption rows (column 'Vaccine/Exemption'). 'MMR (PAC)' is potentially achievable
+        MMR coverage (percent up to date plus percent not up to date and not exempt), not measured coverage.)
     - name: year_season
       data_type: varchar
       description: Publisher field year_season, as text; read into year_season (The school year, as CDC writes it
@@ -9169,7 +9202,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.4.1
       contract: contracts/cdc_sti_annual.odcs.yaml
       load: snapshot
       load_key: []
@@ -9287,7 +9320,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.3.2
       contract: contracts/cdc_sti_state_rates.odcs.yaml
       load: snapshot
       load_key: []
@@ -9408,7 +9441,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.2.2
+      raw_contract_version: 0.2.3
       contract: contracts/cdc_svi_county.odcs.yaml
       load: snapshot
       load_key: []
@@ -9540,7 +9573,7 @@ sources:
       as the publisher laid them out; staging reshapes them (column_groups). Only the full load the dataset''s LATEST
       pointer names is read.'
     meta:
-      raw_contract_version: 0.2.3
+      raw_contract_version: 0.2.4
       contract: contracts/cdc_tb_age_group.odcs.yaml
       load: snapshot
       load_key: []
@@ -9759,7 +9792,7 @@ sources:
       reads, as the publisher laid them out; staging reshapes them (column_groups). Only the full load the dataset''s
       LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/cdc_tb_race_ethnicity.odcs.yaml
       load: snapshot
       load_key: []
@@ -10078,7 +10111,7 @@ sources:
       laid them out; staging reshapes them (wide_to_long). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/cdc_tb_reporting_areas.odcs.yaml
       load: snapshot
       load_key: []
@@ -10193,7 +10226,7 @@ sources:
       fields, or for a wide table the adapter''s structural reshaping of them (see the staging model). Only the
       full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/cdc_vsd_pregnancy_flu_vax.odcs.yaml
       load: snapshot
       load_key: []
@@ -10250,7 +10283,7 @@ sources:
       on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural reshaping
       of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.2
+      raw_contract_version: 0.1.3
       contract: contracts/census_ansi_county.odcs.yaml
       load: snapshot
       load_key: []
@@ -10323,7 +10356,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.1.2
+      raw_contract_version: 0.1.3
       contract: contracts/census_ansi_place.odcs.yaml
       load: snapshot
       load_key: []
@@ -10407,7 +10440,7 @@ sources:
       the adapter''s structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST
       pointer names is read.'
     meta:
-      raw_contract_version: 0.1.2
+      raw_contract_version: 0.1.3
       contract: contracts/census_ansi_state.odcs.yaml
       load: snapshot
       load_key: []
@@ -10468,7 +10501,7 @@ sources:
       the publisher laid them out; staging reshapes them (wide_to_long). Only the full load the dataset''s LATEST
       pointer names is read.'
     meta:
-      raw_contract_version: 0.4.0
+      raw_contract_version: 0.4.1
       contract: contracts/census_county_pop.odcs.yaml
       load: snapshot
       load_key: []
@@ -10569,7 +10602,7 @@ sources:
       text: the columns staging reads, as the publisher laid them out; staging reshapes them (wide_to_long). Only
       the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.3.1
       contract: contracts/census_state_pop_age.odcs.yaml
       load: snapshot
       load_key: []
@@ -14285,7 +14318,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.3.2
       contract: contracts/nchs_covid_deaths_age_state.odcs.yaml
       load: snapshot
       load_key: []
@@ -14360,9 +14393,10 @@ sources:
         1 to 9.)'
     - name: pneumonia_deaths
       data_type: varchar
-      description: 'Publisher field pneumonia_deaths, as text; read into pneumonia_deaths (Deaths involving pneumonia
-        in the period, jurisdiction, sex and age group (column ''Pneumonia Deaths'': ICD-10 codes J12.0-J18.9),
-        any organism. Empty where NCHS suppressed a count from 1 to 9.)'
+      description: Publisher field pneumonia_deaths, as text; read into pneumonia_deaths (Deaths involving pneumonia
+        in the period, jurisdiction, sex and age group (column 'Pneumonia Deaths'; deaths that also involve influenza
+        are left out, NCHS technical notes; ICD-10 codes J12.0-J18.9), any organism. Empty where NCHS suppressed
+        a count from 1 to 9.)
     - name: pneumonia_influenza_or_covid
       data_type: varchar
       description: 'Publisher field pneumonia_influenza_or_covid, as text; read into pneumonia_influenza_or_covid
@@ -14405,7 +14439,7 @@ sources:
       hands them on, every value as text: the publisher''s own fields, or for a wide table the adapter''s structural
       reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.1
+      raw_contract_version: 0.3.2
       contract: contracts/nchs_covid_deaths_week_state.odcs.yaml
       load: snapshot
       load_key: []
@@ -14484,8 +14518,9 @@ sources:
     - name: pneumonia_deaths
       data_type: varchar
       description: 'Publisher field pneumonia_deaths, as text; read into pneumonia_deaths (Deaths involving pneumonia
-        in the period and jurisdiction (column ''Pneumonia Deaths'': ICD-10 codes J12.0-J18.9), any organism. Empty
-        where NCHS suppressed a count from 1 to 9.)'
+        in the period and jurisdiction (column ''Pneumonia Deaths'': ICD-10 codes J12.0-J18.9), any organism; deaths
+        that also involve influenza are left out (NCHS technical notes). Empty where NCHS suppressed a count from
+        1 to 9.)'
     - name: pneumonia_influenza_or_covid_19_deaths
       data_type: varchar
       description: 'Publisher field pneumonia_influenza_or_covid_19_deaths, as text; read into pneumonia_influenza_or_covid_19_deaths
@@ -14529,7 +14564,7 @@ sources:
       structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST pointer names
       is read.'
     meta:
-      raw_contract_version: 0.5.0
+      raw_contract_version: 0.5.1
       contract: contracts/nchs_resp_deaths_pct.odcs.yaml
       load: snapshot
       load_key: []
@@ -14636,7 +14671,7 @@ sources:
       the adapter''s structural reshaping of them (see the staging model). Only the full load the dataset''s LATEST
       pointer names is read.'
     meta:
-      raw_contract_version: 0.1.0
+      raw_contract_version: 0.1.1
       contract: contracts/nchs_resp_deaths_week_age.odcs.yaml
       load: snapshot
       load_key: []
@@ -14713,8 +14748,9 @@ sources:
     - name: pneumonia_deaths
       data_type: varchar
       description: Publisher field pneumonia_deaths, as text; read into pneumonia_deaths (Deaths with pneumonia
-        (ICD-10 codes J12.0-J18.9) in the week, jurisdiction and age group (column 'Pneumonia Deaths'). Empty where
-        NCHS suppressed a count from 1 to 9 (never shown as 0; a published 0 is a real 0).)
+        (ICD-10 codes J12.0-J18.9) in the week, jurisdiction and age group (column 'Pneumonia Deaths'; deaths that
+        also involve influenza are left out, NCHS technical notes). Empty where NCHS suppressed a count from 1 to
+        9 (never shown as 0; a published 0 is a real 0).)
     - name: pneumonia_influenza_or_covid
       data_type: varchar
       description: Publisher field pneumonia_influenza_or_covid, as text; read into pneumonia_influenza_or_covid

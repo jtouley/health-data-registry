@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_preliminary_covid_burden_estimates
 name: Preliminary U.S. COVID-19 Burden Estimates
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -247,3 +247,18 @@ customProperties:
       - "Does a later load revise earlier weeks' rows? Each load is kept so an answer can name the load it came from."
       - "The bounds read as rounded figures; CDC does not state the rounding."
       - "Proposed GBD key (catalog gbd.causes): a maintainer reviews it."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/covid/php/surveillance/about-burden-estimates.html
+      quotes:
+      - once sufficient data are available for producing stable estimates
+      supports: When a season's estimates start.
+    - retrieved_at: '2026-12-26'
+      url: https://data.cdc.gov/api/views/ahrf-yqdt.json
+      supports: Read for duplicate rows, other missing weeks, rounding and reliability; it does not say.
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/covid/php/surveillance/burden-estimates.html
+      quotes:
+      - are considered final when all data for that
+      supports: When estimates become final. It does not explain duplicate rows, rounding or gaps in later weeks.

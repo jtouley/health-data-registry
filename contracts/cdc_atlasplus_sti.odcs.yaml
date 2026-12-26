@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_atlasplus_sti
 name: "NCHHSTP AtlasPlus: chlamydia, gonorrhea and syphilis by state, race/ethnicity, sex and age group, 2000-2024"
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
@@ -477,6 +477,20 @@ customProperties:
     value:
       - "Licence: AtlasPlus states no licence; public-domain-us-federal assumed from its being a CDC work. Maintainer to confirm."
       - "Column positions: the 16 positions are read from AtlasPlus's page script (2026-12-12), not from a CDC data dictionary. Ask CDC to confirm the order and the meaning of positions 11 to 15 (ADR 0023, open question 3)."
-      - "Suppressed rows with a count: on 2026-12-12, 2,430 of 10,452 'Data suppressed' rows for 2020-2023 carried a count. Kept as sent with the code beside them; whether CDC means the count to be read is not stated."
+      - "Suppressed rows with a count: on 2026-12-12, 2,430 of 10,452 'Data suppressed' rows for 2020-2023 carried a count. Kept
+        as sent with the code beside them. AtlasPlus's page script shows the count and withholds only the rate on
+        rows coded 401 or 402."
       - "'Unknown' race and age: CDC's codebook lists 'Unknown' as a race/ethnicity group and an age group, but its notes say cases missing race are left out of rates by race. Rates on 'Unknown' rows are read as sent; what population CDC divides them by is not stated."
       - "Year 2024: the codebook's STI combinations run to 2024 while the technical notes describe data to 2023 with 2024 provisional and national only. Kept as served."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://gis.cdc.gov/api/AtlasPlus/getFootnotes
+      quotes:
+      - gonorrhea case notifications with an invalid case classification status were excluded beginning in 2023.
+      supports: Suppression rules, invalid case classification status; no statement on rates of 'Unknown' rows.
+    - retrieved_at: '2026-12-26'
+      url: https://gis.cdc.gov/grasp/nchhstpatlas/Scripts/2.bundle.js
+      quotes:
+      - h={401:"Data suppressed",402:"Data not available"
+      supports: Which figure each suppression code withholds on AtlasPlus's own page (401 and 402 show the count).

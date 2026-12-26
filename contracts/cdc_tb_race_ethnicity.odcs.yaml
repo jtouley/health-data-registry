@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_tb_race_ethnicity
 name: "Tuberculosis Cases, Percentages and Incidence Rates per 100,000 Population by Race and Ethnicity: United States, 1993-2024"
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
@@ -272,3 +272,8 @@ customProperties:
       - "Do the groups keep reconciling to 'Total cases'? They did in every year on 2026-12-12; groups_reconcile (a warning) checks each load."
       - "Footnote markers: 'Asian2', '...Islander3' and 'Other race4' are kept as printed in the data; answers name each group in words with the footnote said in words (the semantic model's race_ethnicity breakdown, value_labels). Whether to read the groups' names without them in the marts too (renamedLabels, as cdc_tb_reporting_areas does for its places) is left for review."
       - "Licence: the page states no licence; public-domain-us-federal assumed from its being a CDC work."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/tb-surveillance-report-2024/executive-commentary/technical-notes.html
+      supports: Read for a small-number rule, confidence intervals and a licence; it doesn't say.

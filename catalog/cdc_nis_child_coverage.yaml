@@ -40,6 +40,9 @@ caveats:
   - "Places include HHS regions and selected cities and counties (for example IL-City of Chicago, TX-Bexar County) beside their states, and 'Rest of state' areas that leave those cities out. Detroit is not one of the local areas."
   - "What each dose and series means (e.g. the Combined 7 Series, Hib full series) is defined on ChildVaxView's data source page, not in this table."
   - "A few rows have an estimate outside their own published confidence interval (3 on 25 November 2026)."
+  - "CDC says estimates with a confidence interval 20 points or wider may not be reliable, and it does not work out
+    state subgroups with fewer than 30 children sampled. Estimates for the latest birth year are preliminary until
+    the next survey year is in."
 gbd:
   # GBD cause mappings for each vaccine are proposals in the contract (gbdCauseProposals), pending a
   # maintainer's review; none is asserted here (hard rule 1).

@@ -2,13 +2,16 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nhsn_hrd
 name: Weekly Hospital Respiratory Data (HRD) Metrics by Jurisdiction, National Healthcare Safety Network (NHSN)
-version: 0.2.1
+version: 0.2.2
 status: draft
 domain: infectious_disease
 description:
   purpose: "Weekly hospital respiratory data reported to CDC's National Healthcare Safety Network (NHSN) by acute care and critical access hospitals, for the nation, CDC's ten regions, each state, the District of Columbia and five territories: new hospital admissions of patients with confirmed COVID-19, influenza and RSV (by age group, as counts and per 100,000), patients in hospital and in the ICU with each virus, inpatient and ICU bed capacity and occupancy, and, beside every figure, how many hospitals reported it and what percent of hospitals that is (dataset description, https://data.cdc.gov/api/views/ua7e-t2fy.json). This is the table CDC calls final for each reporting week, used in its Friday NHSN dashboards."
   usage: "Read one figure for one place and week as published, or follow one place over the weeks. Never add the USA or Region rows to the state rows, never add states to make a region or the nation, never add age groups to make a total, and never add rates, percents or weekly bed counts across weeks. Read each figure with its reporting coverage beside it: a low percent of hospitals reporting means the count is missing hospitals, not that admissions fell."
-  limitations: "Reporting rules changed over time: mandatory to April 30, 2024, voluntary May 1 to October 31, 2024, mandatory again from November 1, 2024; RSV was voluntary until November 1, 2024. Bed and patient counts are a weekly average before the week ending October 12, 2024 and a Wednesday value after. Figures can change in later weeks as hospitals correct and backfill data. The population behind the rates, the regions' member states and what an empty cell means are not in the data."
+  limitations: "Reporting rules changed over time: mandatory to April 30, 2024, voluntary May 1 to October 31, 2024, mandatory again from November 1, 2024; RSV was voluntary until November 1, 2024. Bed and patient counts are a weekly average before the week ending October 12, 2024 and a Wednesday value after. Figures can change in later weeks as hospitals correct and backfill data. CDC's
+    per 100,000 rates use NCHS 2023 Census Vintage population estimates (Puerto Rico and the other territories use
+    2020 Census counts) (NHSN dashboard). The regions' member states and why any one cell is empty are not in the
+    data."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/ua7e-t2fy", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/ua7e-t2fy.json", description: "Socrata metadata (dataset description, column names and descriptions, licence, update frequency, suggested citation), read 2026-12-02"}
@@ -34,7 +37,8 @@ schema:
         - id: coverage-beside-counts
           constraint: "Do not report a fall or a difference between places without saying what percent of hospitals reported. A low percent means hospitals are missing from the count, not that admissions fell."
         - id: aggregates-not-added
-          constraint: "Do not add the USA or Region rows to state rows, or add states to make a region or the nation, without saying that the sum is yours. CDC's own USA and Region rows are not known to equal it."
+          constraint: "Do not add the USA or Region rows to state rows, or add states to make a region or the nation, without saying that the sum is yours. CDC
+            does not state that its USA and Region rows equal it."
         - id: not-added-over-time
           constraint: "Do not add rates, percents, occupancy figures or season-to-date totals across weeks without saying that the sum is not a rate, a percent or a count of patients. A season-to-date total is read at one week."
         - id: reporting-rules-changed
@@ -42,9 +46,10 @@ schema:
         - id: occupancy-measured-differently
           constraint: "Do not compare bed or patient counts across the week ending 12 October 2024 without saying that earlier values are weekly averages and later ones a Wednesday value."
         - id: odd-values-kept
-          constraint: "Do not correct or drop a percent outside 0 to 100 or a negative count. They are CDC's own values, shown as published with a flag."
+          constraint: "Do not correct or drop a percent outside 0 to 100 or a negative count. They are CDC's own
+            values, shown as published with a flag."
         - id: empty-is-not-zero
-          constraint: "Do not read an empty cell as 0. What it means is not stated."
+          constraint: "Do not read an empty cell as 0. CDC does not say why any one cell is empty."
       verifiedStatements:
         - question: "How many new COVID-19, influenza and RSV admissions were there in Michigan last week, and what percent of hospitals reported?"
         - question: "Are influenza admissions per 100,000 rising in my state?"
@@ -54,7 +59,9 @@ schema:
     customProperties:
       - property: totalRows
         value: "jurisdiction = 'USA' OR jurisdiction LIKE 'Region %'"
-        description: "The USA row and the Region 1 to Region 10 rows are CDC's own aggregates over the hospitals of the whole nation or region (column Geographic aggregation: 'Name of country, region, or state'). Structural fact checked on the full table 2026-12-02: 67 places, 329 weeks each; USA, ten Region rows and 56 two-letter codes (50 states, DC, AS, GU, MP, PR, VI). They are never summed with the state rows; whether the USA row equals the sum of the states and territories is not stated (see openQuestions). The rule jurisdiction_is_usa_a_region_or_a_postal_code checks that no other label appears."
+        description: "The USA row and the Region 1 to Region 10 rows are CDC's own aggregates over the hospitals of the whole nation or region (column Geographic aggregation: 'Name of country, region, or state'). Structural fact checked on the full table 2026-12-02: 67 places, 329 weeks each; USA, ten Region rows and 56 two-letter codes (50 states, DC, AS, GU, MP, PR, VI). They are never summed with the state rows; CDC
+          builds the nation, HHS region and state figures from the same weekly hospital data but does not say the
+          USA row equals the sum of the states and territories (see openQuestions). The rule jurisdiction_is_usa_a_region_or_a_postal_code checks that no other label appears."
       - {property: tableShape, value: surveillance_series}
       - property: conformedDimensions
         value:
@@ -2270,7 +2277,7 @@ schema:
       required: false
       description: 'CDC: "Number of new hospital admissions of pediatric patients ages 0 to 4 years with confirmed COVID-19
         captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or
-        added (population: see openQuestions). Empty in 5,309 of 22,043 rows on 2026-12-02, never a zero.'
+        added (population: NCHS 2023 Census Vintage; territories from the 2020 Census). Empty in 5,309 of 22,043 rows on 2026-12-02, never a zero.'
       customProperties:
       - property: role
         value: measure
@@ -2284,7 +2291,7 @@ schema:
       required: false
       description: 'CDC: "Number of new hospital admissions of pediatric patients ages 5 to 17 years with confirmed COVID-19
         captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or
-        added (population: see openQuestions). Empty in 5,376 of 22,043 rows on 2026-12-02, never a zero.'
+        added (population: NCHS 2023 Census Vintage; territories from the 2020 Census). Empty in 5,376 of 22,043 rows on 2026-12-02, never a zero.'
       customProperties:
       - property: role
         value: measure
@@ -2298,7 +2305,7 @@ schema:
       required: false
       description: 'CDC: "Number of new hospital admissions of pediatric patients with confirmed COVID-19 captured during the
         reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
-        see openQuestions). Empty in 356 of 22,043 rows on 2026-12-02, never a zero.'
+        NCHS 2023 Census Vintage; territories from the 2020 Census). Empty in 356 of 22,043 rows on 2026-12-02, never a zero.'
       customProperties:
       - property: role
         value: measure
@@ -2312,7 +2319,7 @@ schema:
       required: false
       description: 'CDC: "Number of new hospital admissions of adult patients ages 18 to 49 years with confirmed COVID-19 captured
         during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
-        see openQuestions). Empty in 338 of 22,043 rows on 2026-12-02, never a zero.'
+        NCHS 2023 Census Vintage; territories from the 2020 Census). Empty in 338 of 22,043 rows on 2026-12-02, never a zero.'
       customProperties:
       - property: role
         value: measure
@@ -2326,7 +2333,7 @@ schema:
       required: false
       description: 'CDC: "Number of new hospital admissions of adult patients ages 50 to 64 years with confirmed COVID-19 captured
         during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
-        see openQuestions). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
+        NCHS 2023 Census Vintage; territories from the 2020 Census). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
       customProperties:
       - property: role
         value: measure
@@ -2340,7 +2347,7 @@ schema:
       required: false
       description: 'CDC: "Number of new hospital admissions of adult patients ages 65 to 74 years with confirmed COVID-19 captured
         during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
-        see openQuestions). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
+        NCHS 2023 Census Vintage; territories from the 2020 Census). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
       customProperties:
       - property: role
         value: measure
@@ -2354,7 +2361,7 @@ schema:
       required: false
       description: 'CDC: "Number of new hospital admissions of adult patients ages 75 years and above with confirmed COVID-19
         captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or
-        added (population: see openQuestions). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
+        added (population: NCHS 2023 Census Vintage; territories from the 2020 Census). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
       customProperties:
       - property: role
         value: measure
@@ -2367,7 +2374,8 @@ schema:
       logicalType: number
       required: false
       description: 'CDC: "Number of new hospital admissions of adult patients with confirmed COVID-19 captured during the reporting
-        week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population: see openQuestions).
+        week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
+        NCHS 2023 Census Vintage; territories from the 2020 Census).
         Empty in 338 of 22,043 rows on 2026-12-02, never a zero.'
       customProperties:
       - property: role
@@ -2381,7 +2389,8 @@ schema:
       logicalType: number
       required: false
       description: 'CDC: "Number of new hospital admissions of patients with confirmed COVID-19 captured during the reporting
-        week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population: see openQuestions).
+        week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
+        NCHS 2023 Census Vintage; territories from the 2020 Census).
         Empty in 338 of 22,043 rows on 2026-12-02, never a zero.'
       customProperties:
       - property: role
@@ -2401,7 +2410,7 @@ schema:
       required: false
       description: 'CDC: "Number of new hospital admissions of pediatric patients ages 0 to 4 years with confirmed Influenza
         captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or
-        added (population: see openQuestions). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
+        added (population: NCHS 2023 Census Vintage; territories from the 2020 Census). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
       customProperties:
       - property: role
         value: measure
@@ -2415,7 +2424,7 @@ schema:
       required: false
       description: 'CDC: "Number of new hospital admissions of pediatric patients ages 5 to 17 years with confirmed Influenza
         captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or
-        added (population: see openQuestions). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
+        added (population: NCHS 2023 Census Vintage; territories from the 2020 Census). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
       customProperties:
       - property: role
         value: measure
@@ -2429,7 +2438,7 @@ schema:
       required: false
       description: 'CDC: "Number of new hospital admissions of pediatric patients with confirmed Influenza captured during the
         reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
-        see openQuestions). Empty in 12,559 of 22,043 rows on 2026-12-02, never a zero.'
+        NCHS 2023 Census Vintage; territories from the 2020 Census). Empty in 12,559 of 22,043 rows on 2026-12-02, never a zero.'
       customProperties:
       - property: role
         value: measure
@@ -2443,7 +2452,7 @@ schema:
       required: false
       description: 'CDC: "Number of new hospital admissions of adult patients ages 18 to 49 years with confirmed Influenza captured
         during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
-        see openQuestions). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
+        NCHS 2023 Census Vintage; territories from the 2020 Census). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
       customProperties:
       - property: role
         value: measure
@@ -2457,7 +2466,7 @@ schema:
       required: false
       description: 'CDC: "Number of new hospital admissions of adult patients ages 50 to 64 years with confirmed Influenza captured
         during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
-        see openQuestions). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
+        NCHS 2023 Census Vintage; territories from the 2020 Census). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
       customProperties:
       - property: role
         value: measure
@@ -2471,7 +2480,7 @@ schema:
       required: false
       description: 'CDC: "Number of new hospital admissions of adult patients ages 65 to 74 years with confirmed Influenza captured
         during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
-        see openQuestions). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
+        NCHS 2023 Census Vintage; territories from the 2020 Census). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
       customProperties:
       - property: role
         value: measure
@@ -2485,7 +2494,7 @@ schema:
       required: false
       description: 'CDC: "Number of new hospital admissions of adult patients ages 75 years and above with confirmed Influenza
         captured during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or
-        added (population: see openQuestions). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
+        added (population: NCHS 2023 Census Vintage; territories from the 2020 Census). Empty in 14,700 of 22,043 rows on 2026-12-02, never a zero.'
       customProperties:
       - property: role
         value: measure
@@ -2498,7 +2507,8 @@ schema:
       logicalType: number
       required: false
       description: 'CDC: "Number of new hospital admissions of adult patients with confirmed Influenza captured during the reporting
-        week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population: see openQuestions).
+        week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
+        NCHS 2023 Census Vintage; territories from the 2020 Census).
         Empty in 12,553 of 22,043 rows on 2026-12-02, never a zero.'
       customProperties:
       - property: role
@@ -2512,7 +2522,8 @@ schema:
       logicalType: number
       required: false
       description: 'CDC: "Number of new hospital admissions of patients with confirmed Influenza captured during the reporting
-        week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population: see openQuestions).
+        week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
+        NCHS 2023 Census Vintage; territories from the 2020 Census).
         Empty in 893 of 22,043 rows on 2026-12-02, never a zero.'
       customProperties:
       - property: role
@@ -2532,7 +2543,7 @@ schema:
       required: false
       description: 'CDC: "Number of new hospital admissions of pediatric patients ages 0 to 4 years with confirmed RSV captured
         during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
-        see openQuestions). RSV was voluntary until 2024-11-01 (see the table description). Empty in 14,700 of 22,043 rows on
+        NCHS 2023 Census Vintage; territories from the 2020 Census). RSV was voluntary until 2024-11-01 (see the table description). Empty in 14,700 of 22,043 rows on
         2026-12-02, never a zero.'
       customProperties:
       - property: role
@@ -2547,7 +2558,7 @@ schema:
       required: false
       description: 'CDC: "Number of new hospital admissions of pediatric patients ages 5 to 17 years with confirmed RSV captured
         during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
-        see openQuestions). RSV was voluntary until 2024-11-01 (see the table description). Empty in 14,700 of 22,043 rows on
+        NCHS 2023 Census Vintage; territories from the 2020 Census). RSV was voluntary until 2024-11-01 (see the table description). Empty in 14,700 of 22,043 rows on
         2026-12-02, never a zero.'
       customProperties:
       - property: role
@@ -2561,7 +2572,8 @@ schema:
       logicalType: number
       required: false
       description: 'CDC: "Number of new hospital admissions of pediatric patients with confirmed RSV captured during the reporting
-        week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population: see openQuestions).
+        week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
+        NCHS 2023 Census Vintage; territories from the 2020 Census).
         RSV was voluntary until 2024-11-01 (see the table description). Empty in 12,461 of 22,043 rows on 2026-12-02, never
         a zero.'
       customProperties:
@@ -2577,7 +2589,7 @@ schema:
       required: false
       description: 'CDC: "Number of new hospital admissions of adult patients ages 18 to 49 years with confirmed RSV captured
         during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
-        see openQuestions). RSV was voluntary until 2024-11-01 (see the table description). Empty in 14,700 of 22,043 rows on
+        NCHS 2023 Census Vintage; territories from the 2020 Census). RSV was voluntary until 2024-11-01 (see the table description). Empty in 14,700 of 22,043 rows on
         2026-12-02, never a zero.'
       customProperties:
       - property: role
@@ -2592,7 +2604,7 @@ schema:
       required: false
       description: 'CDC: "Number of new hospital admissions of adult patients ages 50 to 64 years with confirmed RSV captured
         during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
-        see openQuestions). RSV was voluntary until 2024-11-01 (see the table description). Empty in 14,700 of 22,043 rows on
+        NCHS 2023 Census Vintage; territories from the 2020 Census). RSV was voluntary until 2024-11-01 (see the table description). Empty in 14,700 of 22,043 rows on
         2026-12-02, never a zero.'
       customProperties:
       - property: role
@@ -2607,7 +2619,7 @@ schema:
       required: false
       description: 'CDC: "Number of new hospital admissions of adult patients ages 65 to 74 years with confirmed RSV captured
         during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
-        see openQuestions). RSV was voluntary until 2024-11-01 (see the table description). Empty in 14,700 of 22,043 rows on
+        NCHS 2023 Census Vintage; territories from the 2020 Census). RSV was voluntary until 2024-11-01 (see the table description). Empty in 14,700 of 22,043 rows on
         2026-12-02, never a zero.'
       customProperties:
       - property: role
@@ -2622,7 +2634,7 @@ schema:
       required: false
       description: 'CDC: "Number of new hospital admissions of adult patients ages 75 years and above with confirmed RSV captured
         during the reporting week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
-        see openQuestions). RSV was voluntary until 2024-11-01 (see the table description). Empty in 14,700 of 22,043 rows on
+        NCHS 2023 Census Vintage; territories from the 2020 Census). RSV was voluntary until 2024-11-01 (see the table description). Empty in 14,700 of 22,043 rows on
         2026-12-02, never a zero.'
       customProperties:
       - property: role
@@ -2636,7 +2648,8 @@ schema:
       logicalType: number
       required: false
       description: 'CDC: "Number of new hospital admissions of adult patients with confirmed RSV captured during the reporting
-        week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population: see openQuestions).
+        week (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population:
+        NCHS 2023 Census Vintage; territories from the 2020 Census).
         RSV was voluntary until 2024-11-01 (see the table description). Empty in 12,461 of 22,043 rows on 2026-12-02, never
         a zero.'
       customProperties:
@@ -2651,7 +2664,8 @@ schema:
       logicalType: number
       required: false
       description: 'CDC: "Number of new hospital admissions of patients with confirmed RSV captured during the reporting week
-        (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population: see openQuestions).
+        (Sunday - Saturday) per 100,000 population". CDC''s own rate, never recomputed or added (population: NCHS
+        2023 Census Vintage; territories from the 2020 Census).
         RSV was voluntary until 2024-11-01 (see the table description). Empty in 12,458 of 22,043 rows on 2026-12-02, never
         a zero.'
       customProperties:
@@ -2671,8 +2685,9 @@ schema:
       logicalType: number
       required: false
       description: 'CDC: "Binary indicator of jurisdictions with greater than 80% of total hospitals reporting new admissions
-        of patients with confirmed COVID-19 for Sunday through Saturday of the reporting week". CDC''s binary indicator, 0 or
-        1; which value means above is an open question. Empty in 0 of 22,043 rows on 2026-12-02, never a zero.'
+        of patients with confirmed COVID-19 for Sunday through Saturday of the reporting week". CDC''s binary
+        indicator, 0 or 1; 1 means above (CDC names the indicator, and the published percents agree, checked by
+        arithmetic for the COVID-19 80% flag on 2026-12-26). Empty in 0 of 22,043 rows on 2026-12-02, never a zero.'
       customProperties:
       - property: role
         value: attribute
@@ -2683,8 +2698,9 @@ schema:
       logicalType: number
       required: false
       description: 'CDC: "Binary indicator of jurisdictions with greater than 90% of total hospitals reporting new admissions
-        of patients with confirmed COVID-19 for Sunday through Saturday of the reporting week". CDC''s binary indicator, 0 or
-        1; which value means above is an open question. Empty in 0 of 22,043 rows on 2026-12-02, never a zero.'
+        of patients with confirmed COVID-19 for Sunday through Saturday of the reporting week". CDC''s binary
+        indicator, 0 or 1; 1 means above (CDC names the indicator, and the published percents agree, checked by
+        arithmetic for the COVID-19 80% flag on 2026-12-26). Empty in 0 of 22,043 rows on 2026-12-02, never a zero.'
       customProperties:
       - property: role
         value: attribute
@@ -2695,8 +2711,9 @@ schema:
       logicalType: number
       required: false
       description: 'CDC: "Binary indicator of jurisdictions with greater than 80% of total hospitals reporting new admissions
-        of patients with confirmed influenza for Sunday through Saturday of the reporting week". CDC''s binary indicator, 0
-        or 1; which value means above is an open question. Empty in 0 of 22,043 rows on 2026-12-02, never a zero.'
+        of patients with confirmed influenza for Sunday through Saturday of the reporting week". CDC''s binary
+        indicator, 0 or 1; 1 means above (CDC names the indicator, and the published percents agree, checked by
+        arithmetic for the COVID-19 80% flag on 2026-12-26). Empty in 0 of 22,043 rows on 2026-12-02, never a zero.'
       customProperties:
       - property: role
         value: attribute
@@ -2707,8 +2724,9 @@ schema:
       logicalType: number
       required: false
       description: 'CDC: "Binary indicator of jurisdictions with greater than 90% of total hospitals reporting new admissions
-        of patients with confirmed influenza for Sunday through Saturday of the reporting week". CDC''s binary indicator, 0
-        or 1; which value means above is an open question. Empty in 0 of 22,043 rows on 2026-12-02, never a zero.'
+        of patients with confirmed influenza for Sunday through Saturday of the reporting week". CDC''s binary
+        indicator, 0 or 1; 1 means above (CDC names the indicator, and the published percents agree, checked by
+        arithmetic for the COVID-19 80% flag on 2026-12-26). Empty in 0 of 22,043 rows on 2026-12-02, never a zero.'
       customProperties:
       - property: role
         value: attribute
@@ -2719,8 +2737,9 @@ schema:
       logicalType: number
       required: false
       description: 'CDC: "Binary indicator of jurisdictions with greater than 80% of total hospitals reporting new admissions
-        of patients with confirmed RSV for Sunday through Saturday of the reporting week". CDC''s binary indicator, 0 or 1;
-        which value means above is an open question. Empty in 0 of 22,043 rows on 2026-12-02, never a zero.'
+        of patients with confirmed RSV for Sunday through Saturday of the reporting week". CDC''s binary indicator,
+        0 or 1; 1 means above (CDC names the indicator, and the published percents agree, checked by arithmetic for
+        the COVID-19 80% flag on 2026-12-26). Empty in 0 of 22,043 rows on 2026-12-02, never a zero.'
       customProperties:
       - property: role
         value: attribute
@@ -2731,8 +2750,9 @@ schema:
       logicalType: number
       required: false
       description: 'CDC: "Binary indicator of jurisdictions with greater than 90% of total hospitals reporting new admissions
-        of patients with confirmed RSV for Sunday through Saturday of the reporting week". CDC''s binary indicator, 0 or 1;
-        which value means above is an open question. Empty in 0 of 22,043 rows on 2026-12-02, never a zero.'
+        of patients with confirmed RSV for Sunday through Saturday of the reporting week". CDC''s binary indicator,
+        0 or 1; 1 means above (CDC names the indicator, and the published percents agree, checked by arithmetic for
+        the COVID-19 80% flag on 2026-12-26). Empty in 0 of 22,043 rows on 2026-12-02, never a zero.'
       customProperties:
       - property: role
         value: attribute
@@ -4683,18 +4703,94 @@ customProperties:
   - property: rawLoad
     value: {mode: snapshot}
     description: "CDC republishes the whole table each week, and backfilled or corrected data can change earlier weeks, so each refresh stores the complete table as a dated, append-only load. Older loads are never overwritten, so the release behind any number can be looked up."
-  - {property: geographyBasis, value: "unresolved: whether a hospital's figures are placed by the hospital's location is not stated in the data (see openQuestions); a region's member jurisdictions are not in the data"}
+  - {property: geographyBasis, value: "unresolved: CDC adds up hospital-level reports to the nation, HHS regions
+    and states and territories, but does not say in so many words that a hospital is placed by its own location
+    (see openQuestions); regions are the HHS regions, whose members are not listed in the data"}
   - {property: unreliableRule, value: {kind: none, description: "None with a threshold. CDC publishes the percent of hospitals reporting each figure, and binary indicators of whether more than 80% and 90% of hospitals reported new admissions, beside the figures; they are kept as columns and never used to drop or hide a row."}}
   - property: openQuestions
     value:
-      - "What does an empty cell mean: no hospital reported, a value CDC excluded in its data quality review, suppression, or a figure not collected that week (such as RSV before voluntary reporting began)? Kept empty, never read as zero, until a maintainer reads the NHSN reporting guidance."
-      - "The population behind every per 100,000 rate (which Census estimates, which year, which age groups for the age-specific rates). Not in the data; the rates are read as published and never recomputed here."
+      - "Which reason leaves a particular cell empty? CDC removes invalid hospital values before adding up (its
+        Data Processing and Quality Assurance Reference Guide) and notes territories whose data are not available
+        for a week, but no column says which applies to a cell. Kept empty, never read as zero."
+      - "The NHSN dashboard names the rate population (NCHS 2023 Census Vintage; Puerto Rico 2020 Census; American
+        Samoa, Guam, Northern Mariana Islands and Virgin Islands 2020 Census of Island Areas). Has it been the same
+        for every week in the table, including weeks published before the 2023 vintage? The rates are read as
+        published and never recomputed here."
       - "Which jurisdictions make up each of Region 1 to Region 10? CDC's labels only; the data does not list the members. Never inferred here."
-      - "Does the USA row equal the sum of the 50 states, DC and the five territories, or does it count other hospitals too? Not stated; nothing is ever added to check it here."
-      - "In the six 'Above 80%' and 'Above 90%' binary indicators, does 1 mean the jurisdiction is above the threshold? CDC calls them binary indicators of jurisdictions with more than 80% (or 90%) of hospitals reporting; the meaning of each value is not written down."
-      - "What does CDC's 'Percent Hospitals Reporting' divide by: all hospitals active in NHSN in the place, or all hospitals required to report? The dataset description says only active NHSN reporters are included."
-      - "How a patient is counted as having confirmed COVID-19, influenza or RSV (test types, timing relative to admission) and whether one patient with two of the viruses is counted under both. In NHSN's reporting guidance, not the data."
-      - "Why some occupancy and ICU percents fall outside 0 to 100 and some counts are negative (CDC's own values on 2026-12-02; rules occupancy_percents_between_0_and_100 and counts_not_negative). Kept as published; whether CDC corrects them later is not known."
-      - "How far back a weekly republication can change earlier weeks. Every load is kept; the revision window is not stated."
+      - "Does the USA row always equal the sum of the 50 states, DC and the five territories? CDC aggregates the
+        same weekly hospital data to nation, HHS region and state or territory, without saying the sums match. On
+        one week (ending 2026-12-05, checked by arithmetic on 2026-12-26) the USA row equalled both the sum of the
+        56 state, DC and territory rows and the sum of the ten regions for COVID-19 and influenza admissions."
+      - "The 'Above 80%' and 'Above 90%' indicators are read as 1 = above. CDC calls them binary indicators of
+        jurisdictions with more than 80% (or 90%) of hospitals reporting; on 2026-12-26 every COVID-19 80% flag of
+        1 had a percent above 80 and every 0 had 80 or less. The other five flags were not checked."
+      - "'Percent Hospitals Reporting' divides by hospitals with an active NHSN registration (facStatus A) of the
+        types HOSP-GEN, HOSP-CAH, HOSP-LTAC, HOSP-SURG, HOSP-CHLD, HOSP-ORTHO, HOSP-ONC, HOSP-WOM, HOSP-WOMCHILD,
+        HOSP-VA and HOSP-MIL (Data Processing and Quality Assurance Reference Guide, May 2025). Is that list still
+        current?"
+      - "Case definition and co-infection are stated in NHSN's reporting guidance. Laboratory-confirmed means a
+        molecular, antigen, immunofluorescence or culture test, positive within the prior 14 days (HRD Protocol),
+        and a patient with two of the viruses is counted in each virus's fields (Table of Instructions). Should a
+        caseDefinitions entry be declared?"
+      - "Why are some counts negative, and some ICU percents outside 0 to 100 (CDC's own values on 2026-12-02;
+        rules occupancy_percents_between_0_and_100 and counts_not_negative)? CDC's logic checks blank a hospital's
+        bed figures only when occupied exceeds staffed by more than 10% (more than 2 beds in hospitals of 20 beds
+        or fewer), so some values over 100% can pass, and CDC says it corrects reporting errors with hospitals in
+        later weeks. Negative counts are not explained."
+      - "How far back a weekly republication can change earlier weeks. Every load is kept. CDC's dashboard says
+        prior counts and rates are updated as data arrive and gives no cut-off."
       - "Whether to load CDC's preliminary release (mpgq-jmmr, Wednesdays) as its own source beside this final one. Not loaded now; the two are separate tables with the same 322 columns."
       - "Proposed GBD keys (catalog gbd.causes): COVID-19 to the cause COVID-19; influenza and RSV to Lower respiratory infections with pathogens Influenza and Respiratory syncytial virus; postal codes to GBD state names. A hospital admission count is not a GBD measure, so the keys align by cause and place only. A maintainer reviews the mapping."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/nhsn/psc/hospital-respiratory-dashboard.html
+      quotes:
+      - Weekly new hospital admission rates (per 100,000 people) are calculated using the National Center for Health
+        Statistics (NCHS) 2023 Census Vintage estimates except PR from 2020 Census and AS, GU, MP, VI from 2020
+        Census of Island Areas.
+      - Only hospitals reporting complete data for a given reporting week of Sunday through Saturday are included
+        in the calculations and displayed in the dashboard.
+      supports: Rate population, complete-week inclusion and weekly updating (About the Data tab of the NHSN HRD
+        dashboard). No revision cut-off.
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/nhsn/psc/hospital-respiratory-reporting.html
+      quotes:
+      - Freestanding psychiatric facilities
+      supports: Psychiatric and rehabilitation facilities are among those required to report.
+    - retrieved_at: '2026-12-26'
+      url: https://data.cdc.gov/api/views/ua7e-t2fy.json
+      quotes:
+      - Psychiatric, rehabilitation, and religious non-medical hospital types are excluded from calculations.
+      supports: Which hospital types the calculations exclude.
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/nhsn/psc/hospital-respiratory-reporting.html
+      supports: Read for the empty-cell, revision and denominator questions; it lists the reporting documents and
+        does not answer them itself.
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/nhsn/pdfs/pscmanual/HRD-Protocol-Final.pdf
+      quotes:
+      - A positive result in the prior 14 days (≤14
+      supports: Laboratory-confirmed definition and the 14-day window.
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/nhsn/pdfs/pscmanual/TOI-HRD-Weekly-Reporting-57.101.pdf
+      quotes:
+      - who may also have laboratory-confirmed influenza and/or laboratory-confirmed RSV in this
+      supports: A patient with two of the viruses is counted in each virus field.
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/nhsn/pdfs/HRD-Data-Processing-QA.pdf
+      quotes:
+      - A facility status of
+      - aggregated to various geographic
+      - The fields listed will be converted to null if
+      supports: The percent-reporting denominator (facility types with active registration), aggregation of the
+        same hospital data to nation, HHS region and state, and the logic checks that blank values.
+    - retrieved_at: '2026-12-26'
+      url: https://data.cdc.gov/api/views/ua7e-t2fy.json
+      quotes:
+      - identifying and excluding invalid values from metric calculations
+      - CDC and partners work with reporters to correct these errors and update the data in subsequent weeks.
+      - Only hospitals indicated as active reporters in NHSN are included.
+      supports: Why a cell can be empty (invalid values excluded, territories unavailable), corrections in later
+        weeks, active reporters only. It does not say why any one cell is empty, how far back revisions reach,
+        or what population the rates use.

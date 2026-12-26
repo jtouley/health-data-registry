@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_tb_reporting_areas
 name: "Tuberculosis Cases and Incidence Rates per 100,000 Population: Reporting Areas, 2023 and 2024"
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
@@ -282,3 +282,8 @@ customProperties:
       - "The 2023 rate's denominator is not printed in this table; the technical notes say 2020-2024 populations come from the Census Vintage 2024 estimates for states, DC and Puerto Rico, but the exact 2023 figures CDC used are not shown here."
       - "Percentage change cells: whether every 'Percentage change' cell is a plain number was not recorded when the page was read (2026-12-02); an area with no cases in 2023 has no defined change, and CDC may print a code there. The cast to a number refuses the whole load on any such text, so the load stops rather than guess; if it does, the printed code is added here as a missing code with CDC's meaning. The live check (tests/integration) now asserts every such cell is a plain number or empty."
       - "Cases by origin of birth (U.S.-born and non-U.S.-born) by reporting area are in a separate table on its own page (origin-of-birth-reporting-areas.html, 2024 only, counts and percentages, no rates). Reading it needs its own catalog entry and contract."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/tb-surveillance-report-2024/executive-commentary/technical-notes.html
+      supports: Read for a small-number rule, confidence intervals and a licence; it doesn't say.

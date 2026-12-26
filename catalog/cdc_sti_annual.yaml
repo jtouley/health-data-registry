@@ -66,8 +66,11 @@ caveats:
   - "Total syphilis includes cases of syphilis (all stages) and congenital syphilis (CDC's footnote to the same figures on the report page, whose 2020-2024 totals equal this file's). Chlamydia, gonorrhea and total syphilis are different infections and are never added together."
   - "CDC: 'This report includes data from years that coincide with the COVID-19 pandemic, which introduced uncertainty and difficulty in interpreting case data.'"
   - "These files don't state the case definitions applied each year."
-  - "CDC's footnote defining total syphilis is matched to 2020-2024; these files don't say whether 2015-2019 totals use the same definition."
+  - "CDC's total syphilis is all stages of syphilis plus congenital syphilis, for earlier years too (2023 STI
+    Surveillance Report)."
   - "CDC doesn't say whether sex here means sex at birth or reported sex."
+  - "Before 2018 CDC classed early non-primary non-secondary syphilis as early latent syphilis, and unknown duration or late syphilis included late latent, latent of unknown duration, late with clinical manifestations and neurosyphilis (2023 STI Surveillance Report)."
+  - "From 2023 CDC publishes only confirmed and probable gonorrhea cases; before, it published every case status (CDC's NNDSS Notice to Data Users)."
 gbd:
   location_column: null
   causes:

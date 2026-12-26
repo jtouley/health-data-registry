@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_nndss_annual.odcs.yaml
     contract_id: fct_cdc_nndss_annual
-    contract_version: 0.5.2
+    contract_version: 0.5.3
     primary_key: []
     conformed_dimensions:
       place:
@@ -193,8 +193,8 @@ models:
   - name: condition
     data_type: varchar
     description: The notifiable condition as CDC labels it. Case status is in the label where CDC writes one (',
-      Confirmed', ', Probable', ', Total'); every other label counts reported cases, status unspecified (the source
-      contract's idDimensions).
+      Confirmed', ', Probable', ', Total'); which cases any other label counts is set by CDC's publication criteria
+      for the year (the Print Criteria of its Event Code List), not printed in the name.
     meta:
       logical_type: string
       physical_type: VARCHAR

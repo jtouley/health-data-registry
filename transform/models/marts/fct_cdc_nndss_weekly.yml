@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_nndss_weekly.odcs.yaml
     contract_id: fct_cdc_nndss_weekly
-    contract_version: 0.5.1
+    contract_version: 0.5.2
     primary_key: []
     conformed_dimensions:
       place:
@@ -234,8 +234,9 @@ models:
         name: fct_cdc_nndss_weekly_is_total_row_not_null
   - name: mmwr_year
     data_type: bigint
-    description: The MMWR (epidemiological) year of the weekly table. CDC's footnote calls 2024 and 2025 provisional;
-      whether 2026 is, and when earlier years became final, is not stated.
+    description: The MMWR (epidemiological) year of the weekly table. CDC's footnote calls 2024 and 2025 provisional.
+      CDC's Readers' Guide says a year's data stay provisional until reconciled after it ends and are final about
+      10 months after it, so 2026 is provisional too.
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -325,13 +326,16 @@ models:
       columns wait for #322); from CDC''s own labels: 14 end in '', Confirmed'' and 11 in '', Probable'', each its
       own series; 5 end in '', Total'' or '', total'', 3 beside the Confirmed and Probable labels of the same condition
       (Coccidioidomycosis, under two spellings, and Novel Influenza A virus infections) and 2 naming no case status
-      (Q fever, a total of Acute and Chronic; Carbapenemase-Producing Organisms (CPO), with no parts published).
-      That a Total holds the series beside it is read from the label, not checked against the counts, so adding
-      it to them may count the same cases twice. Every other label does not say which case statuses its count includes:
-      read it as reported cases, status unspecified. Where a label without a status sits beside labels of the same
-      condition that have one, whether their counts overlap isn''t established, so they are never added. ''Candida
-      auris, screening'' counts people found to carry C. auris on screening swabs (colonisation), not new cases
-      of disease, so it takes no rate per 100,000 people (the maintainer''s declaration of 25 Nov 2026).'
+      (Q fever, a total of Acute and Chronic; Carbapenemase-Producing Organisms (CPO), which CDC''s 2023 annual
+      table gives as the sum of carbapenemase-producing carbapenem-resistant Enterobacteriaceae cases and CPO clinical
+      and screening cases, never to be added to them). That a Total holds the series beside it is read from the
+      label, not checked against the counts, so adding it to them may count the same cases twice. Which cases any
+      other label counts is set by CDC''s publication criteria for the year (the Print Criteria of its Event Code
+      List), not printed in the name (legionellosis counts confirmed cases; salmonellosis counts confirmed and probable
+      cases). Where a label without a status sits beside labels of the same condition that have one, whether their
+      counts overlap isn''t established, so they are never added. ''Candida auris, screening'' counts people found
+      to carry C. auris on screening swabs (colonisation), not new cases of disease, so it takes no rate per 100,000
+      people (the maintainer''s declaration of 25 Nov 2026).'
     meta:
       logical_type: string
       physical_type: VARCHAR
