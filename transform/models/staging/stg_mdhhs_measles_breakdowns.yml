@@ -95,8 +95,8 @@ models:
       missing_codes: []
   - name: percent
     data_type: double
-    description: The category's share of the split's cases, as MDHHS publishes it, from 0 to 100 (the scale read
-      2026-12-26).
+    description: 'The category''s share of the split''s cases as MDHHS publishes it, from 0 to 100: the category''s
+      count over the split''s total (read 2026-12-26).'
     meta:
       logical_type: number
       physical_type: DOUBLE

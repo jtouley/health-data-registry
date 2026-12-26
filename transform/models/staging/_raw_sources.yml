@@ -12987,12 +12987,12 @@ sources:
         the exact bytes the publisher sent.'
   - name: mdhhs_measles_county_status
     description: 'Raw records of Michigan counties'' measles status: community transmission, contained outbreak
-      or none, with MMR advice (MDHHS) as the adapter hands them on, every value as text: the publisher''s own fields,
-      or for a wide table the adapter''s structural reshaping of them (see the staging model). Private store (ADR
-      0009, the maintainer''s decision): never in the lake or a public release. The server reads the publisher''s
-      records from this source''s own private copy, or from the publisher for a place the copy doesn''t hold, and
-      runs these models in memory; dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models
-      set (the var and the live_only tag cover every source whose models run in memory).'
+      or none (MDHHS) as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide
+      table the adapter''s structural reshaping of them (see the staging model). Private store (ADR 0009, the maintainer''s
+      decision): never in the lake or a public release. The server reads the publisher''s records from this source''s
+      own private copy, or from the publisher for a place the copy doesn''t hold, and runs these models in memory;
+      dbt reads it only from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only
+      tag cover every source whose models run in memory).'
     meta:
       raw_contract_version: 0.1.0
       contract: contracts/mdhhs_measles_county_status.odcs.yaml

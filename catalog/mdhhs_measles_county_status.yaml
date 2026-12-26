@@ -1,8 +1,7 @@
 id: mdhhs_measles_county_status
-title: 'Michigan counties'' measles status: community transmission, contained outbreak or none, with MMR advice
-  (MDHHS)'
+title: 'Michigan counties'' measles status: community transmission, contained outbreak or none (MDHHS)'
 summary: 'MDHHS Measles Tracking Dashboard, For Providers: whether each Michigan county has community transmission,
-  a contained outbreak or neither, with MDHHS''s MMR advice. Private copy, never published.'
+  a contained outbreak or neither. Private copy, never published.'
 agency: Michigan Department of Health and Human Services
 publisher: Michigan Department of Health and Human Services (MDHHS)
 level: state
@@ -47,34 +46,9 @@ source:
           Transmission status (alias): null
 codebook_url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Forproviders
 caveats:
-- 'MDHHS''s MMR guidance for providers, quoted from https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Forproviders
-  as shown on 26 December 2026. All other counties: "No active outbreak or community transmission has been identified.
-  Follow the routine MMR schedule (first dose at 12-15 months, second at 4-6 years). Infants 6-11 months traveling
-  internationally or domestically to outbreak counties should still get an early dose under standard CDC guidance."'
-- 'MDHHS''s MMR guidance for providers, quoted from https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Forproviders
-  as shown on 26 December 2026. Counties with a Contained Outbreak: "Measles cases are occurring within specific
-  households or communities, and each case can be traced to another known case or shared exposure. A county may
-  move from a contained outbreak to community transmission when new cases cannot be traced to a known source. -
-  Dose zero: Infants ages 6 through 11 months should receive an early dose of the MMR vaccine ("dose zero") if they
-  have regular or planned contact with a family or social network affected by a current measles outbreak (for example,
-  gatherings or shared childcare). This does not count toward the routine two-dose series. Start the routine series
-  at 12-15 months. - Early second dose: Children 12 months and older who have had one MMR dose can get their second
-  dose now, as long as it''s at least 28 days after the first. They don''t need to wait until age 4-6. - Second
-  dose for adults: Adults with documentation of only one MMR dose should get a second dose, at least 28 days after
-  the first."'
-- 'MDHHS''s MMR guidance for providers, quoted from https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Forproviders
-  as shown on 26 December 2026. Counties with Community Transmission: "Measles cases are occurring that cannot be
-  linked to known cases, households, or communities, which means the virus is spreading more broadly in the county.
-  - Dose zero: All infants ages 6 through 11 months should receive an early dose of the MMR vaccine ("dose zero").
-  This does not count toward the routine two-dose series. Start the routine series at 12-15 months. - Early second
-  dose: Children 12 months and older who have had one MMR dose can get their second dose now, as long as it''s at
-  least 28 days after the first. They don''t need to wait until age 4-6. - Second dose for adults: Adults with documentation
-  of only one MMR dose should get a second dose, at least 28 days after the first."'
-- 'MDHHS adds, on the same page (26 December 2026): "MMR is a live vaccine. Do not give it during pregnancy or to
-  people who are severely immunocompromised. People who can''t get MMR and are exposed may need immune globulin;
-  contact your local health department for further information."'
-- 'MDHHS: "Counties can be added or removed as cases are reported, so check the map at each visit. Report suspected
-  measles to your local health department right away."'
+- 'MDHHS gives its own MMR advice for each status on its For Providers page (https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Forproviders,
+  read 26 December 2026). Read it there: it is MDHHS''s clinical guidance.'
+- 'MDHHS: "Counties can be added or removed as cases are reported, so check the map at each visit."'
 - The status is what the dashboard showed on the read date.
 - 'MDHHS''s measles page (https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates,
   read 26 December 2026) says: "This dashboard is updated weekly on Thursdays."'
@@ -92,7 +66,7 @@ gbd:
 hosting: private
 private_store: records
 history:
-  read_every_days: 1
+  read_every_days: 7
   key:
   - view
   - worksheet

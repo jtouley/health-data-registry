@@ -6,8 +6,7 @@ dimensions:
   type: time
   grain: week
   non_additive: false
-  description: The Saturday ending the MMWR week (Sunday to Saturday).
-  bucket: mmwr_week
+  description: The Saturday ending the week (Sunday to Saturday), listed under one year on the dashboard.
 - name: year
   column: year
   type: time
@@ -43,3 +42,4 @@ series:
   - week
   - weeks
   - MMWR
+  by_week_only: true

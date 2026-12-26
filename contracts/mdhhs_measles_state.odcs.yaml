@@ -114,6 +114,12 @@ schema:
     description: 'The statewide count the worksheet shows: confirmed cases (Case count), hospitalizations (Hospitalized
       count), deaths (Death count) or outbreak cases (County table''s outbreak grand total).'
     customProperties:
+    - property: measureMeaning
+      value:
+        is: 'One statewide figure for one year: confirmed measles cases, people hospitalized, deaths, or cases that
+          are part of an outbreak.'
+        isNot: Not a sum of those figures, and not a rate. Outbreak cases are already counted in confirmed cases.
+      description: From the dashboard's own definitions, quoted in this contract's caveats. Shown with every answer.
     - property: role
       value: measure
     - property: sourceField

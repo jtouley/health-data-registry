@@ -9,7 +9,7 @@ description:
   purpose: Confirmed measles cases and outbreak cases MDHHS shows for each Michigan county, by year, on its Measles
     Tracking Dashboard (Outbreaks tab).
   usage: Read one county's newest read for a year; never add outbreak cases to total cases. Read from this source's
-    private copy of dated reads, read once a day and never published.
+    private copy of dated reads, read once a week and never published.
   limitations: 'A dashboard, not a dataset: the layout can change without notice (the worksheet layout hash stops
     the load when it does).'
   authoritativeDefinitions:
@@ -241,6 +241,11 @@ schema:
     description: All confirmed measles cases, outbreak cases included, as MDHHS defines Total Cases; on reads of
       the earlier dashboard, the total it reported.
     customProperties:
+    - property: measureMeaning
+      value:
+        is: All confirmed measles cases MDHHS counts in the county in one year, outbreak cases included.
+        isNot: Not cases that are part of an outbreak alone, not deaths, and not a rate.
+      description: From the dashboard's own definitions, quoted in this contract's caveats. Shown with every answer.
     - property: role
       value: measure
     - property: sourceField
@@ -254,6 +259,11 @@ schema:
     description: Of the county's cases, those identified as part of an outbreak (three or more linked cases); a
       subset of total_cases.
     customProperties:
+    - property: measureMeaning
+      value:
+        is: Confirmed measles cases MDHHS counts as part of an outbreak (three or more linked cases).
+        isNot: 'Not a second total: they are already counted in the county''s total cases, so never add the two.'
+      description: From the dashboard's own definitions, quoted in this contract's caveats. Shown with every answer.
     - property: role
       value: measure
     - property: sourceField

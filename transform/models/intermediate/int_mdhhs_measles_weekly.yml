@@ -65,6 +65,20 @@ models:
           contract: contracts/mdhhs_measles_weekly.odcs.yaml
           checks: Every row read carries its figure.
   - odcs_check:
+      name: mdhhs_measles_weekly_week_listed_in_its_saturday_year
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE year(week_ending) <> year
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: consistency
+          rule: week_listed_in_its_saturday_year
+          contract: contracts/mdhhs_measles_weekly.odcs.yaml
+          checks: MDHHS lists each week, the one that spans New Year included, under the year its Saturday falls
+            in (the 2025 view runs from the week ending 2025-01-04 to 2025-12-27, the 2026 view from 2026-01-03;
+            read 2026-12-26).
+  - odcs_check:
       name: mdhhs_measles_weekly_fill_rate_cases
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("cases" IS NULL OR trim(CAST("cases"

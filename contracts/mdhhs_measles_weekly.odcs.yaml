@@ -9,7 +9,8 @@ description:
   purpose: Statewide measles cases by week from MDHHS's Summary tab.
   usage: Read weeks in order; the latest week is preliminary.
   limitations: 'A dashboard, not a dataset: the layout can change without notice (the worksheet layout hash stops
-    the load when it does).'
+    the load when it does). Weeks added up are a sum of weeks, not MDHHS''s yearly count; on 2026-12-26 they agreed
+    for 2025 and 2026.'
   authoritativeDefinitions:
   - type: businessDefinition
     url: https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates
@@ -117,6 +118,12 @@ schema:
     required: false
     description: Measles cases whose case date falls in the week, by MDHHS's rule for the case date.
     customProperties:
+    - property: measureMeaning
+      value:
+        is: Measles cases MDHHS counts in one week, by when the rash started or, without that, the test or report
+          date.
+        isNot: Not a year's total, and the latest week is preliminary.
+      description: From the dashboard's own definitions, quoted in this contract's caveats. Shown with every answer.
     - property: role
       value: measure
     - property: sourceField
@@ -171,6 +178,15 @@ schema:
     type: sql
     description: Every row read carries its figure.
     query: SELECT COUNT(*) FROM {object} WHERE cases IS NULL
+    mustBe: 0
+  - id: week_listed_in_its_saturday_year
+    dimension: consistency
+    severity: error
+    type: sql
+    description: MDHHS lists each week, the one that spans New Year included, under the year its Saturday falls
+      in (the 2025 view runs from the week ending 2025-01-04 to 2025-12-27, the 2026 view from 2026-01-03; read
+      2026-12-26).
+    query: SELECT COUNT(*) FROM {object} WHERE year(week_ending) <> year
     mustBe: 0
 customProperties:
 - property: licence

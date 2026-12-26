@@ -284,7 +284,12 @@ class TableauView(_Strict):
                 f"filters can't be named {reserved[0]}: the adapter writes that field on every row"
             )
         for name, values in self.filters.items():
-            if not name.strip() or not values or any(not v.strip() for v in values):
+            if (
+                not name.strip()
+                or not values
+                or any(not v.strip() for v in values)
+                or max(map(len, [name, *values])) > 100
+            ):
                 raise ValueError("filters map a filter's name to the values read, never blank")
             if len(set(values)) != len(values):
                 raise ValueError(f"filters lists a value of {name} twice")
@@ -3732,6 +3737,9 @@ class Series(_Strict):
     time_dimension: str
     case_status: str | None = None
     case_definition: str | None = None
+    # Figures by week that the rate, trend and comparison tools never add into a year (the publisher gives the
+    # year's own count): get_series shows them, week by week.
+    by_week_only: bool = False
     # A weekly series (check_signal): its metric adds up counts per week, grouped by this within-year week.
     # get_series never reads weekly series, so a year is never built by adding up provisional weeks.
     week_dimension: str | None = None

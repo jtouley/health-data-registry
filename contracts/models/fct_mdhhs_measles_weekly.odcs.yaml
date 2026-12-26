@@ -14,7 +14,8 @@ description:
     from int_mdhhs_measles_weekly; the source contract (contracts/mdhhs_measles_weekly.odcs.yaml) holds every fact
     about the numbers.
   limitations: 'The same limits and open questions as the source contract, which lists them. A dashboard, not a
-    dataset: the layout can change without notice (the worksheet layout hash stops the load when it does).'
+    dataset: the layout can change without notice (the worksheet layout hash stops the load when it does). Weeks
+    added up are a sum of weeks, not MDHHS''s yearly count; on 2026-12-26 they agreed for 2025 and 2026.'
   authoritativeDefinitions:
   - type: businessDefinition
     url: contracts/mdhhs_measles_weekly.odcs.yaml
@@ -43,8 +44,8 @@ schema:
       condition:
         none: The catalog declares no condition for this source.
       time:
-        column: year
-        grain: year
+        column: week_ending
+        grain: week
   properties:
   - name: view
     physicalType: VARCHAR

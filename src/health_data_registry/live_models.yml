@@ -4190,9 +4190,9 @@ datasets:
     contract: contracts/mdhhs_measles_breakdowns.odcs.yaml
     contract_version: 0.1.0
     # what the live read of mdhhs_measles_breakdowns runs
-    contract_sha256: 8bdbcefac4c272e6380608e5504b6415e9e2934c7da35419318e1dd018a29b58
+    contract_sha256: 2d4cc5286a28c1b8c1dadc209e7f3f00513e3d1c0e6d1845b75ee0bc8207d7e1
     mart_contract: contracts/models/fct_mdhhs_measles_breakdowns.odcs.yaml
-    mart_contract_sha256: 945c03f7f4f946c70f836cbe599dba178abf78edad3f4cb2d2647aa265feed55
+    mart_contract_sha256: cdc4c7d166c3ea10f8309b826e79968bdb459766f213c8430f456e6afcd9deb2
     staging_steps_sha256: c9490defa83cfb6ea8750fd82440ad329161458be21a506bebe43d7834bb4141
     raw_fields:
     - AGG(% age) (alias)
@@ -4333,9 +4333,9 @@ datasets:
     contract: contracts/mdhhs_measles_county.odcs.yaml
     contract_version: 0.7.0
     # what the live read of mdhhs_measles_county runs
-    contract_sha256: cb9fb2f50c5405c6b9404b3764be0e1304f89311dde2877ba0083870c7df689c
+    contract_sha256: ebfe4ef9ed54e80f76b3561aca66dfe4b39063c371ee7d52aaeedaa01acf37c4
     mart_contract: contracts/models/fct_mdhhs_measles_county.odcs.yaml
-    mart_contract_sha256: 0a2181f4fba4fb2ed6e9467a780bae711b3da33ac2b1b4f5c80b68aa8498849b
+    mart_contract_sha256: 046e6f1e366c2591fddea0ec0831f276c192ddfa9fd43b03d72355ed249aae3d
     staging_steps_sha256: 3b02ac0e012bf19b9b0e647ad8fb468bf5397d463dfad22bb3e91b358b78388d
     raw_fields:
     - County (alias)
@@ -4481,9 +4481,9 @@ datasets:
     contract: contracts/mdhhs_measles_county_status.odcs.yaml
     contract_version: 0.1.0
     # what the live read of mdhhs_measles_county_status runs
-    contract_sha256: a005156b1f61fe2a80b680bbfa66ea288299e701dd8e062c34a325ad032191a9
+    contract_sha256: 39d38998f9e96d131c4eac3f2eed4b5337575387f629fc030614e98448772c3d
     mart_contract: contracts/models/fct_mdhhs_measles_county_status.odcs.yaml
-    mart_contract_sha256: eee65865fd4c23a727f194cb431a7610aaa2196e8fb35f3ef2e898123728edf3
+    mart_contract_sha256: d6655e1a20643f4ca680b9a21c8cb1127b7a0aa0daa7f78850cde937819c4255
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
     raw_fields:
     - ATTR(High risk text - no) (alias)
@@ -4601,7 +4601,7 @@ datasets:
     contract: contracts/mdhhs_measles_state.odcs.yaml
     contract_version: 0.1.0
     # what the live read of mdhhs_measles_state runs
-    contract_sha256: 10cac2d3b98e9d9efcdf2ab379123fa8209f89e5b93cbf27aae2a9ea9a1f4b79
+    contract_sha256: 506d1022380454288de8ceacef6b0ebb0b49beaf69aad4777b285cfed990b206
     mart_contract: contracts/models/fct_mdhhs_measles_state.odcs.yaml
     mart_contract_sha256: 7c94676c2de542e91ba9dbfcfd0b492a7846079a4cea243fd7b1fe82f2769598
     staging_steps_sha256: 4469da950d49d2acca64ff6cbe5060dacf7fd5b087dac8335bbfd7ac12abb420
@@ -4718,9 +4718,9 @@ datasets:
     contract: contracts/mdhhs_measles_weekly.odcs.yaml
     contract_version: 0.1.0
     # what the live read of mdhhs_measles_weekly runs
-    contract_sha256: f7937baf1a433491ef4bf803f2745b9ffa5c6fcfcc3b1789b229de7236c7c0e4
+    contract_sha256: a8ff4c05d4e38682ffa78d8db1a9c910fb8a57633f60a8468548fb8a9816b317
     mart_contract: contracts/models/fct_mdhhs_measles_weekly.odcs.yaml
-    mart_contract_sha256: 6b6f4291830f414a9a3ed75824a30f0cc71fdb4cf0b6bde004fc6924c7f47f81
+    mart_contract_sha256: d8ff468244e004dc807026e08f0ba94861f309ffb87d27c6bb6e96049aba9d01
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
     raw_fields:
     - Case Date

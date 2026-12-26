@@ -86,7 +86,7 @@ caveats:
 - 'Figures from the earlier dashboard (stored reads up to 11 December 2026) are kept: that dashboard''s data did
   not state the period, so those rows have no year and are not part of the yearly figures. query_sql reads them.'
 - Answers read the private copy of the dashboard, each read dated; earlier reads are kept, so figures the dashboard
-  has since replaced are still there. The dashboard is read once a day, never live for an answer while a stored
+  has since replaced are still there. The dashboard is read once a week, never live for an answer while a stored
   read exists.
 - A later read can differ. The change between two read dates is not cases by date of illness.
 - 'MDHHS''s measles page (https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates,
@@ -110,7 +110,7 @@ gbd:
 hosting: private
 private_store: records
 history:
-  read_every_days: 1
+  read_every_days: 7
   key:
   - view
   - worksheet

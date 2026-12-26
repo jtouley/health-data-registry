@@ -1,7 +1,7 @@
 apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_measles_county_status
-name: 'Michigan counties'' measles status: community transmission, contained outbreak or none, with MMR advice (MDHHS)'
+name: 'Michigan counties'' measles status: community transmission, contained outbreak or none (MDHHS)'
 version: 0.1.0
 status: draft
 domain: infectious_disease
@@ -34,8 +34,8 @@ schema:
   description: One row per county, as the latest read showed it.
   dataGranularityDescription: county
   context:
-    instructions: Give the county's status in MDHHS's words with the read date, and MDHHS's MMR advice for that
-      status (in the caveats), quoted with its link.
+    instructions: Give the county's status in MDHHS's words with the read date, and point to MDHHS's MMR advice
+      for that status by its link (in the caveats).
     constraints:
     - id: quote-not-reword
       constraint: Do not reword MDHHS's vaccine advice or present it as anyone's but MDHHS's.

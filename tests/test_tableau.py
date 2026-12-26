@@ -621,6 +621,7 @@ def test_another_failure_is_not_read_as_a_renamed_tab(code: str, status: int) ->
     ("given_", "why"),
     [
         ({"filters": {"view": ["1"]}}, "can't be named view"),
+        ({"filters": {"Year": ["1" * 101]}}, "never blank"),
         ({"filters": {"Year": [str(i) for i in range(25)]}}, "at most 3 filters and 24"),
         ({"filters": {"Year": []}, "shows": {"F": "Year"}}, "never blank"),
         ({"filters": {"Year": ["1", "1"]}, "shows": {"F": "Year"}}, "twice"),

@@ -128,8 +128,8 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: The category's share of the split's cases, as MDHHS publishes it, from 0 to 100 (the scale read
-      2026-12-26).
+    description: 'The category''s share of the split''s cases as MDHHS publishes it, from 0 to 100: the category''s
+      count over the split''s total (read 2026-12-26).'
     customProperties:
     - property: role
       value: measure

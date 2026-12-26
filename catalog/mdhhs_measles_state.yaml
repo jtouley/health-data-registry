@@ -102,7 +102,7 @@ gbd:
 hosting: private
 private_store: records
 history:
-  read_every_days: 1
+  read_every_days: 7
   key:
   - view
   - worksheet

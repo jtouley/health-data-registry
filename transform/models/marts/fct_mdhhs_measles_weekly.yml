@@ -24,8 +24,8 @@ models:
       condition:
         none: The catalog declares no condition for this source.
       time:
-        column: year
-        grain: year
+        column: week_ending
+        grain: week
   data_tests:
   - one_row_per_key:
       name: fct_mdhhs_measles_weekly_one_row_per_year_week_ending

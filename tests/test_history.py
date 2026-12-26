@@ -27,15 +27,15 @@ from tests.tableau_helpers import as_synthetic, boot, col, pane, raw
 
 ROOT = Path(__file__).resolve().parents[1]
 ED, COVID, MEASLES = "detroit_dhd_resp_ed_weekly", "detroit_dhd_covid_archive_daily", "mdhhs_measles_county"
-DAILY_READS = {
-    MEASLES: 1,
-    "mdhhs_measles_breakdowns": 1,
-    "mdhhs_measles_county_status": 1,
-    "mdhhs_measles_state": 1,
-    "mdhhs_measles_weekly": 1,
+MEASLES_READS = {
+    MEASLES: 7,
+    "mdhhs_measles_breakdowns": 7,
+    "mdhhs_measles_county_status": 7,
+    "mdhhs_measles_state": 7,
+    "mdhhs_measles_weekly": 7,
 }
 DATED = {
-    **DAILY_READS,
+    **MEASLES_READS,
     COVID: 7,
     "detroit_dhd_covid_deaths_daily": 7,
     "detroit_dhd_covid_demographics": 7,

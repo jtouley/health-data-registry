@@ -44,8 +44,9 @@ def changed(dataset: str, at: int, **values: Any) -> list[dict[str, Any]]:
         (COUNTY, fixture_records(COUNTY)[1:], "every_county_once"),
         (STATE, changed(STATE, 0, **{"SUM(cases (By!Date)) (alias)": None}), "no_empty_counts"),
         (WEEKLY, changed(WEEKLY, 0, **{"Case Date": "2026-01-04"}), "weeks_end_saturday"),
+        (WEEKLY, changed(WEEKLY, 0, **{"Case Date": "2025-12-27"}), "week_listed_in_its_saturday_year"),
         (SPLITS, changed(SPLITS, 0, **{"AGG(% age) (alias)": "150"}), "percent_in_range"),
-        (SPLITS, changed(SPLITS, 0, **{"AGG(% age) (alias)": "0.5"}), "split_percents_add_to_100"),
+        (SPLITS, changed(SPLITS, 0, **{"AGG(% age) (alias)": "0.5"}), "percent_is_count_over_total"),
         (STATUS, changed(STATUS, 0, **{"Transmission status (alias)": "Elevated"}), "status_known"),
     ],
 )
@@ -137,21 +138,23 @@ def test_outbreak_cases_answer_only_a_question_about_outbreaks(
     assert (20 in {r[2] for r in got["rows"]}) is outbreak
 
 
-def test_weekly_cases_are_never_added_into_a_year_s_figure(tmp_path: Path) -> None:
-    """A week spanning New Year has a row under each year; the yearly tools leave weeks to get_series."""
+def test_a_week_is_in_the_year_mdhhs_lists_it_under_and_never_added_into_a_year(tmp_path: Path) -> None:
+    """The week that spans New Year is MDHHS's new year's, though the MMWR calendar gives it to the old one."""
 
     def week(year: str, ending: str, cases: str) -> dict[str, str]:
         return {"view": "Summary", "worksheet": "Epi curve table", "Year (str)": year, "Case Date": ending,
                 "SUM(cases (By!Date)) (alias)": cases, "hdr_read_date": "2026-01-08"}  # fmt: skip
 
     records = [
-        week("2025", "2026-01-03", "3"),
+        week("2025", "2025-12-27", "3"),
         week("2026", "2026-01-03", "2"),
         week("2026", "2026-01-10", "4"),
     ]
     eng = engine(registry(), tmp_path, WEEKLY, records)
-    got = tools.get_series(registry(), eng, condition="weekly measles cases", source_id=WEEKLY, fmt="json")
-    assert [(str(r[1]), r[2]) for r in got["rows"]] == [("2026-01-03", 5), ("2026-01-10", 4)]
+    got = tools.get_series(
+        registry(), eng, condition="weekly measles cases", source_id=WEEKLY, year_start=2026, fmt="json"
+    )
+    assert [(str(r[1]), r[2]) for r in got["rows"]] == [("2026-01-03", 2), ("2026-01-10", 4)]
     said = analysis.get_trend(
         registry(), eng, condition="weekly measles cases", location="Michigan", source_id=WEEKLY, fmt="json"
     )
