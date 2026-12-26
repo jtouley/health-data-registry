@@ -1,5 +1,5 @@
 dataset: detroit_dhd_resp_immunization
-version: 0.1.0
+version: 0.2.0
 dimensions:
 - name: vaccine
   column: vaccine
@@ -18,6 +18,10 @@ dimensions:
   column: worksheet
   type: categorical
   description: Which Immunization chart the row came from.
+- name: season
+  column: season
+  type: categorical
+  description: The dashboard's season, on the weekly charts.
 measures:
 - name: coverage
   column: coverage

@@ -1047,7 +1047,8 @@ def _rows_in(folder: Path, ds: Dataset, origin: str, revision: str | None = None
             selection=selection_digest(ds.entry),
         )
     reads, manifests, skipped = history_reads(folder, ds)
-    served = history.serve(ds.entry.history, reads)
+    tableau = ds.entry.source.tableau
+    served = history.serve(ds.entry.history, reads, tableau.views if tableau else ())
     said = history.notes(ds.entry.history, reads, served, publisher=ds.entry.publisher)
     late = history.overdue(ds.entry.history, reads, datetime.now(UTC).date())
     return PrivateRows(served.rows, origin, manifests, revision, skipped, history_notes=said, overdue=late)

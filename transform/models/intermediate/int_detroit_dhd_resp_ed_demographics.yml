@@ -2,7 +2,7 @@
 version: 2
 models:
 - name: int_detroit_dhd_resp_ed_demographics
-  description: One row per chart, diagnosis and demographic group.
+  description: One row per chart, diagnosis, demographic group, visit type and season.
   config:
     materialized: view
     contract:
@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_resp_ed_demographics.odcs.yaml
     contract_id: detroit_dhd_resp_ed_demographics
-    contract_version: 0.1.1
+    contract_version: 0.2.0
   data_tests:
   - odcs_check:
       name: detroit_dhd_resp_ed_demographics_has_rows
@@ -30,8 +30,8 @@ models:
   - odcs_check:
       name: detroit_dhd_resp_ed_demographics_grain_unique
       arguments:
-        measure_sql: SELECT COUNT(*) FROM (SELECT worksheet, diagnosis, demographic FROM {object} GROUP BY worksheet,
-          diagnosis, demographic HAVING COUNT(*) > 1)
+        measure_sql: SELECT COUNT(*) FROM (SELECT worksheet, diagnosis, demographic, visit_type, season FROM {object}
+          GROUP BY worksheet, diagnosis, demographic, visit_type, season HAVING COUNT(*) > 1)
         condition: measured = 0
       config:
         severity: error
@@ -39,7 +39,7 @@ models:
           dimension: uniqueness
           rule: grain_unique
           contract: contracts/detroit_dhd_resp_ed_demographics.odcs.yaml
-          checks: 'Grain: one row per chart, diagnosis and demographic group.'
+          checks: 'Grain: one row per chart, diagnosis, demographic group, visit type and season.'
   - odcs_check:
       name: detroit_dhd_resp_ed_demographics_some_share_present
       arguments:
@@ -131,6 +131,26 @@ models:
       logical_type: string
       physical_type: VARCHAR
       source_field: Diagnosis1
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: visit_type
+    data_type: varchar
+    description: 'The dashboard''s Visit Type filter value: visits (emergency department visits) or inpt (hospitalizations).'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Visit Type
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: season
+    data_type: varchar
+    description: The season picked on the dashboard, such as 2025-2026.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Season1
       unit: null
       codes: []
       missing_codes: []

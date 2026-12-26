@@ -12,7 +12,7 @@ id_areas:
 - respiratory
 - vaccine_preventable
 years:
-  start: 2026
+  start: 2023
   end: null
 geography:
 - city
@@ -41,15 +41,14 @@ source:
   browser: true
   tableau:
     views:
-    - view: Immunization
-      worksheets:
-        Coverage by Age: 715f9316c3a5f3a541d6f99e2dfbe92a16cd2630f68ab93915fe232b63730c22
-        Coverage by Week: 8ddee2b0473cb171517bcf1f3af5e34cd8c2162e16df11e4adf6a9823b235190
-        Doses by Week: 010365ee8416d5c88cce522a1c2b613f8262fca96ca0648c4dcb29cb24f3ab19
+    - {view: Immunization, worksheets: {"Coverage by Age": 715f9316c3a5f3a541d6f99e2dfbe92a16cd2630f68ab93915fe232b63730c22, "Coverage by Week": 8ddee2b0473cb171517bcf1f3af5e34cd8c2162e16df11e4adf6a9823b235190, "Doses by Week": 010365ee8416d5c88cce522a1c2b613f8262fca96ca0648c4dcb29cb24f3ab19}, reports: [Season]}
+    - {view: Immunization, worksheets: {"Coverage by Week": 8ddee2b0473cb171517bcf1f3af5e34cd8c2162e16df11e4adf6a9823b235190, "Doses by Week": 010365ee8416d5c88cce522a1c2b613f8262fca96ca0648c4dcb29cb24f3ab19}, filters: {Season: ['2023-2024', '2024-2025', '2025-2026']}, once: true}
 codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Immunization
 caveats:
 - 'No race or ethnicity breakdown is served: the dashboard says validation of race and ethnicity data
-  for the 2026-2027 season is ongoing and will be posted as soon as it is available.'
+  for the 2026-2027 season is ongoing and will be posted as soon as it is available, and no race chart is
+  sent for the earlier seasons either.'
+- 'Weekly coverage and doses go back to 2023-2024, each earlier season read once. The Coverage by Age chart has no season choice. A week at the edge of two seasons can appear in both, with the season on each row.'
 - Coverage is in percent (0 to 100), as the chart's data carry it and the chart labels it. Coverage is cumulative
   and is never added across weeks or age groups.
 - Doses in a week are counts of doses, not of people.

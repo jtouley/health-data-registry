@@ -3,7 +3,7 @@ kind: DataContract
 id: detroit_dhd_resp_ed_demographics
 name: Detroit emergency department visit shares by age and by race and ethnicity (Respiratory Virus Dashboard,
   Illness)
-version: 0.1.1
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -31,8 +31,8 @@ schema:
   physicalName: detroit_dhd_resp_ed_demographics
   physicalType: table
   logicalType: object
-  description: One row per chart, diagnosis and demographic group.
-  dataGranularityDescription: worksheet x diagnosis x demographic
+  description: One row per chart, diagnosis, demographic group, visit type and season.
+  dataGranularityDescription: worksheet x diagnosis x demographic x visit type x season
   context:
     instructions: "Read one illness and one age group or race and ethnicity group."
     constraints:
@@ -42,8 +42,10 @@ schema:
         constraint: "Do not turn a share into a number of visits, cases or people."
       - id: shares-not-added
         constraint: "Do not add shares across illnesses, age groups or race and ethnicity groups without saying that what each share is out of is not confirmed."
-      - id: no-period
-        constraint: "Do not say which week or period a share covers, or compare it over time. The charts show only the most recent period and carry no date."
+      - id: season-and-type
+        constraint: "Do not give a share without its season and visit type, or as a week's figure: the charts carry no date."
+      - id: not-across-bases
+        constraint: "Do not compare an emergency department share with a hospitalization share as if they were out of the same visits."
     verifiedStatements:
       - question: "Which age groups make up the largest share of Detroit emergency department visits for RSV?"
       - question: "How do influenza emergency department visit shares in Detroit differ by race and ethnicity?"
@@ -113,6 +115,26 @@ schema:
       value: dimension
     - property: sourceField
       value: Diagnosis1
+  - name: visit_type
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: "The dashboard's Visit Type filter value: visits (emergency department visits) or inpt (hospitalizations)."
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Visit Type
+  - name: season
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The season picked on the dashboard, such as 2025-2026.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: Season1
   - name: share
     physicalType: DOUBLE
     logicalType: number
@@ -147,9 +169,9 @@ schema:
     dimension: uniqueness
     severity: error
     type: sql
-    description: 'Grain: one row per chart, diagnosis and demographic group.'
-    query: SELECT COUNT(*) FROM (SELECT worksheet, diagnosis, demographic FROM {object} GROUP BY worksheet,
-      diagnosis, demographic HAVING COUNT(*) > 1)
+    description: 'Grain: one row per chart, diagnosis, demographic group, visit type and season.'
+    query: SELECT COUNT(*) FROM (SELECT worksheet, diagnosis, demographic, visit_type, season FROM {object} GROUP BY worksheet,
+      diagnosis, demographic, visit_type, season HAVING COUNT(*) > 1)
     mustBe: 0
   - id: some_share_present
     dimension: completeness

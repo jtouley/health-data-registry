@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
     contract_id: detroit_dhd_resp_ed_weekly
-    contract_version: 0.4.1
+    contract_version: 0.5.0
   data_tests:
   - odcs_check:
       name: detroit_dhd_resp_ed_weekly_has_rows
@@ -30,8 +30,8 @@ models:
   - odcs_check:
       name: detroit_dhd_resp_ed_weekly_every_diagnosis_every_week
       arguments:
-        measure_sql: SELECT COUNT(*) FROM (SELECT week_ending FROM {object} GROUP BY week_ending HAVING COUNT(DISTINCT
-          diagnosis) <> 3)
+        measure_sql: SELECT COUNT(*) FROM (SELECT week_ending, visit_type FROM {object} GROUP BY week_ending, visit_type
+          HAVING COUNT(DISTINCT diagnosis) <> 3)
         condition: measured = 0
       config:
         severity: warn
@@ -44,8 +44,8 @@ models:
   - odcs_check:
       name: detroit_dhd_resp_ed_weekly_one_row_per_diagnosis_week
       arguments:
-        measure_sql: SELECT COUNT(*) FROM (SELECT diagnosis, week_ending FROM {object} GROUP BY diagnosis, week_ending
-          HAVING COUNT(*) > 1)
+        measure_sql: SELECT COUNT(*) FROM (SELECT diagnosis, week_ending, visit_type FROM {object} GROUP BY diagnosis,
+          week_ending, visit_type HAVING COUNT(*) > 1)
         condition: measured = 0
       config:
         severity: error
@@ -53,7 +53,7 @@ models:
           dimension: uniqueness
           rule: one_row_per_diagnosis_week
           contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
-          checks: 'Grain: one row per diagnosis and week.'
+          checks: 'Grain: one row per diagnosis, week and visit type.'
   - odcs_check:
       name: detroit_dhd_resp_ed_weekly_some_shares_present
       arguments:
@@ -92,6 +92,20 @@ models:
           rule: enum_diagnosis
           contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
           checks: 'A value of diagnosis is not one the contract lists for it: a new value to review, never read
+            as one of the listed ones.'
+  - odcs_check:
+      name: detroit_dhd_resp_ed_weekly_enum_visit_type
+      arguments:
+        measure_sql: SELECT count(*) FROM {object} WHERE NOT ("visit_type" IS NULL OR trim(CAST("visit_type" AS
+          VARCHAR)) = '') AND "visit_type" NOT IN ('Emergency department visits', 'Hospitalizations')
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: conformity
+          rule: enum_visit_type
+          contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
+          checks: 'A value of visit_type is not one the contract lists for it: a new value to review, never read
             as one of the listed ones.'
   - odcs_check:
       name: detroit_dhd_resp_ed_weekly_fill_rate_share_of_ed_visits
@@ -137,6 +151,47 @@ models:
       logical_type: string
       physical_type: VARCHAR
       source_field: Diagnosis1
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: visit_type
+    data_type: varchar
+    description: 'Which visits the share is of, from the chart''s axis title: ''Emergency department visits'' or
+      ''Hospitalizations''. A read stored before the title was kept was of emergency department visits.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: visit_type
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: visit_type_filter
+    data_type: varchar
+    description: The value of the dashboard's Visit Type filter the row was read with, where the read set it.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Visit Type
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: axis_title
+    data_type: varchar
+    description: The chart's axis title, which names the base of the share.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Y Axis Title
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: season
+    data_type: varchar
+    description: The dashboard's season the row was read under, such as 2025-2026.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Season1
       unit: null
       codes: []
       missing_codes: []

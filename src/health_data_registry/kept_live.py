@@ -23,14 +23,14 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Final
 
 import duckdb
 
-from health_data_registry import deadline, geo, naming, private
+from health_data_registry import deadline, geo, history, naming, private
 from health_data_registry.adapters.errors import LiveReadTooLarge
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.hub import contract_compatible
@@ -128,6 +128,57 @@ def _digest(ds: Dataset, tables: Mapping[str, list[dict[str, Any]]]) -> str:
     return hashlib.sha256("\x00".join(said).encode()).hexdigest()
 
 
+def _once_columns(ds: Dataset) -> dict[str, str]:
+    """For a dashboard with views read once: each filter field they set, and the column the models keep it in."""
+    spec = ds.entry.source.tableau
+    wanted = {f for v in spec.views if v.once for f in v.filters} if spec else set()
+    return {c.source_field: c.name for c in ds.contract.columns if c.source_field in wanted}
+
+
+def _rows_of(copy: SavedCopy, name: str) -> list[dict[str, Any]]:
+    path = copy.folder / f"{name}.jsonl"
+    if not path.is_file():  # never save a new copy without the earlier seasons this one holds
+        raise NotKept(f"the saved copy's {name} rows weren't restored, so earlier figures couldn't be carried over")
+    body = path.read_bytes()
+    if hashlib.sha256(body).hexdigest() != copy.manifest["tables"][name]["sha256"]:
+        raise NotKept(f"the saved copy's {name} rows don't match its manifest")
+    return [json.loads(line) for line in body.decode("utf-8").splitlines()]
+
+
+def _carried(ds: Dataset, copy: SavedCopy | None, tables: dict[str, list[dict[str, Any]]]) -> None:
+    """Add to each new table the rows of the newest copy for filter values this read didn't ask for (an earlier
+    season, read once): a season the read has is replaced whole by it. Only for a dashboard with views read once."""
+    keys = sorted(_once_columns(ds).values())
+    if copy is None or not keys or not readable(ds, copy.manifest):
+        return
+    for name, rows in tables.items():
+        have = {tuple(str(r.get(k)) for k in keys) for r in rows}
+        rows += [r for r in _rows_of(copy, name) if tuple(str(r.get(k)) for k in keys) not in have]
+
+
+def _unheld(lake: Path, ds: Dataset) -> Dataset:
+    """``ds`` with each dashboard view read once that the newest saved copy doesn't hold yet, to be read now, and
+    the ones it holds left out."""
+    spec = ds.entry.source.tableau
+    if spec is None or not any(v.once for v in spec.views):
+        return ds
+    held = _newest(private.kept_area(lake, ds.id))
+    records: list[dict[str, Any]] = []
+    if held is not None and readable(ds, held.manifest):
+        columns = _once_columns(ds)
+        # The view's own column holds the tab's name, under the name the contract gives the adapter's "view".
+        view = next((c.name for c in ds.contract.columns if c.source_field == "view"), "view")
+        records = [
+            {"view": r.get(view), **{f: r.get(c) for f, c in columns.items()}}
+            for r in _rows_of(held, _mart_name(ds))
+        ]
+    views = [
+        v.model_copy(update={"once": False}) for v in history.views_to_read(spec.views, records)
+    ]
+    source = ds.entry.source.model_copy(update={"tableau": spec.model_copy(update={"views": views})})
+    return replace(ds, entry=ds.entry.model_copy(update={"source": source}))
+
+
 def save(lake: Path, ds: Dataset, table: LiveTable) -> str | None:
     """Save one read's intermediate and mart tables; the copy's name, or None when the newest copy already holds
     these rows. Refused (NotKept, or the load's own refusal) when a check did not run or the read is narrowed."""
@@ -151,6 +202,7 @@ def save(lake: Path, ds: Dataset, table: LiveTable) -> str | None:
         ds.id, quality, expected=expected_ids(ds.contract), publisher=ds.entry.publisher
     ):
         raise NotKept(why)
+    _carried(ds, _newest(private.kept_area(lake, ds.id)), tables)
     if not tables[_mart_name(ds)]:  # an empty answer would hide the last good copy
         raise NotKept(f"{ds.id}: the read gave no rows, so it is not saved over the newest copy")
     digest = _digest(ds, tables)
@@ -215,7 +267,7 @@ def is_due(lake: Path, ds: Dataset, today: date, max_age_days: int | None = None
 def read_and_save(lake: Path, ds: Dataset, get: Any) -> str | None:
     """One whole read of a live source through the server's own live path, saved (save), and dated."""
     require_live(ds)
-    table = fetch_live(ds, get, scope=full_scope(ds))
+    table = fetch_live(_unheld(lake, ds), get, scope=full_scope(ds))
     name = save(lake, ds, table)
     folder = private.kept_area(lake, ds.id)
     (folder / CHECKED).write_text(
@@ -412,13 +464,22 @@ def _repo(api: Any) -> str:
 
 
 def restore(api: Any, lake: Path, ds: Dataset) -> None:
-    """The stored copies' manifests and the date of the last read, so unchanged figures are not saved again."""
+    """The stored copies' manifests and the date of the last read, so unchanged figures are not saved again; for a
+    dashboard with views read once, also the newest copy's tables, whose earlier figures the next copy carries."""
     api.snapshot_download(
         _repo(api),
         repo_type="dataset",
         local_dir=str(private.private_root(lake)),
         allow_patterns=[f"{ds.id}/{private.KEPT_DIR}/*{private.MANIFEST_SUFFIX}"],
     )
+    held = _newest(private.kept_area(lake, ds.id))
+    if held is not None and _once_columns(ds):
+        api.snapshot_download(
+            _repo(api),
+            repo_type="dataset",
+            local_dir=str(private.private_root(lake)),
+            allow_patterns=[f"{ds.id}/{private.KEPT_DIR}/{held.folder.name}/*.jsonl"],
+        )
 
 
 def upload(api: Any, lake: Path, ds: Dataset) -> None:

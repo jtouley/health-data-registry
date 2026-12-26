@@ -3,7 +3,7 @@ kind: DataContract
 id: fct_detroit_dhd_resp_ed_weekly
 name: Fact - Share of Detroit emergency department visits diagnosed as COVID-19, influenza or RSV, by week (Detroit Health
   Department Respiratory Virus Dashboard)
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
@@ -119,6 +119,39 @@ schema:
     customProperties:
     - property: role
       value: attribute
+  - name: visit_type
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Which visits the share is of, from the chart''s axis title: ''Emergency department visits'' or ''Hospitalizations''.
+      A read stored before the title was kept was of emergency department visits.'
+    customProperties:
+    - property: role
+      value: dimension
+  - name: visit_type_filter
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The value of the dashboard's Visit Type filter the row was read with, where the read set it.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: axis_title
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The chart's axis title, which names the base of the share.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: season
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The dashboard's season the row was read under, such as 2025-2026.
+    customProperties:
+    - property: role
+      value: dimension
   - name: is_total_row
     physicalType: BOOLEAN
     logicalType: boolean

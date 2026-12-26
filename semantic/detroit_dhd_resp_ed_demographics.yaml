@@ -1,5 +1,5 @@
 dataset: detroit_dhd_resp_ed_demographics
-version: 0.1.0
+version: 0.2.0
 dimensions:
 - name: diagnosis
   column: diagnosis
@@ -18,6 +18,18 @@ dimensions:
   non_additive: true
   non_additive_reason: the age chart and the race chart split the same visits
   description: Diagnoses by Age or Diagnoses by RaceEth.
+- name: visit_type
+  column: visit_type
+  type: categorical
+  non_additive: true
+  non_additive_reason: the two visit types have different bases
+  description: visits (emergency department) or inpt (hospitalizations).
+- name: season
+  column: season
+  type: categorical
+  non_additive: true
+  non_additive_reason: each season's share is its own
+  description: The dashboard's season.
 measures:
 - name: share
   column: share

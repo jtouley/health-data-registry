@@ -22,9 +22,10 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
+from itertools import product
 from typing import Any, Final
 
-from health_data_registry.registry import History
+from health_data_registry.registry import History, TableauView
 
 READ_DATE: Final = "hdr_read_date"
 REVISED_AFTER: Final = "hdr_revised_after"
@@ -79,6 +80,38 @@ def _row(record: Record, read_date: str, revised_after: str | None) -> dict[str,
     return {**record, READ_DATE: read_date, REVISED_AFTER: revised_after}
 
 
+def _combos(view: TableauView) -> set[tuple[str, ...]]:
+    return set(product(*view.filters.values()))
+
+
+def _read_as(view: TableauView, tableau: Sequence[TableauView], record: Record) -> tuple[str, ...] | None:
+    """The filter values a record was read with, if it could be a row of this view: of the same tab, and holding no
+    filter that a sibling view of that tab sets and this one leaves at its default (which would make it another
+    view's row, such as a hospitalization beside an emergency visit)."""
+    if record.get("view") != view.view:
+        return None
+    others = {f for v in tableau if v.view == view.view for f in v.filters} - set(view.filters)
+    if any(record.get(f) not in (None, "") for f in others):
+        return None
+    return tuple(str(record.get(f)) for f in view.filters)
+
+
+def is_settled(tableau: Sequence[TableauView], record: Record) -> bool:
+    """Whether a record holds figures of a view read once (TableauView.once): a later read doesn't ask for them, so
+    its not listing them says nothing about the dashboard."""
+    return any(v.once and _read_as(v, tableau, record) in _combos(v) for v in tableau)
+
+
+def views_to_read(tableau: Sequence[TableauView], records: Sequence[Record]) -> list[TableauView]:
+    """The views a scheduled read opens: all but each view read once whose every filter value the stored reads
+    already hold."""
+    return [
+        v
+        for v in tableau
+        if not v.once or not _combos(v) <= {_read_as(v, tableau, r) for r in records}
+    ]
+
+
 def last_checked(reads: Sequence[Read]) -> str | None:
     """The newest date any read was made, whether or not it was stored."""
     return max((d for r in reads for d in (r.read_date, *r.checked)), default=None)
@@ -97,10 +130,16 @@ class Served:
     revised: int = 0  # rows served that an earlier read showed differently
 
 
-def serve(rule: History, reads: Sequence[Read]) -> Served:
-    """The rows an answer reads from dated reads, oldest first by date."""
+def serve(rule: History, reads: Sequence[Read], views: Sequence[TableauView] = ()) -> Served:
+    """The rows an answer reads from dated reads, oldest first by date. ``views`` are the source's dashboard views:
+    a row of one read once isn't counted as dropped by the dashboard."""
     ordered = sorted(reads, key=lambda r: r.read_date)
-    return _observations(rule, ordered) if rule.keep == "every_read" else _latest(rule, ordered)
+    if rule.added_fields:  # a read stored before a field began to be written holds it empty
+        empty = dict.fromkeys(rule.added_fields)
+        ordered = [Read(r.read_date, [{**empty, **rec} for rec in r.records], r.checked) for r in ordered]
+    if rule.keep == "every_read":
+        return _observations(rule, ordered)
+    return _latest(rule, ordered, views)
 
 
 def _last_seen(read: Read) -> str:
@@ -135,7 +174,7 @@ def _observations(rule: History, ordered: Sequence[Read]) -> Served:
     return Served(rows, revised=sum(1 for r in rows if r[REVISED_AFTER] is not None))
 
 
-def _latest(rule: History, ordered: Sequence[Read]) -> Served:
+def _latest(rule: History, ordered: Sequence[Read], views: Sequence[TableauView]) -> Served:
     """The newest value of each key (of the newest read's keys only, when a table is replaced whole)."""
     held: dict[tuple[str, int], tuple[Record, str, str | None]] = {}  # record, read date, revised after
     seen: dict[tuple[str, int], str] = {}  # the last date each row's record was seen
@@ -154,7 +193,7 @@ def _latest(rule: History, ordered: Sequence[Read]) -> Served:
     rows = [_row(*held[k]) for k in keys]
     return Served(
         rows,
-        dropped=sum(1 for k in keys if k not in newest),
+        dropped=sum(1 for k in keys if k not in newest and not is_settled(views, held[k][0])),
         revised=sum(1 for r in rows if r[REVISED_AFTER] is not None),
     )
 

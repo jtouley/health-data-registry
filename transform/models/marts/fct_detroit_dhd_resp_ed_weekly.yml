@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_detroit_dhd_resp_ed_weekly.odcs.yaml
     contract_id: fct_detroit_dhd_resp_ed_weekly
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     primary_key: []
     conformed_dimensions:
       place:
@@ -133,6 +133,50 @@ models:
       logical_type: date
       physical_type: DATE
       source_field: revised_after
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: visit_type
+    data_type: varchar
+    description: 'Which visits the share is of, from the chart''s axis title: ''Emergency department visits'' or
+      ''Hospitalizations''. A read stored before the title was kept was of emergency department visits.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: visit_type
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: fct_detroit_dhd_resp_ed_weekly_visit_type_not_null
+  - name: visit_type_filter
+    data_type: varchar
+    description: The value of the dashboard's Visit Type filter the row was read with, where the read set it.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: visit_type_filter
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: axis_title
+    data_type: varchar
+    description: The chart's axis title, which names the base of the share.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: axis_title
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: season
+    data_type: varchar
+    description: The dashboard's season the row was read under, such as 2025-2026.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: season
       unit: null
       codes: []
       missing_codes: []

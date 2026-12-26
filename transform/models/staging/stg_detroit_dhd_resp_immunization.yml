@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_resp_immunization.odcs.yaml
     contract_id: detroit_dhd_resp_immunization
-    contract_version: 0.1.1
+    contract_version: 0.2.0
     primary_key: []
   columns:
   - name: view
@@ -73,6 +73,17 @@ models:
       logical_type: date
       physical_type: DATE
       source_field: Week End Date
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: season
+    data_type: varchar
+    description: The season picked on the dashboard for the weekly charts, such as 2025-2026. Empty on Coverage
+      by Age.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Season
       unit: null
       codes: []
       missing_codes: []

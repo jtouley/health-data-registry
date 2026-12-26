@@ -515,7 +515,8 @@ def _period_tag(dataset: str, view: TableauView, body: bytes) -> dict[str, str]:
 
 
 def _reported(dataset: str, view: TableauView, body: bytes) -> dict[str, dict[str, str]]:
-    """For each worksheet, the value each ``reports`` filter has selected, from the dashboard's own filter list."""
+    """For each worksheet a ``reports`` filter applies to, the value it has selected, from the dashboard's own filter
+    list. A filter that applies to none of the view's worksheets, or has not one value selected, reads nothing."""
     out: dict[str, dict[str, str]] = {}
     if not view.reports:
         return out
@@ -529,15 +530,14 @@ def _reported(dataset: str, view: TableauView, body: bytes) -> dict[str, dict[st
                 "figures are for isn't known and nothing was read"
             )
         value = chosen.pop()
-        for found, selected in picked:
-            if selected:
-                for sheet in found.get("targetSheets") or []:
-                    out.setdefault(str(sheet), {})[name] = value
-    if missing := sorted(set(view.worksheets) - set(out)):
-        raise TableauLayoutError(
-            f"{dataset}: no filter of the tab {view.view} named in reports applies to {', '.join(missing)}; the "
-            "catalog entry needs review"
-        )
+        applied = {str(s) for found, selected in picked if selected for s in found.get("targetSheets") or []}
+        if not applied & set(view.worksheets):
+            raise TableauLayoutError(
+                f"{dataset}: the filter {name} applies to no worksheet read from the tab {view.view}; the catalog "
+                "entry needs review"
+            )
+        for sheet in applied:
+            out.setdefault(sheet, {})[name] = value
     return out
 
 

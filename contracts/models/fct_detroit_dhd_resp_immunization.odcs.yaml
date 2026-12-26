@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_detroit_dhd_resp_immunization
 name: Fact - Detroit respiratory immunization coverage and doses
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -118,6 +118,15 @@ schema:
     customProperties:
     - property: role
       value: attribute
+  - name: season
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The season picked on the dashboard for the weekly charts, such as 2025-2026. Empty on Coverage by
+      Age.
+    customProperties:
+    - property: role
+      value: dimension
   - name: is_total_row
     physicalType: BOOLEAN
     logicalType: boolean

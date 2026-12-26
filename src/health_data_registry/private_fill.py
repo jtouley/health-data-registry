@@ -23,7 +23,7 @@ from __future__ import annotations
 import re
 import time
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -192,7 +192,7 @@ def _fill_part(
     from health_data_registry.staging import ContractLayoutRefused
 
     try:
-        records, fetches, person_level = _read_part(ds, get, fields, part)
+        records, fetches, person_level = _read_part(_unsettled(lake, ds), get, fields, part)
         why = _judged(ds, records, fetches, person_level, summary)
     except BatchFull:  # the stored copy stays; a later part may still be read from files already saved
         summary.pending.append(part.name)
@@ -209,6 +209,19 @@ def _fill_part(
         return False
     _keep(lake, ds, part.name, records, fetches, person_level, summary)
     return True
+
+
+def _unsettled(lake: Path, ds: Dataset) -> Dataset:
+    """``ds`` without the dashboard views read once whose figures the stored reads already hold (history.views_to_read)."""
+    from health_data_registry import private
+
+    spec = ds.entry.source.tableau
+    if ds.entry.history is None or spec is None or not any(v.once for v in spec.views):
+        return ds
+    reads, _, _ = private.history_reads(private.area(lake, ds.id), ds)
+    views = history.views_to_read(spec.views, [r for read in reads for r in read.records])
+    source = ds.entry.source.model_copy(update={"tableau": spec.model_copy(update={"views": views})})
+    return replace(ds, entry=ds.entry.model_copy(update={"source": source}))
 
 
 def _judged(

@@ -1,13 +1,15 @@
-{"view": "Illness", "worksheet": "Diagnoses by Age", "Demographic1": "0-1 years", "Diagnosis1": "COVID", "SUM(Count)": "0.1", "SUM(Count) flag": null}
-{"view": "Illness", "worksheet": "Diagnoses by Age", "Demographic1": "0-1 years", "Diagnosis1": "Influenza", "SUM(Count)": "0.1", "SUM(Count) flag": null}
-{"view": "Illness", "worksheet": "Diagnoses by Age", "Demographic1": "0-1 years", "Diagnosis1": "RSV", "SUM(Count)": "0.1", "SUM(Count) flag": null}
-{"view": "Illness", "worksheet": "Diagnoses by Age", "Demographic1": "75+ years", "Diagnosis1": "COVID", "SUM(Count)": "0.1", "SUM(Count) flag": null}
-{"view": "Illness", "worksheet": "Diagnoses by Age", "Demographic1": "75+ years", "Diagnosis1": "Influenza", "SUM(Count)": "0.1", "SUM(Count) flag": null}
-{"view": "Illness", "worksheet": "Diagnoses by Age", "Demographic1": "75+ years", "Diagnosis1": "RSV", "SUM(Count)": "0.1", "SUM(Count) flag": null}
-{"view": "Illness", "worksheet": "Diagnoses by RaceEth", "Demographic1": "Hispanic", "Diagnosis1": "COVID", "SUM(Count)": "0.2", "SUM(Count) flag": null}
-{"view": "Illness", "worksheet": "Diagnoses by RaceEth", "Demographic1": "Hispanic", "Diagnosis1": "Influenza", "SUM(Count)": "0.2", "SUM(Count) flag": null}
-{"view": "Illness", "worksheet": "Diagnoses by RaceEth", "Demographic1": "Hispanic", "Diagnosis1": "RSV", "SUM(Count)": "0.2", "SUM(Count) flag": null}
-{"view": "Illness", "worksheet": "Diagnoses by RaceEth", "Demographic1": "NH White", "Diagnosis1": "COVID", "SUM(Count)": "0.2", "SUM(Count) flag": null}
-{"view": "Illness", "worksheet": "Diagnoses by RaceEth", "Demographic1": "NH White", "Diagnosis1": "Influenza", "SUM(Count)": "0.2", "SUM(Count) flag": null}
-{"view": "Illness", "worksheet": "Diagnoses by RaceEth", "Demographic1": "NH White", "Diagnosis1": "RSV", "SUM(Count)": "0.2", "SUM(Count) flag": null}
-{"view": "Illness", "worksheet": "Diagnoses by Age", "Demographic1": "5-17 years", "Diagnosis1": "COVID", "SUM(Count)": null, "SUM(Count) flag": "<5"}
+{"view": "Illness", "worksheet": "Diagnoses by Age", "Demographic1": "0-1 years", "Diagnosis1": "COVID", "SUM(Count)": "0.1", "SUM(Count) flag": null, "Visit Type": "visits", "Season1": "2026-2027"}
+{"view": "Illness", "worksheet": "Diagnoses by Age", "Demographic1": "0-1 years", "Diagnosis1": "Influenza", "SUM(Count)": "0.1", "SUM(Count) flag": null, "Visit Type": "visits", "Season1": "2026-2027"}
+{"view": "Illness", "worksheet": "Diagnoses by Age", "Demographic1": "0-1 years", "Diagnosis1": "RSV", "SUM(Count)": "0.1", "SUM(Count) flag": null, "Visit Type": "visits", "Season1": "2026-2027"}
+{"view": "Illness", "worksheet": "Diagnoses by Age", "Demographic1": "75+ years", "Diagnosis1": "COVID", "SUM(Count)": "0.1", "SUM(Count) flag": null, "Visit Type": "visits", "Season1": "2026-2027"}
+{"view": "Illness", "worksheet": "Diagnoses by Age", "Demographic1": "75+ years", "Diagnosis1": "Influenza", "SUM(Count)": "0.1", "SUM(Count) flag": null, "Visit Type": "visits", "Season1": "2026-2027"}
+{"view": "Illness", "worksheet": "Diagnoses by Age", "Demographic1": "75+ years", "Diagnosis1": "RSV", "SUM(Count)": "0.1", "SUM(Count) flag": null, "Visit Type": "visits", "Season1": "2026-2027"}
+{"view": "Illness", "worksheet": "Diagnoses by RaceEth", "Demographic1": "Hispanic", "Diagnosis1": "COVID", "SUM(Count)": "0.2", "SUM(Count) flag": null, "Visit Type": "visits", "Season1": "2026-2027"}
+{"view": "Illness", "worksheet": "Diagnoses by RaceEth", "Demographic1": "Hispanic", "Diagnosis1": "Influenza", "SUM(Count)": "0.2", "SUM(Count) flag": null, "Visit Type": "visits", "Season1": "2026-2027"}
+{"view": "Illness", "worksheet": "Diagnoses by RaceEth", "Demographic1": "Hispanic", "Diagnosis1": "RSV", "SUM(Count)": "0.2", "SUM(Count) flag": null, "Visit Type": "visits", "Season1": "2026-2027"}
+{"view": "Illness", "worksheet": "Diagnoses by RaceEth", "Demographic1": "NH White", "Diagnosis1": "COVID", "SUM(Count)": "0.2", "SUM(Count) flag": null, "Visit Type": "visits", "Season1": "2026-2027"}
+{"view": "Illness", "worksheet": "Diagnoses by RaceEth", "Demographic1": "NH White", "Diagnosis1": "Influenza", "SUM(Count)": "0.2", "SUM(Count) flag": null, "Visit Type": "visits", "Season1": "2026-2027"}
+{"view": "Illness", "worksheet": "Diagnoses by RaceEth", "Demographic1": "NH White", "Diagnosis1": "RSV", "SUM(Count)": "0.2", "SUM(Count) flag": null, "Visit Type": "visits", "Season1": "2026-2027"}
+{"view": "Illness", "worksheet": "Diagnoses by Age", "Demographic1": "5-17 years", "Diagnosis1": "COVID", "SUM(Count)": null, "SUM(Count) flag": "<5", "Visit Type": "visits", "Season1": "2026-2027"}
+{"view": "Illness", "worksheet": "Diagnoses by Age", "Demographic1": "0-1 years", "Diagnosis1": "COVID", "SUM(Count)": "0.1", "SUM(Count) flag": null, "Visit Type": "inpt", "Season1": "2026-2027"}
+{"view": "Illness", "worksheet": "Diagnoses by Age", "Demographic1": "0-1 years", "Diagnosis1": "Influenza", "SUM(Count)": "0.1", "SUM(Count) flag": null, "Visit Type": "inpt", "Season1": "2026-2027"}

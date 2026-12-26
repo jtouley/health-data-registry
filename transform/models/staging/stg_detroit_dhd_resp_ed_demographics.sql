@@ -8,6 +8,8 @@ select
   CASE WHEN trim("worksheet") <> '' THEN "worksheet" END AS "worksheet",
   CASE WHEN trim("Demographic1") <> '' THEN "Demographic1" END AS "demographic",
   CASE WHEN trim("Diagnosis1") <> '' THEN "Diagnosis1" END AS "diagnosis",
+  CASE WHEN trim("Visit Type") <> '' THEN "Visit Type" END AS "visit_type",
+  CASE WHEN trim("Season1") <> '' THEN "Season1" END AS "season",
   nullif(nullif(TRY_CAST(CASE WHEN regexp_full_match(trim("SUM(Count)"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?\s*') THEN trim("SUM(Count)") END AS DOUBLE), 'inf'), '-inf') AS "share",
   "SUM(Count) flag" AS "share_flag",
   "_snapshot_id",

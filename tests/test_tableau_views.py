@@ -141,3 +141,17 @@ def test_a_season_read_once_is_not_counted_as_dropped_by_the_dashboard() -> None
     assert len(served.rows) == 3
     assert served.dropped == 1  # 2023 is in no view read once, so the dashboard did drop it
     assert history.serve(rule, reads).dropped == 2
+
+
+def test_a_sibling_view_s_rows_do_not_count_as_the_default_view_s() -> None:
+    default = view("Main", filters={"Season": ["2024"]}, once=True)
+    admitted = view("Main", filters={"Visit Type": ["inpt"], "Season": ["2024"]}, once=True)
+    held = [{"view": "Main", "Season": "2024", "Visit Type": "inpt"}]
+    assert history.views_to_read([default, admitted], held) == [default]
+    assert history.views_to_read([default, admitted], [{"view": "Main", "Season": "2024"}]) == [admitted]
+
+
+def test_a_read_stored_before_a_field_was_written_holds_it_empty() -> None:
+    rule = History(read_every_days=7, key=["view", "Visit Type"], keep="latest_of_each", added_fields=["Visit Type"])
+    served = history.serve(rule, [history.Read("2026-01-01", [{"view": "Main"}])])
+    assert served.rows[0]["Visit Type"] is None

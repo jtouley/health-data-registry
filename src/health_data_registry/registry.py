@@ -954,7 +954,7 @@ class History(_Strict):
     # Publisher fields only the stored reads hold: the publisher replaced the page that sent them. The contract
     # still reads them from those reads, and the drift check doesn't ask the publisher for them.
     retired_fields: list[str] = Field(default_factory=list)
-    # Key fields the registry began to write after some reads were stored (a dashboard filter's value): those reads
+    # Fields the registry began to write after some reads were stored (a dashboard filter's value): those reads
     # hold none, and are still read, with the field empty.
     added_fields: list[str] = Field(default_factory=list)
     # With latest_of_each: the fields that name one published table (a split of one year). The newest read that has
@@ -5263,7 +5263,11 @@ def _check_history_key(entry: CatalogEntry, contract: Contract) -> None:
         raise RegistryError(
             f"{entry.id}: history.retired_fields names {unknown[0]!r}, which the source doesn't read"
         )
-    for name in ("added_fields", "replaced_whole_by"):
+    if unknown := [f for f in entry.history.added_fields if f not in read]:
+        raise RegistryError(
+            f"{entry.id}: history.added_fields names {unknown[0]!r}, which the source doesn't read"
+        )
+    for name in ("replaced_whole_by",):
         if unknown := [f for f in getattr(entry.history, name) if f not in entry.history.key]:
             raise RegistryError(
                 f"{entry.id}: history.{name} names {unknown[0]!r}, which is not in history.key"

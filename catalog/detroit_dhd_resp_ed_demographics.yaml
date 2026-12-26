@@ -1,5 +1,5 @@
 id: detroit_dhd_resp_ed_demographics
-title: Share of Detroit emergency department visits for COVID-19, influenza or RSV, by age and by race
+title: Share of Detroit emergency department visits and hospitalizations for COVID-19, influenza or RSV, by age and by race
   and ethnicity (Detroit Health Department Respiratory Virus Dashboard)
 summary: "Share of Detroit emergency department visits for COVID-19, influenza or RSV, by age and by race and ethnicity (Detroit Health Department Respiratory Virus Dashboard). Listed, not hosted (no terms of reuse stated)."
 agency: Detroit Health Department
@@ -11,13 +11,13 @@ research_areas:
 id_areas:
 - respiratory
 years:
-  start: 2026
+  start: 2019
   end: null
 geography:
 - city
 shape: frequency_table
-grain: One row is one diagnosis (COVID-19, influenza or RSV) and one age band or race and ethnicity group,
-  with the share the Illness tab's demographic charts carry for it.
+grain: One row is one diagnosis (COVID-19, influenza or RSV), one visit type, one season and one age band or race
+  and ethnicity group, with the share the Illness tab's demographic charts carry for it.
 refresh: weekly
 licence:
   id: no-terms-stated
@@ -40,17 +40,16 @@ source:
   browser: true
   tableau:
     views:
-    - view: Illness
-      worksheets:
-        Diagnoses by Age: dfb583f6b13b70b8201fff34fae1819146c193dd768be2330991042c0e4fc8e8
-        Diagnoses by RaceEth: dfb583f6b13b70b8201fff34fae1819146c193dd768be2330991042c0e4fc8e8
+    - {view: Illness, worksheets: {"Diagnoses by Age": dfb583f6b13b70b8201fff34fae1819146c193dd768be2330991042c0e4fc8e8, "Diagnoses by RaceEth": dfb583f6b13b70b8201fff34fae1819146c193dd768be2330991042c0e4fc8e8}, filters: {"Visit Type": [visits, inpt]}, reports: [Season1]}
+    - {view: Illness, worksheets: {"Diagnoses by Age": dfb583f6b13b70b8201fff34fae1819146c193dd768be2330991042c0e4fc8e8, "Diagnoses by RaceEth": dfb583f6b13b70b8201fff34fae1819146c193dd768be2330991042c0e4fc8e8}, filters: {"Visit Type": [visits], Season1: ['2019-2020', '2020-2021', '2021-2022', '2022-2023', '2023-2024', '2024-2025', '2025-2026']}, once: true}
+    - {view: Illness, worksheets: {"Diagnoses by Age": dfb583f6b13b70b8201fff34fae1819146c193dd768be2330991042c0e4fc8e8, "Diagnoses by RaceEth": dfb583f6b13b70b8201fff34fae1819146c193dd768be2330991042c0e4fc8e8}, filters: {"Visit Type": [inpt], Season1: ['2020-2021', '2021-2022', '2022-2023', '2023-2024', '2024-2025', '2025-2026']}, once: true}
 codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness
 caveats:
 - "Each figure is the share the chart's data carry (a fraction), not a case count. The dashboard doesn't say whether it is a share of the diagnosis's own visits or of all emergency department visits."
-- The dashboard shows only its most recent period; older splits drop off and are not kept here.
+- "Each season (from 2019-2020) is read once it has passed, so a later correction to it isn't picked up. No age or race chart is sent for 2019-2020 hospitalizations. With no saved copy, only the current season is read."
 - Shares are never added across diagnoses, age bands or race and ethnicity groups.
 - The Detroit Health Department states no terms for reuse.
-- "The charts give no week or date for the period they cover."
+- "The charts give no week or date: a row is for the season picked, with its visit type."
 gbd:
   location_column: null
   causes:

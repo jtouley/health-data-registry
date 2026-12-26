@@ -2,7 +2,7 @@
 version: 2
 models:
 - name: stg_detroit_dhd_resp_ed_demographics
-  description: One row per chart, diagnosis and demographic group.
+  description: One row per chart, diagnosis, demographic group, visit type and season.
   config:
     materialized: table
     contract:
@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/detroit_dhd_resp_ed_demographics.odcs.yaml
     contract_id: detroit_dhd_resp_ed_demographics
-    contract_version: 0.1.1
+    contract_version: 0.2.0
     primary_key: []
   columns:
   - name: view
@@ -69,6 +69,32 @@ models:
     data_tests:
     - not_null:
         name: stg_detroit_dhd_resp_ed_demographics_diagnosis_not_null
+  - name: visit_type
+    data_type: varchar
+    description: 'The dashboard''s Visit Type filter value: visits (emergency department visits) or inpt (hospitalizations).'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Visit Type
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_resp_ed_demographics_visit_type_not_null
+  - name: season
+    data_type: varchar
+    description: The season picked on the dashboard, such as 2025-2026.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Season1
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_resp_ed_demographics_season_not_null
   - name: share
     data_type: double
     description: The share the demographic chart carries for this diagnosis and group, exactly as published. Never

@@ -1,16 +1,16 @@
 id: detroit_dhd_resp_ed_weekly
-title: Share of Detroit emergency department visits diagnosed as COVID-19, influenza or RSV, by week (Detroit Health Department Respiratory Virus Dashboard)
-summary: "Detroit Health Department Respiratory Virus Dashboard, weekly share of ED visits for COVID-19, influenza and RSV. Private copy, never published (no terms of reuse stated)."
+title: Share of Detroit emergency department visits and hospitalizations diagnosed as COVID-19, influenza or RSV, by week (Detroit Health Department Respiratory Virus Dashboard)
+summary: "Detroit Health Department Respiratory Virus Dashboard, weekly share of ED visits and of hospitalizations for COVID-19, influenza and RSV, seasons since 2019-2020. Private copy, never published (no terms of reuse stated)."
 agency: Detroit Health Department
 publisher: City of Detroit Health Department (DHD)
 level: city
 country: US
 research_areas: [infectious_disease]
 id_areas: [respiratory]
-years: {start: 2026, end: null}
+years: {start: 2019, end: null}
 geography: [city]
 shape: surveillance_series
-grain: "One row is one diagnosis (COVID-19, influenza or RSV) and one week, with the share of all emergency department visits the dashboard's weekly chart shows for it."
+grain: "One row is one diagnosis (COVID-19, influenza or RSV), one week and one visit type (emergency department visits or hospitalizations), with the share of all visits of that type the dashboard's weekly chart shows for it."
 refresh: weekly
 licence:
   # Neither the dashboard nor detroitmi.gov's dashboard pages state terms for reuse of the data (checked
@@ -36,16 +36,27 @@ source:
   browser: true
   tableau:
     views:
-      - view: Illness
-        worksheets:
-          "Diagnoses by Week": 7463c1063a0d825a2b6c3b315942436691b2c3c3960bab74f585ae235b6e1124
+      - {view: Illness, worksheets: {"Diagnoses by Week": 7463c1063a0d825a2b6c3b315942436691b2c3c3960bab74f585ae235b6e1124}, reports: [Season1]}
+      - {view: Illness, worksheets: {"Diagnoses by Week": 7463c1063a0d825a2b6c3b315942436691b2c3c3960bab74f585ae235b6e1124}, filters: {"Visit Type": [inpt]}, reports: [Season1]}
+      - {view: Illness, worksheets: {"Diagnoses by Week": 7463c1063a0d825a2b6c3b315942436691b2c3c3960bab74f585ae235b6e1124}, filters: {Season1: ['2019-2020', '2020-2021', '2021-2022', '2022-2023', '2023-2024', '2024-2025', '2025-2026']}, once: true}
+      - {view: Illness, worksheets: {"Diagnoses by Week": 7463c1063a0d825a2b6c3b315942436691b2c3c3960bab74f585ae235b6e1124}, filters: {"Visit Type": [inpt], Season1: ['2019-2020', '2020-2021', '2021-2022', '2022-2023', '2023-2024', '2024-2025', '2025-2026']}, once: true}
+  extensions:
+    - name: label_columns
+      hook: staging
+      args:
+        columns:
+          visit_type:
+            - {when: {"Y Axis Title": "Percent of All Hospitalizations"}, then: "Hospitalizations"}
+            - {when: {"Y Axis Title": "Percent of All ED Visits"}, then: "Emergency department visits"}
+            - {when: {"Y Axis Title": ""}, then: "Emergency department visits"}
 codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness
 caveats:
   - Each figure is shown as the dashboard's data carry it (0.0042, for example), though its axis reads 'Percent of
     All ED Visits'. The Detroit Health Department doesn't say whether 0.0042 means 0.42% of visits, so no percent
     is worked out here.
   - "A share of emergency department visits, not a case count: it moves with how many people come to the ED for anything else."
-  - "The dashboard shows only its most recent weeks; older weeks drop off it. Weeks seen since reads began being stored are kept here. During a respiratory season the latest week is a point in a season still under way, so the highest week shown is the highest so far, not the season's peak."
+  - "The dashboard's Season and Visit Type filters pick what it shows: the current season is read weekly, and each earlier season (from 2019-2020) once, so a later correction to an earlier season isn't picked up. During a respiratory season the latest week is a point in a season still under way, so the highest week shown is the highest so far, not the season's peak."
+  - "Hospitalization shares are of all hospitalizations, a different base from the emergency department visit shares; don't set one beside the other as the same measure."
   - The dashboard doesn't state which emergency departments are counted, or whether a visit is placed in Detroit by
     the patient's residence or the hospital's address.
   - "Shares are never added across diagnoses or weeks."
@@ -66,7 +77,8 @@ hosting: private
 private_store: records
 history:
   read_every_days: 7
-  key: ["view", "worksheet", "Diagnosis1", "WeekEnding Date"]
+  key: ["view", "worksheet", "Visit Type", "Diagnosis1", "WeekEnding Date"]
+  added_fields: ["Visit Type", "Season1", "Y Axis Title"]
   keep: latest_of_each
 contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
 semantic_model: semantic/detroit_dhd_resp_ed_weekly.yaml

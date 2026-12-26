@@ -2,7 +2,8 @@
 version: 2
 models:
 - name: stg_detroit_dhd_resp_ed_weekly
-  description: One row per diagnosis and week.
+  description: 'One row per diagnosis and week. Staging reshapes the raw load (label_columns): one row per raw row;
+    no row is dropped.'
   config:
     materialized: table
     contract:
@@ -13,13 +14,19 @@ models:
   meta:
     contract: contracts/detroit_dhd_resp_ed_weekly.odcs.yaml
     contract_id: detroit_dhd_resp_ed_weekly
-    contract_version: 0.4.1
+    contract_version: 0.5.0
     primary_key: &id001
     - diagnosis
     - week_ending
+    - visit_type
+    staging_extensions:
+    - name: label_columns
+      hook: staging
+      rows_per_row: 1
+      adds_to_grain: []
   data_tests:
   - one_row_per_key:
-      name: stg_detroit_dhd_resp_ed_weekly_one_row_per_diagnosis_week_ending
+      name: stg_detroit_dhd_resp_ed_weekly_one_row_per_diagnosis_week_ending_visit_type
       arguments:
         columns: *id001
   columns:
@@ -63,6 +70,50 @@ models:
     data_tests:
     - not_null:
         name: stg_detroit_dhd_resp_ed_weekly_diagnosis_not_null
+  - name: visit_type
+    data_type: varchar
+    description: 'Which visits the share is of, from the chart''s axis title: ''Emergency department visits'' or
+      ''Hospitalizations''. A read stored before the title was kept was of emergency department visits.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: visit_type
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: stg_detroit_dhd_resp_ed_weekly_visit_type_not_null
+  - name: visit_type_filter
+    data_type: varchar
+    description: The value of the dashboard's Visit Type filter the row was read with, where the read set it.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Visit Type
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: axis_title
+    data_type: varchar
+    description: The chart's axis title, which names the base of the share.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Y Axis Title
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: season
+    data_type: varchar
+    description: The dashboard's season the row was read under, such as 2025-2026.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: Season1
+      unit: null
+      codes: []
+      missing_codes: []
   - name: week_ending
     data_type: date
     description: 'The last day of the week the visits are counted in (the dashboard''s weeks end on a Saturday:

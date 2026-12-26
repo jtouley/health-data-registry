@@ -557,3 +557,55 @@ def test_no_live_sources_catalog_text_describes_how_the_registry_stores_or_reads
         if ours.search(text)
     ]
     assert not said
+
+
+IMM = "detroit_dhd_resp_immunization"
+
+
+def _seasons(fetched: str, *seasons: str) -> LiveTable:
+    """A read of the immunization tab holding these seasons' weekly rows (the age chart has none)."""
+    rows = fixture_records(IMM)
+    weekly = [r for r in rows if r["Season"] is not None]
+    records = [r for r in rows if r["Season"] is None] + [{**r, "Season": s} for s in seasons for r in weekly]
+    return replace(_read(IMM, fetched), records=records)
+
+
+def _held_seasons(lake: Path, ds: Any) -> set[str]:
+    copy = kept_live.newest(lake, ds)
+    assert copy is not None
+    rows = (copy.folder / f"{copy.manifest['mart']}.jsonl").read_text(encoding="utf-8").splitlines()
+    return {s for line in rows if (s := json.loads(line)["season"]) is not None}
+
+
+def test_an_earlier_season_read_once_is_carried_into_the_next_copy(tmp_path: Path) -> None:
+    ds = registry().get(IMM)
+    assert kept_live.save(tmp_path, ds, _seasons("2026-12-01T00:00:00+00:00", "2025-2026", "2026-2027"))
+    assert kept_live.save(tmp_path, ds, _seasons("2026-12-08T00:00:00+00:00", "2026-2027")) is None  # unchanged
+    later = _seasons("2026-12-15T00:00:00+00:00", "2027-2028")
+    assert kept_live.save(tmp_path, ds, later)
+    assert _held_seasons(tmp_path, ds) == {"2025-2026", "2026-2027", "2027-2028"}
+
+
+def test_a_view_read_once_is_asked_for_only_until_a_copy_holds_it(tmp_path: Path) -> None:
+    ds = registry().get(IMM)
+
+    def once(d: Any) -> list[Any]:
+        return [v for v in d.entry.source.tableau.views if v.filters.get("Season")]
+
+    # No copy: the earlier seasons are read now, so the adapter is told they are not to be skipped.
+    assert [v.once for v in once(kept_live._unheld(tmp_path, ds))] == [False]
+    assert kept_live.save(
+        tmp_path, ds, _seasons("2026-12-01T00:00:00+00:00", "2023-2024", "2024-2025", "2025-2026", "2026-2027")
+    )
+    assert once(kept_live._unheld(tmp_path, ds)) == []
+
+
+def test_a_copy_whose_rows_were_not_restored_is_never_replaced_without_them(tmp_path: Path) -> None:
+    ds = registry().get(IMM)
+    assert kept_live.save(tmp_path, ds, _seasons("2026-12-01T00:00:00+00:00", "2025-2026"))
+    copy = kept_live.newest(tmp_path, ds)
+    assert copy is not None
+    for path in copy.folder.glob("*.jsonl"):
+        path.unlink()
+    with pytest.raises(kept_live.NotKept, match="weren't restored"):
+        kept_live.save(tmp_path, ds, _seasons("2026-12-08T00:00:00+00:00", "2026-2027"))
