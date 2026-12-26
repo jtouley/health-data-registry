@@ -5335,9 +5335,10 @@ def _text_is_readable_in_the_store(entry: CatalogEntry) -> None:
         f for choice in entry.source.extensions for f in EXTENSIONS[choice.name].made_from.get(cols.text, ())
     }
     if not cols.text_stored or needed - set(cols.text_stored):
+        named = f" ({', '.join(sorted(needed))})" if needed else ""
         raise RegistryError(
             f"{entry.id}: {cols.text} is made on each read, so research_columns.text_stored names every stored "
-            f"column it is made from{f' ({", ".join(sorted(needed))})' if needed else ''}"
+            f"column it is made from{named}"
         )
 
 

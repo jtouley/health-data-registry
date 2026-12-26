@@ -1235,8 +1235,11 @@ def refresh_dataset(
     try:
         with tempfile.TemporaryDirectory(prefix=f"{PAGES_SCRATCH}{ds.id}-tries-", dir=lake) as tmp:
             saves = _saves_for(ds, Path(tmp), waits=waits, max_rows=max_rows)
+            load = partial(_refresh, ds, lake, get, max_rows=max_rows)
+            if saves is not None:
+                load = partial(load, saves=saves)
             manifest = again(
-                partial(_refresh, ds, lake, get, max_rows=max_rows, saves=saves),
+                load,
                 list(waits), fetch_passing, what=ds.id, between=getattr(get, "new_try", None),
             )  # fmt: skip
     except PersonLevelFlagged:  # the publisher answered and the load is stored: no failed pull to count
