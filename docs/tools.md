@@ -42,7 +42,7 @@ The same list, as the server itself describes each tool to Claude:
 | `describe_dataset` | A source explained in clinical words: what one row is, the conditions and case definitions, what each column means, counts vs rates, missing codes, how many rows the loaded copy holds (by flag, and its first and last period), caveats, licence and how to cite it. |
 | `suggest_datasets` | For a research question in plain words: which sources can answer it, which can't and why. |
 | `get_series` | Observed values over time for a condition (e.g. "legionellosis") in places (e.g. ["Michigan", "Ohio", "United States"]), one row per place and year, each with its source, fetch time and case definition. measure: cases, deaths, hospitalized, rate, percent. sex (e.g. "women"), age_group (e.g. "65+") and race_ethnicity (e.g. "Hispanic") read the publisher's own subgroup rows, under its own labels, where it publishes them. group_by (a dimension describe_dataset lists, e.g. hai_type or unit_type) with group (e.g. "CAUTI") reads any other group the publisher splits its figures by. |
-| `get_aligned_with_gbd` | The same observed rows keyed to GBD location and cause names, each with a note saying whether GBD's figure could be its counterpart, plus the exact IHME GBD connector call to run where one fits. |
+| `get_aligned_with_gbd` | The same observed rows keyed to GBD location and cause names, each with a note saying whether GBD's figure could be its counterpart, plus the exact IHME GBD connector calls: on a row only where GBD's figure could be its counterpart, else listed after the table as background, saying why. |
 | `get_rate` | How common is it here? Crude rate per 100,000 (count of cases, deaths or hospitalized patients / Census population) with an exact Poisson 95% interval, computed here and never age-standardised; for a source that publishes its own rate, percent or estimate, that figure as published, with its own interval where it has one. |
 | `compare_rates` | Is it higher here than there, now than then, or in one group than another? Rate ratio and rate difference with 95% intervals, between two places in one year (other_location), one place in two years (other_year) or two groups (group_by), from counts (cases, deaths or hospitalized patients) or from the publisher's own rates, percents and estimates. |
 | `get_trend` | Is it rising? Percent change per year (per week for a weekly series) with a 95% interval: a Poisson regression on year for counts (cases, deaths or hospitalized patients), or a least-squares line through a publisher's own weekly or yearly rates and estimates (percent change) and percents (percentage-point change), the method named in the answer. |
@@ -298,7 +298,8 @@ GBD counterpart", and most say no GBD figure is listed as the row's counterpart.
 
 The suggested call is `get_multi_location_trend` (for a cause) or `get_etiology` (for a pathogen, in the row's own
 year), only in a measure the connector has; no other measure is put in its place. A GBD lookup that is only background (GBD's last year for later rows, or a broader
-cause) is listed once below the table, with why it isn't a counterpart. Notes repeat the [GBD rules](data-conventions.md#using-it-with-gbd).
+pathogen) is listed once below the table, with why it isn't a counterpart. A cause declared broader than the
+condition, with no pathogen lookup, gets no call. Notes repeat the [GBD rules](data-conventions.md#using-it-with-gbd).
 
 **Try:** "Line up reported syphilis in the Great Lakes states with GBD names, then tell me which rows GBD could
 be set beside and what isn't known."

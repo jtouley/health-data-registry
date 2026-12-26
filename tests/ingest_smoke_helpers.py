@@ -55,6 +55,7 @@ from tests.discovered_helpers import MICHIGAN, candidate, scored_row, write_inde
 from tests.doi_abstracts_helpers import FakeApis, two_pages
 from tests.fixture_lake_helpers import fixture_records
 from tests.offline_helpers import block_network
+from tests.openalex_helpers import openalex_publisher
 from tests.pubmed_helpers import article, article_set, search_answer
 from tests.tableau_helpers import as_synthetic, boot, col, pane
 
@@ -292,6 +293,10 @@ def _pubmed(marker: str) -> Callable[[Registry], Publisher]:
     return publisher
 
 
+def _openalex(marker: str) -> Callable[[Registry], Publisher]:
+    return lambda _registry: openalex_publisher(marker)
+
+
 def _county_map(marker: str, year: str = "2026") -> bytes:
     sheet = {
         "vizDataColumns": [
@@ -335,6 +340,7 @@ SAMPLES: tuple[Sample, ...] = (
            ask=("find_prior_work", {"condition": "Candida auris"})),
     Sample("eutils", "harvest", "pubmed_case_reports", "Wombatella", _pubmed("Wombatella"), years="2024",
            ask=("find_prior_work", {"condition": "Bartonella"})),
+    Sample("openalex", "lookup", "openalex_works", "Numbatella", _openalex("Numbatella")),
     Sample("tableau", "dashboard", "mdhhs_measles_county", "4328", _measles("4328"), shape=_measles_layout),
 )  # fmt: skip
 
@@ -435,7 +441,8 @@ def take_in(registry: Registry, sample: Sample, lake: Path) -> list[str]:
     served: list[str] = []
     if sample.route == LIVE:
         return served
-    for source in (sample.source, "croi_abstracts_text" if sample.route == "listing" else sample.source):
+    others = {"listing": "croi_abstracts_text", "lookup": "openalex_lookups"}
+    for source in (sample.source, others.get(sample.route, sample.source)):
         shutil.rmtree(
             private.area(lake, source), ignore_errors=True
         )  # only what this run read is in the store
@@ -448,6 +455,7 @@ def take_in(registry: Registry, sample: Sample, lake: Path) -> list[str]:
             return served
         hf = FakeHf()
         mp.setattr(ingest, "client", lambda: hf)
+        mp.setenv("OPENALEX_API_KEY", "synthetic-key")
         name = ingest.name_of(reg.get(sample.source))
         code = ingest.command(reg, lake, name, years=sample.years, scheduled=False, store=True)
         assert code == 0, f"{sample.source}: ingest failed"

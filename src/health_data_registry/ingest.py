@@ -6,6 +6,7 @@
 A source's kind is read from its catalog entry, so a new source of an existing kind needs no code and no workflow:
 
     harvest    DOI-published conference abstracts (type doi) and PubMed records (type eutils)
+    lookup     the OpenAlex works behind records other private stores hold (type openalex, openalex_harvest.py)
     listing    a paged listing of item pages, into a private store
     fill       a private store of records, read a partition at a time
     dashboard  a dashboard the publisher overwrites (`history`)
@@ -37,6 +38,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import sys
 import time
 import uuid
@@ -66,7 +68,7 @@ from health_data_registry.registry import Dataset, Registry
 from health_data_registry.retries import REFUSED_TITLE
 from health_data_registry.store import RawFetch
 
-KINDS: Final = ("harvest", "listing", "fill", "dashboard")
+KINDS: Final = ("harvest", "lookup", "listing", "fill", "dashboard")
 ALL: Final = "all"
 KEEP: Final = "keep"  # the sources read live, whose intermediate and mart tables are saved (kept_live.py)
 STORE_FILES: Final = ["*.jsonl", "*.manifest.json"]
@@ -87,6 +89,8 @@ class IngestRefused(ValueError):
 
 def kind_of(ds: Dataset) -> str | None:
     entry = ds.entry
+    if capabilities(entry).looks_up_stores:
+        return "lookup"
     if capabilities(entry).runner == "harvest":
         return "harvest"
     if entry.history is not None and not history.of_report_files(entry):
@@ -98,8 +102,18 @@ def kind_of(ds: Dataset) -> str | None:
     return None
 
 
+def _lookup_members(registry: Registry, ds: Dataset) -> list[Dataset]:
+    from health_data_registry import openalex_harvest
+
+    filler = getattr(ds.entry.source.config(), "store_of", None)
+    return openalex_harvest.stores(registry, ds if filler is None else registry.get(filler))
+
+
 def members(registry: Registry, ds: Dataset) -> list[Dataset]:
-    """The sources one run writes: a listing's stores are filled together, by the first of them."""
+    """The sources one run writes: a listing's stores are filled together, by the first of them; a lookup's by
+    the one whose entry names the seeds."""
+    if kind_of(ds) == "lookup":
+        return _lookup_members(registry, ds)
     if kind_of(ds) != "listing":
         return [ds]
     from health_data_registry.private_listing import group
@@ -143,6 +157,7 @@ class Storage:
     lake: Path
     stores: list[str]  # member source ids
     state: str  # the dataset that holds the crawl state
+    reads: list[str] = field(default_factory=list)  # other sources' stores the run reads and never writes
 
     def _repo(self, repo_id: str) -> str:
         return naming.assert_private(self.api, repo_id)  # before every read and write
@@ -161,7 +176,7 @@ class Storage:
             local_dir=self.lake,
             allow_patterns=[*STATE_FILES, *self._raw()],
         )
-        for source_id in self.stores:
+        for source_id in [*self.stores, *self.reads]:
             self.api.snapshot_download(
                 self._store_repo(source_id),
                 repo_type="dataset",
@@ -287,6 +302,39 @@ class HostState:
     def asking_for_a_file(self) -> None:
         mine = self._asked() / f"{self.job}.json"
         atomic_write(mine, json.dumps({"files": int(_read_json(mine).get("files", 0)) + 1}) + "\n")
+
+    def spending(self, usd: float) -> None:
+        """Count what a paid request will cost, before it is sent, in this job's record of what it asked for."""
+        mine = self._asked() / f"{self.job}.json"
+        doc = _read_json(mine)
+        doc.setdefault("spent", []).append([datetime.now(UTC).isoformat(), usd])
+        atomic_write(mine, json.dumps(doc) + "\n")
+
+    def returning(self, usd: float) -> None:
+        """Give back what this job counted ahead and didn't spend, from its latest entry."""
+        for mine in sorted(
+            (self.lake / "hosts" / self.host / "asked").glob(f"*/{self.job}.json"), reverse=True
+        ):
+            doc = _read_json(mine)
+            if doc.get("spent"):
+                doc["spent"][-1][1] = max(float(doc["spent"][-1][1]) - usd, 0.0)
+                atomic_write(mine, json.dumps(doc) + "\n")
+                return
+
+    def spent_usd(self) -> float:
+        """What every job has spent at this host in the last 24 hours. A record that can't be read refuses: nothing
+        is spent without knowing the total."""
+        since = (datetime.now(UTC) - timedelta(hours=24)).isoformat()
+        total = 0.0
+        for path in (self.lake / "hosts" / self.host / "asked").glob("*/*.json"):
+            try:
+                doc = json.loads(path.read_text(encoding="utf-8"))
+                total += sum(float(usd) for at, usd in doc.get("spent", []) if at >= since)
+            except (ValueError, TypeError, AttributeError) as e:
+                raise IngestRefused(
+                    f"the record of what was spent ({path.name}) can't be read, so nothing is asked"
+                ) from e
+        return total
 
     def _listing_path(self, url: str) -> Path:
         key = hashlib.sha256(redact_url(url).encode()).hexdigest()[:24]
@@ -803,8 +851,52 @@ def _fill_outcome(job: Job, summary: Any, files: Files | None) -> Run:
     return Run(True, said)
 
 
+def _without_addresses(text: str) -> str:
+    """``text`` with every address left out: a lookup's holds ids from private stores, and this repo's run logs are
+    public."""
+    return re.sub(r"https?://\S+", "OpenAlex", text)
+
+
+def _lookup(job: Job, crawl: checkpoint.Crawl) -> Run:
+    from health_data_registry import openalex_harvest
+    from health_data_registry.access import CrawlStopped
+    from health_data_registry.adapters.openalex import OpenAlexLayoutError
+    from health_data_registry.fetch import FetchRefused
+
+    polite = job.get if job.get is not None else openalex_harvest.getter(job.registry, job.lake, job.ds)
+    host = job.host if job.host is not None else HostState.of(job.lake, job.ds)
+    try:
+        summary = openalex_harvest.harvest(
+            job.registry,
+            job.lake,
+            job.ds,
+            # Each answer is saved with the checkpoint, so a run that was stopped stores it without asking again.
+            send=polite,
+            wrap=crawl.wrap,
+            saved=[unit["url"] for unit in crawl.units.values()],
+            ledger=host,
+            flush_every=job.cfg.flush_every_units,
+            send_home=host.save,
+        )
+    except openalex_harvest.HarvestRefused as e:
+        raise IngestRefused(str(e)) from e
+    except (OpenAlexLayoutError, FetchRefused) as e:
+        return Run(False, [], failed=_without_addresses(getattr(e, "message", str(e))))
+    except (checkpoint.TimeUp, CrawlStopped, IngestRefused):
+        raise
+    except Exception as e:
+        # A traceback could name what was asked, so only the kind of error is said.
+        raise IngestRefused(f"stopped on an unexpected {type(e).__name__}") from None
+    said = summary.lines()
+    if summary.stopped:
+        crawl.complete()  # every saved answer is in the store, so the next run starts from the store alone
+        return Run(False, [*said[:-1], _partial(f"{job.ds.id}: {said[-1]}")], paused=True)
+    return Run(True, said)
+
+
 READERS: Final[dict[str, Reader]] = {
     "harvest": _harvest,
+    "lookup": _lookup,
     "listing": _listing,
     "fill": _fill,
     "dashboard": _fill,
@@ -829,6 +921,43 @@ def crawl_of(
         every_s=job.cfg.flush_every_s,
         time_limit_s=job.cfg.time_limit_s,
     )
+
+
+def _check_lookup(job: Job, api: Any) -> None:
+    """A lookup needs its key, and storage: what was spent is counted where every run reads it. Checked before
+    anything is asked."""
+    key = capabilities(job.ds.entry).bearer
+    if kind_of(job.ds) != "lookup" or key is None or job.get is not None:
+        return
+    if api is None:
+        raise IngestRefused(
+            f"{job.ds.id} spends from a daily limit kept in storage, so --no-store is refused"
+        )
+    if not os.environ.get(key[1], "").strip():
+        raise IngestRefused(f"no {key[1]}, so nothing was asked")
+
+
+def _reads(job: Job) -> list[str]:
+    """The other sources' stores a run reads: a lookup's seeds."""
+    if kind_of(job.ds) != "lookup":
+        return []
+    from health_data_registry import openalex_harvest
+
+    return openalex_harvest.seed_stores(job.registry, job.ds)
+
+
+def _flusher(kind: str, host: HostState, held: Storage | None) -> Callable[[], None]:
+    """What sends a run's work home as it goes."""
+
+    def flush() -> None:
+        if held is not None:
+            # A lookup's spend record is in the host state: sent with each flush, so a runner that is lost forgets no
+            # more than what it spent since the last one.
+            if kind == "lookup":
+                host.save()
+            held.save()
+
+    return flush
 
 
 def ingest(job: Job, *, api: Any = None, sleep: Callable[[float], None] = time.sleep) -> int:
@@ -870,11 +999,14 @@ def ingest(job: Job, *, api: Any = None, sleep: Callable[[float], None] = time.s
         raise IngestRefused(f"{job.ds.id} is filled by the run of {stores[0].id}")
     private.require_private(job.ds)
     held = None if api is None else storage(api, job.lake, job.ds, stores, job.cfg)
+    _check_lookup(job, api)
     if held is not None:
+        held.reads = _reads(job)
         held.restore()
     if (ended := _ended_before_asking(job, held, host)) is not None:
         return ended
-    crawl = crawl_of(job, stores, (lambda: None) if held is None else held.save)
+
+    crawl = crawl_of(job, stores, _flusher(kind, host, held))
     try:
         with _minding(host, job.ds):
             run = _attempts(job, READERS[kind], crawl, sleep)
@@ -904,6 +1036,8 @@ def _unfinished(job: Job, crawl: checkpoint.Crawl, run: Run) -> int:
             f"FAIL {job.ds.id}: {run.failed}. The others are stored; the next run asks for every page again"
         )
     error = next(iter(crawl.errors.values()), None)
+    if error and capabilities(job.ds.entry).looks_up_stores:
+        error = _without_addresses(error)
     said = (
         f"FAIL {job.ds.id}: {run.failed}. {len(crawl.units)} responses saved; the next run goes on from there"
     )

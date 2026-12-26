@@ -45,6 +45,7 @@ from health_data_registry.source_config import (
     HtmlTableConfig,
     HttpsFileConfig,
     ODataConfig,
+    OpenAlexConfig,
     PdfTableConfig,
     SocrataConfig,
     Strict,
@@ -437,6 +438,7 @@ class Source(_Strict):
     pdf_table: PdfTableConfig | None = None
     dashboard_export: DashboardExportConfig | None = None
     eutils: EutilsConfig | None = None
+    openalex: OpenAlexConfig | None = None
     # Named extensions this source opts in to (adapters.extensions.EXTENSIONS), in the order they run.
     extensions: list[ExtensionUse] = Field(default_factory=list)
     # A slower pace for this source than the access policy's own (e.g. a site whose terms ask for 120 s). It can
@@ -664,6 +666,7 @@ TYPE_BLOCKS: tuple[str, ...] = (
     "pdf_table",
     "dashboard_export",
     "eutils",
+    "openalex",
 )
 
 
@@ -4874,8 +4877,13 @@ class Registry:
     @property
     def hosts(self) -> frozenset[str]:
         """Every source's own publisher host: the allowlist of every fetcher but a DOI harvest's. A doi source's
-        enrich_hosts are left out, so they are reachable only from that harvest's fetcher (Source.hosts)."""
-        return frozenset(d.entry.source.host for d in self.datasets.values())
+        enrich_hosts are left out, so they are reachable only from that harvest's fetcher (Source.hosts), and so is
+        the host of a source that only looks records up (OpenAlex, ADR 0032): no other fetcher reaches it."""
+        from health_data_registry.adapters import capabilities  # it imports this module
+
+        return frozenset(
+            d.entry.source.host for d in self.datasets.values() if not capabilities(d.entry).looks_up_stores
+        )
 
 
 class ModelledMeasure(_Strict):

@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from health_data_registry import distribution, helpers
+from health_data_registry.adapters import TYPES
 from health_data_registry.registry import load_yaml
 
 CONTENT = "docs/site.yaml"
@@ -50,11 +51,15 @@ def inline(text: str) -> str:
 
 
 def agencies(root: Path) -> list[str]:
-    """Who publishes the figures, by the catalog's `agency`, most sources first; meetings and journals aside."""
+    """Who publishes the figures, by the catalog's `agency`, most sources first; meetings and journals aside, and
+    the indexes only looked up behind other sources' records (no answer is theirs yet)."""
     count: Counter[str] = Counter()
     published: set[str] = set()
     for path in sorted((root / "catalog").glob("*.yaml")):
         entry = load_yaml(path.read_text(encoding="utf-8"))
+        kind = TYPES.get(str((entry.get("source") or {}).get("type")))
+        if kind is not None and kind.looks_up_stores:
+            continue
         count[entry["agency"]] += 1
         if "research_landscape" in entry["research_areas"]:
             published.add(entry["agency"])

@@ -1246,7 +1246,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     pa = sub.add_parser("parse", help="read a source's last saved responses again, with no network")
     pa.add_argument("source")
     ij = sub.add_parser("ingest-jobs", help="the catalog's sources of one kind of ingest, as a job matrix")
-    ij.add_argument("kind", choices=["harvest", "listing", "fill", "dashboard", "keep"])
+    from health_data_registry.ingest import KEEP, KINDS  # the one list of kinds
+
+    ij.add_argument("kind", choices=[*KINDS, KEEP])
     ij.add_argument("--scheduled", action="store_true", help="leave out sources marked as blocked")
     hs = sub.add_parser("host-state", help="copy the recorded refusals, for a job that reads publishers")
     hs.add_argument("--to", required=True)
