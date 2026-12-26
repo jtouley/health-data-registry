@@ -221,6 +221,10 @@ def build_private_marts(registry: Registry, dataset_id: str, *, lake: Path) -> i
 
 def private_command(registry: Registry, a: argparse.Namespace) -> int:
     """The private-store jobs: ingest (ingest.py), fill a source's reads, or build the marts over them."""
+    if a.cmd == "host-state":
+        from health_data_registry import ingest
+
+        return ingest.fetch_host_state(ingest.client(), Path(a.to))
     if a.cmd in ("ingest", "ingest-jobs"):
         return ingest_command(registry, a)
     if a.cmd == "build-private-marts":
@@ -604,6 +608,8 @@ def _drift_skip(entry: CatalogEntry) -> str | None:
     """Why the drift check doesn't ask the publisher about this source; None when it does."""
     from health_data_registry.adapters import capabilities
 
+    if entry.private_store == "records" and entry.history is None:
+        return "filled by its own job, which checks what it reads; its publisher isn't asked a second time"
     if capabilities(entry).checks_layout_on_read:
         return "its adapter type checks the publisher's layout on every read"
     if getattr(entry.source.config(), "listing", None) is not None:
@@ -1235,6 +1241,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     ij = sub.add_parser("ingest-jobs", help="the catalog's sources of one kind of ingest, as a job matrix")
     ij.add_argument("kind", choices=["harvest", "listing", "fill", "dashboard", "keep"])
     ij.add_argument("--scheduled", action="store_true", help="leave out sources marked as blocked")
+    hs = sub.add_parser("host-state", help="copy the recorded refusals, for a job that reads publishers")
+    hs.add_argument("--to", required=True)
     ig = sub.add_parser("ingest", help="run one source's crawl, keeping it in private storage as it goes")
     ig.add_argument("dataset")
     ig.add_argument("--years", help="a year, a range, or all (default: the latest, or every listed year)")
@@ -1659,7 +1667,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     if a.cmd == "discover":
         return discover(registry, a.out, a.previous, a.settings)
-    if a.cmd in ("fill-private", "build-private-marts", "ingest", "ingest-jobs"):
+    if a.cmd in ("fill-private", "build-private-marts", "ingest", "ingest-jobs", "host-state"):
         return private_command(registry, a)
     if a.cmd in ONE_SOURCE:
         return ONE_SOURCE[a.cmd](registry, a, lake_root())

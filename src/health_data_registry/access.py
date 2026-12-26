@@ -27,6 +27,7 @@ import json
 import math
 import os
 import posixpath
+import uuid
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -374,6 +375,81 @@ class HostLock:
 
     def __exit__(self, *exc: object) -> None:
         self.release()
+
+
+# ------------------------------------------------------------------------------------------- a host's refusal
+
+# A folder of host state (ingest.HostState): when it is set, the fetchers refuse a host a job recorded a refusal
+# from, for as long as its record says. Unset, nothing is read.
+STOPS_ENV: Final = "HDR_HOST_STOPS"
+
+
+def stop_folder(root: Path, host: str) -> Path:
+    """Where a host's refusals are kept: one file each, added and never changed, so an older copy of the record can
+    never undo a newer refusal."""
+    return root / "hosts" / host / "stops"
+
+
+def stopped_until(host: str, *, root: Path | None = None, now: datetime | None = None) -> str | None:
+    """The time until which ``host`` isn't asked for anything, or None: the latest of its recorded refusals. A record
+    that can't be read stops it: a refusal is never forgotten by a damaged file."""
+    if root is None:
+        named = os.environ.get(STOPS_ENV, "").strip()
+        if not named:
+            return None
+        root = Path(named)
+    latest: datetime | None = None
+    for path in stop_folder(root, host.lower()).glob("*.json"):
+        try:
+            until = datetime.fromisoformat(json.loads(path.read_text(encoding="utf-8"))["until"])
+            latest = until if latest is None else max(latest, until)
+        except (ValueError, KeyError, TypeError):
+            return "its record is mended"
+    if latest is None or (now or datetime.now(UTC)) >= latest:
+        return None
+    return latest.isoformat(timespec="minutes")
+
+
+def record_stop(
+    root: Path, host: str, *, hours: int, status: int | None, now: datetime | None = None
+) -> None:
+    """Remember a refusal from ``host``. A 401, 403 or block page: nothing is asked of it for ``hours``. A 429 (too
+    many requests) that came again after backing off: nothing until the next day (UTC)."""
+    at = now or datetime.now(UTC)
+    if status == 429:
+        until = (at + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    else:
+        until = at + timedelta(hours=hours)
+    record = {
+        "host": host.lower(),
+        "refused_at": at.isoformat(),
+        "status": status,
+        "until": until.isoformat(),
+    }
+    name = f"{at:%Y%m%dT%H%M%S}-{uuid.uuid4().hex[:8]}.json"
+    atomic_write(stop_folder(root, host.lower()) / name, json.dumps(record, sort_keys=True) + "\n")
+
+
+# --------------------------------------------------------------------------------------- conditional requests
+
+
+class NotModified(Exception):
+    """The publisher answered 304: the copy we hold is still what it serves."""
+
+
+# The validators of the saved copy, while one request is asked conditionally.
+CONDITIONAL: ContextVar[dict[str, str] | None] = ContextVar("conditional", default=None)
+
+
+@contextmanager
+def conditional(etag: str | None, last_modified: str | None) -> Iterator[None]:
+    """Ask for the next request only if it changed since the copy these validators came with."""
+    headers = {k: v for k, v in (("If-None-Match", etag), ("If-Modified-Since", last_modified)) if v}
+    token = CONDITIONAL.set(headers or None)
+    try:
+        yield
+    finally:
+        CONDITIONAL.reset(token)
 
 
 # ------------------------------------------------------------------------------------------------- live reads

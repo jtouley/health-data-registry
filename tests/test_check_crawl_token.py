@@ -59,6 +59,7 @@ def test_the_datasets_are_the_ones_the_jobs_use(monkeypatch: pytest.MonkeyPatch)
         f"{croi}index",
         f"{croi}text",
         "someone/health-data-registry-ops-croi-crawl",
+        "someone/health-data-registry-ops-host-state",  # what every job reading a publisher shares
     }
     # Not the release gate: only the publish job uses it, with hub-publish's token.
     assert used["refresh.yml"] == {"someone/health-data-registry-ops-raw-archive"}
@@ -125,7 +126,7 @@ def test_a_failure_exits_1_and_prints_counts_only(
     monkeypatch.delenv("HDR_PRIVATE_HF_OWNER", raising=False)
     assert script.main(FakeApi({index: 403})) == 1
     out = capsys.readouterr().out
-    assert "document-watch.yml: 0 of 1 datasets can be written (no write access: 1)" in out
+    assert "document-watch.yml: 1 of 2 datasets can be written (no write access: 1)" in out
     assert HELD not in out and "jtouley" not in out and "health-data-registry-" not in out
     assert "HTTP" not in out and "body" not in out
     assert "refresh.yml: 1 of 1 datasets can be written; its private bucket is not checked" in out
