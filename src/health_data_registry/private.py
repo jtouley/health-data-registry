@@ -365,6 +365,7 @@ def _save_records(
             "complete": True,
             "written_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "contract_version": ds.contract.version,
+            "contract_sha256": ds.contract_sha256,
             "harvester_version": __version__,
             "store": "records",
             "pages": [
@@ -707,6 +708,7 @@ def complete_partitions(lake: Path, source_id: str, *, kind: str) -> Partitions:
 
 
 # Why a partition is left out of a read (_records_kept, _rows_kept), in plain words for the answer's notes.
+SAVED_EARLIER: Final = "it was saved before the registry changed how it reads these tables"
 Keep = Callable[
     [str, "dict[str, Any] | None", str], "str | None"
 ]  # (partition, manifest, sha256 of the bytes)
@@ -842,9 +844,11 @@ def held_rows(lake: Path, ds: Dataset) -> list[dict[str, Any]]:
 
 def _records_kept(ds: Dataset) -> Keep:
     """For a store of records (write_records): keep a partition only when its manifest is there, describes these
-    exact bytes (its pages are the answer's provenance, hard rule 8), was written under the current contract version
-    (hard rule 15: a raw-layer change is a re-pull), and names a partition the catalog declares. Anything else is
+    exact bytes (its pages are the answer's provenance, hard rule 8), was written under a contract text the installed
+    one reads (hub.stored_contract_compatible: the same version, or every change since is metadata, ADR 0026; a
+    raw-layer change is a re-pull, hard rule 15), and names a partition the catalog declares. Anything else is
     not held, so its place is read live or named as missing, never answered from a copy that may not be what it says."""
+    from health_data_registry.hub import stored_contract_compatible
     from health_data_registry.private_fill import parts
 
     declared = {p.name for p in parts(ds)}
@@ -858,11 +862,24 @@ def _records_kept(ds: Dataset) -> Keep:
             return other
         if manifest.get("sha256") != digest:
             return "its rows don't match the manifest that names its pages"
-        if manifest.get("contract_version") != ds.contract.version:
-            return "stored for an earlier definition of this source's fields, so it is read again before it is used"
+        sha = manifest.get("contract_sha256")
+        if not stored_contract_compatible(
+            ds, str(manifest.get("contract_version")), sha if isinstance(sha, str) else None
+        ):
+            return SAVED_EARLIER
         return None
 
     return keep
+
+
+def unread_partitions(lake: Path, ds: Dataset) -> list[str]:
+    """The declared partitions of a store of records that the server would not answer from as this machine holds it:
+    not stored, or left out by the same rule an answer reads by (_records_kept)."""
+    from health_data_registry.private_fill import parts
+
+    _, manifests, _ = _read_folder(area(lake, ds.id), _records_kept(ds))
+    read = {str(m.get("partition")) for m in manifests}
+    return [p.name for p in parts(ds) if p.name not in read]
 
 
 def require_private_repo(repo_id: str, api: Any) -> str | None:

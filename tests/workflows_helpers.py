@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -27,3 +29,9 @@ def frontmatter(text: str) -> tuple[dict[str, object], str]:
     data = yaml.safe_load(head)
     assert isinstance(data, dict)
     return data, body
+
+
+def workflow_jobs(name: str) -> dict[str, Any]:
+    """The jobs of one of .github/workflows' files."""
+    path = Path(__file__).resolve().parents[1] / ".github" / "workflows" / name
+    return dict(yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"])

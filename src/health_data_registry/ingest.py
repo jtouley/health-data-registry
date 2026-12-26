@@ -1,7 +1,7 @@
 """The ingest job (ADR 0029): every source that isn't a whole-file refresh, run by one command from the catalog.
 
     health-data-registry ingest-jobs <kind> [--scheduled]     the catalog's sources of one kind, for a job matrix
-    health-data-registry ingest <source> [--years Y] [--scheduled] [--no-store]
+    health-data-registry ingest <source> [--years Y] [--scheduled] [--unread] [--no-store]
 
 A source's kind is read from its catalog entry, so a new source of an existing kind needs no code and no workflow:
 
@@ -179,6 +179,9 @@ class Job:
     ds: Dataset
     cfg: Crawling
     years: str | None = None
+    unread: bool = (
+        False  # run only when the restored store holds less than this code reads (a store of records)
+    )
     scheduled: bool = False
     max_requests: int | None = None  # one listing slice; None: the config's
     get: Any = None  # tests pass a fake; else the polite getter
@@ -398,6 +401,9 @@ def ingest(job: Job, *, api: Any = None, sleep: Callable[[float], None] = time.s
     held = None if api is None else storage(api, job.lake, job.ds, stores, job.cfg)
     if held is not None:
         held.restore()
+    if job.unread and held is not None and not private.unread_partitions(job.lake, job.ds):
+        _say([f"{job.ds.id}: every partition of the stored copy is read, so nothing was asked for"])
+        return 0
     crawl = crawl_of(job, stores, (lambda: None) if held is None else held.save)
     try:
         run = _attempts(job, READERS[kind], crawl, sleep)
@@ -472,7 +478,7 @@ def client() -> Any:
 
 
 def command(registry: Registry, lake: Path, source_id: str, *, years: str | None, scheduled: bool,
-            store: bool, max_requests: int | None = None) -> int:  # fmt: skip
+            store: bool, max_requests: int | None = None, unread: bool = False) -> int:  # fmt: skip
     """`health-data-registry ingest`."""
     from health_data_registry.registry import UnknownDataset
 
@@ -483,7 +489,7 @@ def command(registry: Registry, lake: Path, source_id: str, *, years: str | None
         if max_requests is not None and max_requests < 1:
             raise IngestRefused(f"--max-requests is 1 or more, not {max_requests}")
         job = Job(registry, lake, dataset(registry, source_id), config.crawl, years=years or None,
-                  scheduled=scheduled, max_requests=max_requests)  # fmt: skip
+                  scheduled=scheduled, max_requests=max_requests, unread=unread)  # fmt: skip
         return ingest(job, api=client() if store else None)
     except (IngestRefused, private.PrivateRefused, naming.NotPrivate, naming.BadName, UnknownDataset) as e:
         print(f"FAIL {source_id}: {e}", file=sys.stderr)
