@@ -16,6 +16,7 @@ import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any, Final
 from urllib.parse import urlsplit
@@ -24,6 +25,7 @@ from health_data_registry import dashboard_scan as ds
 from health_data_registry import discovery, link_drafts, private_settings
 from health_data_registry import link_finder as lf
 from health_data_registry.access import STOPS_ENV, record_stop, stopped_until
+from health_data_registry.crawl import REFUSALS
 from health_data_registry.fetch import FetchRefused, FetchResult
 from health_data_registry.link_profile import Profile, Table, profile
 from health_data_registry.registry import is_government_host, load_registry
@@ -79,17 +81,18 @@ def browser_get(max_bytes: int, allow: Callable[[str], bool] | None) -> Get:
     return get
 
 
-def _keeping_refusals(get: Get, stops: Path) -> Get:
-    """``get``, recording a refusal for every job that reads this host (access.record_stop)."""
+def _record(stops: Path, host: str, status: int | None) -> None:
+    """A refusal, for every job that reads this host (access.record_stop)."""
+    record_stop(stops, host, hours=Fetching().refused_wait_hours, status=status)
 
+
+def _keeping_refusals(get: Get, stops: Path) -> Get:
     def one(url: str, hosts: frozenset[str]) -> FetchResult:
         try:
             return get(url, hosts)
         except FetchRefused as e:
             if ds.is_refusal(e):
-                record_stop(
-                    stops, urlsplit(url).hostname or "", hours=Fetching().refused_wait_hours, status=e.status
-                )
+                _record(stops, urlsplit(url).hostname or "", e.status)
             raise
 
     return one
@@ -183,8 +186,7 @@ def trial(
     return {
         "links tried": run.loads,
         "read": read,
-        "drafts": sum(bool(r.get("draft")) for r in done),
-        "person-level": sum(r.get("person_level") == "yes" for r in done),
+        "drafts": sum(bool(r.get("draft")) for r in done),  # no count of flagged files: the log is public
         "recorded without a fetch": sum(r["status"] == "not fetched" for r in done),
     }
 
@@ -212,6 +214,7 @@ def _run(root: Path, settings: Path, previous: Path, out: Path, hosts: Path) -> 
         wanted, ds.reviewed_government_hosts(registry), ds.browser_fetch_page(wanted, rendered=False), pace
     )
     os.environ[STOPS_ENV] = str(hosts)
+    REFUSALS.set(partial(_record, hosts))  # a refused robots.txt is recorded too
     return trial(
         previous, out, links, scan, stops=hosts, robots=robots, pace=pace,
         get=browser_get(links.trial.max_bytes, robots.allowed), today=datetime.now(UTC).date().isoformat(),

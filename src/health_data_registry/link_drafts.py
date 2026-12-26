@@ -204,11 +204,11 @@ def documents(
     ident = draft_id(url, sha256)
     profile = describe(table)
     title = link.get("text") or PurePosixPath(urlsplit(url).path).name
-    level = "county" if any("county" in c.lower() for c in profile["places"]) else "state"
+    places = "county" if any("county" in c.lower() for c in profile["places"]) else "state"
     entry = {
         "id": ident, "title": f"DRAFT: {title}", "agency": publisher, "publisher": publisher, "level": "state",
         "research_areas": [], "years": _years(profile, today),
-        "geography": [level], "shape": "surveillance_series", "grain": UNKNOWN, "refresh": "irregular",
+        "geography": [places], "shape": "surveillance_series", "grain": UNKNOWN, "refresh": "irregular",
         "licence": {"id": "unknown", "redistribution": False, "terms_url": page_url, "name": "not read yet"},
         "citation": "Not written yet.", "source": source, "codebook_url": page_url,
         "conditions": {"dimension": None, "source": UNKNOWN, "labels": []},
@@ -249,7 +249,7 @@ def write_draft(root: Path, docs: Mapping[str, Mapping[str, Any]]) -> str:
     entry = next(n for n in docs if n.startswith("catalog/"))
     try:
         return load_dataset(root, root / entry).id
-    except (RegistryError, ValueError, KeyError):
+    except (RegistryError, ValueError, TypeError, LookupError, AttributeError):
         for name in docs:
             (root / name).unlink()
         return ""

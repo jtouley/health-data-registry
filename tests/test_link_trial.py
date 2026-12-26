@@ -138,4 +138,4 @@ def test_a_person_level_file_is_kept_flagged_and_never_drafted(tmp_path: Path) -
     assert (rows[f"{HOST}/a.csv"]["person_level"], rows[f"{HOST}/a.csv"]["draft"]) == ("yes", "")
     drafted = rows[f"{HOST}/b.csv"]["draft"]
     assert (tmp_path / "out" / "links" / "drafts" / drafted / "catalog" / f"{drafted}.yaml").is_file()
-    assert (counts["drafts"], counts["person-level"]) == (1, 1)
+    assert counts["drafts"] == 1 and "person-level" not in counts

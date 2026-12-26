@@ -129,7 +129,8 @@ jobs:
             --exclude "*.tmp" --commit-message "Dashboard scan ${GITHUB_RUN_ID}"
           if [ -d run/links ]; then
             uv run --no-sync hf upload "$repo" run/links links --repo-type dataset --private \
-              --exclude "*.tmp" --commit-message "Links ${GITHUB_RUN_ID}" > /dev/null
+              --exclude "*.tmp" --commit-message "Links ${GITHUB_RUN_ID}" > /dev/null 2>&1 \
+              || { echo "::error::The links could not be uploaded."; exit 1; }
           fi
 
   score:
@@ -180,7 +181,8 @@ jobs:
           repo=$(uv run --no-sync python -m health_data_registry.naming ops source-index)
           uv run --no-sync python -m health_data_registry.naming assert-private "$repo"
           uv run --no-sync hf upload "$repo" run/links links --repo-type dataset --private \
-            --exclude "*.tmp" --commit-message "Link scores ${GITHUB_RUN_ID}" > /dev/null
+            --exclude "*.tmp" --commit-message "Link scores ${GITHUB_RUN_ID}" > /dev/null 2>&1 \
+            || { echo "::error::The scores could not be uploaded."; exit 1; }
 
   trial:
     name: Trial-pull the best new links
@@ -237,13 +239,15 @@ jobs:
             state=$(uv run --no-sync python -m health_data_registry.naming ops host-state)
             uv run --no-sync python -m health_data_registry.naming assert-private "$state"
             uv run --no-sync hf upload "$state" "$RUNNER_TEMP/host-state/hosts" hosts --repo-type dataset --private \
-              --exclude "*.tmp" --commit-message "Link trial ${GITHUB_RUN_ID}" > /dev/null
+              --exclude "*.tmp" --commit-message "Link trial ${GITHUB_RUN_ID}" > /dev/null 2>&1 \
+              || { echo "::error::The refusal record could not be uploaded."; exit 1; }
           fi
           [ -d run/links ] || exit 0
           repo=$(uv run --no-sync python -m health_data_registry.naming ops source-index)
           uv run --no-sync python -m health_data_registry.naming assert-private "$repo"
           uv run --no-sync hf upload "$repo" run/links links --repo-type dataset --private \
-            --exclude "*.tmp" --commit-message "Link trial ${GITHUB_RUN_ID}" > /dev/null
+            --exclude "*.tmp" --commit-message "Link trial ${GITHUB_RUN_ID}" > /dev/null 2>&1 \
+            || { echo "::error::The trial's files could not be uploaded."; exit 1; }
 
   report-failed:
     name: Open or update the dashboard-scan issue

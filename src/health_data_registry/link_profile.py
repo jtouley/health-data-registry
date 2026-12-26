@@ -142,7 +142,16 @@ def read_tables(content: bytes) -> tuple[str, str, list[Table]]:
                 line = text.split("\n", 1)[0]
                 fmt = "tsv" if line.count("\t") > line.count(",") else "csv"
                 found = [_table(fmt, _delimited(text, "\t" if fmt == "tsv" else ","))]
-    except (LayoutError, PageTooLarge, ValueError, csv.Error, RecursionError):
+    except (
+        LayoutError,
+        PageTooLarge,
+        csv.Error,
+        ValueError,
+        TypeError,
+        LookupError,
+        RecursionError,
+        MemoryError,
+    ):
         return "unread", "", []
     return fmt, encoding, [t for t in found if t is not None]
 
