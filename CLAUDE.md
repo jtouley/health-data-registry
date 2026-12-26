@@ -299,11 +299,14 @@ src/health_data_registry/
   eutils_harvest.py
                   PubMed records by search term into a private store, a publication year at a time (ADR 0031,
                   adapters/eutils.py): the `ingest` harvest job runs it, never a question
+  openalex_harvest.py
+                  the OpenAlex works behind records other private stores hold, asked by DOI or PMID within a daily
+                  spend limit (ADR 0032): the `ingest` lookup job runs it, never a question
   adapters/       the generic adapter types (ADR 0016), registered in adapters.TYPES with declared capabilities:
                   socrata, odata (WHO GHO), https_csv, https_file (csv, xlsx, zip member), html_table (a table,
                   or a listing of item pages), pdf_table (wide or long; pdf_titled.py finds undrawn tables by their captions; reconcile.py checks printed totals as
                   metadata), tableau, doi, dashboard_export (flavour atlasplus: CDC AtlasPlus's declared POST, ADR 0023),
-                  eutils (NCBI E-utilities, ADR 0031);
+                  eutils (NCBI E-utilities, ADR 0031), openalex (ADR 0032);
                   adapters.pages runs every page through
                   the row guard; extensions/ holds the named, pure extensions a source opts in to by name
 catalog/          one reviewed YAML per dataset: infectious-disease sources, Census population denominators,

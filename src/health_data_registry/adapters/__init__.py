@@ -127,6 +127,12 @@ class AdapterType:
     # (when the publisher last changed its rows, how many it says there are), asked before and after a full load
     # to tell whether the table changed while it was paged; None: the type has no such check.
     load_state: Callable[[CatalogEntry, Fetcher], tuple[int, int]] | None = None
+    # A type that looks up the records other catalogued stores hold (openalex_harvest), run as `ingest`'s own
+    # "lookup" kind.
+    looks_up_stores: bool = False
+    # (host, environment variable): the one host a request of this type carries `Authorization: Bearer` to, and
+    # where the key is read from. Declared by the type, never by a catalog entry, so no entry can name a secret.
+    bearer: tuple[str, str] | None = None
     # A harvest type that reads what one search term selects, a publication year at a time (eutils_harvest), rather
     # than a conference's catalogued supplements (doi_harvest).
     selects_by_term: bool = False

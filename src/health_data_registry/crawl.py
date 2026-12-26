@@ -11,6 +11,7 @@ import functools
 import hashlib
 import json
 import logging
+import os
 import random
 import tempfile
 import threading
@@ -29,7 +30,7 @@ from health_data_registry.access import CONDITIONAL, NotModified
 from health_data_registry.registry import Dataset, Registry, Source, is_government_host
 
 if TYPE_CHECKING:
-    from health_data_registry.adapters import Page
+    from health_data_registry.adapters import AdapterType, Page
     from health_data_registry.browser_fetch import BrowserResult, PagePicture
     from health_data_registry.fetch import FetchRefused, FetchResult
     from health_data_registry.landing import Landing
@@ -242,6 +243,16 @@ def _as_block(e: FetchRefused, host: str) -> FetchRefused:
             status=e.status,
         )
     return e
+
+
+def _bearer(kind: AdapterType | None, host: str) -> dict[str, str]:
+    """The key header of a type that declares one, for its own host alone; nothing when the variable is unset, so a
+    job that needs the key says so itself. The fetcher sends headers only to the host asked and follows no
+    redirect for such a type."""
+    if kind is None or kind.bearer is None or host != kind.bearer[0]:
+        return {}
+    key = os.environ.get(kind.bearer[1], "").strip()
+    return {"Authorization": f"Bearer {key}"} if key else {}
 
 
 def _with_validators(headers: dict[str, str]) -> dict[str, str]:
@@ -575,10 +586,15 @@ def shared_robots(registry: Registry) -> Robots:
 
 def _source_for(registry: Registry, url: str) -> Source | None:
     """The catalog entry a URL belongs to (the longest catalogued URL it starts with), so the browser and the
-    portal are decided per dataset, never for a whole host."""
+    portal are decided per dataset, never for a whole host. A source that only looks records up (OpenAlex) is never
+    found this way: its own job binds it (for_source), so no other fetch takes its type, or its key."""
+    from health_data_registry.adapters import TYPES
+
     best: tuple[int, Source] | None = None
     for d in registry:
         s = d.entry.source
+        if TYPES[s.kind].looks_up_stores:
+            continue
         for base in (s.api_url.rstrip("/"), s.landing_url.rstrip("/")):
             # a whole path segment: ".../views/Toy" is not the base of ".../views/Toy2"
             within = url == base or url[len(base) : len(base) + 1] in ("/", "?", "#")
@@ -768,6 +784,7 @@ def fetcher(
             )
         if src is None or not src.browser:
             accept = {"Accept": kind.accept if kind is not None else "application/json"}
+            accept |= _bearer(kind, host)
             if not _hands_back_redirects(src):
                 return _or_unchanged(functools.partial(
                     send, url, allowed_hosts=reach, headers=_with_validators(accept), timeout=timeout, **spooled
