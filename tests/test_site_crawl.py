@@ -106,9 +106,9 @@ def test_a_cap_leaves_the_rest_for_the_next_run(tmp_path: Path) -> None:
 
 def test_sites_take_turns_and_a_refusal_leaves_the_other_going(tmp_path: Path) -> None:
     links = _settings(join=None)
-    links["sites"].append({"host": "county.example.gov", "start": [f"{B}/", f"{B}/two"], "cap": 5})
+    links["sites"].append({"host": "county.example.gov", "start": [f"{B}/", f"{B}/two"], "cap": 20})
     opened, out, report = _run(tmp_path, SITE_A, links, refuse=B)
-    assert opened[1:3] == [f"{A}/health/two", f"{B}/"]  # one of each in turn
+    assert opened[1:3] == [f"{B}/", f"{A}/health/two"]  # A has had its listed page, so B goes first
     assert f"{B}/two" not in opened and len(opened) == 8
     assert _coverage(out)["sites"]["county.example.gov"]["refused"] is True
     assert report.problem() == ""  # a crawled site's refusal is in the coverage, not a failed run
@@ -138,3 +138,14 @@ def test_a_public_health_site_the_screen_rates_joins(tmp_path: Path) -> None:
 
 def test_addresses_of_one_run_of_pages_share_a_pattern() -> None:
     assert pattern_of(f"{A}/e/2026/04?view=a&d=1") == pattern_of(f"{A}/e/1999/12?d=7&view=b")
+
+
+def test_a_site_gets_turns_by_its_cap_and_the_listed_pages_count(tmp_path: Path) -> None:
+    links = _settings(join=None)
+    links["sites"][0]["cap"] = 2  # one of them is the listed page the scan opened itself
+    links["sites"].append(
+        {"host": "county.example.gov", "start": [f"{B}/{n}" for n in "abcdefghi"], "cap": 4},
+    )
+    opened, _, _ = _run(tmp_path, SITE_A, links)
+    assert sum(u.startswith(A) for u in opened) == 2
+    assert sum(u.startswith(B) for u in opened) == 4

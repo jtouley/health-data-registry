@@ -1,8 +1,8 @@
 """Every link on every page of each site the link settings name, until none is left (#1293).
 
 This is the dashboard scan's run carried on (dashboard_scan.PageRun): the same browser, pace, robots.txt policy,
-refusal stop and time limit, after the listed health pages and Tableau tabs, one page of each site in turn, so the
-waits overlap and one large site can't crowd out the rest. Caps are per run; what is left waits for the next one.
+refusal stop and time limit, after the listed health pages and Tableau tabs, taking sites in turn by their caps, so
+the waits overlap and one large site can't crowd out the rest. Caps are per run; what is left waits for the next one.
 A page's score and words set the order it is opened in, never whether it is.
 
 What it knows is one SQLite file in the private ops dataset (``links/latest/inventory.sqlite``): every link, the
@@ -307,23 +307,30 @@ class Inventory:
         return None if row is None else str(row[0])
 
     def crawl(self, run: ds.PageRun, fetch: ds.FetchPage, listed: dict[str, str]) -> None:
-        """One page of each site in turn until the run's pages or time are used, or nothing is queued. ``listed``:
-        the scan's own health pages with their dates, so it doesn't open them again."""
-        taken: Counter[str] = Counter()
+        """Open queued pages until the run's pages or time are used, or nothing is queued. Each site gets a share
+        in proportion to its cap, so their waits overlap, a large site reaches its cap and can't crowd out the
+        rest. The pages the run already asked a site for count against its cap. ``listed``: the scan's own health
+        pages with their dates, so it doesn't open them again."""
+        asked = (*run.opened, *(f.page_url for f in run.failures))
+        taken: Counter[str] = Counter(site.name for url in asked if (site := self._site_of(url)) is not None)
         sites = [s for s in self.sites.values() if not self._refused_lately(s.name)]
-        busy = True
-        while busy:
-            busy = False
-            for site in sites:
-                if taken.total() >= self.settings.max_pages_per_run or run.clock() >= run.stop_at:
-                    return
-                if taken[site.name] >= site.cap or (url := self._next(site.name)) is None:
-                    continue
-                if site.hosts & run.stopped:
-                    continue
-                busy = True
-                taken[site.name] += 1
-                self._open(run, fetch, site, url, listed)
+        opened = 0
+        while opened < self.settings.max_pages_per_run and run.clock() < run.stop_at:
+            turn = self._turn(run, sites, taken)
+            if turn is None:
+                return
+            site, url = turn
+            opened += 1
+            taken[site.name] += 1
+            self._open(run, fetch, site, url, listed)
+
+    def _turn(self, run: ds.PageRun, sites: list[Site], taken: Counter[str]) -> tuple[Site, str] | None:
+        """The site furthest behind its share that has a page waiting, and that page."""
+        waiting = [s for s in sites if taken[s.name] < s.cap and not s.hosts & run.stopped]
+        for site in sorted(waiting, key=lambda s: (taken[s.name] + 1) / s.cap):
+            if (url := self._next(site.name)) is not None:
+                return site, url
+        return None
 
     def _open(
         self, run: ds.PageRun, fetch: ds.FetchPage, site: Site, url: str, listed: dict[str, str]

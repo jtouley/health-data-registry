@@ -509,8 +509,9 @@ Part of `dashboard-scan.yml`, and on only when the private settings dataset hold
 1. **Every link** (`link_finder.py` and `site_crawl.py`, the `scan` job). Every link on every page opened is
    kept, `mailto:`, `tel:` and `http:` ones too: from `href`, `src`, data attributes and addresses written into
    the page's scripts, as the page reads after its scripts ran. Session, tracking and key parameters are removed.
-   After the listed health pages and the Tableau tabs, the run goes through each site the settings name, one page
-   of each in turn, so their 10-second waits overlap. Every page on the site is followed until none is left. The
+   After the listed health pages and the Tableau tabs, the run goes through each site the settings name, taking
+   them in turn in proportion to their caps, so their 10-second waits overlap and a large site can reach its cap.
+   Pages the run already asked a site for count against its cap. Every page on the site is followed until none is left. The
    caps are per run (a site's, and one over all sites), inside the run's 90 minutes; the rest waits.
    - **Order:** never-opened before opened before; health and data pages and pages the screen scored high first,
      news and press releases last.
