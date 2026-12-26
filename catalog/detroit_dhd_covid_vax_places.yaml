@@ -64,7 +64,7 @@ caveats:
 - Michigan's own initiation and completion charts use different field names and are detroit_dhd_covid_vax_michigan.
 - Percentages are never added across places.
 - The Detroit Health Department states no terms for reuse.
-- "The tab defines coverage as the percent of Detroit residents who received a vaccine dose from any provider; Initiation is 1 or more doses, and Updated 2024-2025 means up to date by CDC's recommendations for that season. It says MDHHS stopped updating its booster and primary series completion data, so the Updated status was added (04/29/2024). The page's heading gives its date with the year."
+- "The tab's definition of coverage names Detroit residents only, not these county figures. Updated 2024-2025 means up to date by the CDC recommendations for that season, as the tab's notes say. It says MDHHS stopped updating its booster and primary series completion data, so the Updated status was added (04/29/2024)."
 gbd:
   location_column: null
   causes:

@@ -149,10 +149,16 @@ class Storage:
         for source_id in self.stores:
             folder = private.area(self.lake, source_id)
             if folder.is_dir():
-                allow = [*STORE_FILES, PAGE_UPLOADS]
-                self._upload(self._store_repo(source_id), folder, allow, ["raw/*", "*.tmp"])
+                self._upload(self._store_repo(source_id), folder, STORE_FILES, ["raw/*", "*.tmp"])
         self._upload(self._repo(self.state), self.lake, self._raw(), ["*.tmp"])
         self._upload(self._repo(self.state), self.lake, STATE_FILES, ["*.tmp"])
+
+    def save_pages(self) -> None:
+        """The page pictures and their records, each store's own."""
+        for source_id in self.stores:
+            folder = private.area(self.lake, source_id)
+            if any(folder.glob(PAGE_UPLOADS)):
+                self._upload(self._store_repo(source_id), folder, [PAGE_UPLOADS], ["*.tmp"])
 
 
 def storage(api: Any, lake: Path, ds: Dataset, stores: Sequence[Dataset], cfg: Crawling) -> Storage:
@@ -187,6 +193,8 @@ class Job:
     max_requests: int | None = None  # one listing slice; None: the config's
     get: Any = None  # tests pass a fake; else the polite getter
     requests_sent: int = 0  # by every attempt so far; the limit holds for the whole job
+    # A dashboard run's page keeper, and the getter for its notes tab (None: the publisher is asked nothing more).
+    pages: tuple[Any, Any] | None = None
     unread_years: set[int] = field(
         default_factory=set
     )  # a listing year that failed and is not yet read whole
@@ -341,10 +349,8 @@ def _fill(job: Job, crawl: checkpoint.Crawl) -> Run:
         return Run(True, [f"last read {summary.not_due}, so no read is due yet; nothing was fetched"])
     said = [f"{len(summary.written)} partitions stored, {summary.rows} records"]
     said += [f"::warning::{job.ds.id}: {w}" for w in summary.warnings]
-    if keeper is not None:
-        if summary.failed is None:  # a run a refusal or failure stopped asks the publisher nothing more
-            keeper.read_notes(polite)
-        said += keeper.lines()
+    if keeper is not None:  # the pictures wait until the rows are stored (_pages)
+        job.pages = (keeper, polite if summary.failed is None else None)
     if summary.failed is not None:
         return Run(False, said, failed=f"stopped at partition {summary.failed}: {summary.reason}")
     if summary.unread:
@@ -428,6 +434,7 @@ def ingest(job: Job, *, api: Any = None, sleep: Callable[[float], None] = time.s
     finally:
         if held is not None:
             held.save()
+        _pages(job, held)
     if run.done:
         return 0
     if run.asked_all:
@@ -445,6 +452,19 @@ def ingest(job: Job, *, api: Any = None, sleep: Callable[[float], None] = time.s
     print(said, file=sys.stderr)
     _summary([said])
     return 1
+
+
+def _pages(job: Job, held: Storage | None) -> None:
+    """The page pictures, after the rows are stored, in a commit of their own. Nothing here fails the run."""
+    if job.pages is None:
+        return
+    keeper, get = job.pages
+    _say(keeper.finish(get))
+    if held is not None:
+        try:
+            held.save_pages()
+        except Exception as e:  # noqa: BLE001 - the rows are stored; a picture upload never fails the run
+            _say([f"::warning::{job.ds.id}: the page pictures weren't uploaded ({type(e).__name__})"])
 
 
 def _attempts(job: Job, read: Reader, crawl: checkpoint.Crawl, sleep: Callable[[float], None]) -> Run:

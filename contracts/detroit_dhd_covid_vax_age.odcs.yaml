@@ -184,6 +184,9 @@ customProperties:
       are still read so a marker that appears later is kept.'
 - property: evidence
   value:
+  - retrieved_at: "2026-12-26T05:59Z"
+    url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats?:embed=y&:showVizHome=no
+    read: "'Vaccine coverage is defined as the percentage of Detroit residents who have received a vaccine dose regardless of their provider.'"
   - retrieved_at: '2026-12-23T01:29:26Z'
     url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
     read: Age groups and administration levels as coded. AGG(5+ Label) and AGG(<5 Label) show %null% on some

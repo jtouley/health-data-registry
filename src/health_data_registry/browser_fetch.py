@@ -85,8 +85,16 @@ CAPTURE_WAIT_S: Final = 30.0
 # For a picture: how long to wait for the page to go quiet, and then for its charts to draw.
 PICTURE_SETTLE_S: Final = 15
 PICTURE_DRAW_S: Final = 8
+# Bounds on the picture step: each frame's text, the height pictured (CSS pixels) and the PNG kept.
+PICTURE_TEXT_S: Final = 5
+PICTURE_FRAMES: Final = 10
+PICTURE_HEIGHT: Final = 4000
+PICTURE_MAX_BYTES: Final = 15_000_000
+# What a pictured load draws besides what a plain load asks for.
+DRAWN_RESOURCES: Final = frozenset({"image", "font"})
 # Twice the pixels for a picture: text recognition reads the small print of a footnote.
-PICTURE_CONTEXT: Final = {"viewport": {"width": 1400, "height": 1000}, "device_scale_factor": 2}
+PICTURE_WIDTH: Final = 1400
+PICTURE_CONTEXT: Final = {"viewport": {"width": PICTURE_WIDTH, "height": 1000}, "device_scale_factor": 2}
 # When a load is done. A page read for a data answer (capture) is done once that answer is in, which is waited for
 # apart: a dashboard can keep asking its server for things and never go quiet, and its data were then lost.
 LOADED_AT: Final = {False: "networkidle", True: "domcontentloaded"}
@@ -120,6 +128,9 @@ class BrowserResult:
     page: FetchResult
     captured: tuple[FetchResult, ...]
     picture: PagePicture | None = None
+    late_block: int | None = (
+        None  # a block answered during the picture: the data stand, the host is not asked again
+    )
 
 
 def _default_factory() -> AbstractContextManager[Any]:
@@ -247,6 +258,7 @@ class _ByteCap:
         self._oversized = oversized
         self._urls: dict[str, str] = {}  # request id -> address, of the answers that may be kept
         self._sizes: dict[str, int] = {}
+        self.stopped = False  # set once the load's outcome is settled (_settle)
         session = context.new_cdp_session(page)
         session.on("Network.responseReceived", self._seen)
         session.on("Network.dataReceived", self._arrived)
@@ -259,7 +271,7 @@ class _ByteCap:
 
     def _arrived(self, event: Any) -> None:
         request = event["requestId"]
-        if request not in self._urls:
+        if self.stopped or request not in self._urls:
             return
         self._sizes[request] = self._sizes.get(request, 0) + int(event["dataLength"])
         if self._sizes[request] > self._max or sum(self._sizes.values()) > TOTAL_BODY_CAPS * self._max:
@@ -645,31 +657,71 @@ def _finish_load(
     return False
 
 
-def _for_picture(picture: bool) -> tuple[frozenset[str], dict[str, Any]]:
-    """The resource types not loaded, and the browser context's extra settings."""
-    return (frozenset({"media"}), PICTURE_CONTEXT) if picture else (SKIPPED_RESOURCES, {})
+def _for_picture(picture: bool, launch: dict[str, Any]) -> tuple[frozenset[str], dict[str, Any]]:
+    """The resource types not loaded, and the browser context's extra settings.
+
+    A redirect does not pass through route(), so images and fonts are loaded only where no name but the page's host
+    resolves: there one that redirects elsewhere is never requested, and is simply not drawn.
+    """
+    if not picture:
+        return SKIPPED_RESOURCES, {}
+    alone = any("~NOTFOUND" in a for a in launch.get("args", []))
+    return (frozenset({"media"}) if alone else SKIPPED_RESOURCES), PICTURE_CONTEXT
 
 
-def _take_picture(page: Any, wanted: bool, stopped: Sequence[str]) -> PagePicture | None:
+def _strayed(resp: Any, chain: list[str], reached: Callable[[str], bool], picture: bool) -> list[str]:
+    """The addresses of an answer that the rules don't allow. On a pictured load an image or font never counts: it
+    is loaded only where a redirect elsewhere is never requested (_for_picture), so it is just not drawn."""
+    if picture and resp.request.resource_type in DRAWN_RESOURCES:
+        return []
+    return [u for u in [resp.url, *chain, *_points_to(resp)] if not reached(u)]
+
+
+def _settle(page: Any, cap: _ByteCap, listener: Callable[[Any], None], late_blocks: list[int]) -> None:
+    """The load's outcome is settled before a picture: nothing that arrives while the page is drawn is kept, counted
+    or able to refuse the load. A block is still noted."""
+    cap.stopped = True
+    page.remove_listener("response", listener)
+
+    def blocked(resp: Any) -> None:
+        if int(resp.status) in BLOCK_STATUSES and resp.request.resource_type not in DRAWN_RESOURCES:
+            late_blocks.append(int(resp.status))
+
+    page.on("response", blocked)
+
+
+def _take_picture(
+    page: Any,
+    wanted: bool,
+    stopped: Sequence[str],
+    cap: _ByteCap,
+    listener: Callable[[Any], None],
+    late_blocks: list[int],
+) -> PagePicture | None:
     """A picture of the whole page and the text of its frames, once its charts have drawn. None when the browser
     can't give one: the data answer already captured is what the load is for, and never fails for a picture."""
     if not wanted or stopped:  # ``stopped``: a load cut at a size cap has no page left to picture
         return None
     try:
+        _settle(page, cap, listener, late_blocks)
         try:
             page.wait_for_load_state("networkidle", timeout=PICTURE_SETTLE_S * 1000)
         except Exception:  # noqa: BLE001 - a dashboard that keeps asking its server never goes quiet
             logger.info("browser fetch: the page did not go quiet before its picture")
         page.wait_for_timeout(PICTURE_DRAW_S * 1000)
         texts = []
-        for frame in page.frames:
+        for frame in page.frames[:PICTURE_FRAMES]:
             try:
-                texts.append(str(frame.evaluate("document.body ? document.body.innerText : ''")))
+                texts.append(str(frame.locator("body").inner_text(timeout=PICTURE_TEXT_S * 1000)))
             except Exception:  # noqa: BLE001 - a frame that left while it was read
                 logger.info("browser fetch: a frame's text could not be read")
-        png = page.screenshot(full_page=True, type="png", timeout=PICTURE_SETTLE_S * 1000)
+        clip = {"x": 0, "y": 0, "width": PICTURE_WIDTH, "height": PICTURE_HEIGHT}
+        png = page.screenshot(full_page=True, clip=clip, type="png", timeout=PICTURE_SETTLE_S * 1000)
     except Exception as e:  # noqa: BLE001 - Playwright raises its own error types
         logger.info("browser fetch: no picture of the page (%s)", type(e).__name__)
+        return None
+    if len(png) > PICTURE_MAX_BYTES:
+        logger.info("browser fetch: the picture of the page is too large to keep")
         return None
     return PagePicture(png, "\n".join(texts), datetime.now(UTC).isoformat())
 
@@ -814,13 +866,13 @@ def browser_fetch(
         return urls
 
     documents: list[FetchResult] = []
-    skipped, extra = _for_picture(picture)
+    late_blocks: list[int] = []  # blocks answered while the page was being pictured
     shot: PagePicture | None = None
 
     def on_response(resp: Any) -> None:
         # Bodies are read as they arrive: once the page moves on, the browser no longer has them.
         request = resp.request
-        strays.extend(u for u in [resp.url, *chain(request), *_points_to(resp)] if not reached(u))
+        strays.extend(_strayed(resp, chain(request), reached, picture))
         is_document = (
             request.resource_type == "document"
             and request.is_navigation_request()
@@ -843,6 +895,7 @@ def browser_fetch(
     # Only what a browser needs: it runs publishers' scripts, so no server secret (a store's token, the signing key)
     # is ever in its environment.
     launch["env"] = {k: os.environ[k] for k in BROWSER_ENV if k in os.environ}
+    skipped, extra = _for_picture(picture, launch)
     page: Any = None
 
     def on_page(p: Any) -> None:
@@ -899,7 +952,7 @@ def browser_fetch(
                 if not kept_file:
                     _await_page_body(page, response, documents, oversized, until - time.monotonic())
                     dom = _document(page, host, rendered)
-                    shot = _take_picture(page, picture, oversized)
+                    shot = _take_picture(page, picture, oversized, cap, on_response, late_blocks)
         finally:
             browser.close()
     asked_for_file = any(_names_a_file(u) for u in (url, *(d.final_url for d in documents)))
@@ -919,4 +972,5 @@ def browser_fetch(
     if popups:
         logger.info("browser fetch: %d popup windows were closed (host=%s)", len(popups), host)
     logger.info("browser fetched: host=%s bytes=%d captured=%d", host, len(main.content), len(captured))
-    return BrowserResult(page=main, captured=tuple(captured), picture=shot)
+    late = next(iter(late_blocks), None)
+    return BrowserResult(page=main, captured=tuple(captured), picture=shot, late_block=late)

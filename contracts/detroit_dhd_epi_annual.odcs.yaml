@@ -185,6 +185,15 @@ customProperties:
   - {property: unreliableRule, value: {kind: none, description: "None stated for the yearly charts: no value in them is marked suppressed or unreliable. (Other charts on the same dashboard show '<6' for small counts; those charts are not read here.)"}}
   - property: evidence
     value:
+      - retrieved_at: "2026-12-26T05:54Z"
+        url: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/TB?:embed=y&:showVizHome=no
+        read: "The footnote: 'Case counts include confirmed and probable cases reported in the MDSS' and rates 'calculated using US 2020 Census population data'. The headline total is computed by the TB Summary worksheet."
+      - retrieved_at: "2026-12-26T05:56Z"
+        url: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/Syphilis-L?:embed=y&:showVizHome=no
+        read: "The footnote: rates use 'ACS 1-year population estimates'; 'latent syphilis numbers have been corrected to include Unknown Duration or Late syphilis cases'. The headline total is a text box, not a worksheet, as on the chlamydia, hepatitis C and syphilis tabs."
+      - retrieved_at: "2026-12-26T05:57Z"
+        url: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/NotesResources?:embed=y&:showVizHome=no
+        read: "'we may find that a person who was originally reported to live in Detroit no longer does. This person would be removed from our dataset'; 'A person's case status may also change'."
       - retrieved_at: "2026-11-24T21:03Z to 21:18Z"
         user_agent: "health-data-registry/0.0.1 (+https://github.com/jtouley/health-data-registry)"
         robots_txt: "404 (none published)"

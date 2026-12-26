@@ -3,7 +3,7 @@ kind: DataContract
 id: detroit_dhd_resp_ed_demographics
 name: Detroit emergency department visit shares by age and by race and ethnicity (Respiratory Virus Dashboard,
   Illness)
-version: 0.1.2
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -18,7 +18,7 @@ description:
     url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness
     description: Dashboard view read (fetched 2026-12-23)
 context:
-  instructions: "Shares for COVID-19, influenza and RSV emergency department visits in Detroit, split by age group and by race and ethnicity, from the city's respiratory virus dashboard. The charts carry no date or week."
+  instructions: "Shares for COVID-19, influenza and RSV emergency department visits in Detroit, split by age group and by race and ethnicity, from the city's respiratory virus dashboard. They are for the season the page's filter opens on; no row carries a date or week."
 servers:
 - id: detroit_tableau
   server: codtableau.detroitmi.gov
@@ -41,7 +41,7 @@ schema:
       - id: not-a-count
         constraint: "Do not turn a share into a number of visits, cases or people."
       - id: shares-not-added
-        constraint: "Do not add shares across illnesses, age groups or race and ethnicity groups without saying that what each share is out of is not confirmed."
+        constraint: "Do not add shares across illnesses, age groups or race and ethnicity groups: each share is out of its own illness's visits, so different illnesses have different bases."
       - id: no-period
         constraint: "Do not say which week or period a share covers, or compare it over time. They are for the season the page's filter opens on, and no row carries it or a date."
     verifiedStatements:
@@ -143,6 +143,13 @@ schema:
     - property: flagFor
       value: share
   quality:
+  - id: shares_add_to_one
+    dimension: consistency
+    severity: warn
+    type: sql
+    description: "An illness's shares on one chart don't add up to 100%, so they may not all be shares of that illness's own visits."
+    query: "SELECT COUNT(*) FROM (SELECT worksheet, diagnosis FROM {object} GROUP BY worksheet, diagnosis HAVING ABS(SUM(share) - 1) > 0.001) AS g"
+    mustBe: 0
   - id: grain_unique
     dimension: uniqueness
     severity: error
@@ -193,6 +200,9 @@ customProperties:
       are still read so a marker that appears later is kept.'
 - property: evidence
   value:
+  - retrieved_at: "2026-12-26T06:01Z"
+    url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness?:embed=y&:showVizHome=no
+    read: "The season filter opens on 2026-2027. Our arithmetic on the chart data: each illness's shares add up to 1 on each of the two charts."
   - retrieved_at: '2026-12-23T01:28:14Z'
     url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness?:embed=y&:showVizHome=no
     user_agent: health-data-registry/0.0.1 (+https://github.com/jtouley/health-data-registry)

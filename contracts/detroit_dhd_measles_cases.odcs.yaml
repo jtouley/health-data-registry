@@ -296,6 +296,9 @@ customProperties:
       are still read so a marker that appears later is kept.'
 - property: evidence
   value:
+  - retrieved_at: "2026-12-26T06:01Z"
+    url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Cases?:embed=y&:showVizHome=no
+    read: "Notes: 'Cases include confirmed and probable measles cases' and 'Case numbers only represent Detroit residents.'"
   - retrieved_at: '2026-12-23T01:28:48Z'
     url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Cases?:embed=y&:showVizHome=no
     raw_sha256: 34956b364312083ed81fa534ec42e176732b2389a061f116431a827fbbe030e3

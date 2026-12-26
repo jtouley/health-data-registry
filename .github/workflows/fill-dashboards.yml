@@ -12,9 +12,10 @@
 #
 # Secrets: HF_CRAWL_TOKEN (a token limited to the private datasets), else HF_TOKEN.
 #
-# A pull request that changes this file runs the same reads on GitHub's runners with no token: nothing is downloaded or
-# uploaded, the rows stay on the runner, and a dashboard that can't be read is named in a warning. It is how a change
-# here is shown to read the publishers before it runs for real.
+# A pull request that changes this file runs the job on GitHub's runners with no token, for ONE source only (the first
+# on the list): nothing is downloaded or uploaded, the rows stay on the runner, and a dashboard that can't be read is
+# named in a warning. It shows that the workflow works; it doesn't read every publisher on each push, since keeping
+# access to them comes first.
 name: Dashboard fill
 
 on:
@@ -56,7 +57,9 @@ jobs:
         run: |
           scheduled=""
           if [ "$EVENT" = "schedule" ]; then scheduled=--scheduled; fi
-          uv run --no-sync health-data-registry ingest-jobs dashboard ${scheduled:+"$scheduled"} >> "$GITHUB_OUTPUT"
+          listed=$(uv run --no-sync health-data-registry ingest-jobs dashboard ${scheduled:+"$scheduled"})
+          if [ "$EVENT" = "pull_request" ]; then listed="sources=$(jq -c '.[:1]' <<<"${listed#sources=}")"; fi
+          echo "$listed" >> "$GITHUB_OUTPUT"
 
   fill:
     # A literal name (the Trusted gate can't read an expression); GitHub adds the source to it: "Fill a dashboard (<id>)".

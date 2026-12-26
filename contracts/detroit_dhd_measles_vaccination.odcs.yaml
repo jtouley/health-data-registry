@@ -155,8 +155,8 @@ schema:
     dimension: consistency
     severity: warn
     type: sql
-    description: "An MMR by Age bar is lower than every yearly figure for the same age and dose on the same page, which an average of those years can't be; the page doesn't explain it. Read the yearly figures (MMR (1 dose), MMR (2 doses)) beside the bar."
-    query: "SELECT COUNT(*) FROM (SELECT a.group_label FROM {object} AS a JOIN {object} AS y ON y.worksheet = 'MMR by Year' AND y.group_label = CASE a.group_label WHEN '19-35 months' THEN 'MMR (1 dose)' ELSE 'MMR (2 doses)' END WHERE a.worksheet = 'MMR by Age' GROUP BY a.group_label, a.coverage HAVING a.coverage < MIN(y.coverage))"
+    description: "An MMR by Age bar is lower than every yearly figure for the same age and dose on the same page; the page doesn't say why. Read the yearly figures beside it: MMR (1 dose) for 19-35 months, MMR (2 doses) for 13-17 years."
+    query: "SELECT COUNT(*) FROM (SELECT a.group_label FROM {object} AS a JOIN {object} AS y ON y.worksheet = 'MMR by Year' AND y.group_label = CASE a.group_label WHEN '19-35 months' THEN 'MMR (1 dose)' WHEN '13-17 years' THEN 'MMR (2 doses)' END WHERE a.worksheet = 'MMR by Age' GROUP BY a.group_label, a.coverage HAVING a.coverage < MIN(y.coverage))"
     mustBe: 0
   - id: grain_unique
     dimension: uniqueness
@@ -207,6 +207,9 @@ customProperties:
       are still read so a marker that appears later is kept.'
 - property: evidence
   value:
+  - retrieved_at: "2026-12-26T06:01Z"
+    url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Vaccinations?:embed=y&:showVizHome=no
+    read: "Notes: 'Annual immunization coverage estimates were calculated as an average of the available coverage data by quarter for each calendar year.' 'MMR-only coverage data is not available prior to 2025.' The MMR by Age bars sat below the yearly lines for the same ages; the page does not say why."
   - retrieved_at: '2026-12-23T01:29:01Z'
     url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-MeaslesDashboard/Vaccinations?:embed=y&:showVizHome=no
     raw_sha256: 095e0cabf20177c0027a7b3d818e2ded982be9077c55d04c13b7338d6f3fd480

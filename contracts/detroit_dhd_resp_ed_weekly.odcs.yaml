@@ -29,8 +29,8 @@ schema:
     context:
       instructions: "Read one illness in one week, or follow one illness over the weeks held."
       constraints:
-        - id: scale-unconfirmed
-          constraint: "Do not turn a share into a percent without saying that the Detroit Health Department has not confirmed its scale."
+        - id: share-scale
+          constraint: "Do not read a share as already a percent: it is a fraction of all emergency department visits, so 0.01 is 1%."
         - id: not-cases
           constraint: "Do not call a share a number of cases or an incidence. It also moves with how many people come to the emergency department for anything else."
         - id: shares-not-added
@@ -179,6 +179,9 @@ customProperties:
   - {property: unreliableRule, value: {kind: none, description: "None stated: the weekly chart marks no value as suppressed or unreliable, and no suppression marker appears in its data."}}
   - property: evidence
     value:
+      - retrieved_at: "2026-12-26T06:01Z"
+        url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness?:embed=y&:showVizHome=no
+        read: "The weekly chart's axis, 'Percent of All ED Visits', draws the data's fractions as percents (0.01 as 1%). The season filter opens on 2026-2027."
       - retrieved_at: "2026-11-24T21:36:30Z"
         url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness?:embed=y&:showVizHome=no
         user_agent: "health-data-registry/0.0.1 (+https://github.com/jtouley/health-data-registry)"
@@ -200,7 +203,6 @@ customProperties:
         settles: "How a visit is classed (discharge diagnoses) and the data source (MSSS). The diagnosis codes, the EDs counted and the denominator stay open."
   - property: openQuestions
     value:
-      - "Unit: settled. The data are fractions of all ED visits (0.01 is 1%), as the chart's percent axis draws them (page read 2026-12-26)."
       - "Denominator and network: the dashboard's Notes name the source, 'Data Source: Michigan Syndromic Surveillance System (MSSS)' (read 2026-12-01; see evidence). Still open: which emergency departments in MSSS are counted, and whether the denominator is all ED visits at them or only visits by Detroit residents."
       - "Diagnosis definition: settled in part by the dashboard's Notes, 'COVID-19, influenza, and RSV visits are classified by their discharge diagnoses.' (read 2026-12-01; see evidence). Still open: which diagnosis codes. A visit classed by diagnosis is not a case, so no case status is stated for the series."
       - "History: the dashboard shows only its latest weeks (7 on 2026-11-24, 10 on 2026-12-22). Are earlier weeks published anywhere by DHD? Weeks seen since 23 Dec 2026 are kept in the private copy."

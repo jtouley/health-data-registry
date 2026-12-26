@@ -107,7 +107,7 @@ def data_total(rule: PrintedTotal, data: bytes) -> float | None:
             continue
         if row.get(rule.field + FLAG_SUFFIX):
             return None
-        value = _number(row.get(rule.field, row.get(rule.field + ALIAS_SUFFIX)))
+        value = _number(row.get(rule.field + ALIAS_SUFFIX, row.get(rule.field)))  # the column answers read
         if value is None:
             return None
         total, matched = total + value, True
@@ -137,9 +137,26 @@ def check_total(rule: PrintedTotal, data: bytes | None, *texts: str | None) -> s
     return "matches" if abs(printed - read) < 1e-6 else "differs"
 
 
+def _compared(
+    before: Mapping[str, Any], text: str, read: str | None, checks: list[dict[str, str]]
+) -> tuple[list[str], list[str], bool]:
+    """The lines to compare now and in the newest kept record, and whether nothing changed.
+
+    What is only drawn can be compared only when both were read. Otherwise the page's own text decides, so a run
+    without text recognition keeps nothing new for a changed pixel.
+    """
+    both = read is not None and before.get("picture_text") is not None
+    now = wording(text, read) if both else wording(text)
+    was = list(before.get("wording") or []) if both else wording(before.get("page_text"))
+    newly_read = read is not None and before.get("picture_text") is None
+    same_checks = read is None or checks == before.get("totals")
+    return now, was, bool(before) and now == was and same_checks and not newly_read
+
+
 @dataclass
 class PageKeeper:
-    """One source's pictures for one run: called by the getter after each tab it loads (crawl.fetcher)."""
+    """One source's pictures for one run. The getter hands each one over as a tab loads (crawl.fetcher); nothing is
+    scanned or written until ``keep``, which the job calls after the run's rows and tables are stored."""
 
     lake: Path
     ds: Dataset
@@ -150,24 +167,31 @@ class PageKeeper:
     changed: dict[str, tuple[int, int]] = field(default_factory=dict)  # view -> lines new, lines gone
     totals: Counter[str] = field(default_factory=Counter)
     failed: int = 0
+    pending: list[tuple[str, PagePicture, bytes | None]] = field(default_factory=list)
 
     @property
     def folder(self) -> Path:
         return private.area(self.lake, self.ds.id) / PAGES_DIR
 
     def __call__(self, url: str, picture: PagePicture, data: bytes | None) -> None:
-        try:
-            self._keep(url, picture, data)
-        except Exception as e:  # noqa: BLE001 - a picture never fails the read it rides on
-            self.failed += 1
-            _log.warning("%s: a page picture wasn't kept (%s)", self.ds.id, type(e).__name__)
+        self.taken += 1
+        self.pending.append((url, picture, data))
+
+    def keep(self) -> None:
+        """Scan and store what was handed over. A picture that can't be kept is counted, never raised."""
+        waiting, self.pending = self.pending, []
+        for url, picture, data in waiting:
+            try:
+                self._keep(url, picture, data)
+            except Exception as e:  # noqa: BLE001 - a picture never fails the read it rides on
+                self.failed += 1
+                _log.warning("%s: a page picture wasn't kept (%s)", self.ds.id, type(e).__name__)
 
     def _keep(self, url: str, picture: PagePicture, data: bytes | None) -> None:
         view = urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1]
         spec = self.ds.entry.source.tableau
         if spec is None:  # only a Tableau source's getter is given a keeper
             return
-        self.taken += 1
         folder = self.folder / re.sub(r"[^A-Za-z0-9._-]", "_", view)
         for made in (
             private.private_root(self.lake),
@@ -185,19 +209,19 @@ class PageKeeper:
         image.write_bytes(picture.png)
         image.chmod(0o600)
         same_picture = digest == before.get("sha256")
-        read = before.get("picture_text") if same_picture else self.ocr(image)
+        read = before.get("picture_text") if same_picture else None
+        if read is None:  # also an identical picture no earlier run could read
+            read = self.ocr(image)
         self.unread += read is None
-        lines = wording(picture.text, read)
         rules = [r for r in spec.printed_totals if r.view == view]
         checks = [{"label": r.label, "result": check_total(r, data, picture.text, read)} for r in rules]
         self.totals.update(c["result"] for c in checks)
-        was = list(before.get("wording") or [])
-        # Without text recognition on both, what is only drawn can't be compared: a different picture is kept.
-        comparable = read is not None and before.get("picture_text") is not None
-        if before and checks == before.get("totals") and (same_picture or (comparable and lines == was)):
+        lines = wording(picture.text, read)
+        now, was, unchanged = _compared(before, picture.text, read, checks)
+        if unchanged:
             image.unlink()
             return
-        added, removed = sorted(set(lines) - set(was)), sorted(set(was) - set(lines))
+        added, removed = sorted(set(now) - set(was)), sorted(set(was) - set(now))
         if before and (added or removed):
             self.changed[view] = (len(added), len(removed))
         record = {
@@ -228,10 +252,18 @@ class PageKeeper:
         taken = self.taken
         try:
             get(view_url(self.ds.entry, spec.notes_view))
-        except (OSError, RuntimeError, ValueError) as e:  # FetchRefused is a ValueError or RuntimeError
+        except Exception as e:  # noqa: BLE001 - the notes tab never costs the data; a block still stands
             _log.warning("%s: the notes tab wasn't read (%s)", self.ds.id, type(e).__name__)
         if self.taken == taken:
             self.failed += 1
+
+    def finish(self, get: Callable[[str], Any] | None) -> list[str]:
+        """After the rows are stored: the notes tab (not when the run was refused or failed: ``get`` is None),
+        then the scan; what the log says. Never raises."""
+        if get is not None:
+            self.read_notes(get)
+        self.keep()
+        return self.lines()
 
     def lines(self) -> list[str]:
         """What the public job log says: counts and tab names from the catalog, never a page's words or figures."""

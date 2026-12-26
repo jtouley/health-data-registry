@@ -589,6 +589,22 @@ class PoliteGetter:
             self.closer(reason)
 
 
+def _refuse_unlisted_tab(src: Source, url: str) -> None:
+    """A Tableau source's browser opens only the tabs its catalog entry lists (its views and its notes tab), so no
+    other tab of a dashboard, an exposure-site list among them, is ever opened (#1274)."""
+    spec = src.tableau
+    if spec is None:
+        return
+    from health_data_registry.fetch import FetchRefused
+
+    tab = urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1]
+    listed = {v.view for v in spec.views} | {spec.notes_view}
+    if tab not in listed:
+        raise FetchRefused(
+            "undeclared_request", "This dashboard tab isn't listed by the source, so it was not opened."
+        )
+
+
 def _asks_picture(pictures: object, src: Source) -> dict[str, Any]:
     """The browser fetcher's extra argument for a Tableau tab whose picture a job keeps; else none."""
     return {"picture": True} if pictures is not None and src.kind == "tableau" else {}
@@ -599,7 +615,11 @@ def _hand_picture(
     url: str,
     got: BrowserResult,
     data: list[FetchResult],
+    block: Callable[[str, int | None], None],
 ) -> None:
+    """A tab's picture to the job that keeps it; a block answered while it was drawn still stops the host."""
+    if got.late_block is not None:
+        block((urlsplit(url).hostname or "").lower(), got.late_block)
     if pictures is not None and got.picture is not None:
         pictures(url, got.picture, data[-1].content if data else None)
 
@@ -694,6 +714,7 @@ def fetcher(
             return send(url, allowed_hosts=reach, headers=accept, timeout=timeout, max_redirects=0, **spooled)
         from health_data_registry.browser_fetch import browser_fetch
 
+        _refuse_unlisted_tab(src, url)
         capture = list(kind.browser_capture) if kind is not None else []
         run = browser or browser_fetch
         got = run(
@@ -708,7 +729,7 @@ def fetcher(
         if not capture:
             return got.page
         data = [c for c in got.captured if c.status == 200 and c.content]
-        _hand_picture(pictures, url, got, data)
+        _hand_picture(pictures, url, got, data, block)
         if not data:
             raise FetchRefused("no_data", f"The dashboard at {host} opened but sent no data for this view.")
         return data[-1]

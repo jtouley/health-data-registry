@@ -50,7 +50,7 @@ caveats:
 - The Detroit Health Department states no terms for reuse.
 - The dashboard doesn't say whether the '%all%' row is a total across administration levels, so don't add it to the
   other rows.
-- "The tab defines coverage as the percent of Detroit residents who received a vaccine dose from any provider; Initiation is 1 or more doses, and Updated 2024-2025 means up to date by CDC's recommendations for that season. It says MDHHS stopped updating its booster and primary series completion data, so the Updated status was added (04/29/2024). The page's heading gives its date with the year."
+- "The tab defines coverage as the percent of Detroit residents who received a vaccine dose from any provider; Initiation is 1 or more doses. Updated 2024-2025 means up to date by the CDC recommendations for that season, as the tab's notes say. It says MDHHS stopped updating its booster and primary series completion data, so the Updated status was added (04/29/2024)."
 gbd:
   location_column: null
   causes:

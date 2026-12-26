@@ -233,6 +233,9 @@ customProperties:
       on the flag column and left empty, never as zero.'
 - property: evidence
   value:
+  - retrieved_at: "2026-12-26T05:59Z"
+    url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats?:embed=y&:showVizHome=no
+    read: "'Vaccine coverage is defined as the percentage of Detroit residents who have received a vaccine dose regardless of their provider.'"
   - retrieved_at: '2026-12-23T01:29:26Z'
     url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/CitywideStats
     read: Initiation sex labels Female, Male, Unknown and one empty. Completion adds O. The marker '< 0.1'

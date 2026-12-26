@@ -45,3 +45,6 @@ src/health_data_registry/browser_fetch.py :: except Exception:  # noqa: BLE001 -
 src/health_data_registry/browser_fetch.py :: except Exception as e:  # noqa: BLE001 - Playwright raises its own error types
 src/health_data_registry/page_pictures.py :: done = subprocess.run(  # noqa: S603 - a fixed program on a file this module wrote
 src/health_data_registry/page_pictures.py :: except Exception as e:  # noqa: BLE001 - a picture never fails the read it rides on
+src/health_data_registry/page_pictures.py :: except Exception as e:  # noqa: BLE001 - the notes tab never costs the data; a block still stands
+src/health_data_registry/ingest.py :: except Exception as e:  # noqa: BLE001 - the rows are stored; a picture upload never fails the run
+src/health_data_registry/kept_live.py :: except Exception as e:  # noqa: BLE001 - the tables are stored; a picture upload never fails the run

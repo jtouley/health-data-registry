@@ -487,12 +487,18 @@ def _read(
             sleep(waits.pop(0))
 
 
-def _keep_pages(pages: PageKeeper | None, api: Any, lake: Path, ds: Dataset) -> None:
+def _keep_pages(pages: PageKeeper | None, get: Any, read: bool, api: Any, lake: Path, ds: Dataset) -> None:
+    """The notes tab, the scan and the upload of this run's pictures, after the tables are stored. A failed read's
+    pictures are kept too (a redesigned tab's shows why). Nothing here fails the run."""
     if pages is None:
         return
-    _say(pages.lines())
-    if api is not None:
+    _say(pages.finish(get if read else None))
+    if api is None:
+        return
+    try:
         upload_pages(api, lake, ds)
+    except Exception as e:  # noqa: BLE001 - the tables are stored; a picture upload never fails the run
+        _say([f"::warning::{ds.id}: the page pictures weren't uploaded ({type(e).__name__})"])
 
 
 def run(
@@ -515,15 +521,11 @@ def run(
     if scheduled and not is_due(lake, ds, datetime.now(UTC).date(), max_age_days):
         print(f"{ds.id}: last read {_checked_on(lake, ds)}, so no read is due yet; nothing was fetched")
         return 0
-    try:
-        read, name = _read(lake, ds, get, retry_waits_s, sleep)
-        if read and pages is not None:
-            pages.read_notes(get)
-    finally:
-        _keep_pages(pages, api, lake, ds)  # even when the read failed: a redesigned tab's picture shows why
+    read, name = _read(lake, ds, get, retry_waits_s, sleep)
+    if read and api is not None:
+        upload(api, lake, ds)
+    _keep_pages(pages, get, read, api, lake, ds)
     if not read:
         return 1
-    if api is not None:
-        upload(api, lake, ds)
     print(f"{ds.id}: saved {name}" if name else f"{ds.id}: unchanged since the newest saved copy")
     return 0

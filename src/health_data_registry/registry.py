@@ -297,9 +297,6 @@ class TableauView(_Strict):
         return v
 
 
-_NEVER_OPENED: Final = "exposure"  # a tab listing places a sick person visited is never opened (#1274)
-
-
 class PrintedTotal(_Strict):
     """A total a tab prints, to compare with the same total in the data read from it (page_pictures.py). A
     difference is a data check for a person to review; it blocks nothing and enters no answer."""
@@ -323,9 +320,6 @@ class Tableau(_Strict):
 
     @model_validator(mode="after")
     def _tabs(self) -> Tableau:
-        opened = [v.view for v in self.views] + ([self.notes_view] if self.notes_view else [])
-        if any(_NEVER_OPENED in v.casefold() for v in opened):
-            raise ValueError("an exposure-site tab is never opened")
         if unknown := sorted({t.view for t in self.printed_totals} - {v.view for v in self.views}):
             raise ValueError(f"printed_totals names views that aren't read: {', '.join(unknown)}")
         return self

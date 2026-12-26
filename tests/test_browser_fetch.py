@@ -92,6 +92,7 @@ class Script:
     picture: bytes | None = b"png"  # what a screenshot gives; None: it fails
     frame_texts: list[str | None] = field(default_factory=lambda: ["a footnote", None])
     never_quiet: bool = False
+    while_drawn: list[Any] = field(default_factory=list)
 
 
 @dataclass
@@ -257,17 +258,27 @@ class FakePage:
     @property
     def frames(self) -> list[Any]:
         def frame(text: str | None) -> Any:
-            def evaluate(_js: str) -> str:
+            def inner_text(*, timeout: float) -> str:
+                assert timeout > 0
                 if text is None:
                     raise RuntimeError("Frame was detached")
                 return text
 
-            return type("Frame", (), {"evaluate": staticmethod(evaluate)})()
+            body = type("Body", (), {"inner_text": staticmethod(inner_text)})()
+            return type("Frame", (), {"locator": staticmethod(lambda _selector: body)})()
 
         return [frame(t) for t in self.script.frame_texts]
 
+    def remove_listener(self, event: str, handler: Callable[[Any], None]) -> None:
+        assert event == "response"
+        self.handler = lambda r: None
+
     def screenshot(self, **kw: Any) -> bytes:
         self.record["screenshot"] = kw
+        for r in self.script.while_drawn:  # what arrives while the page is pictured
+            for session in self.sessions:
+                session.hear(r)
+            self.handler(r)
         if self.script.picture is None:
             raise RuntimeError("Page.screenshot: the page is gone")
         return self.script.picture
@@ -1306,15 +1317,30 @@ def test_a_redirect_within_the_allowed_host_is_followed() -> None:
     assert run(Script(responses=[hop, Resp(VIEW)])).page.status == 200
 
 
+ELSEWHERE = "https://cdn.elsewhere.com/pixel.png"
+
+
 @pytest.mark.parametrize("never_quiet", [False, True])
-def test_a_picture_is_of_the_same_load_with_the_pages_text_and_images(never_quiet: bool) -> None:
+def test_a_picture_is_of_the_same_load_with_the_pages_text_and_images(
+    never_quiet: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("HDR_HTTPS_PROXY", raising=False)
     rec: dict[str, Any] = {}
     image = Req("https://dash.example.gov/tile.png", "image", False)
     script = Script(responses=[DATA, Resp(VIEW)], requests=[image], never_quiet=never_quiet)
     got = run(script, rec, capture=["/bootstrapSession/"], picture=True)
     assert got.picture is not None and got.picture.png == b"png" and got.picture.text == "a footnote"
     assert got.captured and rec["goto"][0] == VIEW and rec["screenshot"]["full_page"] is True
+    assert rec["screenshot"]["clip"]["height"] == bf.PICTURE_HEIGHT
     assert rec["routes"] == [("continue", image.url)] and rec["context"]["device_scale_factor"] == 2
+
+
+def test_images_stay_unloaded_where_another_name_would_resolve(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HDR_HTTPS_PROXY", "http://proxy.example.gov:3128")
+    rec: dict[str, Any] = {}
+    image = Req("https://dash.example.gov/tile.png", "image", False)
+    run(Script(responses=[DATA, Resp(VIEW)], requests=[image]), rec, capture=["/b/"], picture=True)
+    assert rec["routes"] == [("abort", image.url)]
 
 
 def test_no_picture_is_taken_unless_asked_and_a_failed_one_keeps_the_data() -> None:
@@ -1325,3 +1351,27 @@ def test_no_picture_is_taken_unless_asked_and_a_failed_one_keeps_the_data() -> N
         Script(responses=[DATA, Resp(VIEW)], picture=None), capture=["/bootstrapSession/"], picture=True
     )
     assert failed.picture is None and failed.captured
+
+
+def test_an_oversized_picture_is_dropped(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(bf, "PICTURE_MAX_BYTES", 2)
+    got = run(Script(responses=[DATA, Resp(VIEW)]), capture=["/bootstrapSession/"], picture=True)
+    assert got.picture is None and got.captured
+
+
+@pytest.mark.parametrize("status", [200, 403])
+def test_nothing_that_arrives_while_the_page_is_drawn_changes_or_refuses_the_load(status: int) -> None:
+    later = Resp(DATA.url, status, content=b"another answer", request=DATA.request)
+    stray = Resp(ELSEWHERE, request=Req(ELSEWHERE, "xhr", False))
+    script = Script(responses=[DATA, Resp(VIEW)], while_drawn=[later, stray])
+    got = run(script, capture=["/bootstrapSession/"], picture=True)
+    assert [c.content for c in got.captured] == [b"2;{}"]
+    assert got.late_block == (403 if status == 403 else None)
+
+
+def test_an_image_from_elsewhere_never_refuses_a_pictured_load() -> None:
+    pixel = Resp(ELSEWHERE, request=Req(ELSEWHERE, "image", False))
+    script = Script(responses=[pixel, DATA, Resp(VIEW)])
+    assert run(script, capture=["/bootstrapSession/"], picture=True).captured
+    with pytest.raises(FetchRefused):  # a plain load keeps the rule
+        run(Script(responses=[pixel, DATA, Resp(VIEW)]), capture=["/bootstrapSession/"])

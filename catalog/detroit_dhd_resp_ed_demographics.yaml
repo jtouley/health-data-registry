@@ -46,7 +46,7 @@ source:
         Diagnoses by RaceEth: dfb583f6b13b70b8201fff34fae1819146c193dd768be2330991042c0e4fc8e8
 codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/RespiratoryVirusDashboard/Illness
 caveats:
-- "Each figure is a fraction, not a case count. For each illness the shares add up to 100% across the age bands, and again across the race and ethnicity groups, so each is a share of that illness's own visits in the chart."
+- "Each figure is a fraction, not a case count. By our own arithmetic on the published figures, each illness's shares add up to 100% across the age bands, and again across the race and ethnicity groups, so each is a share of that illness's own visits in the chart."
 - "The shares are for the season the page's filter opens on (2026-2027 when read on 26 December 2026); earlier seasons are behind the filter and not read."
 - Shares are never added across diagnoses, age bands or race and ethnicity groups.
 - The Detroit Health Department states no terms for reuse.

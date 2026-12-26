@@ -175,6 +175,9 @@ customProperties:
       description: "The dashboard's own tooltip shows a day's count as '<16' (the marker as published, on the same mark as the bar); that day's count is read as suppressed and left empty. No codebook text states the rule; the threshold is the published marker."
   - property: evidence
     value:
+      - retrieved_at: "2026-12-26T05:58Z"
+        url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/TimelineCasesDashboard?:embed=y&:showVizHome=no
+        read: "'When available, the disease onset date is used. Otherwise, either the specimen collection date of the first positive COVID-19 test or referral date is used.'"
       - retrieved_at: "2026-11-24T21:21:22Z"
         url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/TimelineCasesDashboard?:embed=y&:showVizHome=no
         user_agent: "health-data-registry/0.0.1 (+https://github.com/jtouley/health-data-registry)"

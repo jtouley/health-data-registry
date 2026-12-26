@@ -12,8 +12,9 @@ import pytest
 
 from health_data_registry import crawl, ingest, kept_live, page_pictures
 from health_data_registry.browser_fetch import BrowserResult, PagePicture
-from health_data_registry.fetch import FetchResult
+from health_data_registry.fetch import FetchRefused, FetchResult
 from health_data_registry.registry import Dataset, PrintedTotal, Tableau, load_registry
+from health_data_registry.tools import series_for
 from tests.tableau_helpers import boot, col, pane
 
 SOURCE = "detroit_dhd_epi_annual"
@@ -52,6 +53,12 @@ def keeper(lake: Path, ds: Dataset, read: str | None = "1,234\nat 10:15 AM") -> 
     return page_pictures.PageKeeper(lake, ds, ocr=lambda _path: read)
 
 
+def show(kept: page_pictures.PageKeeper, url: str, shot: PagePicture, body: bytes | None) -> None:
+    """One tab as a run sees it: handed over by the getter, scanned and stored after."""
+    kept(url, shot, body)
+    kept.keep()
+
+
 def records(kept: page_pictures.PageKeeper) -> list[dict[str, Any]]:
     found = sorted(kept.folder.glob("*/*.page.json"))
     return [json.loads(p.read_text(encoding="utf-8")) for p in found]
@@ -61,9 +68,9 @@ def test_the_same_page_is_kept_once_and_a_clock_or_a_tile_does_not_count(
     tmp_path: Path, epi: Dataset
 ) -> None:
     kept = keeper(tmp_path, epi)
-    kept(URL, picture("Footnote one. 9:00"), data())
-    kept(URL, picture("Footnote one. 9:00", minute=1), data())  # the very same picture
-    kept(URL, picture("Footnote one. 17:45:02", png=b"a tile moved", minute=2), data())
+    show(kept, URL, picture("Footnote one. 9:00"), data())
+    show(kept, URL, picture("Footnote one. 9:00", minute=1), data())  # the very same picture
+    show(kept, URL, picture("Footnote one. 17:45:02", png=b"a tile moved", minute=2), data())
     assert (kept.taken, kept.stored, kept.changed) == (3, 1, {})
     assert len(list(kept.folder.glob("TB/*.png"))) == 1
     (first,) = records(kept)
@@ -73,9 +80,9 @@ def test_the_same_page_is_kept_once_and_a_clock_or_a_tile_does_not_count(
 def test_changed_wording_is_listed_privately_and_only_counted_in_the_log(
     tmp_path: Path, epi: Dataset
 ) -> None:
-    keeper(tmp_path, epi)(URL, picture("Footnote one."), data())
+    show(keeper(tmp_path, epi), URL, picture("Footnote one."), data())
     later = keeper(tmp_path, epi)
-    later(URL, picture("Footnote two.\nA new tab", png=b"two", minute=1), data())
+    show(later, URL, picture("Footnote two.\nA new tab", png=b"two", minute=1), data())
     record = records(later)[-1]
     assert record["new_lines"] == ["A new tab", "Footnote two."] and record["gone_lines"] == ["Footnote one."]
     said = "\n".join(later.lines())
@@ -86,11 +93,29 @@ def test_changed_wording_is_listed_privately_and_only_counted_in_the_log(
     assert unsaid and set(unsaid) < set(epi.entry.caveats)
 
 
-def test_without_text_recognition_another_picture_is_kept_and_said(tmp_path: Path, epi: Dataset) -> None:
+def test_without_text_recognition_only_the_pages_own_words_count(tmp_path: Path, epi: Dataset) -> None:
     kept = keeper(tmp_path, epi, read=None)
-    kept(URL, picture("Same words"), data())
-    kept(URL, picture("Same words", png=b"drawn differently", minute=1), data())
-    assert kept.stored == 2 and "2 pictures had no text recognition" in "\n".join(kept.lines())
+    show(kept, URL, picture("Same words"), data())
+    show(kept, URL, picture("Same words", png=b"drawn differently", minute=1), data())
+    assert kept.stored == 1 and "2 pictures had no text recognition" in "\n".join(kept.lines())
+    show(kept, URL, picture("Other words", png=b"three", minute=2), data())
+    assert kept.stored == 2 and records(kept)[-1]["gone_lines"] == ["Same words"]
+
+
+def test_a_picture_first_stored_unread_is_read_when_recognition_is_back(tmp_path: Path, epi: Dataset) -> None:
+    show(keeper(tmp_path, epi, read=None), URL, picture("Words"), data())
+    later = keeper(tmp_path, epi, read="drawn words")
+    show(later, URL, picture("Words", minute=1), data())
+    assert later.stored == 1 and records(later)[-1]["picture_text"] == "drawn words" and not later.changed
+
+
+def test_the_totals_add_the_column_answers_read() -> None:
+    sheet = {
+        "vizDataColumns": [col("SUM(Cases)", "integer", [0], [0])],
+        "paneColumnsList": [pane(([0], [1]))],
+    }
+    rule = RULE.model_copy(update={"where": {}})
+    assert page_pictures.data_total(rule, boot({"Yearly": sheet}, {"integer": [5, 8]})) == 8
 
 
 @pytest.mark.parametrize(
@@ -125,8 +150,8 @@ def test_a_total_that_differs_is_a_data_check_that_holds_nothing_back(tmp_path: 
     changed = epi.entry.source.model_copy(update={"tableau": rules})
     ds = Dataset(**{**vars(epi), "entry": epi.entry.model_copy(update={"source": changed})})
     kept = keeper(tmp_path, ds, read="")
-    kept(URL, picture("30 cases across the state"), data())
-    kept(URL, picture("31 cases across the state", png=b"two", minute=1), data())
+    show(kept, URL, picture("30 cases across the state"), data())
+    show(kept, URL, picture("31 cases across the state", png=b"two", minute=1), data())
     said = "\n".join(kept.lines())
     assert "1 differs, 1 matches" in said and "nothing is held back" in said and "31" not in said
     assert records(kept)[-1]["totals"] == [{"label": RULE.label, "result": "differs"}]
@@ -140,11 +165,69 @@ def test_the_catalogued_totals_find_the_figure_each_tab_prints(epi: Dataset) -> 
         assert page_pictures.printed_total(rule, "(1.0% of 2,345 cases\nacross Michigan)") == 2345
 
 
-@pytest.mark.parametrize("bad", ["ExposureMap", "exposure-sites"])
-def test_an_exposure_site_tab_is_never_opened(bad: str) -> None:
-    for spec in ({"views": [], "notes_view": bad}, {"views": [{"view": bad, "worksheets": {"S": "0" * 64}}]}):
-        with pytest.raises(ValueError, match="never opened"):
-            Tableau.model_validate(spec)
+# Every tab each Tableau source's browser may open. A new one is a change here, seen in review: the measles
+# dashboard's exposure-site tab is on no list.
+OPENED = {
+    "detroit_dhd_epi_annual": {
+        "TB", "Chlamydia", "HepC", "Syphilis-C", "Syphilis-L", "Syphilis-PS", "NotesResources"
+    },
+    "detroit_dhd_covid_archive_daily": {"TimelineCasesDashboard"},
+    "detroit_dhd_covid_deaths_daily": {"TimelineCasesDashboard"},
+    "detroit_dhd_covid_demographics": {"DemographicCasesDashboard"},
+    "detroit_dhd_covid_hospital": {"HospitalCapacityDashboard"},
+    "detroit_dhd_covid_vax_age": {"CitywideStats"},
+    "detroit_dhd_covid_vax_michigan": {"CitywideStats"},
+    "detroit_dhd_covid_vax_places": {"CitywideStats"},
+    "detroit_dhd_covid_vax_sex": {"CitywideStats"},
+    "detroit_dhd_covid_zip": {"ZIPCodeCaseDashboard"},
+    "detroit_dhd_ehe": {"EHEDashboard"},
+    "detroit_dhd_measles_cases": {"Cases"},
+    "detroit_dhd_measles_vaccination": {"Vaccinations"},
+    "detroit_dhd_resp_ed_demographics": {"Illness"},
+    "detroit_dhd_resp_ed_weekly": {"Illness"},
+    "detroit_dhd_resp_immunization": {"Immunization"},
+    "detroit_dhd_ryan_white": {"RyanWhitePartADashboard"},
+    "mdhhs_hiv_causes_of_death": {"HOME"},
+    "mdhhs_hiv_deaths_by_year": {"HOME"},
+    "mdhhs_hiv_mortality_demographics": {"HOME"},
+    "mdhhs_measles_county": {"CaseMap"},
+    "mdhhs_resp_admissions": {"DashboardSummary"},
+    "mdhhs_resp_ed_overall": {"SOverall"},
+    "mdhhs_resp_imm_covid_state_coverage": {"TrendStateCovg"},
+    "mdhhs_resp_imm_covid_state_doses": {"TrendAdminState"},
+    "mdhhs_resp_imm_flu_state_coverage": {"TrendStateCovg"},
+    "mdhhs_resp_imm_flu_state_doses": {"TrendAdminState"},
+    "mdhhs_resp_imm_rsv_infant": {"RSVmAb-Covg"},
+    "mdhhs_resp_imm_rsv_older": {"RSVvax-Covg"},
+    "mdhhs_resp_imm_state_age": {"DemographicState-Age"},
+    "mdhhs_resp_imm_summary": {"Summary"},
+    "mdhhs_resp_imm_summary_places": {"Summary"},
+}  # fmt: skip
+
+
+def test_the_tabs_each_source_may_open_are_the_listed_ones() -> None:
+    listed = {
+        ds.id: {v.view for v in spec.views} | ({spec.notes_view} - {None})
+        for ds in load_registry()
+        if (spec := ds.entry.source.tableau) is not None
+    }
+    assert listed == OPENED
+
+
+@pytest.mark.parametrize("tab", ["ExposureMap", "MainMenu"])
+def test_a_tab_the_source_does_not_list_is_never_opened(tab: str) -> None:
+    asked: list[str] = []
+
+    def browser(url: str, **_kw: Any) -> BrowserResult:
+        asked.append(url)
+        raise AssertionError("not reached")
+
+    reg = load_registry()
+    ds = reg.get("mdhhs_measles_county")
+    getter = crawl.fetcher(reg, robots=False, browser=browser)
+    with pytest.raises(FetchRefused, match="isn't listed"):
+        getter.for_source(ds.entry.source)(f"{ds.entry.source.api_url}/{tab}?:embed=y")
+    assert asked == []
 
 
 def test_a_total_names_a_view_that_is_read() -> None:
@@ -157,7 +240,7 @@ def test_a_picture_that_cannot_be_kept_never_fails_the_read(tmp_path: Path, epi:
         raise RuntimeError("no")
 
     kept = page_pictures.PageKeeper(tmp_path, epi, ocr=broken)
-    kept(URL, picture("x"), None)
+    show(kept, URL, picture("x"), None)
     assert kept.failed == 1 and "could not be taken or kept" in "\n".join(kept.lines())
 
 
@@ -171,12 +254,12 @@ def test_the_notes_tab_is_opened_once_through_the_given_getter(tmp_path: Path, e
         asked.append(url)
         kept(url, picture("Notes"), None)
 
-    kept(URL, picture("x"), None)
+    show(kept, URL, picture("x"), None)
     kept.read_notes(get)
     assert [u.split("/")[-1].split("?")[0] for u in asked] == ["NotesResources"] and kept.failed == 0
 
     def refused(_url: str) -> None:
-        raise RuntimeError("refused")
+        raise FetchRefused("blocked", "refused")
 
     kept.read_notes(refused)
     assert kept.failed == 1
@@ -235,6 +318,43 @@ def test_a_live_source_sends_its_pages_into_its_own_folder(
     monkeypatch.setattr(kept_live, "_repo", lambda _api: "owner/saved")
     kept_live.upload_pages(api, tmp_path, epi)
     assert sent == []
-    keeper(tmp_path, epi)(URL, picture("x"), None)
+    show(keeper(tmp_path, epi), URL, picture("x"), None)
     kept_live.upload_pages(api, tmp_path, epi)
     assert sent[0]["path_in_repo"] == SOURCE and sent[0]["allow_patterns"] == ["pages/*"]
+
+
+@pytest.mark.parametrize("broken", ["upload", "folder"])
+def test_a_page_upload_that_fails_never_fails_the_run(
+    tmp_path: Path,
+    epi: Dataset,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    broken: str,
+) -> None:
+    def fail(*_a: Any, **_kw: Any) -> None:
+        raise OSError(broken)
+
+    kept = keeper(tmp_path, epi)
+    kept(URL, picture("x"), None)
+    job = ingest.Job(load_registry(), tmp_path, epi, None, pages=(kept, None))  # type: ignore[arg-type]
+    ingest._pages(job, type("Held", (), {"save_pages": fail})())
+    monkeypatch.setattr(kept_live, "upload_pages", fail)
+    kept_live._keep_pages(kept, None, False, object(), tmp_path, epi)
+    assert capsys.readouterr().out.count("weren't uploaded (OSError)") == 2 and kept.stored == 1
+
+
+def test_pages_go_up_after_the_rows_in_their_own_commit(tmp_path: Path, epi: Dataset) -> None:
+    sent: list[dict[str, Any]] = []
+    api = type("Api", (), {"upload_folder": lambda self, **kw: sent.append(kw)})()
+    held = ingest.Storage(api, tmp_path, [epi.id], "owner/state")
+    held._store_repo = lambda _s: "owner/store"  # type: ignore[method-assign]
+    held.save_pages()
+    assert sent == []
+    show(keeper(tmp_path, epi), URL, picture("x"), None)
+    held.save_pages()
+    assert [c["allow_patterns"] for c in sent] == [["pages/*"]]
+
+
+def test_the_older_name_still_finds_detroits_latent_syphilis() -> None:
+    found = series_for(load_registry(), "late syphilis", source_id=SOURCE)
+    assert {s.condition for _ds, s in found} == {"SyphilisLyear"}

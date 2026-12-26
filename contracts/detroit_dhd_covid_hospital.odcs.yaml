@@ -210,6 +210,9 @@ customProperties:
       are still read so a marker that appears later is kept.'
 - property: evidence
   value:
+  - retrieved_at: "2026-12-26T05:59Z"
+    url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/HospitalCapacityDashboard?:embed=y&:showVizHome=no
+    read: "'Data is not restricted to Detroit residents. Hospitalizations do not include data from the John D. Dingell VA Medical Center.'"
   - retrieved_at: '2026-12-23T01:29:38Z'
     url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/HospitalCapacityDashboard
     raw_sha256: a814e2f90ac3df088f53f18a57d165445ad051b56b596e8c640f7fa7f4b24133
