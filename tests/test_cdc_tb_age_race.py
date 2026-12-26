@@ -61,8 +61,8 @@ def test_each_printed_year_is_one_row_per_column_group(loaded: tuple[Registry, E
     total = _rows(eng, AGE, "WHERE age_group = 'Total cases' AND year = 2024")
     assert [(r["cases"], r["percent_of_cases"], r["incidence_rate"]) for r in total] == [(1100, None, None)]
     old = _rows(eng, AGE, "WHERE age_group = '≥65' AND year = 2024")
-    # The percentage is kept as printed, parentheses included; the rate is CDC's own.
-    assert [(r["cases"], r["percent_of_cases"], r["incidence_rate"]) for r in old] == [(298, "(27.1)", 5.0)]
+    # The percentage is read from inside CDC's parentheses; the rate is CDC's own.
+    assert [(r["cases"], r["percent_of_cases"], r["incidence_rate"]) for r in old] == [(298, 27.1, 5.0)]
     unknown = _rows(eng, AGE, "WHERE age_group = 'Unknown or missing'")
     assert {r["incidence_rate"] for r in unknown} == {None}
 
@@ -78,7 +78,8 @@ def test_not_available_is_kept_as_cdcs_code_never_zero(loaded: tuple[Registry, E
         "--",
         "--",
     )
-    assert by_year[2002]["percent_of_cases"] == "--"
+    assert (by_year[2002]["percent_of_cases"], by_year[2002]["percent_flag"]) == (None, "--")
+    assert by_year[2024]["percent_flag"] is None
     assert (by_year[2024]["cases"], by_year[2024]["cases_flag"], by_year[2024]["incidence_rate"]) == (
         20,
         None,

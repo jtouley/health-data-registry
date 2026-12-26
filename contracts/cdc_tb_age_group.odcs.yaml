@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_tb_age_group
 name: "Tuberculosis Cases, Percentages and Incidence Rates per 100,000 Population by Age Group: United States, 1993-2024"
-version: 0.2.3
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -38,7 +38,7 @@ schema:
           authoritativeDefinitions:
             - {type: businessDefinition, url: "https://www.cdc.gov/tb-surveillance-report-2024/data/age-group.html"}
         - id: zero-percent-is-not-none
-          constraint: "Do not read a percentage of '(0.0)' as no cases. CDC's note says it means less than 0.05%."
+          constraint: "Do not read a percentage of 0.0 as no cases. CDC's note says it means less than 0.05%."
           authoritativeDefinitions:
             - {type: businessDefinition, url: "https://www.cdc.gov/tb-surveillance-report-2024/data/age-group.html"}
         - id: editions-revise-years
@@ -155,13 +155,27 @@ schema:
             severity: warn
             description: "In each year, the six age groups and 'Unknown or missing' add up to 'Total cases' (it held in every year on 2026-12-12; see totalRows). A year that does not add up means the table's layout or groups changed; a warning, and nothing is ever added in place of CDC's total."
       - name: percent_of_cases
-        physicalType: VARCHAR
-        logicalType: string
+        physicalType: DOUBLE
+        logicalType: number
         required: false
-        description: "CDC's percentage of the year's cases in the age group (column '(%)' under the group), kept as printed, parentheses included ('(2.6)'). The table's note: 'Zero % (0.0) denotes <0.05%', so '(0.0)' is not no cases. Empty on the 'Total cases' row, which prints no percentage."
+        description: "CDC's percentage of the year's cases in the age group (column '(%)' under the group), printed to one decimal inside parentheses ('(2.6)'), which staging takes off. The table's note: 'Zero % (0.0) denotes <0.05%', so 0.0 is not no cases. Empty on the 'Total cases' row, which prints no percentage."
         customProperties:
-          - {property: role, value: attribute}
+          - {property: role, value: measure}
           - {property: sourceField, value: "(%)"}
+          - {property: unit, value: "%"}
+          - {property: inParentheses, value: true, description: "The table prints each percentage inside parentheses under the column head '(%)'."}
+          - property: measureMeaning
+            value:
+              is: "CDC's share of the year's verified TB cases that are in one age group, as a percentage, as printed."
+              isNot: "Not a rate per population and not a prevalence: its denominator is the year's cases, not people. 0.0 means less than 0.05%, not no cases."
+        quality:
+          - id: percent_in_range
+            type: custom
+            engine: dbt-expectations
+            implementation: {check: values_between, model: staging, min: 0, max: 100}
+            dimension: conformity
+            severity: error
+            description: "A share of the year's cases is from 0 to 100 percent."
       - name: incidence_rate
         physicalType: DOUBLE
         logicalType: number

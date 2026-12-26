@@ -1,7 +1,8 @@
 # Hand-written dbt unit test of the fact fct_cdc_tb_race_ethnicity (contracts/models/fct_cdc_tb_race_ethnicity.odcs.yaml):
 # every row is kept; CDC's 'Total cases' row stays marked as a total beside its groups; '--' stays CDC's code and
 # says data are not available, never a zero; and a group CDC prints no rate column for says so; an empty cell says it is
-# empty, never a zero. Synthetic values.
+# empty, never a zero. Synthetic values. percent_of_cases is a number staging read from inside CDC's
+# parentheses.
 version: 2
 unit_tests:
 - name: fct_cdc_tb_race_ethnicity_keeps_every_group_and_says_why_a_figure_is_missing
@@ -10,20 +11,20 @@ unit_tests:
   - input: ref('int_cdc_tb_race_ethnicity')
     format: csv
     rows: |
-      year,race_ethnicity,cases,cases_flag,percent_of_cases,incidence_rate,rate_flag,is_total_row,_snapshot_id,_raw_sha256
-      2024,Total cases,1000,,,,,true,s1,h1
-      2024,Non-Hispanic | White,0,,(0.0),0.0,,false,s1,h1
-      2024,Non-Hispanic | Other race4,8,,(0.8),,,false,s1,h1
-      2002,Non-Hispanic | Multiple race,,--,--,,--,false,s1,h1
-      2024,Hispanic or Latino,,,,,,false,s1,h1
-      2023,Non-Hispanic | White,5,," ",0.1,,false,s1,h1
-      2023,Non-Hispanic | Asian,5,,n/a,0.1,,false,s1,h1
+      year,race_ethnicity,cases,cases_flag,percent_of_cases,percent_flag,incidence_rate,rate_flag,is_total_row,_snapshot_id,_raw_sha256
+      2024,Total cases,1000,,,,,,true,s1,h1
+      2024,Non-Hispanic | White,0,,0.0,,0.0,,false,s1,h1
+      2024,Non-Hispanic | Other race4,8,,0.8,,,,false,s1,h1
+      2002,Non-Hispanic | Multiple race,,--,,--,,--,false,s1,h1
+      2024,Hispanic or Latino,,,,,,,false,s1,h1
+      2023,Non-Hispanic | White,5,,,,0.1,,false,s1,h1
+      2023,Non-Hispanic | Asian,5,,,n/a,0.1,,false,s1,h1
   expect:
     rows:
-    - {year: 2024, race_ethnicity: Total cases, is_total_row: true, cases: 1000, cases_flag: null, cases_status: published, percent_of_cases: null, percent_status: "not published: CDC prints no percentage for the total", incidence_rate: null, rate_flag: null, rate_status: "not published: CDC prints no rate column for this group", condition: Tuberculosis}
-    - {year: 2024, race_ethnicity: Non-Hispanic | White, is_total_row: false, cases: 0, cases_flag: null, cases_status: published, percent_of_cases: "(0.0)", percent_status: "published", incidence_rate: 0.0, rate_flag: null, rate_status: published, condition: Tuberculosis}
-    - {year: 2024, race_ethnicity: Non-Hispanic | Other race4, is_total_row: false, cases: 8, cases_flag: null, cases_status: published, percent_of_cases: "(0.8)", percent_status: "published", incidence_rate: null, rate_flag: null, rate_status: "not published: CDC prints no rate column for this group", condition: Tuberculosis}
-    - {year: 2002, race_ethnicity: Non-Hispanic | Multiple race, is_total_row: false, cases: null, cases_flag: "--", cases_status: "not published: data are not available ('--' in CDC's table)", percent_of_cases: "--", percent_status: "not published: data are not available ('--' in CDC's table)", incidence_rate: null, rate_flag: "--", rate_status: "not published: data are not available ('--' in CDC's table)", condition: Tuberculosis}
-    - {year: 2024, race_ethnicity: Hispanic or Latino, is_total_row: false, cases: null, cases_flag: null, cases_status: "not published: the publisher's cell is empty", percent_of_cases: null, percent_status: "not published: the publisher's cell is empty", incidence_rate: null, rate_flag: null, rate_status: "not published: the publisher's cell is empty", condition: Tuberculosis}
-    - {year: 2023, race_ethnicity: Non-Hispanic | White, is_total_row: false, cases: 5, cases_flag: null, cases_status: published, percent_of_cases: " ", percent_status: "not published: the publisher's cell is empty", incidence_rate: 0.1, rate_flag: null, rate_status: published, condition: Tuberculosis}
-    - {year: 2023, race_ethnicity: Non-Hispanic | Asian, is_total_row: false, cases: 5, cases_flag: null, cases_status: published, percent_of_cases: "n/a", percent_status: "not published: CDC's cell holds something other than a percentage", incidence_rate: 0.1, rate_flag: null, rate_status: published, condition: Tuberculosis}
+    - {year: 2024, race_ethnicity: Total cases, is_total_row: true, cases: 1000, cases_flag: null, cases_status: published, percent_of_cases: null, percent_status: "not published: CDC prints no percentage for the total", percent_flag: null, incidence_rate: null, rate_flag: null, rate_status: "not published: CDC prints no rate column for this group", condition: Tuberculosis}
+    - {year: 2024, race_ethnicity: Non-Hispanic | White, is_total_row: false, cases: 0, cases_flag: null, cases_status: published, percent_of_cases: 0.0, percent_status: published, percent_flag: null, incidence_rate: 0.0, rate_flag: null, rate_status: published, condition: Tuberculosis}
+    - {year: 2024, race_ethnicity: Non-Hispanic | Other race4, is_total_row: false, cases: 8, cases_flag: null, cases_status: published, percent_of_cases: 0.8, percent_status: published, percent_flag: null, incidence_rate: null, rate_flag: null, rate_status: "not published: CDC prints no rate column for this group", condition: Tuberculosis}
+    - {year: 2002, race_ethnicity: Non-Hispanic | Multiple race, is_total_row: false, cases: null, cases_flag: "--", cases_status: "not published: data are not available ('--' in CDC's table)", percent_of_cases: null, percent_status: "not published: data are not available ('--' in CDC's table)", percent_flag: "--", incidence_rate: null, rate_flag: "--", rate_status: "not published: data are not available ('--' in CDC's table)", condition: Tuberculosis}
+    - {year: 2024, race_ethnicity: Hispanic or Latino, is_total_row: false, cases: null, cases_flag: null, cases_status: "not published: the publisher's cell is empty", percent_of_cases: null, percent_status: "not published: the publisher's cell is empty", percent_flag: null, incidence_rate: null, rate_flag: null, rate_status: "not published: the publisher's cell is empty", condition: Tuberculosis}
+    - {year: 2023, race_ethnicity: Non-Hispanic | White, is_total_row: false, cases: 5, cases_flag: null, cases_status: published, percent_of_cases: null, percent_status: "not published: the publisher's cell is empty", percent_flag: null, incidence_rate: 0.1, rate_flag: null, rate_status: published, condition: Tuberculosis}
+    - {year: 2023, race_ethnicity: Non-Hispanic | Asian, is_total_row: false, cases: 5, cases_flag: null, cases_status: published, percent_of_cases: null, percent_status: "not published: CDC's cell holds something other than a percentage", percent_flag: "n/a", incidence_rate: 0.1, rate_flag: null, rate_status: published, condition: Tuberculosis}

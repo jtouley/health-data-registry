@@ -46,7 +46,9 @@ def records_of(dataset_id: str) -> list[dict[str, Any]]:
 
 
 def number(c: Column, text: str) -> Decimal | None:
-    """The publisher's text as a number, or None: digit grouping and a percent sign only where the contract says."""
+    """The publisher's text as a number, or None: digit grouping, parentheses and a percent sign only where the contract says."""
+    if c.in_parentheses:
+        text = re.sub(r"^\s*\(([^()]*)\)\s*$", r"\1", text)
     if c.thousands_separator:
         sep = re.escape(c.thousands_separator)
         if re.fullmatch(rf"\s*-?\d{{1,3}}({sep}\d{{3}})+(\.\d+)?\s*", text):

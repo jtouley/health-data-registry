@@ -9300,7 +9300,7 @@ sources:
       as the publisher laid them out; staging reshapes them (column_groups). Only the full load the dataset''s LATEST
       pointer names is read.'
     meta:
-      raw_contract_version: 0.2.3
+      raw_contract_version: 0.3.0
       contract: contracts/cdc_tb_age_group.odcs.yaml
       load: snapshot
       load_key: []
@@ -9338,9 +9338,9 @@ sources:
       data_type: varchar
       description: 'Publisher field 0─4 | (%), as text: the (%) of Age group = 0─4, made into one row per Age group
         in staging (column_groups), into percent_of_cases (CDC''s percentage of the year''s cases in the age group
-        (column ''(%)'' under the group), kept as printed, parentheses included (''(2.6)''). The table''s note:
-        ''Zero % (0.0) denotes <0.05%'', so ''(0.0)'' is not no cases. Empty on the ''Total cases'' row, which prints
-        no percentage.)'
+        (column ''(%)'' under the group), printed to one decimal inside parentheses (''(2.6)''), which staging takes
+        off. The table''s note: ''Zero % (0.0) denotes <0.05%'', so 0.0 is not no cases. Empty on the ''Total cases''
+        row, which prints no percentage.)'
     - name: 0─4 | No.
       data_type: varchar
       description: 'Publisher field 0─4 | No., as text: the No. of Age group = 0─4, made into one row per Age group
@@ -9360,9 +9360,9 @@ sources:
       data_type: varchar
       description: 'Publisher field 15─24 | (%), as text: the (%) of Age group = 15─24, made into one row per Age
         group in staging (column_groups), into percent_of_cases (CDC''s percentage of the year''s cases in the age
-        group (column ''(%)'' under the group), kept as printed, parentheses included (''(2.6)''). The table''s
-        note: ''Zero % (0.0) denotes <0.05%'', so ''(0.0)'' is not no cases. Empty on the ''Total cases'' row, which
-        prints no percentage.)'
+        group (column ''(%)'' under the group), printed to one decimal inside parentheses (''(2.6)''), which staging
+        takes off. The table''s note: ''Zero % (0.0) denotes <0.05%'', so 0.0 is not no cases. Empty on the ''Total
+        cases'' row, which prints no percentage.)'
     - name: 15─24 | No.
       data_type: varchar
       description: 'Publisher field 15─24 | No., as text: the No. of Age group = 15─24, made into one row per Age
@@ -9382,9 +9382,9 @@ sources:
       data_type: varchar
       description: 'Publisher field 25─44 | (%), as text: the (%) of Age group = 25─44, made into one row per Age
         group in staging (column_groups), into percent_of_cases (CDC''s percentage of the year''s cases in the age
-        group (column ''(%)'' under the group), kept as printed, parentheses included (''(2.6)''). The table''s
-        note: ''Zero % (0.0) denotes <0.05%'', so ''(0.0)'' is not no cases. Empty on the ''Total cases'' row, which
-        prints no percentage.)'
+        group (column ''(%)'' under the group), printed to one decimal inside parentheses (''(2.6)''), which staging
+        takes off. The table''s note: ''Zero % (0.0) denotes <0.05%'', so 0.0 is not no cases. Empty on the ''Total
+        cases'' row, which prints no percentage.)'
     - name: 25─44 | No.
       data_type: varchar
       description: 'Publisher field 25─44 | No., as text: the No. of Age group = 25─44, made into one row per Age
@@ -9404,9 +9404,9 @@ sources:
       data_type: varchar
       description: 'Publisher field 45─64 | (%), as text: the (%) of Age group = 45─64, made into one row per Age
         group in staging (column_groups), into percent_of_cases (CDC''s percentage of the year''s cases in the age
-        group (column ''(%)'' under the group), kept as printed, parentheses included (''(2.6)''). The table''s
-        note: ''Zero % (0.0) denotes <0.05%'', so ''(0.0)'' is not no cases. Empty on the ''Total cases'' row, which
-        prints no percentage.)'
+        group (column ''(%)'' under the group), printed to one decimal inside parentheses (''(2.6)''), which staging
+        takes off. The table''s note: ''Zero % (0.0) denotes <0.05%'', so 0.0 is not no cases. Empty on the ''Total
+        cases'' row, which prints no percentage.)'
     - name: 45─64 | No.
       data_type: varchar
       description: 'Publisher field 45─64 | No., as text: the No. of Age group = 45─64, made into one row per Age
@@ -9426,9 +9426,9 @@ sources:
       data_type: varchar
       description: 'Publisher field 5─14 | (%), as text: the (%) of Age group = 5─14, made into one row per Age
         group in staging (column_groups), into percent_of_cases (CDC''s percentage of the year''s cases in the age
-        group (column ''(%)'' under the group), kept as printed, parentheses included (''(2.6)''). The table''s
-        note: ''Zero % (0.0) denotes <0.05%'', so ''(0.0)'' is not no cases. Empty on the ''Total cases'' row, which
-        prints no percentage.)'
+        group (column ''(%)'' under the group), printed to one decimal inside parentheses (''(2.6)''), which staging
+        takes off. The table''s note: ''Zero % (0.0) denotes <0.05%'', so 0.0 is not no cases. Empty on the ''Total
+        cases'' row, which prints no percentage.)'
     - name: 5─14 | No.
       data_type: varchar
       description: 'Publisher field 5─14 | No., as text: the No. of Age group = 5─14, made into one row per Age
@@ -9455,9 +9455,9 @@ sources:
       data_type: varchar
       description: 'Publisher field Unknown or missing | (%), as text: the (%) of Age group = Unknown or missing,
         made into one row per Age group in staging (column_groups), into percent_of_cases (CDC''s percentage of
-        the year''s cases in the age group (column ''(%)'' under the group), kept as printed, parentheses included
-        (''(2.6)''). The table''s note: ''Zero % (0.0) denotes <0.05%'', so ''(0.0)'' is not no cases. Empty on
-        the ''Total cases'' row, which prints no percentage.)'
+        the year''s cases in the age group (column ''(%)'' under the group), printed to one decimal inside parentheses
+        (''(2.6)''), which staging takes off. The table''s note: ''Zero % (0.0) denotes <0.05%'', so 0.0 is not
+        no cases. Empty on the ''Total cases'' row, which prints no percentage.)'
     - name: Unknown or missing | No.
       data_type: varchar
       description: 'Publisher field Unknown or missing | No., as text: the No. of Age group = Unknown or missing,
@@ -9487,9 +9487,9 @@ sources:
       data_type: varchar
       description: 'Publisher field ≥65 | (%), as text: the (%) of Age group = ≥65, made into one row per Age group
         in staging (column_groups), into percent_of_cases (CDC''s percentage of the year''s cases in the age group
-        (column ''(%)'' under the group), kept as printed, parentheses included (''(2.6)''). The table''s note:
-        ''Zero % (0.0) denotes <0.05%'', so ''(0.0)'' is not no cases. Empty on the ''Total cases'' row, which prints
-        no percentage.)'
+        (column ''(%)'' under the group), printed to one decimal inside parentheses (''(2.6)''), which staging takes
+        off. The table''s note: ''Zero % (0.0) denotes <0.05%'', so 0.0 is not no cases. Empty on the ''Total cases''
+        row, which prints no percentage.)'
     - name: ≥65 | No.
       data_type: varchar
       description: 'Publisher field ≥65 | No., as text: the No. of Age group = ≥65, made into one row per Age group
@@ -9519,7 +9519,7 @@ sources:
       reads, as the publisher laid them out; staging reshapes them (column_groups). Only the full load the dataset''s
       LATEST pointer names is read.'
     meta:
-      raw_contract_version: 0.3.0
+      raw_contract_version: 0.4.0
       contract: contracts/cdc_tb_race_ethnicity.odcs.yaml
       load: snapshot
       load_key: []
@@ -9562,9 +9562,12 @@ sources:
       data_type: varchar
       description: 'Publisher field Hispanic or Latino | (%), as text: the (%) of Race and ethnicity = Hispanic
         or Latino, made into one row per Race and ethnicity in staging (column_groups), into percent_of_cases (CDC''s
-        percentage of the year''s cases in the group (column ''(%)'' under the group), kept as printed, parentheses
-        included (''(37.4)''), or ''--'' where data are not available. Empty on the ''Total cases'' row, which prints
-        no percentage.)'
+        percentage of the year''s cases in the group (column ''(%)'' under the group), printed to one decimal inside
+        parentheses (''(37.4)''), which staging takes off. Empty where CDC printed ''--'' (see percent_flag): ''data
+        are not available'', never zero. Also empty on the ''Total cases'' row, which prints no percentage.); percent_flag
+        (CDC''s code where it printed no percentage, as written (surrounding spaces trimmed); empty beside a printed
+        percentage and on the ''Total cases'' row. Any text in the ''(%)'' column that isn''t a number is kept here,
+        so a new code is reported, never lost.)'
     - name: Hispanic or Latino | No.
       data_type: varchar
       description: 'Publisher field Hispanic or Latino | No., as text: the No. of Race and ethnicity = Hispanic
@@ -9592,8 +9595,11 @@ sources:
       description: 'Publisher field Non-Hispanic | American Indian or Alaska Native | (%), as text: the (%) of Race
         and ethnicity = Non-Hispanic | American Indian or Alaska Native, made into one row per Race and ethnicity
         in staging (column_groups), into percent_of_cases (CDC''s percentage of the year''s cases in the group (column
-        ''(%)'' under the group), kept as printed, parentheses included (''(37.4)''), or ''--'' where data are not
-        available. Empty on the ''Total cases'' row, which prints no percentage.)'
+        ''(%)'' under the group), printed to one decimal inside parentheses (''(37.4)''), which staging takes off.
+        Empty where CDC printed ''--'' (see percent_flag): ''data are not available'', never zero. Also empty on
+        the ''Total cases'' row, which prints no percentage.); percent_flag (CDC''s code where it printed no percentage,
+        as written (surrounding spaces trimmed); empty beside a printed percentage and on the ''Total cases'' row.
+        Any text in the ''(%)'' column that isn''t a number is kept here, so a new code is reported, never lost.)'
     - name: Non-Hispanic | American Indian or Alaska Native | No.
       data_type: varchar
       description: 'Publisher field Non-Hispanic | American Indian or Alaska Native | No., as text: the No. of Race
@@ -9621,9 +9627,12 @@ sources:
       data_type: varchar
       description: 'Publisher field Non-Hispanic | Asian2 | (%), as text: the (%) of Race and ethnicity = Non-Hispanic
         | Asian2, made into one row per Race and ethnicity in staging (column_groups), into percent_of_cases (CDC''s
-        percentage of the year''s cases in the group (column ''(%)'' under the group), kept as printed, parentheses
-        included (''(37.4)''), or ''--'' where data are not available. Empty on the ''Total cases'' row, which prints
-        no percentage.)'
+        percentage of the year''s cases in the group (column ''(%)'' under the group), printed to one decimal inside
+        parentheses (''(37.4)''), which staging takes off. Empty where CDC printed ''--'' (see percent_flag): ''data
+        are not available'', never zero. Also empty on the ''Total cases'' row, which prints no percentage.); percent_flag
+        (CDC''s code where it printed no percentage, as written (surrounding spaces trimmed); empty beside a printed
+        percentage and on the ''Total cases'' row. Any text in the ''(%)'' column that isn''t a number is kept here,
+        so a new code is reported, never lost.)'
     - name: Non-Hispanic | Asian2 | No.
       data_type: varchar
       description: 'Publisher field Non-Hispanic | Asian2 | No., as text: the No. of Race and ethnicity = Non-Hispanic
@@ -9651,8 +9660,11 @@ sources:
       description: 'Publisher field Non-Hispanic | Black or African American | (%), as text: the (%) of Race and
         ethnicity = Non-Hispanic | Black or African American, made into one row per Race and ethnicity in staging
         (column_groups), into percent_of_cases (CDC''s percentage of the year''s cases in the group (column ''(%)''
-        under the group), kept as printed, parentheses included (''(37.4)''), or ''--'' where data are not available.
-        Empty on the ''Total cases'' row, which prints no percentage.)'
+        under the group), printed to one decimal inside parentheses (''(37.4)''), which staging takes off. Empty
+        where CDC printed ''--'' (see percent_flag): ''data are not available'', never zero. Also empty on the ''Total
+        cases'' row, which prints no percentage.); percent_flag (CDC''s code where it printed no percentage, as
+        written (surrounding spaces trimmed); empty beside a printed percentage and on the ''Total cases'' row.
+        Any text in the ''(%)'' column that isn''t a number is kept here, so a new code is reported, never lost.)'
     - name: Non-Hispanic | Black or African American | No.
       data_type: varchar
       description: 'Publisher field Non-Hispanic | Black or African American | No., as text: the No. of Race and
@@ -9681,8 +9693,11 @@ sources:
       description: 'Publisher field Non-Hispanic | Multiple race | (%), as text: the (%) of Race and ethnicity =
         Non-Hispanic | Multiple race, made into one row per Race and ethnicity in staging (column_groups), into
         percent_of_cases (CDC''s percentage of the year''s cases in the group (column ''(%)'' under the group),
-        kept as printed, parentheses included (''(37.4)''), or ''--'' where data are not available. Empty on the
-        ''Total cases'' row, which prints no percentage.)'
+        printed to one decimal inside parentheses (''(37.4)''), which staging takes off. Empty where CDC printed
+        ''--'' (see percent_flag): ''data are not available'', never zero. Also empty on the ''Total cases'' row,
+        which prints no percentage.); percent_flag (CDC''s code where it printed no percentage, as written (surrounding
+        spaces trimmed); empty beside a printed percentage and on the ''Total cases'' row. Any text in the ''(%)''
+        column that isn''t a number is kept here, so a new code is reported, never lost.)'
     - name: Non-Hispanic | Multiple race | No.
       data_type: varchar
       description: 'Publisher field Non-Hispanic | Multiple race | No., as text: the No. of Race and ethnicity =
@@ -9711,8 +9726,12 @@ sources:
       description: 'Publisher field Non-Hispanic | Native Hawaiian or Other Pacific Islander3 | (%), as text: the
         (%) of Race and ethnicity = Non-Hispanic | Native Hawaiian or Other Pacific Islander3, made into one row
         per Race and ethnicity in staging (column_groups), into percent_of_cases (CDC''s percentage of the year''s
-        cases in the group (column ''(%)'' under the group), kept as printed, parentheses included (''(37.4)''),
-        or ''--'' where data are not available. Empty on the ''Total cases'' row, which prints no percentage.)'
+        cases in the group (column ''(%)'' under the group), printed to one decimal inside parentheses (''(37.4)''),
+        which staging takes off. Empty where CDC printed ''--'' (see percent_flag): ''data are not available'',
+        never zero. Also empty on the ''Total cases'' row, which prints no percentage.); percent_flag (CDC''s code
+        where it printed no percentage, as written (surrounding spaces trimmed); empty beside a printed percentage
+        and on the ''Total cases'' row. Any text in the ''(%)'' column that isn''t a number is kept here, so a new
+        code is reported, never lost.)'
     - name: Non-Hispanic | Native Hawaiian or Other Pacific Islander3 | No.
       data_type: varchar
       description: 'Publisher field Non-Hispanic | Native Hawaiian or Other Pacific Islander3 | No., as text: the
@@ -9740,9 +9759,12 @@ sources:
       data_type: varchar
       description: 'Publisher field Non-Hispanic | Other race4 | (%), as text: the (%) of Race and ethnicity = Non-Hispanic
         | Other race4, made into one row per Race and ethnicity in staging (column_groups), into percent_of_cases
-        (CDC''s percentage of the year''s cases in the group (column ''(%)'' under the group), kept as printed,
-        parentheses included (''(37.4)''), or ''--'' where data are not available. Empty on the ''Total cases''
-        row, which prints no percentage.)'
+        (CDC''s percentage of the year''s cases in the group (column ''(%)'' under the group), printed to one decimal
+        inside parentheses (''(37.4)''), which staging takes off. Empty where CDC printed ''--'' (see percent_flag):
+        ''data are not available'', never zero. Also empty on the ''Total cases'' row, which prints no percentage.);
+        percent_flag (CDC''s code where it printed no percentage, as written (surrounding spaces trimmed); empty
+        beside a printed percentage and on the ''Total cases'' row. Any text in the ''(%)'' column that isn''t a
+        number is kept here, so a new code is reported, never lost.)'
     - name: Non-Hispanic | Other race4 | No.
       data_type: varchar
       description: 'Publisher field Non-Hispanic | Other race4 | No., as text: the No. of Race and ethnicity = Non-Hispanic
@@ -9756,9 +9778,12 @@ sources:
       data_type: varchar
       description: 'Publisher field Non-Hispanic | White | (%), as text: the (%) of Race and ethnicity = Non-Hispanic
         | White, made into one row per Race and ethnicity in staging (column_groups), into percent_of_cases (CDC''s
-        percentage of the year''s cases in the group (column ''(%)'' under the group), kept as printed, parentheses
-        included (''(37.4)''), or ''--'' where data are not available. Empty on the ''Total cases'' row, which prints
-        no percentage.)'
+        percentage of the year''s cases in the group (column ''(%)'' under the group), printed to one decimal inside
+        parentheses (''(37.4)''), which staging takes off. Empty where CDC printed ''--'' (see percent_flag): ''data
+        are not available'', never zero. Also empty on the ''Total cases'' row, which prints no percentage.); percent_flag
+        (CDC''s code where it printed no percentage, as written (surrounding spaces trimmed); empty beside a printed
+        percentage and on the ''Total cases'' row. Any text in the ''(%)'' column that isn''t a number is kept here,
+        so a new code is reported, never lost.)'
     - name: Non-Hispanic | White | No.
       data_type: varchar
       description: 'Publisher field Non-Hispanic | White | No., as text: the No. of Race and ethnicity = Non-Hispanic
@@ -9794,9 +9819,12 @@ sources:
       data_type: varchar
       description: 'Publisher field Unknown or missing | (%), as text: the (%) of Race and ethnicity = Unknown or
         missing, made into one row per Race and ethnicity in staging (column_groups), into percent_of_cases (CDC''s
-        percentage of the year''s cases in the group (column ''(%)'' under the group), kept as printed, parentheses
-        included (''(37.4)''), or ''--'' where data are not available. Empty on the ''Total cases'' row, which prints
-        no percentage.)'
+        percentage of the year''s cases in the group (column ''(%)'' under the group), printed to one decimal inside
+        parentheses (''(37.4)''), which staging takes off. Empty where CDC printed ''--'' (see percent_flag): ''data
+        are not available'', never zero. Also empty on the ''Total cases'' row, which prints no percentage.); percent_flag
+        (CDC''s code where it printed no percentage, as written (surrounding spaces trimmed); empty beside a printed
+        percentage and on the ''Total cases'' row. Any text in the ''(%)'' column that isn''t a number is kept here,
+        so a new code is reported, never lost.)'
     - name: Unknown or missing | No.
       data_type: varchar
       description: 'Publisher field Unknown or missing | No., as text: the No. of Race and ethnicity = Unknown or
