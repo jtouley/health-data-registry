@@ -1,0 +1,10 @@
+{
+  "complete": true,
+  "contract_version": "0.1.0",
+  "harvester_version": "0.1.8",
+  "partition": "part=a",
+  "rows": 2,
+  "sha256": "c3c752d46ccd55a8a3dc8f69e8632c28ad117918fd68b4fe9c811a281e40d239",
+  "store": "rows",
+  "written_at": "2026-12-26T15:54:46+00:00"
+}

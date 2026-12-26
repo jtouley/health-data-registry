@@ -1,0 +1,281 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: openalex_works
+name: OpenAlex records of held abstracts and case reports
+version: 0.1.0
+status: draft
+domain: research_landscape
+description:
+  purpose: OpenAlex's records of the conference abstracts and case reports this registry holds, so a clinician can learn
+    whether an abstract became a paper and who cites a report.
+  usage: Filled by `health-data-registry ingest openalex_works` (openalex_harvest.py, ADR 0032) and modelled in the private
+    dbt tier.
+  limitations: Only works behind records held here. No abstract text. Affiliations are left in the raw responses. OpenAlex's
+    matching can be wrong.
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://help.openalex.org/data/works/attributes/
+    description: OpenAlex's dictionary of a work's fields (read 26 Dec 2026)
+  - type: canonicalUrl
+    url: https://help.openalex.org/access/pricing/
+    description: 'OpenAlex: ''Every record is released under a CC0 public-domain license'' (read 26 Dec 2026)'
+  - type: canonicalUrl
+    url: https://help.openalex.org/api/authentication/
+    description: Keys, the daily budget and rate limits (read 26 Dec 2026)
+context:
+  instructions: One row is one OpenAlex work. Join to what was asked through openalex_lookups. Say a work is retracted
+    before anything else about it. Name OpenAlex as the source, and prefer the publisher's or PubMed's record where both
+    exist.
+  constraints:
+  - id: retracted-is-always-said
+    constraint: Do not show a work with is_retracted or is_pulled true without saying so.
+  - id: not-in-the-table-is-not-unpublished
+    constraint: Do not say a paper does not exist because it is not in this table.
+  - id: counts-are-openalex-s
+    constraint: Do not give cited_by_count without saying it is OpenAlex's count on the date read.
+  verifiedStatements:
+  - question: How many times has this case report been cited?
+  - question: Has this abstract's record been retracted?
+  - question: Which journal published this work?
+servers:
+- id: openalex
+  server: api.openalex.org
+  type: api
+  location: https://api.openalex.org
+  description: /works filter requests, include_pulled=true; the key only as an Authorization header.
+schema:
+- name: openalex_works
+  physicalName: openalex_works
+  physicalType: table
+  logicalType: object
+  description: One row per OpenAlex work.
+  dataGranularityDescription: OpenAlex work
+  quality:
+  - id: one_row_per_work
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: One row per OpenAlex work.
+    query: SELECT COUNT(*) FROM (SELECT id FROM {object} GROUP BY id HAVING COUNT(*) > 1)
+    mustBe: 0
+  - id: id_is_a_work
+    dimension: conformity
+    severity: error
+    type: sql
+    description: Every id is an OpenAlex work address.
+    query: SELECT COUNT(*) FROM {object} WHERE NOT regexp_full_match(id, 'https://openalex[.]org/W[0-9]+')
+    mustBe: 0
+  - id: title_filled
+    dimension: completeness
+    severity: warn
+    type: sql
+    description: A record with no title can't be matched or cited.
+    query: SELECT COUNT(*) FROM {object} WHERE title IS NULL
+    mustBe: 0
+  customProperties:
+  - property: totalRows
+    value: none
+  - property: tableShape
+    value: registry
+  - property: conformedDimensions
+    value:
+      place:
+        match: none
+        unresolved: A row holds no place.
+    description: How a row's place reaches dim_place.
+  properties:
+  - name: id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: OpenAlex's id of the work, as an address (https://openalex.org/W...). One row per id.
+    primaryKey: true
+    customProperties:
+    - property: role
+      value: dimension
+  - name: doi
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The work's DOI as OpenAlex writes it (a https://doi.org/ address); empty where it has none. A work with
+      several DOIs shows one.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: ids
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'OpenAlex''s ids object as JSON: the work''s ids elsewhere (DOI, PMID, PMCID), as addresses.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: title
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The work's title as OpenAlex holds it.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: type
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: OpenAlex's work type, e.g. article, review, conference-abstract.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: publication_date
+    physicalType: DATE
+    logicalType: date
+    required: false
+    description: The date OpenAlex gives for first publication.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: publication_year
+    physicalType: INTEGER
+    logicalType: integer
+    required: false
+    description: The year of that date.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: language
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Language code of the title and abstract, as OpenAlex detects or is told it.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: authorships
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'The authors as a JSON array in order: each one''s position, printed name, OpenAlex author id, name and
+      ORCID. Affiliations are not stored. OpenAlex cuts a long list in this kind of answer.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: biblio
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: Volume, issue and pages as a JSON object.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: primary_location
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'Where the version of record is, as a JSON object: the journal or other source, its licence and version.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: cited_by_count
+    physicalType: INTEGER
+    logicalType: integer
+    required: false
+    description: Works OpenAlex counts as citing this one, on the date read.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: referenced_works
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: OpenAlex ids of the works this one cites, as a JSON array; empty where none are matched, which does not
+      mean it cites nothing.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: is_retracted
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: false
+    description: True where OpenAlex marks the work retracted.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: is_pulled
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: false
+    description: True where the publisher, host or authors retracted, withdrew or removed the work.
+    customProperties:
+    - property: role
+      value: dimension
+  - name: pull_notice_works
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The retraction, withdrawal or removal notices OpenAlex holds, as a JSON array; empty means it holds none,
+      not that none exists.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: updated_date
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: When OpenAlex last changed its record.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: source_url
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The OpenAlex request that returned this row.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: raw_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: SHA-256 of that response as received; the bytes are kept in the source's private area.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: retrieved_at
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: Date and time (UTC) this registry read it from OpenAlex, as text such as 2026-12-26T12:00:00+00:00.
+    customProperties:
+    - property: role
+      value: attribute
+customProperties:
+- property: coverage
+  description: Scholarly records; a row covers no place.
+  value:
+    kind: study_reported
+    denominator: not_stated
+    places: []
+- property: licence
+  value: openalex-cc0-kept-private
+- property: licenceNote
+  value: 'OpenAlex''s data is CC0 (help.openalex.org/access/pricing). Kept private because the records it was looked up
+    from are held in private stores. Never in a public release. No abstract is asked for: OpenAlex says it does not ship
+    plaintext abstracts for legal reasons.'
+- property: redistribution
+  value: false
+- property: tier
+  value: private
+- property: attribution
+  value: Data from OpenAlex (openalex.org), CC0.
+- property: citation
+  value: <title>. <doi>. Record from OpenAlex (openalex.org), CC0, accessed <retrieved_at>.
+- property: refresh
+  value: weekly
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None: a list of records holds no rates or counts of cases.'
+- property: openQuestions
+  value:
+  - 'Whether this copy may be released: OpenAlex''s data is CC0, but which records were looked up follows private stores.'

@@ -21,6 +21,18 @@ ALWAYS_WRITTEN: dict[str, set[str]] = {
     "ColumnSum": {"parts", "total"},
     "DashboardExportConfig": {"atlasplus", "flavour"},
     "DoiConfig": set(),
+    "OpenAlexSeed": {"source", "column", "id"},
+    "OpenAlexConfig": {
+        "seeds",
+        "lookups",
+        "store_of",
+        "select",
+        "ids_per_request",
+        "daily_budget_usd",
+        "account_reserve_usd",
+        "request_cost_usd",
+        "recheck_days",
+    },
     "EutilsConfig": {
         "also_known_as",
         "database",

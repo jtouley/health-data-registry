@@ -1,0 +1,66 @@
+id: openalex_works
+title: "OpenAlex records of the abstracts and case reports held here"
+agency: OpenAlex (OurResearch)
+publisher: OpenAlex, the open index of scholarly works (openalex.org)
+level: international
+country: null
+research_areas: [infectious_disease]
+years:
+  start: 1940
+  end: null
+geography: [world]
+shape: registry
+grain: "One row is one OpenAlex work: the record of a held conference abstract or PubMed case report, as OpenAlex gives it: title, authors, dates, journal, citation count, the works it cites and whether it was retracted."
+summary: "OpenAlex's records of the conference abstracts and case reports held here: authors, journal, citation counts, references and retractions."
+refresh: weekly
+# OpenAlex's data is CC0. This copy is kept private all the same: the records it was looked up from are held in
+# private stores whose terms forbid republishing them.
+licence:
+  id: openalex-cc0-kept-private
+  redistribution: false
+  terms_url: https://help.openalex.org/access/pricing/
+hosting: private
+private_store: rows
+models: private_tier
+citation: "<title>. <doi>. Record from OpenAlex (openalex.org), CC0, accessed <retrieved_at>."
+apa:
+  author: "OpenAlex"
+  publisher: "OurResearch"
+source:
+  type: openalex
+  host: api.openalex.org
+  dataset: works
+  landing_url: https://openalex.org/
+  api_url: https://api.openalex.org
+  openalex:
+    # The records held elsewhere whose works are looked up: each conference's abstracts by DOI, the case reports by
+    # PMID. Not a copy of OpenAlex.
+    seeds:
+      - {source: apic_abstracts, column: doi, id: doi}
+      - {source: bashh_abstracts, column: doi, id: doi}
+      - {source: hivglasgow_abstracts, column: doi, id: doi}
+      - {source: icid_abstracts, column: doi, id: doi}
+      - {source: idweek_abstracts, column: doi, id: doi}
+      - {source: ipasc_abstracts, column: doi, id: doi}
+      - {source: shea_abstracts, column: doi, id: doi}
+      - {source: stihiv_abstracts, column: doi, id: doi}
+      - {source: stjude_abstracts, column: doi, id: doi}
+      - {source: pubmed_case_reports, column: pmid, id: pmid}
+    lookups: openalex_lookups
+    select: [id, doi, ids, title, type, publication_date, publication_year, language, authorships, biblio, primary_location, cited_by_count, referenced_works, is_retracted, is_pulled, pull_notice_works, updated_date]
+    ids_per_request: 50
+    # A free key has $1 of use a day and the OpenAlex connector may draw on the same account, so the job stops at
+    # half of it, and whenever the account has under a quarter left (help.openalex.org/access/pricing, 26 Dec 2026).
+    daily_budget_usd: 0.5
+    account_reserve_usd: 0.25
+    request_cost_usd: 0.0001   # one filter request (help.openalex.org/access/example-costs, 26 Dec 2026)
+    recheck_days: 90
+codebook_url: https://help.openalex.org/data/works/attributes/
+caveats:
+  - "Holds only works behind records held here. A work not here was not necessarily missing from OpenAlex: see the lookups."
+  - "OpenAlex builds its records by matching many sources, so a title, author or date can be wrong: check the publisher's or PubMed's record, which comes first where both exist."
+  - "No abstract text is held."
+  - "A citation count is OpenAlex's on the date read, and differs from other indexes'."
+contract: contracts/openalex_works.odcs.yaml
+semantic_model: semantic/openalex_works.yaml
+status: draft

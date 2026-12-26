@@ -34,7 +34,8 @@ ABSTRACTS = {  # keyed by DOI
 }  # fmt: skip
 CROI = {"croi_abstracts_index", "croi_abstracts_text"}  # keyed by the page's address (#300)
 PAPERS = {"pubmed_case_reports"}  # keyed by PMID (ADR 0031)
-PRIVATE_TIER = ABSTRACTS | CROI | PAPERS
+OPENALEX = {"openalex_works", "openalex_lookups"}  # keyed by OpenAlex id and by the id asked (ADR 0032)
+PRIVATE_TIER = ABSTRACTS | CROI | PAPERS | OPENALEX
 REGISTRY = load_registry(REPO)
 ENTRY = REGISTRY.get("idweek_abstracts").entry
 
@@ -317,11 +318,13 @@ def test_private_store_rows_in_the_lake_never_reach_a_public_release(tmp_path: P
     (store / "year=2025.manifest.json").write_text(json.dumps({"complete": True, "rows": 1, "sha256": sha}))
     private_ids = {p.name for p in (lake / "private").iterdir()}
     private_dois = {
-        # CROI's rows have a page and no DOI; PubMed's records, stored as sent, have their id.
-        json.loads(line).get("doi") or json.loads(line).get("page_url") or json.loads(line)["pmid"]
+        # CROI's rows have a page and no DOI; PubMed's records, stored as sent, have their id; a lookup, what was
+        # asked.
+        next(row[k] for k in ("doi", "page_url", "pmid", "asked_id") if row.get(k))
         for f in (lake / "private").rglob("*.jsonl")
         for line in f.read_text().splitlines()
         if line.strip()
+        for row in [json.loads(line)]
     }
     assert private_ids > PRIVATE_TIER and len(private_dois) > 4
 

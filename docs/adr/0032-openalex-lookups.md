@@ -1,0 +1,41 @@
+# 0032: OpenAlex works behind the abstracts and case reports we hold, looked up into private stores
+
+- Status: proposed
+- Date: 2026-12-26
+- Related: [ADR 0014](0014-bibliographic-registries-as-primary-routes.md), [ADR 0031](0031-pubmed-through-eutilities.md),
+  issue #1301
+
+## Context
+
+The registry holds conference abstracts and PubMed case reports, but can't say whether an abstract became a paper or
+who cites a report. The maintainer's decision of 26 Dec 2026 is to store OpenAlex's records for that, as well as
+handing off to OpenAlex's own connector.
+
+## Decision
+
+1. **One new adapter type, `openalex`** (ADR 0016's set is closed, so it is recorded here). `doi` reads conference
+   supplements and `eutils` one search term; neither can select by the ids other stores hold. The catalog entry
+   names those stores (`openalex.seeds`). It is its own kind of ingest, `lookup`, with its own workflow.
+2. **Not a copy of OpenAlex.** Only the works behind held records, and later the papers matched to them and their
+   links.
+3. **Two private stores:** `openalex_works` (one row per work, as sent) and `openalex_lookups` (one row per id
+   asked, with the date and what came back, none included). The second is what lets "none found" carry a date.
+4. **No abstract text.** OpenAlex states CC0 for every record, and also that it "does not ship plaintext abstracts
+   for legal reasons", so the abstract is never asked for. Of each author the store keeps position, name, id and
+   ORCID; affiliations stay in the raw answer.
+5. **Primary sources.** OpenAlex is used here for matching and citations. Where the publisher's or PubMed's record
+   of a work exists, it comes first.
+6. **Cost stays inside the free allowance.** The catalog entry declares a daily limit ($0.50 of the free $1) and a
+   reserve of the account's free day. Each request's cost is recorded in the shared host state before it is sent
+   and counted over any 24 hours, so a second run can't pass the limit. The account's own remaining budget is read
+   from `/rate-limit` (free, never saved) so use by anything else on the account counts too.
+7. **The key** goes only as an `Authorization` header to `api.openalex.org`. The adapter type names the variable,
+   so no catalog entry can.
+8. **Private, never released.** OpenAlex's data is CC0, but which records were looked up follows private stores.
+
+## Consequences
+
+- A record is asked for again every `recheck_days`, so citation counts and retractions are up to that old.
+- A record with no DOI (CROI's abstract listing) can't be looked up.
+- A work OpenAlex files under another of its DOIs is found by asking again in halves, at a few more requests.
+- A DOI holding `|` or a comma can't go in a filter and is not looked up.

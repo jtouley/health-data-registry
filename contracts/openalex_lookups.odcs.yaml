@@ -1,0 +1,153 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: openalex_lookups
+name: OpenAlex lookups
+version: 0.1.0
+status: draft
+domain: research_landscape
+description:
+  purpose: What this registry asked OpenAlex for, when, and what came back, so that 'none found' always has a date.
+  usage: Filled by `health-data-registry ingest openalex_works` (openalex_harvest.py, ADR 0032) and modelled in the private
+    dbt tier.
+  limitations: One row per id, the last time it was asked. An id that could not be asked for in a filter is not listed.
+  authoritativeDefinitions:
+  - type: canonicalUrl
+    url: https://help.openalex.org/data/works/attributes/
+    description: OpenAlex's dictionary of a work's fields (read 26 Dec 2026)
+  - type: canonicalUrl
+    url: https://help.openalex.org/access/pricing/
+    description: 'OpenAlex: ''Every record is released under a CC0 public-domain license'' (read 26 Dec 2026)'
+  - type: canonicalUrl
+    url: https://help.openalex.org/api/authentication/
+    description: Keys, the daily budget and rate limits (read 26 Dec 2026)
+context:
+  instructions: One row is one id asked of OpenAlex. works_found 0 means none found in OpenAlex as of retrieved_at, never
+    that there is none.
+  constraints:
+  - id: none-found-has-a-date
+    constraint: Do not say nothing was found without the date it was asked and that only OpenAlex was asked.
+  - id: not-asked-is-not-none
+    constraint: 'Do not read a missing row as none found: the id has not been asked yet.'
+  verifiedStatements:
+  - question: When was this DOI last looked up?
+  - question: Was any work found for this PMID?
+  - question: How many ids have no OpenAlex work?
+servers:
+- id: openalex
+  server: api.openalex.org
+  type: api
+  location: https://api.openalex.org
+  description: /works filter requests, include_pulled=true; the key only as an Authorization header.
+schema:
+- name: openalex_lookups
+  physicalName: openalex_lookups
+  physicalType: table
+  logicalType: object
+  description: One row per id asked.
+  dataGranularityDescription: Id asked
+  quality:
+  - id: one_row_per_lookup
+    dimension: uniqueness
+    severity: error
+    type: sql
+    description: One row per id asked.
+    query: SELECT COUNT(*) FROM (SELECT asked_id FROM {object} GROUP BY asked_id HAVING COUNT(*) > 1)
+    mustBe: 0
+  - id: count_is_not_negative
+    dimension: conformity
+    severity: error
+    type: sql
+    description: A count of works is 0 or more.
+    query: SELECT COUNT(*) FROM {object} WHERE works_found < 0
+    mustBe: 0
+  customProperties:
+  - property: totalRows
+    value: none
+  - property: tableShape
+    value: registry
+  - property: conformedDimensions
+    value:
+      place:
+        match: none
+        unresolved: A row holds no place.
+    description: How a row's place reaches dim_place.
+  properties:
+  - name: asked_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The id asked, as doi:<doi> (lower case, no address) or pmid:<digits>.
+    primaryKey: true
+    customProperties:
+    - property: role
+      value: dimension
+  - name: works_found
+    physicalType: INTEGER
+    logicalType: integer
+    required: true
+    description: How many works came back; 0 means none found on that date.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: work_ids
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: Their OpenAlex ids (W...), as a JSON array.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: source_url
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The OpenAlex request that returned this row.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: raw_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: SHA-256 of that response as received; the bytes are kept in the source's private area.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: retrieved_at
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: Date and time (UTC) this registry read it from OpenAlex, as text such as 2026-12-26T12:00:00+00:00.
+    customProperties:
+    - property: role
+      value: attribute
+customProperties:
+- property: coverage
+  description: Scholarly records; a row covers no place.
+  value:
+    kind: study_reported
+    denominator: not_stated
+    places: []
+- property: licence
+  value: openalex-cc0-kept-private
+- property: licenceNote
+  value: 'OpenAlex''s data is CC0 (help.openalex.org/access/pricing). Kept private because the records it was looked up
+    from are held in private stores. Never in a public release. No abstract is asked for: OpenAlex says it does not ship
+    plaintext abstracts for legal reasons.'
+- property: redistribution
+  value: false
+- property: tier
+  value: private
+- property: attribution
+  value: Data from OpenAlex (openalex.org), CC0.
+- property: citation
+  value: OpenAlex (openalex.org), CC0, asked <retrieved_at>.
+- property: refresh
+  value: weekly
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None: a list of records holds no rates or counts of cases.'
+- property: openQuestions
+  value:
+  - 'Whether this copy may be released: which ids were asked follows private stores.'

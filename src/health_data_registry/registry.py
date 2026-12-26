@@ -45,6 +45,7 @@ from health_data_registry.source_config import (
     HtmlTableConfig,
     HttpsFileConfig,
     ODataConfig,
+    OpenAlexConfig,
     PdfTableConfig,
     SocrataConfig,
     Strict,
@@ -437,6 +438,7 @@ class Source(_Strict):
     pdf_table: PdfTableConfig | None = None
     dashboard_export: DashboardExportConfig | None = None
     eutils: EutilsConfig | None = None
+    openalex: OpenAlexConfig | None = None
     # Named extensions this source opts in to (adapters.extensions.EXTENSIONS), in the order they run.
     extensions: list[ExtensionUse] = Field(default_factory=list)
     # A slower pace for this source than the access policy's own (e.g. a site whose terms ask for 120 s). It can
@@ -664,6 +666,7 @@ TYPE_BLOCKS: tuple[str, ...] = (
     "pdf_table",
     "dashboard_export",
     "eutils",
+    "openalex",
 )
 
 

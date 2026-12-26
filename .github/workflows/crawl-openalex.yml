@@ -1,0 +1,58 @@
+# OpenAlex lookups (ADR 0032): the works behind records the private stores hold, asked for by DOI or PMID. Not a
+# copy of OpenAlex. The job list is the catalog's (`ingest-jobs lookup`).
+#
+# The job runs `health-data-registry ingest` (ingest.py), which restores the two private stores it fills, its crawl
+# state and, read only, the stores it looks up; asks for what is due; and sends the results back as it goes. It
+# stops at the daily spend limit its catalog entry declares and goes on next run.
+#
+# Main only. The job runs in the `crawl` environment (deployment branches: main), and both secrets are set on one
+# step. OPENALEX_API_KEY is sent only as an Authorization header to api.openalex.org.
+name: OpenAlex lookups
+
+on:
+  schedule:
+    # Daily 07:23 UTC; off the hour, after the Wednesday conference and PubMed harvests of 03:41.
+    - cron: "23 7 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+# One run at a time: two would each count only what the other had already sent home.
+concurrency:
+  group: crawl-openalex
+  cancel-in-progress: false
+
+jobs:
+  lookup:
+    name: Look up in OpenAlex
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    environment: crawl
+    permissions:
+      contents: read
+    env:
+      HDR_LAKE: ${{ github.workspace }}/lake
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          enable-cache: false
+      - name: Install dependencies (locked)
+        run: uv sync --locked --no-dev
+      - name: Look up what is due
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+        shell: bash
+        run: |
+          set +x
+          for source in $(uv run --no-sync health-data-registry ingest-jobs lookup --scheduled | sed 's/^sources=//' | jq -r '.[]'); do
+            uv run --no-sync health-data-registry ingest "$source"
+          done

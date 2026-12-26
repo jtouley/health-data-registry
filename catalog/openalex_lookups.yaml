@@ -1,0 +1,43 @@
+id: openalex_lookups
+title: "What OpenAlex was asked, when, and what came back"
+agency: OpenAlex (OurResearch)
+publisher: OpenAlex, the open index of scholarly works (openalex.org)
+level: international
+country: null
+research_areas: [infectious_disease]
+years:
+  start: 1940
+  end: null
+geography: [world]
+shape: registry
+grain: "One row is one id asked of OpenAlex (a DOI or PMID) with the date it was last asked and the works that came back, none included."
+summary: "Which records were looked up in OpenAlex, when, and which works came back."
+refresh: weekly
+# OpenAlex's data is CC0. This copy is kept private all the same: the records it was looked up from are held in
+# private stores whose terms forbid republishing them.
+licence:
+  id: openalex-cc0-kept-private
+  redistribution: false
+  terms_url: https://help.openalex.org/access/pricing/
+hosting: private
+private_store: rows
+models: private_tier
+citation: "OpenAlex (openalex.org), CC0, asked <retrieved_at>."
+apa:
+  author: "OpenAlex"
+  publisher: "OurResearch"
+source:
+  type: openalex
+  host: api.openalex.org
+  dataset: works
+  landing_url: https://openalex.org/
+  api_url: https://api.openalex.org
+  openalex:
+    store_of: openalex_works   # filled by that source's run
+codebook_url: https://help.openalex.org/data/works/attributes/
+caveats:
+  - "No work in this table means none found in OpenAlex on the date read, not that no such record exists."
+  - "OpenAlex builds its records by matching many sources, so a title, author or date can be wrong: check the publisher's or PubMed's record, which comes first where both exist."
+contract: contracts/openalex_lookups.odcs.yaml
+semantic_model: semantic/openalex_lookups.yaml
+status: draft

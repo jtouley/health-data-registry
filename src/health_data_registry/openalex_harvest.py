@@ -1,0 +1,337 @@
+"""Look up in OpenAlex the works behind records other private stores hold (ADR 0032).
+
+Run by ``health-data-registry ingest <source>`` (ingest.py), never inside the MCP server. The catalog entry names the
+stores whose records are looked up (``openalex.seeds``). Each id not asked before, or not asked for
+``recheck_days``, is asked once, many to a filter request. Two private stores are written:
+
+- the works, one row per OpenAlex work as sent (``lake/private/<source>/part=NN.jsonl``);
+- the lookups, one row per id asked: when, and which works came back, none included. So a run goes on from where
+  the last one stopped, and "none found" always has the date it was looked.
+
+**The daily limit.** Every request's cost is written to the shared host state before it is sent and corrected to the
+cost the answer states. Nothing is asked that would take the last 24 hours past ``daily_budget_usd``, or once the
+account's own free day has less than ``account_reserve_usd`` left, whoever spent it: a free budget is used up before
+any prepaid credit, so stopping there never reaches paid use.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import uuid
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any, Final
+
+from health_data_registry import private
+from health_data_registry.access import atomic_write
+from health_data_registry.adapters import openalex
+from health_data_registry.registry import Dataset, Registry
+from health_data_registry.source_config import OpenAlexConfig
+from health_data_registry.store import FetchLog, RawFetch
+
+Getter = Callable[[str], RawFetch]
+MIN_INTERVAL_S: Final = 0.1  # OpenAlex allows 30 requests a second with a key; this is 10
+ACCOUNT_CHECK_EVERY: Final = 100  # requests between two reads of /rate-limit, which costs nothing
+_WORK_PARTS: Final = 32
+
+
+class HarvestRefused(ValueError):
+    """The harvest can't start; the message is for the maintainer."""
+
+
+def config(ds: Dataset) -> OpenAlexConfig:
+    cfg = ds.entry.source.config()
+    if not isinstance(cfg, OpenAlexConfig) or cfg.store_of is not None:
+        raise HarvestRefused(f"{ds.id} is not a source that looks works up in OpenAlex")
+    return cfg
+
+
+def stores(registry: Registry, ds: Dataset) -> list[Dataset]:
+    """The stores one run writes: the works, then the lookups its entry names."""
+    name = config(ds).lookups
+    other = registry.get(str(name))
+    held = other.entry.source.config()
+    if not isinstance(held, OpenAlexConfig) or held.store_of != ds.id:
+        raise HarvestRefused(f"{other.id}'s catalog entry doesn't say it is filled by {ds.id}")
+    for store in (ds, other):
+        private.require_private(store)
+    return [ds, other]
+
+
+def seed_stores(registry: Registry, ds: Dataset) -> list[str]:
+    """The stores whose records are looked up, each a private store holding the column named."""
+    out = []
+    for seed in config(ds).seeds:
+        held = registry.get(seed.source)
+        private.require_private(held)
+        if seed.column not in held.contract.column_names:
+            raise HarvestRefused(f"{seed.source} has no column {seed.column}, so it can't be looked up")
+        out.append(held.id)
+    return list(dict.fromkeys(out))
+
+
+def _held(lake: Path, ds: Dataset) -> dict[tuple[str, ...], dict[str, Any]]:
+    out: dict[tuple[str, ...], dict[str, Any]] = {}
+    for partition in private.partitions(lake, ds):
+        out.update(private.stored_rows(lake, ds, partition))
+    return out
+
+
+def seeds(registry: Registry, lake: Path, ds: Dataset) -> tuple[dict[str, list[str]], list[str]]:
+    """({id kind: the ids the seed stores hold}, what to say about the stores). An id two stores hold is one id."""
+    found: dict[str, set[str]] = {}
+    said = []
+    for seed in config(ds).seeds:
+        rows = _held(lake, registry.get(seed.source))
+        ids = [openalex.askable(seed.id, row.get(seed.column)) for row in rows.values()]
+        found.setdefault(seed.id, set()).update(i for i in ids if i)
+        said.append(
+            f"{seed.source}: {len(rows)} records, {sum(1 for i in ids if i is None)} with no {seed.id} to ask for"
+        )
+    return {kind: sorted(ids) for kind, ids in found.items()}, said
+
+
+def pending(
+    ids: Mapping[str, Sequence[str]],
+    lookups: Mapping[tuple[str, ...], Mapping[str, Any]],
+    *,
+    recheck_days: int,
+    now: datetime,
+) -> list[tuple[str, str]]:
+    """(id kind, id) to ask now: those never asked, then those last asked longest ago and due again."""
+    due = (now - timedelta(days=recheck_days)).isoformat(timespec="seconds")
+    never, again = [], []
+    for kind, values in sorted(ids.items()):
+        for value in values:
+            row = lookups.get((f"{kind}:{value}",))
+            if row is None:
+                never.append((kind, value))
+            elif row["retrieved_at"] < due:
+                again.append((row["retrieved_at"], kind, value))
+    return never + [(kind, value) for _, kind, value in sorted(again)]
+
+
+@dataclass
+class Spend:
+    """What has been spent in the last 24 hours, by every job sharing the host state: one file per run of requests'
+    times and costs, added to and never rewritten by another."""
+
+    lake: Path
+    limit_usd: float
+    clock: Callable[[], datetime] = lambda: datetime.now(UTC)
+    mine: list[list[Any]] = field(default_factory=list)
+    job: str = field(default_factory=lambda: uuid.uuid4().hex)
+
+    @property
+    def folder(self) -> Path:
+        return self.lake / "hosts" / openalex.HOST / "spent"
+
+    def spent(self) -> float:
+        since = (self.clock() - timedelta(hours=24)).isoformat()
+        total = sum(cost for at, cost in self.mine if at >= since)
+        for path in self.folder.glob("*.json"):
+            if path.stem == self.job:
+                continue
+            try:
+                entries = json.loads(path.read_text(encoding="utf-8"))
+                total += sum(float(cost) for at, cost in entries if at >= since)
+            except (ValueError, TypeError) as e:
+                raise HarvestRefused(
+                    f"the record of what was spent ({path.name}) can't be read, so nothing is asked"
+                ) from e
+        return total
+
+    def can_spend(self, cost: float) -> bool:
+        return self.spent() + cost <= self.limit_usd + 1e-12
+
+    def reserve(self, cost: float) -> None:
+        self.mine.append([self.clock().isoformat(), cost])
+        self._write()
+
+    def settle(self, cost: float | None) -> None:
+        """Count what the answer says it cost, when that is more than was reserved."""
+        if cost is not None and self.mine and cost > self.mine[-1][1]:
+            self.mine[-1][1] = cost
+            self._write()
+
+    def _write(self) -> None:
+        atomic_write(self.folder / f"{self.job}.json", json.dumps(self.mine) + "\n")
+
+
+def getter(registry: Registry, lake: Path, ds: Dataset) -> Getter:
+    """The polite getter, held to this source's host."""
+    from health_data_registry.crawl import Robots, fetcher
+
+    hosts = ds.entry.source.hosts
+    robots = Robots(hosts, api_intervals={openalex.HOST: MIN_INTERVAL_S})
+    return fetcher(registry, FetchLog(lake, ds.id), robots=robots, hosts=hosts)
+
+
+@dataclass
+class Summary:
+    source: str
+    due: int = 0
+    asked: int = 0
+    found: int = 0  # ids at least one work came back for
+    works: int = 0
+    requests: int = 0
+    spent_usd: float = 0.0  # in the last 24 hours, by every run
+    stopped: str | None = None  # why ids are left for a later run
+    said: list[str] = field(default_factory=list)
+
+    def lines(self) -> list[str]:
+        out = [
+            *self.said,
+            f"{self.source}: {self.asked} of {self.due} ids due were asked, {self.found} with a work, "
+            f"{self.works} works stored, {self.requests} requests",
+            f"spent in the last 24 hours: ${self.spent_usd:.4f}",
+        ]
+        if self.stopped:
+            out.append(f"{self.due - self.asked} ids are left for the next run: {self.stopped}")
+        return out
+
+
+class _Stop(Exception):
+    """Nothing more is asked in this run; the message says why."""
+
+
+class _Run:
+    def __init__(
+        self,
+        registry: Registry,
+        lake: Path,
+        ds: Dataset,
+        get: Getter,
+        account: Getter,
+        spend: Spend,
+        summary: Summary,
+        flush_every: int,
+    ) -> None:
+        self.lake, self.get, self.account, self.spend, self.summary = lake, get, account, spend, summary
+        self.works, self.lookups = stores(registry, ds)
+        self.cfg = config(ds)
+        self.base = ds.entry.source.api_url
+        self.flush_every = flush_every
+        self.new_works: dict[str, dict[str, Any]] = {}
+        self.new_lookups: dict[str, dict[str, Any]] = {}
+        self._left = 0.0  # of the account's free day, as last read less what was spent since
+        self._until_check = 0
+
+    def _may_ask(self) -> None:
+        cost = self.cfg.request_cost_usd
+        if not self.spend.can_spend(cost):
+            raise _Stop(f"the daily limit of ${self.cfg.daily_budget_usd:.2f} is reached")
+        if self._until_check <= 0:
+            # Read and never saved: the answer shows part of the key.
+            self._left = openalex.account_remaining(self.account(openalex.rate_limit_url(self.base)).content)
+            self._until_check = ACCOUNT_CHECK_EVERY
+        if self._left - cost < self.cfg.account_reserve_usd:
+            raise _Stop(f"the account has less than ${self.cfg.account_reserve_usd:.2f} of its free day left")
+
+    def ask(self, kind: str, values: Sequence[str]) -> None:
+        """One request for these ids, stored with what each found. An answer that can't be shared out among them
+        (a work found by another of its DOIs, or more works than a page holds) is asked for again in halves."""
+        self._may_ask()
+        self.spend.reserve(self.cfg.request_cost_usd)
+        self.summary.requests += 1
+        self._until_check -= 1
+        got = self.get(openalex.works_url(self.base, kind, values, self.cfg.select))
+        private.write_raw_private(self.lake, self.works, [got])
+        count, cost, works = openalex.parse_works(got.content)
+        self.spend.settle(cost)
+        self._left -= cost if cost is not None else self.cfg.request_cost_usd
+        per_id: dict[str, list[Mapping[str, Any]]] = {v: [] for v in values}
+        unplaced = count > len(works)
+        for work in works:
+            value = openalex.ids_of(work)[kind] if len(values) > 1 else values[0]
+            if value in per_id:
+                per_id[value].append(work)
+            else:
+                unplaced = True
+        if unplaced and len(values) > 1:
+            middle = len(values) // 2
+            self.ask(kind, values[:middle])
+            self.ask(kind, values[middle:])
+            return
+        self._keep(kind, per_id, got)
+
+    def _keep(self, kind: str, per_id: Mapping[str, list[Mapping[str, Any]]], got: RawFetch) -> None:
+        provenance = {
+            "source_url": got.url,
+            "raw_sha256": got.sha256,
+            "retrieved_at": got.retrieved_at.astimezone(UTC).isoformat(timespec="seconds"),
+        }
+        for value, works in per_id.items():
+            keys = []
+            for work in works:
+                row = openalex.record(work, self.cfg.select)
+                keys.append(openalex.work_key(str(work["id"])))
+                self.new_works[keys[-1]] = {**row, **provenance}
+            self.new_lookups[f"{kind}:{value}"] = {
+                "asked_id": f"{kind}:{value}",
+                "works_found": str(len(keys)),
+                "work_ids": json.dumps(sorted(keys)),
+                **provenance,
+            }
+            self.summary.asked += 1
+            self.summary.found += bool(keys)
+
+    def store(self) -> None:
+        """Write what was read: the works first, so a lookup is never recorded without its works."""
+        parts: dict[str, list[dict[str, Any]]] = {}
+        for key, row in self.new_works.items():
+            parts.setdefault(f"part={int(key[1:]) % _WORK_PARTS:02d}", []).append(row)
+        _write(self.lake, self.works, parts)
+        self.summary.works += len(self.new_works)
+        parts = {}
+        for key, row in self.new_lookups.items():
+            parts.setdefault(f"part={hashlib.sha256(key.encode()).hexdigest()[0]}", []).append(row)
+        _write(self.lake, self.lookups, parts)
+        self.new_works, self.new_lookups = {}, {}
+
+
+def _write(lake: Path, ds: Dataset, parts: Mapping[str, list[dict[str, Any]]]) -> None:
+    for partition, rows in sorted(parts.items()):
+        # Complete: each row is a whole answer. The partition is a function of the key, so no other holds it.
+        private.write_rows(lake, ds, partition, rows, complete=True, keyed_partitions=True)
+
+
+def harvest(
+    registry: Registry,
+    lake: Path,
+    ds: Dataset,
+    *,
+    get: Getter,
+    account: Getter,
+    flush_every: int,
+    spend: Spend | None = None,
+    now: datetime | None = None,
+) -> Summary:
+    """Ask for every id that is due, until done or the day's limit is reached. What was read is stored whatever
+    stops the run."""
+    cfg = config(ds)
+    summary = Summary(source=ds.id)
+    ids, summary.said = seeds(registry, lake, ds)
+    if not any(ids.values()):
+        raise HarvestRefused(f"{ds.id}: the seed stores hold no id, so nothing was asked")
+    _, lookups = stores(registry, ds)
+    due = pending(ids, _held(lake, lookups), recheck_days=cfg.recheck_days, now=now or datetime.now(UTC))
+    summary.due = len(due)
+    spend = spend or Spend(lake, cfg.daily_budget_usd)
+    run = _Run(registry, lake, ds, get, account, spend, summary, flush_every)
+    try:
+        for kind in dict.fromkeys(k for k, _ in due):
+            values = [v for k, v in due if k == kind]
+            for i, batch in enumerate(openalex.batches(values, cfg.ids_per_request), 1):
+                run.ask(kind, batch)
+                if i % flush_every == 0:
+                    run.store()
+    except _Stop as e:
+        summary.stopped = str(e)
+    finally:
+        run.store()
+        summary.spent_usd = spend.spent()
+    return summary

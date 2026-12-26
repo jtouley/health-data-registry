@@ -46,6 +46,7 @@ TypeName = Literal[
     "doi",
     "dashboard_export",
     "eutils",
+    "openalex",
 ]
 TYPE_NAMES: Final[tuple[str, ...]] = get_args(TypeName)
 # The older ``portal:`` values, read for one release, and the type each one means.
@@ -96,6 +97,7 @@ TYPE_HOOKS: Final[dict[str, frozenset[str]]] = {
     "doi": frozenset({"staging"}),
     "dashboard_export": frozenset({"staging"}),
     "eutils": frozenset({"staging"}),
+    "openalex": frozenset({"staging"}),
 }
 
 
@@ -1751,6 +1753,49 @@ class EutilsConfig(Strict):
         return v
 
 
+class OpenAlexSeed(Strict):
+    """One store whose records are looked up in OpenAlex: the catalogued source that holds them, the column that
+    names each record and what kind of id it is."""
+
+    source: str = Field(pattern=r"^[a-z][a-z0-9_]{1,62}$")
+    column: str = Field(pattern=r"^[a-z][a-z0-9_]{0,62}$")
+    id: Literal["doi", "pmid"]
+
+
+class OpenAlexConfig(Strict):
+    """OpenAlex works (ADR 0032): the works behind records other catalogued stores hold, asked for by DOI or PMID
+    in filter requests, within a daily spend limit. The source that declares ``seeds`` fills its own store and the
+    store ``lookups`` names (what was asked, when, and what came back); that store's entry says ``store_of``."""
+
+    seeds: list[OpenAlexSeed] = Field(default_factory=list)
+    lookups: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{1,62}$")
+    store_of: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{1,62}$")
+    # The fields of a work asked for (OpenAlex's ``select``). The abstract is never one (ADR 0032).
+    select: list[str] = Field(default_factory=list)
+    ids_per_request: int = cap(50, ceiling=100)  # OpenAlex takes at most 100 values in one filter
+    # US dollars in any 24 hours, below OpenAlex's free $1 a day (help.openalex.org/access/pricing, 26 Dec 2026).
+    daily_budget_usd: float = Field(default=0.5, gt=0, lt=1, allow_inf_nan=False)
+    # Nothing is asked once the account has less than this left of its free day, whoever spent it.
+    account_reserve_usd: float = Field(default=0.25, gt=0, lt=1, allow_inf_nan=False)
+    request_cost_usd: float = Field(default=0.0001, gt=0, lt=0.01, allow_inf_nan=False)  # one filter request
+    recheck_days: int = Field(default=90, ge=1, le=3650)  # a record is asked for again after this
+
+    @field_validator("select")
+    @classmethod
+    def _no_abstract(cls, v: list[str]) -> list[str]:
+        if "abstract_inverted_index" in v:
+            raise ValueError("OpenAlex's abstract is never asked for (ADR 0032)")
+        return v
+
+    @model_validator(mode="after")
+    def _fills_or_is_filled(self) -> OpenAlexConfig:
+        if (self.store_of is None) != bool(self.seeds and self.lookups and self.select):
+            raise ValueError("give seeds, lookups and select, or only store_of")
+        if self.store_of is not None and (self.seeds or self.lookups or self.select):
+            raise ValueError("a store filled by another source declares only store_of")
+        return self
+
+
 CONFIG_MODELS: Final[dict[str, type[Strict]]] = {
     "socrata": SocrataConfig,
     "odata": ODataConfig,
@@ -1762,6 +1807,7 @@ CONFIG_MODELS: Final[dict[str, type[Strict]]] = {
     "doi": DoiConfig,
     "dashboard_export": DashboardExportConfig,
     "eutils": EutilsConfig,
+    "openalex": OpenAlexConfig,
 }
 
 
