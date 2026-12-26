@@ -1,0 +1,127 @@
+"""After a Space deploy, fill-private.yml reads again only the private copies the served release doesn't read (#1273),
+judged from what is stored by the rule an answer reads it by (ADR 0026).
+
+Synthetic pages and records only; every store here is a temporary folder.
+"""
+
+from __future__ import annotations
+
+import json
+import runpy
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from health_data_registry import ingest, private
+from health_data_registry.landing import ingestion
+from health_data_registry.registry import Registry
+from tests.adapters.helpers import Site, fetch_of
+from tests.mdhhs_pdf_helpers import fixture_records
+from tests.workflows_helpers import workflow_jobs
+
+DS = "mdhhs_hiv_trends"
+
+
+def _store(catalogue: Registry, lake: Path) -> Path:
+    """The source's one partition, as a fill leaves it; its manifest."""
+    records = fixture_records(DS)
+    url = "https://www.michigan.gov/report.pdf"
+    private.write_records(lake, catalogue.get(DS), "all", records, [fetch_of(url, b"x")])
+    return private.area(lake, DS) / "all.manifest.json"
+
+
+def test_a_partition_the_server_would_not_read_counts_as_unread(catalogue: Registry, tmp_path: Path) -> None:
+    ds = catalogue.get(DS)
+    assert private.unread_partitions(tmp_path, ds) == ["all"]  # nothing stored
+    manifest = _store(catalogue, tmp_path)
+    assert private.unread_partitions(tmp_path, ds) == []
+    saved = json.loads(manifest.read_text(encoding="utf-8"))
+    manifest.write_text(json.dumps({**saved, "contract_version": "999.0.0", "contract_sha256": "0" * 64}))
+    assert private.unread_partitions(tmp_path, ds) == ["all"]  # saved for a contract this code doesn't know
+
+
+class _Hub:
+    """The private datasets, with nothing to restore or send: the test's lake already holds the store."""
+
+    def repo_info(self, repo_id: str, **kwargs: Any) -> Any:
+        return type("Info", (), {"private": True, "sha": "0" * 40})()
+
+    def snapshot_download(self, *args: Any, **kwargs: Any) -> None:
+        pass
+
+    def upload_folder(self, *args: Any, **kwargs: Any) -> None:
+        pass
+
+
+def test_a_copy_that_is_all_read_is_not_asked_for_again(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HDR_PRIVATE_HF_OWNER", "someone")
+    config = ingestion(catalogue.root)
+    assert config is not None
+    _store(catalogue, tmp_path)
+    site = Site({})
+    job = ingest.Job(catalogue, tmp_path, catalogue.get(DS), config.crawl, unread=True, get=site)
+    assert ingest.ingest(job, api=_Hub()) == 0
+    assert site.calls == []
+
+
+def _step(name: str, job: str, step_id: str) -> dict[str, Any]:
+    (step,) = [s for s in workflow_jobs(name)[job]["steps"] if s.get("id") == step_id]
+    return dict(step)
+
+
+def test_every_fill_takes_the_served_release_as_keep_live_does() -> None:
+    """Word for word keep-live.yml's steps, whose behaviour tests/test_kept_live.py runs."""
+    fill, keep = (
+        _step("fill-private.yml", "plan", "release"),
+        _step("keep-live.yml", "plan", "release"),
+    )
+    assert fill["run"] == keep["run"] and fill["env"] == keep["env"] and "if" not in fill
+    listed = _step("keep-live.yml", "plan", "list")["run"]
+    assert _step("fill-private.yml", "plan", "list")["run"] == listed.replace(
+        "ingest-jobs keep", "ingest-jobs fill --scheduled"
+    )
+    jobs = workflow_jobs("fill-private.yml")
+    assert jobs["plan"]["outputs"]["commit"] == "${{ steps.release.outputs.commit }}"
+    (checkout,) = [s for s in jobs["fill"]["steps"] if "actions/checkout" in s.get("uses", "")]
+    assert checkout["with"]["ref"] == "${{ needs.plan.outputs.commit }}"
+    assert jobs["fill"]["strategy"]["max-parallel"] == 1
+    assert jobs["fill"]["steps"][-1]["env"]["UNREAD"] == "${{ inputs.release && '--unread' || '' }}"
+
+
+def test_each_space_deploy_starts_the_fill_and_a_failed_one_is_reported() -> None:
+    (step,) = [
+        s
+        for s in workflow_jobs("deploy-space.yml")["keep-live"]["steps"]
+        if "fill-private.yml" in s.get("run", "")
+    ]
+    assert '--ref main -f release="$TAG"' in step["run"] and step["if"] == "${{ !cancelled() }}"
+    report = workflow_jobs("fill-private.yml")["report-failure"]
+    assert report["needs"] == ["plan", "fill"] and report["if"] == "${{ failure() && inputs.release }}"
+    assert report["permissions"] == {"contents": "read", "issues": "write"}
+    deploy = workflow_jobs("deploy-space.yml")["report-failure"]["steps"][-1]["env"]
+    assert report["steps"][-1]["env"]["TITLE"] == deploy["TITLE"]
+
+
+@pytest.mark.parametrize(("served", "stops"), [("9.8.7", False), ("9.9.0", True), (None, True)])
+def test_a_job_stops_when_the_server_no_longer_runs_its_release(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, served: str | None, stops: bool
+) -> None:
+    steps = workflow_jobs("fill-private.yml")["fill"]["steps"]
+    (step,) = [s for s in steps if s.get("name") == "Check the server still runs this release"]
+    assert steps.index(step) == len(steps) - 2  # straight before the fill
+    script = tmp_path / "check.py"
+    script.write_text(step["run"].split("<<'PY'\n", 1)[1].rsplit("PY", 1)[0], encoding="utf-8")
+    (tmp_path / "healthz").write_text(json.dumps({"version": served}), encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text(
+        f'[project]\nversion = "9.8.7"\n[tool.health-data-registry]\nHDR_PUBLIC_URL = "{tmp_path.as_uri()}/mcp"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    if not stops:
+        runpy.run_path(str(script))
+        return
+    with pytest.raises(SystemExit, match="not this job's release"):
+        runpy.run_path(str(script))

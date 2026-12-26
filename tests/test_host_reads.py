@@ -21,6 +21,7 @@ from health_data_registry.fetch import FetchRefused, FetchResult
 from health_data_registry.landing import ingestion
 from health_data_registry.registry import Registry, load_registry
 from tests.ingest_helpers import FakeHub
+from tests.workflows_helpers import workflow_jobs
 
 ROOT = Path(__file__).resolve().parents[1]
 FIRST, SECOND = "mdhhs_sti_trends", "mdhhs_hiv_trends"  # two sources of one host that share a listing page
@@ -256,6 +257,16 @@ def test_a_scheduled_run_after_a_whole_pass_asks_nothing(crawl_jobs: Jobs, site:
     assert site.asked == []
 
 
+def test_a_new_release_looks_again_without_asking_for_the_files_it_holds(
+    crawl_jobs: Jobs, site: Publisher, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert crawl_jobs.run(1, scheduled=True) == 0
+    site.asked.clear()
+    monkeypatch.setattr(ingest, "__version__", "999.0.0")
+    assert crawl_jobs.run(2, scheduled=True) == 0
+    assert site.asked and site.files == []
+
+
 def test_the_browser_asks_conditionally_and_reads_a_304(monkeypatch: pytest.MonkeyPatch) -> None:
     """Chromium abandons a 304 with nothing cached, so the answer is heard from the DevTools session."""
     url = f"https://{HOST}/a.pdf"
@@ -311,17 +322,24 @@ def test_the_browser_asks_conditionally_and_reads_a_304(monkeypatch: pytest.Monk
     assert sent == [{"accept": "*/*", "If-None-Match": '"v1"'}]
 
 
+def test_the_later_days_wait_for_a_release_that_reads_in_batches() -> None:
+    plan = workflow_jobs("fill-private.yml")["plan"]
+    (step,) = [s for s in plan["steps"] if s.get("id") == "carry"]
+    first = [s["cron"] for s in yaml.safe_load((ROOT / ".github" / "workflows" / "fill-private.yml").read_text(
+        encoding="utf-8"))[True]["schedule"]][0]  # fmt: skip
+    assert first in step["env"]["LATER"] and "host-state --help" in step["run"]
+    assert "steps.carry.outputs.skip != 'true'" in plan["outputs"]["sources"]
+
+
 def test_the_jobs_that_read_government_sites_take_turns(sources: Registry) -> None:
-    flows = ROOT / ".github" / "workflows"
-
-    def job(name: str, job_id: str) -> Any:
-        return yaml.safe_load((flows / name).read_text(encoding="utf-8"))["jobs"][job_id]
-
     for name, job_id in (("fill-private.yml", "fill"), ("sitemaps.yml", "snapshot"),
                          ("dashboard-scan.yml", "scan"), ("document-watch.yml", "watch"),
                          ("live-checks.yml", "live")):  # fmt: skip
-        assert job(name, job_id)["concurrency"] == {"group": "publisher-reads", "cancel-in-progress": False}
-    assert job("fill-private.yml", "fill")["strategy"]["max-parallel"] == 1
+        assert workflow_jobs(name)[job_id]["concurrency"] == {
+            "group": "publisher-reads",
+            "cancel-in-progress": False,
+        }
+    assert workflow_jobs("fill-private.yml")["fill"]["strategy"]["max-parallel"] == 1
     # The weekly refresh is not in that group, so it must read no host a private fill reads; nor does the drift check.
     filled = {sources.get(s).entry.source.host for s in ingest.jobs(sources, "fill")}
     assert not filled & {d.entry.source.host for d in sources if d.entry.hosting == "public"}

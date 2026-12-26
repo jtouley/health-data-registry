@@ -1,7 +1,7 @@
 """The ingest job (ADR 0029): every source that isn't a whole-file refresh, run by one command from the catalog.
 
     health-data-registry ingest-jobs <kind> [--scheduled]     the catalog's sources of one kind, for a job matrix
-    health-data-registry ingest <source> [--years Y] [--scheduled] [--no-store]
+    health-data-registry ingest <source> [--years Y] [--scheduled] [--unread] [--no-store]
 
 A source's kind is read from its catalog entry, so a new source of an existing kind needs no code and no workflow:
 
@@ -47,7 +47,7 @@ from pathlib import Path
 from typing import Any, Final
 from urllib.parse import parse_qsl, unquote, urlsplit
 
-from health_data_registry import checkpoint, naming, private
+from health_data_registry import __version__, checkpoint, naming, private
 from health_data_registry.access import (
     STOPS_ENV,
     NotModified,
@@ -287,6 +287,7 @@ class Files:
         held = _read_json(self.path)
         self.files: dict[str, dict[str, Any]] = held.get("files", {})
         self.complete_on: str | None = held.get("complete_on")
+        self.complete_with: str | None = held.get("complete_with")  # the release that made that pass
         self._from_the_store()
 
     def _from_the_store(self) -> None:
@@ -299,7 +300,7 @@ class Files:
                     )
 
     def _write(self) -> None:
-        doc = {"files": self.files, "complete_on": self.complete_on}
+        doc = {"files": self.files, "complete_on": self.complete_on, "complete_with": self.complete_with}
         atomic_write(self.path, json.dumps(doc, sort_keys=True) + "\n")
 
     def held(self, url: str) -> tuple[dict[str, Any], RawFetch] | None:
@@ -353,15 +354,17 @@ class Files:
             atomic_write(path, json.dumps({**before, listing: links}, sort_keys=True) + "\n")
 
     def settled(self) -> str | None:
-        """The date of the last pass that read everything, while the next one isn't due."""
+        """The date of the last pass that read everything, while the next one isn't due. A new release reads again:
+        it may read a source differently, and files already held cost no request."""
         rule = self.ds.entry.source.fetching
-        if self.complete_on is None:
+        if self.complete_on is None or self.complete_with != __version__:
             return None
         age = datetime.now(UTC).date() - date.fromisoformat(self.complete_on)
         return self.complete_on if age.days <= rule.recheck_days else None
 
     def complete(self) -> None:
         self.complete_on = datetime.now(UTC).date().isoformat()
+        self.complete_with = __version__
         self._write()
 
 
@@ -497,6 +500,19 @@ def _said_and_failed(line: str) -> int:
     return 1
 
 
+def _ended_before_asking(job: Job, held: Storage | None, host: HostState) -> int | None:
+    """The run's exit code when nothing is to be asked: a stored copy that is all read (--unread), or a host still
+    left alone after a refusal. None: go on."""
+    if job.unread and held is not None and not private.unread_partitions(job.lake, job.ds):
+        _say([f"{job.ds.id}: every partition of the stored copy is read, so nothing was asked for"])
+        return 0
+    host.restore()  # after the source's state, whose copy of the pace is older
+    job.host = host
+    if (said := _refused_already(job)) is not None:
+        return _said_and_failed(said)
+    return None
+
+
 @dataclass
 class Run:
     """One attempt: whether the crawl finished, and what to say about it."""
@@ -521,6 +537,9 @@ class Job:
     ds: Dataset
     cfg: Crawling
     years: str | None = None
+    unread: bool = (
+        False  # run only when the restored store holds less than this code reads (a store of records)
+    )
     scheduled: bool = False
     max_requests: int | None = None  # one listing slice; None: the config's
     get: Any = None  # tests pass a fake; else the polite getter
@@ -765,10 +784,8 @@ def ingest(job: Job, *, api: Any = None, sleep: Callable[[float], None] = time.s
     held = None if api is None else storage(api, job.lake, job.ds, stores, job.cfg)
     if held is not None:
         held.restore()
-    host.restore()  # after the source's state, whose copy of the pace is older
-    job.host = host
-    if (said := _refused_already(job)) is not None:
-        return _said_and_failed(said)
+    if (ended := _ended_before_asking(job, held, host)) is not None:
+        return ended
     crawl = crawl_of(job, stores, (lambda: None) if held is None else held.save)
     try:
         with _minding(host, job.ds):
@@ -857,7 +874,7 @@ def client() -> Any:
 
 
 def command(registry: Registry, lake: Path, source_id: str, *, years: str | None, scheduled: bool,
-            store: bool, max_requests: int | None = None) -> int:  # fmt: skip
+            store: bool, max_requests: int | None = None, unread: bool = False) -> int:  # fmt: skip
     """`health-data-registry ingest`."""
     from health_data_registry.registry import UnknownDataset
 
@@ -868,7 +885,7 @@ def command(registry: Registry, lake: Path, source_id: str, *, years: str | None
         if max_requests is not None and max_requests < 1:
             raise IngestRefused(f"--max-requests is 1 or more, not {max_requests}")
         job = Job(registry, lake, dataset(registry, source_id), config.crawl, years=years or None,
-                  scheduled=scheduled, max_requests=max_requests)  # fmt: skip
+                  scheduled=scheduled, max_requests=max_requests, unread=unread)  # fmt: skip
         return ingest(job, api=client() if store else None)
     except (IngestRefused, private.PrivateRefused, naming.NotPrivate, naming.BadName, UnknownDataset) as e:
         print(f"FAIL {source_id}: {e}", file=sys.stderr)
