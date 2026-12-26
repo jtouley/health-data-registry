@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/cdc_tb_age_group.odcs.yaml
     contract_id: cdc_tb_age_group
-    contract_version: 0.2.3
+    contract_version: 0.3.0
   data_tests:
   - odcs_check:
       name: cdc_tb_age_group_has_rows
@@ -86,7 +86,7 @@ models:
           rule: fill_rate_percent_of_cases
           contract: contracts/cdc_tb_age_group.odcs.yaml
           checks: No row has a value for CDC's percentage of the year's cases in the age group (column '(%)' under
-            the group), kept as printed, parentheses included ('(2.6)').
+            the group), printed to one decimal inside parentheses ('(2.6)'), which staging takes off.
   - odcs_check:
       name: cdc_tb_age_group_fill_rate_incidence_rate
       arguments:
@@ -157,15 +157,15 @@ models:
       codes: []
       missing_codes: []
   - name: percent_of_cases
-    data_type: varchar
-    description: 'CDC''s percentage of the year''s cases in the age group (column ''(%)'' under the group), kept
-      as printed, parentheses included (''(2.6)''). The table''s note: ''Zero % (0.0) denotes <0.05%'', so ''(0.0)''
-      is not no cases. Empty on the ''Total cases'' row, which prints no percentage.'
+    data_type: double
+    description: 'CDC''s percentage of the year''s cases in the age group (column ''(%)'' under the group), printed
+      to one decimal inside parentheses (''(2.6)''), which staging takes off. The table''s note: ''Zero % (0.0)
+      denotes <0.05%'', so 0.0 is not no cases. Empty on the ''Total cases'' row, which prints no percentage.'
     meta:
-      logical_type: string
-      physical_type: VARCHAR
+      logical_type: number
+      physical_type: DOUBLE
       source_field: (%)
-      unit: null
+      unit: '%'
       codes: []
       missing_codes: []
   - name: incidence_rate

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_tb_age_group
 name: "Fact - Tuberculosis cases and incidence rates by age group, United States"
-version: 0.2.0
+version: 0.3.0
 status: draft
 domain: infectious_disease
 description:
@@ -72,11 +72,11 @@ schema:
                 - {when: {column: cases, filled: true}, then: published}
               otherwise: "not published: the publisher's cell is empty"
       - name: percent_of_cases
-        physicalType: VARCHAR
-        logicalType: string
+        physicalType: DOUBLE
+        logicalType: number
         required: false
-        description: "CDC's percentage of the year's cases in the group, kept as printed, parentheses included ('(2.6)'). Empty on the 'Total cases' row."
-        customProperties: [{property: role, value: attribute}, {property: sourceField, value: percent_of_cases}]
+        description: "CDC's percentage of the year's cases in the age group, printed to one decimal; 0.0 means less than 0.05% (the table's note), not no cases. Empty on the 'Total cases' row."
+        customProperties: [{property: role, value: measure}, {property: unit, value: "%"}]
       - name: incidence_rate
         physicalType: DOUBLE
         logicalType: number

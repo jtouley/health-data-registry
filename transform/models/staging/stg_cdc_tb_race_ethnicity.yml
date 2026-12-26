@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/cdc_tb_race_ethnicity.odcs.yaml
     contract_id: cdc_tb_race_ethnicity
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     primary_key: &id001
     - year
     - race_ethnicity
@@ -146,17 +146,57 @@ models:
           severity: warn
           where: nullif(trim(cases_flag), '') is not null
   - name: percent_of_cases
+    data_type: double
+    description: 'CDC''s percentage of the year''s cases in the group (column ''(%)'' under the group), printed
+      to one decimal inside parentheses (''(37.4)''), which staging takes off. Empty where CDC printed ''--'' (see
+      percent_flag): ''data are not available'', never zero. Also empty on the ''Total cases'' row, which prints
+      no percentage.'
+    meta:
+      logical_type: number
+      physical_type: DOUBLE
+      source_field: (%)
+      unit: '%'
+      codes: []
+      missing_codes: []
+    data_tests:
+    - dbt_expectations.expect_column_values_to_be_between:
+        name: cdc_tb_race_ethnicity_percent_in_range
+        arguments:
+          min_value: 0
+          max_value: 100
+          row_condition: '"percent_of_cases" is not null'
+        config:
+          severity: error
+          meta:
+            dimension: conformity
+            rule: percent_in_range
+            contract: contracts/cdc_tb_race_ethnicity.odcs.yaml
+            check: values_between
+            checks: A share of the year's cases is from 0 to 100 percent.
+  - name: percent_flag
     data_type: varchar
-    description: CDC's percentage of the year's cases in the group (column '(%)' under the group), kept as printed,
-      parentheses included ('(37.4)'), or '--' where data are not available. Empty on the 'Total cases' row, which
-      prints no percentage.
+    description: 'CDC''s code where it printed no percentage, as written (surrounding spaces trimmed); empty beside
+      a printed percentage and on the ''Total cases'' row. Any text in the ''(%)'' column that isn''t a number is
+      kept here, so a new code is reported, never lost. Codes (publisher''s codebook): -- = data are not available
+      (the table''s note: ''Double dashes (--) indicate that data are not available''); the group was not reported
+      separately that year (footnotes 3 and 4), never zero.'
     meta:
       logical_type: string
       physical_type: VARCHAR
       source_field: (%)
       unit: null
-      codes: []
+      codes:
+      - --
       missing_codes: []
+    data_tests:
+    - accepted_values:
+        name: stg_cdc_tb_race_ethnicity_percent_flag_codes
+        arguments:
+          values:
+          - --
+        config:
+          severity: warn
+          where: nullif(trim(percent_flag), '') is not null
   - name: incidence_rate
     data_type: double
     description: 'CDC''s TB incidence rate for the group: cases that year per 100,000 persons in the group (column

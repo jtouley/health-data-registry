@@ -1317,6 +1317,9 @@ class Column:
     # customProperties.percentSign: this numeric column's percentages are printed with their sign ("12.5%"), which
     # staging takes off a plain number; what each figure counts is said by the row's measure, never by the sign.
     percent_sign: bool = False
+    # customProperties.inParentheses: this numeric column's figures are printed inside parentheses ("(37.4)"), a
+    # layout of the publisher's table (not a minus sign), which staging takes off.
+    in_parentheses: bool = False
     # customProperties.askedAs: other names people give a place in this column, each with the label it is printed
     # under or read as ("Detroit LHD"): matched to it when asked for, never shown, and no label is changed.
     asked_as: tuple[tuple[str, str], ...] = ()
@@ -2482,6 +2485,12 @@ def _percent_sign(value: Any, ptype: str, where: str) -> bool:
     return value
 
 
+def _in_parentheses(value: Any, ptype: str, where: str) -> bool:
+    if not isinstance(value, bool) or (value and ptype != "DOUBLE"):
+        raise RegistryError(f"{where}: inParentheses is true or false, and true only on a DOUBLE column")
+    return value
+
+
 def _asked_as(value: Any, ptype: str, role: str, where: str) -> tuple[tuple[str, str], ...]:
     """customProperties.askedAs: other names people ask by, each with the column's own label for it."""
     names = _pairs(value, f"{where}.askedAs")
@@ -2855,6 +2864,9 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 may_be_empty=may_be_empty,
                 thousands_separator=sep,
                 percent_sign=_percent_sign(cp.get("percentSign", False), ptype, f"{expected_id}.{name}"),
+                in_parentheses=_in_parentheses(
+                    cp.get("inParentheses", False), ptype, f"{expected_id}.{name}"
+                ),
                 asked_as=_asked_as(cp.get("askedAs"), ptype, role, f"{expected_id}.{name}"),
                 inline_codes=inline,
                 enum=tuple(str(v["value"] if isinstance(v, Mapping) else v) for v in enum),

@@ -231,6 +231,21 @@ def test_a_percent_sign_is_taken_off_a_number_only() -> None:
     assert [r[1:] for r in rows] == [(12.5, None), (7.0, None), (31.0, None), (None, "%"), (None, "about 5%")]
 
 
+def test_parentheses_are_taken_off_a_number_only() -> None:
+    contract = _contract([{"property": "inParentheses", "value": True}], ptype="DOUBLE", flag_props=[
+        {"property": "inlineCodes", "value": True}])  # fmt: skip
+    rows, _report = _stage(contract, ["(37.4)", " ( 0.0 ) ", "12", "--", "(<0.1)", "(1) (2)", "()"])
+    assert [r[1:] for r in rows] == [
+        (37.4, None), (0.0, None), (12.0, None), (None, "--"), (None, "(<0.1)"), (None, "(1) (2)"), (None, "()"),
+    ]  # fmt: skip
+
+
+@pytest.mark.parametrize(("value", "ptype"), [(True, "BIGINT"), ("yes", "DOUBLE")])
+def test_parentheses_go_on_a_number_with_decimals(value: Any, ptype: str) -> None:
+    with pytest.raises(RegistryError, match="inParentheses"):
+        _contract([{"property": "inParentheses", "value": value}], flag=False, ptype=ptype)
+
+
 @pytest.mark.parametrize(("value", "ptype"), [(True, "BIGINT"), ("yes", "DOUBLE")])
 def test_percent_sign_goes_on_a_number_with_decimals(value: Any, ptype: str) -> None:
     with pytest.raises(RegistryError, match="percentSign"):

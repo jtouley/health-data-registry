@@ -36,6 +36,8 @@ What staging applies, and the contract property each comes from:
                           whole groups of three digits loses its separators
     percent sign          customProperties.percentSign on a DOUBLE column: "12.5%" reads as 12.5, and only a number
                           with the sign after it loses it
+    parentheses           customProperties.inParentheses on a DOUBLE column: "(37.4)" reads as 37.4, the
+                          wrapping being part of the table's layout, not a minus sign
     date layout           customProperties.dateFormat on a DATE or TIMESTAMP column: the publisher's own layout
                           (CMS writes 12/31/2025) as a strptime format; without it, ISO dates only
 
@@ -186,6 +188,10 @@ _WHOLE = r"\s*[-+]?(\d+(\.0*)?|\.0+)\s*"
 _EXPONENT = r"\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*"
 
 
+# A whole cell wrapped in one pair of parentheses, what is inside them captured.
+IN_PARENTHESES = r"^\s*\(([^()]*)\)\s*$"
+
+
 def grouped_pattern(sep: str) -> str:
     """The regular expression (RE2 and Python alike) for a number written as whole groups of three digits."""
     return rf"\s*-?\d{{1,3}}({re.escape(sep)}\d{{3}})+(\.\d+)?\s*"
@@ -213,6 +219,13 @@ def without_percent_sql(text: str, percent_sign: bool) -> str:
         return text
     number = _lit(PLAIN_NUMBER + r"%\s*")
     return f"CASE WHEN regexp_full_match({text}, {number}) THEN replace({text}, '%', '') ELSE {text} END"
+
+
+def unwrapped_sql(text: str, in_parentheses: bool) -> str:
+    """SQL for `text` without the parentheses a number is printed in ('(37.4)'), for a column that declares them."""
+    if not in_parentheses:
+        return text
+    return f"regexp_replace({text}, {_lit(IN_PARENTHESES)}, {_lit(chr(92) + '1')})"
 
 
 # What a column of each type expects, in the words an answer uses (hard rule 12).
@@ -250,6 +263,7 @@ def _typed(contract: Contract, c: Column) -> str:
         codes = ", ".join(_lit(m) for m in c.missing_codes)
         src = f"CASE WHEN trim({src}) IN ({codes}) THEN NULL ELSE {src} END"
     if c.physical_type in _NUMERIC:
+        src = unwrapped_sql(src, c.in_parentheses)
         src = without_percent_sql(ungrouped_sql(src, c.thousands_separator), c.percent_sign)
     # TRY_CAST everywhere: a value that isn't the contract's type leaves the cell empty and is flagged
     # (problem_select), never stops the load.

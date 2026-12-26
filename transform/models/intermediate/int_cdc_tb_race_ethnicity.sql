@@ -5,5 +5,6 @@ select
   stg.*,
   coalesce((race_ethnicity = 'Total cases'), false) AS "is_total_row",
   CASE trim("cases_flag") WHEN '--' THEN 'data are not available (the table''s note: ''Double dashes (--) indicate that data are not available''); the group was not reported separately that year (footnotes 3 and 4), never zero' ELSE NULL END AS "cases_flag_meaning",
+  CASE trim("percent_flag") WHEN '--' THEN 'data are not available (the table''s note: ''Double dashes (--) indicate that data are not available''); the group was not reported separately that year (footnotes 3 and 4), never zero' ELSE NULL END AS "percent_flag_meaning",
   CASE trim("rate_flag") WHEN '--' THEN 'data are not available (the table''s note: ''Double dashes (--) indicate that data are not available''); the group was not reported separately that year (footnote 3), never zero' ELSE NULL END AS "rate_flag_meaning"
 from {{ ref('stg_cdc_tb_race_ethnicity') }} as stg

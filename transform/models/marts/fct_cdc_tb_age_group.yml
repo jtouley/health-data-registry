@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_tb_age_group.odcs.yaml
     contract_id: fct_cdc_tb_age_group
-    contract_version: 0.2.0
+    contract_version: 0.3.0
     primary_key: &id001
     - year
     - age_group
@@ -119,14 +119,14 @@ models:
           - '''not published: the publisher''''s cell is empty'''
           quote: false
   - name: percent_of_cases
-    data_type: varchar
-    description: CDC's percentage of the year's cases in the group, kept as printed, parentheses included ('(2.6)').
-      Empty on the 'Total cases' row.
+    data_type: double
+    description: CDC's percentage of the year's cases in the age group, printed to one decimal; 0.0 means less than
+      0.05% (the table's note), not no cases. Empty on the 'Total cases' row.
     meta:
-      logical_type: string
-      physical_type: VARCHAR
+      logical_type: number
+      physical_type: DOUBLE
       source_field: percent_of_cases
-      unit: null
+      unit: '%'
       codes: []
       missing_codes: []
   - name: incidence_rate

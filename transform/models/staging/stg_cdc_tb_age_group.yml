@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/cdc_tb_age_group.odcs.yaml
     contract_id: cdc_tb_age_group
-    contract_version: 0.2.3
+    contract_version: 0.3.0
     primary_key: &id001
     - year
     - age_group
@@ -120,17 +120,32 @@ models:
             check: values_between
             checks: A count of cases is never negative.
   - name: percent_of_cases
-    data_type: varchar
-    description: 'CDC''s percentage of the year''s cases in the age group (column ''(%)'' under the group), kept
-      as printed, parentheses included (''(2.6)''). The table''s note: ''Zero % (0.0) denotes <0.05%'', so ''(0.0)''
-      is not no cases. Empty on the ''Total cases'' row, which prints no percentage.'
+    data_type: double
+    description: 'CDC''s percentage of the year''s cases in the age group (column ''(%)'' under the group), printed
+      to one decimal inside parentheses (''(2.6)''), which staging takes off. The table''s note: ''Zero % (0.0)
+      denotes <0.05%'', so 0.0 is not no cases. Empty on the ''Total cases'' row, which prints no percentage.'
     meta:
-      logical_type: string
-      physical_type: VARCHAR
+      logical_type: number
+      physical_type: DOUBLE
       source_field: (%)
-      unit: null
+      unit: '%'
       codes: []
       missing_codes: []
+    data_tests:
+    - dbt_expectations.expect_column_values_to_be_between:
+        name: cdc_tb_age_group_percent_in_range
+        arguments:
+          min_value: 0
+          max_value: 100
+          row_condition: '"percent_of_cases" is not null'
+        config:
+          severity: error
+          meta:
+            dimension: conformity
+            rule: percent_in_range
+            contract: contracts/cdc_tb_age_group.odcs.yaml
+            check: values_between
+            checks: A share of the year's cases is from 0 to 100 percent.
   - name: incidence_rate
     data_type: double
     description: 'CDC''s TB incidence rate for the age group: cases that year per 100,000 persons in the age group

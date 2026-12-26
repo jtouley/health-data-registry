@@ -210,6 +210,7 @@ def _labels_of(predicate: str | None) -> set[tuple[str, str]]:
 
 def _number(c: Column, text: str) -> float:
     """The number an example gives, without the grouping and percent sign its column declares."""
+    text = text.strip("()") if c.in_parentheses else text
     return float(staging.ungroup(text, c.thousands_separator).removesuffix("%" if c.percent_sign else ""))
 
 
@@ -233,7 +234,8 @@ def _reads(c: Column, text: str) -> bool:
 
 def _formatted(c: Column, number: int | float) -> str:
     text = f"{number:,}".replace(",", c.thousands_separator) if c.thousands_separator else str(number)
-    return text + "%" if c.percent_sign else text
+    text = text + "%" if c.percent_sign else text
+    return f"({text})" if c.in_parentheses else text
 
 
 def _made_up(c: Column, i: int, share: bool) -> str:
