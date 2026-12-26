@@ -19,6 +19,7 @@ def _raw() -> dict[str, Any]:
         "word_forms": [list(g) for g in v.word_forms],
         "gbd_measures": list(v.gbd_measures),
         "planning_phrases": list(v.planning_phrases),
+        "data_phrases": list(v.data_phrases),
         "literature_phrases": list(v.literature_phrases),
         "outlook": {"verbs": list(v.outlook_verbs), "outcomes": list(v.outlook_outcomes)},
         "literature_words": sorted(v.literature_words),

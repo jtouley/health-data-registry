@@ -56,6 +56,10 @@ planning_phrases:
   [plan a study, planning a study, plan my study, design a study, designing a study, study plan, study design,
    want to study, planning to study]
 
+# With a planning phrase, these ask for the data too, so a question that also mentions papers still gets the plan.
+data_phrases:
+  [what data, which data, trend, trends]
+
 # Phrases that make a question about the literature (papers, abstracts, prior work), not about counts: it goes to
 # the conference abstract tables here and to the fellow's own literature connectors, never to a surveillance source.
 literature_phrases:

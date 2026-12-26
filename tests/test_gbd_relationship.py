@@ -83,10 +83,10 @@ def test_a_same_scope_same_measure_in_period_row_is_a_comparable_candidate() -> 
         ({"partial_area": "the Ohio sites only, not the whole state"}, "context_only", "partial_geography",
          "this row covers the Ohio sites only, not the whole state; GBD models the whole place"),
         ({"scope": None}, "unresolved", "scope_undeclared",
-         "GBD's Syphilis isn't stated to use the same case definition as these reported counts"),
+         "GBD's Syphilis may not cover exactly the same cases"),
         ({"scope": None, "cause": "Lower respiratory infections", "pathogen": "Legionella spp", "gbd_measure": "deaths",
           "condition": "Legionellosis"}, "unresolved", "scope_undeclared",
-         "GBD's Legionella spp may cover more than Legionellosis"),
+         "GBD's Legionella spp may not cover exactly the same cases"),
         ({"unkeyed_area": "the United States as a whole"}, "unresolved", "area_not_keyed",
          "this row is one figure for the United States as a whole, which has no matching GBD location"),
         ({"gbd_measure": None, "measure": "rate"}, "unresolved", "measure_undeclared",
@@ -202,9 +202,7 @@ def test_a_mixed_year_request_keeps_each_year_with_its_own_relationship(
     # A year-end running total is provisional, so it is never set against GBD's figure for the whole year (#917).
     assert "period_provisional" in same_year["gbd_reasons"].split(";")
     assert "period_incomplete" not in same_year["gbd_reasons"].split(";")  # a whole year, not yet final
-    assert (
-        "GBD's Candida spp. covers more than C. auris (clinical cases)" in same_year["gbd_relationship_note"]
-    )
+    assert "GBD's Candida spp. covers more than Candida auris, clinical" in same_year["gbd_relationship_note"]
     assert all(r["suggested_gbd_call"] == "" for r in rows)
 
 
@@ -300,7 +298,7 @@ def test_an_undeclared_scope_keeps_its_call_as_background_only(tmp_path: Path) -
     (step,) = out["gbd_context"]
     assert step.startswith("IHME GBD connector: get_multi_location_trend(cause_name='Syphilis'")
     assert "Background only: not a counterpart to Syphilis 2023 (toy_cases)" in step
-    assert "isn't stated to use the same case definition as these reported counts" in step
+    assert "may not cover exactly the same cases" in step
 
 
 def test_a_pathogen_count_gets_gbds_pathogen_deaths_as_background_and_says_so(tmp_path: Path) -> None:

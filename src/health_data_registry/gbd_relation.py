@@ -49,7 +49,7 @@ REASONS: dict[str, tuple[Relationship, str]] = {
     "narrower_pathogen_scope": ("context_only", "GBD's {gbd_scope_name} covers less than {condition}"),
     "scope_undeclared": (
         "unresolved",
-        "GBD's {gbd_scope_name} may cover more than {condition}: it isn't stated to count the same infections",
+        "GBD's {gbd_scope_name} may not cover exactly the same cases",
     ),
     "measure_no_gbd_counterpart": ("context_only", "no GBD measure counts what this {measure} figure counts"),
     "measure_unsupported": (
@@ -72,12 +72,6 @@ REASONS: dict[str, tuple[Relationship, str]] = {
 
 # How a GBD measure code reads in a sentence.
 MEASURE_WORDS = {"dalys": "DALYs", "ylds": "YLDs", "ylls": "YLLs"}
-# scope_undeclared's words when GBD's name and the condition's are the same, where "counts the same infections as
-# itself" would read as a contradiction: what differs may be the case definition.
-SAME_NAME_SCOPE = (
-    "GBD's {gbd_scope_name} isn't stated to use the same case definition as these reported counts"
-)
-
 LEAD: dict[Relationship, str] = {
     "comparable_candidate": (
         "Possible GBD counterpart: the cause, measure, year and place match; check the case definition and "
@@ -106,7 +100,7 @@ class Relation:
 class RowFacts:
     """What the policy needs to know about one observed row and the GBD crosswalk keyed to it."""
 
-    condition: str  # the series label, as the clinician reads it
+    condition: str  # the series' condition, never a data set's title
     measure: str  # the series measure (cases, deaths, rate, ...)
     year: int | None
     mapped: bool  # a catalog gbd.causes row names a GBD cause for this condition
@@ -177,10 +171,6 @@ def relate(f: RowFacts) -> Relation:
         "area": f.partial_area or f.unkeyed_area or "",
         "pathogen_measures": ", ".join(MEASURE_WORDS.get(m, m) for m in f.pathogen_measures),
     }
-    same_name = bool(words["gbd_scope_name"]) and str(words["gbd_scope_name"]).lower() in f.condition.lower()
-    parts = tuple(
-        (SAME_NAME_SCOPE if r == "scope_undeclared" and same_name else REASONS[r][1]).format(**words)
-        for r in reasons
-    )
+    parts = tuple(REASONS[r][1].format(**words) for r in reasons)
     why = "; ".join(parts)
     return Relation(rel, reasons, f"{LEAD[rel]}: {why}." if why else f"{LEAD[rel]}.", why, parts)
