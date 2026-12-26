@@ -4,7 +4,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: us_hepatitis_deaths
 name: Data product view - viral hepatitis deaths from CDC HepTracker
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -17,10 +17,13 @@ description:
     to the nationwide Total, never add groups across groupings (each grouping counts the same deaths again), and never add
     these deaths to reported cases (us_hepatitis_cases, hepatitis_nndss_weekly), which count something else. A code is never
     a zero. Built by transform/models/marts/us_hepatitis_deaths.sql, generated from this contract's view of fct_cdc_heptracker.
-  limitations: 'This port holds deaths only: what the next sentence says of reported cases and case definitions is
-    about CDC''s case rows. The same limits as the source contract: reported cases, not all infections; case definitions,
-    denominators and code thresholds are open questions there. These rows are deaths from death certificates, never
-    counted with cases. Which causes of death and ICD-10 codes count (underlying or any listed cause) is not stated.'
+  limitations: "This port holds deaths only: what the next sentence says of reported cases and case definitions is about
+    CDC's case rows. The same limits as the source contract: reported cases, not all infections; figures are
+    confirmed cases only, case definitions changed during 2011 to 2023 (hepatitis C in 2020), and death rates
+    overall, by sex and by race and ethnicity are age-adjusted to the 2000 US standard population. These rows
+    are deaths from death certificates, never counted with cases. Deaths count hepatitis listed anywhere on
+    the death certificate (multiple cause): ICD-10 B15 (A); B16, B17.0, B18.0 and B18.1 (B); B17.1 and B18.2
+    (C). They are residents of the 50 states and DC."
   authoritativeDefinitions:
   - type: businessDefinition
     url: contracts/models/fct_cdc_heptracker.odcs.yaml
@@ -124,8 +127,8 @@ schema:
     required: true
     primaryKey: true
     primaryKeyPosition: 2
-    description: Year (2011 to 2023 on 2026-11-25; perinatal hepatitis C from 2018). Whether it is the year of report or
-      of death is an open question in the source contract.
+    description: Year (2011 to 2023 on 2026-11-25; perinatal hepatitis C from 2018). For cases it is the MMWR year (CDC's
+      HepTracker page).
     customProperties:
     - property: role
       value: dimension
@@ -228,9 +231,10 @@ schema:
     logicalType: number
     required: false
     description: 'Cases or deaths per 100,000 population as CDC published it; empty where CDC wrote a code or gave no rate
-      (risk groups, sex-and-age groups, perinatal infection), never a zero. Whether it is crude or age-adjusted, and from
-      which population estimates, is an open question in the source contract: never compare it with an age-standardised
-      rate until that is confirmed.'
+      (risk groups, sex-and-age groups, perinatal infection), never a zero. Death rates overall, by sex and by race and
+      ethnicity are age-adjusted to the 2000 US standard population: never set them beside crude rates. Case rates use Census
+      population estimates (bridged-race to 2020, single-race from 2021) and leave out states where the condition was not
+      reportable or data were unavailable.'
     customProperties:
     - property: role
       value: measure

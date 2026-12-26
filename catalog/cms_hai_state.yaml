@@ -55,7 +55,12 @@ caveats:
   - "SIRs are never averaged, summed or pooled across states, infections or periods here: an SIR's denominator is its own predicted infections, which this file doesn't publish for states."
   - The file doesn't say which NHSN baseline (2015 or 2022) the predicted infections use. SIRs on different baselines
     are not comparable, so don't compare releases without checking it.
-  - The file doesn't state the level (for example 95%) or method of the confidence limits.
+  - The limits are a 95% confidence interval (NHSN's SIR guide, which CMS refers to). An SIR differs from the
+    national benchmark when its interval leaves out 1, and no SIR is worked out when fewer than 1 infection is
+    predicted.
+  - The state figure is about hospitals, not where patients live. It covers all patients in acute care hospitals,
+    Medicare or not; CLABSI and CAUTI in intensive care and medical or surgical wards, surgical site infections
+    in adults 18 and over.
 gbd:
   # Not keyed to GBD locations: the contract's geographyBasis is unresolved (whose state a row is).
   location_column: null

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_atlasplus_hepatitis
 name: 'NCHHSTP AtlasPlus: acute hepatitis A, B and C by state, and nationally by race/ethnicity, sex and age group, 2000-2023'
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -683,8 +683,29 @@ customProperties:
     confirm.'
   - 'Column positions: the 16 positions are read from AtlasPlus''s page script, not from a CDC data dictionary (ADR 0023,
     open question 3).'
-  - Why some 'Data not available' rows carry a count is not stated.
-  - Are the race groups other than Hispanic/Latino non-Hispanic? The viral hepatitis notes don't say, so no group is
-    read as non-Hispanic.
+  - AtlasPlus's page script shows the count and withholds only the rate on rows coded 402 ('Data not available').
+    Its notes say 'Data not available' marks places where the condition was not reportable or data were
+    unavailable.
+  - CDC's 2023 viral hepatitis surveillance report says its NNDSS race groups are non-Hispanic; the AtlasPlus
+    notes, which point to that report, don't say. Should label_groups read these groups as non-Hispanic?
   - The NNDSS contracts read 'No reported cases' as a declared no-cases code on the maintainer's word; does that extend
     here?
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-26'
+    url: https://gis.cdc.gov/api/AtlasPlus/getFootnotes
+    quotes:
+    - all viral hepatitis conditions with no reported cases in a jurisdiction are labeled “No reported cases”
+    supports: Read for the race groups, small-count cautions and licence; it gives the meaning of the no-data
+      labels only.
+  - retrieved_at: '2026-12-26'
+    url: https://www.cdc.gov/hepatitis-surveillance-2023/about/technical-notes.html
+    quotes:
+    - non-Hispanic American Indian/Alaska Native (AI/AN), non-Hispanic Asian/Pacific Islander (A/PI), non-Hispanic
+      Black, non-Hispanic White, and Hispanic.
+    supports: Race and ethnicity groups of CDC's NNDSS viral hepatitis case tables.
+  - retrieved_at: '2026-12-26'
+    url: https://gis.cdc.gov/grasp/nchhstpatlas/Scripts/2.bundle.js
+    quotes:
+    - 402:"Data not available"
+    supports: Which figure each suppression code withholds on AtlasPlus's own page (402 shows the count).

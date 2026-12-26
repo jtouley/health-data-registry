@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_abcs_pneumococcal_serotypes
 name: Serotypes of invasive pneumococcal disease cases by age group and ABCs site
-version: 0.1.0
+version: 0.1.1
 status: draft
 domain: infectious_disease
 description:
@@ -242,10 +242,10 @@ customProperties:
   - {property: unreliableRule, value: {kind: none, description: "None stated: CDC marks no count unreliable or suppressed."}}
   - property: openQuestions
     value:
+      - CDC's surveillance matrix lists each site's counties and population by year (several sites cover only some
+        counties). Should it be read for coverage and denominators, and the site-is-part-of-a-state declaration checked
+        against it?
       - "Licence: the Socrata metadata has no licence field (2026-12-25). public-domain-us-federal is assumed from its being a CDC work; a maintainer confirms the wording."
-      - "Which counties made up each site's catchment in each year? Not in the data; CDC's surveillance-area page gives current populations only in a table, so no population denominator is attached and no rate is worked out."
-      - "Do the sites' catchments cover a whole state in any year (for example MN, NM or CT)? The table does not say, so every site is treated as part of a state."
-      - "A missing combination is a zero case count only where the site was under surveillance that year (footnote on zero rows). Which site-years were under surveillance is not listed; a site with no rows in a year is left unknown."
       - "What do the number-only serotype labels mean next to their lettered forms (for example 16 and 16F, 12 and 12F)? CDC does not say whether they are separate or coarser results, so each label is kept as sent."
       - "All_Sites equals the sum of the site rows for every year, age group and serotype (checked 2026-12-25); CDC describes it as the combined data. A maintainer confirms that no site is left out of the site rows."
       - "Which vaccine serotype groups to report (PCV13 and others) is not in this table and is not formed here."
@@ -253,3 +253,12 @@ customProperties:
       - "How does this table's total case count compare with the rounded case numbers in the ABCs summary table (cdc_abcs_pneumococcal)? The two are different datasets; CDC does not say they agree."
       - "CDC's ABCs pneumococcal surveillance reports print 3,488 cases for 2023 and 2,920 for 2022 (cdc.gov/abcs/downloads/SPN_Surveillance_Report_2023.pdf and _2022.pdf, read 2026-12-25); All_Sites here adds to 3,486 and 2,921. CDC's footnote says earlier years change slightly; whether that is the whole difference is not stated."
       - "Cadence: the metadata states no update frequency. annual is inferred from the yearly data (1998 to 2024, updated May 2026)."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://data.cdc.gov/api/views/qvzb-qs6p.json
+      supports: Read for number-only serotype labels and agreement with the summary table; it doesn't say.
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/abcs/downloads/abcs-surveillance-matrix.pdf
+      supports: Which counties each site covered by year. Read for serotype labels and how the totals compare with
+        the summary table; it doesn't say.

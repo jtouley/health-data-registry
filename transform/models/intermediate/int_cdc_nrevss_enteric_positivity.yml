@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nrevss_enteric_positivity.odcs.yaml
     contract_id: cdc_nrevss_enteric_positivity
-    contract_version: 0.1.0
+    contract_version: 0.1.1
   data_tests:
   - odcs_check:
       name: cdc_nrevss_enteric_positivity_has_rows

@@ -2,14 +2,15 @@ apiVersion: v3.2.0
 kind: DataContract
 id: mdhhs_hiv_deaths_by_year
 name: Deaths among persons with HIV in Michigan by year (MDHHS HIV Mortality Dashboard)
-version: 0.1.1
+version: 0.1.2
 status: draft
 domain: infectious_disease
 description:
   purpose: Yearly deaths among persons with HIV in Michigan from all causes, and the chart's figure for each
     category.
   usage: Read the total once per year, and the line value for one category and year. Never add across categories.
-  limitations: The chart carries no count for each category, and the line value's unit is not stated.
+  limitations: The chart carries no count for each category. The line value is the rate per 1,000 persons with HIV,
+    crude before 2016 and age-adjusted from 2016.
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard/HOME
@@ -37,8 +38,9 @@ schema:
         constraint: "Do not give total_deaths as the number of HIV-related or non-HIV-related deaths. It is all deaths, repeated on all three category rows."
       - id: categories-not-added
         constraint: "Do not add the categories without saying that all-cause deaths already include the other two."
-      - id: line-value-unnamed
-        constraint: "Do not call line_value a rate without saying that the data do not name it or say per how many people."
+      - id: line-value-is-per-1000-pwh
+        constraint: "Do not give line_value as anything but deaths per 1,000 persons with HIV, or trend values
+          before 2016 (crude) against later ones (age-adjusted) without saying so."
     verifiedStatements:
       - question: "How many persons with HIV died in Michigan each year, from any cause?"
       - question: "How has the chart's line figure for HIV-related deaths changed over the years?"
@@ -126,8 +128,9 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: The figure the chart draws its line at. The data name it only 'Measure Values'; whether it
-      is the age-adjusted mortality rate, and per how many people, is not stated.
+    description: The figure the chart draws its line at. The data name it only 'Measure Values'; MDHHS's Mortality
+      by Year tab for this chart labels it deaths per 1,000 persons with HIV, crude before 2016 and age-adjusted
+      (2000 US standard) from 2016.
     customProperties:
     - property: role
       value: measure
@@ -188,6 +191,20 @@ customProperties:
     description: 'None stated: the preview charts hide no figure.'
 - property: evidence
   value:
+  - retrieved_at: '2026-12-26'
+    url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard/TechnicalNotes
+    supports: Read for how HIV-related and non-HIV-related deaths are defined and whether recent years are revised;
+      the topic list was read, its pages were not reached.
+  - retrieved_at: '2026-12-26'
+    url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard/MortalitybyYear
+    quotes:
+    - Rate [per 1,000 PWH]
+    - Crude rates are presented prior to 2016 due to the fact prevalence counts broken down by age prior to 2016
+      were unreliable due to incomplete reporting of current address. As of 2016, rates are age-adjusted using
+      the U.S. 2000 Standard Population.
+    - A proportion of deaths may be reported with an unknown cause of death in any given year and are not reflected
+      in the HIV-related deaths and Non-HIV-related deaths counts.
+    supports: Unit of the line value, crude before 2016 and age-adjusted from 2016, and deaths of unknown cause.
   - retrieved_at: '2026-12-23T03:30:13Z'
     url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard/HOME
     raw_sha256: 1450114226743bd76310f611532977ed30b10a57c31460a525ea26fce49750f1
@@ -196,7 +213,6 @@ customProperties:
       1990 to 2024.
 - property: openQuestions
   value:
-  - What is the line value (Measure Values) for each category, and per how many people?
   - How does MDHHS define an HIV-related and a non-HIV-related death? The dashboard points to technical notes
     that were not read.
   - Are recent years still being revised? The page read does not say.

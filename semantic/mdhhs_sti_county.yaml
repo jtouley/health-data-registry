@@ -65,8 +65,8 @@ metrics:
   filters:
   - "statistic = 'R'"
   uncertainty: none
-  uncertainty_reason: "MDHHS prints a margin after each rate but doesn't say what it is, so no interval is shown here; the\
-    \ margin is given beside each rate, exactly as MDHHS printed it."
+  uncertainty_reason: "MDHHS prints a 95% margin after each rate (the rate plus or minus it is the 95% interval);
+    it is given beside each rate, exactly as MDHHS printed it."
 series:
 - condition: Chlamydia
   label: "Chlamydia, reported cases, Michigan residents by county of residence (MDHHS)"

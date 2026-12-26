@@ -35,13 +35,13 @@ inputPorts:
     version: 0.2.0
     contractId: fct_cdc_nhsn_ar_hai
   - name: fct_cdc_haicviz_cdi
-    version: 0.1.0
+    version: 0.2.0
     contractId: fct_cdc_haicviz_cdi
   - name: fct_cdc_arln_cauris
     version: 0.2.0
     contractId: fct_cdc_arln_cauris
   - name: fct_cdc_nndss_weekly
-    version: 0.5.1
+    version: 0.5.2
     contractId: fct_cdc_nndss_weekly
 # END generated ports
 outputPorts:
@@ -59,7 +59,7 @@ outputPorts:
       Clostridioides difficile infection cases, rates and strain types in CDC's Emerging Infections Program
       catchment areas, by year.
     type: tables
-    version: 0.1.0
+    version: 0.2.0
     contractId: cdi_eip_annual
   - name: cauris_arln_resistance
     description: >-
@@ -73,7 +73,7 @@ outputPorts:
       Weekly provisional C. auris clinical cases and screening cases by state, New York City and territory (CDC
       NNDSS), each its own series, with CDC's flag and what it means.
     type: tables
-    version: 0.4.1
+    version: 0.4.2
     contractId: cauris_nndss_weekly
 customProperties:
   - property: question

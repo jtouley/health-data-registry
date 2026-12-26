@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_nwss_h5
 name: CDC Wastewater Data for Avian Influenza A (H5)
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
@@ -295,8 +295,9 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: 'Whether the target was detected in the sample: ''yes'' or ''no'', calculated after gene target aggregation
-      (column description).'
+    description: 'Whether the target was detected in the sample: ''yes'' or ''no'', calculated after gene target
+      aggregation (column description). CDC''s data dictionary (v1.4) counts a State_Territory result at or above
+      the limit of detection, and a WastewaterSCAN or CDC_Verily result above zero.'
     customProperties:
     - property: role
       value: dimension
@@ -355,3 +356,25 @@ customProperties:
     pcr_target_mic_lin) are not read: where pcr_target_avg_conc is 0, the linear one holds about half the detection limit,
     which the column description doesn''t say.'
   - Laboratory columns (extraction, concentration and PCR methods, controls) are not read; major_lab_method is.
+- property: evidence
+  value:
+  - retrieved_at: '2026-12-26'
+    url: https://www.cdc.gov/wastewater/emerging-viruses/h5.html
+    quotes:
+    - Wastewater testing cannot tell us whether the virus comes from animals, an animal product (like milk from
+      an infected cow), or humans.
+    supports: What an A(H5) detection in wastewater can and cannot tell.
+  - retrieved_at: '2026-12-26'
+    url: https://data.cdc.gov/api/views/mtpu-urpp.json
+    supports: Read for why the linear concentration is above zero where the concentration is 0, and for a reliability
+      threshold; it does not say.
+  - retrieved_at: '2026-12-26'
+    url: https://data.cdc.gov/api/views/akvg-8vrb/files/fd128b5e-a6af-4dfd-921d-360ba076014f?download=true
+    quotes:
+    - if source='State_Territory' and pcr_target_average_conc >= lod_sewage then =='yes'; else if source in ('WastewaterSCAN',
+      'CDC_Verily') and pcr_target_avg_conc > 0 then =='yes'
+    - positive pathogen concentrations reported by Verily and WastewaterSCAN count as detections, including values
+      below the reported limit of detection.
+    supports: The detection rule by source and the 11 December 2026 change (data dictionary attached to the CDC
+      wastewater datasets). It does not explain the linear column being above zero where the concentration is
+      0.

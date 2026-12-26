@@ -15,7 +15,7 @@ BUG = "Streptococcus pneumoniae"
 
 
 def test_a_count_cdc_may_have_estimated_for_the_nation_says_so(tmp_path: Path) -> None:
-    # The row's place read only "as published".
+    # The row's place once read only "as published".
     reg = load_registry(Path(__file__).resolve().parents[1])
     record = {
         "year": "2023", "value": "1200", "units": "Counts", "bacteria": BUG, "topic": "Number of Cases and Deaths",
@@ -33,4 +33,6 @@ def test_a_count_cdc_may_have_estimated_for_the_nation_says_so(tmp_path: Path) -
     )
     assert isinstance(out, dict), out
     places = [r[out["columns"].index("location")] for r in out["rows"]]
-    assert places and all("ABCs surveillance areas or the United States" in p for p in places), places
+    # The figure is the nation's, and the answer says it is CDC's estimate, not a count of cases found.
+    assert places == ["United States"], places
+    assert any("CDC's estimates for the whole United States" in n for n in out["notes"]), out["notes"]

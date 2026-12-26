@@ -122,7 +122,8 @@ caveats:
   - "By place, the series read the unweighted percent, the one CDC publishes for states. HHS regions have both, and FluView headlines the weighted percent for a region, so a region's figure here is not the one FluView shows for it, and the national series reads the weighted percent: put a region or state beside the nation and the two figures are not the same kind. The national series reads CDC's weighted percent for the United States as a whole; ask for the United States, or without a place, to see it."
   - "The data cover FluView's seasons 1997-98 to 2026-27; the 2027-28 season is not included. Once the newest week in a load is more than three weeks older than the load, every answer carries a warning that the weeks have stopped."
   - "This is outpatient visits for influenza-like illness. For laboratory test positivity see cdc_nrevss_positivity, for emergency department visits cdc_nssp_ed_trajectories, for hospitalizations cdc_respnet, and for vaccination coverage cdc_fluvaxview_coverage."
-  - "CDC's methods don't say whether a visit is placed by where the provider is or where the patient lives."
+  - "Visits are counted for the state or jurisdiction of the reporting provider's site; CDC's methods don't mention
+    where the patient lives."
 gbd:
   location_column: region
   causes: []

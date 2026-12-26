@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/who_gho_hiv_incidence.odcs.yaml
     contract_id: who_gho_hiv_incidence
-    contract_version: 0.4.1
+    contract_version: 0.4.2
     primary_key: &id001
     - spatial_dim
     - time_dim

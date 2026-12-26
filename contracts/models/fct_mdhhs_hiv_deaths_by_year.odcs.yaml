@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_mdhhs_hiv_deaths_by_year
 name: Fact - Deaths among persons with HIV in Michigan by year (MDHHS HIV Mortality Dashboard)
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:
@@ -89,8 +89,9 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: The figure the chart draws its line at. The data name it only 'Measure Values'; whether it
-      is the age-adjusted mortality rate, and per how many people, is not stated.
+    description: The figure the chart draws its line at. The data name it only 'Measure Values'; MDHHS's Mortality
+      by Year tab for this chart labels it deaths per 1,000 persons with HIV, crude before 2016 and age-adjusted
+      (2000 US standard) from 2016.
     customProperties:
     - property: role
       value: measure

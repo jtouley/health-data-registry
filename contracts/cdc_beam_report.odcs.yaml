@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_beam_report
 name: BEAM Dashboard - Report Data
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:
@@ -251,3 +251,9 @@ customProperties:
       - "Isolates and cases: is there one isolate per patient per pathogen (PulseNet's usual practice), or can one patient's stool and blood isolates both be counted? Not stated in the metadata."
       - "Serotype spellings: one serotype appears under several spellings (for example Paratyphi B var. L(+) tartrate+). A maintainer decides whether a reviewed spelling list belongs in a later version; nothing is merged here."
       - "Proposed GBD keys (catalog gbd.causes): Campylobacter and Shigella to Diarrheal diseases with their GBD pathogens; Salmonella (typhoidal serotypes included), STEC and Vibrio to Enteric infections. A maintainer reviews the mapping."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/beam/dashboard/
+      supports: Read for the state's basis, revisions, empty cells, the percent column and outbreak rows (rendered
+        dashboard and data.cdc.gov metadata); it doesn't say.
