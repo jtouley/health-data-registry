@@ -1,0 +1,139 @@
+# michigan.gov's policies (read 2026-12-11): content may not be copied or published without written permission.
+# The maintainer asked on 26 December 2026 for everything on MDHHS's Immunization Data and Statistics page (#1278).
+id: mdhhs_senate_district_immunization
+title: Childhood MMR and varicella vaccination by Michigan Senate district (MDHHS Senate district dashboard)
+summary: MMR and varicella vaccination status of young children in each Michigan Senate district, from MDHHS's Senate
+  district dashboard. Private copy, never published (michigan.gov's terms forbid copying).
+agency: Michigan Department of Health and Human Services
+publisher: Michigan Department of Health and Human Services (MDHHS)
+level: state
+country: US
+research_areas:
+- infectious_disease
+id_areas:
+- vaccine_preventable
+years:
+  start: 2024
+  end: null
+geography:
+- legislative_district
+shape: rate_table
+grain: One row is one Senate district, one vaccine, one vaccination status, one year and one read date.
+refresh: weekly
+licence:
+  id: michigan-gov-policies
+  name: michigan.gov's terms, which forbid copying without the State's written permission; kept only in a private store,
+    and never published
+  redistribution: false
+  terms_url: https://www.michigan.gov/som/footer/policies
+citation: Michigan Department of Health and Human Services. Michigan Senate Legislative District Public Health Dashboard,
+  Immunizations. https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/RIMichiganSenateLegislativeDistrictPublicHealthDashboard_17787915730980/Immunizations
+  (accessed <retrieved_at>).
+apa:
+  author: Michigan Department of Health and Human Services
+source:
+  type: tableau
+  host: mdhhstableau-public.michigan.gov
+  dataset: RIMichiganSenateLegislativeDistrictPublicHealthDashboard_17787915730980
+  landing_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/RIMichiganSenateLegislativeDistrictPublicHealthDashboard_17787915730980/Introduction
+  api_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/RIMichiganSenateLegislativeDistrictPublicHealthDashboard_17787915730980
+  government_host: true
+  browser: true
+  tableau:
+    views:
+    - view: Immunizations
+      worksheets:
+        Immunizations Table: af6406dd2a93952011a6f0b39265d845d9882a9ace8121c0465c0c8b3dba63c3
+      filters:
+        Vaccine Name: &id001
+        - Measles, Mumps, and Rubella (MMR) Vaccination
+        - Varicella Vaccination
+        attribute (Sen!MCIR):
+        - Fully Vaccinated
+        - Partially Vaccinated
+        - Unvaccinated
+      shows:
+        Vaccine Name (alias): Vaccine Name
+        attribute (Sen!MCIR) (alias): attribute (Sen!MCIR)
+  extensions:
+  - name: label_columns
+    hook: staging
+    args:
+      columns:
+        place:
+        - when:
+            '  Senate District    (alias)': ([0-9]+)
+          from: '  Senate District    (alias)'
+          then: Senate District \1
+        district_number:
+        - when:
+            '  Senate District    (alias)': ([0-9]+)
+          from: '  Senate District    (alias)'
+          then: \1
+        vaccination_status:
+        - when:
+            attribute (Sen!MCIR) (alias): (.*)
+          from: attribute (Sen!MCIR) (alias)
+          then: \1
+        year:
+        - when:
+            year (Sen!MCIR) (alias): ([0-9]{4})
+          from: year (Sen!MCIR) (alias)
+          then: \1
+        value_percent:
+        - when:
+            MAX(value (Sen!MCIR)) (alias): (.*)
+          from: MAX(value (Sen!MCIR)) (alias)
+          then: \1
+        state_average:
+        - when:
+            MAX(State AVG) (alias): ([0-9]+(?:\.[0-9]+)?)
+          from: MAX(State AVG) (alias)
+          then: \1
+        denominator:
+        - when:
+            MAX(Denominator 5Yr Olds) (alias): ([0-9]+)
+          from: MAX(Denominator 5Yr Olds) (alias)
+          then: \1
+        denominator_ages:
+        - when:
+            Denominator details (alias): (.*)
+          from: Denominator details (alias)
+          then: \1
+codebook_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/RIMichiganSenateLegislativeDistrictPublicHealthDashboard_17787915730980/Methods
+caveats:
+- A district here is a Michigan legislative district, named by its chamber and number; it is not a county or a city.
+  MDHHS's dashboards name neither the district map used nor its date.
+- The tabs give the data source as the Michigan Care Improvement Registry (MCIR), Division of Immunizations.
+- Each figure is MDHHS's percent of the district's children with that status for that vaccine. MDHHS does not define
+  'Fully Vaccinated', 'Partially Vaccinated' or 'Unvaccinated' on the tabs read.
+- The Senate tab gives the denominator as 5 years of age and the House tab as 4-6 years of age (read 26 December 2026);
+  each row keeps the tab's own words.
+- state_average is the dashboard's 'State AVG' beside each district. MDHHS's Introduction tab says its grades average
+  the values of all districts; it is not stated that this figure is the statewide coverage.
+- MDHHS's Introduction tab says some rates are 'Not Displayed' at district level where there are too few events.
+- 'MDHHS''s HIV & STI tab on these dashboards is not loaded: it is drawn as pictures and sends no figures.'
+- 'michigan.gov''s terms forbid copying its content without the State''s written permission. A private copy is kept and
+  used only to answer questions here: never published, and the terms are shown with every answer.'
+gbd:
+  location_column: null
+  causes: []
+  no_cause: vaccination coverage is not a GBD measure
+conditions:
+  dimension: vaccine
+  source: MDHHS's own names in the dashboards' Vaccine Name filter, read 26 December 2026.
+  labels: *id001
+contract: contracts/mdhhs_senate_district_immunization.odcs.yaml
+semantic_model: semantic/mdhhs_senate_district_immunization.yaml
+status: draft
+hosting: private
+private_store: records
+history:
+  read_every_days: 30
+  key:
+  - view
+  - '  Senate District    (alias)'
+  - Vaccine Name (alias)
+  - attribute (Sen!MCIR) (alias)
+  - year (Sen!MCIR) (alias)
+  keep: latest_of_each

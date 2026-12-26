@@ -385,7 +385,11 @@ def _check_declared_captions(dataset: str, view: TableauView, sheets: Mapping[st
 
 def view_url(entry: CatalogEntry, view: str, filters: Mapping[str, str] | None = None) -> str:
     base = entry.source.api_url.rstrip("/")
-    picked = "".join(f"&{quote(k, safe='()')}={quote(v, safe='()')}" for k, v in (filters or {}).items())
+    # Tableau splits a filter value at each comma into several values, so a value's own comma is escaped.
+    picked = "".join(
+        f"&{quote(k, safe='()')}={quote(v.replace(chr(92), chr(92) * 2).replace(',', chr(92) + ','), safe='()')}"
+        for k, v in (filters or {}).items()
+    )
     return f"{base}/{view}?:embed=y&:showVizHome=no{picked}"
 
 

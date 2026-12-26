@@ -1664,7 +1664,16 @@ class ConformedPlace:
 
 
 PLACE_MATCHES = ("state_name", "label", "fips", "iso3", "fixed", "none")
-_CONFORMED_LEVELS = ("nation", "state", "county", "city", "country", "who_region", "catchment")
+_CONFORMED_LEVELS = (
+    "nation",
+    "state",
+    "county",
+    "city",
+    "country",
+    "who_region",
+    "catchment",
+    "legislative_district",
+)
 
 
 @dataclass(frozen=True)
@@ -1754,7 +1763,12 @@ def _conformed_entry(value: Any, where: str, label: str | None) -> ConformedPlac
         raise RegistryError(f"{where}: a place names its key, or the parent it is part of when it has no key")
     if level is not None and (
         level not in _CONFORMED_LEVELS
-        or (key is not None and level != "catchment" and level != geo.level_of(key))
+        or (
+            key is not None
+            and level not in ("catchment", "legislative_district")
+            and level != geo.level_of(key)
+        )
+        or (level == "legislative_district" and key is not None)
     ):
         raise RegistryError(
             f"{where}: level {level!r} must be one of {', '.join(_CONFORMED_LEVELS)} and agree with the key"
@@ -5744,6 +5758,7 @@ GEOGRAPHY_LEVELS: Mapping[str, str] = {
     "world": "no one place: conference abstracts and published case reports",
     "surveillance_sites": "pooled sites such as CDC's Emerging Infections Program, not a whole place",
     "sewershed": "a wastewater sampling site: the area draining to one sewage plant, not a whole place",
+    "legislative_district": "a state legislative district, named by its chamber and number; not a county or city",
     "hospital": "one hospital building, not the place its patients live in",
 }
 

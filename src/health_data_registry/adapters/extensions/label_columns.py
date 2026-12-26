@@ -33,12 +33,15 @@ from health_data_registry.source_config import Strict, compile_pattern, safe_pat
 from health_data_registry.sql_quoting import quote_ident as _q
 
 _Name = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z0-9_ ]{0,62}$")]
+# A published field a rule reads, as sent ("MAX(value (Sen!MCIR)) (alias)"): text generated SQL can quote and dbt
+# won't read as its own.
+_Published = Annotated[str, StringConstraints(pattern=r"^[^\"{}\x00-\x1f]{1,100}$")]
 MAX_RULES = 200
 
 
 class Rule(Strict):
-    when: dict[_Name, str] = Field(default_factory=dict)
-    source: _Name | None = Field(default=None, alias="from")
+    when: dict[_Published, str] = Field(default_factory=dict)
+    source: _Published | None = Field(default=None, alias="from")
     then: str = Field(min_length=1, max_length=400)
 
     @field_validator("when")
