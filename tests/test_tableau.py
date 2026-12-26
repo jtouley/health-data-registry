@@ -9,11 +9,13 @@ from typing import Any
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
+from pydantic import ValidationError
 
 from health_data_registry import adapters
 from health_data_registry.adapters import Page, pages, publisher_fields
 from health_data_registry.adapters import tableau as tb
 from health_data_registry.adapters.row_guard import RowLevelRefused
+from health_data_registry.fetch import FetchRefused
 from health_data_registry.registry import CatalogEntry, TableauView
 from health_data_registry.store import RawFetch
 from tests.tableau_helpers import DATA, boot, col, entry, pane, raw
@@ -484,3 +486,150 @@ def test_a_misspelled_suppression_field_stops_the_load(pair: dict[str, str]) -> 
     e = entry({"Curve": CURVE_HASH}, suppressed_by=pair)
     with pytest.raises(tb.TableauLayoutError, match="reads suppression from"):
         list(tb.pages(e, serve(boot({"Curve": CURVE}, CURVE_DATA))))
+
+
+# ------------------------------------------------------------------ filters, what the data shows, which marks are read
+
+
+def _view(**kw: Any) -> TableauView:
+    return TableauView.model_validate({"view": "Outbreaks", "worksheets": {"Map": "0" * 64}, **kw})
+
+
+def _map_answer(
+    year: str = "2025", *, selected: tuple[tuple[str, str, tuple[str, ...]], ...] | None = None
+) -> bytes:
+    """A map drawing its two places twice: a county layer (with State) and a marker layer (without)."""
+    sheet = {
+        "vizDataColumns": [
+            col("State", "cstring", [0], [0]),
+            col("County", "cstring", [0, 1], [1, 0]),
+            col("AGG(Year title heading)", "cstring", [0, 1], [2, 1]),
+            col("SUM(Cases)", "integer", [0, 1], [3, 2]),
+        ],
+        "paneColumnsList": [
+            pane(([], [-1, -1]), ([], [-2, -3]), ([], [-4, -4]), ([0, 1], [])),
+            pane(([], [-2]), ([], [-4]), ([0], [])),
+        ],
+    }
+    data = {"integer": [7, 0], "cstring": ["Michigan", "Kent", "Wayne", year]}
+    return boot(
+        {"Map": sheet}, data, filters=(("Year (str)", year, ("Map",)),) if selected is None else selected
+    )
+
+
+def _filtered_entry(body: bytes, **kw: Any) -> CatalogEntry:
+    sheets = tb.read_worksheets(body)
+    base = entry({"Map": sheets["Map"].layout_hash}, views=("Outbreaks",))
+    spec = base.source.tableau
+    assert spec is not None
+    view = TableauView.model_validate({**spec.views[0].model_dump(), **kw})
+    source = base.source.model_copy(update={"tableau": spec.model_copy(update={"views": [view]})})
+    return base.model_copy(update={"source": source})
+
+
+FILTERED = {
+    "filters": {"Year (str)": ["2025"]},
+    "shows": {"AGG(Year title heading) (alias)": "Year (str)"},
+    "only_marks": {"Map": {"State (alias)": "Michigan"}},
+}
+
+
+def test_a_view_s_filter_goes_in_its_address_and_one_layer_of_a_map_is_read() -> None:
+    body = _map_answer()
+    asked: list[str] = []
+    e = _filtered_entry(body, **FILTERED)
+    (page,) = tb.pages(e, lambda url: (asked.append(url), raw(url, body))[1])
+    assert asked == [
+        "https://dash.example.gov/views/Toy/Outbreaks?:embed=y&:showVizHome=no&Year%20(str)=2025"
+    ]
+    got = [(r["County (alias)"], r["Year (str)"]) for r in page.records]
+    assert got == [("Kent", "2025"), ("Wayne", "2025")]
+
+
+def test_each_declared_filter_value_is_read_and_kept_on_its_rows() -> None:
+    e = _filtered_entry(_map_answer(), filters={"Visit Type": ["A & B", "C"], "Season": ["2024-25"]}, shows={},
+                        only_marks={})  # fmt: skip
+    asked: list[str] = []
+
+    def get(url: str) -> RawFetch:
+        asked.append(url)
+        kind = "C" if url.endswith("Visit%20Type=C&Season=2024-25") else "A & B"
+        on = (("Visit Type", kind, ("Map",)), ("Season", "2024-25", ("Map",)))
+        return raw(url, _map_answer(selected=on))
+
+    got = list(tb.pages(e, get))
+    assert [u.split("showVizHome=no")[1] for u in asked] == [
+        "&Visit%20Type=A%20%26%20B&Season=2024-25",
+        "&Visit%20Type=C&Season=2024-25",
+    ]
+    assert [p.records[0]["Visit Type"] for p in got] == ["A & B", "C"]
+    assert {p.records[0]["Season"] for p in got} == {"2024-25"}
+
+
+@pytest.mark.parametrize(
+    ("selected", "why"),
+    [
+        ((), "no Year \\(str\\) filter set to '2025' on Map"),
+        ((("Year (str)", "2026", ("Map",)),), "has 2026 selected"),
+        ((("Year (str)", "2025", ("Title",)),), "filter set to '2025' on Map"),
+    ],
+)
+def test_a_filter_not_selected_or_not_applied_to_a_sheet_read_stops_the_read(
+    selected: tuple[tuple[str, str, tuple[str, ...]], ...], why: str
+) -> None:
+    body = _map_answer(selected=selected)
+    with pytest.raises(tb.TableauLayoutError, match=why):
+        list(tb.pages(_filtered_entry(body, **FILTERED), lambda url: raw(url, body)))
+
+
+def test_a_filter_the_dashboard_ignored_stops_the_read() -> None:
+    # The filter list says 2025 while the data heading still says 2026.
+    body = _map_answer(year="2026", selected=(("Year (str)", "2025", ("Map",)),))
+    e = _filtered_entry(body, **FILTERED)
+    with pytest.raises(tb.TableauLayoutError, match="asked for '2025' and its field .* shows 2026"):
+        list(tb.pages(e, lambda url: raw(url, body)))
+
+
+def test_marks_the_entry_reads_but_the_dashboard_no_longer_draws_stop_the_read() -> None:
+    body = _map_answer()
+    e = _filtered_entry(body, **{**FILTERED, "only_marks": {"Map": {"State (alias)": "Ohio"}}})
+    with pytest.raises(tb.TableauLayoutError, match="no longer has the marks"):
+        list(tb.pages(e, lambda url: raw(url, body)))
+
+
+@pytest.mark.parametrize(("code", "status"), [("no_data", None), ("http_error", 404)])
+def test_a_tab_that_sends_nothing_is_named(code: str, status: int | None) -> None:
+    def gone(url: str) -> RawFetch:
+        raise FetchRefused(code, "The dashboard sent no data.", status=status)
+
+    e = _filtered_entry(_map_answer(), **FILTERED)
+    with pytest.raises(FetchRefused, match="no data for the tab 'Outbreaks'.*renamed or removed") as seen:
+        list(tb.pages(e, gone))
+    assert seen.value.code == code
+
+
+@pytest.mark.parametrize(("code", "status"), [("blocked", 403), ("http_error", 503)])
+def test_another_failure_is_not_read_as_a_renamed_tab(code: str, status: int) -> None:
+    def refused(url: str) -> RawFetch:
+        raise FetchRefused(code, "The host refused this program.", status=status)
+
+    with pytest.raises(FetchRefused, match="^The host refused"):
+        list(tb.pages(_filtered_entry(_map_answer(), **FILTERED), refused))
+
+
+@pytest.mark.parametrize(
+    ("given_", "why"),
+    [
+        ({"filters": {"view": ["1"]}}, "can't be named view"),
+        ({"filters": {"Year": ["1" * 101]}}, "never blank"),
+        ({"filters": {"Year": [str(i) for i in range(25)]}}, "at most 3 filters and 24"),
+        ({"filters": {"Year": []}, "shows": {"F": "Year"}}, "never blank"),
+        ({"filters": {"Year": ["1", "1"]}, "shows": {"F": "Year"}}, "twice"),
+        ({"filters": {"Year": ["1"]}, "shows": {"F": "Season"}}, "name of one of the view's filters"),
+        ({"only_marks": {"Other": {"State": None}}}, "doesn't read"),
+        ({"only_marks": {"Map": {}}}, "at least one field"),
+    ],
+)
+def test_a_view_s_selection_is_checked_when_the_catalog_loads(given_: dict[str, Any], why: str) -> None:
+    with pytest.raises(ValidationError, match=why):
+        _view(**given_)

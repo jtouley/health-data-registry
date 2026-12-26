@@ -45,6 +45,11 @@ caveats:
   in the reporting homes (the column beside), not a state''s people.'
 - The USA and Region rows are CDC's own totals, never added to the states.
 - CDC says reporting errors may remain and data that appear invalid may be excluded.
+- CDC doesn't say what other empty cells mean; an empty cell is not a zero.
+- 'The up to date percent is measured against all residents who stayed at least one day (24 hours) in a reporting
+  nursing home that week; the vaccination count is cumulative, not vaccinations given that week.'
+- Nursing homes cannot enter influenza vaccination for weeks ending in July; NHSN fills in zero, so a July zero is
+  not an observed zero.
 gbd:
   location_column: jurisdiction
   causes:

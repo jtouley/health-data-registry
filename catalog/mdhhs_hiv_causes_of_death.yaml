@@ -42,9 +42,13 @@ source:
 codebook_url: https://mdhhstableau-public.michigan.gov/t/DHHSPHA/views/HIVMortalityDashboard/HOME
 caveats:
 - Figures are deaths among persons with HIV (PWH) in Michigan, not only deaths caused by HIV.
-- Read from the preview charts on the dashboard's front page; the detail tabs and technical notes are not read.
+- Figures are read from the preview charts on the dashboard's front page; the detail tabs' other figures are not
+  included.
 - Only the causes the front-page chart shows are here, not every cause of death.
 - michigan.gov's terms forbid copying its content without the State's written permission; the terms are shown with every answer.
+- MDHHS's Leading Causes tab opens on underlying causes of death (the dashboard also covers contributing causes),
+  and the front-page chart read here matches it (our comparison). MDHHS's definition of an HIV-related death is in
+  its technical notes, which are not included here.
 gbd:
   location_column: null
   causes:

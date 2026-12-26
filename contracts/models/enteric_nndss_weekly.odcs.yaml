@@ -5,7 +5,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: enteric_nndss_weekly
 name: Data product view - enteric and foodborne diseases weekly cases from NNDSS
-version: 0.4.0
+version: 0.4.2
 status: draft
 domain: infectious_disease
 description:
@@ -19,16 +19,19 @@ description:
     its parts, and never count a flagged count as 0. Reported cases are people; NORS outbreaks and BEAM isolates are other
     counted units and later ports of this product, never added to these counts. Built by transform/models/marts/enteric_nndss_weekly.sql,
     generated from this contract''s view of fct_cdc_nndss_weekly.'
-  limitations: 'The same limits as the source contract: provisional reported cases by jurisdiction of residence, revised in
-    later weeks; no rates, ages, sexes or counties; case definitions and the case status of most labels are open questions
-    there. So for most of these labels it is not known whether a count holds confirmed cases, probable cases or both: never
-    read them as laboratory-confirmed counts such as FoodNet''s. States, New York City and territories only, no cities other
-    than New York City, so Detroit is not here. Only the labels the catalog lists (no Yersinia label is catalogued). Hepatitis
-    A is foodborne too, but its rows belong to another product and are not in this port. Post-diarrheal hemolytic uremic
-    syndrome mostly follows STEC infection, so the same patient may be counted under both labels: never add the two, or rank
-    them as separate burdens, without saying so; whether CDC counts such a patient under both is not stated. The view keeps
-    CDC''s labels as they are: it does not name the disease each label belongs to (a mapped column waits for the view pattern
-    to allow one).'
+  limitations: "The same limits as the source contract: provisional reported cases by jurisdiction of residence, revised
+    in later weeks; no rates, ages, sexes or counties; case definitions are an open question there, and which
+    case statuses a label without one counts is set by CDC's publication criteria for the year (the Print
+    Criteria of its Event Code List), not printed in the name. For example, salmonellosis, STEC and
+    listeriosis count confirmed and probable cases: never read such counts as laboratory-confirmed counts such
+    as FoodNet's. States, New York City and territories only, no cities other than New York City, so Detroit
+    is not here. Only the labels the catalog lists (no Yersinia label is catalogued). Hepatitis A is foodborne
+    too, but its rows belong to another product and are not in this port. Post-diarrheal hemolytic uremic
+    syndrome mostly follows STEC infection, so the same patient may be counted under both labels: never add
+    the two, or rank them as separate burdens, without saying so; CDC's 1996 case definition says a patient
+    who meets both the STEC and the HUS definitions should be reported under each. The view keeps CDC's labels
+    as they are: it does not name the disease each label belongs to (a mapped column waits for the view
+    pattern to allow one)."
   authoritativeDefinitions:
   - type: businessDefinition
     url: contracts/models/fct_cdc_nndss_weekly.odcs.yaml
@@ -167,7 +170,9 @@ schema:
       (New York without New York City, the source contract''s partialPlaces), city (New York City), territory (a jurisdiction
       printed under US TERRITORIES), territories combined (US TERRITORIES), non-US residents, or all reported cases (TOTAL:
       US residents, territories and non-US residents). A row printed under no heading, or under a summary row rather than
-      a census division, keeps its row and says so here. Compare places of one level only.'
+      a census division, keeps its row and says so here. CDC printed the tables of MMWR 2023 week 12 in alphabetical order,
+      so there an area''s heading is the one it has in every other week (the source contract''s printedUnder). Compare places
+      of one level only.'
     customProperties:
     - property: role
       value: dimension
@@ -211,8 +216,9 @@ schema:
     physicalType: BIGINT
     logicalType: integer
     required: true
-    description: The MMWR (epidemiological) year of the weekly table. CDC's footnote calls 2024 and 2025 provisional; whether
-      2026 is, and when earlier years became final, is not stated.
+    description: The MMWR (epidemiological) year of the weekly table. CDC's footnote calls 2024 and 2025 provisional. CDC's
+      Readers' Guide says a year's data stay provisional until reconciled after it ends and are final about 10 months after
+      it, so 2026 is provisional too.
     customProperties:
     - property: role
       value: dimension
@@ -270,8 +276,9 @@ schema:
       probable), Salmonella Paratyphi infection (under two spellings), Salmonella Typhi infection, salmonellosis other than
       typhoid and paratyphoid, Shiga toxin-producing E. coli (STEC), shigellosis, trichinellosis, and vibriosis other than
       cholera (confirmed and probable). Each label is its own series, never added to another: confirmed and probable are
-      separate counts, and a patient with HUS after STEC may be counted under both. Labels that name no case status do not
-      say which statuses they include (read them as reported cases, status unspecified).'
+      separate counts, and a patient with HUS after STEC may be counted under both. Which statuses a label that names none
+      counts is set by CDC''s publication criteria for the year (the Print Criteria of its Event Code List), not printed
+      in the name.'
     customProperties:
     - property: role
       value: dimension
@@ -659,6 +666,7 @@ customProperties:
   value:
   - 'Every open question of contracts/models/fct_cdc_nndss_weekly.odcs.yaml applies here: this view only keeps the rows of
     20 labels and passes every column through.'
-  - Whether CDC counts a patient with post-diarrheal HUS after STEC infection under both labels is not stated.
+  - "Does a given year's HUS count still follow CDC's 1996 case definition, which says a patient who meets
+      both the STEC and the HUS definitions should be reported under each?"
   - Naming each label's disease (Listeria for confirmed and probable listeriosis, Paratyphoid fever for both Paratyphi spellings,
     and so on) waits for the view pattern to allow a mapped column; until then a reader groups labels by name and says so.

@@ -45,6 +45,8 @@ caveats:
 - The shown percent text is kept beside the chart figure.
 - michigan.gov's terms forbid copying its content without the State's written permission; the terms are shown with every
   answer.
+- Each figure is the share of all emergency department visits with that respiratory discharge diagnosis. It
+  counts people who came to emergency departments and may not represent the general population.
 gbd:
   location_column: null
   causes:

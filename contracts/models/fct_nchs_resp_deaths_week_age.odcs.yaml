@@ -1,0 +1,675 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: fct_nchs_resp_deaths_week_age
+name: Fact - NCHS weekly COVID-19, pneumonia and influenza death counts by residence and age group
+version: 0.1.1
+status: draft
+domain: infectious_disease
+description:
+  purpose: Every row of nchs_resp_deaths_week_age as one fact per jurisdiction of residence, age group and week,
+    keyed to the conformed place, with each count as published and a status that says why a count is empty.
+  usage: Read one jurisdiction, age group, week and cause column. Every row is kept, suppressed ones included; nothing
+    is added.
+  limitations: 'The same limits as the source contract: provisional weekly rows to October 2023, by residence, three
+    age groups, counts from 1 to 9 suppressed outside the United States.'
+  authoritativeDefinitions:
+  - type: businessDefinition
+    url: contracts/nchs_resp_deaths_week_age.odcs.yaml
+    description: The source dataset's contract, whose descriptions and rules this fact carries
+schema:
+- name: fct_nchs_resp_deaths_week_age
+  physicalName: fct_nchs_resp_deaths_week_age
+  physicalType: table
+  logicalType: object
+  description: 'One row per jurisdiction of residence, age group and week: every row of int_nchs_resp_deaths_week_age,
+    none removed, added or summed.'
+  customProperties:
+  - property: layer
+    value: marts
+  - property: conformedDimensions
+    description: How this mart is keyed to the conformed dimensions (ADR 0020).
+    value:
+      place:
+        column: place_key
+        keyedBy: key
+      condition:
+        none: 'One column per cause: the table has no condition column.'
+      time:
+        column: week_ending_date
+        grain: week
+  - property: source
+    value: nchs_resp_deaths_week_age
+  - property: totalRows
+    value: is_total_row
+  - property: tableShape
+    value: surveillance_series
+  properties:
+  - name: place_key
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'The conformed place key in dim_place''s grammar (ADR 0020): USA, US-<2-digit state FIPS> for a
+      state or the District of Columbia, US-36/nyc for New York City. New York here lacks New York City and an HHS
+      region is a group of states, so neither has a key.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: jurisdiction
+            equals: United States
+          then: USA
+        - when:
+            column: jurisdiction
+            equals: Alabama
+          then: US-01
+        - when:
+            column: jurisdiction
+            equals: Alaska
+          then: US-02
+        - when:
+            column: jurisdiction
+            equals: Arizona
+          then: US-04
+        - when:
+            column: jurisdiction
+            equals: Arkansas
+          then: US-05
+        - when:
+            column: jurisdiction
+            equals: California
+          then: US-06
+        - when:
+            column: jurisdiction
+            equals: Colorado
+          then: US-08
+        - when:
+            column: jurisdiction
+            equals: Connecticut
+          then: US-09
+        - when:
+            column: jurisdiction
+            equals: Delaware
+          then: US-10
+        - when:
+            column: jurisdiction
+            equals: District of Columbia
+          then: US-11
+        - when:
+            column: jurisdiction
+            equals: Florida
+          then: US-12
+        - when:
+            column: jurisdiction
+            equals: Georgia
+          then: US-13
+        - when:
+            column: jurisdiction
+            equals: Hawaii
+          then: US-15
+        - when:
+            column: jurisdiction
+            equals: Idaho
+          then: US-16
+        - when:
+            column: jurisdiction
+            equals: Illinois
+          then: US-17
+        - when:
+            column: jurisdiction
+            equals: Indiana
+          then: US-18
+        - when:
+            column: jurisdiction
+            equals: Iowa
+          then: US-19
+        - when:
+            column: jurisdiction
+            equals: Kansas
+          then: US-20
+        - when:
+            column: jurisdiction
+            equals: Kentucky
+          then: US-21
+        - when:
+            column: jurisdiction
+            equals: Louisiana
+          then: US-22
+        - when:
+            column: jurisdiction
+            equals: Maine
+          then: US-23
+        - when:
+            column: jurisdiction
+            equals: Maryland
+          then: US-24
+        - when:
+            column: jurisdiction
+            equals: Massachusetts
+          then: US-25
+        - when:
+            column: jurisdiction
+            equals: Michigan
+          then: US-26
+        - when:
+            column: jurisdiction
+            equals: Minnesota
+          then: US-27
+        - when:
+            column: jurisdiction
+            equals: Mississippi
+          then: US-28
+        - when:
+            column: jurisdiction
+            equals: Missouri
+          then: US-29
+        - when:
+            column: jurisdiction
+            equals: Montana
+          then: US-30
+        - when:
+            column: jurisdiction
+            equals: Nebraska
+          then: US-31
+        - when:
+            column: jurisdiction
+            equals: Nevada
+          then: US-32
+        - when:
+            column: jurisdiction
+            equals: New Hampshire
+          then: US-33
+        - when:
+            column: jurisdiction
+            equals: New Jersey
+          then: US-34
+        - when:
+            column: jurisdiction
+            equals: New Mexico
+          then: US-35
+        - when:
+            column: jurisdiction
+            equals: New York City
+          then: US-36/nyc
+        - when:
+            column: jurisdiction
+            equals: North Carolina
+          then: US-37
+        - when:
+            column: jurisdiction
+            equals: North Dakota
+          then: US-38
+        - when:
+            column: jurisdiction
+            equals: Ohio
+          then: US-39
+        - when:
+            column: jurisdiction
+            equals: Oklahoma
+          then: US-40
+        - when:
+            column: jurisdiction
+            equals: Oregon
+          then: US-41
+        - when:
+            column: jurisdiction
+            equals: Pennsylvania
+          then: US-42
+        - when:
+            column: jurisdiction
+            equals: Rhode Island
+          then: US-44
+        - when:
+            column: jurisdiction
+            equals: South Carolina
+          then: US-45
+        - when:
+            column: jurisdiction
+            equals: South Dakota
+          then: US-46
+        - when:
+            column: jurisdiction
+            equals: Tennessee
+          then: US-47
+        - when:
+            column: jurisdiction
+            equals: Texas
+          then: US-48
+        - when:
+            column: jurisdiction
+            equals: Utah
+          then: US-49
+        - when:
+            column: jurisdiction
+            equals: Vermont
+          then: US-50
+        - when:
+            column: jurisdiction
+            equals: Virginia
+          then: US-51
+        - when:
+            column: jurisdiction
+            equals: Washington
+          then: US-53
+        - when:
+            column: jurisdiction
+            equals: West Virginia
+          then: US-54
+        - when:
+            column: jurisdiction
+            equals: Wisconsin
+          then: US-55
+        - when:
+            column: jurisdiction
+            equals: Wyoming
+          then: US-56
+        - when:
+            column: jurisdiction
+            equals: New York
+          then: 'not keyed: New York here is New York State without New York City, not the whole state'
+        - when:
+            column: jurisdiction
+            equals: HHS Region 1
+          then: 'not keyed: HHS Region 1 is a group of states, not one place'
+        - when:
+            column: jurisdiction
+            equals: HHS Region 2
+          then: 'not keyed: HHS Region 2 is a group of states, not one place'
+        - when:
+            column: jurisdiction
+            equals: HHS Region 3
+          then: 'not keyed: HHS Region 3 is a group of states, not one place'
+        - when:
+            column: jurisdiction
+            equals: HHS Region 4
+          then: 'not keyed: HHS Region 4 is a group of states, not one place'
+        - when:
+            column: jurisdiction
+            equals: HHS Region 5
+          then: 'not keyed: HHS Region 5 is a group of states, not one place'
+        - when:
+            column: jurisdiction
+            equals: HHS Region 6
+          then: 'not keyed: HHS Region 6 is a group of states, not one place'
+        - when:
+            column: jurisdiction
+            equals: HHS Region 7
+          then: 'not keyed: HHS Region 7 is a group of states, not one place'
+        - when:
+            column: jurisdiction
+            equals: HHS Region 8
+          then: 'not keyed: HHS Region 8 is a group of states, not one place'
+        - when:
+            column: jurisdiction
+            equals: HHS Region 9
+          then: 'not keyed: HHS Region 9 is a group of states, not one place'
+        - when:
+            column: jurisdiction
+            equals: HHS Region 10
+          then: 'not keyed: HHS Region 10 is a group of states, not one place'
+        otherwise:
+          concat:
+          - text: 'not keyed: jurisdiction '
+          - jurisdiction
+          - text: ' is not one this fact knows'
+    semanticType: dimension
+    relationships:
+    - to: dim_place.odcs.yaml#/schema/dim_place/properties/place_key
+  - name: jurisdiction
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: Where the people who died lived, exactly as NCHS names it.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: jurisdiction
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: partial_place_note
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: 'Where the jurisdiction covers only part of the place of the same name, what it covers: New York
+      is New York State without New York City. Empty for every other jurisdiction.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: jurisdiction_partial_note
+    - property: mayBeEmpty
+      value: true
+  - name: age_group
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'NCHS''s age group: All Ages, 0-17 years, 18-64 years or 65 years and over. All Ages holds the
+      other three.'
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: age_group
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: week_ending_date
+    physicalType: DATE
+    logicalType: date
+    required: true
+    description: The Saturday that ends the week.
+    customProperties:
+    - property: role
+      value: dimension
+    - property: sourceField
+      value: week_ending_date
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: mmwr_year
+    physicalType: INTEGER
+    logicalType: integer
+    required: true
+    description: The MMWR year of the week.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: mmwr_year
+  - name: mmwr_week
+    physicalType: INTEGER
+    logicalType: integer
+    required: true
+    description: The MMWR week number (1 to 53).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: mmwr_week
+  - name: period_group
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: NCHS's kind of period, 'By Week' on every row.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: period_group
+  - name: is_total_row
+    physicalType: BOOLEAN
+    logicalType: boolean
+    required: true
+    description: True on the United States and HHS region rows and on All Ages rows, which hold other rows here;
+      never added to them.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: covid_19_deaths
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Deaths involving COVID-19 (ICD-10 code U07.1), as NCHS published it (provisional). Empty where
+      NCHS suppressed a count from 1 to 9, never a zero.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: covid_19_deaths
+    - property: unit
+      value: deaths
+  - name: covid_19_deaths_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Why covid_19_deaths is or isn''t there: ''published''; suppressed by NCHS where the count is empty
+      and the note is on the row; or empty with no note. It removes nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: covid_19_deaths
+            filled: true
+          then: published
+        - when:
+            column: footnote
+            filled: true
+          then: suppressed by NCHS (a count from 1 to 9), never a zero
+        otherwise: 'not published: empty with no suppression note'
+  - name: pneumonia_deaths
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Deaths with pneumonia (ICD-10 codes J12.0-J18.9), leaving out deaths that also involve influenza
+      (NCHS technical notes), as NCHS published it (provisional). Empty where
+      NCHS suppressed a count from 1 to 9, never a zero.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: pneumonia_deaths
+    - property: unit
+      value: deaths
+  - name: pneumonia_deaths_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Why pneumonia_deaths is or isn''t there: ''published''; suppressed by NCHS where the count is
+      empty and the note is on the row; or empty with no note. It removes nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: pneumonia_deaths
+            filled: true
+          then: published
+        - when:
+            column: footnote
+            filled: true
+          then: suppressed by NCHS (a count from 1 to 9), never a zero
+        otherwise: 'not published: empty with no suppression note'
+  - name: influenza_deaths
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Deaths with influenza (ICD-10 codes J09-J11), as NCHS published it (provisional). Empty where NCHS
+      suppressed a count from 1 to 9, never a zero.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: influenza_deaths
+    - property: unit
+      value: deaths
+  - name: influenza_deaths_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Why influenza_deaths is or isn''t there: ''published''; suppressed by NCHS where the count is
+      empty and the note is on the row; or empty with no note. It removes nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: influenza_deaths
+            filled: true
+          then: published
+        - when:
+            column: footnote
+            filled: true
+          then: suppressed by NCHS (a count from 1 to 9), never a zero
+        otherwise: 'not published: empty with no suppression note'
+  - name: pneumonia_or_influenza_deaths
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Deaths with pneumonia or influenza (NCHS gives no ICD codes for this column), as NCHS published
+      it (provisional). Empty where NCHS suppressed a count from 1 to 9, never a zero.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: pneumonia_or_influenza
+    - property: unit
+      value: deaths
+  - name: pneumonia_or_influenza_deaths_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Why pneumonia_or_influenza_deaths is or isn''t there: ''published''; suppressed by NCHS where
+      the count is empty and the note is on the row; or empty with no note. It removes nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: pneumonia_or_influenza
+            filled: true
+          then: published
+        - when:
+            column: footnote
+            filled: true
+          then: suppressed by NCHS (a count from 1 to 9), never a zero
+        otherwise: 'not published: empty with no suppression note'
+  - name: pneumonia_influenza_or_covid_19_deaths
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Deaths with pneumonia, influenza or COVID-19 (ICD-10 codes J12.0-J18.9, J09-J11, U07.1), as NCHS
+      published it (provisional). Empty where NCHS suppressed a count from 1 to 9, never a zero.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: pneumonia_influenza_or_covid
+    - property: unit
+      value: deaths
+  - name: pneumonia_influenza_or_covid_19_deaths_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Why pneumonia_influenza_or_covid_19_deaths is or isn''t there: ''published''; suppressed by NCHS
+      where the count is empty and the note is on the row; or empty with no note. It removes nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: pneumonia_influenza_or_covid
+            filled: true
+          then: published
+        - when:
+            column: footnote
+            filled: true
+          then: suppressed by NCHS (a count from 1 to 9), never a zero
+        otherwise: 'not published: empty with no suppression note'
+  - name: all_cause_deaths
+    physicalType: BIGINT
+    logicalType: integer
+    required: false
+    description: Deaths from all causes, as NCHS published it (provisional). Empty where NCHS suppressed a count
+      from 1 to 9, never a zero.
+    customProperties:
+    - property: role
+      value: measure
+    - property: sourceField
+      value: total_deaths
+    - property: unit
+      value: deaths
+  - name: all_cause_deaths_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'Why all_cause_deaths is or isn''t there: ''published''; suppressed by NCHS where the count is
+      empty and the note is on the row; or empty with no note. It removes nothing.'
+    customProperties:
+    - property: role
+      value: attribute
+    - property: derivedBy
+      value:
+        cases:
+        - when:
+            column: total_deaths
+            filled: true
+          then: published
+        - when:
+            column: footnote
+            filled: true
+          then: suppressed by NCHS (a count from 1 to 9), never a zero
+        otherwise: 'not published: empty with no suppression note'
+  - name: suppression_note
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: NCHS's suppression note, exactly as published. Empty where nothing was suppressed.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: footnote
+    - property: mayBeEmpty
+      value: true
+  - name: data_as_of
+    physicalType: DATE
+    logicalType: date
+    required: true
+    description: The date NCHS drew these provisional counts.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: data_as_of
+  - name: period_status
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: 'How final NCHS says the row is: its statement for the whole dataset, "The provisional counts for
+      COVID-19 deaths are based on a current flow of mortality data in the National Vital Statistics System.", quoted
+      on every row.'
+    customProperties:
+    - property: role
+      value: attribute
+  - name: snapshot_id
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The lake load every value in the row came from (hard rule 8).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _snapshot_id
+  - name: raw_sha256
+    physicalType: VARCHAR
+    logicalType: string
+    required: true
+    description: The sha256 of each raw file the row was parsed from, space-separated in fetch order (hard rule
+      8).
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: _raw_sha256
+customProperties:
+- property: unreliableRule
+  value:
+    kind: none
+    description: 'None of its own: the source contract''s suppression rule applies, and each count''s status says
+      why it is empty.'
+- property: openQuestions
+  value:
+  - Every open question of contracts/nchs_resp_deaths_week_age.odcs.yaml applies here.

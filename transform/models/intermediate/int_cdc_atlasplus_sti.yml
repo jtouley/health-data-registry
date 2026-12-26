@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/cdc_atlasplus_sti.odcs.yaml
     contract_id: cdc_atlasplus_sti
-    contract_version: 0.3.0
+    contract_version: 0.3.1
   data_tests:
   - odcs_check:
       name: cdc_atlasplus_sti_has_rows
@@ -75,7 +75,7 @@ models:
           contract: contracts/cdc_atlasplus_sti.odcs.yaml
           checks: 'A row without a count carries a suppression code other than ''Not Suppressed'': on 2026-12-12
             every ''Not Suppressed'' row had a count. A ''Not Suppressed'' row with no count is reported for review;
-            it is still shown (ADR 0018).'
+            it is still shown.'
   - odcs_check:
       name: cdc_atlasplus_sti_indicator_is_an_sti_indicator
       arguments:
@@ -92,7 +92,7 @@ models:
           checks: 'Every indicator is one of the six STI indicators the catalog entry asks for (codebook ids 206,
             207, 208, 213, 214 and 290 on 2026-12-12): every series filters on these exact labels, so a relabelled
             indicator would empty a series without this check. A warning: the other indicators'' rows are still
-            served (ADR 0018), and a code the codebook doesn''t list is also counted by every_code_in_the_codebook.'
+            served, and a code the codebook doesn''t list is also counted by every_code_in_the_codebook.'
   - odcs_check:
       name: cdc_atlasplus_sti_year_decoded
       arguments:
@@ -106,7 +106,7 @@ models:
           contract: contracts/cdc_atlasplus_sti.odcs.yaml
           checks: 'Every row has a year: on 2026-12-12 every declared year id (522 to 546) had a four-digit label
             in CDC''s codebook. A row whose code the codebook doesn''t list, or labels other than as a year, keeps
-            its label in year_label and is reported here; the rest of the dataset is still served (ADR 0018).'
+            its label in year_label and is reported here; the rest of the dataset is still served.'
   - odcs_check:
       name: cdc_atlasplus_sti_suppression_codes_known
       arguments:
@@ -627,8 +627,7 @@ models:
   - name: interval_field_11
     data_type: varchar
     description: Position 11 of each row, as sent. AtlasPlus's page script reads positions 11 to 15 as interval
-      fields for estimated indicators; their meaning is not yet confirmed with CDC (an open question). Empty on
-      every STI row on 2026-12-12.
+      fields for estimated indicators; their meaning isn't established. Empty on every STI row on 2026-12-12.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -639,8 +638,7 @@ models:
   - name: interval_field_12
     data_type: varchar
     description: Position 12 of each row, as sent. AtlasPlus's page script reads positions 11 to 15 as interval
-      fields for estimated indicators; their meaning is not yet confirmed with CDC (an open question). Empty on
-      every STI row on 2026-12-12.
+      fields for estimated indicators; their meaning isn't established. Empty on every STI row on 2026-12-12.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -651,8 +649,7 @@ models:
   - name: interval_field_13
     data_type: varchar
     description: Position 13 of each row, as sent. AtlasPlus's page script reads positions 11 to 15 as interval
-      fields for estimated indicators; their meaning is not yet confirmed with CDC (an open question). Empty on
-      every STI row on 2026-12-12.
+      fields for estimated indicators; their meaning isn't established. Empty on every STI row on 2026-12-12.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -663,8 +660,7 @@ models:
   - name: interval_field_14
     data_type: varchar
     description: Position 14 of each row, as sent. AtlasPlus's page script reads positions 11 to 15 as interval
-      fields for estimated indicators; their meaning is not yet confirmed with CDC (an open question). Empty on
-      every STI row on 2026-12-12.
+      fields for estimated indicators; their meaning isn't established. Empty on every STI row on 2026-12-12.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -675,8 +671,7 @@ models:
   - name: interval_field_15
     data_type: varchar
     description: Position 15 of each row, as sent. AtlasPlus's page script reads positions 11 to 15 as interval
-      fields for estimated indicators; their meaning is not yet confirmed with CDC (an open question). Empty on
-      every STI row on 2026-12-12.
+      fields for estimated indicators; their meaning isn't established. Empty on every STI row on 2026-12-12.
     meta:
       logical_type: string
       physical_type: VARCHAR

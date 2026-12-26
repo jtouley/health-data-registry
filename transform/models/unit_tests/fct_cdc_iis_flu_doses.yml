@@ -1,0 +1,20 @@
+# A published 0 is published; an empty cell says so and is never a 0 (hard rule 2).
+version: 2
+unit_tests:
+- name: fct_cdc_iis_flu_doses_says_whether_each_figure_was_published
+  model: fct_cdc_iis_flu_doses
+  given:
+  - input: ref('int_cdc_iis_flu_doses')
+    format: sql
+    rows: |
+      select '2025-26' as "current_season", 'MAY' as "month", 'Ohio' as "jurisdiction", '18+ years' as "age_group_label", cast(0 as bigint) as "numerator", cast(10 as bigint) as "population", cast(0.0 as double) as "estimate", 'l' as "legend", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      union all
+      select '2026-27', 'JUN', 'Ohio', '18+ years', cast(null as bigint), cast(null as bigint), cast(null as double), 'l', 's1', 'h1'
+  - input: ref('int_cdc_iis_flu_doses_place_keys')
+    format: sql
+    rows: |
+      select 'Ohio' as "jurisdiction", 'US-39' as "place_key"
+  expect:
+    rows:
+    - {current_season: '2025-26', estimate: 0.0, estimate_status: published, place_key: US-39}
+    - {current_season: '2026-27', estimate: null, estimate_status: "not published: the publisher's cell is empty", place_key: US-39}

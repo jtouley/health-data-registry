@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_sti_annual
 name: "STI Surveillance, 2024 (Provisional): STI cases by year, rates by sex and syphilis cases by stage and sex, United States, 2015-2024"
-version: 0.3.2
+version: 0.4.1
 status: draft
 domain: infectious_disease
 description:
@@ -11,6 +11,8 @@ description:
   limitations: "National only (50 states and DC); 2024 provisional as of August 14, 2025; a later edition replaces this file at a new address."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://www.cdc.gov/sti-statistics/annual/index.html", description: "The report page: what the figures cover, the table footnotes and why 2024 is national and provisional (read 2026-12-05)"}
+context:
+  instructions: "National STI figures from CDC's STI Surveillance, 2015 to 2024 (50 states and DC): cases by year, rates by sex, and syphilis cases by stage and sex. There are no states or counties here."
 servers:
   - id: www_cdc_gov
     server: www.cdc.gov
@@ -23,6 +25,36 @@ schema:
     logicalType: object
     description: "Six spreadsheets of the zip in one long table, each row naming the member it came from (data_file, added by the adapter), read from each member's sheet 'Data' with its two footer rows (a blank row and the provisional note) left out by the catalogued layout. 'STI - Cases by Year': one row per infection and year, 30 rows. 'CT', 'GC' and 'PS Syphilis - Rates by Sex': one row per year and sex (Men, Women, Total), 30 rows each. 'Syphilis - Cases Women' and 'Syphilis - Cases Men by Stage and Year': one row per year and stage, 30 rows each. 180 rows on 2026-12-12."
     dataGranularityDescription: "spreadsheet x STI (cases and rate files) x year x sex (rate and stage files) x syphilis stage (stage files)"
+    context:
+      instructions: "One row is one published figure from one of six spreadsheets. Choose the spreadsheet (data_file) first, then the infection, sex or stage, and year."
+      constraints:
+        - id: files-are-different-tables
+          constraint: "Do not add figures across spreadsheets without saying they are different tables that count some cases again."
+        - id: total-is-not-men-plus-women
+          constraint: "Do not add Men and Women to make the Total. The Total includes cases with sex missing, and rates are not additive."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/sti-statistics/annual/index.html"}
+        - id: ps-is-not-all-syphilis
+          constraint: "Do not give primary and secondary syphilis as all syphilis. Total syphilis is every stage and congenital syphilis."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/sti-statistics/annual/index.html"}
+        - id: stage-counts-are-one-sex
+          constraint: "Do not give a stage count as everyone's. Each stage file counts women or men only, and CDC's all-sexes stage file is not read."
+        - id: 2024-is-provisional
+          constraint: "Do not present 2024 as final. It is provisional as of August 14, 2025."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/sti-statistics/annual/index.html"}
+        - id: covid-years
+          constraint: "Do not read a change across the COVID-19 years without saying CDC calls those case data hard to interpret."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/sti-statistics/annual/index.html"}
+      verifiedStatements:
+        - question: "How many cases of chlamydia, gonorrhea and syphilis were reported in the United States each year, 2020 to 2024?"
+          answer: "SELECT sti, year, cases FROM cdc_sti_annual WHERE data_file = 'Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx' AND year >= '2020' ORDER BY sti, year"
+        - question: "What were CDC's gonorrhea rates for men, for women and in total, 2020 to 2024?"
+          answer: "SELECT sex, year, rate FROM cdc_sti_annual WHERE data_file = 'Public Spreadsheets/GC - Rates by Sex (US 2015-2024).xlsx' AND year >= '2020' ORDER BY sex, year"
+        - question: "How many syphilis cases of each stage were reported among women, 2020 to 2024?"
+          answer: "SELECT syphilis_stage, year, cases FROM cdc_sti_annual WHERE data_file = 'Public Spreadsheets/Syphilis - Cases Women by Stage and Year (US 2015-2024).xlsx' AND year >= '2020' ORDER BY syphilis_stage, year"
     customProperties:
       - property: totalRows
         value: "sex = 'Total'"
@@ -70,22 +102,36 @@ schema:
         dimension: uniqueness
         severity: error
         type: sql
-        description: "One row per spreadsheet, infection, year, sex and stage: the cases file is laid out as one count per infection per year, each rate file as one rate per year and sex, and each stage file as one count per year and stage (exact structural facts of the sheets, read 2026-12-12)."
-        query: "SELECT COUNT(*) FROM (SELECT data_file, sti, year, sex, syphilis_stage FROM {object} GROUP BY data_file, sti, year, sex, syphilis_stage HAVING COUNT(*) > 1)"
+        description: "One row per spreadsheet, infection, year, sex and stage: the cases file is laid out as one count per infection per year, each rate file as one rate per year and sex, and each stage file as one count per year and stage (exact structural facts of the sheets, read 2026-12-12). A row with a blank label is left to each_file_has_the_values_it_always_fills: two blanks are two gaps, not one key twice."
+        query: "SELECT COUNT(*) FROM (SELECT data_file, sti, year, sex, syphilis_stage FROM {object} WHERE (sti IS NOT NULL OR data_file LIKE '%by Stage and Year%') AND (sex IS NOT NULL OR data_file LIKE '%Cases by Year%') AND (syphilis_stage IS NOT NULL OR data_file NOT LIKE '%by Stage and Year%') GROUP BY data_file, sti, year, sex, syphilis_stage HAVING COUNT(*) > 1)"
         mustBe: 0
       - id: each_file_fills_its_own_fields
         dimension: consistency
         severity: error
         type: sql
-        description: "Structural fact of the six sheets (read 2026-12-12): the cases file has STI, Year and Cases; each rate file STI, Year, Sex and Rate; each stage file Year, Sex, Syphilis Stage and Cases. A row with a value its file has no column for, or without one its file always fills, means the layout changed."
-        query: "SELECT COUNT(*) FROM {object} WHERE NOT COALESCE(CASE WHEN data_file = 'Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx' THEN sti IS NOT NULL AND cases IS NOT NULL AND sex IS NULL AND rate IS NULL AND syphilis_stage IS NULL WHEN data_file IN ('Public Spreadsheets/CT - Rates by Sex (US 2015-2024).xlsx', 'Public Spreadsheets/GC - Rates by Sex (US 2015-2024).xlsx', 'Public Spreadsheets/PS Syphilis - Rates by Sex (US 2015-2024).xlsx') THEN sti IS NOT NULL AND sex IS NOT NULL AND rate IS NOT NULL AND cases IS NULL AND syphilis_stage IS NULL WHEN data_file IN ('Public Spreadsheets/Syphilis - Cases Women by Stage and Year (US 2015-2024).xlsx', 'Public Spreadsheets/Syphilis - Cases Men by Stage and Year (US 2015-2024).xlsx') THEN sti IS NULL AND rate IS NULL AND sex IS NOT NULL AND syphilis_stage IS NOT NULL AND cases IS NOT NULL ELSE false END, false)"
+        description: "Structural fact of the six sheets (read 2026-12-12): the cases file has STI, Year and Cases; each rate file STI, Year, Sex and Rate; each stage file Year, Sex, Syphilis Stage and Cases. A value in a column its file doesn't have, or a row from a file this contract doesn't read, means the layout changed. A blank cell is each_file_has_the_values_it_always_fills."
+        query: "SELECT COUNT(*) FROM {object} WHERE NOT COALESCE(CASE WHEN data_file = 'Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx' THEN sex IS NULL AND rate IS NULL AND syphilis_stage IS NULL WHEN data_file IN ('Public Spreadsheets/CT - Rates by Sex (US 2015-2024).xlsx', 'Public Spreadsheets/GC - Rates by Sex (US 2015-2024).xlsx', 'Public Spreadsheets/PS Syphilis - Rates by Sex (US 2015-2024).xlsx') THEN cases IS NULL AND syphilis_stage IS NULL WHEN data_file IN ('Public Spreadsheets/Syphilis - Cases Women by Stage and Year (US 2015-2024).xlsx', 'Public Spreadsheets/Syphilis - Cases Men by Stage and Year (US 2015-2024).xlsx') THEN sti IS NULL AND rate IS NULL ELSE false END, false)"
+        mustBe: 0
+      - id: no_file_loses_a_whole_column
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "No spreadsheet's own figure column is empty on every row. One blank cell is a gap, kept and reported (each_file_has_the_values_it_always_fills); a whole empty column means the layout changed."
+        query: "SELECT COUNT(*) FROM (SELECT data_file FROM {object} GROUP BY data_file HAVING COUNT(cases) = 0 AND COUNT(rate) = 0)"
+        mustBe: 0
+      - id: each_file_has_the_values_it_always_fills
+        dimension: completeness
+        severity: warn
+        type: sql
+        description: "Every row had a value in each column its file has (read 2026-12-12). A blank one is a gap: the row is kept and shown as CDC sent it (ADR 0018), and reported for review."
+        query: "SELECT COUNT(*) FROM {object} WHERE COALESCE(CASE WHEN data_file = 'Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx' THEN sti IS NULL OR cases IS NULL WHEN data_file IN ('Public Spreadsheets/CT - Rates by Sex (US 2015-2024).xlsx', 'Public Spreadsheets/GC - Rates by Sex (US 2015-2024).xlsx', 'Public Spreadsheets/PS Syphilis - Rates by Sex (US 2015-2024).xlsx') THEN sti IS NULL OR sex IS NULL OR rate IS NULL WHEN data_file IN ('Public Spreadsheets/Syphilis - Cases Women by Stage and Year (US 2015-2024).xlsx', 'Public Spreadsheets/Syphilis - Cases Men by Stage and Year (US 2015-2024).xlsx') THEN sex IS NULL OR syphilis_stage IS NULL OR cases IS NULL END, false)"
         mustBe: 0
       - id: each_file_holds_its_own_labels
         dimension: consistency
         severity: error
         type: sql
-        description: "Structural fact of the six sheets (read 2026-12-12): the chlamydia, gonorrhea and primary and secondary syphilis rate files hold only their own infection, each with the sexes Men, Women and Total; the women's stage file writes its sex 'Female' and the men's 'Male'; the cases file holds Chlamydia, Gonorrhea and Total syphilis. So a series filtered to one file, infection and sex reads only the file it names."
-        query: "SELECT COUNT(*) FROM {object} WHERE NOT COALESCE(CASE WHEN data_file = 'Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx' THEN sti IN ('Chlamydia', 'Gonorrhea', 'Total syphilis') WHEN data_file = 'Public Spreadsheets/CT - Rates by Sex (US 2015-2024).xlsx' THEN sti = 'Chlamydia' AND sex IN ('Men', 'Women', 'Total') WHEN data_file = 'Public Spreadsheets/GC - Rates by Sex (US 2015-2024).xlsx' THEN sti = 'Gonorrhea' AND sex IN ('Men', 'Women', 'Total') WHEN data_file = 'Public Spreadsheets/PS Syphilis - Rates by Sex (US 2015-2024).xlsx' THEN sti = 'Primary and secondary syphilis' AND sex IN ('Men', 'Women', 'Total') WHEN data_file = 'Public Spreadsheets/Syphilis - Cases Women by Stage and Year (US 2015-2024).xlsx' THEN sex = 'Female' WHEN data_file = 'Public Spreadsheets/Syphilis - Cases Men by Stage and Year (US 2015-2024).xlsx' THEN sex = 'Male' ELSE false END, false)"
+        description: "Structural fact of the six sheets (read 2026-12-12): the chlamydia, gonorrhea and primary and secondary syphilis rate files hold only their own infection, each with the sexes Men, Women and Total; the women's stage file writes its sex 'Female' and the men's 'Male'; the cases file holds Chlamydia, Gonorrhea and Total syphilis. So a series filtered to one file, infection and sex reads only the file it names. A blank infection or sex is not another label: it is left to each_file_has_the_values_it_always_fills."
+        query: "SELECT COUNT(*) FROM {object} WHERE NOT COALESCE(CASE WHEN data_file = 'Public Spreadsheets/STI - Cases by Year (US 2015-2024).xlsx' THEN COALESCE(sti IN ('Chlamydia', 'Gonorrhea', 'Total syphilis'), true) WHEN data_file = 'Public Spreadsheets/CT - Rates by Sex (US 2015-2024).xlsx' THEN COALESCE(sti = 'Chlamydia', true) AND COALESCE(sex IN ('Men', 'Women', 'Total'), true) WHEN data_file = 'Public Spreadsheets/GC - Rates by Sex (US 2015-2024).xlsx' THEN COALESCE(sti = 'Gonorrhea', true) AND COALESCE(sex IN ('Men', 'Women', 'Total'), true) WHEN data_file = 'Public Spreadsheets/PS Syphilis - Rates by Sex (US 2015-2024).xlsx' THEN COALESCE(sti = 'Primary and secondary syphilis', true) AND COALESCE(sex IN ('Men', 'Women', 'Total'), true) WHEN data_file = 'Public Spreadsheets/Syphilis - Cases Women by Stage and Year (US 2015-2024).xlsx' THEN COALESCE(sex = 'Female', true) WHEN data_file = 'Public Spreadsheets/Syphilis - Cases Men by Stage and Year (US 2015-2024).xlsx' THEN COALESCE(sex = 'Male', true) ELSE false END, false)"
         mustBe: 0
     properties:
       - name: data_file
@@ -235,9 +281,19 @@ customProperties:
       - "Next edition: the final 2024 data (CDC expects 2026) and later reports will be new files at new addresses (this one is under media/files/2025/09/). Whether the layout and the member name stay the same is not known; a maintainer updates api_url and zip_member."
       - "The year '2024*': the '*' marks a provisional year (the file's footnote). A later edition may mark a different year; the mart's provisional label reads '2024*' as the footnote says, and a new edition's mark is a maintainer's update."
       - "Case definitions: which CSTE case definitions apply to each year (chlamydia, gonorrhea, syphilis stages, congenital syphilis) is in the report's technical notes, not in the file. Maintainer to read them and add caseDefinitions."
-      - "Total syphilis: the report page's footnote (all stages and congenital syphilis) is read from the page table, whose 2020-2024 totals equal this file's. Earlier years (2015-2019) are only in the file; is the definition the same?"
       - "Rates by sex: CDC states the rates are per 100,000 population and that 2024's use 2024 population denominators, but not which population estimates (Census vintage) the denominators are. Maintainer to read the technical notes."
       - "Sex labels: the rate files write 'Men' and 'Women' and the stage files 'Male' and 'Female'. The report page's table puts the stage files' counts under Men and Women, so they appear to be the same groups; whether CDC means sex at birth or reported sex is not stated."
       - "Stage files: CDC's all-sexes file ('Syphilis - Cases by Stage and Year') is not read yet: its sheet has two unlabelled columns (a yearly total and a percent change). The women's and men's stage counts leave out cases of missing or unknown sex, so they never add up to the all-sexes figures."
       - "No GBD key is proposed for primary and secondary syphilis or for the syphilis stages: GBD's Syphilis cause counts every stage and congenital syphilis, so a stage is not that cause's figure. Maintainer to decide."
       - "Proposed GBD keys (catalog gbd.causes): Chlamydia to 'Chlamydial infection', Gonorrhea to 'Gonococcal infection', Total syphilis to 'Syphilis'. GBD's syphilis includes congenital syphilis; maintainer to confirm."
+  - property: evidence
+    value:
+      - retrieved_at: '2026-12-26'
+        url: https://www.cdc.gov/sti-statistics/media/pdfs/2025/09/2023_STI_Surveillance_Report_FINAL_508.pdf
+        quotes:
+        - Rates of total syphilis include syphilis of all stages and congenital syphilis.
+        supports: Total syphilis definition and the 2018 stage reclassification. Read for what Men and Women mean;
+          the parts read don't say (the Technical Notes were not readable).
+      - retrieved_at: "2026-12-25"
+        url: "https://www.cdc.gov/sti-statistics/annual/index.html"
+        supports: "The context's stored answers. For 2020 to 2024 the report page's table prints the same cases of chlamydia, gonorrhea and total syphilis, the same gonorrhea rates for men, women and in total, and the same syphilis cases among women at each of the three stages (all 15 figures)."

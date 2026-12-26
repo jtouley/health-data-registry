@@ -19,7 +19,9 @@ from typing import Any
 import duckdb
 import yaml
 
-from health_data_registry.registry import SemanticModel, unpinned_non_additive
+from health_data_registry.adapters import pages
+from health_data_registry.crawl import fetcher, shared_robots
+from health_data_registry.registry import SemanticModel, load_registry, unpinned_non_additive
 from health_data_registry.staging import PLAIN_NUMBER, ungroup, ungrouped_sql
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -36,6 +38,13 @@ def load(dataset_id: str) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any
     con = yaml.safe_load((ROOT / cat["contract"]).read_text(encoding="utf-8"))
     sem = yaml.safe_load((ROOT / cat["semantic_model"]).read_text(encoding="utf-8"))
     return cat, con, sem
+
+
+def as_refreshed(dataset_id: str) -> list[dict[str, Any]]:
+    """Every record of a source, read the way a refresh reads it: the catalog's own host, the polite getter."""
+    reg = load_registry()
+    got = pages(reg.get(dataset_id).entry, fetcher(reg, None, robots=shared_robots(reg)))
+    return [r for page in got for r in page.records]
 
 
 def get_bytes(cat: Mapping[str, Any], url: str) -> bytes:
@@ -56,6 +65,18 @@ def get_json(cat: Mapping[str, Any], url: str) -> Any:
 
 def with_query(base: str, params: Mapping[str, str]) -> str:
     return base + "?" + urllib.parse.urlencode(params, quote_via=urllib.parse.quote)
+
+
+def soql(cat: Mapping[str, Any], query: str) -> Any:
+    """The rows one SoQL query of a Socrata source returns."""
+    return get_json(cat, with_query(cat["source"]["api_url"], {"$query": query}))
+
+
+def load_socrata(dataset_id: str, query: str) -> tuple[Any, Any, Any, Any, Any]:
+    """load(), the rows of one SoQL query, and the dataset's Socrata metadata."""
+    cat, con, sem = load(dataset_id)
+    meta = get_json(cat, f"https://{cat['source']['host']}/api/views/{cat['source']['dataset']}.json")
+    return cat, con, sem, soql(cat, query), meta
 
 
 def schema(con: Mapping[str, Any]) -> dict[str, Any]:

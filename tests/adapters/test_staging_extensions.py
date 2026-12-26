@@ -472,7 +472,11 @@ def test_codebook_decode_reads_and_explains_its_fields() -> None:
             [{"name": "header_row_finder", "hook": "locate", "args": {"first_cell": "x"}}] * 2,
             "twice",
         ),
-        ("tableau", [{"name": "wide_to_long", "hook": "staging", "args": ARGS}], "does not run"),
+        (
+            "tableau",
+            [{"name": "header_row_finder", "hook": "locate", "args": {"first_cell": "x"}}],
+            "does not run",
+        ),
     ],
 )
 def test_a_catalog_entry_choosing_extensions_badly_is_refused(
@@ -554,14 +558,6 @@ def test_a_contract_key_without_the_unpivots_key_field_is_refused(tmp_path: Path
 
     with pytest.raises(RegistryError, match="primary key includes the column reading year"):
         load_registry(write_registry(tmp_path / "nokey", catalog=WIDE_CATALOG))
-
-
-def test_reshape_and_a_staging_extension_together_are_refused() -> None:
-    from tests.adapters.helpers import entry
-
-    with pytest.raises(ValidationError, match="reshapes its file once"):
-        entry("https_csv", None, reshape={"wide_to_long": {"keep": ["STATE"], "stubs": ["POP"], "key_field": "YEAR"}},
-              extensions=[{"name": "wide_to_long", "hook": "staging", "args": ARGS}])  # fmt: skip
 
 
 def test_an_html_table_row_field_the_contract_does_not_read_is_refused(tmp_path: Path) -> None:
@@ -720,7 +716,7 @@ def test_the_generated_docs_say_what_staging_extensions_do(wide: Dataset) -> Non
     table = yaml.safe_load(raw_sources(cast(Registry, [wide])))["sources"][0]["tables"][0]
     docs = {c["name"]: c["description"] for c in table["columns"]}
     assert "the value of m1 for year = 2023" in docs["m12023"] and "into cases" in docs["m12023"]
-    assert "staging reshapes it (wide_to_long)" in table["description"]
+    assert "as the publisher laid them out; staging reshapes them (wide_to_long)" in table["description"]
     model = yaml.safe_load(staging_yml(wide))["models"][0]
     assert model["meta"]["staging_extensions"] == [
         {"name": "wide_to_long", "hook": "staging", "rows_per_row": 2, "adds_to_grain": ["year"]}

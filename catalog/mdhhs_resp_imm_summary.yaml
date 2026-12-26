@@ -55,6 +55,13 @@ caveats:
 - The Summary maps are a separate source.
 - michigan.gov's terms forbid copying its content without the State's written permission; the terms are shown with every
   answer.
+- "MDHHS computes coverage from the number of people vaccinated and titles its dose charts doses administered; it
+  doesn't say which of the two the running count in the data is."
+- "The coverage bars include a row at 100 that sets the chart's scale; it is not a coverage figure."
+- Coverage is people with a vaccination recorded in Michigan's registry (MCIR), divided by the 2020 Census
+  estimate of the group. Doses for adults 20 and older need not be reported, and doses from federal providers
+  or other states may be missing, so coverage may be undercounted. MDHHS says some estimates may look higher
+  than expected, especially for groups the Census may undercount.
 gbd:
   location_column: null
   causes:

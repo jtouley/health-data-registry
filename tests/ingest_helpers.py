@@ -5,7 +5,9 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Callable
 from datetime import UTC, datetime
+from fnmatch import fnmatch
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from health_data_registry import checkpoint
@@ -15,6 +17,36 @@ from health_data_registry.store import RawFetch
 def response(url: str) -> RawFetch:
     body = url.encode()
     return RawFetch(url, body, hashlib.sha256(body).hexdigest(), datetime(2026, 1, 1, tzinfo=UTC))
+
+
+class FakeHub:
+    """Private datasets held in memory: what was uploaded is what a later download writes."""
+
+    def __init__(self, private: bool = True) -> None:
+        self.private, self.calls = private, []
+        self.repos: dict[str, dict[str, bytes]] = {}
+
+    def repo_info(self, repo_id: str, repo_type: str) -> Any:
+        return SimpleNamespace(private=self.private)
+
+    def snapshot_download(self, repo_id: str, **kw: Any) -> None:
+        assert kw["repo_type"] == "dataset"
+        self.calls.append(("get", repo_id, tuple(kw["allow_patterns"])))
+        for name, content in self.repos.get(repo_id, {}).items():
+            if any(fnmatch(name, p) for p in kw["allow_patterns"]):
+                target = Path(kw["local_dir"]) / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(content)
+
+    def upload_folder(self, **kw: Any) -> None:
+        assert kw["repo_type"] == "dataset"  # HfApi's default is a model repo
+        self.calls.append(("put", kw["repo_id"], tuple(kw["allow_patterns"])))
+        folder = Path(kw["folder_path"])
+        for path in folder.rglob("*"):
+            name = path.relative_to(folder).as_posix()
+            wanted = any(fnmatch(name, p) for p in kw["allow_patterns"])
+            if path.is_file() and wanted and not any(fnmatch(name, p) for p in kw["ignore_patterns"]):
+                self.repos.setdefault(kw["repo_id"], {})[name] = path.read_bytes()
 
 
 class Recording:

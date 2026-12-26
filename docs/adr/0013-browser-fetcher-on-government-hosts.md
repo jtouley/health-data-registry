@@ -82,3 +82,37 @@ other catalogued host the controls are the host allowlist and the public-address
 Chromium then resolves the name again itself, so a DNS answer that changes between the two is not caught. Under an
 egress proxy nothing is pinned, and the proxy's own policy is the control. The message of commit 4b41b2a ("DNS
 pinning") said more than that.
+
+## Amendment note, 26 Dec 2026: pictures of Tableau tabs are kept and scanned
+
+The maintainer's decision, 26 Dec 2026
+([#1274](https://github.com/jtouley/health-data-registry/issues/1274)): "I think for tableau, we need to store
+screenshots and then scan them too". A dashboard's data don't carry its footnotes, definitions, tab names or printed
+totals, so a change to them, or a miss when a source was written, went unseen.
+
+- A **scheduled job** that reads a Tableau source also keeps a picture of each tab it reads, and of the notes tab
+  where the catalog names one (`tableau.notes_view`), with address, time and sha256, in that source's private store
+  (the sources read live: their own folder of the shared private dataset of saved tables). The picture is taken in
+  the same page load as the data; the notes tab is one more load, at the same pace. A hosted answer never takes or
+  stores a picture.
+- **A picture never costs data.** The load's outcome is settled before the page is drawn; rows and saved tables are
+  stored and uploaded before the notes tab is opened or anything is scanned, and pictures go up on their own. A
+  refusal on any load still stops further requests to that host.
+- For a pictured load, images and fonts are loaded too, but only where no name other than the page's own host
+  resolves (no egress proxy), so one that redirects elsewhere is never requested. Text, height and size of a picture
+  are bounded.
+- A Tableau source's browser opens only the tabs its catalog entry lists; a test holds the list for every source.
+- A new picture is kept only when its wording (times of day left out) or a printed-total check differs from the
+  newest kept one, so a clock or a map tile adds nothing. Without text recognition the page's own text decides.
+- The **scan** reads the page's own text, then what is only drawn with Tesseract, a fixed offline program the job
+  installs at a pinned version. No language model or outside service sees a picture, and the server doesn't depend on
+  Tesseract.
+- New and changed lines are listed in the private record for a person; the job's log gets counts. A total printed on
+  the page is compared with the same total in the data read, where the catalog declares it
+  (`tableau.printed_totals`): a data check that is reported and blocks nothing. Nothing from a scan enters a contract,
+  a stored value or an answer by itself (hard rule 9).
+- An exposure-site tab is on no source's list, so it is never opened.
+- A pull request that changes the fill workflow reads one source, not every publisher.
+
+This adds the picture and its text to what is kept. It does not change the decision of 23 Dec 2026: a dashboard's raw
+data response is still never stored.

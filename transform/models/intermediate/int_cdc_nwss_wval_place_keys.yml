@@ -9,7 +9,7 @@ models:
     - intermediate
   meta:
     contract: contracts/cdc_nwss_wval.odcs.yaml
-    contract_version: 0.3.0
+    contract_version: 0.3.1
   data_tests:
   - one_row_per_key:
       name: int_cdc_nwss_wval_place_keys_one_row_per_label
@@ -21,7 +21,7 @@ models:
     data_type: varchar
     description: The state, District of Columbia, US territory or Freely Associated State the treatment plant is
       in, by full name as published (such as Michigan, District of Columbia, Guam). The column description says
-      a 2-letter abbreviation, but every row had the full name on 2026-12-02 (see openQuestions).
+      a 2-letter abbreviation, but every row had the full name on 2026-12-02.
   - name: row_count
     data_type: bigint
     description: How many of the source's rows carry this label.

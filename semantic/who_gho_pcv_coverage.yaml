@@ -1,0 +1,65 @@
+dataset: who_gho_pcv_coverage
+version: 0.1.0
+dimensions:
+- name: place
+  column: spatial_dim
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries beside them
+  description: Country (ISO3) or WHO aggregate.
+- name: place_type
+  column: spatial_dim_type
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries
+  description: COUNTRY or WHO's aggregate kind.
+- name: year
+  column: time_dim
+  type: time
+  grain: year
+  non_additive: false
+  description: Calendar year.
+measures:
+- name: pcv_coverage
+  column: numeric_value
+  kind: percent
+  unit: percent of eligible infants
+  description: The percentage of eligible infants given the second or third dose (as the national schedule sets)
+    of pneumococcal conjugate vaccine (WHO/UNICEF estimates).
+metrics:
+- name: pcv_coverage
+  description: Pneumococcal conjugate vaccine, completed infant doses (WHO/UNICEF estimate, %).
+  measure: pcv_coverage
+  aggregation: none
+  exclude_total_rows: false
+  filters: []
+  uncertainty: none
+  uncertainty_reason: WHO publishes this indicator without a range.
+series:
+- condition: PCV3
+  label: Pneumococcal conjugate vaccine, completed infant doses (WHO/UNICEF estimate, %)
+  metric: pcv_coverage
+  measure: percent
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - coverage
+  - vaccine
+  - vaccination
+  - vaccinated
+  - immunization
+covers_ages:
+  groups:
+  - childhood
+  said: young children
+vaccination_coverage:
+- pcv_coverage
+condition_synonyms:
+- synonym: PCV
+  labels:
+  - Pneumococcal conjugate second or third-dose vaccines (PCVc) immunization coverage by the locally recommended
+    age (%) (WUENIC)
+  kind: abbreviation
+  source: https://www.who.int/data/gho/data/indicators/indicator-details/GHO/pneumoccocal-conjugate-vaccines-(pcv3)-immunization-coverage-among-1-year-olds-(-)
+  quote: pneumococcal conjugate vaccine (PCVc)
+  note: PCV is the usual short form of pneumococcal conjugate vaccine.

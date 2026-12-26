@@ -60,7 +60,6 @@ PORTAL_TYPES: Final[dict[str, str]] = {
 # blocks). Set on a source of another type, they are refused: one place for each setting.
 LEGACY_FIELDS: Final[dict[str, str]] = {
     "encoding": "https_csv",
-    "reshape": "https_csv",
     "tableau": "tableau",
     "supplements": "doi",
     "enrich_hosts": "doi",
@@ -93,7 +92,7 @@ TYPE_HOOKS: Final[dict[str, frozenset[str]]] = {
     "https_file": frozenset({"resolve", "locate", "staging"}),  # resolve: the link from dataset metadata
     "html_table": frozenset({"parse", "staging"}),
     "pdf_table": frozenset({"parse", "staging"}),  # parse: facts the document prints once, from its text
-    "tableau": frozenset(),
+    "tableau": frozenset({"staging"}),
     "doi": frozenset({"staging"}),
     "dashboard_export": frozenset({"staging"}),
     "eutils": frozenset({"staging"}),
@@ -246,6 +245,25 @@ class SocrataAskBy(Strict):
     date_field: str = Field(pattern=r"^[a-z][a-z0-9_]*$")  # a text or date column written YYYY-MM-DD...
 
 
+class Fetching(Strict):
+    """How a private-store job reads this source's publisher (ingest.py): in small batches, asking for nothing it
+    already holds, and leaving the whole host alone after a refusal."""
+
+    # The most files (documents and spreadsheets) one run asks a host for, shared by the run's jobs on that host;
+    # the next run carries on. Pages aren't files.
+    files_per_run: int = cap(20, ceiling=200)
+    # The least seconds between two requests. It can only slow a read: never under the 10 s of the access policy.
+    file_gap_s: float = Field(default=10.0, ge=10.0, le=3_600.0, allow_inf_nan=False)
+    # After a refusal (401, 403, 429 or a block page), how long no job asks that host for anything.
+    refused_wait_hours: int = cap(168, ceiling=1_440, floor=24)
+    # A scheduled run leaves a source alone for this long after a pass that read everything, and a file with no
+    # edition marker is not asked about again within it.
+    recheck_days: int = cap(6, ceiling=90)
+    # Query parameters whose value changes with each edition of a file (a publisher's revision id): a saved file
+    # whose whole address is unchanged is then never asked for again.
+    version_params: list[str] = Field(default_factory=list)
+
+
 class SocrataConfig(Strict):
     """SODA 2.x: rows per page (this repo's default, 50,000; SODA itself returns 1,000 when no $limit is sent)."""
 
@@ -266,7 +284,7 @@ class ODataConfig(Strict):
 
 
 class HttpsCsvConfig(Strict):
-    """https_csv keeps its settings (``encoding``, ``reshape``) on the shared block for one release; no block."""
+    """https_csv keeps its settings (``encoding``) on the shared block for one release; no block."""
 
 
 def _member_path(v: str, field: str) -> str:
@@ -281,6 +299,19 @@ class PrintedField(Strict):
     field: str = Field(pattern=r"^[a-z][a-z0-9_]{0,40}$")
     row: int = Field(ge=1, le=50)  # 1-based, above the header row
     pattern: str
+
+    @field_validator("pattern")
+    @classmethod
+    def _pattern(cls, v: str) -> str:
+        return safe_pattern(v, groups=1)
+
+
+class FileField(Strict):
+    """A value a file's cells print once ("Data as of ..."), carried on every record of that file
+    (HttpsFileConfig.file_fields)."""
+
+    field: str = Field(pattern=r"^[a-z][a-z0-9_]{0,40}$")
+    pattern: str  # matched whole against each cell; its one group is the value
 
     @field_validator("pattern")
     @classmethod
@@ -711,6 +742,29 @@ class DashboardExportConfig(Strict):
         return self.atlasplus.request
 
 
+class LinkedFiles(Strict):
+    """The files a page links (``api_url`` is that page), for a publisher whose file addresses change with each
+    edition: each link whose whole text matches ``link_text_pattern`` and whose address is in the source's own
+    scope is one file, and the pattern's one group (a county's name) is carried on its records under ``field``.
+
+    Each file is its own request and raw fetch. A file that can't be read is kept as fetched and listed with the
+    load, and the others still load; a load where no file can be read is refused.
+    """
+
+    link_text_pattern: str
+    field: str = Field(pattern=r"^[a-z][a-z0-9_]{0,40}$")
+    max_files: int = cap(1, ceiling=200)
+
+    @field_validator("link_text_pattern")
+    @classmethod
+    def _pattern(cls, v: str) -> str:
+        return safe_pattern(v, groups=1)
+
+
+# The fields of a record read cell by cell (HttpsFileConfig.cells).
+CELL_FIELDS: Final = ("sheet_name", "sheet_row", "sheet_column", "value", "number_format", "merged_range")
+
+
 class HttpsFileConfig(Strict):
     """One file over HTTPS: csv or xlsx, alone, as one named member of a zip archive, or as several named members of
     one zip archive that share one header (``zip_members``, read in the order named, as one table), or that each
@@ -736,7 +790,7 @@ class HttpsFileConfig(Strict):
     # (a member's columns another lacks are absent from its rows), and every record carries the member it came from
     # under this field (metadata the adapter adds, declared in the contract). Never with a declared request.
     member_field: Annotated[str | None, LATER] = Field(default=None, pattern=r"^[a-z][a-z0-9_]{0,40}$")
-    sheet: str | None = None  # xlsx only, and required: by name, never by position
+    sheet: str | None = None  # xlsx only, and required unless cells: by name, never by position
     header_row: int = cap(1, ceiling=1_000)  # 1-based
     # Label rows printed above the header row (a header over several rows: 'Diagnosis, 2024' over 'Persons aged >=13
     # years' over 'No.'): each column's label is its cells in those rows and the header row, top to bottom, joined by
@@ -782,8 +836,29 @@ class HttpsFileConfig(Strict):
     # format json: a larger document is refused; the ceiling is the fetcher's own cap on any body (fetch.get)
     max_document_bytes: int = cap(20_000_000, ceiling=50_000_000)
 
+    # xlsx only: a report sheet that isn't one table (blocks of labelled figures). One record per filled cell
+    # (CELL_FIELDS), every value as stored, so no layout is assumed at load and staging reads the blocks. Without
+    # sheet:, the workbook's only visible sheet is read, and a workbook with several is refused.
+    cells: Annotated[bool, LATER] = False
+    linked: Annotated[LinkedFiles | None, LATER] = None
+    # With cells: every visible sheet is read, in the workbook's order (a report printed over several tabs).
+    every_sheet: Annotated[bool, LATER] = False
+    # With cells: each entry's value, printed in some cell of the file, is added to every record of the file; empty
+    # where no cell prints it, and a file printing two different values is refused.
+    file_fields: Annotated[list[FileField], LATER] = Field(default_factory=list, max_length=5)
+    # With every_sheet: the most visible sheets one workbook is read over. max_rows caps the filled cells, and
+    # max_uncompressed_bytes what is inflated, over all of them together.
+    max_sheets: Annotated[int, LATER] = cap(50, ceiling=200)
+    # Rows of a table with every cell empty are not records (a workbook formatted past its last row).
+    skip_blank_rows: Annotated[bool, LATER] = False
+
     # A declared POST (ADR 0021), for a publisher whose download answers only a POST; absent: a GET, as before.
     request: Annotated[PostRequest | None, LATER] = None
+
+    @property
+    def _sheet_settled(self) -> bool:
+        """Which sheet is read is said: by name, or for cells, as the workbook's only one."""
+        return self.sheet is not None or self.cells
 
     def added_fields(self) -> list[str]:
         """The metadata fields the config adds to every record (row_field, member_field, printed_fields and
@@ -791,10 +866,12 @@ class HttpsFileConfig(Strict):
         return [
             f
             for f in (
+                self.linked.field if self.linked else None,
                 self.row_field,
                 self.member_field,
                 *(p.field for p in self.printed_fields),
                 *(lv.field for lv in self.section_rows),
+                *(f.field for f in self.file_fields),
             )
             if f is not None
         ]
@@ -834,7 +911,7 @@ class HttpsFileConfig(Strict):
             raise ValueError(
                 "expected_sha256 pins one file, so it can't be used with a request that declares more than one body"
             )
-        if (self.format == "xlsx") != (self.sheet is not None):
+        if (self.format == "xlsx") != self._sheet_settled:
             raise ValueError("an xlsx file names its sheet (sheet:), and only an xlsx file does")
         if self.format == "xlsx" and self.encoding != "utf-8":
             raise ValueError("encoding applies to csv only; an xlsx file declares its own")
@@ -902,6 +979,49 @@ class HttpsFileConfig(Strict):
                 raise ValueError(
                     "query_years.echo_field is one of json_records.document_fields, so every row keeps it"
                 )
+        return self
+
+    @model_validator(mode="after")
+    def _cells_alone(self) -> HttpsFileConfig:
+        if self.cells:
+            table: dict[str, Any] = {
+                "header_row": 1,
+                "header_rows_above": 0,
+                "join_header_line_breaks": False,
+                "row_field": None,
+                "label_column": None,
+                "skip_footer_rows": 0,
+                "footer_first_row": None,
+                "zip_member": None,
+                "zip_members": None,
+            }
+            if self.format != "xlsx":
+                raise ValueError("cells applies to an xlsx file only")
+            if self.every_sheet and self.sheet is not None:
+                raise ValueError("every_sheet reads every visible sheet, so no sheet: is named")
+            if (
+                self.printed_fields
+                or self.section_rows
+                or any(getattr(self, k) != v for k, v in table.items())
+            ):
+                raise ValueError(
+                    "cells reads the sheet as it is, so no header, footer, section, row or zip setting applies"
+                )
+        return self
+
+    @model_validator(mode="after")
+    def _cells_and_linked(self) -> HttpsFileConfig:
+        if (self.every_sheet or self.file_fields) and not self.cells:
+            raise ValueError("every_sheet and file_fields apply with cells only")
+        if self.linked is not None and (
+            self.format == "json" or self.request is not None or self.expected_sha256 is not None
+        ):
+            raise ValueError("linked files are csv or xlsx files read with GET, with no pinned sha256")
+        taken = set(CELL_FIELDS) if self.cells else set()
+        if self.linked is not None and self.linked.field in taken:
+            raise ValueError(f"{self.linked.field} is a field every cell record has; name it something else")
+        if clash := sorted(taken & {f.field for f in self.file_fields}):
+            raise ValueError(f"{clash[0]} is a field every cell record has; name it something else")
         return self
 
     @model_validator(mode="after")
@@ -1409,8 +1529,11 @@ class PdfTableSpec(Strict):
     # ruled only: a header of several levels (a condition over its subtypes) is each column's stacked cells joined
     # with this; unset, such a header is refused
     header_separator: str | None = Field(default=None, min_length=1, max_length=10)
+    # ruled only: a further cell a column may hold, matched whole, such as a count with a remark in parentheses
+    # (made-up example: "901 (2)"). The cell is kept as printed and has no number of its own, so no total is checked against it
+    noted_value: Annotated[str | None, LATER] = None
 
-    @field_validator("trailing_total", "section_rows")
+    @field_validator("trailing_total", "section_rows", "noted_value")
     @classmethod
     def _total(cls, v: str | None) -> str | None:
         return None if v is None else safe_pattern(v)
@@ -1440,6 +1563,8 @@ class PdfTableSpec(Strict):
                 "header_separator; "
                 "a table without one is read with cells: ruled"
             )
+        if self.cells != "ruled" and self.noted_value is not None:
+            raise ValueError("noted_value is for a ruled table (cells: ruled)")
         if self.cells == "ruled" and self.trailing_total is not None:
             raise ValueError("a ruled table's total rows are inside its grid; trailing_total is for geometry")
         return self

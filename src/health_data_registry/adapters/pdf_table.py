@@ -75,6 +75,7 @@ from health_data_registry.adapters.pdf_tables import (
 )
 from health_data_registry.adapters.reconcile import FAILED_CHECKS, Row, as_text, failed_cells
 from health_data_registry.isolation import (
+    DEFAULT_REPLY_MB,
     KILL_MARGIN_S,
     Isolation,
     IsolationRefused,
@@ -110,6 +111,7 @@ def spec_of(cfg: PdfTableConfig) -> TableSpec:
         allow_blank=t.allow_blank,
         header_words=frozenset(w.lower() for w in t.header_words),
         section_rows=compile_pattern(t.section_rows) if t.section_rows else None,
+        noted_value=compile_pattern(t.noted_value) if t.noted_value else None,
     )
 
 
@@ -394,7 +396,8 @@ def _report_child(job: Job, conn: Any, memory_bytes: int | None) -> None:
 def reports() -> Isolation:
     """One per process, so a child that won't die is remembered and no further report is started beside it; the
     hosted server's health and restart look at it too (hosted.CallGuard.poison_reasons)."""
-    return Isolation(child=_report_child)
+    # A report's reply is small; the operator's query reply limit (HDR_QUERY_REPLY_MB) is not for it.
+    return Isolation(child=_report_child, reply_mb=DEFAULT_REPLY_MB)
 
 
 _REFUSALS = {

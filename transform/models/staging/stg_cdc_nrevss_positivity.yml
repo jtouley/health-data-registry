@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nrevss_positivity.odcs.yaml
     contract_id: cdc_nrevss_positivity
-    contract_version: 0.3.1
+    contract_version: 0.3.2
     primary_key: &id001
     - week_end
     - pathogen
@@ -54,8 +54,8 @@ models:
     data_type: date
     description: 'The Saturday that ends the MMWR week (column description: ''Date of Saturday of the MMWR week'').
       For COVID-19 and RSV, the week the tests were performed (dataset description: laboratories report ''the total
-      number of SARS-CoV-2 and RSV tests performed that week''); which date puts an influenza test in a week is
-      not stated (see openQuestions).'
+      number of SARS-CoV-2 and RSV tests performed that week''); influenza tests are also placed in the week the
+      test was positive or performed (CDC''s FluView surveillance methods).'
     meta:
       logical_type: date
       physical_type: DATE
@@ -84,7 +84,7 @@ models:
     data_type: double
     description: 'Percent of laboratory tests for the virus that were positive in the week, nationally: positive
       tests divided by all tests, times 100 (dataset description). Counts tests, not people (dataset description).
-      An empty value is kept empty, never read as zero; what CDC means by an empty value is not stated (see openQuestions).'
+      An empty value is kept empty, never read as zero; what CDC means by an empty value is not stated.'
     meta:
       logical_type: number
       physical_type: DOUBLE

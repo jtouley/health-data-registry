@@ -17,7 +17,7 @@ licence:
   # 2026-11-24 on the dashboard). With no terms, nothing is published; the maintainer decided on 23 Dec 2026
   # to keep dated reads in this source's own private store (private_store below).
   id: no-terms-stated
-  name: "no reuse terms stated by the publisher; kept only in a private store, by the maintainer's decision, and never published"
+  name: "no reuse terms stated by the publisher; kept only in a private store, and never published"
   redistribution: false
   terms_url: https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/TimelineCasesDashboard
 citation: "City of Detroit Health Department. City of Detroit Public COVID-19 Dashboard (archived), Timeline Deaths. https://codtableau.detroitmi.gov/t/DHD/views/CityofDetroit-PublicCOVIDDashboard/TimelineCasesDashboard (accessed <retrieved_at>)."
@@ -51,8 +51,12 @@ caveats:
   - "A day with no deaths is also shown as '<16', so the marker never says whether anyone died that day."
   - "The dashboard says 23 deaths have no date of death (read 2026-12-22), so they are on no day."
   - "An archived dashboard: its deaths end on 2026-02-12 and its timestamp reads 'Wednesday, May 27'."
-  - "The Detroit Health Department states no terms for reuse, so nothing is published; the maintainer decided on 23 Dec 2026 to keep a private copy used only to answer questions here."
+  - "The Detroit Health Department states no terms for reuse, so nothing is published; a private copy is used only to answer questions."
   - "Answers read the private copy of the dashboard, read once a week and dated; earlier reads are kept, so figures the dashboard has since replaced or dropped are still there. With no stored read to use, the dashboard is read live for that answer only, without the history."
+  - "The bars are labelled 'Confirmed' but their data field reads 'Confirmed & Probable', and the dashboard doesn't say whether probable deaths are in them."
+  - "The dashboard doesn't say whether a death is counted by residence in Detroit."
+  - "The dashboard data don't say what makes a death a COVID-19 death (death certificate, positive test before death, or both)."
+  - "The deaths are placed on the reported date of death. The dashboard says all numbers are preliminary and subject to change."
 gbd:
   location_column: null
   causes:

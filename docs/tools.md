@@ -37,7 +37,7 @@ The same list, as the server itself describes each tool to Claude:
 
 | Tool | What it gives you |
 |---|---|
-| `list_sources` | What's loaded: one short row per source with its agency, years, places, how often it updates, when it was last fetched and whether the project's maintainer has reviewed how its figures are read, and each licence named once in the notes. geography_level: nation, state, county, country, surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place), sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place), hospital (one hospital building, not the place its patients live in). |
+| `list_sources` | What's loaded: one short row per source with its agency, years, places, how often it updates, when it was last fetched, and each licence named once in the notes. geography_level: nation (the United States as a whole); region (a group of states, such as an HHS or Census region); state (a US state or territory); county (a US county); city (a city or other local area); country (a country or area, as WHO or a reporting-area table lists it); who_region (a WHO region); world (no one place: conference abstracts and published case reports); surveillance_sites (pooled sites such as CDC's Emerging Infections Program, not a whole place); sewershed (a wastewater sampling site: the area draining to one sewage plant, not a whole place); hospital (one hospital building, not the place its patients live in). |
 | `search_datasets` | Datasets that fit a topic (e.g. "legionella", "syphilis in states"), ranked, each with a one-line reason. |
 | `describe_dataset` | A source explained in clinical words: what one row is, the conditions and case definitions, what each column means, counts vs rates, missing codes, how many rows the loaded copy holds (by flag, and its first and last period), caveats, licence and how to cite it. |
 | `suggest_datasets` | For a research question in plain words: which sources can answer it, which can't and why. |
@@ -50,11 +50,11 @@ The same list, as the server itself describes each tool to Claude:
 | `check_signal` | Is this week unusual? The last 4 weeks (weekly cases, or the mean of a weekly published rate or percent) against the same, preceding and following 4 weeks of the past 5 years (MMWR weeks; fewer when the data holds fewer, and the answer says how many), in the style of CDC's historical limits for notifiable diseases. |
 | `compare_publications` | Did a year's figure change when the next year's table printed it again? For a running total printed twice (CDC's NNDSS weekly tables: a year's cases so far in its own weekly table, and the same year to the same week in the next year's table), one row per reporting area at one MMWR week: both figures, their flags, the difference (later minus original, for two numbers only), each in plain words; fmt="json" adds a short code for each pairing and the publisher's column names and row keys. year: the year whose figure is compared, read from its own tables and the next year's (for 2023, the 2023 and 2024 tables). week: the MMWR week to compare at (default: the latest week of that year's tables in the registry's copy); a week the later year doesn't have (week 53) is reported as unpaired, never matched to another week. |
 | `get_provenance` | Where a source's numbers came from: the exact URLs, when they were fetched, content hashes, how many rows the loaded copy holds (by flag, and its first and last period), case definitions and how to cite them. |
-| `list_caveats` | What the data can't tell you: geography traps, suppression, provisional years, sources not yet reviewed and facts not yet confirmed with the publisher. |
+| `list_caveats` | What the data can't tell you: geography traps, suppression, provisional years and what the publisher doesn't say about its figures. |
 | `find_prior_work` | Published case reports (from PubMed) and conference abstracts (IDWeek, SHEA Spring, APIC, ICID, CROI and pediatric, STI and HIV meetings), found by topic, data set used, place or years, or counted, each with its link and where its record came from. record_type says which each one is. |
-| `find_unloaded_data` | Public data that exists but isn't loaded here yet: the datasets CDC's data portal lists, the maintainer's own list of Michigan sources, and dashboards found on government health pages that aren't loaded. |
+| `find_unloaded_data` | Public data that exists but isn't loaded here yet: the datasets CDC's data portal lists, a list of Michigan sources, and dashboards found on government health pages that aren't loaded. |
 | `get_publication_outlook` | How often presented abstracts at a conference (e.g. "IDWeek", "CROI") became full papers: one row per stage from idea to paper, each with its source, n and 95% interval, or "unknown". |
-| `choose_output_format` | Which output fits this project now: conference abstract or poster, research letter or brief report, full original manuscript, or viewpoint or perspective. (The rubric is a draft awaiting the maintainer's review, and every answer says so.) |
+| `choose_output_format` | Which output fits this project now: conference abstract or poster, research letter or brief report, full original manuscript, or viewpoint or perspective. |
 | `query_sql` | Escape hatch for questions the other tools don't cover: one read-only SELECT over loaded sources (tables are named by source_id). |
 
 <!-- tools:end -->
@@ -71,7 +71,7 @@ for them ("Rate per 100,000" for `rate_per_100k`); only `query_sql` keeps the na
   the table, three lines per source: the source's name in plain words, for Claude to use in its answer; the
   citation (APA 7th edition: author, data set, publisher, the data set's web address and the date it was
   retrieved), which Claude gives when you ask where the data came from or how to cite it; and the audit record
-  (the fingerprint (sha256) of each raw file, the snapshot and contract version, the contract's review status,
+  (the fingerprint (sha256) of each raw file, the snapshot and contract version,
   the licence), which stays in the record and never goes in an answer. [`get_provenance`](#get_provenance) gives
   the exact files.
 - **Everything the publisher sent, with notes where a figure may mislead.** Every row comes back with its flag
@@ -91,8 +91,8 @@ for them ("Rate per 100,000" for `rate_per_100k`); only `query_sql` keeps the na
   rate or interval worked out here can't be mistaken for a published one.
 - **Structured output.** Every tool also takes `fmt="json"`, which returns the same columns, rows and notes as
   structured data. Claude uses this when it needs to; you don't need to ask.
-- **Long answers come in pages.** An answer too long for one reply is never cut off or refused: it comes back
-  in pages of real rows. See [Long answers: pages](#long-answers-pages).
+- **Long answers come in pages.** An answer too long for one reply is never cut off: it comes back in pages of
+  real rows (only one too large for the hosted server to put together at all is declined, with how to narrow it). See [Long answers: pages](#long-answers-pages).
 
 ## Long answers: pages
 
@@ -138,16 +138,14 @@ as page 1, or refused.
 ### `list_sources`
 
 **What's loaded.** One row per source: who publishes it, its years and places, how often it updates, when it was
-last fetched, its licence, and whether the project's maintainer has reviewed how its figures are read.
+last fetched and its licence.
 
 | Parameter | Required | What it does |
 |---|---|---|
 | `condition` | no | Only sources that report this condition, e.g. "legionellosis" |
-| `geography_level` | no | Only sources that go down to `nation`, `region`, `state`, `city`, `country` or `who_region` |
+| `geography_level` | no | Only sources that go down to this level; the values are listed in the table at the top of this page |
 
-**Returns:** `source_id`, `title`, `publisher`, `years`, `geography`, `updated`, `last_fetched`, `licence`,
-`review`. A note explains that `review = draft` means the project's maintainer hasn't yet checked how the source's
-figures are read from the publisher's files.
+**Returns:** `source_id`, `title`, `publisher`, `years`, `geography`, `updated`, `last_fetched`, `licence`.
 
 **Try:** "Use health-data-registry: what data do you have on tuberculosis?"
 
@@ -171,7 +169,7 @@ suggests `describe_dataset` next.
 
 **One dataset explained in clinical words:** what one row is, which conditions you can ask for and their case
 definitions, what each column means, which rows are totals, which numbers can be added up and which can't, the
-caveats, the open questions, how to cite it, its licence and review status.
+caveats, what the publisher doesn't say about its figures, how to cite it and its licence.
 
 | Parameter | Required | What it does |
 |---|---|---|
@@ -259,7 +257,7 @@ fetch time and case definition.
 
 **Returns:** `location`, `year`, `value`, `lower`, `upper`, `observation_type`, `period_status`, `flag`,
 `measure`, `condition`, `case_status`, `case_definition`, `source_id`, `retrieved_at`. Then notes: the method, the publisher's web
-address, the main caveats, whether how its figures are read is still a draft, and whether the local copy is a partial sample.
+address, the main caveats, and whether the local copy is a partial sample.
 `lower` and `upper` are filled only where the publisher gives bounds. Empty values are missing, suppressed or not
 reported (CDC's `-`, no reported cases), never zeros; `flag` says which. A value the tool adds up from several of
 the source's rows, some of them empty, is the sum of the reported ones, and `period_status` says how many had no
@@ -293,10 +291,10 @@ Each row's note says, in one sentence, how it relates to GBD, and why:
 |---|---|---|
 | "Possible GBD counterpart" | The GBD cause, measure, year and place match what was observed. Case definitions and ascertainment aren't checked: compare them first. | Yes |
 | "Background only, not this row's GBD counterpart" | Something is known to differ: a year after 2023, a GBD cause or pathogen that covers more or less than the condition (GBD's Candida spp. for C. auris), a measure GBD's lookup doesn't have, or part of a place. Read GBD as background, never as this row's counterpart. | No |
-| "Not yet known whether GBD has a counterpart" | Something the comparison needs isn't confirmed yet, such as whether GBD's cause counts the same infections. Show GBD's figure as unconfirmed and say what isn't known. | Only where the cause, measure and place are known |
+| "No GBD figure is listed as this row's counterpart" | GBD's cause, measure or place may not count what this row counts, and the note says which. Don't pair the two figures; if you show GBD's, show it separately with that reason. |
 
 No GBD cause is yet declared to count the same infections as a condition here, so for now no note says "Possible
-GBD counterpart", and most say "Not yet known".
+GBD counterpart", and most say no GBD figure is listed as the row's counterpart.
 
 The suggested call is `get_multi_location_trend` (for a cause) or `get_etiology` (for a pathogen, in the row's own
 year), only in a measure the connector has; no other measure is put in its place. A GBD lookup that is only background (GBD's last year for later rows, or a broader
@@ -383,15 +381,15 @@ the same data.
 
 ### `list_caveats`
 
-**What the data can't tell you:** each source's caveats, the facts not yet confirmed with the publisher, whether
-the contract is still a draft, and the place traps that apply everywhere.
+**What the data can't tell you:** each source's caveats, what the publisher doesn't say about its figures, and the
+place traps that apply everywhere.
 
 | Parameter | Required | What it does |
 |---|---|---|
 | `source_id` | no | Only this source |
 | `condition` | no | Only sources that report this condition, with their general caveats and those about this condition; caveats about the source's other conditions are named in one `other conditions` row, and listed in full when no condition is given |
 
-**Returns:** `source_id`, `kind` (`caveat`, `other conditions`, `not yet confirmed`, `unreliable values`, `data checks`, `review`, `automated checks` or `geography`), `caveat`. With no filter the list is long, so it comes in
+**Returns:** `source_id`, `kind` (`caveat`, `other conditions`, `about the figures`, `unreliable values` or `geography`), `caveat`. With no filter the list is long, so it comes in
 [pages](#long-answers-pages) that hold every row, in the catalog's order.
 
 **Try:** "What are the caveats for C. auris data?"
@@ -471,7 +469,7 @@ Every answer says, for each conference, which years were searched in full, which
 year's abstracts, not all of them) and which not at all. When nothing matches and a year you asked for isn't fully
 indexed, the answer says so instead of "no match", and points you to the conference's own site and PubMed.
 
-Every abstract comes with the text held for it (the maintainer's decision of 23 Dec 2026: these abstracts are on
+Every abstract comes with the text held for it (these abstracts are on
 public websites, and researchers cite and paraphrase them). Cite any abstract you use and put its findings in your own
 words; conference abstracts are usually preliminary. Where no text is held, the row says so and gives the link.
 
@@ -489,7 +487,7 @@ is a base rate for all abstracts at that meeting, never a chance for your own id
 | Parameter | Required | What it does |
 |---|---|---|
 | `conference` | no | e.g. `IDWeek` or `CROI`; leave it out to see every conference side by side |
-| `design`, `data_sources`, `condition`, `geography` | no | Recorded but not used yet: they don't change the numbers until a model passes its calibration gate |
+| `design`, `data_sources`, `condition`, `geography` | no | Recorded but not used: they don't change the numbers, only the base rate is shown |
 
 **Returns:** `conference`, `stage`, `step`, `status`, `outlook` (a sentence with the count, n and 95% interval),
 `event`, `n`, `interval_95`, `interval_method`, `source`, `basis`, `model_version`, `calibration`. A stage with no
@@ -519,7 +517,7 @@ right), `review` advice (act, discuss with your mentor, or too close to call), t
 change it), a caution when the chosen format sits at the lowest level on any criterion, the criteria it couldn't
 use and why, the formats left out of the ranking with the reason (still scored and shown), each format's 95%
 score interval, and one Score per criterion and format with its level, legend, weight and source. Every answer
-carries the rubric's version and sha256, and says while the rubric is still a draft.
+carries the rubric's version and sha256.
 
 **Try:** "Which format should I aim for?" (the helper asks the questions one at a time).
 
@@ -588,8 +586,8 @@ its percents, weighted by the published intervals where they exist.
 **Returns:** `location`, `condition`, `years`, `points_used`, `annual_percent_change`, `lower_95`, `upper_95`,
 `fit_on`, `case_definition_from`, `left_out` (each year left out and why), `dispersion`, `source_id`,
 `observation_type`, `computed`. The fit is split where the contract records a case-definition change; the parts
-are never joined. When the contract says a change of case definition is not yet confirmed, the answer quotes that
-open question. A year still in progress is never fitted; its count so far is a row of its own, with no percent
+are never joined. When the publisher doesn't say in which year a case definition changed, the answer says the years
+may span a change. A year still in progress is never fitted; its count so far is a row of its own, with no percent
 change. Where the publisher advises against putting some years in a trend, a second row gives the same trend without
 them. For running totals, the year-end figures and next year's restatements are fitted separately. At least 3
 usable years are needed. With few years the interval can widen sharply when the dispersion only just passes 1
@@ -678,7 +676,7 @@ sources; each table is named by its `source_id`.
 | `sql` | yes | One `SELECT` query |
 
 **Returns:** the table, then the query that ran, the method, one provenance line for every source the query read
-(a query over two tables lists both), and each source's caveats and review status.
+(a query over two tables lists both), and each source's caveats.
 Every row the query returns comes back, in pages when the answer is long (see [pages](#long-answers-pages)); a
 `LIMIT` you write is kept as written. A query without `ORDER BY` is run with `ORDER BY ALL`, so its rows and pages
 come in a fixed order.

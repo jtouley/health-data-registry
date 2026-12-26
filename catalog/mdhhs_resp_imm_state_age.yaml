@@ -54,6 +54,12 @@ caveats:
   64 years, 65 through 74 years, 75 years and older.'
 - michigan.gov's terms forbid copying its content without the State's written permission; the terms are shown with every
   answer.
+- "Figures are for the current season up to the dashboard's 'Data as of' date; there is no weekly series and the
+  rows carry no date."
+- Coverage is people with a vaccination recorded in Michigan's registry (MCIR), divided by the 2020 Census
+  estimate of the group. Doses for adults 20 and older need not be reported, and doses from federal providers
+  or other states may be missing, so coverage may be undercounted. MDHHS says some estimates may look higher
+  than expected, especially for groups the Census may undercount.
 gbd:
   location_column: null
   causes:

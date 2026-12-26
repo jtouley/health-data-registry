@@ -15,7 +15,7 @@ from health_data_registry import tools
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry, load_registry
 from health_data_registry.store import build_snapshot, write_ndjson
-from tests.abcs import statuses
+from tests.abcs import check_us_reads_the_nation, statuses
 from tests.conftest import raw_fetch
 from tests.source_cdc_abcs_pneumococcal_helpers import BUG, COUNT, DS, PCT, RATE, RECORDS
 
@@ -85,12 +85,7 @@ def test_get_series_names_the_surveillance_areas_and_never_a_state(
         "ABCs surveillance areas (a catchment of selected counties, not the United States)"
     }
     assert sorted((r[at["year"]], r[at["value"]]) for r in out["rows"]) == [(2022, 8.5), (2023, 9.5)]
-    declined = tools.get_series(
-        reg, eng, condition=BUG, locations=["United States"], source_id=DS, fmt="json"
-    )
-    # One figure for the whole catchment is never shown as the nation's: a decline that names it (#424).
-    assert isinstance(declined, dict) and declined["refused"] == "no_place_breakdown"
-    assert "rows" not in declined
+    check_us_reads_the_nation(reg, eng, DS, BUG)
 
 
 def test_raw_layer_keeps_the_publisher_values_as_sent(real: tuple[Registry, Engine, Path]) -> None:

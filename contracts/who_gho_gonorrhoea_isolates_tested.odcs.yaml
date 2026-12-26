@@ -3,7 +3,7 @@ kind: DataContract
 id: who_gho_gonorrhoea_isolates_tested
 name: Antimicrobial resistance or decreased susceptibiity (DS/R) to antimicrobials testing  in Neisseria gonorrhoea
   isolates (WHO-GASP) (number)
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -241,6 +241,10 @@ schema:
     description: 'The years WHO says the row covers: the year itself, or a range such as 2018-2019 filed under the
       later year.'
     customProperties:
+    - property: noteFor
+      value: numeric_value
+    - property: noteUnless
+      value: time_dim
     - property: role
       value: dimension
     - property: sourceField

@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_hiv_prevalence_characteristics
 name: "Persons living with diagnosed HIV by year and selected characteristics (sex, age, race/ethnicity, transmission category, region), United States, 2020-2024 (NHSS Table 12a)"
-version: 0.2.2
+version: 0.2.4
 status: draft
 domain: infectious_disease
 description:
@@ -12,6 +12,8 @@ description:
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://www.cdc.gov/hiv-data/nhss/hiv-diagnoses-deaths-prevalence.html", description: "The data release page (read 2026-12-12)"}
     - {type: businessDefinition, url: "https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx", description: "The workbook: Table 12a's notes and the Technical Notes sheet (read 2026-12-12)"}
+context:
+  instructions: "People living with diagnosed HIV in the United States (50 states and DC) at each year's end, 2020 to 2024, by group, from CDC's data release (Table 12a)."
 servers:
   - id: www_cdc_gov
     server: www.cdc.gov
@@ -25,6 +27,45 @@ schema:
     logicalType: object
     description: "One row per printed row of Table 12a and year (after the structural wide-to-long pivot described under servers): 44 printed rows on 2026-12-12 (2 sexes, 15 age groups, 7 race/ethnicity groups, 15 transmission rows under 3 sex and age headings including CDC's 3 subtotals, 4 regions and the Total), each for 2020 to 2024, so 220 rows. CDC's heading rows are not records; their text is on the rows under them."
     dataGranularityDescription: "printed row (sheet row) x year"
+    context:
+      instructions: "One row is one printed group and year. Choose the group by characteristic_group, and for a transmission category by transmission_group too."
+      constraints:
+        - id: diagnosed-only
+          constraint: "Do not give this as everyone living with HIV. It counts people with diagnosed HIV only."
+        - id: not-new-diagnoses
+          constraint: "Do not read these as new diagnoses or add them to diagnoses. They count people living with HIV at year-end."
+        - id: 2024-death-data
+          constraint: "Do not present 2024 without saying CDC used preliminary death data."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx"}
+        - id: sections-count-the-same-people
+          constraint: "Do not add groups from different sections without saying each section counts the same people again."
+        - id: subtotals-and-total
+          constraint: "Do not add CDC's Subtotal rows or its Total row (printed 'Totalk', with CDC's footnote letter) to the groups beside them without saying they already include them."
+        - id: total-is-not-a-region
+          constraint: "Do not read the Total row (printed 'Totalk') as a region. It sits under the region heading but is the national total."
+        - id: transmission-is-adjusted
+          constraint: "Do not add transmission categories into a subtotal without saying CDC adjusts them for missing risk factors, so they may not sum."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx"}
+        - id: race-excludes-hispanic
+          constraint: "Do not read a race group as including Hispanic or Latino people. They are one group, of any race."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx"}
+        - id: 2020-caution
+          constraint: "Do not read a change from 2020 without saying CDC advises caution for that year (COVID-19)."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx"}
+        - id: national-only
+          constraint: "Do not give these as a state's figures, or as including the territories. They cover the 50 states and DC."
+        - id: numbers-under-12
+          constraint: "Do not give a number under 12, or a rate or trend based on one, without saying CDC advises caution."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://www.cdc.gov/hiv-data/media/files/2026/04/hiv_surveillance_data_release_tables_2024.xlsx"}
+      verifiedStatements:
+        - question: "How many people in the United States were living with diagnosed HIV at the end of each year?"
+        - question: "How did the number of people aged 65 and over living with diagnosed HIV change from 2020 to 2024?"
+        - question: "Which region had the highest rate of people living with diagnosed HIV in 2024?"
     customProperties:
       - property: totalRows
         value: "trim(characteristic) IN ('Subtotal', 'Totalk')"
@@ -232,10 +273,19 @@ customProperties:
   - property: openQuestions
     value:
       - "Freshness: the publisher's own update date is not stored, so load_within_refresh times our latest load against the annual cadence."
-      - "Licence: the workbook and page state no licence; public-domain-us-federal assumed from its being a CDC work. Maintainer to confirm."
+      - "Licence: CDC's page says all material in the release is public domain and may be used and reprinted
+        without special permission, with citation appreciated."
       - "Next release: the 2025 data release will be a new workbook at a new address. Its years (expected_keys), title pattern, headings and footer rows are a maintainer's update; the adapter refuses a title, heading or year it doesn't recognise."
       - "Which Subtotal is which: read from the heading above it (transmission_group), not from a label of its own."
       - "Race/ethnicity groups are CDC's own seven, as CDC labels them (persons who did not report Hispanic or Latino ethnicity were categorized by race; Hispanic/Latino persons can be of any race, footnote c); so each race label is the non-Hispanic group (the semantic model's label_groups) and Hispanic/Latino is of any race; a question's words match a group only through semantic/_question_words.yaml, never re-grouped."
       - "Territories (Table 12b) and sex by characteristic (Table 14a) are not read here; each needs its own catalog entry and contract."
       - "CDC's caution on numbers under 12: declared as unreliableRule kind none with the note quoted. Should a count under 12 be qualified in answers (min_count, threshold 12)? Maintainer's decision."
       - "Proposed GBD key (catalog gbd.causes): HIV to 'HIV/AIDS'. Maintainer to confirm."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/hiv-data/nhss/hiv-diagnoses-deaths-prevalence.html
+      quotes:
+      - All material contained in this release is the public domain and may be used and reprinted without special
+        permission; however, citation as to source is appreciated.
+      supports: The licence of the data release.

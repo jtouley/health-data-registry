@@ -44,9 +44,13 @@ def row_level_staging_is_refused(name: str) -> None:
                              "decode": [{"field": "p0", "type": "6", "into": "Sex"},
                                         {"field": "p1", "type": "7", "into": "Age"}], "names": {}},
                             {"kind", "p0", "p1", "id", "vtid", "name", "at"}),
+        # Every raw column is handed on, so a person-level column beside the one read is caught.
+        "field_by_value": ({"by": "table", "fields": {"cases": {"A": "Age"}}}, {"table", "Patient Name", "Age", "Sex"}),
         "field_parts": ({"field": "Age", "pattern": "([0-9]+)", "into": ["onset_date"]}, {"Age", "Sex"}),
         "label_columns": ({"columns": {"Onset date": [{"when": {"Age": "([0-9]+)"}, "from": "Age", "then": r"\1"}]}},
                           {"Age", "Sex"}),
+        "grid_labels": ({"same_sheet": ["Sex"], "row_field": "Age", "column_field": "Sex", "value_field": "Age",
+                         "lookups": {"onset_date": [{"column": "A"}]}}, {"Age", "Sex"}),
         "inline_markup": ({"columns": ["Sex"]}, {"Patient Name", "Age", "Sex"}),
         # Every raw column is handed on, so a load holding person-level columns beside PubMed's is caught.
         "pubmed_record": ({}, {*PUBMED_INPUTS, "Patient Name", "Age", "Sex"}),

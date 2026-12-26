@@ -1,0 +1,65 @@
+dataset: who_gho_hpv_coverage
+version: 0.1.0
+dimensions:
+- name: place
+  column: spatial_dim
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries beside them
+  description: Country (ISO3) or WHO aggregate.
+- name: place_type
+  column: spatial_dim_type
+  type: categorical
+  non_additive: true
+  non_additive_reason: aggregate rows contain the countries
+  description: COUNTRY or WHO's aggregate kind.
+- name: year
+  column: time_dim
+  type: time
+  grain: year
+  non_additive: false
+  description: Calendar year.
+measures:
+- name: hpv_coverage
+  column: numeric_value
+  kind: percent
+  unit: percent of girls in the target cohort
+  description: The percentage of girls in the primary target cohort (9 to 14 years) covered by HPV vaccination (WHO/UNICEF
+    estimates).
+metrics:
+- name: hpv_coverage
+  description: HPV vaccine coverage among girls (WHO/UNICEF estimate, %).
+  measure: hpv_coverage
+  aggregation: none
+  exclude_total_rows: false
+  filters: []
+  uncertainty: none
+  uncertainty_reason: WHO publishes this indicator without a range.
+series:
+- condition: SDGHPVRECEIVED
+  label: HPV vaccine coverage among girls (WHO/UNICEF estimate, %)
+  metric: hpv_coverage
+  measure: percent
+  location_dimension: place
+  time_dimension: year
+  asked_with:
+  - coverage
+  - vaccine
+  - vaccination
+  - vaccinated
+  - immunization
+covers_ages:
+  groups:
+  - childhood
+  - teen
+  said: girls aged 9 to 14
+vaccination_coverage:
+- hpv_coverage
+condition_synonyms:
+- synonym: HPV
+  labels:
+  - HPV immunization coverage estimates among primary target cohort (9-14 years old girls) (%)
+  kind: abbreviation
+  source: https://cdn.who.int/media/docs/default-source/immunization/wuenic/notes_who_unicef_hpv_estimates_2025.pdf
+  quote: HPV vaccine coverage
+  note: HPV is WHO's abbreviation for human papillomavirus.

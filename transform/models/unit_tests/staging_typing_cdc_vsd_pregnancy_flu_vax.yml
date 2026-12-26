@@ -1,0 +1,14 @@
+# Hand-written dbt unit tests of cdc_vsd_pregnancy_flu_vax: types: a zero percentage stays zero and a row keeps its group and week.
+# Synthetic values.
+version: 2
+unit_tests:
+- name: stg_cdc_vsd_pregnancy_flu_vax_types
+  model: stg_cdc_vsd_pregnancy_flu_vax
+  given:
+  - input: source('raw', 'cdc_vsd_pregnancy_flu_vax')
+    format: sql
+    rows: "select '2026-01-03T00:00:00.000' as \"week_ending_date\", 'Overall' as \"race_and_ethnicity\", '35' as \"percent\", '2025-2026' as \"flu_season\", '1000' as \"denominator\", '23' as \"date_order\", '8' as \"race_sort_order\", 's1' as \"_snapshot_id\", 'h1' as \"_raw_sha256\" union all select '2026-01-03T00:00:00.000', 'Asian, NH', '0', '2025-2026', '100', '23', '2', 's1', 'h1'"
+  expect:
+    rows:
+    - {"week_ending_date": "2026-01-03", "race_and_ethnicity": "Overall", "percent": 35.0, "denominator": 1000}
+    - {"week_ending_date": "2026-01-03", "race_and_ethnicity": "Asian, NH", "percent": 0.0, "denominator": 100}

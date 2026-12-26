@@ -9,13 +9,14 @@ our own.
 | [`refresh.yml`](../../.github/workflows/refresh.yml) | Fetches each public source in its own job, keeps a failed one at its last good pull, then publishes and tags one immutable `release-<date>` | Tuesday 06:17 | Public dataset `jtouley/health-data-registry`; private raw archive; an issue on failure |
 | [`crawl-croi.yml`](../../.github/workflows/crawl-croi.yml) | Indexes CROI abstracts at CROI's robots.txt crawl delay, in slices of ~4.7 h | 00:23, 06:23, 12:23, 18:23 daily | Three private datasets (state, metadata, text) |
 | [`crawl-doi.yml`](../../.github/workflows/crawl-doi.yml) | Harvests each DOI-published conference in the catalog (IDWeek, SHEA, APIC, ICID and others), one job per conference | Wednesday 03:41 | One private dataset per conference |
-| [`keep-live.yml`](../../.github/workflows/keep-live.yml) | Reads each source that is read live and keeps its intermediate and mart tables privately (`ingest --scheduled`), never raw | 08:41 daily; each source when due | One private dataset, a folder per source |
-| [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026), its STI trends tables and its HIV tables | The 17th of each month, 09:13 (night in US time) | One private dataset per source |
+| [`keep-live.yml`](../../.github/workflows/keep-live.yml) | Reads each source that is read live and keeps its intermediate and mart tables privately (`ingest --scheduled`), never raw | 08:41 daily and after each Space deploy; each source when due | One private dataset, a folder per source |
+| [`fill-private.yml`](../../.github/workflows/fill-private.yml) | Reads a private-store source's pages a place at a time (`fill-private`), at 10 s a page; today MDHHS's STI tables (the maintainer's decision of 11 Dec 2026), its STI trends tables and its HIV tables | The 17th to the 23rd of each month, 09:13 (night in US time), after the 17th only what is left; and after a Space deploy for the copies the new release doesn't read | One private dataset per source |
 | [`fill-dashboards.yml`](../../.github/workflows/fill-dashboards.yml) | Reads the dashboards whose catalog entry has `history` into dated private copies (`fill-private --if-due`); today five Detroit dashboards, weekly, and MDHHS measles, daily (the maintainer's decision of 23 Dec 2026) | 09:23 daily | One private dataset per source |
 | [`sitemaps.yml`](../../.github/workflows/sitemaps.yml) | Takes a weekly copy of the seed sitemaps named in the private settings, with the week's diff | Monday 04:43 | Private dataset `jtouley/health-data-registry-ops-sitemaps`; an issue when refused |
 | [`document-watch.yml`](../../.github/workflows/document-watch.yml) | Re-reads saved publisher documents for new editions and their linking pages for new documents ([Weekly document check](#weekly-document-check-document-watchyml)) | Wednesday 02:23 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `documents/`; an issue when it fails |
-| [`dashboard-scan.yml`](../../.github/workflows/dashboard-scan.yml) | Opens the health pages the settings file names and records Tableau, Power BI and ArcGIS dashboards; finding one never loads it | Monday 05:17 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `dashboards/`; an issue when it fails |
+| [`dashboard-scan.yml`](../../.github/workflows/dashboard-scan.yml) | Opens the health pages the settings file names and records Tableau, Power BI and ArcGIS dashboards; finding one never loads it | Monday 07:07 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `dashboards/`; an issue when it fails |
 | [`discovery.yml`](../../.github/workflows/discovery.yml) | Lists each portal's official datasets from its own catalog API, marks the ones the catalog holds, and asks the automated screen about each new or changed one ([Dataset discovery](#dataset-discovery-discoveryyml), ADR 0025) | Monday 03:41 | Private dataset `jtouley/health-data-registry-ops-source-index`, folder `discovery/`; an issue when it fails |
+| [`pages.yml`](../../.github/workflows/pages.yml) | Checks the pages in `site/` (axe accessibility rules in light and dark, no sideways scroll at 320 px, broken links), then on main deploys the committed folder to GitHub Pages. `make docs` writes the pages from [docs/site.yaml](../site.yaml). Gates nothing and is not a required check | Pull requests and pushes to main that change the pages or their checks; by hand | GitHub Pages (once the maintainer sets Settings > Pages > Source to GitHub Actions) |
 | [`deploy-space.yml`](../../.github/workflows/deploy-space.yml) | Syncs `space/` to the Space that hosts the MCP server | Only on a release tag `vX.Y.Z` on main that passed CI: a pushed tag, or a tag `release.yml`'s manual run creates, which then starts it on that tag | Space `jtouley/health-data-registry-mcp`; the issue "Space deploy failed" on failure |
 | [`verify-main-ci.yml`](../../.github/workflows/verify-main-ci.yml) | The one check before the release, the Space deploy and the hub publish: the commit is on main and CI passed on it on a push to main (and, for the release and the deploy, the ref is a `vX.Y.Z` tag) | Never on its own; called by `release.yml`, `deploy-space.yml` and `refresh.yml` | Nothing |
 | [`drift-check.yml`](../../.github/workflows/drift-check.yml) | `check-contracts` against every publisher, opening or updating an issue on failure; re-enables the scheduled workflows | Friday 05:37 | Issues; workflow enabled state |
@@ -349,7 +350,15 @@ request of its own).
 
 ### Saved tables of live sources (`keep-live.yml`)
 
-Daily at 08:41 UTC, one job per source read live, one at a time (several share a publisher host). Each runs
+Daily at 08:41 UTC and after each Space deploy (`deploy-space.yml` starts it), one job per source read live, one at
+a time (several share a publisher host), and one run at a time. The jobs run the code of the release the hosted
+server runs, not main: a copy is read only under the contract and compiled models it was built with. The plan job
+asks the server's `/healthz` for its version (after a deploy it waits until that is the new one) and reads nothing
+unless the tag's commit is on main; the workflow itself runs from main. A source main no longer lists is not read,
+so removing one stops its reads at once; any other change to how a source is read, its pace included, applies from
+the next release. To stop all reads now, disable the workflow. The browser image is main's, so after a Playwright
+bump on main, sources read in a browser fail here until the next release. The workflow's commands, variable names
+and tool pins are main's too, so a change to one of them must keep working with the released code. Each runs
 `health-data-registry ingest <source> --scheduled`, which reads the source only when its catalog's `refresh` makes
 it due (weekly 7 days, monthly 28, quarterly 91, annual 365, irregular 7), or sooner where
 `control_plane/ingestion.yaml` sets `crawl.live_copy_max_age_days`, through the server's live path, and saves
@@ -366,18 +375,66 @@ editions of MDHHS's HIV tables (`mdhhs_hiv_trends`, `mdhhs_hiv_trends_2015_2024`
 (`mdhhs_sti_trends`, `mdhhs_sti_trends_2015_2024`), one PDF each, read in a browser, so the job runs in Playwright's
 image: michigan.gov's terms forbid copying, and the maintainer decided on
 11 Dec 2026 (#549), knowing that, to keep a private copy anyway, never published. One job per source
-(`fail-fast: false`, 360-minute timeout, its own concurrency group) runs
+(`fail-fast: false`, 360-minute timeout, one at a time) runs
 `health-data-registry ingest <source>`, which stores one partition per declared place
 (`$HDR_LAKE/private/<source>/<partition>.jsonl` and its manifest), each written as soon as its pages are read, at
 least 10 s between pages with the time saved before each request. A run that stops part-way keeps and uploads the
 places it finished, then fails so the maintainer sees it; the next run uses the pages already saved and reads the
 rest. The partitions and their manifests go to the dataset `naming.py` gives for that source, and the raw pages
 beside the checkpoint. The server reads the store (local first, then the private dataset) and runs the source's models over
-it in memory on each question, so the fill is the only steady reader of the publisher. A question about a place
+it in memory on each question, so the fill is the only steady reader of the publisher. A stored place is read while
+every change to the contract since it was saved is metadata
+([ADR 0026](../adr/0026-metadata-changes-need-no-decision.md)); after any other change it is left out, and the answer
+says it was saved before the way the tables are read changed. So every run, monthly and by hand included, takes the
+code of the release the hosted server runs, not main: a copy saved for a contract the server doesn't have yet could
+not be read. A source main no longer lists is not read; any other change to how a source is read applies from the
+next release. After each Space deploy (`deploy-space.yml` starts it, with the release's tag) the job waits for the
+server to run that release, and reads a source only when its stored copy has a partition that release doesn't read,
+or lacks one (`ingest --unread`). A fill after a deploy that fails opens an issue. Sources are filled one at a time,
+and one run at a time. A question about a place
 the store doesn't hold yet, or any place when the store can't be reached, is read live for that answer only and
-says so; with no live read possible, the answer says so and points to the publisher's own tables. The fill runs at
-night in US time; the hosted server's rare live reads of the same host (a missing place, or MDHHS's measles
-dashboard) are paced in that server's memory, not by the fill's lock, so the two can overlap.
+says so; with no live read possible, the answer says so and points to the publisher's own tables. The monthly fill runs at
+night in US time, and the fill after a deploy at whatever hour that is; the hosted server's rare live reads of the same host (a missing place, or MDHHS's measles
+dashboard) are paced in that server's memory, not by the fill, so the two can overlap.
+
+**One reader per host.** The fill's jobs run one at a time, in the concurrency group `publisher-reads`. It is shared
+with the other jobs that read the same sites: the sitemap, dashboard-scan, document-watch and live-check jobs. No
+other job is in it: `keep-live`, the dashboard fill, the refresh, the drift check, discovery and the DOI and CROI
+crawls run on their own, and `keep-live` and the dashboard fill can read one dashboard host at once. The weekly
+refresh reads no host the private fill reads (a test holds that), and the drift check skips the fill's sources.
+
+A group keeps one job waiting, and GitHub drops the older waiting one when another arrives. A dropped job ends as
+cancelled: the fill after a deploy and the three weekly jobs open their issue for it as for a failure, the live
+checks' issue counts it as one, and the weekly crawl report lists a dropped job of a `whole_only` workflow.
+
+**A refusal stops everyone.** The jobs share one private ops dataset, `host-state`: the time of the last request to
+each host, its refusals and what was asked of it that day. Each refusal is a file of its own and is never changed,
+so an older copy can't undo a newer one. A 401, 403 or block page ends the run's reads of that host with no retry,
+and for `fetching.refused_wait_hours` no ingest job asks it anything. A 429 (too many requests) is waited out once,
+as the reply asks; if it comes again, the host is left for the rest of the run and until the next day (UTC). This
+holds for every host a source reads. The sitemap, dashboard-scan, document-watch and live-check jobs read the same
+record before they start (`health-data-registry host-state`): a live check of a stopped host is listed as not run,
+neither passed nor failed. The stored copies stay as they are. The other jobs that only read (the drift check, the
+refresh, discovery, the hosted server) don't read the record. A refused fill carries the `Publisher refused`
+annotation, so the hourly retry leaves it alone.
+
+**List first, then small batches** (the source's `fetching` block in the catalog). The listing page is read once a
+run and every file link it holds is saved with its link text and the date first listed. A saved file whose address
+names its edition (`version_params`) isn't asked for again; one without is asked for conditionally, at most once in
+`recheck_days`. The fill asks a host for at most `files_per_run` files a day, at least `file_gap_s` apart and never
+under 10 s; the rest wait for the next day, in the catalog's order, and the job says it read only part. So the
+schedule runs on the 17th and the six days after it: a source read whole asks nothing on those days, and a host left
+alone isn't a new failure there. The weekly crawl report judges the fill on its last whole read since the 17th,
+where `control_plane/crawl_slo.yaml` names that window (`due`) and counts whole reads only (`whole_only`).
+
+A source whose dated reads are of linked report files (`linked` with `history`) is filled here too, not by the
+dashboard job: its files are asked for in the same small batches, and a read is stored only once every file is held.
+A question never fetches them.
+
+**What waits for a release.** The fill runs the served release's code, so the listing and batch rules, and a fill
+recording a refusal, start with the first release that has them; until then the days after the 17th read nothing.
+The workflows' shared group, the drift check's skip and the other jobs reading the record run main's code, so they
+apply at once.
 
 ### Sitemap snapshots (`sitemaps.yml`)
 
@@ -709,7 +766,7 @@ fails until `make fuzz-requirements` is run and its output committed.
 |---|---|---|
 | `fuzz_sql_guard` | `sql_guard.guard_sql` | Refuses with `SqlRefused`, or what it accepts is, by DuckDB's own parse of the generated SQL, one SELECT reading catalogued tables or its CTEs, calling only allowlisted functions, joining only declared pairs, with a LIMIT no larger than the cap |
 | `fuzz_sitemap_parse` | `sitemaps.parse` | Pages or child sitemaps, or `SitemapError` |
-| `fuzz_https_csv` | `adapters/https_csv.records`, with and without the wide-to-long pivot | Text records, or `ValueError` |
+| `fuzz_https_csv` | `adapters/https_csv.records`, in UTF-8 and Latin-1 | Text records, or `ValueError` |
 | `fuzz_json_adapters` | `adapters/socrata` and `adapters/who_gho` pages and field lists | Flat records, no more than `max_rows` in all, or `ValueError` |
 
 Any other exception, a timeout or running out of memory is a finding. File it as an issue with a minimal

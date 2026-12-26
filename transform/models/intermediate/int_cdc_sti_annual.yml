@@ -17,7 +17,7 @@ models:
   meta:
     contract: contracts/cdc_sti_annual.odcs.yaml
     contract_id: cdc_sti_annual
-    contract_version: 0.3.2
+    contract_version: 0.4.1
   data_tests:
   - odcs_check:
       name: cdc_sti_annual_has_rows
@@ -34,8 +34,10 @@ models:
   - odcs_check:
       name: cdc_sti_annual_one_row_per_file_sti_year_sex_and_stage
       arguments:
-        measure_sql: SELECT COUNT(*) FROM (SELECT data_file, sti, year, sex, syphilis_stage FROM {object} GROUP
-          BY data_file, sti, year, sex, syphilis_stage HAVING COUNT(*) > 1)
+        measure_sql: SELECT COUNT(*) FROM (SELECT data_file, sti, year, sex, syphilis_stage FROM {object} WHERE
+          (sti IS NOT NULL OR data_file LIKE '%by Stage and Year%') AND (sex IS NOT NULL OR data_file LIKE '%Cases
+          by Year%') AND (syphilis_stage IS NOT NULL OR data_file NOT LIKE '%by Stage and Year%') GROUP BY data_file,
+          sti, year, sex, syphilis_stage HAVING COUNT(*) > 1)
         condition: measured = 0
       config:
         severity: error
@@ -45,19 +47,18 @@ models:
           contract: contracts/cdc_sti_annual.odcs.yaml
           checks: 'One row per spreadsheet, infection, year, sex and stage: the cases file is laid out as one count
             per infection per year, each rate file as one rate per year and sex, and each stage file as one count
-            per year and stage (exact structural facts of the sheets, read 2026-12-12).'
+            per year and stage (exact structural facts of the sheets, read 2026-12-12). A row with a blank label
+            is left to each_file_has_the_values_it_always_fills: two blanks are two gaps, not one key twice.'
   - odcs_check:
       name: cdc_sti_annual_each_file_fills_its_own_fields
       arguments:
         measure_sql: SELECT COUNT(*) FROM {object} WHERE NOT COALESCE(CASE WHEN data_file = 'Public Spreadsheets/STI
-          - Cases by Year (US 2015-2024).xlsx' THEN sti IS NOT NULL AND cases IS NOT NULL AND sex IS NULL AND rate
-          IS NULL AND syphilis_stage IS NULL WHEN data_file IN ('Public Spreadsheets/CT - Rates by Sex (US 2015-2024).xlsx',
-          'Public Spreadsheets/GC - Rates by Sex (US 2015-2024).xlsx', 'Public Spreadsheets/PS Syphilis - Rates
-          by Sex (US 2015-2024).xlsx') THEN sti IS NOT NULL AND sex IS NOT NULL AND rate IS NOT NULL AND cases IS
-          NULL AND syphilis_stage IS NULL WHEN data_file IN ('Public Spreadsheets/Syphilis - Cases Women by Stage
-          and Year (US 2015-2024).xlsx', 'Public Spreadsheets/Syphilis - Cases Men by Stage and Year (US 2015-2024).xlsx')
-          THEN sti IS NULL AND rate IS NULL AND sex IS NOT NULL AND syphilis_stage IS NOT NULL AND cases IS NOT
-          NULL ELSE false END, false)
+          - Cases by Year (US 2015-2024).xlsx' THEN sex IS NULL AND rate IS NULL AND syphilis_stage IS NULL WHEN
+          data_file IN ('Public Spreadsheets/CT - Rates by Sex (US 2015-2024).xlsx', 'Public Spreadsheets/GC - Rates
+          by Sex (US 2015-2024).xlsx', 'Public Spreadsheets/PS Syphilis - Rates by Sex (US 2015-2024).xlsx') THEN
+          cases IS NULL AND syphilis_stage IS NULL WHEN data_file IN ('Public Spreadsheets/Syphilis - Cases Women
+          by Stage and Year (US 2015-2024).xlsx', 'Public Spreadsheets/Syphilis - Cases Men by Stage and Year (US
+          2015-2024).xlsx') THEN sti IS NULL AND rate IS NULL ELSE false END, false)
         condition: measured = 0
       config:
         severity: error
@@ -66,20 +67,55 @@ models:
           rule: each_file_fills_its_own_fields
           contract: contracts/cdc_sti_annual.odcs.yaml
           checks: 'Structural fact of the six sheets (read 2026-12-12): the cases file has STI, Year and Cases;
-            each rate file STI, Year, Sex and Rate; each stage file Year, Sex, Syphilis Stage and Cases. A row with
-            a value its file has no column for, or without one its file always fills, means the layout changed.'
+            each rate file STI, Year, Sex and Rate; each stage file Year, Sex, Syphilis Stage and Cases. A value
+            in a column its file doesn''t have, or a row from a file this contract doesn''t read, means the layout
+            changed. A blank cell is each_file_has_the_values_it_always_fills.'
+  - odcs_check:
+      name: cdc_sti_annual_no_file_loses_a_whole_column
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM (SELECT data_file FROM {object} GROUP BY data_file HAVING COUNT(cases)
+          = 0 AND COUNT(rate) = 0)
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: completeness
+          rule: no_file_loses_a_whole_column
+          contract: contracts/cdc_sti_annual.odcs.yaml
+          checks: No spreadsheet's own figure column is empty on every row. One blank cell is a gap, kept and reported
+            (each_file_has_the_values_it_always_fills); a whole empty column means the layout changed.
+  - odcs_check:
+      name: cdc_sti_annual_each_file_has_the_values_it_always_fills
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM {object} WHERE COALESCE(CASE WHEN data_file = 'Public Spreadsheets/STI
+          - Cases by Year (US 2015-2024).xlsx' THEN sti IS NULL OR cases IS NULL WHEN data_file IN ('Public Spreadsheets/CT
+          - Rates by Sex (US 2015-2024).xlsx', 'Public Spreadsheets/GC - Rates by Sex (US 2015-2024).xlsx', 'Public
+          Spreadsheets/PS Syphilis - Rates by Sex (US 2015-2024).xlsx') THEN sti IS NULL OR sex IS NULL OR rate
+          IS NULL WHEN data_file IN ('Public Spreadsheets/Syphilis - Cases Women by Stage and Year (US 2015-2024).xlsx',
+          'Public Spreadsheets/Syphilis - Cases Men by Stage and Year (US 2015-2024).xlsx') THEN sex IS NULL OR
+          syphilis_stage IS NULL OR cases IS NULL END, false)
+        condition: measured = 0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: each_file_has_the_values_it_always_fills
+          contract: contracts/cdc_sti_annual.odcs.yaml
+          checks: 'Every row had a value in each column its file has (read 2026-12-12). A blank one is a gap: the
+            row is kept and shown as CDC sent it, and reported for review.'
   - odcs_check:
       name: cdc_sti_annual_each_file_holds_its_own_labels
       arguments:
         measure_sql: SELECT COUNT(*) FROM {object} WHERE NOT COALESCE(CASE WHEN data_file = 'Public Spreadsheets/STI
-          - Cases by Year (US 2015-2024).xlsx' THEN sti IN ('Chlamydia', 'Gonorrhea', 'Total syphilis') WHEN data_file
-          = 'Public Spreadsheets/CT - Rates by Sex (US 2015-2024).xlsx' THEN sti = 'Chlamydia' AND sex IN ('Men',
-          'Women', 'Total') WHEN data_file = 'Public Spreadsheets/GC - Rates by Sex (US 2015-2024).xlsx' THEN sti
-          = 'Gonorrhea' AND sex IN ('Men', 'Women', 'Total') WHEN data_file = 'Public Spreadsheets/PS Syphilis -
-          Rates by Sex (US 2015-2024).xlsx' THEN sti = 'Primary and secondary syphilis' AND sex IN ('Men', 'Women',
-          'Total') WHEN data_file = 'Public Spreadsheets/Syphilis - Cases Women by Stage and Year (US 2015-2024).xlsx'
-          THEN sex = 'Female' WHEN data_file = 'Public Spreadsheets/Syphilis - Cases Men by Stage and Year (US 2015-2024).xlsx'
-          THEN sex = 'Male' ELSE false END, false)
+          - Cases by Year (US 2015-2024).xlsx' THEN COALESCE(sti IN ('Chlamydia', 'Gonorrhea', 'Total syphilis'),
+          true) WHEN data_file = 'Public Spreadsheets/CT - Rates by Sex (US 2015-2024).xlsx' THEN COALESCE(sti =
+          'Chlamydia', true) AND COALESCE(sex IN ('Men', 'Women', 'Total'), true) WHEN data_file = 'Public Spreadsheets/GC
+          - Rates by Sex (US 2015-2024).xlsx' THEN COALESCE(sti = 'Gonorrhea', true) AND COALESCE(sex IN ('Men',
+          'Women', 'Total'), true) WHEN data_file = 'Public Spreadsheets/PS Syphilis - Rates by Sex (US 2015-2024).xlsx'
+          THEN COALESCE(sti = 'Primary and secondary syphilis', true) AND COALESCE(sex IN ('Men', 'Women', 'Total'),
+          true) WHEN data_file = 'Public Spreadsheets/Syphilis - Cases Women by Stage and Year (US 2015-2024).xlsx'
+          THEN COALESCE(sex = 'Female', true) WHEN data_file = 'Public Spreadsheets/Syphilis - Cases Men by Stage
+          and Year (US 2015-2024).xlsx' THEN COALESCE(sex = 'Male', true) ELSE false END, false)
         condition: measured = 0
       config:
         severity: error
@@ -91,7 +127,7 @@ models:
             secondary syphilis rate files hold only their own infection, each with the sexes Men, Women and Total;
             the women''s stage file writes its sex ''Female'' and the men''s ''Male''; the cases file holds Chlamydia,
             Gonorrhea and Total syphilis. So a series filtered to one file, infection and sex reads only the file
-            it names.'
+            it names. A blank infection or sex is not another label: it is left to each_file_has_the_values_it_always_fills.'
   - odcs_check:
       name: cdc_sti_annual_read_from_the_2024_provisional_data_files
       arguments:

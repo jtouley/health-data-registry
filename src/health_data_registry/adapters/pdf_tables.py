@@ -19,7 +19,7 @@ from __future__ import annotations
 import math
 import re
 import time
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -133,6 +133,8 @@ class TableSpec:
     header_words: frozenset[str] = frozenset({"total", "totals", "average", "group", "ytd"})
     # A ruled table with no group column: a row whose label this matches (fullmatch) heads the rows under it.
     section_rows: Any = None  # a compiled pattern with .fullmatch (RE2 for a catalogued one)
+    # A ruled table only: a further cell kept as printed, with no number (a compiled pattern with .fullmatch).
+    noted_value: Any = None
 
 
 def _is_header_word(text: str, spec: TableSpec) -> bool:
@@ -414,16 +416,28 @@ def parse_page(
         rows.append(
             TableRow(page=page.number, group=group, label=label, cells=_cells(line, header.columns, spec))
         )
-    # Every labelled cell between the first and last data row must have produced a row: a label left over
-    # means a row of values was skipped, and a dropped row is a wrong total.
-    if rows:
-        first, last = min(seen_bands), max(seen_bands)
-        for ri, words in sorted(label_text.items()):
-            if first <= ri <= last and ri not in seen_bands:
-                raise PdfLayoutError(
-                    f"page {page.number}: row {_join(words)!r} has a label but no values were read"
-                )
+    _no_label_left(page.number, rows, seen_bands, label_text, spec)
     return rows, header
+
+
+def _no_label_left(
+    page: int,
+    rows: Sequence[TableRow],
+    seen_bands: set[int],
+    label_text: Mapping[int, list[Word]],
+    spec: TableSpec,
+) -> None:
+    """Every labelled cell between the first and last data row must have produced a row: a label left over means a
+    row of values was skipped, and a dropped row is a wrong total. Beside a lone grand total there is no such range,
+    so any label but the header's own is one."""
+    if not rows:
+        return
+    first, last = (min(seen_bands), max(seen_bands)) if seen_bands else (0, max(label_text, default=0))
+    for ri, words in sorted(label_text.items()):
+        if not seen_bands:
+            words = [w for w in words if not _is_header_word(w.text, spec)]
+        if words and first <= ri <= last and ri not in seen_bands:
+            raise PdfLayoutError(f"page {page}: row {_join(words)!r} has a label but no values were read")
 
 
 def _join(words: Sequence[Word]) -> str:
@@ -521,6 +535,21 @@ def _header_columns(grid: Grid, lead: int, depth: int, separator: str | None, pa
     return columns
 
 
+def _ruled_cell(column: str, text: str, spec: TableSpec, label: str, page: int) -> Cell:
+    """One data cell of a ruled table: blank only where the spec allows it, a declared noted value kept as printed
+    with no number, and otherwise a printed value or nothing is guessed."""
+    if not text:
+        if not spec.allow_blank:
+            raise PdfLayoutError(f"page {page}: no value in column {column!r} for {label!r}")
+        return Cell(column=column, raw=None, value=None, suppressed=False)
+    if spec.noted_value is not None and spec.noted_value.fullmatch(text):
+        return Cell(column=column, raw=text, value=None, suppressed=False)
+    if not is_value_token(text, spec):
+        raise PdfLayoutError(f"page {page}: {text!r} in column {column!r} is not a printed value")
+    value, suppressed = parse_value(text, spec)
+    return Cell(column=column, raw=text, value=value, suppressed=suppressed)
+
+
 def parse_ruled(
     pages: Sequence[PageGeometry], spec: TableSpec | None = None, *, header_separator: str | None = None
 ) -> list[TableRow]:
@@ -585,28 +614,22 @@ def parse_ruled(
                     group = section
                 else:
                     group = texts[0] if spec.group_header else ""
-                out = []
-                for col, text in zip(columns, texts[len(lead) :], strict=True):
-                    if not text:
-                        if not spec.allow_blank:
-                            raise PdfLayoutError(
-                                f"page {page.number}: no value in column {col!r} for {label!r}"
-                            )
-                        out.append(Cell(column=col, raw=None, value=None, suppressed=False))
-                        continue
-                    if not is_value_token(text, spec):
-                        raise PdfLayoutError(
-                            f"page {page.number}: {text!r} in column {col!r} is not a printed value"
-                        )
-                    value, suppressed = parse_value(text, spec)
-                    out.append(Cell(column=col, raw=text, value=value, suppressed=suppressed))
+                out = [
+                    _ruled_cell(col, text, spec, label, page.number)
+                    for col, text in zip(columns, texts[len(lead) :], strict=True)
+                ]
                 rows.append(TableRow(page=page.number, group=group, label=label, cells=tuple(out)))
     return rows
 
 
 def _has_value_row(grid: Grid, lead: Sequence[str], spec: TableSpec) -> bool:
-    """Whether a row of the grid prints a value (a number or one of the spec's marks) in every value column."""
-    return any(all(is_value_token(str(_cell_text(c.text)), spec) for c in row[len(lead) :]) for row in grid)
+    """Whether a row of the grid prints a value (a number, one of the spec's marks or a declared noted value) in
+    every value column."""
+
+    def printed(text: str) -> bool:
+        return is_value_token(text, spec) or bool(spec.noted_value and spec.noted_value.fullmatch(text))
+
+    return any(all(printed(str(_cell_text(c.text))) for c in row[len(lead) :]) for row in grid)
 
 
 def _grid(table: Any) -> Grid:

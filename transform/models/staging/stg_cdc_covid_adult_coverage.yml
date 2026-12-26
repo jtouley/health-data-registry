@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_covid_adult_coverage.odcs.yaml
     contract_id: cdc_covid_adult_coverage
-    contract_version: 0.3.0
+    contract_version: 0.4.1
     primary_key: &id001
     - geographic_name
     - demographic_level
@@ -141,8 +141,7 @@ models:
         name: stg_cdc_covid_adult_coverage_month_week_not_null
   - name: week_ending
     data_type: date
-    description: The date the survey week ends (column 'Week Ending Date'); the estimate is cumulative through that
-      week.
+    description: The date the survey week ends (column 'Week Ending Date').
     meta:
       logical_type: date
       physical_type: DATE
@@ -157,7 +156,8 @@ models:
     data_type: double
     description: 'Percent of adults vaccinated (Up-to-date rows: received the season''s COVID-19 vaccine), or in
       the vaccination and intent category, weighted to the population (column ''Estimate (%)''); cumulative through
-      the week. Empty where CDC suppressed it, never zero.'
+      the week for vaccination received (Up-to-date, and ''Received a vaccination''); the three intent levels come
+      from that week''s interviews only. Empty where CDC suppressed it, never zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -167,14 +167,13 @@ models:
       missing_codes: []
   - name: ci_half_width_95pct
     data_type: double
-    description: 'Half the width of the estimate''s 95% confidence interval, in percentage points (column ''95%
-      Confidence Interval Half Width''): the interval is the estimate minus and plus this value. Empty where the
-      estimate is suppressed.'
+    description: The column CDC labels '95% Confidence Interval Half Width', as published. CDC states no unit for
+      it, so no interval is computed from it. Empty where the estimate is suppressed.
     meta:
       logical_type: number
       physical_type: DOUBLE
       source_field: ci_half_width_95pct
-      unit: percentage points
+      unit: null
       codes: []
       missing_codes: []
   - name: unweighted_sample_size
@@ -218,9 +217,8 @@ models:
   - name: suppression_flag
     data_type: varchar
     description: 'CDC''s suppression flag, exactly as published: ''1'' on rows whose estimate is empty, ''0'' otherwise
-      (on 2026-11-25). The column has no description; the footnotes give the suppression rule (open question ''Suppression
-      flag''). Not required: a column with no documented meaning never fails the load when empty; the fill-rate
-      check warns instead.'
+      (on 2026-11-25). The column has no description; the footnotes give the suppression rule. Not required: a column
+      with no documented meaning never fails the load when empty; the fill-rate check warns instead.'
     meta:
       logical_type: string
       physical_type: VARCHAR

@@ -31,7 +31,7 @@ without looking. Today:
 |---|---|
 | every type | each value is written as text (`store.py`, raw records) |
 | `socrata` | undeclared columns are not fetched unless `socrata: {select: all}` (**set it for a new source**); nested objects re-serialized |
-| `https_csv` | columns the contract doesn't read are dropped; `reshape` pivots |
+| `https_csv` | columns the contract doesn't read are dropped, unless the source has a staging extension |
 | `https_file` | header labels trimmed; header rows joined, footers dropped, section headings filled down |
 | `html_table` | whitespace collapsed; a page that isn't UTF-8 is corrupted |
 | `pdf_table` | cell text rebuilt from page geometry (spacing, joins, filled groups) |
@@ -114,7 +114,9 @@ new type needs an ADR and a new extension needs code: neither is a config-only P
 `id` is `<agency>_<what>`, and is also the contract, semantic model and model name. Fields and rules:
 [adding a dataset](../../../docs/dev/README.md#adding-a-dataset) step 1. `status: draft` (never `reviewed`). Every
 claim in a caveat or comment names where and when you read it. What you know from your own knowledge is not a fact:
-find a page that says it, or make it an open question. Write `source.type` (`portal:` in older entries is
+find a page that says it, or make it an open question. A note that the publisher "doesn't say" something needs the
+pages read as evidence, with the date: the landing page, data dictionary, footnotes, column descriptions, and a
+dashboard's notes tab, axis titles, legends and filters. A page you couldn't open is unread, not silent. Write `source.type` (`portal:` in older entries is
 deprecated). `conditions.labels` is every distinct value the
 publisher uses. The `gbd` block is a proposal and says so.
 
@@ -243,6 +245,7 @@ Don't run the full suite or the full dbt build locally: the PR's CI runs everyth
 
 ```bash
 make source ID=<id>    # ID="a b c" for several
+make source ID=<id> ONLY=answers   # after an edit; the last run before the PR is the full one
 make docs              # only if you changed helper or tool text
 ```
 
@@ -309,13 +312,16 @@ commands):
   compared with; if it was only the API you loaded from, say that (a dashboard drawn by script gives you no figure to
   compare).
 - Don't report that something is missing (a population, a place) before loading the source that would hold it.
-- **Places:** ask for a county, a city and the United States, where the source holds them, and check each answer is
-  for that place.
+- **Places:** `make source` asks up to 200 of the source's place labels one by one, and one of each level beside the
+  other sources. A `CHECK` line is a label to look at. Ask yourself for any place it says it did not match or did not
+  ask, and check the answer for the United States.
+- **Comparisons and trends:** read the `compare_rates` and `get_trend` lines of its output. A refusal is either right
+  for this source, or a fault in its series to fix.
 - **Before and after:** `make source` asks the source's own questions both ways; a `CHANGED` line now reaches your
-  source first. For other questions people ask, take the three most common questions on the topic and run the line below, plus `get-series`
-  where an existing source answers, in a checkout of main and on your branch. Explain every difference in the PR: a
-  new source can outrank an existing one, or add rows nobody asked for (pregnancy figures under a plain "influenza
-  vaccination").
+  source first. For other questions, pass the three most common on the topic as `ASK="one question; another"` to see
+  which source ranks first. To read a whole answer, run the line below, plus `get-series` where an existing source
+  answers, in a checkout of main and on your branch. Explain every difference in the PR: a new source can outrank an
+  existing one, or add rows nobody asked for (pregnancy figures under a plain "influenza vaccination").
 
   ```bash
   uv run python -c "from pathlib import Path; from health_data_registry import tools; \
@@ -362,7 +368,7 @@ After merge, with nothing for you to run:
 
 | What | Who |
 |---|---|
-| Question sets (hard rule 17), `hosting: public` sources only; failures become issues, readiness lands by a bot PR | `golive-eval.yml`, on the push to main, **if the workflow is enabled**; until a source passes, its answers carry a "hasn't yet passed" note |
+| Question sets (hard rule 17), `hosting: public` sources only; failures become issues, readiness lands by a bot PR | `golive-eval.yml`, started by the maintainer; going live doesn't wait for it |
 | First pull and publication (public) | `refresh.yml`, Tuesdays ([automation](../../../docs/dev/automation.md)) |
 | First private fill | `fill-private.yml`, `fill-dashboards.yml` or `crawl-doi.yml`, on schedule or by the maintainer. The source's private dataset must exist: say so in the PR |
 | Server release | the release process ([distribution](../../../docs/dev/distribution.md#releasing)) |

@@ -1,4 +1,4 @@
-"""scripts/install_age.sh: the one pinned, checksum-verified age install that routing.yml and sealed-test.yml share
+"""scripts/install_age.sh: the one pinned, checksum-verified age install that routing.yml, sealed-test.yml and golive-eval.yml share
 (#484), never whatever the Ubuntu archive has."""
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ def test_the_version_and_its_sha256_are_pinned_together() -> None:
 
 
 def test_every_decrypting_workflow_installs_age_with_the_script_only() -> None:
-    calls = {"routing.yml": 1, "sealed-test.yml": 2}
+    calls = {"routing.yml": 1, "sealed-test.yml": 2, "golive-eval.yml": 1}
     for name, want in calls.items():
         text = (WORKFLOWS / name).read_text(encoding="utf-8")
         assert not re.search(r"apt-get install[^\n]*\bage\b", text), name

@@ -22,8 +22,7 @@ grain: 'One row is one printed figure of the report''s tables: one condition, on
 refresh: annual
 licence:
   id: michigan-gov-policies
-  name: michigan.gov's terms, which forbid copying without the State's written permission; kept only in a private store,
-    by the maintainer's decision, and never published
+  name: michigan.gov's terms, which forbid copying without the State's written permission; kept only in a private store, and never published
   redistribution: false
   terms_url: https://www.michigan.gov/som/footer/policies
 citation: Michigan Department of Health and Human Services, Bureau of HIV and STI Programs. Annual Review of STI Trends
@@ -41,6 +40,14 @@ source:
   government_host: true
   browser: true
   min_interval_s: 10
+  # Small batches, and the whole host is left alone for a week after a refusal (ingest.py).
+  fetching:
+    files_per_run: 20
+    file_gap_s: 10
+    refused_wait_hours: 168
+    recheck_days: 6
+    # Each file link carries the site's revision id, which changes when the file is published again.
+    version_params: [rev]
   scope_paths:
   - /mdhhs/-/media/Project/Websites/mdhhs/Keeping-Michigan-Healthy/HIVSTI/Data-and-Statistics/2025/2015-2024-STI-Trends-in-Michigan-Tables-Summary\.pdf
   pdf_table:
@@ -260,9 +267,12 @@ caveats:
   give. Shown as printed.
 - These figures are from the 2015-2024 edition, data as of July 15, 2025. MDHHS revises earlier years and updates populations
   between editions, so figures of the other edition (source mdhhs_sti_trends) are never merged or averaged with these.
-- 'michigan.gov''s terms forbid copying its content without the State''s written permission. The maintainer decided on 11
-  Dec 2026, knowing this, to keep MDHHS''s tables in a private copy used only to answer questions here: never published,
-  never in a public release, and the terms are shown with every answer.'
+- 'michigan.gov''s terms forbid copying its content without the State''s written permission. MDHHS''s tables are kept
+  in a private copy used only to answer questions: never published, never in a public release, and the terms are shown
+  with every answer.'
+- MDHHS doesn't say whether men who have sex with men and inject drugs are counted under men who have sex with men or
+  under people who inject drugs.
+- 'Grand Traverse County, gonorrhea, 2018: the count and rate printed here both disagree with the next edition''s.'
 gbd:
   location_column: place
   causes:

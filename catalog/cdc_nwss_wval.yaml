@@ -45,9 +45,14 @@ caveats:
   - "Each virus has its own cut-offs for Very Low to Very High, so the same WVAL can be Moderate for influenza A and Very High for RSV. The category is CDC's own, kept as written."
   - "A new site is measured against its testing laboratory's baseline for its first 182 days (SARS-CoV-2) or 365 days (influenza A and RSV), so its early values compare with the laboratory's sites, not with its own past (date_included_in_wval says when a site started)."
   - "CDC recalculates baselines twice a year for SARS-CoV-2 (1 April and 1 October) and once for influenza A and RSV (1 August), and revised the method on 14 August 2026, each time rewriting every earlier week. Each load is kept whole, so a figure can be traced to the load it came from."
-  - "A few sites have very large values (on 2 December 2026 the largest was about 2.7 × 10^21, for RSV). They are kept as published; what they mean is an open question in the contract."
+  - A few sites have very large values (on 2 December 2026 the largest was about 2.7 × 10^21, for RSV). They are kept
+    as published; CDC doesn't say what they mean.
   - "Influenza A only: this table has no influenza B."
-  - "Some rows' samples come from WastewaterSCAN, an academic programme whose sample results CDC elsewhere describes as experimental and under Stanford's non-commercial licence (the source column names it). Whether those terms apply to CDC's activity level is an open question for the maintainer."
+  - Some rows' samples come from WastewaterSCAN, an academic programme whose sample results CDC elsewhere describes
+    as experimental and under Stanford's non-commercial licence (the source column names it). CDC doesn't say whether
+    those terms apply to its activity level.
+  - Influenza A in wastewater can come from infected animals or animal products such as milk from an infected cow,
+    not only from people. This table gives no H5-specific level.
 gbd:
   # Proposed GBD keys, not reviewed (hard rules 1 and 3): a wastewater activity level is not a GBD measure, so these
   # key a row to a cause only. A maintainer confirms them on review. No GBD location: location_column is null,

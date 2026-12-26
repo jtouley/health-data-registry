@@ -1,6 +1,6 @@
 id: ahead_ehe_jurisdictions
 title: "AHEAD: Ending the HIV Epidemic indicators for the EHE counties and jurisdictions (America's HIV Epidemic Analysis Dashboard, Jurisdiction totals)"
-summary: "AHEAD's six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage) for the EHE counties and jurisdictions (including Wayne County, Michigan) by year. Listed, not hosted (until the maintainer confirms the terms of its IQVIA-derived PrEP counts)."
+summary: "AHEAD's six Ending the HIV Epidemic indicators (diagnoses, incidence, knowledge of status, linkage to care, viral suppression, PrEP coverage) for the EHE counties and jurisdictions (including Wayne County, Michigan) by year. Listed, not hosted (its IQVIA-derived PrEP counts have their own terms)."
 agency: HHS
 publisher: "U.S. Department of Health and Human Services, Office of Infectious Disease and HIV/AIDS Policy (America's HIV Epidemic Analysis Dashboard, AHEAD), from CDC's National HIV Surveillance System and CDC's PrEP estimates"
 level: federal
@@ -29,7 +29,7 @@ licence:
   # hosting: public once CC0 is confirmed to cover the PrEP counts.
   id: cc0-iqvia-terms-pending
   # The plain name clinicians see with every result: it states the PrEP exception rather than a bare id.
-  name: "HHS's CC0 public-domain dedication; PrEP counts are estimated from IQVIA pharmacy data, whose reuse terms are not yet confirmed"
+  name: "HHS's CC0 public-domain dedication; PrEP counts are estimated from IQVIA pharmacy data, which has its own reuse terms"
   redistribution: false
   terms_url: https://creativecommons.org/publicdomain/zero/1.0/
 citation: "U.S. Department of Health and Human Services. America's HIV Epidemic Analysis Dashboard (AHEAD), 'Download All Data' workbook, Jurisdiction totals. https://ahead.hiv.gov/ (accessed <retrieved_at>)."
@@ -82,11 +82,25 @@ caveats:
   - "Diagnoses and linkage to care are placed by residence at diagnosis; viral suppression by the most recent known address at the end of the year (notes VII.a, VII.b, VII.c)."
   - "Viral suppression and linkage to care are empty for some places and years on this sheet (2026-12-11): Essex and Hudson Counties (New Jersey) and San Juan Municipio for 2017-2022, Maricopa County for 2017-2018 and Clark County for 2017. AHEAD's notes name New Jersey and Puerto Rico as areas with incomplete laboratory reporting (notes XII.c, XIII.b), and incidence and knowledge of status there are to be read with caution. Note XI.c also names a lapse in viral suppression reporting in the District of Columbia in 2024; AHEAD still publishes a 2024 figure for DC on this sheet, so read it with that note in mind."
   - "A figure is for the whole county or jurisdiction named, never for the main city people know it by."
-  - "Each place is one of the EHE counties and jurisdictions AHEAD reports: 48 counties, the District of Columbia and San Juan Municipio (Puerto Rico), named as AHEAD names them, with the state each is in ('Orange County (CA)' where a name repeats in other states). Ask for a place by AHEAD's name alone, such as 'Wayne County' or 'Orange County (CA)': adding the state ('Wayne County, Michigan') is read today as also asking for the state's own figures (issue #681). A county is part of its state: never add counties to make a state, and read a state's own figure from ahead_ehe_indicators."
+  - 'Each place is one of the EHE counties and jurisdictions AHEAD reports: 48 counties, the District of Columbia
+    and San Juan Municipio (Puerto Rico), named as AHEAD names them, with the state each is in (''Orange County (CA)''
+    where a name repeats in other states). Ask for a place by AHEAD''s name alone, such as ''Wayne County'' or ''Orange
+    County (CA)'': adding the state (''Wayne County, Michigan'') also asks for the state''s own figures. A county
+    is part of its state: never add counties to make a state, and read a state''s own figure from ahead_ehe_indicators.'
   - "Whether AHEAD's Wayne County includes the City of Detroit is not stated in the workbook or its notes; Michigan's own county figures elsewhere report Detroit apart from the rest of Wayne County, so set them side by side with care."
-  - "PrEP coverage can exceed 100%: it is the IQVIA-based estimate of people prescribed PrEP divided by a separate estimate of people with PrEP indications, which is the 2018 figure for 2018-2023 (note XIV.c). New York County's was 102%, 116.7% and 101.1% for 2021-2023. AHEAD publishes it as is, and it is shown as published; why the count outruns the denominator there is not stated."
+  - "PrEP coverage can exceed 100%: it is the IQVIA-based estimate of people prescribed PrEP divided by a separate estimate of people with PrEP indications, which is the 2018 figure for 2018-2023 (note XIV.c). New York County's was 102%, 116.7% and 101.1% for 2021-2023. AHEAD publishes it as is, and it is shown as published; AHEAD
+    says the two come from different data sources, so it is unknown whether everyone prescribed PrEP is among those
+    estimated to need it."
   - "Every count is of people aged 13 and over (16 and over for PrEP). A rate this server computes from the diagnoses count divides it by the whole population and says so, since no Census population aged 13 and over is loaded for counties: that rate is lower than AHEAD's own diagnosis rate, which is per 100,000 people aged 13 and over (note V.a). AHEAD's published rate is the HIV diagnosis rate series."
   - "Counts, rates and percentages of different places, years or indicators are never added."
+  - AHEAD calls its incidence confidence intervals 95% intervals. On incidence rows the bounds bracket the rate per
+    100,000 and are read as the rate's interval; AHEAD doesn't say in words that they belong to the rate.
+  - The viral suppression count labelled 'Living diagnosed' is people aged 13 and over diagnosed by the end of the
+    previous year and alive at the end of the year, placed by their latest known address, in areas with complete
+    lab reporting (AHEAD's viral suppression page), so it differs from the count of everyone living with diagnosed
+    HIV. Don't use one for the other.
+  - PrEP users are placed in a state or county by estimating from a 3-digit ZIP code (AHEAD's PrEP page), so
+    small-area PrEP figures are approximate.
 gbd:
   # Counties have no GBD location below the state, and a row's state column is the state the county is in, not the
   # row's own place, so no row is keyed to a GBD location (as for cdc_svi_county).

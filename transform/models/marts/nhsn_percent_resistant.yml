@@ -86,7 +86,7 @@ models:
     data_type: varchar
     description: 'The geographic level of the row, exactly as CDC labels it (source in the source): national, region
       (a census division) or state. For 2021 and 2022 CDC also publishes rows with place_level ''state'' and place
-      ''United States'', much smaller than the national rows; what they are is an open question in the source contract.'
+      ''United States'', much smaller than the national rows; what they are isn''t established in the source contract.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -298,7 +298,7 @@ models:
     data_type: boolean
     description: 'CDC''s own suppression indicator, as published (suppressed in the source: ''if data should be
       suppressed or not''). False on every row with a percent so far and empty on the rest; what an empty indicator
-      means is an open question in the source contract, so it is shown, never read as true or false.'
+      means isn''t established in the source contract, so it is shown, never read as true or false.'
     meta:
       logical_type: boolean
       physical_type: BOOLEAN

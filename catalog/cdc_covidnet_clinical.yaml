@@ -42,7 +42,9 @@ caveats:
   United States.
 - Data are preliminary and subject to change as more data become available (dataset description).
 - 'Condition percents are not added: one patient can have several.'
-- Which patients each percent is out of (a sample or all patients, and which ages) is not stated in the table.
+- Underlying-condition and reason-for-admission percents are weighted estimates from a random sample of patients
+  (by age and site), counting only sampled patients with completed chart review and non-missing data.
+- Demographic Information percents are unweighted shares of all hospitalized cases in the surveillance area.
 gbd:
   location_column: null
   causes:

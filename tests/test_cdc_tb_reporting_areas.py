@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import re
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, cast
@@ -124,3 +125,18 @@ def test_new_york_state_is_served_with_its_partial_note_and_never_keyed_to_new_y
     assert ours and all(r["gbd_location_name"] == "" and r["fips"] == "" for r in ours)
     assert any("New York State without New York City" in n and "not keyed to a GBD location" in n
                for n in aligned["notes"])  # fmt: skip
+
+
+def test_footnote_1s_areas_are_declared_once_and_the_rule_lists_the_same() -> None:
+    """The mart reads the declaration; a quality rule's SQL can't, so it is held to it here (#592)."""
+    contract = load_registry().get(DS).contract
+    declared = {c["property"]: c["value"] for c in contract.raw["customProperties"]}
+    areas = declared["areasOutsideUsTotal"]
+    (table,) = contract.raw["schema"]
+    footnote = next(c["value"] for c in table["customProperties"] if c["property"] == "footnoteKey")
+    assert len(areas) == 8 and all(a in footnote.split(" 2 ")[0] for a in areas)
+    (rule,) = [
+        q for p in table["properties"] for q in p.get("quality") or [] if q.get("id") == "us_total_reconciles"
+    ]
+    listed = rule["query"].split("NOT IN (", 1)[1].split(")", 1)[0]
+    assert re.findall(r"'([^']*)'", listed) == areas

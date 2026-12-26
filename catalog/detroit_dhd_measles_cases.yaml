@@ -52,6 +52,9 @@ caveats:
   marker.
 - 'Yearly counts can be small: a change of one or two cases can look like a trend.'
 - The Detroit Health Department states no terms for reuse.
+- "The page's notes: \"Cases include confirmed and probable measles cases from the Michigan Disease Surveillance System (MDSS), updated the first Thursday of every month. Data from the MDSS are provisional and subject to change.\""
+- "Case numbers are Detroit residents only. ZIP counts are not adjusted for population, some ZIP codes with very low population are left out, only cases with a known ZIP code are on the map, and a ZIP code split between cities shows its Detroit part only."
+- "\"A confirmed case is classified as an individual with an acute febrile rash illness and a positive laboratory test for the virus that causes measles or a direct epidemiologic link to a confirmed case. A probable case is an individual with an illness that has symptoms consistent with measles, no epidemiologic link to a confirmed case, and no measles laboratory testing.\""
 gbd:
   location_column: null
   causes:

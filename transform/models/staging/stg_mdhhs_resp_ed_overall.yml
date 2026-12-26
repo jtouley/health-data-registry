@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/mdhhs_resp_ed_overall.odcs.yaml
     contract_id: mdhhs_resp_ed_overall
-    contract_version: 0.1.2
+    contract_version: 0.1.3
     primary_key: []
   columns:
   - name: view

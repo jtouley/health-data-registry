@@ -1,7 +1,7 @@
 """The ingest job (ADR 0029): every source that isn't a whole-file refresh, run by one command from the catalog.
 
     health-data-registry ingest-jobs <kind> [--scheduled]     the catalog's sources of one kind, for a job matrix
-    health-data-registry ingest <source> [--years Y] [--scheduled] [--no-store]
+    health-data-registry ingest <source> [--years Y] [--scheduled] [--unread] [--no-store]
 
 A source's kind is read from its catalog entry, so a new source of an existing kind needs no code and no workflow:
 
@@ -13,6 +13,19 @@ A source's kind is read from its catalog entry, so a new source of an existing k
 `ingest-jobs keep` lists the sources read live, and `ingest` on one saves its intermediate and mart tables
 (kept_live.py), never a raw response, so it uses neither the checkpoint nor the crawl state.
 
+**One host, everyone.** The private fill's jobs run one at a time, and so do the other jobs that read the same
+sites as it does (their workflows' group); not every job that reads a publisher is in that group. All of them share one
+private dataset per owner, health-data-registry-ops-host-state (``HostState``): the time of the last request to each
+host, its refusals, and what was asked of it that day. A 401, 403 or block page is written there and no job asks that
+host for anything for ``source.fetching.refused_wait_hours``; a 429 that comes again after one back-off leaves the
+host until the next day.
+
+**List first, then small batches** (``Batched``, a private store of records). The listing page is read once a run and
+the file links it holds are saved (address, link text, when first listed). A file already saved under the same address
+is not asked for again when the address names its edition (``fetching.version_params``); one that doesn't is asked for
+conditionally. Its jobs ask a host for at most ``fetching.files_per_run`` files a day; the next day's carry on, in
+the catalog's order. Nothing here removes a stored copy.
+
 A run restores the source's private stores and its crawl state from private Hugging Face datasets, reads, and sends
 back what it saved, during the run as well as at the end. A publisher error leaves the crawl unfinished: it is tried
 again in the same run after the configured waits, and again by the next run, from where it stopped
@@ -21,26 +34,51 @@ again in the same run after the configured waits, and again by the next run, fro
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import sys
 import time
-from collections.abc import Callable, Sequence
+import uuid
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Final
+from urllib.parse import parse_qsl, unquote, urlsplit
 
-from health_data_registry import built_files, checkpoint, naming, private
+from health_data_registry import __version__, built_files, checkpoint, history, naming, private
+from health_data_registry.access import (
+    STOPS_ENV,
+    NotModified,
+    ScopeRefused,
+    atomic_write,
+    conditional,
+    normalise,
+    record_stop,
+    redact_url,
+    stopped_until,
+)
 from health_data_registry.adapters import capabilities
 from health_data_registry.landing import Crawling, ingestion
 from health_data_registry.registry import Dataset, Registry
+from health_data_registry.retries import REFUSED_TITLE
+from health_data_registry.store import RawFetch
 
 KINDS: Final = ("harvest", "listing", "fill", "dashboard")
 ALL: Final = "all"
 KEEP: Final = "keep"  # the sources read live, whose intermediate and mart tables are saved (kept_live.py)
 STORE_FILES: Final = ["*.jsonl", "*.manifest.json", private.PREBUILT_TABLE, private.PREBUILT_RECORD]
+# The page pictures beside them (page_pictures.py; its UPLOADED and RESTORED, which a test holds equal).
+PAGE_UPLOADS: Final = "pages/*"
+PAGE_RECORDS: Final = "pages/*.page.json"
 # What of a lake is the crawl's state: its checkpoints and the fetch log that keeps the pace. The saved bytes are
 # each store's raw folder (Storage._raw).
 STATE_FILES: Final = ["private/_crawl/**", "fetch_log/**", "crawl_state/**"]
+HOST_STATE: Final = "host-state"  # the ops dataset the jobs share (HostState)
+# What a link names when it is a file rather than a page (the types the document watch reads, and archives).
+FILE_TYPES: Final = frozenset({"pdf", "xls", "xlsx", "csv", "zip", "doc", "docx", "ppt", "pptx", "rtf"})
 
 
 class IngestRefused(ValueError):
@@ -51,7 +89,7 @@ def kind_of(ds: Dataset) -> str | None:
     entry = ds.entry
     if capabilities(entry).runner == "harvest":
         return "harvest"
-    if entry.history is not None:
+    if entry.history is not None and not history.of_report_files(entry):
         return "dashboard"
     if entry.private_store == "records":
         return "fill"
@@ -128,7 +166,7 @@ class Storage:
                 self._store_repo(source_id),
                 repo_type="dataset",
                 local_dir=private.area(self.lake, source_id),
-                allow_patterns=STORE_FILES,
+                allow_patterns=[*STORE_FILES, PAGE_RECORDS],
             )
 
     def _upload(
@@ -154,10 +192,392 @@ class Storage:
         self._upload(self._repo(self.state), self.lake, self._raw(), ["*.tmp"])
         self._upload(self._repo(self.state), self.lake, STATE_FILES, ["*.tmp"])
 
+    def save_pages(self) -> None:
+        """The page pictures and their records, each store's own."""
+        for source_id in self.stores:
+            folder = private.area(self.lake, source_id)
+            if any(folder.glob(PAGE_UPLOADS)):
+                self._upload(self._store_repo(source_id), folder, [PAGE_UPLOADS], ["*.tmp"])
+
 
 def storage(api: Any, lake: Path, ds: Dataset, stores: Sequence[Dataset], cfg: Crawling) -> Storage:
     job = cfg.state_datasets.get(ds.id) or f"ingest-{naming.source_slug(ds.id)}"
     return Storage(api, lake, [m.id for m in stores], naming.ops_dataset(job, naming.private_owner()))
+
+
+def _read_json(path: Path) -> dict[str, Any]:
+    if not path.is_file():
+        return {}
+    try:
+        found = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def _run_id() -> str:
+    """One attempt of one workflow run: a re-run reads its listing pages again."""
+    run = os.environ.get("GITHUB_RUN_ID")
+    return f"{run}.{os.environ.get('GITHUB_RUN_ATTEMPT', '1')}" if run else uuid.uuid4().hex
+
+
+@dataclass
+class HostState:
+    """What every job that reads a source's hosts shares, under ``lake/hosts/<host>/`` and one private dataset.
+
+    Everything under ``hosts/`` is only ever added, a file of its own for each refusal (``stops/``), each job's count
+    of the files it asked for that day (``asked/<day>/``) and each listing page a run read (``listings/``), so jobs
+    that overlap can't undo each other. The pace file is the one that changes, and is sent back only when this job
+    changed it."""
+
+    lake: Path
+    hosts: tuple[str, ...]  # the source's own host first, then every other it reads
+    api: Any = None
+    run: str = field(default_factory=_run_id)
+    job: str = field(default_factory=lambda: uuid.uuid4().hex)
+    restored: dict[str, bytes] = field(default_factory=dict)  # each pace file as downloaded
+
+    @classmethod
+    def of(cls, lake: Path, ds: Dataset, api: Any = None) -> HostState:
+        own = ds.entry.source.host
+        return cls(lake, (own, *sorted(ds.entry.source.hosts - {own})), api)
+
+    @property
+    def host(self) -> str:
+        return self.hosts[0]
+
+    def _repo(self) -> str:
+        return naming.assert_private(self.api, naming.ops_dataset(HOST_STATE, naming.private_owner()))
+
+    def _pace(self, host: str) -> bytes | None:
+        path = self.lake / "crawl_state" / "pace" / f"{host}.json"
+        return path.read_bytes() if path.is_file() else None
+
+    def restore(self) -> None:
+        if self.api is None:
+            return
+        wanted = [p for h in self.hosts for p in (f"hosts/{h}/*", f"crawl_state/pace/{h}.json")]
+        self.api.snapshot_download(
+            self._repo(), repo_type="dataset", local_dir=self.lake, allow_patterns=wanted
+        )
+        self.restored = {h: pace for h in self.hosts if (pace := self._pace(h)) is not None}
+
+    def save(self) -> None:
+        if self.api is None:
+            return
+        changed = [h for h in self.hosts if self._pace(h) != self.restored.get(h)]
+        if not changed and not (self.lake / "hosts").is_dir():
+            return
+        self.api.upload_folder(
+            repo_id=self._repo(),
+            repo_type="dataset",
+            folder_path=self.lake,
+            allow_patterns=[
+                *(f"hosts/{h}/*" for h in self.hosts),
+                *(f"crawl_state/pace/{h}.json" for h in changed),
+            ],
+            ignore_patterns=["*.tmp"],
+            commit_message="ingest",
+        )
+
+    def _asked(self) -> Path:
+        return self.lake / "hosts" / self.host / "asked" / datetime.now(UTC).date().isoformat()
+
+    @property
+    def files_asked(self) -> int:
+        """The files every job has asked this host for today (UTC): a re-run gets no fresh batch."""
+        return sum(int(_read_json(p).get("files", 0)) for p in self._asked().glob("*.json"))
+
+    def asking_for_a_file(self) -> None:
+        mine = self._asked() / f"{self.job}.json"
+        atomic_write(mine, json.dumps({"files": int(_read_json(mine).get("files", 0)) + 1}) + "\n")
+
+    def _listing_path(self, url: str) -> Path:
+        key = hashlib.sha256(redact_url(url).encode()).hexdigest()[:24]
+        return self.lake / "hosts" / self.host / "listings" / self.run / f"{key}.json"
+
+    def listing(self, url: str) -> RawFetch | None:
+        """The listing page as this run already read it, so another source's job doesn't ask again."""
+        found = _read_json(self._listing_path(url))
+        if not found:
+            return None
+        path = self.lake / "hosts" / self.host / "listings" / "bytes" / found["sha256"]
+        if not path.is_file() or hashlib.sha256(content := path.read_bytes()).hexdigest() != found["sha256"]:
+            return None
+        return RawFetch(
+            redact_url(url), content, found["sha256"], datetime.fromisoformat(found["retrieved_at"])
+        )
+
+    def keep_listing(self, url: str, got: RawFetch) -> None:
+        folder = self.lake / "hosts" / self.host / "listings" / "bytes"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / got.sha256).write_bytes(got.content)
+        found = {"sha256": got.sha256, "retrieved_at": got.retrieved_at.isoformat()}
+        atomic_write(self._listing_path(url), json.dumps(found, sort_keys=True) + "\n")
+
+
+@dataclass
+class Files:
+    """What one source holds of its publisher's files, by address (``crawl_state/files/<source>.json``, in its
+    private state), and the links its listing pages give (``crawl_state/links/<source>.json``)."""
+
+    lake: Path
+    ds: Dataset
+
+    def __post_init__(self) -> None:
+        self.path = self.lake / "crawl_state" / "files" / f"{self.ds.id}.json"
+        self.raw = private.area(self.lake, self.ds.id) / private.RAW_DIR
+        held = _read_json(self.path)
+        self.files: dict[str, dict[str, Any]] = held.get("files", {})
+        self.complete_on: str | None = held.get("complete_on")
+        self.complete_with: str | None = held.get("complete_with")  # the release that made that pass
+        self._from_the_store()
+
+    def _from_the_store(self) -> None:
+        """A file the stored partitions were read from is held, though read before this index was kept."""
+        for manifest in sorted(private.area(self.lake, self.ds.id).glob(f"*{private.MANIFEST_SUFFIX}")):
+            for page in _read_json(manifest).get("pages", []):
+                if _is_file(page["url"]) and (self.raw / page["sha256"]).is_file():
+                    self.files.setdefault(
+                        page["url"], {"sha256": page["sha256"], "retrieved_at": page["retrieved_at"]}
+                    )
+
+    def _write(self) -> None:
+        doc = {"files": self.files, "complete_on": self.complete_on, "complete_with": self.complete_with}
+        atomic_write(self.path, json.dumps(doc, sort_keys=True) + "\n")
+
+    def held(self, url: str) -> tuple[dict[str, Any], RawFetch] | None:
+        """The saved copy of this address, when its bytes are here and unchanged."""
+        entry = self.files.get(redact_url(url))
+        if entry is None or not (path := self.raw / entry["sha256"]).is_file():
+            return None
+        content = path.read_bytes()
+        if hashlib.sha256(content).hexdigest() != entry["sha256"]:
+            return None
+        at = datetime.fromisoformat(entry["retrieved_at"])
+        return entry, RawFetch(redact_url(url), content, entry["sha256"], at)
+
+    def stands(self, url: str, entry: dict[str, Any]) -> bool:
+        """Whether the saved copy is used with no request: its address names the edition, or it was asked about
+        within the source's recheck days."""
+        rule = self.ds.entry.source.fetching
+        query = parse_qsl(urlsplit(url).query, keep_blank_values=True)
+        if any(name in rule.version_params for name, _ in query):
+            return True
+        checked = entry.get("checked_at")
+        since = timedelta(days=rule.recheck_days)
+        return checked is not None and datetime.now(UTC) - datetime.fromisoformat(checked) <= since
+
+    def keep(self, url: str, got: RawFetch) -> None:
+        private.write_raw_private(self.lake, self.ds, [got])  # the bytes first ...
+        self.files[redact_url(url)] = {
+            "sha256": got.sha256,
+            "retrieved_at": got.retrieved_at.isoformat(),
+            "checked_at": datetime.now(UTC).isoformat(),
+            "etag": got.etag,
+            "last_modified": got.last_modified,
+        }
+        self._write()  # ... the index last
+
+    def checked(self, url: str) -> None:
+        self.files[redact_url(url)]["checked_at"] = datetime.now(UTC).isoformat()
+        self._write()
+
+    def listed(self, listing: str, content: bytes) -> None:
+        """Save every file link a listing page holds: its address, its link text and when it was first listed."""
+        path = self.lake / "crawl_state" / "links" / f"{self.ds.id}.json"
+        before = _read_json(path)
+        first = {x["url"]: x["listed_at"] for links in before.values() for x in links}
+        today = datetime.now(UTC).date().isoformat()
+        links = [
+            {"url": url, "text": text, "listed_at": first.get(url, today)}
+            for url, text in _file_links(content, listing)
+        ]
+        if links != before.get(listing):
+            atomic_write(path, json.dumps({**before, listing: links}, sort_keys=True) + "\n")
+
+    def settled(self) -> str | None:
+        """The date of the last pass that read everything, while the next one isn't due. A new release reads again:
+        it may read a source differently, and files already held cost no request."""
+        rule = self.ds.entry.source.fetching
+        if self.complete_on is None or self.complete_with != __version__:
+            return None
+        age = datetime.now(UTC).date() - date.fromisoformat(self.complete_on)
+        return self.complete_on if age.days <= rule.recheck_days else None
+
+    def complete(self) -> None:
+        self.complete_on = datetime.now(UTC).date().isoformat()
+        self.complete_with = __version__
+        self._write()
+
+
+def _is_file(url: str) -> bool:
+    name = unquote(urlsplit(url).path).rsplit("/", 1)[-1]
+    return "." in name and name.rsplit(".", 1)[-1].lower() in FILE_TYPES
+
+
+def _file_links(content: bytes, base: str) -> Iterator[tuple[str, str]]:
+    from health_data_registry.adapters.html import parse_html
+
+    if not content.lstrip().startswith(b"<"):
+        return
+    try:
+        root = parse_html(content)
+    except ValueError:  # too large to parse here: the adapter that reads it says so
+        return
+    seen: set[str] = set()
+    for el in root.iter():
+        if el.tag != "a" or "href" not in el.attrs:
+            continue
+        try:
+            url = redact_url(normalise(el.attrs["href"], base))
+        except ScopeRefused:
+            continue
+        if url not in seen and _is_file(url):
+            seen.add(url)
+            yield url, " ".join(el.text().split())
+
+
+class Batched:
+    """The getter of a private store's fill: a listing page is read once a run, a file already held isn't asked for
+    again, and a run asks for no more files than the source allows. Every other page goes to `pages`, which saves
+    and replays it (checkpoint.py)."""
+
+    def __init__(self, ds: Dataset, pages: Any, fresh: Any, files: Files, host: HostState) -> None:
+        self.ds, self.pages, self.fresh, self.files, self.host = ds, pages, fresh, files, host
+        config = ds.entry.source.config()
+        declared = [ds.entry.source.api_url, *getattr(config, "item_pages", [])]
+        self.listings = {*declared, *map(normalise, declared)}  # as declared, or as the adapter normalises it
+
+    def _spent(self) -> bool:
+        return self.host.files_asked >= self.ds.entry.source.fetching.files_per_run
+
+    def has(self, url: str, *args: Any, **kwargs: Any) -> bool:
+        """Whether this answers with no request, so it takes no turn at the pace."""
+        if _is_file(url):
+            found = self.files.held(url)
+            return self._spent() or (found is not None and self.files.stands(url, found[0]))
+        if url in self.listings:
+            return self.host.listing(url) is not None
+        return bool(self.pages.has(url, *args, **kwargs))
+
+    def __call__(self, url: str, *args: Any, **kwargs: Any) -> RawFetch:
+        if _is_file(url):
+            return self._file(url)
+        if url in self.listings:
+            return self._listing(url)
+        got: RawFetch = self.pages(url, *args, **kwargs)
+        return got
+
+    def _listing(self, url: str) -> RawFetch:
+        got = self.host.listing(url)
+        if got is None:
+            got = self.fresh(url)
+            self.host.keep_listing(url, got)
+        self.files.listed(url, got.content)
+        return got
+
+    def _file(self, url: str) -> RawFetch:
+        found = self.files.held(url)
+        if found is not None and self.files.stands(url, found[0]):
+            return found[1]
+        if self._spent():
+            raise checkpoint.BatchFull
+        self.host.asking_for_a_file()  # counted before it is sent
+        entry = found[0] if found else {}
+        try:
+            with conditional(entry.get("etag"), entry.get("last_modified")):
+                got: RawFetch = self.fresh(url)
+        except NotModified:
+            if found is None:
+                raise
+            self.files.checked(url)
+            return found[1]
+        self.files.keep(url, got)
+        return got
+
+    def for_source(self, source: Any) -> Batched:
+        def bound(get: Any) -> Any:
+            bind = getattr(get, "for_source", None)
+            return bind(source) if callable(bind) else get
+
+        return Batched(self.ds, bound(self.pages), bound(self.fresh), self.files, self.host)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.pages, name)
+
+
+@contextmanager
+def _minding(host: HostState, ds: Dataset) -> Iterator[None]:
+    """While the body reads: every fetcher refuses a stopped host, and a refusal is recorded."""
+    from health_data_registry.crawl import REFUSALS
+
+    hours = ds.entry.source.fetching.refused_wait_hours
+    before = os.environ.get(STOPS_ENV)
+    os.environ[STOPS_ENV] = str(host.lake)
+    token = REFUSALS.set(lambda name, status: record_stop(host.lake, name, hours=hours, status=status))
+    try:
+        yield
+    finally:
+        REFUSALS.reset(token)
+        if before is None:
+            os.environ.pop(STOPS_ENV, None)
+        else:
+            os.environ[STOPS_ENV] = before
+
+
+def _refused_already(job: Job) -> str | None:
+    """The line a run says when its host is still left alone; nothing is asked of it."""
+    source = job.ds.entry.source
+    until = stopped_until(source.host, root=job.lake)
+    if until is None:
+        return None
+    return (
+        f"FAIL {job.ds.id}: a refusal; nothing is asked of its host until {until}, and nothing was asked now"
+    )
+
+
+# Titles of the annotations the weekly crawl report reads (scripts/crawl_slo.py): a job that passed without reading
+# its source whole, and (retries.REFUSED_TITLE) a refusal, which the hourly retry leaves alone.
+PARTIAL_TITLE: Final = "Partial read"
+
+
+def _partial(line: str) -> str:
+    return f"::notice title={PARTIAL_TITLE}::{line}"
+
+
+def _refusal_said() -> None:
+    print(f"::error title={REFUSED_TITLE}::a refusal; nothing more is asked of that host for now")
+
+
+def _say_if_stopped(source_host: str, lake: Path) -> None:
+    """A run that met a refusal only while picturing, or on the notes tab, says so like any other."""
+    if stopped_until(source_host, root=lake) is not None:
+        _refusal_said()
+
+
+def _said_and_failed(line: str) -> int:
+    print(line, file=sys.stderr)
+    _summary([line])
+    return 1
+
+
+def _ended_before_asking(job: Job, held: Storage | None, host: HostState) -> int | None:
+    """The run's exit code when nothing is to be asked: a stored copy that is all read (--unread), or a host still
+    left alone after a refusal. None: go on."""
+    if job.unread and held is not None and not private.unread_partitions(job.lake, job.ds):
+        _say([f"{job.ds.id}: every partition of the stored copy is read, so nothing was asked for"])
+        return 0
+    host.restore()  # after the source's state, whose copy of the pace is older
+    job.host = host
+    if (said := _refused_already(job)) is None:
+        return None
+    if job.scheduled and kind_of(job.ds) == "fill":
+        # A later day of the month's fill: nothing is asked, so it is no new failure; the report counts it unread.
+        _say([_partial(said.removeprefix("FAIL "))])
+        return 0
+    _refusal_said()
+    return _said_and_failed(said)
 
 
 @dataclass
@@ -171,6 +591,7 @@ class Run:
     # page that can't be read would otherwise be read again, unchanged, every time.
     asked_all: bool = False
     spent: bool = False  # the job's request limit is used up, so nothing more is asked
+    paused: bool = False  # the run's files are used up: the next run carries on, and this one did not fail
 
 
 Reader = Callable[["Job", checkpoint.Crawl], Run]
@@ -183,22 +604,39 @@ class Job:
     ds: Dataset
     cfg: Crawling
     years: str | None = None
+    unread: bool = (
+        False  # run only when the restored store holds less than this code reads (a store of records)
+    )
     scheduled: bool = False
     max_requests: int | None = None  # one listing slice; None: the config's
     get: Any = None  # tests pass a fake; else the polite getter
+    host: HostState | None = None  # what the jobs reading this source's host share (set by ingest)
     requests_sent: int = 0  # by every attempt so far; the limit holds for the whole job
+    # A dashboard run's page keeper, and the getter for its notes tab (None: the publisher is asked nothing more).
+    pages: tuple[Any, Any] | None = None
     unread_years: set[int] = field(
         default_factory=set
     )  # a listing year that failed and is not yet read whole
 
 
-def _polite(job: Job) -> Any:
+def _polite(job: Job, pictures: Any = None) -> Any:
     from health_data_registry.crawl import fetcher, shared_robots
     from health_data_registry.store import FetchLog
 
     if job.get is not None:
         return job.get
-    return fetcher(job.registry, FetchLog(job.lake, job.ds.id), robots=shared_robots(job.registry))
+    log = FetchLog(job.lake, job.ds.id)
+    more = {} if pictures is None else {"pictures": pictures}
+    return fetcher(job.registry, log, robots=shared_robots(job.registry), **more)
+
+
+def _keeper(job: Job) -> Any:
+    """What keeps a picture of each Tableau tab this run reads (page_pictures.py); None for any other source."""
+    if job.ds.entry.source.tableau is None:
+        return None
+    from health_data_registry.page_pictures import PageKeeper
+
+    return PageKeeper(job.lake, job.ds)
 
 
 def _harvest_years(job: Job) -> list[int | None]:
@@ -320,25 +758,49 @@ def _listing(job: Job, crawl: checkpoint.Crawl) -> Run:
 def _fill(job: Job, crawl: checkpoint.Crawl) -> Run:
     from health_data_registry.private_fill import fill
 
-    dashboard = job.ds.entry.history is not None
+    dashboard = kind_of(job.ds) == "dashboard"
     # A dashboard's read is one dated reading of the screen: a saved one is never read again as a later day's.
-    get = crawl.wrap(_polite(job), replay=not dashboard and private.keeps_raw(job.ds))
-    summary = fill(job.lake, job.ds, get, if_due=dashboard and job.scheduled)
+    keeper = _keeper(job)
+    polite = _polite(job, keeper)
+    get: Any = crawl.wrap(polite, replay=not dashboard and private.keeps_raw(job.ds))
+    files = None
+    if not dashboard and private.keeps_raw(job.ds) and job.host is not None:
+        files = Files(job.lake, job.ds)
+        if job.scheduled and (on := files.settled()) is not None:
+            return Run(True, [f"everything was read on {on}, so no read is due yet; nothing was fetched"])
+        get = Batched(job.ds, get, crawl.wrap(polite, replay=False), files, job.host)
+    summary = fill(job.lake, job.ds, get, if_due=job.ds.entry.history is not None and job.scheduled)
+    if keeper is not None and summary.not_due is None:  # the pictures wait until the rows are stored (_pages)
+        job.pages = (keeper, polite if summary.failed is None else None)
+    return _fill_outcome(job, summary, files)
+
+
+def _day_used_up(source: str, left: int) -> str:
+    return _partial(
+        f"{source}: the day's files are used up, so {left} partitions are left; the next run carries on"
+    )
+
+
+def _fill_outcome(job: Job, summary: Any, files: Files | None) -> Run:
+    """What one fill came to: what to say, and whether it is finished, paused or failed."""
     if summary.not_due is not None:
         return Run(True, [f"last read {summary.not_due}, so no read is due yet; nothing was fetched"])
     said = [f"{len(summary.written)} partitions stored, {summary.rows} records"]
     said += [f"::warning::{job.ds.id}: {w}" for w in summary.warnings]
     if summary.failed is not None:
         return Run(False, said, failed=f"stopped at partition {summary.failed}: {summary.reason}")
+    pending = len(summary.pending)
+    if files is not None and not pending:  # every page and file was asked for, read or not
+        files.complete()
     if summary.unread:
-        said += [
-            f"::warning::{job.ds.id}: {name} couldn't be read: {why}" for name, why in summary.unread.items()
-        ]
+        said += [f"::warning::{job.ds.id}: {n} couldn't be read: {why}" for n, why in summary.unread.items()]
         failed = f"{len(summary.unread)} partitions couldn't be read ({', '.join(summary.unread)})"
-        return Run(False, said, failed=failed, asked_all=True)
+        return Run(False, said, failed=failed, asked_all=not pending)
     if summary.stale is not None:  # no marts either: they run the same models
-        return Run(False, said, failed=summary.stale, asked_all=True)
-    if dashboard:
+        return Run(False, said, failed=summary.stale, asked_all=not pending)
+    if pending:
+        return Run(False, [*said, _day_used_up(job.ds.id, pending)], paused=True)
+    if job.ds.entry.history is not None:
         from health_data_registry.derived_marts import materialize
 
         said.append(f"marts written: {', '.join(materialize(job.lake, job.registry, job.ds.id)) or 'none'}")
@@ -374,24 +836,36 @@ def crawl_of(
 
 
 def ingest(job: Job, *, api: Any = None, sleep: Callable[[float], None] = time.sleep) -> int:
-    """Run one source's crawl, keeping it in private storage when `api` is given; 0 when it finished."""
+    """Run one source's crawl, keeping it in private storage when `api` is given; 0 when it finished, or used up
+    its files and leaves the rest to the next run."""
+    host = HostState.of(job.lake, job.ds, api)
     if job.ds.entry.tier == "live":
         from health_data_registry import kept_live
         from health_data_registry.crawl import fetcher, shared_robots
 
         # No fetch log: with one, a file type streams the publisher's file to lake/raw/, and no raw response of a
         # live source is saved. The pace is the access policy's, as on the server.
-        get = job.get or fetcher(job.registry, None, robots=shared_robots(job.registry))
-        return kept_live.run(
-            job.lake,
-            job.ds,
-            get,
-            api=api,
-            scheduled=job.scheduled,
-            max_age_days=job.cfg.live_copy_max_age_days,
-            retry_waits_s=job.cfg.retry_waits_s,
-            sleep=sleep,
-        )
+        keeper = _keeper(job)
+        more = {} if keeper is None else {"pictures": keeper}
+        get = job.get or fetcher(job.registry, None, robots=shared_robots(job.registry), **more)
+        host.restore()
+        if (said := _refused_already(job)) is not None:
+            return _said_and_failed(said)
+        try:
+            with _minding(host, job.ds):
+                return kept_live.run(
+                    job.lake,
+                    job.ds,
+                    get,
+                    pages=keeper,
+                    api=api,
+                    scheduled=job.scheduled,
+                    max_age_days=job.cfg.live_copy_max_age_days,
+                    retry_waits_s=job.cfg.retry_waits_s,
+                    sleep=sleep,
+                )
+        finally:
+            host.save()
     kind = kind_of(job.ds)
     if kind is None:
         raise IngestRefused(f"{job.ds.id} is loaded by refresh, not by ingest")
@@ -402,34 +876,66 @@ def ingest(job: Job, *, api: Any = None, sleep: Callable[[float], None] = time.s
     held = None if api is None else storage(api, job.lake, job.ds, stores, job.cfg)
     if held is not None:
         held.restore()
+    if (ended := _ended_before_asking(job, held, host)) is not None:
+        return ended
     crawl = crawl_of(job, stores, (lambda: None) if held is None else held.save)
     try:
-        run = _attempts(job, READERS[kind], crawl, sleep)
-        if kind in ("harvest", "listing"):  # after the run's own checks, for the server to start from
-            _build_for_server(job, stores)
+        with _minding(host, job.ds):
+            run = _attempts(job, READERS[kind], crawl, sleep)
+        _build_for_server(job, stores)
     finally:  # whatever the build does, the rows are kept
+        _keep_both(host, held)
+        _pages(job, held, host)
+    if crawl.blocked:
+        _refusal_said()
+    if run.done or run.paused:
+        return 0
+    return _unfinished(job, crawl, run)
+
+
+def _keep_both(host: HostState, held: Storage | None) -> None:
+    """Send the host record first (it is small, and it is what stops the next job), then what was read. What was read
+    is kept even when the record can't be sent; the run then fails with why."""
+    try:
+        host.save()
+    finally:
         if held is not None:
             held.save()
-    if run.done:
-        return 0
+
+
+def _unfinished(job: Job, crawl: checkpoint.Crawl, run: Run) -> int:
     if run.asked_all:
-        said = (
+        return _said_and_failed(
             f"FAIL {job.ds.id}: {run.failed}. The others are stored; the next run asks for every page again"
         )
-        print(said, file=sys.stderr)
-        _summary([said])
-        return 1
     error = next(iter(crawl.errors.values()), None)
     said = (
         f"FAIL {job.ds.id}: {run.failed}. {len(crawl.units)} responses saved; the next run goes on from there"
     )
-    said += f" (last error: {error})" if error else ""
-    print(said, file=sys.stderr)
-    _summary([said])
-    return 1
+    return _said_and_failed(said + (f" (last error: {error})" if error else ""))
+
+
+def _pages(job: Job, held: Storage | None, host: HostState) -> None:
+    """The page pictures, after the rows are stored, in a commit of their own. A refusal of the notes tab is
+    recorded for the host as any other is. No picture step fails the run; a refusal record that can't be sent does."""
+    if job.pages is None:
+        return
+    keeper, get = job.pages
+    with _minding(host, job.ds):  # a host already stopped is refused by the getter itself
+        _say(keeper.finish(get))
+    _say_if_stopped(job.ds.entry.source.host, job.lake)
+    if held is not None:
+        try:
+            held.save_pages()
+        except Exception as e:  # noqa: BLE001 - the rows are stored; a picture upload never fails the run
+            _say([f"::warning::{job.ds.id}: the page pictures weren't uploaded ({type(e).__name__})"])
+    host.save()  # a refusal of the notes tab stops the next job too; the rows are already stored
 
 
 def _build_for_server(job: Job, stores: Sequence[Dataset]) -> None:
+    """After a harvest or listing run's own checks, the tables the server starts from."""
+    if kind_of(job.ds) not in ("harvest", "listing"):
+        return
     built, missed = built_files.save_for_server(job.registry, job.lake, stores)
     for line in [*built, *missed]:
         print(line)
@@ -451,6 +957,8 @@ def _attempts(job: Job, read: Reader, crawl: checkpoint.Crawl, sleep: Callable[[
         except CrawlStopped as e:  # another crawler holds the host
             run = Run(False, [], failed=str(e))
         _say(run.said)
+        if run.paused:
+            return run
         if run.done or run.asked_all:
             crawl.complete()
             return run
@@ -473,6 +981,16 @@ def _summary(lines: Sequence[str]) -> None:
             fh.write("\n".join(lines) + "\n")
 
 
+def fetch_host_state(api: Any, to: Path) -> int:
+    """Copy the recorded refusals to `to`, for a job that reads publishers and isn't an ingest: with
+    ``HDR_HOST_STOPS`` naming that folder, its fetchers leave a stopped host alone."""
+    repo = naming.assert_private(api, naming.ops_dataset(HOST_STATE, naming.private_owner()))
+    api.snapshot_download(repo, repo_type="dataset", local_dir=to, allow_patterns=["hosts/*/stops/*"])
+    stopped = [p for p in (to / "hosts").glob("*") if stopped_until(p.name, root=to) is not None]
+    print(f"{len(stopped)} hosts are left alone after a refusal")
+    return 0
+
+
 def client() -> Any:
     from huggingface_hub import HfApi
 
@@ -486,7 +1004,7 @@ def client() -> Any:
 
 
 def command(registry: Registry, lake: Path, source_id: str, *, years: str | None, scheduled: bool,
-            store: bool, max_requests: int | None = None) -> int:  # fmt: skip
+            store: bool, max_requests: int | None = None, unread: bool = False) -> int:  # fmt: skip
     """`health-data-registry ingest`."""
     from health_data_registry.registry import UnknownDataset
 
@@ -497,7 +1015,7 @@ def command(registry: Registry, lake: Path, source_id: str, *, years: str | None
         if max_requests is not None and max_requests < 1:
             raise IngestRefused(f"--max-requests is 1 or more, not {max_requests}")
         job = Job(registry, lake, dataset(registry, source_id), config.crawl, years=years or None,
-                  scheduled=scheduled, max_requests=max_requests)  # fmt: skip
+                  scheduled=scheduled, max_requests=max_requests, unread=unread)  # fmt: skip
         return ingest(job, api=client() if store else None)
     except (IngestRefused, private.PrivateRefused, naming.NotPrivate, naming.BadName, UnknownDataset) as e:
         print(f"FAIL {source_id}: {e}", file=sys.stderr)

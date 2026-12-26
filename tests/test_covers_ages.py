@@ -71,7 +71,11 @@ def test_a_childhood_vaccination_question_gets_childrens_coverage_and_no_other_a
     assert flu and all("children" in label for label in flu)  # never the figure for everyone
 
 
-EXEMPTIONS = ["Kindergartners with any exemption", "Kindergartners with a non-medical exemption"]
+EXEMPTIONS = [
+    "Kindergartners with any exemption",
+    "Kindergartners with a medical exemption",
+    "Kindergartners with a non-medical exemption",
+]
 
 
 @pytest.mark.parametrize("asked", ["vaccination", "kindergarten vaccination"])
@@ -120,7 +124,7 @@ def test_other_ages_are_said_in_the_reason_and_never_make_the_verdict_unknown() 
         ),
         ("How many toddlers got MMR in 2019?", CHILD),
         ("toddler MMR vaccination coverage in Ohio", CHILD),
-        ("teen HPV vaccination in Michigan", TEEN),
+        ("teen HPV vaccination in Ohio", TEEN),
         ("adult Tdap vaccination coverage", ADULT),
     ],
 )
@@ -194,6 +198,40 @@ def test_suggest_datasets_says_when_a_source_covers_other_ages() -> None:
     child = by_id[CHILD]
     assert child["can_answer"] != "no"
     assert "doesn't cover this condition" not in child["why"]
+
+
+@pytest.mark.parametrize(
+    ("asked", "included"),
+    [
+        ("vaccination", False),
+        ("adult vaccination", False),
+        ("Influenza vaccination", False),
+        ("influenza vaccination coverage", False),
+        ("influenza vaccination in pregnancy", True),
+        ("vaccination pregnancy", True),
+    ],
+)
+def test_figures_for_pregnancy_come_only_when_pregnancy_is_said(asked: str, included: bool) -> None:
+    found = {ds.id for ds, _s in tools.series_for(load_registry(ROOT), asked)}
+    assert ("cdc_vsd_pregnancy_flu_vax" in found) is included
+
+
+def test_naming_the_pregnancy_source_is_enough() -> None:
+    found = tools.series_for(
+        load_registry(ROOT), "Influenza vaccination", source_id="cdc_vsd_pregnancy_flu_vax"
+    )
+    assert [ds.id for ds, _s in found] == ["cdc_vsd_pregnancy_flu_vax"]
+
+
+def test_influenza_in_pregnancy_asks_about_illness_not_vaccination() -> None:
+    assert "cdc_vsd_pregnancy_flu_vax" not in {
+        d.id for d, _ in tools.series_for(load_registry(ROOT), "influenza in pregnancy")
+    }
+
+
+@pytest.mark.parametrize("asked", ["flu vaccination in pregnancy", "flu vaccine pregnancy"])
+def test_flu_wording_reaches_the_pregnancy_figures(asked: str) -> None:
+    assert "cdc_vsd_pregnancy_flu_vax" in {d.id for d, _ in tools.series_for(load_registry(ROOT), asked)}
 
 
 def test_get_series_says_when_a_figure_covers_other_ages_than_asked(tmp_path: Path) -> None:

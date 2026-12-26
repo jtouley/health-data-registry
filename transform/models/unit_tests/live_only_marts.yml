@@ -37,12 +37,12 @@ unit_tests:
   - input: ref('int_mdhhs_measles_county')
     format: sql
     rows: |
-      select 'Measles' as "view", 'County Map' as "worksheet", 'County A' as "county", cast(null as varchar) as "case_indicator", cast(null as bigint) as "total_cases", cast(null as bigint) as "outbreak_cases", '*' as "total_cases_flag", cast(null as varchar) as "outbreak_cases_flag", cast('2021-01-10' as date) as "read_date", cast(null as date) as "revised_after", false as "is_total_row", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
+      select 'Measles' as "view", 'County Map' as "worksheet", cast(null as bigint) as "year", 'County A' as "county", cast(null as varchar) as "case_indicator", cast(null as bigint) as "total_cases", cast(null as bigint) as "outbreak_cases", '*' as "total_cases_flag", cast(null as varchar) as "outbreak_cases_flag", cast('2021-01-10' as date) as "read_date", cast(null as date) as "revised_after", false as "is_total_row", 's1' as "_snapshot_id", 'h1' as "_raw_sha256"
       union all
-      select 'Measles', 'County Map', 'County B', 'Cases', cast(3 as bigint), cast(0 as bigint), cast(null as varchar), cast(null as varchar), cast('2021-01-10' as date), cast(null as date), false, 's1', 'h1'
+      select 'Measles', 'County Map', cast(null as bigint), 'County B', 'Cases', cast(3 as bigint), cast(0 as bigint), cast(null as varchar), cast(null as varchar), cast('2021-01-10' as date), cast(null as date), false, 's1', 'h1'
   expect:
     rows:
-    - {county: County A, total_cases_status: "not published: the publisher wrote '*' in its place, a code the contract quotes no meaning for", outbreak_cases_status: "not published: the publisher's cell is empty"}
+    - {county: County A, total_cases_status: "no number read: see total_cases_flag", outbreak_cases_status: "no number read from the publisher's cell"}
     - {county: County B, total_cases_status: published, outbreak_cases_status: published}
 - name: int_who_gho_tb_incidence_keeps_region_rows_as_total_rows
   model: int_who_gho_tb_incidence

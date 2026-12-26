@@ -47,7 +47,7 @@ already computed from the two texts, and only one class is ever accepted.
    once per process and dataset, that it read an earlier text without a decision, with the dataset id and both
    versions only, never a request's content.
 5. **Unchanged.** The go-live checks (hard rule 17) are keyed to the exact contract text, so a metadata-only change
-   still asks for new question sets, and answers carry the one CHECKS_PENDING note until they pass; that qualifies
+   still asks for new question sets (no answer says so, ADR 0024's amendment of 25 Dec 2026); that qualifies
    an answer and blocks nothing (ADR 0024). The release gate, validate and dbt's reading of the owner-decision
    export compare no contract texts and are unchanged. Review decisions (`decide review`) are unchanged.
 
@@ -59,3 +59,10 @@ already computed from the two texts, and only one class is ever accepted.
   metadata against the installed contract (a later schema change) is simply not read.
 - A mistake in `_change_classes.yaml` that files an answer-changing path as metadata now takes effect without a
   decision. That file changes only in a pull request of its own, for the maintainer to approve (hard rule 16).
+
+## Amendment: private stores (#1273)
+
+A partition of a private store of records is read by the same rule (`hub.stored_contract_compatible`: decision 1
+above, applied to a third kind of stored copy). Its manifest now records the contract's sha256. A partition written
+before that records only a version, so it is read only when every text of that version kept in `contracts/_history`
+is read, and at least one is kept.

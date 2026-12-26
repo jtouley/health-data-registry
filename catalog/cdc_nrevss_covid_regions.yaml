@@ -1,0 +1,59 @@
+id: cdc_nrevss_covid_regions
+title: COVID-19 NAAT Percent Positivity by HHS Region (NREVSS)
+summary: "NREVSS weekly percent of COVID-19 NAATs positive with test counts, the United States and HHS regions, every release CDC has kept since July 2026."
+agency: CDC
+publisher: "Centers for Disease Control and Prevention, National Respiratory and Enteric Virus Surveillance System (NREVSS)"
+level: federal
+country: US
+research_areas: [infectious_disease]
+id_areas: [respiratory]
+# Weeks from 14 March 2020 (dataset description: detections reported since March 14, 2020).
+years: {start: 2020, end: null}
+geography: [nation, region]
+shape: surveillance_series
+grain: "One row is one release (the time CDC published the set to COVID Data Tracker, column posted), one place (National or HHS Region 1 to 10) and one week (the Saturday that ends it), holding the percent of SARS-CoV-2 NAATs positive and the number of tests, for that week and for the past 2 and 4 weeks as CDC publishes them. Each release publishes earlier weeks again, so one place and week has a row in each release that covers it."
+refresh: weekly
+licence:
+  # No licence field in the dataset's Socrata metadata (read 2026-12-25). A CDC dataset on data.cdc.gov is a US
+  # federal work (17 USC 105); a maintainer confirms the wording on review (see the contract's open questions).
+  id: public-domain-us-federal
+  redistribution: true
+  terms_url: https://www.usa.gov/government-works
+citation: "Centers for Disease Control and Prevention, National Respiratory and Enteric Virus Surveillance System. Percent Positivity of COVID-19 Nucleic Acid Amplification Tests by HHS Region. https://data.cdc.gov/d/gvsb-yw6g (accessed <retrieved_at>)."
+apa:
+  author: "Centers for Disease Control and Prevention"
+  publisher: "U.S. Department of Health and Human Services"
+source:
+  type: socrata
+  host: data.cdc.gov
+  dataset: gvsb-yw6g
+  landing_url: https://data.cdc.gov/d/gvsb-yw6g
+  api_url: https://data.cdc.gov/resource/gvsb-yw6g.json
+codebook_url: https://data.cdc.gov/api/views/gvsb-yw6g.json
+caveats:
+  - "A percent of laboratory tests, not of people: several samples may come from one patient, and CDC says these data can't be used to work out how common infection is (dataset description)."
+  - "National and HHS region figures only: no state figure is in this table. The regions are the ten U.S.
+    Department of Health and Human Services regions, whose states HHS lists on its regional offices page."
+  - "Every release publishes earlier weeks again, sometimes revised. A series reads each place and week from the newest release that has it and says which release that is; the earlier releases' figures stay in the table (query_sql), never combined with it. CDC says results can be changed for up to 2 years after the first report."
+  - "All data are provisional and subject to change; CDC says reporting is less complete for the past week and more than 90% complete for the period 2 weeks earlier (dataset description)."
+  - "A sentinel network of laboratories that join voluntarily: testing practices vary by region and the number of laboratories changes from year to year. Antigen, antibody and at-home test results are not included (dataset description)."
+  - "Differs from the registry's other NREVSS table, cdc_nrevss_positivity (data.cdc.gov seuz-s2cv): that one is national only, gives COVID-19, influenza and RSV percents with no test counts and no release column; this one is COVID-19 only, adds HHS regions, test counts and every release kept in the table. The registry does not check that the two tables' national figures agree, and they are never added or combined."
+  - "The 2-week and 4-week figures and the change from the prior week are kept as CDC publishes them and are not used by any series: how CDC works them out is not fully stated (see the contract's open questions)."
+  - "CDC says, for its RSV table from the same laboratory system, that clinical laboratory results are placed by
+    testing location and that laboratories may test samples from other states; this table's description doesn't
+    say."
+gbd:
+  # Proposed GBD key, not reviewed (hard rules 1 and 3): a test positivity percent is not a GBD measure, so this keys
+  # a row to the cause only. GBD has no HHS regions: only the National rows have a GBD location.
+  location_column: level
+  causes:
+    - {condition: "COVID-19", cause: "COVID-19", pathogen: null}
+conditions:
+  # Provenance: the dataset is SARS-CoV-2 NAAT results only (dataset title and description).
+  source: "CDC's dataset title and description on data.cdc.gov (read 25 Dec 2026): weekly total SARS-CoV-2 tests and SARS-CoV-2 detections reported to NREVSS; SARS-CoV-2 is the virus that causes COVID-19."
+  labels:
+    - "COVID-19"
+contract: contracts/cdc_nrevss_covid_regions.odcs.yaml
+semantic_model: semantic/cdc_nrevss_covid_regions.yaml
+status: draft
+hosting: public

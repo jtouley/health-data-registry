@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/cdc_sti_state_rates.odcs.yaml
     contract_id: cdc_sti_state_rates
-    contract_version: 0.3.1
+    contract_version: 0.3.2
     primary_key: &id001
     - condition
     - year
@@ -70,7 +70,7 @@ models:
   - name: year
     data_type: bigint
     description: The year (column 'Year'). For congenital syphilis it is the infant's year of birth (report page
-      310); for the other three, which date sets the year is not stated in the pages read (open question 'Year').
+      310); for the other three, which date sets the year is not stated in the pages read.
     meta:
       logical_type: integer
       physical_type: BIGINT

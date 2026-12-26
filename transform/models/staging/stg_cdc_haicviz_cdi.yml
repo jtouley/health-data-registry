@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_haicviz_cdi.odcs.yaml
     contract_id: cdc_haicviz_cdi
-    contract_version: 0.3.0
+    contract_version: 0.3.1
     primary_key: []
   data_tests:
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
@@ -116,7 +116,7 @@ models:
   - name: value
     data_type: double
     description: 'The published number: a case count when topic is number of cases, cases per 100,000 population
-      when topic is case rates, unconfirmed for strain type.'
+      when topic is case rates, not established for strain type.'
     meta:
       logical_type: number
       physical_type: DOUBLE

@@ -1,8 +1,9 @@
 """Write every file generated from the workflows in src/health_data_registry/helpers.py.
 
 `make docs` (no arguments) writes the files kept in git: docs/helpers.md, the template's Claude Code skills
-(template/.claude/skills/<name>/SKILL.md), the plugin (plugin/), its marketplace (.claude-plugin/marketplace.json)
-and the tool lists in README.md, docs/tools.md and CLAUDE.md.
+(template/.claude/skills/<name>/SKILL.md), the plugin (plugin/), its marketplace (.claude-plugin/marketplace.json),
+the tool lists in README.md, docs/tools.md and CLAUDE.md, the version and date in CITATION.cff, and the site pages
+(site/) with the README blocks they share (webpages.py).
 Skill folders that no longer match a workflow are removed.
 `--check` writes nothing and fails, listing each file, if any of those files differs from what `make docs` would
 write (the pre-commit hook `generated-current`, through `scripts/commit_checks.py generated`, which CI's Checks
@@ -17,7 +18,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from health_data_registry import distribution
+from health_data_registry import distribution, webpages
 from health_data_registry.helpers import SKILLS, SKILLS_DIR, generated_files
 
 root = Path(__file__).resolve().parents[1]
@@ -32,10 +33,16 @@ def prune(skills_dir: Path) -> None:
                 print(f"removed {d.relative_to(root)}")
 
 
+def whole_files() -> dict[str, str]:
+    """Every file written whole: the helpers, the skills, the plugin, CITATION.cff and the two site pages."""
+    cited = {distribution.CITATION_PATH: distribution.citation_file(root)}
+    return {**generated_files(), **distribution.plugin_files(root), **cited, **webpages.pages(root)}
+
+
 def write_docs() -> None:
     prune(root / SKILLS_DIR)
     prune(root / distribution.PLUGIN_DIR / "skills")
-    for rel, text in {**generated_files(), **distribution.plugin_files(root)}.items():
+    for rel, text in whole_files().items():
         out = root / rel
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(text, encoding="utf-8")
@@ -54,7 +61,8 @@ def tool_lists() -> dict[str, str]:
     out: dict[str, str] = {}
     for rel in dict.fromkeys((*distribution.TOOL_LIST_FILES, *distribution.INSTALL_FILES)):
         text = distribution.with_tool_table((root / rel).read_text(encoding="utf-8"), table)
-        out[rel] = distribution.with_block(text, distribution.INSTALL_START, distribution.INSTALL_END, steps)
+        text = distribution.with_block(text, distribution.INSTALL_START, distribution.INSTALL_END, steps)
+        out[rel] = webpages.readme_blocks(root, text) if rel == "README.md" else text
     return out
 
 
@@ -70,7 +78,7 @@ def stale_skill_dirs() -> list[Path]:
 def docs_drift() -> list[str]:
     """What `make docs` would change, one line per file; empty when every generated file is current."""
     out = [f"{d.relative_to(root)}/ matches no workflow, so make docs removes it" for d in stale_skill_dirs()]
-    expected = {**generated_files(), **distribution.plugin_files(root), **tool_lists()}
+    expected = {**whole_files(), **tool_lists()}
     for rel, text in expected.items():
         path = root / rel
         if not path.is_file():

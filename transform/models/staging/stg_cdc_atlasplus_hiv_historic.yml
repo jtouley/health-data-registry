@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/cdc_atlasplus_hiv_historic.odcs.yaml
     contract_id: cdc_atlasplus_hiv_historic
-    contract_version: 0.4.0
+    contract_version: 0.4.1
     primary_key: []
   data_tests:
   - dbt_expectations.expect_table_row_count_to_equal_other_table:

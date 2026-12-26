@@ -1,0 +1,372 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: cdc_nursing_home_vax_coverage
+name: Vaccination Coverage among Nursing Home Residents
+version: 0.1.1
+status: draft
+domain: infectious_disease
+description:
+  purpose: "Influenza and pneumococcal vaccination coverage among US nursing home residents from the Centers for Medicare & Medicaid Services Long-Term Care Minimum Data Set (MDS), nationally, by HHS region and state, by sociodemographic group (dataset description, https://data.cdc.gov/api/views/8w4j-reb4.json)."
+  usage: "Read one vaccine, place, season or year and resident group as published, with the number of residents counted. Never add or average percents across groups, places, vaccines or periods."
+  limitations: "No confidence intervals in the dataset; some published estimates are above 100 percent; NA, NR and
+    an undefined full stop stand in place of some estimates."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://data.cdc.gov/d/8w4j-reb4", description: "Publisher dataset page"}
+    - {type: businessDefinition, url: "https://data.cdc.gov/api/views/8w4j-reb4.json", description: "Socrata metadata: dataset description and column descriptions, read 2026-12-25"}
+    - {type: businessDefinition, url: "https://stacks.cdc.gov/view/cdc/50739", description: "CDC authors, Trends in influenza and pneumococcal vaccination among U.S. nursing home residents, 2006-2014 (Minimum Data Set), read 2026-12-25: published national and state figures and the study's methods"}
+context:
+  instructions: "Coverage percentages among nursing home residents, not cases; give each with its season or year and resident group."
+  constraints:
+    - id: not-disease
+      constraint: "Do not present coverage as cases or rates of influenza or pneumococcal disease."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://data.cdc.gov/api/views/8w4j-reb4.json"}
+    - id: percents-not-added
+      constraint: "Do not add or average percentages across groups, places, vaccines or periods without saying that the result is not a coverage estimate."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://data.cdc.gov/api/views/8w4j-reb4.json"}
+    - id: above-100
+      constraint: "Do not present an estimate above 100 as a percent of residents without saying that it cannot be one."
+      authoritativeDefinitions:
+        - {type: businessDefinition, url: "https://data.cdc.gov/api/views/8w4j-reb4.json"}
+  verifiedStatements:
+    - question: "What percent of nursing home residents in Michigan and nationally were vaccinated against influenza in the 2014-15 season?"
+      answer: "SELECT geography, coverage_estimate FROM cdc_nursing_home_vax_coverage WHERE vaccine = 'Seasonal Influenza' AND dimension_type = 'All Residents' AND year_season = '2014-15' AND geography IN ('Michigan', 'United States') ORDER BY geography"
+    - question: "What percent of nursing home residents in Michigan and nationally had pneumococcal vaccination in 2014?"
+      answer: "SELECT geography, coverage_estimate FROM cdc_nursing_home_vax_coverage WHERE vaccine = 'Pneumococcal' AND dimension_type = 'All Residents' AND year_season = '2014' AND geography IN ('Michigan', 'United States') ORDER BY geography"
+    - question: "Has influenza coverage among nursing home residents changed across seasons?"
+servers:
+  - id: data_cdc_gov
+    server: data.cdc.gov
+    type: api
+    location: https://data.cdc.gov/resource/8w4j-reb4.json
+    description: "Socrata SODA API; the adapter keeps only the columns listed in the schema."
+schema:
+  - name: cdc_nursing_home_vax_coverage
+    physicalName: cdc_nursing_home_vax_coverage
+    physicalType: table
+    logicalType: object
+    description: "Long table: one coverage estimate per vaccine x place x period x resident group."
+    dataGranularityDescription: "vaccine x geography_type x geography x year_season x dimension_type x dimension (unique over the full table, 44,518 rows, on 2026-12-25)"
+    authoritativeDefinitions:
+      - {type: businessDefinition, url: "https://data.cdc.gov/api/views/8w4j-reb4.json"}
+    context:
+      instructions: "Pin vaccine, place, period and one resident group; dimension_type 'All Residents' is every resident."
+      constraints:
+        - id: texts-are-not-zero
+          constraint: "Do not read an empty estimate, or the text CDC wrote in its place, as 0."
+          authoritativeDefinitions:
+            - {type: businessDefinition, url: "https://data.cdc.gov/api/views/8w4j-reb4.json"}
+    customProperties:
+      - property: totalRows
+        value: none
+        description: "No total row is read as one: the nation, HHS regions and states sit side by side and All Residents sits beside the groups; every metric reads one published estimate."
+      - {property: tableShape, value: estimate_table}
+      - property: conformedDimensions
+        value:
+          place:
+            match: state_name
+            matchOnly: true
+            column: geography
+            places:
+              'United States': {key: USA, level: nation}
+              'District of Columbia': {key: US-11, level: state}
+        description: "How a row's place reaches dim_place: a state by its name; United States is the nation and the District of Columbia is read as the state-level area. HHS regions have no key and are queued."
+      - property: idDimensions
+        value:
+          condition: vaccine
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: year_season
+          provisionalFlag: null
+        description: "Condition is the vaccine; period is the influenza season or, for pneumococcal, the survey year. These are coverage percents, not cases, and no provisional flag is published."
+    quality:
+      - id: rows_raw_to_staging
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: staging, compare: raw}
+        dimension: consistency
+        severity: error
+        description: "Staging has exactly as many rows as the raw load it types: staging drops and adds no row (an exact structural fact of the generated staging model)."
+      - id: rows_staging_to_intermediate
+        type: custom
+        engine: dbt-expectations
+        implementation: {check: row_count_matches, model: intermediate, compare: staging}
+        dimension: consistency
+        severity: error
+        description: "The intermediate model has exactly as many rows as staging: it only adds columns beside each staging row (an exact structural fact of the generated model)."
+      - id: one_row_per_cell
+        dimension: uniqueness
+        severity: error
+        type: sql
+        description: "Grain: one estimate per vaccine x geography_type x geography x year_season x dimension_type x dimension (an exact structural fact of the full table, 44,518 rows, on 2026-12-25). A repeat would mean two figures for one cell."
+        query: "SELECT COUNT(*) FROM (SELECT vaccine, geography_type, geography, year_season, dimension_type, dimension FROM {object} GROUP BY vaccine, geography_type, geography, year_season, dimension_type, dimension HAVING COUNT(*) > 1)"
+        mustBe: 0
+      - id: estimates_present
+        dimension: completeness
+        severity: error
+        type: sql
+        description: "Presence check, not a share: at least one estimate is a number. If the field's format changed, every value would move to estimate_flag."
+        query: "SELECT COUNT(*) FROM {object} WHERE coverage_estimate IS NOT NULL"
+        mustBeGreaterThan: 0
+      - id: period_form_matches_vaccine
+        dimension: consistency
+        severity: warn
+        type: sql
+        description: "Influenza periods are seasons and pneumococcal periods survey years (column description of 'Survey Year/Influenza Season')."
+        query: "SELECT COUNT(*) FROM {object} WHERE (vaccine = 'Seasonal Influenza' AND NOT regexp_full_match(year_season, '[0-9]{4}-[0-9]{2}')) OR (vaccine = 'Pneumococcal' AND NOT regexp_full_match(year_season, '[0-9]{4}'))"
+        mustBe: 0
+      - id: all_residents_is_one_group
+        dimension: consistency
+        severity: warn
+        type: sql
+        description: "Structural: on 2026-12-25 the All Residents rows, and only they, are '>=18 Years'; the series read that pair."
+        query: "SELECT COUNT(*) FROM {object} WHERE (dimension_type = 'All Residents') <> (dimension = '>=18 Years')"
+        mustBe: 0
+      - id: place_type_matches_place
+        dimension: consistency
+        severity: warn
+        type: sql
+        description: "Structural: the United States and the HHS regions are the 'HHS Regions/National' places and every other place is a state."
+        query: "SELECT COUNT(*) FROM {object} WHERE (geography_type = 'HHS Regions/National') <> (geography = 'United States' OR geography LIKE 'Region %')"
+        mustBe: 0
+      - id: estimate_has_a_resident_count
+        dimension: completeness
+        severity: warn
+        type: sql
+        description: "The column description says a population size is provided because nursing home data come from a census, so an estimate has one. CDC leaves it off some rows."
+        query: "SELECT COUNT(*) FROM {object} WHERE coverage_estimate IS NOT NULL AND population_sample_size IS NULL"
+        mustBe: 0
+      - id: no_estimate_from_no_residents
+        dimension: consistency
+        severity: warn
+        type: sql
+        description: "A percent of residents needs at least one resident counted."
+        query: "SELECT COUNT(*) FROM {object} WHERE coverage_estimate IS NOT NULL AND population_sample_size = 0"
+        mustBe: 0
+    properties:
+      - name: vaccine
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "The vaccine the estimate is for, as CDC names it (column 'Vaccine'): Seasonal Influenza or Pneumococcal."
+        examples: ["Seasonal Influenza", "Pneumococcal"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: vaccine}
+        quality:
+          - id: vaccines_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["Seasonal Influenza", "Pneumococcal"]}
+            mustBe: 0
+            description: "Every vaccine label published on 2026-12-25; a new label is a new series to review."
+      - name: geography_type
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "The kind of place (column 'Geography Type'): 'HHS Regions/National' or 'States'."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: geography_type}
+        quality:
+          - id: place_types_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["HHS Regions/National", "States"]}
+            mustBe: 0
+            description: "The two kinds of place published on 2026-12-25."
+      - name: geography
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 3
+        description: "The place, as CDC names it (column 'Geography'): United States, an HHS region ('Region 1' to 'Region 10'), a state or the District of Columbia."
+        examples: ["United States", "Region 5", "Michigan"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: geography}
+        quality:
+          - id: places_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["Alabama", "Alaska", "Arizona", "Arkansas", "California", "Colorado", "Connecticut", "Delaware", "District of Columbia", "Florida", "Georgia", "Hawaii", "Idaho", "Illinois", "Indiana", "Iowa", "Kansas", "Kentucky", "Louisiana", "Maine", "Maryland", "Massachusetts", "Michigan", "Minnesota", "Mississippi", "Missouri", "Montana", "Nebraska", "Nevada", "New Hampshire", "New Jersey", "New Mexico", "New York", "North Carolina", "North Dakota", "Ohio", "Oklahoma", "Oregon", "Pennsylvania", "Region 1", "Region 10", "Region 2", "Region 3", "Region 4", "Region 5", "Region 6", "Region 7", "Region 8", "Region 9", "Rhode Island", "South Carolina", "South Dakota", "Tennessee", "Texas", "United States", "Utah", "Vermont", "Virginia", "Washington", "West Virginia", "Wisconsin", "Wyoming"]}
+            mustBe: 0
+            description: "Every place published on 2026-12-25: United States, the ten HHS regions, the states and the District of Columbia."
+      - name: year_season
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 4
+        description: "The period the estimate is for (column 'Survey Year/Influenza Season'): an influenza season such as 2019-20 for influenza, a survey year such as 2019 for pneumococcal (column description)."
+        examples: ["2019-20", "2019"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: year_season}
+        quality:
+          - id: periods_are_years_or_seasons
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "Structural: every value on 2026-12-25 was a year (2019) or a season (2019-20), so a year filter never mixes a pooled period with a single one."
+            query: "SELECT COUNT(*) FROM {object} WHERE NOT regexp_full_match(year_season, '[0-9]{4}(-[0-9]{2})?')"
+            mustBe: 0
+      - name: dimension_type
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 5
+        description: "What the group is defined by (column 'Dimension Type'): All Residents, Age, Sex, Race and Ethnicity, Marital Status or Education."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: dimension_type}
+        quality:
+          - id: group_kinds_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["All Residents", "Age", "Sex", "Race and Ethnicity", "Marital Status", "Education"]}
+            mustBe: 0
+            description: "Every kind of group published on 2026-12-25."
+      - name: dimension
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 6
+        description: "The resident group (column 'Dimension'): '>=18 Years' on All Residents rows, or an age group, sex, race and ethnicity, marital status or education group. Groups overlap and are never added."
+        examples: [">=18 Years", "75-84 Years", "Female"]
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: dimension}
+        quality:
+          - id: resident_groups_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["18-24 Years", "25-44 Years", "4-Year College", "45-54 Years", "55-64 Years", "65-74 Years", "75-84 Years", "< High School", ">=18 Years", ">=85 Years", "Advanced Degree", "American Indian or Alaska Native, Non-Hispanic", "Asian or Pacific Islander, Non-Hispanic", "Asian, Non-Hispanic", "Black, Non-Hispanic", "Divorced", "Female", "High School", "Hispanic", "Male", "Married", "Multiple Races, Non-Hispanic", "Native Hawaiian or Other Pacific Islander, Non-Hispanic", "Never Married", "Separated", "Some College", "Technical or Trade School", "White, Non-Hispanic", "Widowed"]}
+            mustBe: 0
+            description: "Every resident group published on 2026-12-25."
+      - name: coverage_estimate
+        physicalType: DOUBLE
+        logicalType: number
+        required: false
+        description: "The estimated percent of the residents in the group who were vaccinated (column 'Estimate (%)', column description: the estimated vaccination coverage), as CDC published it. Empty where CDC wrote text in place of the number, kept in estimate_flag, never a zero. CDC writes some values above 100 (open question 'Above 100')."
+        customProperties:
+          - {property: role, value: measure}
+          - {property: sourceField, value: coverage_estimate}
+          - {property: unit, value: "%"}
+          - {property: thousandsSeparator, value: ",", description: "One published value is written '1,614.0'; the comma groups thousands."}
+          - property: measureMeaning
+            value:
+              is: "CDC's estimated percent of nursing home residents in the place and group who were vaccinated, from the Centers for Medicare & Medicaid Services Long-Term Care Minimum Data Set, as CDC published it."
+              isNot: "Not a count or rate of influenza or pneumococcal disease and not coverage of the general population; it is never added across groups, places, vaccines or periods."
+            description: "From the dataset description and this column's description."
+        quality:
+          - id: percents_between_0_and_100
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "The column is a percent ('Estimate (%)'), so it should lie from 0 to 100. CDC publishes some rows above 100 (open question 'Above 100'): a data failure that qualifies answers, never a hold."
+            query: "SELECT COUNT(*) FROM {object} WHERE coverage_estimate < 0 OR coverage_estimate > 100"
+            mustBe: 0
+          - id: an_estimate_or_a_text
+            dimension: consistency
+            severity: warn
+            type: sql
+            description: "Every row has a number or CDC's text in its place; both empty is a gap with no reason given."
+            query: "SELECT COUNT(*) FROM {object} WHERE coverage_estimate IS NULL AND estimate_flag IS NULL"
+            mustBe: 0
+      - name: estimate_flag
+        physicalType: VARCHAR
+        logicalType: string
+        required: false
+        description: "CDC's text where it published no number, as written; empty beside a published estimate. Any text in the Estimate field that isn't a number is kept here, so a new one is reported, never lost."
+        examples: ["NA", "NR", "."]
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: coverage_estimate}
+          - {property: flagFor, value: coverage_estimate}
+          - {property: inlineCodes, value: true}
+          - property: flagCodes
+            value:
+              "NA": "CDC's column description: 'NA' and 'NR' 'indicate whether an estimate is not applicable or not reported'"
+              "NR": "CDC's column description: 'NA' and 'NR' 'indicate whether an estimate is not applicable or not reported'"
+              ".": "A full stop, which CDC's dataset notes don't define"
+            description: "Known codes, list may not be complete."
+        quality:
+          - id: estimate_codes_known
+            dimension: conformity
+            severity: warn
+            type: library
+            metric: invalidValues
+            arguments: {validValues: ["NA", "NR", "."]}
+            mustBe: 0
+            description: "The texts published in place of an estimate on 2026-12-25; another is kept as published and reported."
+      - name: population_sample_size
+        physicalType: BIGINT
+        logicalType: integer
+        required: false
+        description: "The number of residents counted for the estimate (column 'Population Size': the size of the population surveyed; a population size is provided as nursing home data come from a census). Empty on some rows; 0 on some rows with no estimate."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: population_sample_size}
+          - {property: unit, value: "residents"}
+        quality:
+          - id: resident_counts_not_negative
+            dimension: conformity
+            severity: warn
+            type: sql
+            description: "A population size counts residents, so it is never negative."
+            query: "SELECT COUNT(*) FROM {object} WHERE population_sample_size < 0"
+            mustBe: 0
+customProperties:
+  - {property: licence, value: public-domain-us-federal}
+  - {property: licenceSource, value: "No licence field in the Socrata metadata (read 2026-12-25); public-domain-us-federal is assumed from its being a CDC work (17 USC 105), https://www.usa.gov/government-works."}
+  - {property: citation, value: "Centers for Disease Control and Prevention, National Center for Immunization and Respiratory Diseases. Vaccination coverage among nursing home residents [Data set]. https://data.cdc.gov/d/8w4j-reb4"}
+  - {property: refresh, value: irregular}
+  - property: rawLoad
+    value: {mode: snapshot}
+    description: "Each refresh stores the complete table as a dated, append-only load, so a change to an earlier period shows as a difference between snapshots."
+  - {property: geographyBasis, value: "location as CDC labels it; whether that is the nursing home's state or the resident's is not stated in the dataset metadata"}
+  - {property: rateDenominator, value: "not a rate: a percent of the residents counted (column 'Estimate (%)')"}
+  - {property: unreliableRule, value: {kind: none, description: "None stated in the metadata: CDC publishes no interval and no unreliable-estimate mark; small groups are kept with their number of residents."}}
+  - property: openQuestions
+    value:
+      - "Above 100: some estimates are above 100 percent (up to 1,614.0 on 2026-12-25, mostly Multiple Races, Non-Hispanic in 2017-18). How are they produced, and what are the right values? Kept as published and reported."
+      - "The dashboard's Data Notes give NR = not reported because population size under 5 residents and NA = not
+        available, while the column description says not applicable or not reported. Which wording for NA does CDC
+        intend?"
+      - "The full stop ('.') published in place of some estimates (14 rows on 2026-12-25) is not defined in the dataset's notes."
+      - "Definition: CDC's 2006-2014 study of these data counts residents with at least one assessment from October through March of an influenza season and takes vaccination status from the assessment items; the
+        dashboard's Data Notes give the same rule for each influenza season."
+      - "Geography: whether a state is that of the nursing home or of the resident is not stated."
+      - "Currency: the dataset runs through 2020-21 (influenza) and 2020 (pneumococcal) and was last updated in September 2024. Is it still being updated?"
+      - "Licence: the Socrata metadata has no licence field; public-domain-us-federal is assumed from its being a CDC work. A maintainer confirms the wording."
+      - "GBD mapping: none. A vaccination coverage percent is not a GBD measure."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/adultvaxview/about/nursing-home-residents.html
+      quotes:
+      - NR = Not reported because population size <5 residents; NA = Not available.
+      - had at least one resident assessment conducted during October 1 through March 31 of each respective influenza
+        season.
+      supports: NR and NA, and the influenza coverage definition (Data Notes). The full stop, values above 100
+        and the state used are not explained.

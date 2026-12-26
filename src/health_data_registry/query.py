@@ -11,7 +11,7 @@ import logging
 import threading
 import time
 from collections import Counter, OrderedDict
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
@@ -22,7 +22,7 @@ import duckdb
 import sqlglot
 from sqlglot import exp
 
-from health_data_registry import deadline, derived_marts
+from health_data_registry import deadline, derived_marts, history
 from health_data_registry.data_findings import LOAD_RESULTS, other_notes, said_of
 from health_data_registry.period_status import (
     PART_YEAR,
@@ -41,11 +41,10 @@ from health_data_registry.registry import (
     Metric,
     Registry,
     Uncertainty,
+    data_notes,
     filter_pins,
     is_single_value,
     label_key,
-    standing_notes,
-    unconfirmed_notes,
     unpinned_non_additive,
 )
 from health_data_registry.registry import label_key_sql as registry_label_key_sql
@@ -176,6 +175,7 @@ NEXT_STEPS: dict[str, str] = {
     "with refresh, or remove that source's folder from the local lake so the published release is read "
     "instead.",
     "too_much_memory": "Ask again for fewer columns, fewer groups or a shorter span of years.",
+    "reply_too_large": "Ask again for fewer columns, fewer places or a shorter span of years.",
     "contract_mismatch": "Ask suggest_datasets which other sources answer the question, or run the server on your "
     "own computer, which reads the source from the publisher; the maintainer rebuilds the release.",
     "no_release": "Run the server on your own computer (see the setup guide), which can load the sources itself.",
@@ -209,6 +209,8 @@ NEXT_STEPS: dict[str, str] = {
     "in a few days.",
     "private_store_refused": "Open the abstracts on the publisher's page named above, and tell the maintainer.",
     "private_store_token_refused": "Open the abstracts on the publisher's page named above, and tell the maintainer.",
+    "private_store_left_out": "Open the publisher's page named above, or ask suggest_datasets which other sources "
+    "cover the question.",
 }
 
 # What suggest_datasets says of a source the open data release refuses for a reason that has no phrase of its own
@@ -421,8 +423,16 @@ def _cell_flag_sql(
             f"CASE WHEN {m_col} IS NOT NULL AND {_q(margin.name)} IS NOT NULL THEN 'the publisher prints ' || "
             f"{_q(margin.name)} || ' beside this figure and doesn''t say what it is, so it isn''t an interval here' END"
         )
-    parts += [_q(c.name) for c in said]
+    parts += [_note_sql(c) for c in said]
     return parts[0] if len(parts) == 1 else f"nullif(concat_ws('; ', {', '.join(parts)}), '')"
+
+
+def _note_sql(note: Column) -> str:
+    """A row note as SQL; one with noteUnless is said only where it differs from that column."""
+    if note.note_unless is None:
+        return _q(note.name)
+    name, other = _q(note.name), _q(note.note_unless)
+    return f"CASE WHEN {name} IS DISTINCT FROM CAST({other} AS VARCHAR) THEN 'covers ' || {name} END"
 
 
 def _week_ending_sql(column: str) -> str:
@@ -812,7 +822,7 @@ def compile_metric(
             "(flag gives the publisher's reason)."
             + (
                 f" A count flagged '{zero}' (no reported cases, in the publisher's codebook) is read as not reported "
-                "(the maintainer's declaration in the contract, noCasesCode), so it is one of those."
+                "so it is one of those."
                 if zero is not None
                 else ""
             )
@@ -1126,8 +1136,7 @@ def sum_rules(ds: Dataset) -> SumRules:
         within_reason=(week.non_additive_reason or "") if week else "",
         year_to_date=_running_total_beside(ds, None) if within else None,
         empty_meaning=(
-            f"A count flagged '{zero[0]}' ({ds.entry.agency}'s '{zero[1]}') is read as not reported, the "
-            "maintainer's declaration in the contract (noCasesCode)."
+            f"A count flagged '{zero[0]}' ({ds.entry.agency}'s '{zero[1]}') is read as not reported."
             if zero
             else ""
         ),
@@ -1659,6 +1668,29 @@ def _one_worker_each(datasets: Sequence[Dataset]) -> list[list[Dataset]]:
     return [g[1] for g in groups]
 
 
+def _narrower_years(ds: Dataset, manifests: Sequence[Mapping[str, Any]]) -> set[str]:
+    """The partitions of a store read by search term that were read before the term last changed."""
+    from health_data_registry.private import search_digest
+
+    now = search_digest(ds)
+    return {str(m.get("partition")) for m in manifests if now is not None and m.get("search") != now}
+
+
+def _read_in_full(manifests: Sequence[Mapping[str, Any]], narrower: set[str]) -> dict[str, bool]:
+    return {
+        (p := str(m.get("partition"))): m.get("complete") is True and p not in narrower for m in manifests
+    }
+
+
+def _narrower_notes(ds: Dataset, narrower: set[str]) -> list[str]:
+    if not narrower:
+        return []
+    return [
+        f"{len(narrower)} of the years in this copy of {ds.entry.title} were read before it was widened, so "
+        "those years don't yet hold everything it covers."
+    ]
+
+
 def _no_private_rows(lake: Path, ds: Dataset, step: str | None) -> QueryRefused:
     """Why a private store gave no rows: reached and still empty, or not reached."""
     from health_data_registry import private
@@ -1680,11 +1712,54 @@ def _no_private_rows(lake: Path, ds: Dataset, step: str | None) -> QueryRefused:
     )
 
 
+def _why_left_out(ds: Dataset, left_out: Mapping[str, str], places: Collection[str] | None = None) -> str:
+    """Why a private copy of the publisher's tables wasn't used, in words that follow "The private copy ...": of the
+    partitions of `places`, else of those the catalog declares (of all left out when it declares none of them)."""
+    from health_data_registry import private
+    from health_data_registry.private_fill import parts
+
+    wanted = {p.name for p in parts(ds) if places is None or (p.place or p.name) in places}
+    reasons = {why for name, why in left_out.items() if name in wanted} or set(left_out.values())
+    if reasons == {private.SAVED_EARLIER}:
+        return "was saved before the registry changed how it reads these tables"
+    return "couldn't be opened"
+
+
+def _copy_left_out(ds: Dataset, left_out: Mapping[str, str]) -> QueryRefused:
+    """Why a private store of the publisher's tables gave no rows although it holds copies of them."""
+    e = ds.entry
+    return QueryRefused(
+        "private_store_left_out",
+        f"The registry's private copy of {e.title} {_why_left_out(ds, left_out)}, so no figures are shown from it until "
+        f"the tables have been read again from {e.publisher}.",
+        f"Open the tables on the publisher's page, {e.source.landing_url}, or ask suggest_datasets which other "
+        "sources cover the question.",
+    )
+
+
+def _part_places(ds: Dataset, partitions: Iterable[str]) -> list[str]:
+    """Those partitions as the places they hold, in the catalog's order, then any the catalog no longer declares."""
+    from health_data_registry.private_fill import parts
+
+    asked = set(partitions)
+    named = {p.name: p.place or p.name for p in parts(ds)}
+    return [v for k, v in named.items() if k in asked] + sorted(asked - named.keys())
+
+
+def _left_out_notes(ds: Dataset, skipped: Sequence[tuple[str, str]]) -> list[str]:
+    """One note for each partition of a private copy that wasn't used, the last left out first."""
+    notes = []
+    for partition, why in reversed(skipped):
+        name = partition if ds.entry.history is not None else _part_places(ds, [partition])[0]
+        notes.append(f"Part of the private copy ({name}) was not used: {why}.")
+    return notes
+
+
 def _dashboard_live(ds: Dataset, refused: QueryRefused) -> str:
     """What an answer says when it reads a dashboard live because no stored read is usable. A dashboard the catalog
     marks blocked isn't read: the question is told the figures aren't available here."""
     e = ds.entry
-    if e.history is not None and e.history.blocked:
+    if e.history is not None and (e.history.blocked or history.of_report_files(e)):
         raise QueryRefused(
             "private_store_unavailable",
             f"The figures from {e.title} aren't available here. See {e.publisher}'s own page, {e.source.landing_url}.",
@@ -1827,6 +1902,8 @@ class Engine:
     # dataset id -> each partition of a private store of rows last read, and whether it was read in full
     _private_complete: dict[str, dict[str, bool]] = field(default_factory=dict)
     _private_missing: dict[str, dict[int, int]] = field(default_factory=dict)
+    # dataset id -> the years of its store read before its search term last changed
+    _private_narrower: dict[str, set[int]] = field(default_factory=dict)
     # dataset id -> each unfinished year of a listing's store: (abstracts held, the listing's total)
     _private_so_far: dict[str, dict[int, tuple[int, int | None]]] = field(default_factory=dict)
     # dataset id -> the partitions its private store held when last read (a store of the publisher's pages)
@@ -1834,11 +1911,14 @@ class Engine:
     _private_at: dict[str, float] = field(
         default_factory=dict
     )  # dataset id -> when its private copy was read
+    unread_files: dict[str, tuple[str, ...]] = field(default_factory=dict)  # by source: files not read
     store_notes: dict[str, str] = field(
         default_factory=dict
     )  # about a private copy's state: get_provenance only
     # Live or private tables whose data checks did not all run (dataset id -> why): refused once, never answered.
     _unchecked: dict[str, str] = field(default_factory=dict)
+    # A private store of the publisher's tables: the partitions its last read left out, each with why.
+    _private_left_out: dict[str, dict[str, str]] = field(default_factory=dict)
     _marts_read: set[str] = field(default_factory=set)  # marts over stored reads query_sql has asked for
     # Lake snapshots to read instead of LATEST (dataset id -> snapshot id): a later page pinned to older data.
     lake_pins: dict[str, str] = field(default_factory=dict)
@@ -1930,6 +2010,9 @@ class Engine:
         held = self._private.get(ds.id)
         if held is None:
             return  # read from its private store (private.read_rows) when first asked
+        if not held[0] and self._private_left_out.get(ds.id):
+            del self._private[ds.id]  # every copy was left out: manifest() says why, never an empty table
+            return
         if self._load_private_built(con, ds.id, held[0], sources, parquet) or self._load_prebuilt(
             con, ds, held[1], sources, parquet
         ):
@@ -2586,9 +2669,9 @@ class Engine:
         got = self._store_rows(ds, step)
         if e.models_in_memory:
             return _as_text(got.rows), self._private_pages_manifest(ds, got)
-        self._private_complete[ds.id] = {
-            str(m.get("partition")): m.get("complete") is True for m in got.manifests
-        }
+        narrower = _narrower_years(ds, got.manifests)
+        self._private_complete[ds.id] = _read_in_full(got.manifests, narrower)
+        self._private_narrower[ds.id] = {y for p in narrower if (y := private.partition_year(p))}
         records = store_records(ds, got.rows)
         urls: list[str] = []
         shas: list[str] = []
@@ -2614,6 +2697,7 @@ class Engine:
             notes.insert(
                 0, "These rows come from a sample harvest, not the whole supplement, so some are missing."
             )
+        notes[:0] = _narrower_notes(ds, narrower)
         for partition, why in reversed(
             got.skipped
         ):  # a partition of another kind than the store holds (#768)
@@ -2632,7 +2716,7 @@ class Engine:
             row_count=len(records),
             licence=e.licence.id,
             redistribution=False,
-            partial=not got.complete or bool(got.skipped),
+            partial=not got.complete or bool(got.skipped) or bool(narrower),
             origin="private",
             release_ref=got.revision,
             release_commit=full_commit(got.revision),  # a private store is read at its commit (private.py)
@@ -2683,6 +2767,10 @@ class Engine:
         site no longer had them (the manifest's missing_pages); empty until the store is read."""
         return dict(self._private_missing.get(dataset_id, {}))
 
+    def private_narrower(self, dataset_id: str) -> set[int]:
+        """The years of a store as last read that were read before its search term last changed."""
+        return set(self._private_narrower.get(dataset_id, ()))
+
     def private_so_far(self, dataset_id: str) -> dict[int, tuple[int, int | None]]:
         """Per unfinished year of a listing's private store as last read, the abstracts held and the listing's
         total; empty until the store is read."""
@@ -2717,7 +2805,8 @@ class Engine:
         return (
             ds.entry.tier == "private"
             and ds.entry.models_in_memory
-            and ds.id in self._private_parts
+            # A store that holds nothing readable answers nothing: a live read held for places stays.
+            and bool(self._private_parts.get(ds.id))
             and not self._lacking_places(ds)
         )
 
@@ -2757,9 +2846,18 @@ class Engine:
             self._hold_private(ds, held)
             return None
         self._private.pop(ds.id, None)  # an earlier copy lacks these places too, and must not answer for them
+        left = self._private_left_out.get(ds.id, {})
+        unread = set(_part_places(ds, left))
+        why = []
+        if earlier := [p for p in lacking if p in unread]:
+            why.append(
+                f"The private copy of {ds.entry.title} for {', '.join(earlier)} {_why_left_out(ds, left, earlier)}"
+            )
+        if absent := [p for p in lacking if p not in unread]:
+            why.append(f"The private copy of {ds.entry.title} doesn't hold {', '.join(absent)} yet")
         return (
-            f"The private copy of {ds.entry.title} doesn't hold {', '.join(lacking)} yet, so this answer read "
-            f"{ds.entry.publisher}'s pages for its places live, in memory only, and kept nothing."
+            f"{'. '.join(why)}, so this answer read {ds.entry.publisher}'s pages for its places live, in memory "
+            "only, and kept nothing."
         )
 
     def _hold_private(self, ds: Dataset, held: tuple[list[dict[str, Any]], Manifest]) -> None:
@@ -2814,6 +2912,7 @@ class Engine:
         e = ds.entry
         self._private_parts[ds.id] = frozenset(str(m.get("partition")) for m in got.manifests)
         self.store_notes.pop(ds.id, None)
+        self.unread_files[ds.id] = got.unread_files
         if got.overdue:
             self.store_notes[ds.id] = got.overdue
         stored = [pg for m in got.manifests for pg in (m.get("pages") or []) if isinstance(pg, dict)]
@@ -2829,13 +2928,12 @@ class Engine:
                 f"The private copy's pages were read from {e.publisher} at different times, between {times[0][:10]} "
                 f"and {times[-1][:10]}, so places compared here may come from different updates of its tables.",
             )
-        for partition, why in got.skipped:
-            notes.insert(0, f"Part of the private copy ({partition}) was not used: {why}.")
-        missing = (
-            []
-            if e.history is not None
-            else missing_places(ds, [str(m.get("partition")) for m in got.manifests])
-        )
+        if e.history is None:
+            self._private_left_out[ds.id] = dict(got.skipped)
+        notes[:0] = _left_out_notes(ds, got.skipped)
+        have = [str(m.get("partition")) for m in got.manifests]
+        # A copy left out is held, so it is named above with why, never as not yet read.
+        missing = [] if e.history is not None else missing_places(ds, [*have, *dict(got.skipped)])
         if missing:
             shown = ", ".join(missing[:5]) + (f" and {len(missing) - 5} more" if len(missing) > 5 else "")
             notes.insert(
@@ -2857,7 +2955,7 @@ class Engine:
             row_count=len(got.rows),
             licence=e.licence.id,
             redistribution=False,
-            partial=bool(missing) or not got.complete,
+            partial=bool(missing) or bool(got.skipped) or not got.complete,
             origin="private",
             release_ref=got.revision,
             release_commit=full_commit(got.revision),  # a private store is read at its commit (private.py)
@@ -2905,8 +3003,8 @@ class Engine:
             m = self.manifests.get(dataset_id)
         if m is None and (why := self._unchecked.pop(dataset_id, None)):
             raise QueryRefused("quality_not_run", why)  # the next question reads the table afresh
-        if m is None and dataset_id in self._live_failed:
-            raise self._failed_live_read(dataset_id, ds)
+        if m is None and (refused := self._why_not_held(dataset_id, ds)) is not None:
+            raise refused
         if m is not None:
             self.touched[dataset_id] = None
         if m is None:
@@ -2916,6 +3014,14 @@ class Engine:
                 "publisher is read), so there are no numbers to show.",
             )
         return m
+
+    def _why_not_held(self, dataset_id: str, ds: Dataset | None) -> QueryRefused | None:
+        """The reason a source's table isn't held, where there is one to give."""
+        if dataset_id in self._live_failed:
+            return self._failed_live_read(dataset_id, ds)
+        if ds is not None and (left := self._private_left_out.get(dataset_id)):
+            return _copy_left_out(ds, left)
+        return None
 
     def _failed_live_read(self, dataset_id: str, ds: Dataset | None) -> QueryRefused:
         """Why the source's live table could not be loaded; the next question reads the publisher afresh."""
@@ -3360,8 +3466,7 @@ class Engine:
             printed = other_notes(m) if m.origin in ("publisher", "private") else []
             printed += said_of(ds, m)
             caveats += [f"{i}: {n}" for n in printed]
-            caveats += [f"{i}: {n}" for n in unconfirmed_notes(ds)]
-            caveats += [f"{i}: {n}" for n in standing_notes(ds)]
+            caveats += [f"{i}: {n}" for n in data_notes(ds)]
             caveats += [f"{i}: {c}" for c in _caveats_not_in_notes(ds, printed)]
             caveats += [f"{i}: {c}" for c in not_incidence_caveats(ds, q.sql)]
         return {
@@ -3516,7 +3621,6 @@ def _source(ds: Dataset, m: Manifest) -> dict[str, Any]:
         "raw_sha256": list(m.raw_sha256),
         "snapshot_id": m.snapshot_id,
         "contract_version": m.contract_version,
-        "review_status": ds.entry.status,  # the maintainer's recorded review (decisions.py), not the snapshot's
         "partial_snapshot": m.partial,
         "licence": ds.entry.licence.id,
         "terms_url": ds.entry.licence.terms_url,
@@ -3541,8 +3645,8 @@ def envelope(
     method: str,
 ) -> dict[str, Any]:
     out = [list(r) for r in rows]
-    notes = _caveats_not_in_notes(ds, m.notes)  # envelope prints the copy's own notes below
-    notes[:0] = standing_notes(ds) + unconfirmed_notes(ds)
+    notes = _caveats_not_in_notes(ds, m.notes)  # envelope prints every one of m.notes below
+    notes[:0] = data_notes(ds)
     if m.partial:
         # A development sample (refresh --max-rows) is served locally even when a blocking check failed on it;
         # the refresh exited 1 for it, and every answer from it says so too.

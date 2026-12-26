@@ -90,6 +90,23 @@ def test_check_contracts_reports_ok_drift_and_failure(
     assert "FAIL toy_cases: could not read publisher metadata" in capsys.readouterr().err
 
 
+def test_check_contracts_names_a_year_column_the_pivot_does_not_list(
+    monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    """The next load would refuse the file, so the weekly check says so first (#162)."""
+    from health_data_registry import adapters
+
+    reg = load_registry()
+    ds = reg.get("census_county_pop")
+    pivot = ds.entry.source.extensions[0].args
+    fields = {*pivot["keep"], *(f"POPESTIMATE{y}" for y in pivot["expected_keys"])}
+    monkeypatch.setattr(adapters, "publisher_fields", lambda entry, get: fields)
+    assert cli.check_contracts(reg, source=ds.id) == 0
+    monkeypatch.setattr(adapters, "publisher_fields", lambda entry, get: fields | {"POPESTIMATE2026"})
+    assert cli.check_contracts(reg, source=ds.id) == 1
+    assert "POPESTIMATE2026" in capsys.readouterr().err
+
+
 def test_check_contracts_checks_only_the_hosting_asked_for(
     env: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
 ) -> None:
@@ -321,13 +338,13 @@ DISPATCH: list[tuple[str, str, tuple[Any, ...], dict[str, Any]]] = [
         "ingest d",
         "ingest.command",
         (REGISTRY, LAKE, "d"),
-        {"years": None, "scheduled": False, "store": True, "max_requests": None},
+        {"years": None, "scheduled": False, "store": True, "max_requests": None, "unread": False},
     ),
     (
         "ingest d --years 2019 --scheduled --no-store --max-requests 3",
         "ingest.command",
         (REGISTRY, LAKE, "d"),
-        {"years": "2019", "scheduled": True, "store": False, "max_requests": 3},
+        {"years": "2019", "scheduled": True, "store": False, "max_requests": 3, "unread": False},
     ),
     ("refresh x y", "cli.refresh", (REGISTRY, ["x", "y"]), {"max_rows": None, "lake": LAKE}),
     ("refresh --all --max-rows 2", "cli.refresh", (REGISTRY, ["a", "b"]), {"max_rows": 2, "lake": LAKE}),

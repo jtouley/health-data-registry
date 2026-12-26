@@ -6,6 +6,11 @@ select 'cdc_fluvaxview_coverage' as dataset, cast(concat_ws(' ', src."fips", src
 where src."fips" is not null and src."place_key" is null
 group by concat_ws(' ', src."fips", src."place")
 union all
+select 'cdc_abcs_pneumococcal_serotypes' as dataset, cast(src."site" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_abcs_pneumococcal_serotypes_place_keys') }} as src
+where src."site" is not null and src.place_key is null and src."site_partial_note" is null
+group by src."site"
+union all
 select 'cdc_adult_vax_coverage' as dataset, cast(src."geography" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_cdc_adult_vax_coverage_place_keys') }} as src
 where src."geography" is not null and src.place_key is null
@@ -46,6 +51,11 @@ from {{ ref('int_cdc_arln_cauris_place_keys') }} as src
 where src."state_abbreviation" is not null and src.place_key is null
 group by src."state_abbreviation"
 union all
+select 'cdc_atlasplus_hepatitis' as dataset, cast(src."geography" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_atlasplus_hepatitis_place_keys') }} as src
+where src."geography" is not null and src.place_key is null
+group by src."geography"
+union all
 select 'cdc_atlasplus_hiv_historic' as dataset, cast(src."geography" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_cdc_atlasplus_hiv_historic_place_keys') }} as src
 where src."geography" is not null and src.place_key is null
@@ -53,6 +63,11 @@ group by src."geography"
 union all
 select 'cdc_atlasplus_sti' as dataset, cast(src."geography" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_cdc_atlasplus_sti_place_keys') }} as src
+where src."geography" is not null and src.place_key is null
+group by src."geography"
+union all
+select 'cdc_atlasplus_tb' as dataset, cast(src."geography" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_atlasplus_tb_place_keys') }} as src
 where src."geography" is not null and src.place_key is null
 group by src."geography"
 union all
@@ -86,6 +101,16 @@ from {{ ref('int_cdc_foodnet_annual_place_keys') }} as src
 where src."site" is not null and src.place_key is null
 group by src."site"
 union all
+select 'cdc_hai_progress_clabsi' as dataset, cast(src."state" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_hai_progress_clabsi_place_keys') }} as src
+where src."state" is not null and src.place_key is null
+group by src."state"
+union all
+select 'cdc_hcp_flu_vax_coverage' as dataset, cast(src."geography" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_hcp_flu_vax_coverage_place_keys') }} as src
+where src."geography" is not null and src.place_key is null
+group by src."geography"
+union all
 select 'cdc_heptracker' as dataset, cast(src."stratum" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_cdc_heptracker_place_keys') }} as src
 where src."stratum" is not null and src.place_key is null
@@ -105,6 +130,16 @@ select 'cdc_hiv_surveillance_report' as dataset, cast(src."area" as varchar) as 
 from {{ ref('int_cdc_hiv_surveillance_report_place_keys') }} as src
 where src."area" is not null and src.place_key is null
 group by src."area"
+union all
+select 'cdc_iis_covid_doses' as dataset, cast(src."jurisdiction" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_iis_covid_doses_place_keys') }} as src
+where src."jurisdiction" is not null and src.place_key is null and src."jurisdiction_partial_note" is null
+group by src."jurisdiction"
+union all
+select 'cdc_iis_flu_doses' as dataset, cast(src."jurisdiction" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_iis_flu_doses_place_keys') }} as src
+where src."jurisdiction" is not null and src.place_key is null and src."jurisdiction_partial_note" is null
+group by src."jurisdiction"
 union all
 select 'cdc_lyme_county' as dataset, cast(src."fips" as varchar) as label, count(*) as row_count from (select case when regexp_full_match(cast("fips" as varchar), '[0-9]{5}') then 'US-' || "fips" else 'not keyed: fips holds no five-digit county FIPS code (county_status says why)' end as candidate, src.* from {{ ref('int_cdc_lyme_county') }} as src) as src
 where src."fips" is not null and trim(src."fips") not in ('Suppressed', 'Unknown')
@@ -166,6 +201,16 @@ from {{ ref('int_cdc_nors_outbreaks_place_keys') }} as src
 where src."state" is not null and src.place_key is null and regexp_replace(upper(trim(regexp_replace(CAST(src."state" AS VARCHAR), '[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}]', '', 'g'), ' ' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13))), '[.]', '', 'g') not in ('MULTISTATE')
 group by src."state"
 union all
+select 'cdc_nrevss_covid_regions' as dataset, cast(src."level" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_nrevss_covid_regions_place_keys') }} as src
+where src."level" is not null and src.place_key is null
+group by src."level"
+union all
+select 'cdc_nrevss_enteric_positivity' as dataset, cast(src."level" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_nrevss_enteric_positivity_place_keys') }} as src
+where src."level" is not null and src.place_key is null
+group by src."level"
+union all
 select 'cdc_nssp_ed_demographics' as dataset, cast(src."geography" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_cdc_nssp_ed_demographics_place_keys') }} as src
 where src."geography" is not null and src.place_key is null
@@ -180,6 +225,11 @@ select 'cdc_nssp_lab_positivity' as dataset, cast(src."geography_value" as varch
 from {{ ref('int_cdc_nssp_lab_positivity_place_keys') }} as src
 where src."geography_value" is not null and src.place_key is null
 group by src."geography_value"
+union all
+select 'cdc_nursing_home_vax_coverage' as dataset, cast(src."geography" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_cdc_nursing_home_vax_coverage_place_keys') }} as src
+where src."geography" is not null and src.place_key is null
+group by src."geography"
 union all
 select 'cdc_nwss_wval' as dataset, cast(src."state_territory" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_cdc_nwss_wval_place_keys') }} as src
@@ -260,6 +310,11 @@ select 'nchs_covid_deaths_week_state' as dataset, cast(src."state" as varchar) a
 where src."state" is not null and src."state_partial_note" is null
 and not exists (select 1 from {{ ref('dim_place') }} as p where p."place_key" = src.candidate)
 group by src."state"
+union all
+select 'nchs_resp_deaths_week_age' as dataset, cast(src."jurisdiction" as varchar) as label, count(*) as row_count from (select case when trim(cast("jurisdiction" as varchar)) = 'United States' then 'USA' when trim(cast("jurisdiction" as varchar)) = 'Alabama' then 'US-01' when trim(cast("jurisdiction" as varchar)) = 'Alaska' then 'US-02' when trim(cast("jurisdiction" as varchar)) = 'Arizona' then 'US-04' when trim(cast("jurisdiction" as varchar)) = 'Arkansas' then 'US-05' when trim(cast("jurisdiction" as varchar)) = 'California' then 'US-06' when trim(cast("jurisdiction" as varchar)) = 'Colorado' then 'US-08' when trim(cast("jurisdiction" as varchar)) = 'Connecticut' then 'US-09' when trim(cast("jurisdiction" as varchar)) = 'Delaware' then 'US-10' when trim(cast("jurisdiction" as varchar)) = 'District of Columbia' then 'US-11' when trim(cast("jurisdiction" as varchar)) = 'Florida' then 'US-12' when trim(cast("jurisdiction" as varchar)) = 'Georgia' then 'US-13' when trim(cast("jurisdiction" as varchar)) = 'Hawaii' then 'US-15' when trim(cast("jurisdiction" as varchar)) = 'Idaho' then 'US-16' when trim(cast("jurisdiction" as varchar)) = 'Illinois' then 'US-17' when trim(cast("jurisdiction" as varchar)) = 'Indiana' then 'US-18' when trim(cast("jurisdiction" as varchar)) = 'Iowa' then 'US-19' when trim(cast("jurisdiction" as varchar)) = 'Kansas' then 'US-20' when trim(cast("jurisdiction" as varchar)) = 'Kentucky' then 'US-21' when trim(cast("jurisdiction" as varchar)) = 'Louisiana' then 'US-22' when trim(cast("jurisdiction" as varchar)) = 'Maine' then 'US-23' when trim(cast("jurisdiction" as varchar)) = 'Maryland' then 'US-24' when trim(cast("jurisdiction" as varchar)) = 'Massachusetts' then 'US-25' when trim(cast("jurisdiction" as varchar)) = 'Michigan' then 'US-26' when trim(cast("jurisdiction" as varchar)) = 'Minnesota' then 'US-27' when trim(cast("jurisdiction" as varchar)) = 'Mississippi' then 'US-28' when trim(cast("jurisdiction" as varchar)) = 'Missouri' then 'US-29' when trim(cast("jurisdiction" as varchar)) = 'Montana' then 'US-30' when trim(cast("jurisdiction" as varchar)) = 'Nebraska' then 'US-31' when trim(cast("jurisdiction" as varchar)) = 'Nevada' then 'US-32' when trim(cast("jurisdiction" as varchar)) = 'New Hampshire' then 'US-33' when trim(cast("jurisdiction" as varchar)) = 'New Jersey' then 'US-34' when trim(cast("jurisdiction" as varchar)) = 'New Mexico' then 'US-35' when trim(cast("jurisdiction" as varchar)) = 'New York City' then 'US-36/nyc' when trim(cast("jurisdiction" as varchar)) = 'North Carolina' then 'US-37' when trim(cast("jurisdiction" as varchar)) = 'North Dakota' then 'US-38' when trim(cast("jurisdiction" as varchar)) = 'Ohio' then 'US-39' when trim(cast("jurisdiction" as varchar)) = 'Oklahoma' then 'US-40' when trim(cast("jurisdiction" as varchar)) = 'Oregon' then 'US-41' when trim(cast("jurisdiction" as varchar)) = 'Pennsylvania' then 'US-42' when trim(cast("jurisdiction" as varchar)) = 'Rhode Island' then 'US-44' when trim(cast("jurisdiction" as varchar)) = 'South Carolina' then 'US-45' when trim(cast("jurisdiction" as varchar)) = 'South Dakota' then 'US-46' when trim(cast("jurisdiction" as varchar)) = 'Tennessee' then 'US-47' when trim(cast("jurisdiction" as varchar)) = 'Texas' then 'US-48' when trim(cast("jurisdiction" as varchar)) = 'Utah' then 'US-49' when trim(cast("jurisdiction" as varchar)) = 'Vermont' then 'US-50' when trim(cast("jurisdiction" as varchar)) = 'Virginia' then 'US-51' when trim(cast("jurisdiction" as varchar)) = 'Washington' then 'US-53' when trim(cast("jurisdiction" as varchar)) = 'West Virginia' then 'US-54' when trim(cast("jurisdiction" as varchar)) = 'Wisconsin' then 'US-55' when trim(cast("jurisdiction" as varchar)) = 'Wyoming' then 'US-56' when trim(cast("jurisdiction" as varchar)) = 'New York' then 'not keyed: New York here is New York State without New York City, not the whole state' when trim(cast("jurisdiction" as varchar)) = 'HHS Region 1' then 'not keyed: HHS Region 1 is a group of states, not one place' when trim(cast("jurisdiction" as varchar)) = 'HHS Region 2' then 'not keyed: HHS Region 2 is a group of states, not one place' when trim(cast("jurisdiction" as varchar)) = 'HHS Region 3' then 'not keyed: HHS Region 3 is a group of states, not one place' when trim(cast("jurisdiction" as varchar)) = 'HHS Region 4' then 'not keyed: HHS Region 4 is a group of states, not one place' when trim(cast("jurisdiction" as varchar)) = 'HHS Region 5' then 'not keyed: HHS Region 5 is a group of states, not one place' when trim(cast("jurisdiction" as varchar)) = 'HHS Region 6' then 'not keyed: HHS Region 6 is a group of states, not one place' when trim(cast("jurisdiction" as varchar)) = 'HHS Region 7' then 'not keyed: HHS Region 7 is a group of states, not one place' when trim(cast("jurisdiction" as varchar)) = 'HHS Region 8' then 'not keyed: HHS Region 8 is a group of states, not one place' when trim(cast("jurisdiction" as varchar)) = 'HHS Region 9' then 'not keyed: HHS Region 9 is a group of states, not one place' when trim(cast("jurisdiction" as varchar)) = 'HHS Region 10' then 'not keyed: HHS Region 10 is a group of states, not one place' else 'not keyed: jurisdiction ' || "jurisdiction" || ' is not one this fact knows' end as candidate, src.* from {{ ref('int_nchs_resp_deaths_week_age') }} as src) as src
+where src."jurisdiction" is not null and src."jurisdiction_partial_note" is null
+and not exists (select 1 from {{ ref('dim_place') }} as p where p."place_key" = src.candidate)
+group by src."jurisdiction"
 {% if var('live_only_models', false) %}
 union all
 select 'ahead_ehe_indicators' as dataset, cast(src."state" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
@@ -312,8 +367,18 @@ where src."place" is not null
 and not exists (select 1 from {{ ref('dim_place') }} as p where p."place_key" = src.candidate)
 group by src."place"
 union all
+select 'mdhhs_imm_report_cards' as dataset, cast(src."place" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_mdhhs_imm_report_cards_place_keys') }} as src
+where src."place" is not null and src.place_key is null
+group by src."place"
+union all
 select 'mdhhs_measles_county' as dataset, cast(src."county" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_mdhhs_measles_county_place_keys') }} as src
+where src."county" is not null and src.place_key is null
+group by src."county"
+union all
+select 'mdhhs_measles_county_status' as dataset, cast(src."county" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_mdhhs_measles_county_status_place_keys') }} as src
 where src."county" is not null and src.place_key is null
 group by src."county"
 union all
@@ -332,6 +397,11 @@ from {{ ref('int_mdhhs_resp_imm_summary_places_place_keys') }} as src
 where src."place" is not null and src.place_key is null
 group by src."place"
 union all
+select 'mdhhs_school_imm_status' as dataset, cast(src."county" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_mdhhs_school_imm_status_place_keys') }} as src
+where src."county" is not null and src.place_key is null
+group by src."county"
+union all
 select 'mdhhs_sti_county' as dataset, cast(src."place" as varchar) as label, count(*) as row_count from (select case when trim(cast("place" as varchar)) = 'Michigan' then 'US-26' when trim(cast("place" as varchar)) = 'Alcona County, Michigan' then 'US-26001' when trim(cast("place" as varchar)) = 'Alger County, Michigan' then 'US-26003' when trim(cast("place" as varchar)) = 'Allegan County, Michigan' then 'US-26005' when trim(cast("place" as varchar)) = 'Alpena County, Michigan' then 'US-26007' when trim(cast("place" as varchar)) = 'Antrim County, Michigan' then 'US-26009' when trim(cast("place" as varchar)) = 'Arenac County, Michigan' then 'US-26011' when trim(cast("place" as varchar)) = 'Baraga County, Michigan' then 'US-26013' when trim(cast("place" as varchar)) = 'Barry County, Michigan' then 'US-26015' when trim(cast("place" as varchar)) = 'Bay County, Michigan' then 'US-26017' when trim(cast("place" as varchar)) = 'Benzie County, Michigan' then 'US-26019' when trim(cast("place" as varchar)) = 'Berrien County, Michigan' then 'US-26021' when trim(cast("place" as varchar)) = 'Branch County, Michigan' then 'US-26023' when trim(cast("place" as varchar)) = 'Calhoun County, Michigan' then 'US-26025' when trim(cast("place" as varchar)) = 'Cass County, Michigan' then 'US-26027' when trim(cast("place" as varchar)) = 'Charlevoix County, Michigan' then 'US-26029' when trim(cast("place" as varchar)) = 'Cheboygan County, Michigan' then 'US-26031' when trim(cast("place" as varchar)) = 'Chippewa County, Michigan' then 'US-26033' when trim(cast("place" as varchar)) = 'Clare County, Michigan' then 'US-26035' when trim(cast("place" as varchar)) = 'Clinton County, Michigan' then 'US-26037' when trim(cast("place" as varchar)) = 'Crawford County, Michigan' then 'US-26039' when trim(cast("place" as varchar)) = 'Delta County, Michigan' then 'US-26041' when trim(cast("place" as varchar)) = 'Dickinson County, Michigan' then 'US-26043' when trim(cast("place" as varchar)) = 'Eaton County, Michigan' then 'US-26045' when trim(cast("place" as varchar)) = 'Emmet County, Michigan' then 'US-26047' when trim(cast("place" as varchar)) = 'Genesee County, Michigan' then 'US-26049' when trim(cast("place" as varchar)) = 'Gladwin County, Michigan' then 'US-26051' when trim(cast("place" as varchar)) = 'Gogebic County, Michigan' then 'US-26053' when trim(cast("place" as varchar)) = 'Grand Traverse County, Michigan' then 'US-26055' when trim(cast("place" as varchar)) = 'Gratiot County, Michigan' then 'US-26057' when trim(cast("place" as varchar)) = 'Hillsdale County, Michigan' then 'US-26059' when trim(cast("place" as varchar)) = 'Houghton County, Michigan' then 'US-26061' when trim(cast("place" as varchar)) = 'Huron County, Michigan' then 'US-26063' when trim(cast("place" as varchar)) = 'Ingham County, Michigan' then 'US-26065' when trim(cast("place" as varchar)) = 'Ionia County, Michigan' then 'US-26067' when trim(cast("place" as varchar)) = 'Iosco County, Michigan' then 'US-26069' when trim(cast("place" as varchar)) = 'Iron County, Michigan' then 'US-26071' when trim(cast("place" as varchar)) = 'Isabella County, Michigan' then 'US-26073' when trim(cast("place" as varchar)) = 'Jackson County, Michigan' then 'US-26075' when trim(cast("place" as varchar)) = 'Kalamazoo County, Michigan' then 'US-26077' when trim(cast("place" as varchar)) = 'Kalkaska County, Michigan' then 'US-26079' when trim(cast("place" as varchar)) = 'Kent County, Michigan' then 'US-26081' when trim(cast("place" as varchar)) = 'Keweenaw County, Michigan' then 'US-26083' when trim(cast("place" as varchar)) = 'Lake County, Michigan' then 'US-26085' when trim(cast("place" as varchar)) = 'Lapeer County, Michigan' then 'US-26087' when trim(cast("place" as varchar)) = 'Leelanau County, Michigan' then 'US-26089' when trim(cast("place" as varchar)) = 'Lenawee County, Michigan' then 'US-26091' when trim(cast("place" as varchar)) = 'Livingston County, Michigan' then 'US-26093' when trim(cast("place" as varchar)) = 'Luce County, Michigan' then 'US-26095' when trim(cast("place" as varchar)) = 'Mackinac County, Michigan' then 'US-26097' when trim(cast("place" as varchar)) = 'Macomb County, Michigan' then 'US-26099' when trim(cast("place" as varchar)) = 'Manistee County, Michigan' then 'US-26101' when trim(cast("place" as varchar)) = 'Marquette County, Michigan' then 'US-26103' when trim(cast("place" as varchar)) = 'Mason County, Michigan' then 'US-26105' when trim(cast("place" as varchar)) = 'Mecosta County, Michigan' then 'US-26107' when trim(cast("place" as varchar)) = 'Menominee County, Michigan' then 'US-26109' when trim(cast("place" as varchar)) = 'Midland County, Michigan' then 'US-26111' when trim(cast("place" as varchar)) = 'Missaukee County, Michigan' then 'US-26113' when trim(cast("place" as varchar)) = 'Monroe County, Michigan' then 'US-26115' when trim(cast("place" as varchar)) = 'Montcalm County, Michigan' then 'US-26117' when trim(cast("place" as varchar)) = 'Montmorency County, Michigan' then 'US-26119' when trim(cast("place" as varchar)) = 'Muskegon County, Michigan' then 'US-26121' when trim(cast("place" as varchar)) = 'Newaygo County, Michigan' then 'US-26123' when trim(cast("place" as varchar)) = 'Oakland County, Michigan' then 'US-26125' when trim(cast("place" as varchar)) = 'Oceana County, Michigan' then 'US-26127' when trim(cast("place" as varchar)) = 'Ogemaw County, Michigan' then 'US-26129' when trim(cast("place" as varchar)) = 'Ontonagon County, Michigan' then 'US-26131' when trim(cast("place" as varchar)) = 'Osceola County, Michigan' then 'US-26133' when trim(cast("place" as varchar)) = 'Oscoda County, Michigan' then 'US-26135' when trim(cast("place" as varchar)) = 'Otsego County, Michigan' then 'US-26137' when trim(cast("place" as varchar)) = 'Ottawa County, Michigan' then 'US-26139' when trim(cast("place" as varchar)) = 'Presque Isle County, Michigan' then 'US-26141' when trim(cast("place" as varchar)) = 'Roscommon County, Michigan' then 'US-26143' when trim(cast("place" as varchar)) = 'Saginaw County, Michigan' then 'US-26145' when trim(cast("place" as varchar)) = 'St. Clair County, Michigan' then 'US-26147' when trim(cast("place" as varchar)) = 'St. Joseph County, Michigan' then 'US-26149' when trim(cast("place" as varchar)) = 'Sanilac County, Michigan' then 'US-26151' when trim(cast("place" as varchar)) = 'Schoolcraft County, Michigan' then 'US-26153' when trim(cast("place" as varchar)) = 'Shiawassee County, Michigan' then 'US-26155' when trim(cast("place" as varchar)) = 'Tuscola County, Michigan' then 'US-26157' when trim(cast("place" as varchar)) = 'Van Buren County, Michigan' then 'US-26159' when trim(cast("place" as varchar)) = 'Washtenaw County, Michigan' then 'US-26161' when trim(cast("place" as varchar)) = 'Wayne County, Michigan' then 'US-26163' when trim(cast("place" as varchar)) = 'Wexford County, Michigan' then 'US-26165' else 'not keyed: the page''s heading names no place the contract lists' end as candidate, src.* from {{ ref('int_mdhhs_sti_county') }} as src) as src
 where src."place" is not null
 and not exists (select 1 from {{ ref('dim_place') }} as p where p."place_key" = src.candidate)
@@ -345,6 +415,11 @@ union all
 select 'mdhhs_sti_trends_2015_2024' as dataset, cast(src."place" as varchar) as label, count(*) as row_count from (select case when trim(cast("place" as varchar)) = 'Michigan' then 'US-26' when trim(cast("place" as varchar)) = 'Allegan County' then 'US-26005' when trim(cast("place" as varchar)) = 'Bay County' then 'US-26017' when trim(cast("place" as varchar)) = 'Berrien County' then 'US-26021' when trim(cast("place" as varchar)) = 'Calhoun County' then 'US-26025' when trim(cast("place" as varchar)) = 'Chippewa County' then 'US-26033' when trim(cast("place" as varchar)) = 'Genesee County' then 'US-26049' when trim(cast("place" as varchar)) = 'Grand Traverse County' then 'US-26055' when trim(cast("place" as varchar)) = 'Huron County' then 'US-26063' when trim(cast("place" as varchar)) = 'Ingham County' then 'US-26065' when trim(cast("place" as varchar)) = 'Ionia County' then 'US-26067' when trim(cast("place" as varchar)) = 'Jackson County' then 'US-26075' when trim(cast("place" as varchar)) = 'Kalamazoo County' then 'US-26077' when trim(cast("place" as varchar)) = 'Kent County' then 'US-26081' when trim(cast("place" as varchar)) = 'Lapeer County' then 'US-26087' when trim(cast("place" as varchar)) = 'Lenawee County' then 'US-26091' when trim(cast("place" as varchar)) = 'Livingston County' then 'US-26093' when trim(cast("place" as varchar)) = 'Macomb County' then 'US-26099' when trim(cast("place" as varchar)) = 'Marquette County' then 'US-26103' when trim(cast("place" as varchar)) = 'Midland County' then 'US-26111' when trim(cast("place" as varchar)) = 'Monroe County' then 'US-26115' when trim(cast("place" as varchar)) = 'Muskegon County' then 'US-26121' when trim(cast("place" as varchar)) = 'Oakland County' then 'US-26125' when trim(cast("place" as varchar)) = 'Ottawa County' then 'US-26139' when trim(cast("place" as varchar)) = 'Saginaw County' then 'US-26145' when trim(cast("place" as varchar)) = 'St. Clair County' then 'US-26147' when trim(cast("place" as varchar)) = 'Sanilac County' then 'US-26151' when trim(cast("place" as varchar)) = 'Shiawassee County' then 'US-26155' when trim(cast("place" as varchar)) = 'Tuscola County' then 'US-26157' when trim(cast("place" as varchar)) = 'Washtenaw County' then 'US-26161' else 'not keyed: an area the place dimension doesn''t list' end as candidate, src.* from {{ ref('int_mdhhs_sti_trends_2015_2024') }} as src) as src
 where src."place" is not null
 and not exists (select 1 from {{ ref('dim_place') }} as p where p."place_key" = src.candidate)
+group by src."place"
+union all
+select 'mdhhs_vpd_annual' as dataset, cast(src."place" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_mdhhs_vpd_annual_place_keys') }} as src
+where src."place" is not null and src.place_key is null
 group by src."place"
 union all
 select 'who_gho_amr_ecoli_3gc' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
@@ -362,10 +437,20 @@ from {{ ref('int_who_gho_art_coverage_place_keys') }} as src
 where src."spatial_dim" is not null and src.place_key is null
 group by src."spatial_dim"
 union all
+select 'who_gho_congenital_syphilis_cases' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_who_gho_congenital_syphilis_cases_place_keys') }} as src
+where src."spatial_dim" is not null and src.place_key is null
+group by src."spatial_dim"
+union all
 select 'who_gho_country' as dataset, cast(src."country_code" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_who_gho_country_place_keys') }} as src
 where src."country_code" is not null and src.place_key is null
 group by src."country_code"
+union all
+select 'who_gho_diphtheria_cases' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_who_gho_diphtheria_cases_place_keys') }} as src
+where src."spatial_dim" is not null and src.place_key is null
+group by src."spatial_dim"
 union all
 select 'who_gho_dtp3_coverage' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_who_gho_dtp3_coverage_place_keys') }} as src
@@ -407,8 +492,23 @@ from {{ ref('int_who_gho_hepb3_coverage_place_keys') }} as src
 where src."spatial_dim" is not null and src.place_key is null
 group by src."spatial_dim"
 union all
+select 'who_gho_hib3_coverage' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_who_gho_hib3_coverage_place_keys') }} as src
+where src."spatial_dim" is not null and src.place_key is null
+group by src."spatial_dim"
+union all
 select 'who_gho_hiv_incidence' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_who_gho_hiv_incidence_place_keys') }} as src
+where src."spatial_dim" is not null and src.place_key is null
+group by src."spatial_dim"
+union all
+select 'who_gho_hpv_coverage' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_who_gho_hpv_coverage_place_keys') }} as src
+where src."spatial_dim" is not null and src.place_key is null
+group by src."spatial_dim"
+union all
+select 'who_gho_leprosy_new_cases' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_who_gho_leprosy_new_cases_place_keys') }} as src
 where src."spatial_dim" is not null and src.place_key is null
 group by src."spatial_dim"
 union all
@@ -434,6 +534,21 @@ group by src."spatial_dim"
 union all
 select 'who_gho_measles_cases' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_who_gho_measles_cases_place_keys') }} as src
+where src."spatial_dim" is not null and src.place_key is null
+group by src."spatial_dim"
+union all
+select 'who_gho_pcv_coverage' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_who_gho_pcv_coverage_place_keys') }} as src
+where src."spatial_dim" is not null and src.place_key is null
+group by src."spatial_dim"
+union all
+select 'who_gho_pertussis_cases' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_who_gho_pertussis_cases_place_keys') }} as src
+where src."spatial_dim" is not null and src.place_key is null
+group by src."spatial_dim"
+union all
+select 'who_gho_rabies_deaths' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_who_gho_rabies_deaths_place_keys') }} as src
 where src."spatial_dim" is not null and src.place_key is null
 group by src."spatial_dim"
 union all
@@ -464,6 +579,11 @@ group by src."spatial_dim"
 union all
 select 'who_gho_tb_treatment_coverage' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
 from {{ ref('int_who_gho_tb_treatment_coverage_place_keys') }} as src
+where src."spatial_dim" is not null and src.place_key is null
+group by src."spatial_dim"
+union all
+select 'who_gho_yellow_fever_cases' as dataset, cast(src."spatial_dim" as varchar) as label, cast(sum(src.row_count) as bigint) as row_count
+from {{ ref('int_who_gho_yellow_fever_cases_place_keys') }} as src
 where src."spatial_dim" is not null and src.place_key is null
 group by src."spatial_dim"
 {% endif %}

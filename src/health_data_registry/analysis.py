@@ -53,8 +53,7 @@ from health_data_registry.registry import (
     Registry,
     Series,
     breakdown_words,
-    standing_notes,
-    unconfirmed_notes,
+    data_notes,
 )
 from health_data_registry.tools import (
     BREAKDOWN_KIND,
@@ -490,23 +489,20 @@ def _undeclared_definition_notes(ds: Dataset, years: Sequence[int]) -> list[str]
     """For a source whose contract declares no case-definition change: its open questions about caseDefinitions
     (_open_definition_notes), or, when it has none, the one note that the answer assumes one definition throughout."""
     return _open_definition_notes(ds, years) or [
-        f"{ds.id}: the contract records no change in case definition, so this answer assumes the definition "
-        f"stayed the same over these years{_span_words(years)}."
+        f"{ds.id}: this answer assumes the case definition stayed the same over these years{_span_words(years)}."
     ]
 
 
 def _open_definition_notes(ds: Dataset, years: Sequence[int]) -> list[str]:
-    """Each open question the contract marks as about its caseDefinitions, quoted, so an answer across years never
-    claims the definition stayed the same while the contract says that is unconfirmed (ADR 0018: say so, never
-    refuse). The numbers are not changed by it. Empty when the contract has no such question."""
-    span = _span_words(years)
-    asked = [q for about, q in ds.contract.open_questions_about if about == CASE_DEFINITIONS]
+    """One note when the contract has a question about its caseDefinitions, so an answer across years never claims
+    the definition stayed the same while the publisher doesn't say (ADR 0018: say so, never refuse). The numbers are
+    not changed by it. Empty when the contract has no such question."""
+    if not any(about == CASE_DEFINITIONS for about, _ in ds.contract.open_questions_about):
+        return []
     return [
-        f"{ds.id}: these years{span} may span a change of case definition. The contract records no year in which "
-        f'it changed, but lists this as not yet confirmed with the publisher: "{q}" The figures are worked out '
-        "across the years as one, so part of any change may be the case definition, not the disease; the "
-        "publisher's technical notes say which definition applies each year."
-        for q in asked
+        f"{ds.id}: these years{_span_words(years)} may span a change of case definition, and the publisher's year of "
+        "change isn't stated here. The figures are worked out across the years as one, so part of any change may be "
+        "the case definition, not the disease; the publisher's technical notes say which definition applies each year."
     ]
 
 
@@ -522,14 +518,10 @@ def _case_definition_note(ds: Dataset, changes: Sequence[tuple[int, str]]) -> st
     unrecorded = str(contract_property(ds, "caseDefinitionYearsUnrecorded") or "").strip()
     if unrecorded:
         return (
-            f"{ds.id}: {unrecorded.rstrip('.')}. The contract doesn't yet record the years a definition changed, "
-            "so this is one trend fitted across them and it may mix definitions. Use get_series to read each "
-            "year with its case definition, and list_caveats for the open question."
+            f"{ds.id}: {unrecorded.rstrip('.')}. This is one trend fitted across all the years, so it may mix "
+            "definitions; the publisher's case definition page says which applies each year."
         )
-    return (
-        f"{ds.id}: the contract records no change in case definition, so this trend assumes the definition "
-        "stayed the same over these years."
-    )
+    return f"{ds.id}: this trend assumes the case definition stayed the same over these years."
 
 
 def is_count(value: float | None) -> bool:
@@ -645,8 +637,7 @@ def _source_notes(
         notes += provenance_notes(ds, m)
         notes += finding_notes(ds, m, conditions=(conditions or {}).get(ds.id, ()))
         notes += [f"{ds.id}: {c}" for c in ds.entry.condition_caveats_of((conditions or {}).get(ds.id, ()))]
-        notes += [f"{ds.id}: {n}" for n in unconfirmed_notes(ds, (conditions or {}).get(ds.id, ()))]
-        notes += [f"{ds.id}: {n}" for n in standing_notes(ds)]
+        notes += [f"{ds.id}: {n}" for n in data_notes(ds, (conditions or {}).get(ds.id, ()))]
         if m.partial:
             notes.append(f"{ds.id}: the local copy is a partial sample, not the full dataset.")
     return notes
@@ -872,7 +863,7 @@ def count_series(
 def _why_not_by_year(ds: Dataset, s: Series) -> str | None:
     """Why the rate, trend and comparison methods, which work on a year's count, leave this count series to
     get_series, in plain words with what to ask instead; None when they can work from it."""
-    if ds.semantic.dimension(s.time_dimension).bucket is not None:
+    if s.by_week_only or ds.semantic.dimension(s.time_dimension).bucket is not None:
         # Adding its weeks up again would lose how many days had no number.
         return (
             "Counts by week are shown by get_series only. The rate, trend and comparison tools work year by year, "
@@ -1165,7 +1156,8 @@ class RateRow:
 # the contract, so it is the answer's own refusal, with its own next step; any other error is never hidden.
 SOURCE_UNAVAILABLE = frozenset({
     "publisher_unreachable", "publisher_bad_table", "live_models_stale", "quality_not_run", "no_snapshot", "lake_unverified",
-    "private_store_refused", "private_store_token_refused", "private_store_unavailable", "too_slow", "busy", "hub_unreachable", "hub_missing_file",
+    "private_store_refused", "private_store_token_refused", "private_store_unavailable", "private_store_left_out",
+    "too_slow", "busy", "hub_unreachable", "hub_missing_file",
     "hub_hash_mismatch", "hub_bad_manifest", "contract_mismatch", "not_a_release", "no_release", "not_on_hub",
     "not_reproducible", "not_checked_yet", "hub_bad_build", "release_not_found",
 })  # fmt: skip
@@ -1249,7 +1241,7 @@ def _whole_area_notes(matches: Sequence[tuple[Dataset, Series]], missing: Sequen
                 else f"which this server doesn't yet treat as {', '.join(missing)}, so it is not used for "
                 f"{'it' if len(missing) == 1 else 'them'}. "
             )
-            + "get_series shows that figure as published, and list_caveats says what is not yet confirmed about it."
+            + "get_series shows that figure as published."
             for ds, s in matches
             if s.location_dimension is None
         )
@@ -1491,7 +1483,7 @@ def _rule_notes(datasets: Sequence[Dataset]) -> list[str]:
         notes.append(
             f"{ds.id}: unreliable rates are flagged by the source's own rule: {rule.text}"
             if rule
-            else f"{ds.id}: the source's contract records no unreliable-rate rule for a computed rate "
+            else f"{ds.id}: no rate worked out here is flagged as unreliable "
             f"({ds.contract.unreliable.description}), so none is flagged; with small counts read the interval, "
             "which is wide."
         )
@@ -3028,8 +3020,7 @@ def _check_signal_counts(
             + (f"; and {len(gaps) - 5} more" if len(gaps) > 5 else "")
             + ". A week with no number is never counted as 0"
             + (
-                f" ('{zero}' is {ds.entry.agency}'s 'no reported cases', read as not reported: the contract's "
-                "noCasesCode)"
+                f" ('{zero}' is {ds.entry.agency}'s 'no reported cases', read as not reported)"
                 if zero
                 else ""
             )

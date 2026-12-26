@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -157,7 +158,7 @@ def test_the_hub_read_checks_privacy_pins_and_swaps_the_cache(
         raise OSError("gone")
 
     assert private.read_rows(tmp_path, ds, downloader=broken) is None
-    assert not cache.with_name(f".{cache.name}.new").exists()
+    assert not list(cache.parent.glob(f".{cache.name}.new*"))
     # A hub dataset that isn't private is refused, never read.
     private._hub_read_at.clear()
 
@@ -893,11 +894,14 @@ def test_each_private_store_declares_what_it_holds(reg: Registry) -> None:
     kinds = {ds.id: ds.entry.private_store for ds in reg if ds.entry.private_store}
     assert kinds == {
         "apic_abstracts": "rows", "icid_abstracts": "rows", "idweek_abstracts": "rows", "shea_abstracts": "rows",
-        "croi_abstracts_index": "rows", "croi_abstracts_text": "rows", "mdhhs_sti_county": "records", "pubmed_case_reports": "rows",
+        "croi_abstracts_index": "rows", "croi_abstracts_text": "rows", "mdhhs_sti_county": "records",
+        "mdhhs_measles_breakdowns": "records", "mdhhs_measles_county_status": "records",
+        "mdhhs_measles_state": "records", "mdhhs_measles_weekly": "records", "pubmed_case_reports": "rows",
         "bashh_abstracts": "rows", "hivglasgow_abstracts": "rows", "ipasc_abstracts": "rows",
         "stihiv_abstracts": "rows", "stjude_abstracts": "rows",
-        "mdhhs_hiv_trends": "records", "mdhhs_hiv_trends_2015_2024": "records",
+        "mdhhs_hiv_trends": "records", "mdhhs_hiv_trends_2015_2024": "records", "mdhhs_vpd_annual": "records",
         "mdhhs_sti_trends": "records", "mdhhs_sti_trends_2015_2024": "records",
+        "mdhhs_imm_report_cards": "records", "mdhhs_school_imm_status": "records",
         **dict.fromkeys(DASHBOARDS, "records"),
     }  # fmt: skip
     assert {i for i, k in kinds.items() if reg.get(i).entry.models_in_memory} == {
@@ -1031,3 +1035,42 @@ def _is_private(ds: Any) -> bool:
     except private.PrivateRefused:
         return False
     return True
+
+
+def test_two_downloads_of_one_store_at_once_never_share_the_fresh_folder(tmp_path: Path) -> None:
+    cache = tmp_path / "cache" / "store"
+    first_is_writing, second_started = threading.Event(), threading.Event()
+    failures: list[BaseException] = []
+
+    def download(repo: str, token: str, local: Path) -> str:
+        if not first_is_writing.is_set():
+            (local / "one.jsonl").write_text("{}")
+            first_is_writing.set()
+            assert second_started.wait(5)  # the second never waits for this one, and never reaches its folder
+            (local / "two.jsonl").write_text("{}")
+        else:
+            second_started.set()
+            (local / "one.jsonl").write_text("{}")
+            (local / "two.jsonl").write_text("{}")
+        return "rev"
+
+    def run() -> None:
+        try:
+            private.swap_in(cache, tmp_path, "org/repo", "token", download)
+        except BaseException as e:  # noqa: BLE001 - reported below, from the test's own thread
+            failures.append(e)
+
+    threads = [threading.Thread(target=run) for _ in range(2)]
+    threads[0].start()
+    assert first_is_writing.wait(5)
+    threads[1].start()
+    for t in threads:
+        t.join(10)
+    assert not failures and sorted(p.name for p in cache.iterdir()) == ["one.jsonl", "two.jsonl"]
+
+
+@pytest.mark.parametrize("name", ["../outside", "a/b", ".hidden", ""])
+def test_a_mart_name_that_is_not_a_plain_name_is_refused(tmp_path: Path, name: str) -> None:
+    with pytest.raises(private.PrivateRefused):
+        private.write_mart(tmp_path, "toy", name, "{}\n", {}, built_at="2026-01-01T00:00:00Z")
+    assert not list(tmp_path.rglob("*.jsonl"))

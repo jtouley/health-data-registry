@@ -33,9 +33,12 @@ import json
 import re
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from itertools import product
 from typing import Any, Final
+from urllib.parse import quote
 
 from health_data_registry.adapters import Fetcher, GuardTable, LayoutError, Page
+from health_data_registry.fetch import FetchRefused
 from health_data_registry.registry import CatalogEntry, TableauView
 
 SUPPRESSED: Final = re.compile(r"^\s*(<|>|<=|>=|≤|≥)\s*\d+(\.\d+)?\s*$")
@@ -380,14 +383,123 @@ def _check_declared_captions(dataset: str, view: TableauView, sheets: Mapping[st
         )
 
 
-def view_url(entry: CatalogEntry, view: str) -> str:
+def view_url(entry: CatalogEntry, view: str, filters: Mapping[str, str] | None = None) -> str:
     base = entry.source.api_url.rstrip("/")
-    return f"{base}/{view}?:embed=y&:showVizHome=no"
+    picked = "".join(f"&{quote(k, safe='()')}={quote(v, safe='()')}" for k, v in (filters or {}).items())
+    return f"{base}/{view}?:embed=y&:showVizHome=no{picked}"
 
 
-def _view_tags(view: TableauView) -> dict[str, str]:
-    """What the adapter writes on every row of a view: its name and, where the catalog declares one, its period."""
-    return {VIEW_FIELD: view.view, **({PERIOD_FIELD: view.period} if view.period else {})}
+def _choices(view: TableauView) -> list[dict[str, str]]:
+    """Each set of filter values the view is read with: every combination of the declared values, and one empty
+    set for a view with no filter."""
+    return [dict(zip(view.filters, values, strict=True)) for values in product(*view.filters.values())]
+
+
+def _read_view(
+    entry: CatalogEntry, fetcher: Fetcher, view: TableauView, chosen: Mapping[str, str]
+) -> tuple[Any, dict[str, Worksheet]]:
+    """One view's answer and worksheets. A tab that sends nothing is named, so a rename is seen in one run."""
+    try:
+        raw = fetcher(view_url(entry, view.view, chosen))
+    except FetchRefused as e:
+        # A missing tab answers 404 or with no data. Any other failure is the server's, not a renamed tab.
+        if e.code != "no_data" and e.status != 404:
+            raise
+        raise FetchRefused(
+            e.code,
+            f"{entry.publisher}'s dashboard sent no data for the tab {view.view!r}. The tab may have been renamed "
+            f"or removed; the catalog entry {entry.id} needs its new address. ({e})",
+            status=e.status,
+        ) from e
+    sheets = read_worksheets(raw.content)
+    _check_filters(entry.id, view, chosen, raw.content)
+    _check_shows(entry.id, view, chosen, sheets)
+    return raw, sheets
+
+
+def _filter_lists(node: Any) -> Iterator[Mapping[str, Any]]:
+    """Every filter the answer describes (``filtersJson``, wherever it sits)."""
+    if isinstance(node, Mapping):
+        if isinstance(text := node.get("filtersJson"), str):
+            try:
+                found = json.loads(text)
+            except json.JSONDecodeError as e:
+                raise TableauLayoutError("the dashboard's filter list is not valid JSON") from e
+            yield from (f for f in found if isinstance(f, Mapping))
+        for value in node.values():
+            yield from _filter_lists(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _filter_lists(value)
+
+
+def _selected(found: Mapping[str, Any]) -> set[str]:
+    tuples = _get(found, "table", "tuples") or []
+    return {str(t["t"][0]["v"]) for t in tuples if t.get("s")}
+
+
+def _check_filters(dataset: str, view: TableauView, chosen: Mapping[str, str], body: bytes) -> None:
+    """Refuse an answer unless, by the dashboard's own filter list, each filter asked for has that one value
+    selected and applies to every worksheet read. An ignored or narrowed filter would otherwise be stored under the
+    value asked for."""
+    if not chosen:
+        return
+    filters = list(_filter_lists(split_chunks(body)))
+    for name, value in chosen.items():
+        picked = [(f, _selected(f)) for f in filters if f.get("fieldCaption") == name]
+        applied: set[str] = set()
+        for found, selected in picked:
+            if selected and selected != {value}:
+                raise TableauLayoutError(
+                    f"{dataset}: the tab {view.view} was asked for {name} = {value!r} and has "
+                    f"{', '.join(sorted(selected))} selected, so nothing was read"
+                )
+            if selected:
+                applied |= set(found.get("targetSheets") or [])
+        if missing := sorted(set(view.worksheets) - applied):
+            raise TableauLayoutError(
+                f"{dataset}: the tab {view.view} has no {name} filter set to {value!r} on {', '.join(missing)}, so "
+                "nothing was read; check the view's filters in the catalog entry"
+            )
+
+
+def _check_shows(
+    dataset: str, view: TableauView, chosen: Mapping[str, str], sheets: Mapping[str, Worksheet]
+) -> None:
+    for field, name in view.shows.items():
+        wanted = chosen[name]
+        found = {
+            str(r[field]).strip()
+            for ws in sheets.values()
+            for r in ws.records
+            if r.get(field) not in (None, "", NULL_MARKER)
+        }
+        if found != {wanted}:
+            shown = ", ".join(sorted(found)) or "nothing"
+            raise TableauLayoutError(
+                f"{dataset}: the tab {view.view} was asked for {wanted!r} and its field {field} shows {shown}, "
+                "so nothing was read; check the view's filters in the catalog entry"
+            )
+
+
+def _picked(dataset: str, view: TableauView, ws_name: str, ws: Worksheet) -> list[dict[str, Any]]:
+    """The worksheet's marks the catalog entry reads (all of them unless ``only_marks`` names the worksheet)."""
+    rule = view.only_marks.get(ws_name)
+    if not rule:
+        return list(ws.records)
+    kept = [r for r in ws.records if all(f in r if v is None else r.get(f) == v for f, v in rule.items())]
+    if not kept:
+        raise TableauLayoutError(
+            f"{dataset}: the worksheet {ws_name!r} in tab {view.view} no longer has the marks the catalog entry "
+            f"reads ({', '.join(rule)}); the catalog entry needs review"
+        )
+    return kept
+
+
+def _view_tags(view: TableauView, chosen: Mapping[str, str]) -> dict[str, str]:
+    """What the adapter writes on every row of a view: its name, its period where the catalog declares one, and each
+    filter value the view was read with."""
+    return {VIEW_FIELD: view.view, **({PERIOD_FIELD: view.period} if view.period else {}), **chosen}
 
 
 def pages(
@@ -400,9 +512,8 @@ def pages(
         raise TableauLayoutError(f"{entry.id}: no tableau views are catalogued")
     left = max_rows
     wanted = set(fields) if fields else None
-    for view in spec.views:
-        raw = fetcher(view_url(entry, view.view))
-        sheets = read_worksheets(raw.content)
+    for view, chosen in ((v, c) for v in spec.views for c in _choices(v)):
+        raw, sheets = _read_view(entry, fetcher, view, chosen)
         _check_declared_captions(entry.id, view, sheets)
         recs: list[dict[str, Any]] = []
         layout: dict[str, str] = {}
@@ -422,9 +533,9 @@ def pages(
             # The row guard reads each worksheet by its captions: adapters.guard_page, on the tables below.
             tables.append(GuardTable(f"{view.view}/{ws_name}", ws.captions, ws.by_caption()))
             layout[f"{view.view}/{ws_name}"] = ws.layout_hash
-            for r in ws.records:
+            for r in _picked(entry.id, view, ws_name, ws):
                 rec = {
-                    **_view_tags(view),
+                    **_view_tags(view, chosen),
                     WORKSHEET_FIELD: ws_name,
                     **apply_suppressed_by(
                         r, view.suppressed_by, view.suppression_words, f"{entry.id}: {view.view}/{ws_name}"
@@ -450,11 +561,11 @@ def publisher_fields(entry: CatalogEntry, fetcher: Fetcher) -> set[str]:
     out = {VIEW_FIELD, WORKSHEET_FIELD}
     spec = entry.source.tableau
     for view in spec.views if spec else []:
-        sheets = read_worksheets(fetcher(view_url(entry, view.view)).content)
+        _raw, sheets = _read_view(entry, fetcher, view, _choices(view)[0])
         for ws_name in view.worksheets:
             if ws_name in sheets:
                 out |= set(sheets[ws_name].fields)
                 out |= {c.caption + FLAG_SUFFIX for c in sheets[ws_name].columns if COUNTING.match(c.caption)}
         out |= {f + FLAG_SUFFIX for pair in view.suppressed_by.items() for f in pair}
-        out |= set(_view_tags(view))
+        out |= set(_view_tags(view, _choices(view)[0]))
     return out

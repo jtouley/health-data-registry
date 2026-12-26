@@ -51,6 +51,10 @@ caveats:
   - "CMS publishes no confidence limits and no observed or predicted counts for the national rows."
   - "One 12-month reporting period per release (01/01/2025 to 12/31/2025 when read on 2026-12-11), refreshed quarterly. Each load keeps its own start and end dates."
   - "The national rows sit beside CMS's state rows (cms_hai_state); SIRs are never averaged, summed or pooled across places, infections or periods."
+  - "CMS doesn't say which NHSN baseline (2015 or 2022) these SIRs use. SIRs on different baselines are not comparable, so don't compare releases without knowing it."
+  - "CMS says the measures cover all patients in acute care hospitals, Medicare or not (CLABSI and CAUTI in
+    intensive care and medical or surgical wards, surgical site infections in adults 18 and over). It doesn't say
+    which territories or federal hospitals the national figure includes."
 gbd:
   # One place, the United States; no place column to key.
   location_column: null

@@ -362,7 +362,8 @@ def test_before_the_first_fill_the_answer_says_reports_are_not_loaded(
 def test_a_partly_filled_store_says_so(catalogue: Registry, tmp_path: Path) -> None:
     _harvest(catalogue, tmp_path, {"1": (2024, article("1"))})
     out = tools.find_prior_work(catalogue, _engine(catalogue, tmp_path), conference="PubMed", fmt="json")
-    assert out["notes"][0].startswith("Published case reports are only partly loaded")  # type: ignore[index]
+    first = out["notes"][0]  # type: ignore[index]
+    assert first.startswith("1 matching case report found. More may exist: 1940-2023")
 
 
 def test_a_long_run_of_hyphens_is_read_at_once_and_a_huge_condition_is_not_loosened() -> None:
@@ -701,6 +702,44 @@ def test_two_renamed_names_are_both_searched_and_a_name_is_never_split(
         assert len(_named(out)) == 1, asked
 
 
+def test_a_year_read_before_the_selection_changed_is_read_in_part(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    _harvest(catalogue, tmp_path, {"1": (2024, article("1"))})
+    ds = catalogue.get(SOURCE)
+    record = private.area(tmp_path, ds.id) / f"year=2024{private.MANIFEST_SUFFIX}"
+    held = json.loads(record.read_text())
+    assert held["search"] == private.search_digest(ds)
+    engine = _engine(catalogue, tmp_path)
+    engine.manifest(SOURCE)
+    assert engine.private_partitions(SOURCE) == {"year=2024": True}
+    record.write_text(json.dumps({**held, "search": "an-earlier-term"}))
+    later = _engine(catalogue, tmp_path)
+    later.manifest(SOURCE)
+    assert later.private_partitions(SOURCE) == {"year=2024": False}
+
+
+def _read_under_an_earlier_term(lake: Path) -> None:
+    record = private.area(lake, SOURCE) / f"year=2024{private.MANIFEST_SUFFIX}"
+    record.write_text(json.dumps({**json.loads(record.read_text()), "search": "an-earlier-term"}))
+
+
+def test_a_search_of_a_year_read_before_the_widening_says_so_and_counts_no_zero(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    _harvest(catalogue, tmp_path, {"1": (2024, article("1"))})
+    _read_under_an_earlier_term(tmp_path)
+    engine = _engine(catalogue, tmp_path)
+    out = tools.find_prior_work(catalogue, engine, condition="toxoplasmosis", conference="PubMed", fmt="json")
+    assert "read before this collection was widened" in json.dumps(out)
+    said = json.dumps(
+        tools.find_prior_work(
+            catalogue, engine, condition="toxoplasmosis", conference="PubMed", count_by=["year"], fmt="json"
+        )
+    )
+    assert "These counts are not complete" in said and "[2024, 0]" not in said
+
+
 def test_a_hosted_search_reads_the_store_from_its_file_and_answers_the_same(
     catalogue: Registry, tmp_path: Path
 ) -> None:
@@ -852,3 +891,67 @@ def test_a_built_table_that_cannot_be_downloaded_never_loses_the_rows(
     monkeypatch.setattr(private, "download_private", download)
     assert private._hf_download("owner/store", "token", tmp_path) == "commit-1"
     assert asked[1] == ([private.PREBUILT_TABLE, private.PREBUILT_RECORD], "commit-1")
+
+
+@pytest.mark.parametrize(
+    ("asked", "title", "found"),
+    [
+        ("fungal infection", "Candida parapsilosis endocarditis", True),
+        ("fungal infection LVAD", "Aspergillus of a left ventricular assist device", True),
+        ("fungal infection", "Cryptococcus aortitis", True),
+        (
+            "parasitic infection after kidney transplant",
+            "Strongyloides in a renal transplant recipient",
+            True,
+        ),
+        ("mycobacterial infection", "Mycobacterium abscessus graft infection", True),
+        ("fungal infection", "Staphylococcus aureus endocarditis", False),
+        ("mycobacterial infection", "Mycobacterial infections after transplant", True),
+        ("mycobacterial infection", "Mycobacterial lung infection", True),
+    ],
+)
+def test_a_general_word_also_finds_its_kinds(
+    catalogue: Registry, tmp_path: Path, asked: str, title: str, found: bool
+) -> None:
+    _harvest(catalogue, tmp_path, {"1": (2024, article("1", title=title))})
+    out = tools.find_prior_work(
+        catalogue, _engine(catalogue, tmp_path), condition=asked, conference="PubMed", fmt="json"
+    )
+    assert bool(_named(out)) is found
+    if found:
+        assert "name only a kind of it" in json.dumps(out)
+
+
+def test_a_general_word_is_named_only_where_it_was_expanded() -> None:
+    assert not tools._general_notes("nontuberculous mycobacterial infection", False)
+    assert not tools._general_notes("non-viral infection", False)
+    assert tools._general_notes("fungal infection LVAD", False)
+    words = tools._words_of("fungal infection LVAD")
+    assert (
+        "'fungal infection' (or a kind of it)"
+        in tools._loose_note("fungal infection LVAD", words, False, [False], counting=False)[0]
+    )
+
+
+@pytest.mark.parametrize(
+    ("asked", "years", "first"),
+    [
+        (
+            "Bartonella",
+            "2024",
+            "1 matching case report found. More may exist: 2024 was read before this collection was widened.",
+        ),
+        ("Bartonella", None, "are not loaded yet; 2024 was read before this collection was widened."),
+        ("toxoplasmosis", None, "This answer can't say whether any exist."),
+    ],
+)
+def test_the_first_line_counts_the_matches_and_only_a_search_with_none_cannot_say(
+    catalogue: Registry, tmp_path: Path, asked: str, years: str | None, first: str
+) -> None:
+    _harvest(catalogue, tmp_path, {"1": (2024, article("1"))})
+    _read_under_an_earlier_term(tmp_path)
+    out = tools.find_prior_work(
+        catalogue, _engine(catalogue, tmp_path), condition=asked, years=years, conference="PubMed", fmt="json"
+    )
+    assert isinstance(out, dict) and first in out["notes"][0]
+    assert ("can't say" in out["notes"][0]) is not bool(out["rows"])
