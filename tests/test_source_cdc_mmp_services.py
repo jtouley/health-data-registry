@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from health_data_registry import tools
-from tests.fixture_lake_helpers import built, fixture_records, passing, series
+from tests.fixture_lake_helpers import fixture_records, passing, rule_statuses, series
 
 DS = "cdc_mmp_services"
 
@@ -50,6 +50,12 @@ def test_a_broken_load_fails_its_rule(tmp_path: Path, group: str, rule: str) -> 
         records.append(dict(records[0]))
     else:
         records[0]["row_group"] = group
-    _engine, manifest = built(tmp_path, DS, records)
-    assert manifest.quality is not None and manifest.quality["rule_errors"] == []
-    assert {r["test"]: r["status"] for r in manifest.quality["results"]}[rule] == "fail"
+    assert rule_statuses(tmp_path, DS, records)[rule] == "fail"
+
+
+def test_counts_that_disagree_among_those_with_a_need_are_flagged(tmp_path: Path) -> None:
+    records = fixture_records(DS)
+    next(r for r in records if r["outcome"].startswith("Among") and r["row_label"] == "Yes")["count_text"] = (
+        "1"
+    )
+    assert rule_statuses(tmp_path, DS, records)["need_counts_agree"] == "warn"

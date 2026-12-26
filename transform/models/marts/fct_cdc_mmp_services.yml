@@ -301,8 +301,7 @@ models:
       missing_codes: []
   - name: interval_low
     data_type: double
-    description: 'Lower end of the printed interval: CDC''s 95% confidence interval, or the lower quartile where
-      the report prints an interquartile range (interval_type).'
+    description: 'Lower end of the printed interval: CDC''s 95% confidence interval.'
     meta:
       logical_type: number
       physical_type: DOUBLE

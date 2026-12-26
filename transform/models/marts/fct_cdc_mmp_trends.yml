@@ -185,8 +185,8 @@ models:
         name: fct_cdc_mmp_trends_gender_not_null
   - name: priority_population
     data_type: varchar
-    description: A National HIV/AIDS Strategy priority population row (2021 and 2022 tables) other than Transgender
-      women, or 'All'.
+    description: A National HIV/AIDS Strategy priority population row other than Transgender women and persons aged
+      18 to 24 years (which are in gender and age_group), or 'All'.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -212,7 +212,8 @@ models:
         name: fct_cdc_mmp_trends_sexual_orientation_not_null
   - name: race_ethnicity
     data_type: varchar
-    description: '''All'': these tables are not broken down by it.'
+    description: '''All'': the priority populations that name a race or ethnicity also name a behaviour or gender,
+      so they are in priority_population.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -225,7 +226,7 @@ models:
         name: fct_cdc_mmp_trends_race_ethnicity_not_null
   - name: age_group
     data_type: varchar
-    description: '''All'': these tables are not broken down by it.'
+    description: '''18–24'' on the ''Persons aged 18–24 years'' priority-population row, else ''All''.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -346,7 +347,7 @@ models:
   - name: estimate_mark
     data_type: varchar
     description: 'CDC''s mark on the estimate: ''*'' read with caution (the estimate is printed), a dash where CDC
-      withheld it (no number). Each report''s own notes give the criteria.'
+      withheld it (no number). The criteria are the 2022 report''s, for every cycle year it restates.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -356,8 +357,7 @@ models:
       missing_codes: []
   - name: interval_low
     data_type: double
-    description: 'Lower end of the printed interval: CDC''s 95% confidence interval, or the lower quartile where
-      the report prints an interquartile range (interval_type).'
+    description: 'Lower end of the printed interval: CDC''s 95% confidence interval.'
     meta:
       logical_type: number
       physical_type: DOUBLE

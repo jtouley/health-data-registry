@@ -12,7 +12,9 @@ description:
     estimates; the count is unweighted respondents. Another report of the same cycle may print another figure (cdc_mmp_by_group):
     show both.'
   limitations: National only. Self-rated health, unstable housing and stigma start in 2018. The only gender group is transgender
-    women. Priority populations overlap. For American Indian/Alaska Native MSM in 2022, unmet mental health need (Table 24) and food insecurity (Table 27) print a count of 0 and '0*' here, where the 2022 cycle's own Tables 22a and 22b print a dash (cdc_mmp_by_group).
+    women. Priority populations overlap. For American Indian/Alaska Native MSM in 2022, unmet mental health need (Table 24)
+    and food insecurity (Table 27) print a count of 0 and '0*' here, where the 2022 cycle's own Tables 22a and 22b print a
+    dash (cdc_mmp_by_group).
   authoritativeDefinitions: &id001
   - type: businessDefinition
     url: https://stacks.cdc.gov/view/cdc/159149
@@ -300,7 +302,7 @@ schema:
         - Black/African American cisgender women
         - Transgender women
       mustBe: 0
-      description: Every row label is one CDC prints in these tables (read from each report, 2015-2022).
+      description: Every row label is one these tables of the 2022 report print.
     customProperties:
     - property: role
       value: dimension
@@ -322,7 +324,7 @@ schema:
         - All
         - Transgender women
       mustBe: 0
-      description: CDC's gender words as the reports print them.
+      description: The gender word these tables print.
     customProperties:
     - property: role
       value: dimension
@@ -332,8 +334,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: A National HIV/AIDS Strategy priority population row (2021 and 2022 tables) other than Transgender women,
-      or 'All'.
+    description: A National HIV/AIDS Strategy priority population row other than Transgender women and persons aged 18 to
+      24 years (which are in gender and age_group), or 'All'.
     customProperties:
     - property: role
       value: dimension
@@ -353,7 +355,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: '''All'': these tables are not broken down by it.'
+    description: '''All'': the priority populations that name a race or ethnicity also name a behaviour or gender, so they
+      are in priority_population.'
     customProperties:
     - property: role
       value: dimension
@@ -363,7 +366,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: '''All'': these tables are not broken down by it.'
+    description: '''18–24'' on the ''Persons aged 18–24 years'' priority-population row, else ''All''.'
     customProperties:
     - property: role
       value: dimension
@@ -473,27 +476,23 @@ schema:
     logicalType: string
     required: false
     description: 'CDC''s mark on the estimate: ''*'' read with caution (the estimate is printed), a dash where CDC withheld
-      it (no number). Each report''s own notes give the criteria.'
+      it (no number). The criteria are the 2022 report''s, for every cycle year it restates.'
     authoritativeDefinitions:
     - type: businessDefinition
       url: https://stacks.cdc.gov/view/cdc/159149
-      description: '2022 report, table notes: excluded estimates and the asterisk'
-    - type: businessDefinition
-      url: https://stacks.cdc.gov/view/cdc/94012
-      description: '2015 report, table notes: excluded values and the asterisk'
+      description: '2022 report: the methods section and the notes of Tables 23 to 28'
     enum:
     - value: '*'
       label: interpret with caution
-      description: 'Marked by CDC as to be interpreted with caution: 2015-2018, a denominator sample size under 30 or a wide
-        interval (the exact criteria differ by table); 2019 on, an absolute CI width of 30 or more, or 5 to 30 with a relative
-        width over 130%, or an estimate of 0% or 100%.'
+      description: 'Marked by the 2022 report: an absolute CI width of 30 or more, or of 5 to 30 with a relative width over
+        130%, or an estimate of 0% or 100%.'
     - value: —
       label: withheld
-      description: 'Not published: CDC excludes unstable estimates (coefficient of variation 0.30 or more; from 2019 also
-        a denominator sample size under 30). Never zero.'
+      description: 'Not published: the 2022 report does not report estimates with a denominator sample size under 30 or a
+        coefficient of variation of 0.30 or more. Never zero.'
     - value: –
       label: withheld
-      description: 'Not published: the 2019 report prints a short dash in place of a withheld value. Never zero.'
+      description: 'Not published: a short dash, as Table 28 prints in one cell. Never zero.'
     customProperties:
     - property: role
       value: attribute
@@ -505,8 +504,7 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: 'Lower end of the printed interval: CDC''s 95% confidence interval, or the lower quartile where the report
-      prints an interquartile range (interval_type).'
+    description: 'Lower end of the printed interval: CDC''s 95% confidence interval.'
     quality:
     - id: interval_in_order
       dimension: conformity
@@ -581,9 +579,8 @@ schema:
       arguments:
         validValues:
         - 95% CI
-        - Interquartile range
       mustBe: 0
-      description: The two kinds the tables print.
+      description: The one kind of interval these tables print.
     customProperties:
     - property: role
       value: attribute
@@ -709,10 +706,14 @@ customProperties:
     url: https://stacks.cdc.gov/view/cdc/159149/cdc_159149_DS1.pdf
     quotes:
     - The HIV Surveillance Special Report is not copyrighted and may be used and copied without permission.
-    - “Unstable housing or homelessness” defined as experiencing unstable housing
-    - “Median HIV stigma score” defined as the weighted median score
-    - Excluded are estimates with a coefficient of variation ≥ 0.30 and those based on a denominator sample size < 30.
-    supports: Licence, definitions and suppression.
+    - 'Table 28. National HIV/AIDS Strategy indicators: Median HIV stigma scores during the 12 months before interview'
+    - personalized stigma during the past 12 months, current disclosure concerns, current negative self-image, and current
+      perceived public attitudes about people living with HIV
+    - Unemployed persons included those who reported being unemployed at the time of the interview, excluding persons who
+      were unable to work.
+    - data are not reported for estimates derived from a denominator size <30 or for estimates with a coefficient of variation
+      ≥0.30
+    supports: Licence, the stigma score and its period, the unemployment definition and suppression.
   - retrieved_at: '2026-12-26'
     url: https://stacks.cdc.gov/view/cdc/159149
     quotes:

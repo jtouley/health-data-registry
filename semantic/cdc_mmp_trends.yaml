@@ -26,7 +26,7 @@ dimensions:
   type: categorical
   non_additive: true
   non_additive_reason: the values are different survey estimates, never added
-  description: 'CDC''s ''No.'': the unweighted number of survey respondents with the outcome, as printed; not a number of people with HIV.'
+  description: 'CDC''s ''No.'': an unweighted number of survey respondents (those giving the answer, or those a median score is of), as printed; not a number of people with HIV.'
   per_figure: true
   said_always: true
 - name: mark
@@ -97,12 +97,12 @@ measures:
   column: interval_low
   kind: lower_bound
   unit: median score, 0 (no stigma) to 100 (high stigma)
-  description: 'Lower end of the printed range: a 95% interval, or the lower quartile for 2015-2018.'
+  description: Lower end of CDC's 95% interval.
 - name: score_upper
   column: interval_high
   kind: upper_bound
   unit: median score, 0 (no stigma) to 100 (high stigma)
-  description: 'Upper end of the printed range: a 95% interval, or the upper quartile for 2015-2018.'
+  description: Upper end of CDC's 95% interval.
 metrics:
 - name: art_prescription
   description: CDC MMP trend-table weighted percentage of U.S. adults with diagnosed HIV with a prescription of ART, as published, with its 95% interval.
@@ -175,8 +175,7 @@ metrics:
     lower: percent_lower
     upper: percent_upper
 - name: unemployment
-  description: CDC MMP trend-table weighted percentage of U.S. adults with diagnosed HIV with unemployment at the time of interview (2021 and 2022 cycles; 2022 does not count those unable to work), as published,
-    with its 95% interval.
+  description: CDC MMP trend-table weighted percentage of U.S. adults with diagnosed HIV with unemployment at the time of interview, not counting those unable to work, as published, with its 95% interval.
   measure: percent
   aggregation: none
   exclude_total_rows: false
@@ -196,7 +195,8 @@ metrics:
     lower: percent_lower
     upper: percent_upper
 - name: stigma_past_12_months
-  description: CDC MMP trend-table median HIV stigma score for the past 12 months, 0 to 100, 2019-2022 cycles (95% interval), among U.S. adults with diagnosed HIV, as published.
+  description: CDC MMP trend-table weighted median HIV stigma score (0 none to 100 high) of U.S. adults with diagnosed HIV, 2018-2022 cycles (Table 28, titled 'during the 12 months before interview'), as
+    published, with its 95% interval.
   measure: score
   aggregation: none
   exclude_total_rows: false
@@ -373,3 +373,8 @@ breakdowns:
   source: the trend tables' priority-population row
   label_groups:
     Transgender women: transgender woman
+- by: age_group
+  dimension: age
+  label: '{label}, ages {value}'
+  source: the trend tables' priority-population row for persons aged 18 to 24
+  note: The trend tables print one age group, 18 to 24.
