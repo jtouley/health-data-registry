@@ -8545,6 +8545,7 @@ def find_prior_work(
             "FROM", table, "WHERE", " AND ".join(where), "ORDER BY year DESC,", abstract,
         )  # fmt: skip
         _, found = engine.select(ds.id, sql, [*exact_params, *params])
+        urls = _request_urls(engine, ds)
         # An empty text cell says why, in plain words (a gap is data, hard rule 2): no text is held for the
         # abstract, or the store that holds it could not be read for this answer.
         unread_store = linked is not None and store_text is None
@@ -8553,6 +8554,7 @@ def find_prior_work(
             (conf, y, title, doi, link, c_tags, d_tags, s_tags, g_tags, text, authors, journal, licence,
              apis, when, src, sha, one, pmid, types, fixes, retracted, as_written, *key) = r  # fmt: skip
             seen["hit"].add(str(one))
+            src = _address(urls, src, sha)
             if by:
                 for (kind, _), tags in zip(_TAG_KINDS, (c_tags, d_tags, s_tags, g_tags), strict=True):
                     for t in [x for x in str(tags or "").split("; ") if x] or [NO_TAG]:
@@ -8715,13 +8717,24 @@ def find_prior_work(
     return Result(cols, rows, [*unloaded, *notes], extra=record(bool(rows)))
 
 
-def _record_url_col(ds: Dataset) -> str:
-    """The address metadata_sha256 is the hash of. Where a row keeps the request apart from its own page (a PubMed
-    record, one of up to 200 in a request), that request; its page is the row's link. A row stored before the two were
-    kept apart holds the request in source_url."""
+def _request_urls(engine: Engine, ds: Dataset) -> dict[str, str] | None:
+    """For a source whose rows name the request apart from their own page: each request's address by the sha256 of
+    what it returned. The query then asks for the hash alone, since one address of up to 1,900 characters repeated on
+    tens of thousands of matching rows is more than a hosted query may reply with."""
     if "request_url" not in ds.contract.column_names:
-        return _q("source_url")
-    return f"coalesce({_q('request_url')}, {_q('source_url')})"
+        return None
+    m = engine.manifest(ds.id)
+    return dict(zip(m.raw_sha256, m.source_urls, strict=True))
+
+
+def _address(urls: Mapping[str, str] | None, selected: Any, sha: object) -> Any:
+    """A row's metadata_url: as selected, or looked up by its hash (_request_urls)."""
+    return selected if urls is None else urls.get(str(sha))
+
+
+def _record_url_col(ds: Dataset) -> str:
+    """The address metadata_sha256 is the hash of, as selected; none where it is looked up after (_request_urls)."""
+    return "NULL" if "request_url" in ds.contract.column_names else _q("source_url")
 
 
 def _raised_text_note(rows: Sequence[Mapping[str, Any]]) -> list[str]:
