@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/who_gho_hcv_new_infections.odcs.yaml
     contract_id: who_gho_hcv_new_infections
-    contract_version: 0.2.0
+    contract_version: 0.2.1
     primary_key: []
   columns:
   - name: id
@@ -139,7 +139,8 @@ models:
       missing_codes: []
   - name: low
     data_type: double
-    description: Lower bound of WHO's range around the value (WHO's page does not say what level it is).
+    description: Lower bound of WHO's range around the value (not a statistical confidence interval; it reflects
+      the spread of plausible prevalence studies).
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -149,7 +150,8 @@ models:
       missing_codes: []
   - name: high
     data_type: double
-    description: Upper bound of WHO's range around the value (WHO's page does not say what level it is).
+    description: Upper bound of WHO's range around the value (not a statistical confidence interval; it reflects
+      the spread of plausible prevalence studies).
     meta:
       logical_type: number
       physical_type: DOUBLE

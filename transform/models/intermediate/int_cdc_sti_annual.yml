@@ -17,7 +17,7 @@ models:
   meta:
     contract: contracts/cdc_sti_annual.odcs.yaml
     contract_id: cdc_sti_annual
-    contract_version: 0.4.0
+    contract_version: 0.4.1
   data_tests:
   - odcs_check:
       name: cdc_sti_annual_has_rows

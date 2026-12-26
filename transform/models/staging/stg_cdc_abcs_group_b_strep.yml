@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_abcs_group_b_strep.odcs.yaml
     contract_id: cdc_abcs_group_b_strep
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     primary_key: []
   columns:
   - name: year
@@ -85,8 +85,8 @@ models:
       IV, V or Non-typeable, or one group of the rarer serotypes, labelled ''VI, VII, VIII or IX'', ''VI, VIII''
       or ''VI'' by view) or Number of isolates for Serotypes; the alpha-like protein group (ALP1, ALP23, ALPHA,
       RIB, neg) or Number of isolates for ALPH; the antibiotic (Cefotaxime, Clindamycin** or Clindamycin***, Erythromycin,
-      Penicillin, Vancomycin, with footnote marks whose meaning is not in the data) for Antibiotic resistance. Empty
-      on the overall rate rows and the antibiotic Number of isolates rows.'
+      Penicillin, Vancomycin, footnote marks on Clindamycin are about how resistance was tested, see the caveats)
+      for Antibiotic resistance. Empty on the overall rate rows and the antibiotic Number of isolates rows.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -96,8 +96,9 @@ models:
       missing_codes: []
   - name: units
     data_type: varchar
-    description: 'The unit of the figure as CDC labels it: Per 100,000 population, Percent, or Counts. Every Percent
-      figure lies between 0 and 1.'
+    description: 'The unit of the figure as CDC labels it: Per 100,000 population, Percent, or Counts. The infant
+      early- and late-onset case rate rows are labelled Per 100,000 population but are per 1,000 live births (CDC''s
+      dashboard and 2024 report). Every Percent figure is a share of 1.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -111,13 +112,15 @@ models:
   - name: value
     data_type: double
     description: 'The published figure, in the row''s unit as CDC labels it, never rescaled: a rate per 100,000
-      population, a figure labelled Percent (between 0 and 1 on every row on 2026-12-11), or a count. Every row
-      carried a value on 2026-12-11; an empty value would be kept empty, never read as zero.'
+      population (per 1,000 live births on the infant early- and late-onset rows), a figure labelled Percent (between
+      0 and 1 on every row on 2026-12-11), or a count. Every row carried a value on 2026-12-11; an empty value would
+      be kept empty, never read as zero.'
     meta:
       logical_type: number
       physical_type: DOUBLE
       source_field: value
-      unit: 'see units: /100000, labelled Percent (0 to 1 as published) or count'
+      unit: 'see units: /100000 (infant early- and late-onset rows per 1,000 live births), labelled Percent (0 to
+        1 as published) or count'
       codes: []
       missing_codes: []
   - name: _snapshot_id

@@ -32,12 +32,16 @@ source:
 codebook_url: https://data.cdc.gov/api/views/gvsb-yw6g.json
 caveats:
   - "A percent of laboratory tests, not of people: several samples may come from one patient, and CDC says these data can't be used to work out how common infection is (dataset description)."
-  - "National and HHS region figures only: no state figure is in this table, and it does not list which states make up each region."
+  - "National and HHS region figures only: no state figure is in this table. The regions are the ten U.S.
+    Department of Health and Human Services regions, whose states HHS lists on its regional offices page."
   - "Every release publishes earlier weeks again, sometimes revised. A series reads each place and week from the newest release that has it and says which release that is; the earlier releases' figures stay in the table (query_sql), never combined with it. CDC says results can be changed for up to 2 years after the first report."
   - "All data are provisional and subject to change; CDC says reporting is less complete for the past week and more than 90% complete for the period 2 weeks earlier (dataset description)."
   - "A sentinel network of laboratories that join voluntarily: testing practices vary by region and the number of laboratories changes from year to year. Antigen, antibody and at-home test results are not included (dataset description)."
   - "Differs from the registry's other NREVSS table, cdc_nrevss_positivity (data.cdc.gov seuz-s2cv): that one is national only, gives COVID-19, influenza and RSV percents with no test counts and no release column; this one is COVID-19 only, adds HHS regions, test counts and every release kept in the table. The registry does not check that the two tables' national figures agree, and they are never added or combined."
   - "The 2-week and 4-week figures and the change from the prior week are kept as CDC publishes them and are not used by any series: how CDC works them out is not fully stated (see the contract's open questions)."
+  - "CDC says, for its RSV table from the same laboratory system, that clinical laboratory results are placed by
+    testing location and that laboratories may test samples from other states; this table's description doesn't
+    say."
 gbd:
   # Proposed GBD key, not reviewed (hard rules 1 and 3): a test positivity percent is not a GBD measure, so this keys
   # a row to the cause only. GBD has no HHS regions: only the National rows have a GBD location.

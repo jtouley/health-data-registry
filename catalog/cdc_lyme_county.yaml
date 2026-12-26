@@ -42,7 +42,10 @@ caveats:
   - "Asked for no particular places, the state series also lists 'Suppressed' and 'Unknown' beside the states. Those are CDC's labels for a state it withheld or that was not reported, not places; their cases are in the national series."
   - "Connecticut's FIPS codes change from 2023 to its nine planning regions (Federal Register 2022-12063), so its counties don't line up across 2022 and 2023."
   - "Counts are by reporting year; CDC updates the table once a year after health departments verify the data."
-  - "The data don't say which states are high-incidence states reporting on laboratory evidence alone, so check that before comparing states."
+  - "CDC names as high-incidence Connecticut, Delaware, Maine, Maryland, Massachusetts, Minnesota, New Hampshire,
+    New Jersey, New York, Pennsylvania, Rhode Island, Vermont, Virginia, West Virginia, Wisconsin and the District
+    of Columbia; they report probable cases, and only low-incidence states report confirmed cases, so compare
+    states with care (NNDSS Notice to Data Users)."
 gbd:
   # GBD 2023 has no Lyme disease cause (IHME GBD connector lookup_term, 2026-11-25: no match), so nothing is keyed
   # to a GBD cause. States are written as postal codes, which geo.py resolves to the GBD state names.

@@ -251,9 +251,11 @@ def number_format_fields(ds: Dataset) -> list[str]:
     (hard rule 15, #517). One per sheet column the load hands on; none for the adapter's own fields."""
 
     cfg = ds.entry.source.config()
-    if not isinstance(cfg, HttpsFileConfig) or cfg.format != "xlsx":
+    # a report read cell by cell carries each cell's number format as a field of its own (number_format)
+    if not isinstance(cfg, HttpsFileConfig) or cfg.format != "xlsx" or cfg.cells:
         return []
-    own = {*DOCUMENT_FIELDS, *cfg.added_fields()}
+    # hdr_*: the metadata history.py adds to a source's dated reads, never a sheet column
+    own = {*DOCUMENT_FIELDS, *cfg.added_fields(), "hdr_read_date", "hdr_revised_after"}
     raw = raw_fields(
         ds.entry, source_fields(ds.contract)
     )  # the sheet's own columns, before any staging reshape

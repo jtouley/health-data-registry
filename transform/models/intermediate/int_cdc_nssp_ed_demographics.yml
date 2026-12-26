@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nssp_ed_demographics.odcs.yaml
     contract_id: cdc_nssp_ed_demographics
-    contract_version: 0.3.1
+    contract_version: 0.3.2
   data_tests:
   - odcs_check:
       name: cdc_nssp_ed_demographics_has_rows

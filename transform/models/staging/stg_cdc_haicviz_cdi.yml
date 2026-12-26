@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_haicviz_cdi.odcs.yaml
     contract_id: cdc_haicviz_cdi
-    contract_version: 0.3.0
+    contract_version: 0.3.1
     primary_key: []
   data_tests:
   - dbt_expectations.expect_table_row_count_to_equal_other_table:

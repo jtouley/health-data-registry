@@ -48,6 +48,7 @@ caveats:
   and allow only minimal changes without WHO's written authorization. The terms are shown with every result.
 - GHO WHO regions differ from GBD regions.
 - "WHO doesn't say whether earlier years are revised at each release, so a figure can differ on a later read."
+- WHO re-estimates earlier years when new data arrive, so figures differ between yearly reports.
 gbd:
   location_column: spatial_dim
   causes:

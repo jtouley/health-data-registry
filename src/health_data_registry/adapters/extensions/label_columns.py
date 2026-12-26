@@ -101,7 +101,7 @@ class Args(Strict):
         return self
 
 
-def _lit(value: str) -> str:
+def lit(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
@@ -126,25 +126,30 @@ def explain_input(args: Args, field: str) -> tuple[str, str] | None:
     return None
 
 
+def matches(column: str, pattern: str) -> str:
+    """SQL: whether the whole of a column's text (an empty value being the empty text) matches the RE2 pattern."""
+    return f"regexp_matches(coalesce({column}, ''), {lit(_whole(pattern))})"
+
+
 def _whole(pattern: str) -> str:
     return f"^(?:{pattern})$"
 
 
 def _rule_sql(rule: Rule) -> tuple[str, str]:
-    tests = [f"regexp_matches(coalesce({_q(f)}, ''), {_lit(_whole(p))})" for f, p in rule.when.items()]
+    tests = [matches(_q(f), p) for f, p in rule.when.items()]
     if rule.percent_of is not None:
         # 10 places: enough for any share, few enough that 0.0042 reads 0.42.
         value = f"CAST(round(TRY_CAST({_q(rule.percent_of)} AS DOUBLE) * 100, 10) AS VARCHAR)"
         return " AND ".join(tests), value
     if rule.source is None:
-        return " AND ".join(tests), _lit(str(rule.then))
+        return " AND ".join(tests), lit(str(rule.then))
     text, *groups = str(rule.then).split("\\")  # each piece after the first starts with its group's number
-    parts = [_lit(text)] if text else []
-    pattern = _lit(_whole(rule.when[rule.source]))
+    parts = [lit(text)] if text else []
+    pattern = lit(_whole(rule.when[rule.source]))
     for piece in groups:
         parts.append(f"regexp_extract(coalesce({_q(rule.source)}, ''), {pattern}, {piece[0]})")
         if piece[1:]:
-            parts.append(_lit(piece[1:]))
+            parts.append(lit(piece[1:]))
     return " AND ".join(tests), " || ".join(parts)
 
 
@@ -169,7 +174,7 @@ def staging(args: Args, relation: str, fields: Iterable[str]) -> StagingStep:
     clash = sorted(set(args.columns) & have)
     if clash:
         raise ExtensionLayoutRefused(f"the table already has a field named {', '.join(clash)}")
-    # Every name is quoted (_q) and every pattern and text a quoted literal (_lit); joined, not formatted.
+    # Every name is quoted (_q) and every pattern and text a quoted literal (lit); joined, not formatted.
     made = ", ".join(f"{_column_sql(rules)} AS {_q(name)}" for name, rules in args.columns.items())
     return StagingStep(
         sql="".join(["(SELECT *, ", made, " FROM ", relation, ")"]),

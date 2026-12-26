@@ -40,6 +40,8 @@ caveats:
   - "CDC's note: \"Preliminary burden estimates are not inclusive of data from all RSV-NET sites during October 2024 through September 2025. Due to model limitations, sites with small sample sizes can impact estimates in unpredictable ways and are excluded for the benefit of model stability.\""
   - "CDC says the estimation method changed between the surveillance periods (more surveillance sites, new adjustment factors and multipliers), so compare seasons with caution (dataset note)."
   - "CDC also publishes Preliminary Estimates of Cumulative RSV Hospitalizations by Week (hmye-mqgq), whose range for the same week differs from this table's; CDC's text doesn't say why. That table is not loaded here."
+  - "CDC says a season's preliminary estimates are updated year to year and are final only when all its data are
+    in, usually within 2 years. Estimates for a season start only once there are enough data."
 gbd:
   # Proposed GBD key, not reviewed (hard rules 1 and 3). No location column: every row is national.
   location_column: null

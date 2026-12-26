@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_mdhhs_hiv_deaths_by_year.odcs.yaml
     contract_id: fct_mdhhs_hiv_deaths_by_year
-    contract_version: 0.2.0
+    contract_version: 0.2.1
     primary_key: []
     conformed_dimensions:
       place:
@@ -96,8 +96,9 @@ models:
       missing_codes: []
   - name: line_value
     data_type: double
-    description: The figure the chart draws its line at. The data name it only 'Measure Values'; whether it is the
-      age-adjusted mortality rate, and per how many people, is not stated.
+    description: The figure the chart draws its line at. The data name it only 'Measure Values'; MDHHS's Mortality
+      by Year tab for this chart labels it deaths per 1,000 persons with HIV, crude before 2016 and age-adjusted
+      (2000 US standard) from 2016.
     meta:
       logical_type: number
       physical_type: DOUBLE

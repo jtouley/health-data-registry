@@ -1,0 +1,201 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: census_ansi_place
+name: 2020 Census codes for places
+version: 0.1.2
+status: draft
+domain: reference
+description:
+  purpose: "The Census Bureau's 2020 ANSI list of incorporated places and census designated places, used only to key places (ADR 0030). ISO 3166 has no codes for cities; these are the Census place codes."
+  usage: "Join on state FIPS plus place FIPS. A city name is used only together with its state. ISO has no city codes; this contract says so."
+  limitations: "2020 codes. Census designated places are statistical, not governments. A place in more than one county lists those counties in COUNTIES."
+  authoritativeDefinitions:
+    - {type: canonicalUrl, url: "https://www2.census.gov/geo/docs/reference/codes2020/national_place2020.txt", description: "The file (fetched 2026-12-23: 32,188 data rows, Last-Modified 13 Feb 2023, sha256 302ff3cf031217aca032d89f42c0dd93611a76d72ab2036944fa40d5c23c6613)"}
+    - {type: businessDefinition, url: "https://www.census.gov/library/reference/code-lists/ansi.html", description: "Census Bureau ANSI/FIPS code lists: field names and examples for the 2020 files (read 2026-12-23)"}
+context:
+  instructions: "The Census Bureau's 2020 list of codes for incorporated places and census designated places. It is an internal input for matching places between sources, not health data and not a population denominator."
+servers:
+  - id: www2_census_gov
+    server: www2.census.gov
+    type: custom
+    location: https://www2.census.gov/geo/docs/reference/codes2020/national_place2020.txt
+    description: "One pipe-delimited UTF-8 text file, one header row, no paging. Read by the https_file adapter type (format csv, encoding utf-8, delimiter '|'): every publisher column is kept as published text in the raw layer; staging reads the columns below."
+schema:
+  - name: census_ansi_place
+    physicalName: census_ansi_place
+    physicalType: table
+    logicalType: object
+    description: "One row per place in a state."
+    dataGranularityDescription: "One row per place in a state."
+    context:
+      instructions: "Read one row as one place within one state, keyed by state_fips and place_fips."
+      constraints:
+        - id: never-data-of-its-own
+          constraint: "Do not give this list, or a count of its rows, as a condition, series, rate or denominator. It only matches place names and codes between sources."
+        - id: name-needs-state
+          constraint: "Do not match a city or town by name alone. Names repeat across states."
+        - id: cdp-not-government
+          constraint: "Do not call a census designated place a city or a government. It is a statistical area."
+        - id: several-counties
+          constraint: "Do not assign a place to one county where counties lists several (separated by ~~~)."
+        - id: not-iso-codes
+          constraint: "Do not call these ISO codes. ISO 3166 has no codes for cities."
+        - id: 2020-codes
+          constraint: "Do not say a code or name is current. These are 2020 codes."
+    customProperties:
+      - property: totalRows
+        value: none
+        description: "A code list: no total row."
+      - {property: tableShape, value: registry}
+      - property: conformedDimensions
+        value:
+          place: {match: none, unresolved: "Census place codes. ISO 3166 has no city codes. dim_place does not key cities from this list yet."}
+        description: "How a row's place reaches dim_place."
+      - property: idDimensions
+        value:
+          condition: null
+          caseDefinition: null
+          caseStatus: null
+          organismResistance: null
+          period: null
+          provisionalFlag: null
+        description: "A place-code list (ADR 0030): no condition, case definition, case status or organism, and no period column."
+    quality:
+          - id: one_row_per_state_and_place_fips
+            dimension: uniqueness
+            severity: error
+            type: sql
+            description: "Grain: one row per state FIPS and place FIPS (32,188 rows on 2026-12-23)."
+            query: "SELECT COUNT(*) FROM (SELECT state_fips, place_fips FROM {object} GROUP BY state_fips, place_fips HAVING COUNT(*) > 1)"
+            mustBe: 0
+    properties:
+      - name: postal
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "State postal abbreviation of the place's state (for example MI)."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: STATE}
+      - name: state_fips
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        description: "Two-digit state FIPS code, as text."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: STATEFP}
+        quality:
+          - id: place_state_fips_is_two_digits
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "State FIPS is two digits (ANSI page examples)."
+            query: "SELECT COUNT(*) FROM {object} WHERE state_fips IS NOT NULL AND NOT regexp_full_match(state_fips, '[0-9]{2}')"
+            mustBe: 0
+      - name: place_fips
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        description: "Five-digit place FIPS code within the state, as text (formerly FIPS55; the ANSI page's example is 21850)."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: PLACEFP}
+        quality:
+          - id: place_fips_is_five_digits
+            dimension: conformity
+            severity: error
+            type: sql
+            description: "The ANSI page's example writes the place FIPS as five digits (21850)."
+            query: "SELECT COUNT(*) FROM {object} WHERE place_fips IS NOT NULL AND NOT regexp_full_match(place_fips, '[0-9]{5}')"
+            mustBe: 0
+      - name: place_ns
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Place National Standards (GNIS) code, as published."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: PLACENS}
+      - name: place_name
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Place name and legal/statistical area description as published (for example Detroit city). Names repeat across states."
+        customProperties:
+          - {property: role, value: dimension}
+          - {property: sourceField, value: PLACENAME}
+      - name: place_type
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "INCORPORATED PLACE or CENSUS DESIGNATED PLACE, as published."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: TYPE}
+      - name: class_fips
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "FIPS class code (for example C5, U1), as published."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: CLASSFP}
+      - name: functional_status
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Legal functional status (for example A, S), as published."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: FUNCSTAT}
+      - name: counties
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Name of the county or counties the place lies in. Several counties are separated by ~~~ (ANSI page)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: COUNTIES}
+      - name: document_url
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Added by the adapter, not by the Census Bureau: the address of the file this row was read from."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_url}
+      - name: document_sha256
+        physicalType: VARCHAR
+        logicalType: string
+        required: true
+        description: "Added by the adapter, not by the Census Bureau: the sha256 fingerprint of the file's raw bytes."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_sha256}
+      - name: document_retrieved_at
+        physicalType: TIMESTAMP
+        logicalType: timestamp
+        required: true
+        description: "Added by the adapter, not by the Census Bureau: when the file was fetched (UTC)."
+        customProperties:
+          - {property: role, value: attribute}
+          - {property: sourceField, value: document_retrieved_at}
+customProperties:
+  - {property: licence, value: public-domain-us-federal}
+  - {property: licenceSource, value: "The ANSI page and the developers' terms of service (read 2026-12-23) do not themselves say 'public domain'. The files are a US Census Bureau work (17 U.S.C. § 105); public-domain-us-federal follows the existing Census catalogs. A maintainer confirms (see openQuestions)."}
+  - {property: citation, value: "U.S. Census Bureau. 2020 Census codes for incorporated places and census designated places. https://www2.census.gov/geo/docs/reference/codes2020/national_place2020.txt"}
+  - {property: refresh, value: irregular}
+  - property: rawLoad
+    value: {mode: snapshot}
+    description: "Each refresh stores the complete file as a dated, append-only load."
+  - {property: unreliableRule, value: {kind: none, description: "None: a list of place codes, not published numbers."}}
+  - property: openQuestions
+    value:
+      - "Licence: the ANSI page and the developers' terms of service, read 2026-12-23, do not themselves say 'public domain'. public-domain-us-federal is taken from the files being a US Census Bureau work (17 U.S.C. § 105), as the existing Census population catalogs do. A maintainer confirms the wording."
+      - "ISO 3166 has no codes for cities (ANSI page, read 2026-12-23). dim_place keys a few cities as <bigger place>/<name>, not from this list."
+      - "A place that extends into several counties lists them in COUNTIES separated by ~~~. Which county is the parent of the place is not stated as a single county; that parent is left open until dim_place is rebuilt."

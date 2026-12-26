@@ -41,6 +41,9 @@ caveats:
   - "The table states no unit; CDC's MuGSI page gives MuGSI incidence as cases per 100,000 persons, and which population and sites make up the denominator each year is not in the data."
   - "Coverage after 2022 is unknown: the latest data year is 2022 (checked on data.cdc.gov 2026-12-04), while CDC's MuGSI page reports 2023 (read 2026-11-25). Later years may not be published here yet."
   - The table doesn't say within what window a death is counted (for example in hospital or within 30 days).
+  - "The CRE definition changed in 2016 (before, resistance to all third generation cephalosporins tested was also required and ertapenem did not count), so CRE rates before and from 2016 are not one series (CDC's CRE profile)."
+  - "From 2021 CRAB surveillance also counts wound and lower respiratory tract specimens, which raised the rate, so CRAB rates before and from 2021 are not one series (CDC's CRAB profile)."
+  - "The number of EIP sites grew over the years, from 3 in 2012 to 10 for CRE from 2018 and 9 for CRAB from 2018."
 gbd:
   # No GBD keys proposed: MuGSI counts carbapenem-resistant isolates from any normally sterile site or urine, which
   # spans several GBD causes (see the contract's open questions). location_column is null: the EIP sites are a

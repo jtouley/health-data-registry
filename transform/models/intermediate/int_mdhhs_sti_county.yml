@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/mdhhs_sti_county.odcs.yaml
     contract_id: mdhhs_sti_county
-    contract_version: 0.4.1
+    contract_version: 0.4.2
   data_tests:
   - odcs_check:
       name: mdhhs_sti_county_has_rows
@@ -432,9 +432,9 @@ models:
       missing_codes: []
   - name: value_margin
     data_type: double
-    description: The margin MDHHS prints after each rate on the rate pages (618.2 then 10.7), as printed; empty
-      on the case pages and where no rate is printed. MDHHS's notes do not say what it is, so it is kept as published
-      and never used as an interval here.
+    description: 'The margin MDHHS prints after each rate on the rate pages (618.2 then 10.7), as printed; empty
+      on the case pages and where no rate is printed. It is MDHHS''s 95% margin: its note says adding and subtracting
+      it gives an interval that holds the true rate with 95% confidence.'
     meta:
       logical_type: number
       physical_type: DOUBLE
@@ -445,8 +445,8 @@ models:
   - name: value_margin_flag
     data_type: varchar
     description: The text printed after a rate where it isn't a number, kept as printed (value_margin is then empty);
-      empty wherever the margin is a number or none is printed. MDHHS's notes describe no code for the margin, so
-      the rule margins_are_numbers names any such text.
+      empty wherever the margin is a number or none is printed. MDHHS's notes describe no code for a margin that
+      isn't a number, so the rule margins_are_numbers names any such text.
     meta:
       logical_type: string
       physical_type: VARCHAR

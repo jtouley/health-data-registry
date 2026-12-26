@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/vpd_kindergarten_coverage.odcs.yaml
     contract_id: vpd_kindergarten_coverage
-    contract_version: 0.1.1
+    contract_version: 0.1.2
     primary_key: []
     conformed_dimensions:
       place:
@@ -63,8 +63,8 @@ models:
   - name: vaccine
     data_type: varchar
     description: The vaccine the estimate is for, as CDC names it (such as MMR, 'DTP, DTaP, or DT', Polio, Hepatitis
-      B or Varicella), or 'Exemption' on exemption rows. 'MMR (PAC)' is a separate MMR measure CDC does not define
-      (open question in the source contract).
+      B or Varicella), or 'Exemption' on exemption rows. 'MMR (PAC)' is potentially achievable MMR coverage, not
+      measured coverage.
     meta:
       logical_type: string
       physical_type: VARCHAR

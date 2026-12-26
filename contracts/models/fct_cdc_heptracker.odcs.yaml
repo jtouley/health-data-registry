@@ -2,13 +2,15 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_heptracker
 name: Fact - HepTracker
-version: 0.4.0
+version: 0.4.1
 status: draft
 domain: infectious_disease
 description:
   purpose: "One row per published cell of cdc_heptracker (hepatitis A, B and C cases and viral hepatitis deaths), every row kept and qualified: the count and rate as CDC published them, CDC's code in place of any number it did not publish with what the code means, and whether the row is CDC's nationwide Total."
   usage: "Read one cell, or follow one condition, grouping and group over the years. A code is never a zero. Never add rates, and never add a state to the Total. Built by transform/models/marts/fct_cdc_heptracker.sql from int_cdc_heptracker."
-  limitations: "The same limits as the source contract: reported cases, not all infections; case definitions, denominators and code thresholds are open questions there."
+  limitations: "The same limits as the source contract: reported cases, not all infections; figures are confirmed cases
+    only, case definitions changed during 2011 to 2023 (hepatitis C in 2020), and death rates overall, by sex
+    and by race and ethnicity are age-adjusted to the 2000 US standard population."
 schema:
   - name: fct_cdc_heptracker
     physicalName: fct_cdc_heptracker
@@ -110,7 +112,8 @@ schema:
         required: true
         primaryKey: true
         primaryKeyPosition: 2
-        description: "Year (2011 to 2023 on 2026-11-25; perinatal hepatitis C from 2018). Whether it is the year of report or of death is an open question in the source contract."
+        description: "Year (2011 to 2023 on 2026-11-25; perinatal hepatitis C from 2018). For cases it is the MMWR year
+          (CDC's HepTracker page)."
         customProperties: [{property: role, value: dimension}]
       - name: grouping
         physicalType: VARCHAR
@@ -174,7 +177,11 @@ schema:
         physicalType: DOUBLE
         logicalType: number
         required: false
-        description: "Cases or deaths per 100,000 population as CDC published it; empty where CDC wrote a code or gave no rate (risk groups, sex-and-age groups, perinatal infection), never a zero. Whether it is crude or age-adjusted, and from which population estimates, is an open question in the source contract: never compare it with an age-standardised rate until that is confirmed."
+        description: "Cases or deaths per 100,000 population as CDC published it; empty where CDC wrote a code or gave no
+          rate (risk groups, sex-and-age groups, perinatal infection), never a zero. Death rates overall, by
+          sex and by race and ethnicity are age-adjusted to the 2000 US standard population: never set them
+          beside crude rates. Case rates use Census population estimates (bridged-race to 2020, single-race
+          from 2021) and leave out states where the condition was not reportable or data were unavailable."
         customProperties: [{property: role, value: measure}, {property: unit, value: "/100000"}]
       - name: rate_flag
         physicalType: VARCHAR

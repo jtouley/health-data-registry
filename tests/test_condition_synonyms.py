@@ -142,9 +142,14 @@ def test_several_matching_labels_are_all_listed(catalogue: Registry) -> None:
     """DEV q26: 'meningococal' was offered Serogroup B only, a fraction of the cases. Every label is listed."""
     out = _json(tools.unknown_condition(catalogue, "meningococal disease", "json"))
     assert out["did_you_mean"] == [
-        x for x in catalogue.get("cdc_nndss_weekly").condition_labels if x.startswith("Meningococcal disease")
+        *(
+            x
+            for x in catalogue.get("cdc_nndss_weekly").condition_labels
+            if x.startswith("Meningococcal disease")
+        ),
+        "Meningococcal disease",  # MDHHS's own label (mdhhs_vpd_annual)
     ]
-    assert len(out["did_you_mean"]) == 5
+    assert len(out["did_you_mean"]) == 6
 
 
 def test_did_you_mean_never_repeats_the_words_asked(catalogue: Registry) -> None:
