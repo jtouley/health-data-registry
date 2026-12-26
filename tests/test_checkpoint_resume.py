@@ -4,21 +4,25 @@ across the tries of one job. Synthetic records only."""
 from __future__ import annotations
 
 import contextlib
+import hashlib
+import json
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from health_data_registry import eutils_harvest, ingest, private, retries
+from health_data_registry import crawl, eutils_harvest, ingest, private, retries
+from health_data_registry import fetch as fetch_module
 from health_data_registry.adapters import socrata
 from health_data_registry.crawl import refresh_dataset
-from health_data_registry.fetch import FetchRefused
+from health_data_registry.fetch import FetchRefused, FetchResult
 from health_data_registry.landing import ingestion
 from health_data_registry.registry import Registry
-from health_data_registry.store import RawFetch
-from tests.conftest import RECORDS, raw_fetch
+from health_data_registry.store import Manifest, RawFetch
+from tests.conftest import RECORDS
 from tests.pubmed_helpers import SOURCE, FakePubmed, article
 
 LONG_AGO = 100  # a table last changed before any read here
@@ -108,48 +112,83 @@ def test_a_stopped_read_is_carried_on_without_asking_anything_twice(
     assert len(pmids) == len(set(pmids)) == len(RECORD_SETS)
 
 
-class Paged:
-    """A Socrata source of ``RECORDS`` two to a page. ``updated`` is the table's version mark at each time it is
-    asked, the last repeating; None fails the ask. ``fails`` are offsets that fail once."""
+class Network:
+    """The network under the real getter: a Socrata source of ``RECORDS`` two to a page. ``updated`` is the table's
+    version mark each time it is asked, the last repeating; 403 refuses the ask. ``fails`` are offsets that fail
+    once."""
 
-    def __init__(self, updated: list[int | None], fails: set[int]) -> None:
-        self.updated, self.fails, self.offsets = list(updated), set(fails), list[int]()
+    def __init__(self, updated: list[int], fails: set[int] = frozenset()) -> None:  # type: ignore[assignment]
+        self.updated, self.fails, self.asked = list(updated), set(fails), list[str]()
 
-    def __call__(self, url: str) -> RawFetch:
-        if "/api/views/" in url:
+    def __call__(self, url: str, *, allowed_hosts: frozenset[str], **kwargs: Any) -> FetchResult:
+        path = urlsplit(url).path
+        query = parse_qs(urlsplit(url).query)
+        status, body = 200, b"User-agent: *\nAllow: /\n"
+        if "/api/views/" in path:
+            self.asked.append("mark")
             mark = self.updated.pop(0) if len(self.updated) > 1 else self.updated[0]
-            if mark is None:
-                raise RuntimeError("no version mark")
-            return raw_fetch(url, {"rowsUpdatedAt": mark})
-        if "count" in url:
-            return raw_fetch(url, [{"n": str(len(RECORDS))}])
-        offset = int(parse_qs(urlsplit(url).query)["$offset"][0])
-        self.offsets.append(offset)
-        if offset in self.fails:
-            self.fails.remove(offset)
-            raise FetchRefused("http_error", "The publisher answered with status 503.", status=503)
-        return raw_fetch(url, RECORDS[offset : offset + 2])
+            if mark == 403:
+                raise FetchRefused("http_error", "status 403", status=403)
+            body = json.dumps({"rowsUpdatedAt": mark}).encode()
+        elif path != "/robots.txt" and "count" in url:
+            self.asked.append("count")
+            body = json.dumps([{"n": str(len(RECORDS))}]).encode()
+        elif path != "/robots.txt":
+            offset = int(query["$offset"][0])
+            self.asked.append(f"page {offset}")
+            if offset in self.fails:
+                self.fails.remove(offset)
+                raise FetchRefused("http_error", "The publisher answered with status 500.", status=500)
+            body = json.dumps(RECORDS[offset : offset + 2]).encode()
+        return FetchResult(
+            url=url, final_url=url, status=status, content=body, content_type="application/json",
+            sha256=hashlib.sha256(body).hexdigest(), retrieved_at=datetime(2026, 12, 26, tzinfo=UTC),
+        )  # fmt: skip
 
 
-@pytest.mark.parametrize(
-    ("updated", "again"),
-    [
-        ([LONG_AGO], [2]),  # the same version: only the failed page is asked again
-        ([LONG_AGO, LONG_AGO + 1], [0, 2]),  # the table changed between the tries: from the start
-        ([None], [0, 2]),  # no version mark: from the start, as before
-    ],
-    ids=["unchanged", "changed", "no mark"],
-)
-def test_a_new_try_carries_on_from_the_pages_of_the_same_version(
-    registry: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, updated: list[int | None],
-    again: list[int],
-) -> None:  # fmt: skip
+def _load(
+    registry: Registry, lake: Path, monkeypatch: pytest.MonkeyPatch, network: Network, waits: list[float]
+) -> Manifest:
+    """One load of the toy Socrata source through the real getter and access policy, pages of two rows."""
     real = socrata.pages
     monkeypatch.setattr(socrata, "pages", lambda *args, **kwargs: real(*args, **(kwargs | {"page_size": 2})))
     monkeypatch.setenv(retries.UNTIL_ENV, str(time.time() + 3600))
-    pub = Paged(updated, fails={2})
-    made = refresh_dataset(registry.get("toy_cases"), tmp_path, pub, waits=[0.0])
-    assert made.row_count == len(RECORDS)
-    assert pub.offsets[:2] == [0, 2]
-    assert pub.offsets[2 : 2 + len(again)] == again
-    assert not list(tmp_path.glob("*-tries-*"))  # the saved pages go with the job
+    monkeypatch.setattr(fetch_module, "fetch", network)
+    # Every page goes through the getter bound to its source: none is found by its address alone.
+    monkeypatch.setattr(crawl, "_source_for", lambda *args: pytest.fail("a read lost its source"))
+    policy = crawl.policy_for(registry, sleep=lambda s: None)
+    get = crawl.fetcher(registry, sleep=lambda s: None, robots=policy)
+    return refresh_dataset(registry.get("toy_cases"), lake, get, waits=waits)
+
+
+def _data(network: Network) -> list[str]:
+    return [a for a in network.asked if a.startswith("page")]
+
+
+def test_a_load_that_never_stops_asks_for_the_same_data_with_and_without_retries(
+    registry: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plain, kept = Network([LONG_AGO]), Network([LONG_AGO])
+    assert _load(registry, tmp_path / "a", monkeypatch, plain, []).row_count == len(RECORDS)
+    assert _load(registry, tmp_path / "b", monkeypatch, kept, [0.0]).row_count == len(RECORDS)
+    assert _data(kept) == _data(plain)
+    assert kept.asked[0] == plain.asked[0] == "page 0"  # nothing is asked before the first page
+    assert not list((tmp_path / "b").glob(".pages-*"))  # the saved pages go with the job
+
+
+@pytest.mark.parametrize(
+    ("updated", "data"),
+    [
+        ([LONG_AGO], ["page 0", "page 2", "page 2", "page 4", "page 6"]),  # carries on from the failed page
+        ([LONG_AGO, LONG_AGO + 1], ["page 0", "page 2", "page 0", "page 2", "page 4", "page 6"]),
+        ([403], ["page 0", "page 2", "page 0", "page 2", "page 4", "page 6"]),  # no mark: as before
+    ],
+    ids=["unchanged", "changed", "refused"],
+)
+def test_a_new_try_carries_on_only_from_the_same_version(
+    registry: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, updated: list[int], data: list[str]
+) -> None:
+    network = Network(updated, fails={2})
+    made = _load(registry, tmp_path, monkeypatch, network, [0.0])
+    assert made.row_count == len(RECORDS)  # a refused mark never stops the load
+    assert _data(network) == data

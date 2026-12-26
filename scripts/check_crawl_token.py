@@ -22,13 +22,21 @@ from typing import Any, Final
 
 import yaml
 
-from health_data_registry import ingest, kept_live, naming, private_settings, sitemaps
+from health_data_registry import (
+    ingest,
+    kept_live,
+    naming,
+    openalex_harvest,
+    private_settings,
+    sitemaps,
+)
 from health_data_registry.landing import ingestion
 from health_data_registry.registry import Registry, load_registry
 
 INGEST: Final = {
     "crawl-croi.yml": "listing",
     "crawl-doi.yml": "harvest",
+    "crawl-openalex.yml": "lookup",
     "fill-private.yml": "fill",
     "fill-dashboards.yml": "dashboard",
 }
@@ -55,6 +63,9 @@ def datasets(registry: Registry) -> dict[str, set[str]]:
             ds = ingest.dataset(registry, name)
             held = ingest.storage(None, Path(), ds, ingest.members(registry, ds), config.crawl)
             repos |= {held.state, *(naming.private_dataset(s, owner) for s in held.stores)}
+            if kind == "lookup":  # it also reads the stores whose records it looks up
+                seeds = openalex_harvest.seed_stores(registry, ds)
+                repos |= {naming.private_dataset(s, owner) for s in seeds}
     # keep-live keeps every source's saved tables in one dataset, with no crawl state of its own.
     used["keep-live.yml"] = {naming.private_dataset(kept_live.DATASET, owner)}
     index = naming.ops_dataset(private_settings.JOB, owner)

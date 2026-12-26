@@ -40,8 +40,11 @@ class Step:
 
     @property
     def said(self) -> str:
+        return self._line("Why: ")
+
+    def _line(self, before_why: str) -> str:
         needs = f" (first fill in {self.needs})" if self.needs else ""
-        why = f" Why: {self.why}" if self.why else ""
+        why = f" {before_why}{self.why}" if self.why else ""
         otherwise = f" If nothing is found: {self.otherwise}" if self.otherwise else ""
         return f"{CONNECTOR_NAMES[self.connector]}: {self.call}{self.note}{needs}.{why}{otherwise}"
 
@@ -68,7 +71,7 @@ def plan(steps: Iterable[Step]) -> list[str]:
 
 def background(steps: Iterable[Step]) -> list[str]:
     """Calls whose figure is no counterpart of what was observed, as lines with no number: never a step of a plan."""
-    return [s.said for s in _once(steps)]
+    return [s._line("") for s in _once(steps)]
 
 
 def registry_call(tool: str, why: str = "", **args: Any) -> Step:

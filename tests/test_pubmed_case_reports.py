@@ -902,14 +902,16 @@ def test_a_year_is_skipped_only_when_this_crawl_stored_it(
 
 def test_an_answer_links_a_record_by_its_own_page(catalogue: Registry, tmp_path: Path) -> None:
     _harvest(catalogue, tmp_path, {"11": (2024, article("11", title="Endocarditis due to Bartonella."))})
-    found = _named(
-        tools.find_prior_work(catalogue, _engine(catalogue, tmp_path), condition="endocarditis", fmt="json")
-    )
+    out = tools.find_prior_work(catalogue, _engine(catalogue, tmp_path), condition="endocarditis", fmt="json")
+    assert isinstance(out, dict)
+    found = _named(out)
     row = found[0]
     assert row["link"] == "https://pubmed.ncbi.nlm.nih.gov/11/"
-    assert "efetch.fcgi" in row["metadata_url"]  # what metadata_sha256 is the hash of
+    assert row["metadata_url"] is None
     stored = private.stored_rows(tmp_path, catalogue.get(SOURCE), "year=2024")[("11",)]
-    assert (stored["source_url"], stored["request_url"]) == (row["link"], row["metadata_url"])
+    assert stored["source_url"] == row["link"]
+    listed = f"{row['metadata_sha256']} {stored['request_url']}"
+    assert [n for n in out["notes"] if n == listed] == [listed]  # the request once, beside its hash
 
 
 _MATH = 'xmlns:mml="http://www.w3.org/1998/Math/MathML"'

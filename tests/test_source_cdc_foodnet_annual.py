@@ -191,7 +191,7 @@ def test_the_infections_get_gbds_pathogen_lookup_as_background(
     assert "suggested_gbd_call" not in out
     context = " ".join(out.get("gbd_context", []))
     assert "get_etiology(pathogen_name='Campylobacter'" in context, out
-    assert "background only, not a counterpart" in context and "get_multi_location_trend(" not in context
+    assert "Background only: not a counterpart" in context and "get_multi_location_trend(" not in context
     notes = " ".join(out.get("notes", []))
     assert "The calls below are for the rows whose measure is cases or deaths" in notes
     assert "rows whose measure is hospitalized have no GBD counterpart" in notes

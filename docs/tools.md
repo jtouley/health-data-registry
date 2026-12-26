@@ -298,7 +298,8 @@ GBD counterpart", and most say no GBD figure is listed as the row's counterpart.
 
 The suggested call is `get_multi_location_trend` (for a cause) or `get_etiology` (for a pathogen, in the row's own
 year), only in a measure the connector has; no other measure is put in its place. A GBD lookup that is only background (GBD's last year for later rows, or a broader
-cause) is listed once below the table, with why it isn't a counterpart. Notes repeat the [GBD rules](data-conventions.md#using-it-with-gbd).
+pathogen) is listed once below the table, with why it isn't a counterpart. A cause declared broader than the
+condition, with no pathogen lookup, gets no call. Notes repeat the [GBD rules](data-conventions.md#using-it-with-gbd).
 
 **Try:** "Line up reported syphilis in the Great Lakes states with GBD names, then tell me which rows GBD could
 be set beside and what isn't known."
