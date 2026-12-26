@@ -18,6 +18,7 @@ import pytest
 from health_data_registry import browser_fetch as bf
 from health_data_registry import crawl
 from health_data_registry import dashboard_scan as ds
+from health_data_registry import link_finder as lf
 from health_data_registry.fetch import USER_AGENT, FetchRefused, NotInstalled
 from health_data_registry.registry import load_registry
 
@@ -1596,3 +1597,14 @@ def test_a_pictured_loads_stray_image_is_not_drawn_and_never_refuses() -> None:
     assert dict(devtools.said) == {"image": "failRequest"} and guard.sent_astray() == []
     devtools.step("script", "https://cdn.example.com/a.js", kind="Script")
     assert guard.sent_astray() == ["https://cdn.example.com/a.js"]
+
+
+def test_the_pages_own_redirect_into_an_address_never_opened_is_not_sent() -> None:
+    devtools = _Devtools()
+    guard = bf._Redirects(frozenset(), lambda url: True, None, [], True, opens=lf.openable)
+    guard.watch(devtools, object())
+    devtools.step("script", "https://www.example.gov/_api/x", kind="Script")  # a page's own machinery
+    devtools.step("page", "https://www.example.gov/wp-json/wp/v2")
+    assert dict(devtools.said) == {"script": "continueRequest", "page": "failRequest"}
+    with pytest.raises(FetchRefused, match="never opens"):
+        guard.judged("www.example.gov")

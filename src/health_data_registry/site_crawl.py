@@ -593,7 +593,7 @@ class Inventory:
             return
         closed = run.last_code == "robots_disallowed"
         reason = "closed by robots.txt" if closed else run.failures[-1].reason
-        if run.last_code == "redirect_refused" and url in site.start:
+        if run.last_code == "redirect_refused" and url in site.start and "never opens" not in reason:
             reason = f"{ELSEWHERE}: {reason}"
         self.db.execute(
             "UPDATE pages SET state = ?, opened_on = ?, reason = ? WHERE url = ?",

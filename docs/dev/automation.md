@@ -544,7 +544,7 @@ Part of `dashboard-scan.yml`, and on only when the private settings dataset hold
      deep is set aside too.
    - **What is opened:** only what a person can click (a page's links, not what it loads or names in a script),
      read against its `<base href>`. Never plugin folders, `xmlrpc.php`, `wp-json`, feeds or image stores; nothing
-     under `/_api/` is opened or kept. An address that turns out to be a file is listed as one. `www.` and the bare
+     under `/_api/` is opened or kept, nor is a page's redirect into any of these followed. An address that turns out to be a file is listed as one. `www.` and the bare
      host are one page at one pace. Mail and phone links are counted, not kept.
    - **Where a page ended up:** links are read against the address after any redirect, and the page is filed there.
    - **Order** follows the settings' words: `first_words` (publications, reports) ahead, then `health_words`, then

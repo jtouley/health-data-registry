@@ -670,6 +670,8 @@ def browser_fetch_page(
     the document after its scripts ran, so a dashboard a script adds is seen; ``allow`` is robots.txt, asked for
     each of the page's own requests."""
 
+    from health_data_registry.link_finder import openable
+
     def fetch(url: str, hosts: frozenset[str]) -> bytes:
         from health_data_registry.browser_fetch import browser_fetch
 
@@ -684,6 +686,7 @@ def browser_fetch_page(
             rendered=rendered,
             allow=allow,
             keep_page_on_stray=keep_page,
+            opens=openable if keep_page else None,
         )
         if keep_page and got.page.final_url != url:  # the link finder reads links against it
             return Landed(got.page.content, got.page.final_url)

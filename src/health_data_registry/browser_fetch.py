@@ -623,6 +623,8 @@ class _Redirects:
     main_frame: str | None = None
     host: str = ""  # the host the page was asked from
     picture: bool = False  # a pictured load: an image or font that strays is just not drawn
+    opens: Callable[[str], bool] | None = None  # which addresses the page's own redirect may lead to
+    unopened: list[str] = field(default_factory=list)  # one that did and was not sent
 
     def unwanted(self, request: Any, skipped: frozenset[str], page: Any) -> bool:
         """What ``route`` never lets out: a resource not loaded, a popup's request (its redirects would go unseen), and
@@ -668,7 +670,7 @@ class _Redirects:
         top = event.get("resourceType") == "Document" and (
             self.main_frame is None or event.get("frameId") == self.main_frame
         )
-        if redirected and not top and self._leaving(event, url):
+        if redirected and self._turned_back(event, url, top):
             return None
         if redirected and (secure := self._upgrade(url)):
             headers = [{"name": "Location", "value": secure}]
@@ -698,6 +700,16 @@ class _Redirects:
         self.upgraded.add(_plain(url))
         return secure
 
+    def _turned_back(self, event: Any, url: str, top: bool) -> bool:
+        """A redirect step that isn't taken whatever the allowlist says: the page's own into an address the caller
+        never opens, or a frame's to another site."""
+        if not top:
+            return self._leaving(event, url)
+        if self.opens is None or self.opens(url):
+            return False
+        self.unopened.append(url)
+        return True
+
     def _leaving(self, event: Any, url: str) -> bool:
         """A frame on its way to another site, which is not loaded."""
         if event.get("resourceType") != "Document" or _host(url) == self.host:
@@ -723,6 +735,8 @@ class _Redirects:
             raise self.failed[0]
         if self.closed:
             raise _closed_by_robots(host)
+        if self.unopened:
+            raise _never_opened(host)
         return self.sent_astray()
 
     def sent_astray(self) -> list[str]:
@@ -746,6 +760,13 @@ _NO_NEW_CONTEXTS: Final = """(() => {
     ["_self", "_top", "_parent"].includes(String(target).toLowerCase()) ? open(url, target, features) : null;
   window.SharedWorker = undefined;
 })()"""
+
+
+def _never_opened(host: str) -> FetchRefused:
+    return FetchRefused(
+        "redirect_refused",
+        f"The page at {host} sent the browser to an address this program never opens, so it was not read.",
+    )
 
 
 def _plain(url: str) -> str:
@@ -780,8 +801,8 @@ def _open_page(
     except Exception as e:  # noqa: BLE001 - Playwright's TimeoutError and navigation errors
         if redirects.failed:
             redirects.judged(host)
-        if redirects.closed:
-            raise _closed_by_robots(host) from e
+        if redirects.closed or redirects.unopened:
+            redirects.judged(host)
         return None, _goto_failed(e, host, downloads, redirects.sent_astray())
 
 
@@ -1015,6 +1036,7 @@ def browser_fetch(
     only_host: bool = False,
     picture: bool = False,
     keep_page_on_stray: bool = False,
+    opens: Callable[[str], bool] | None = None,
 ) -> BrowserResult:
     """Open ``url`` in headless Chromium under the rules in the module doc.
 
@@ -1039,6 +1061,7 @@ def browser_fetch(
             from the same allowed hosts, so the page draws as a person sees it. The load is the same one.
         keep_page_on_stray: a stray image, script or frame redirect is dropped instead of refusing the page, and an
             ``http`` step on an allowed host is asked for by ``https``. For finding links, never for keeping data.
+        opens: False for an address the page's own redirect is not to be followed to (``redirect_refused``).
 
     Raises:
         FetchRefused: "blocked" when the host refuses the client, "http_error" for another failed answer,
@@ -1151,7 +1174,7 @@ def browser_fetch(
             p.close()
 
     redirects = _Redirects(
-        allowed_hosts, reached, allow, strays, keep_page_on_stray, host=host, picture=picture
+        allowed_hosts, reached, allow, strays, keep_page_on_stray, host=host, picture=picture, opens=opens
     )
     with _unchanged_or(unchanged), playwright() as pw:
         browser = _launch(pw, launch)
