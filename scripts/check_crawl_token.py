@@ -67,8 +67,9 @@ def datasets(registry: Registry) -> dict[str, set[str]]:
     # Every job that reads publishers shares one record of each host (ingest.HostState): the ingests write it, and
     # the others read its refusals.
     hosts = naming.ops_dataset(ingest.HOST_STATE, owner)
-    for workflow in (*INGEST, "keep-live.yml", "dashboard-scan.yml", "document-watch.yml", "sitemaps.yml"):
-        used[workflow] = used[workflow] | {hosts}
+    for workflow in (*INGEST, "keep-live.yml", "dashboard-scan.yml", "document-watch.yml", "sitemaps.yml",
+                     "live-checks.yml"):  # fmt: skip
+        used[workflow] = used.get(workflow, set()) | {hosts}
     # A blocked source's store may never have been created, and no job fails without it.
     used[READS_ONLY] = {
         naming.private_dataset(d.id, owner)
