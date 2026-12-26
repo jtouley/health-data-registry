@@ -59,6 +59,7 @@ _DATA_PATHS: Final = ("/rest/services/", "/resource/", "/api/")
 _HEADINGS: Final = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
 TEXT_CHARS: Final = 300
 SCORED_CSV: Final = LINKS_DIR / "latest" / "scored.csv"
+KNOWN_CSV: Final = LINKS_DIR / "latest" / "known.csv"
 _FACTS_VERSION: Final = 1  # raise it when what is sent about a link changes
 
 
@@ -157,6 +158,8 @@ class Settings(Strict):
     shared_group: str = "shared"
     screen: Screen
     trial: Trial
+    # Addresses of reports found by hand: each run says how many the links hold and how they score.
+    known_links: list[str] = Field(default_factory=list)
 
     def groups(self) -> list[str]:
         """The other crawl groups, in a fixed order: each runs as its own job, numbered from 1."""
@@ -542,7 +545,31 @@ def score(
             rows[url]["screen_note"] = why
     ranked = sorted(rows.values(), key=lambda r: (-as_score(r.get(SCORE)), str(r["url"])))
     write_csv(out / SCORED_CSV, columns, ranked)
-    return _counts(rows.values(), asked) | {"to ask": len(pending)}
+    counts = _counts(rows.values(), asked) | {"to ask": len(pending)}
+    return counts | _known(out, settings, rows)
+
+
+def _known(out: Path, settings: Settings, rows: Mapping[str, Mapping[str, Any]]) -> dict[str, int]:
+    """How the reports found by hand fare: ``links/latest/known.csv``, and counts."""
+    if not settings.known_links:
+        return {}
+    urls = [clean_address(url) or url for url in settings.known_links]
+    found = [rows.get(url, {}) for url in urls]
+    write_csv(
+        out / KNOWN_CSV,
+        ("url", "found", SCORE, "rule"),
+        (
+            {"url": url, "found": "yes" if row else "no", SCORE: row.get(SCORE), "rule": row.get("rule")}
+            for url, row in zip(urls, found, strict=True)
+        ),
+    )
+    return {
+        "known reports": len(urls),
+        "known found": sum(1 for row in found if row),
+        "known at or above the cutoff": sum(
+            1 for row in found if as_score(row.get(SCORE)) >= settings.trial.cutoff
+        ),
+    }
 
 
 def _counts(rows: Iterable[Mapping[str, Any]], asked: Asked) -> dict[str, int]:

@@ -233,3 +233,14 @@ def test_a_data_file_on_another_host_is_marked_for_a_person(tmp_path: Path) -> N
     lf.score(tmp_path, tmp_path, _settings(), None, [])
     rows = {r["url"]: r["for_a_person"] for r in discovery.read_csv(tmp_path / lf.SCORED_CSV)}
     assert rows == {"https://files.example.com/a.pdf": "a file on another host", f"{HOST}/b": ""}
+
+
+def test_the_run_says_how_the_reports_found_by_hand_fare(tmp_path: Path) -> None:
+    there, missed = f"{HOST}/files/toy-2026.pdf", f"{HOST}/files/never-linked.pdf"
+    _index(tmp_path, [_link(there)])
+    settings = _settings().model_copy(update={"known_links": [there, missed]})
+    counts = lf.score(tmp_path, tmp_path, settings, "key", [], post=_screen([]), today="2026-12-26")
+    said = (counts["known reports"], counts["known found"], counts["known at or above the cutoff"])
+    assert said == (2, 1, 1)
+    rows = {r["url"]: r["found"] for r in discovery.read_csv(tmp_path / lf.KNOWN_CSV)}
+    assert rows == {there: "yes", missed: "no"}

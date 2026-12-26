@@ -416,6 +416,7 @@ GOVERNMENT_DOMAINS: tuple[str, ...] = (
     "saginawpublichealth.org",  # Saginaw County Health Department
     "sanilachealth.com",  # Sanilac County Health Department
     "health.shiawassee.net",  # Shiawassee County Health Department
+    "shiawasseechd.net",  # The same department: health.shiawassee.net redirects here (seen 26 Dec 2026)
     "stclaircounty.org",  # St. Clair County Health Department
     "tchd.us",  # Tuscola County Health Department
     "vbcassdhd.org",  # Van Buren/Cass District Health Department
