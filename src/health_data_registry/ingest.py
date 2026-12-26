@@ -302,6 +302,28 @@ class HostState:
         mine = self._asked() / f"{self.job}.json"
         atomic_write(mine, json.dumps({"files": int(_read_json(mine).get("files", 0)) + 1}) + "\n")
 
+    def spending(self, usd: float) -> None:
+        """Count what a paid request will cost, before it is sent, in this job's record of what it asked for."""
+        mine = self._asked() / f"{self.job}.json"
+        doc = _read_json(mine)
+        doc.setdefault("spent", []).append([datetime.now(UTC).isoformat(), usd])
+        atomic_write(mine, json.dumps(doc) + "\n")
+
+    def spent_usd(self) -> float:
+        """What every job has spent at this host in the last 24 hours. A record that can't be read refuses: nothing
+        is spent without knowing the total."""
+        since = (datetime.now(UTC) - timedelta(hours=24)).isoformat()
+        total = 0.0
+        for path in (self.lake / "hosts" / self.host / "asked").glob("*/*.json"):
+            try:
+                doc = json.loads(path.read_text(encoding="utf-8"))
+                total += sum(float(usd) for at, usd in doc.get("spent", []) if at >= since)
+            except (ValueError, TypeError, AttributeError) as e:
+                raise IngestRefused(
+                    f"the record of what was spent ({path.name}) can't be read, so nothing is asked"
+                ) from e
+        return total
+
     def _listing_path(self, url: str) -> Path:
         key = hashlib.sha256(redact_url(url).encode()).hexdigest()[:24]
         return self.lake / "hosts" / self.host / "listings" / self.run / f"{key}.json"
@@ -823,23 +845,29 @@ def _lookup(job: Job, crawl: checkpoint.Crawl) -> Run:
     from health_data_registry.fetch import FetchRefused
 
     polite = job.get if job.get is not None else openalex_harvest.getter(job.registry, job.lake, job.ds)
+    host = job.host if job.host is not None else HostState.of(job.lake, job.ds)
     try:
         summary = openalex_harvest.harvest(
             job.registry,
             job.lake,
             job.ds,
-            # The stored lookups are the place saved, so no answer is replayed; the wrap stops a run whose time is
-            # spent and sends what is saved on the way.
-            get=crawl.wrap(polite, replay=False),
-            account=polite,
+            # Each answer is saved with the checkpoint, so a run that was stopped stores it without asking again.
+            send=polite,
+            wrap=crawl.wrap,
+            saved=[unit["url"] for unit in crawl.units.values()],
+            ledger=host,
             flush_every=job.cfg.flush_every_units,
         )
     except openalex_harvest.HarvestRefused as e:
         raise IngestRefused(str(e)) from e
-    except (OpenAlexLayoutError, FetchRefused) as e:
+    except OpenAlexLayoutError as e:
+        crawl.forget()  # a saved answer that can't be read would be replayed, and fail every later run
+        return Run(False, [], failed=str(e))
+    except FetchRefused as e:
         return Run(False, [], failed=getattr(e, "message", str(e)))
     said = summary.lines()
     if summary.stopped:
+        crawl.complete()  # every saved answer is in the store, so the next run starts from the store alone
         return Run(False, [*said[:-1], _partial(f"{job.ds.id}: {said[-1]}")], paused=True)
     return Run(True, said)
 

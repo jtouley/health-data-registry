@@ -8,8 +8,11 @@ stores whose records are looked up (``openalex.seeds``). Each id not asked befor
 - the lookups, one row per id asked: when, and which works came back, none included. So a run goes on from where
   the last one stopped, and "none found" always has the date it was looked.
 
-**The daily limit.** Every request's cost is written to the shared host state before it is sent and corrected to the
-cost the answer states. Nothing is asked that would take the last 24 hours past ``daily_budget_usd``, or once the
+**Stopping and going on.** Each answer is saved with the shared checkpoint (checkpoint.py) as it arrives. A run that
+finds saved answers stores what they hold first, asking nothing, then asks only what is left.
+
+**The daily limit.** Every request's cost is written to the shared host state before it is sent; an answer that states
+a higher cost has the difference added. Nothing is asked that would take the last 24 hours past ``daily_budget_usd``, or once the
 account's own free day has less than ``account_reserve_usd`` left, whoever spent it: a free budget is used up before
 any prepaid credit, so stopping there never reaches paid use.
 """
@@ -18,15 +21,13 @@ from __future__ import annotations
 
 import hashlib
 import json
-import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, Protocol
 
 from health_data_registry import private
-from health_data_registry.access import atomic_write
 from health_data_registry.adapters import openalex
 from health_data_registry.registry import Dataset, Registry
 from health_data_registry.source_config import OpenAlexConfig
@@ -114,51 +115,12 @@ def pending(
     return never + [(kind, value) for _, kind, value in sorted(again)]
 
 
-@dataclass
-class Spend:
-    """What has been spent in the last 24 hours, by every job sharing the host state: one file per run of requests'
-    times and costs, added to and never rewritten by another."""
+class Ledger(Protocol):
+    """Where what is spent is kept and counted: the host state every job shares (ingest.HostState)."""
 
-    lake: Path
-    limit_usd: float
-    clock: Callable[[], datetime] = lambda: datetime.now(UTC)
-    mine: list[list[Any]] = field(default_factory=list)
-    job: str = field(default_factory=lambda: uuid.uuid4().hex)
+    def spending(self, usd: float) -> None: ...
 
-    @property
-    def folder(self) -> Path:
-        return self.lake / "hosts" / openalex.HOST / "spent"
-
-    def spent(self) -> float:
-        since = (self.clock() - timedelta(hours=24)).isoformat()
-        total = sum(cost for at, cost in self.mine if at >= since)
-        for path in self.folder.glob("*.json"):
-            if path.stem == self.job:
-                continue
-            try:
-                entries = json.loads(path.read_text(encoding="utf-8"))
-                total += sum(float(cost) for at, cost in entries if at >= since)
-            except (ValueError, TypeError) as e:
-                raise HarvestRefused(
-                    f"the record of what was spent ({path.name}) can't be read, so nothing is asked"
-                ) from e
-        return total
-
-    def can_spend(self, cost: float) -> bool:
-        return self.spent() + cost <= self.limit_usd + 1e-12
-
-    def reserve(self, cost: float) -> None:
-        self.mine.append([self.clock().isoformat(), cost])
-        self._write()
-
-    def settle(self, cost: float | None) -> None:
-        """Count what the answer says it cost, when that is more than was reserved."""
-        if cost is not None and self.mine and cost > self.mine[-1][1]:
-            self.mine[-1][1] = cost
-            self._write()
-
-    def _write(self) -> None:
-        atomic_write(self.folder / f"{self.job}.json", json.dumps(self.mine) + "\n")
+    def spent_usd(self) -> float: ...
 
 
 def getter(registry: Registry, lake: Path, ds: Dataset) -> Getter:
@@ -178,6 +140,7 @@ class Summary:
     found: int = 0  # ids at least one work came back for
     works: int = 0
     requests: int = 0
+    resumed: int = 0  # ids stored from answers an earlier, stopped run had saved
     spent_usd: float = 0.0  # in the last 24 hours, by every run
     stopped: str | None = None  # why ids are left for a later run
     said: list[str] = field(default_factory=list)
@@ -189,6 +152,8 @@ class Summary:
             f"{self.works} works stored, {self.requests} requests",
             f"spent in the last 24 hours: ${self.spent_usd:.4f}",
         ]
+        if self.resumed:
+            out.insert(-2, f"{self.resumed} ids stored from answers already saved, with nothing asked")
         if self.stopped:
             out.append(f"{self.due - self.asked} ids are left for the next run: {self.stopped}")
         return out
@@ -204,13 +169,14 @@ class _Run:
         registry: Registry,
         lake: Path,
         ds: Dataset,
-        get: Getter,
-        account: Getter,
-        spend: Spend,
+        send: Getter,
+        wrap: Callable[[Getter], Getter],
+        ledger: Ledger,
         summary: Summary,
         flush_every: int,
     ) -> None:
-        self.lake, self.get, self.account, self.spend, self.summary = lake, get, account, spend, summary
+        self.lake, self.send, self.ledger, self.summary = lake, send, ledger, summary
+        self.get = wrap(self._paid)  # the checkpoint answers a saved request itself, and never reaches _paid
         self.works, self.lookups = stores(registry, ds)
         self.cfg = config(ds)
         self.base = ds.entry.source.api_url
@@ -222,27 +188,45 @@ class _Run:
 
     def _may_ask(self) -> None:
         cost = self.cfg.request_cost_usd
-        if not self.spend.can_spend(cost):
+        if self.ledger.spent_usd() + cost > self.cfg.daily_budget_usd + 1e-12:
             raise _Stop(f"the daily limit of ${self.cfg.daily_budget_usd:.2f} is reached")
         if self._until_check <= 0:
             # Read and never saved: the answer shows part of the key.
-            self._left = openalex.account_remaining(self.account(openalex.rate_limit_url(self.base)).content)
+            self._left = openalex.account_remaining(self.send(openalex.rate_limit_url(self.base)).content)
             self._until_check = ACCOUNT_CHECK_EVERY
         if self._left - cost < self.cfg.account_reserve_usd:
             raise _Stop(f"the account has less than ${self.cfg.account_reserve_usd:.2f} of its free day left")
 
+    def _paid(self, url: str) -> RawFetch:
+        """Send one request that costs money, counted first. It runs only once the request is really going."""
+        self.ledger.spending(self.cfg.request_cost_usd)
+        self.summary.requests += 1
+        self._until_check -= 1
+        return self.send(url)
+
+    def url(self, kind: str, values: Sequence[str]) -> str:
+        return openalex.works_url(self.base, kind, values, self.cfg.select)
+
+    def held(self, url: str) -> bool:
+        """Whether the answer to ``url`` is already saved, so asking costs nothing and sends nothing."""
+        has = getattr(self.get, "has", None)
+        return bool(has and has(url))
+
     def ask(self, kind: str, values: Sequence[str]) -> None:
         """One request for these ids, stored with what each found. An answer that can't be shared out among them
         (a work found by another of its DOIs, or more works than a page holds) is asked for again in halves."""
-        self._may_ask()
-        self.spend.reserve(self.cfg.request_cost_usd)
-        self.summary.requests += 1
-        self._until_check -= 1
-        got = self.get(openalex.works_url(self.base, kind, values, self.cfg.select))
+        url = self.url(kind, values)
+        paid = not self.held(url)
+        if paid:
+            self._may_ask()
+        got = self.get(url)
         private.write_raw_private(self.lake, self.works, [got])
         count, cost, works = openalex.parse_works(got.content)
-        self.spend.settle(cost)
-        self._left -= cost if cost is not None else self.cfg.request_cost_usd
+        if paid:
+            stated = self.cfg.request_cost_usd if cost is None else cost
+            if stated > self.cfg.request_cost_usd:
+                self.ledger.spending(stated - self.cfg.request_cost_usd)
+            self._left -= stated
         per_id: dict[str, list[Mapping[str, Any]]] = {v: [] for v in values}
         unplaced = count > len(works)
         for work in works:
@@ -304,10 +288,11 @@ def harvest(
     lake: Path,
     ds: Dataset,
     *,
-    get: Getter,
-    account: Getter,
+    send: Getter,
+    ledger: Ledger,
     flush_every: int,
-    spend: Spend | None = None,
+    wrap: Callable[[Getter], Getter] = lambda get: get,
+    saved: Sequence[str] = (),
     now: datetime | None = None,
 ) -> Summary:
     """Ask for every id that is due, until done or the day's limit is reached. What was read is stored whatever
@@ -318,11 +303,11 @@ def harvest(
     if not any(ids.values()):
         raise HarvestRefused(f"{ds.id}: the seed stores hold no id, so nothing was asked")
     _, lookups = stores(registry, ds)
-    due = pending(ids, _held(lake, lookups), recheck_days=cfg.recheck_days, now=now or datetime.now(UTC))
-    summary.due = len(due)
-    spend = spend or Spend(lake, cfg.daily_budget_usd)
-    run = _Run(registry, lake, ds, get, account, spend, summary, flush_every)
+    run = _Run(registry, lake, ds, send, wrap, ledger, summary, flush_every)
     try:
+        _resume(run, saved)
+        due = pending(ids, _held(lake, lookups), recheck_days=cfg.recheck_days, now=now or datetime.now(UTC))
+        summary.due = len(due)
         for kind in dict.fromkeys(k for k, _ in due):
             values = [v for k, v in due if k == kind]
             for i, batch in enumerate(openalex.batches(values, cfg.ids_per_request), 1):
@@ -333,5 +318,15 @@ def harvest(
         summary.stopped = str(e)
     finally:
         run.store()
-        summary.spent_usd = spend.spent()
+        summary.spent_usd = ledger.spent_usd()
     return summary
+
+
+def _resume(run: _Run, saved: Sequence[str]) -> None:
+    """Store what answers saved by a stopped run hold. Nothing is paid for again; where a batch was stopped halfway
+    through being asked in halves, only the half not yet asked is."""
+    for url in saved:
+        if run.held(url):
+            run.ask(*openalex.asked_of(url))
+    run.store()
+    run.summary.resumed, run.summary.asked, run.summary.found = run.summary.asked, 0, 0

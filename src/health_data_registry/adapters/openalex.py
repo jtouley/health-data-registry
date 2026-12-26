@@ -22,7 +22,7 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping, Sequence
 from typing import Any
-from urllib.parse import quote, urlencode
+from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
 from health_data_registry.adapters import LayoutError
 from health_data_registry.adapters.doi_abstracts import normalize_doi
@@ -78,6 +78,12 @@ def works_url(base: str, kind: str, values: Sequence[str], select: Sequence[str]
         safe=":|/,",
     )
     return f"{base.rstrip('/')}/works?{query}"
+
+
+def asked_of(url: str) -> tuple[str, list[str]]:
+    """(doi or pmid, the ids) a ``works_url`` asks for."""
+    kind, _, values = parse_qs(urlsplit(url).query)["filter"][0].partition(":")
+    return kind, values.split("|")
 
 
 def rate_limit_url(base: str) -> str:

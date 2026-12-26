@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import shutil
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -12,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from health_data_registry import crawl, fetch, private
+from health_data_registry import crawl, fetch, ingest, landing, private
 from health_data_registry import openalex_harvest as harvest
 from health_data_registry.adapters import openalex
 from health_data_registry.registry import Registry, load_registry
@@ -57,36 +59,58 @@ class Fake:
         return RawFetch(url, content, hashlib.sha256(content).hexdigest(), NOW)
 
 
-def _run(lake: Path, get: Fake, registry: Registry = REGISTRY, **kwargs: Any) -> harvest.Summary:
+def _ledger(lake: Path) -> ingest.HostState:
+    return ingest.HostState(lake, (openalex.HOST,))
+
+
+def _run(lake: Path, get: Fake, registry: Registry = REGISTRY, limit: float | None = None) -> harvest.Summary:
+    if limit is not None:
+        registry = _with(registry, daily_budget_usd=limit)
     return harvest.harvest(
-        registry, lake, registry.get("openalex_works"), get=get, account=get, flush_every=2,
-        now=kwargs.pop("now", NOW), **kwargs,
+        registry, lake, registry.get("openalex_works"), send=get, ledger=_ledger(lake),
+        flush_every=2, now=NOW,
     )  # fmt: skip
+
+
+def _with(registry: Registry, **settings: Any) -> Registry:
+    """The registry with other settings on the works source's openalex block."""
+    ds = registry.get("openalex_works")
+    cfg = ds.entry.source.config().model_copy(update=settings)
+    source = ds.entry.source.model_copy(update={"openalex": cfg})
+    entry = ds.entry.model_copy(update={"source": source})
+    changed = dataclasses.replace(ds, entry=entry)
+    return dataclasses.replace(registry, datasets={**registry.datasets, ds.id: changed})
+
+
+def _a_day_later(lake: Path) -> None:
+    """Move every recorded spend back by more than a day."""
+    for path in (lake / "hosts" / openalex.HOST / "asked").glob("*/*.json"):
+        doc = json.loads(path.read_text())
+        doc["spent"] = [
+            [(datetime.fromisoformat(at) - timedelta(hours=25)).isoformat(), usd] for at, usd in doc["spent"]
+        ]
+        path.write_text(json.dumps(doc))
 
 
 def _rows(lake: Path, ds: Any) -> list[dict[str, Any]]:
     return [r for p in private.partitions(lake, ds) for r in private.stored_rows(lake, ds, p).values()]
 
 
-def _spend(lake: Path, limit: float, at: datetime = NOW) -> harvest.Spend:
-    return harvest.Spend(lake, limit, clock=lambda: at)
-
-
 def test_every_seed_id_is_asked_once_and_its_answer_stored(seed_lake: Path) -> None:
     ids, _ = harvest.seeds(REGISTRY, seed_lake, WORKS)
     total = sum(map(len, ids.values()))
     assert ids["doi"] and ids["pmid"]
-    got = _run(seed_lake, Fake(), spend=_spend(seed_lake, 0.5))
+    got = _run(seed_lake, Fake())
     assert got.due == got.asked == got.found == total and got.stopped is None
     looked = _rows(seed_lake, LOOKUPS)
     assert {r["asked_id"] for r in looked} == {f"{k}:{v}" for k, values in ids.items() for v in values}
     assert len(_rows(seed_lake, WORKS)) == total
     again = Fake()
-    assert _run(seed_lake, again, spend=_spend(seed_lake, 0.5)).due == 0 and not again.urls
+    assert _run(seed_lake, again).due == 0 and not again.urls
 
 
 def test_an_id_with_no_work_is_recorded_as_looked_up(seed_lake: Path) -> None:
-    _run(seed_lake, Fake(lambda _kind, _values: answer([])), spend=_spend(seed_lake, 0.5))
+    _run(seed_lake, Fake(lambda _kind, _values: answer([])))
     looked = _rows(seed_lake, LOOKUPS)
     assert looked and {r["works_found"] for r in looked} == {"0"}
     assert not _rows(seed_lake, WORKS)
@@ -99,49 +123,135 @@ def test_an_answer_that_cannot_be_shared_out_is_asked_for_in_halves(seed_lake: P
         return answer([work(sum(map(ord, v)), **{kind: f"10.9999/other.{v}" if kind == "doi" else v})
                        for v in values])  # fmt: skip
 
-    got = _run(seed_lake, Fake(works), spend=_spend(seed_lake, 0.5))
+    got = _run(seed_lake, Fake(works))
     assert got.found == got.due
     assert all(r["works_found"] == "1" for r in _rows(seed_lake, LOOKUPS))
 
 
 def test_the_daily_limit_stops_a_run_and_a_second_run_the_same_day(seed_lake: Path) -> None:
     first = Fake()
-    got = _run(seed_lake, first, spend=_spend(seed_lake, 0.0001))
+    got = _run(seed_lake, first, limit=0.0001)
     assert len(first.urls) == 1 and got.stopped and "daily limit" in got.stopped
     assert got.asked < got.due and got.spent_usd == pytest.approx(0.0001)
     second = Fake()
-    assert _run(seed_lake, second, spend=_spend(seed_lake, 0.0001, NOW + timedelta(hours=23))).stopped
+    assert _run(seed_lake, second, limit=0.0001).stopped
     assert not second.urls
+    _a_day_later(seed_lake)
     third = Fake()
-    assert _run(seed_lake, third, spend=_spend(seed_lake, 0.0001, NOW + timedelta(hours=25))).asked
+    assert _run(seed_lake, third, limit=0.0001).asked
     assert len(third.urls) == 1
 
 
 def test_a_cost_the_answer_states_is_counted_when_it_is_more_than_expected(seed_lake: Path) -> None:
     dear = Fake(lambda _kind, _values: answer([], cost=0.6))
-    got = _run(seed_lake, dear, spend=_spend(seed_lake, 0.5))
+    got = _run(seed_lake, dear)
     assert len(dear.urls) == 1 and got.spent_usd == pytest.approx(0.6) and got.stopped
 
 
 def test_nothing_is_asked_once_the_account_is_near_the_end_of_its_free_day(seed_lake: Path) -> None:
     low = Fake(remaining=0.25)
-    got = _run(seed_lake, low, spend=_spend(seed_lake, 0.5))
+    got = _run(seed_lake, low)
     assert not low.urls and got.stopped and "free day" in got.stopped
 
 
 def test_a_spend_record_that_cannot_be_read_stops_everything(seed_lake: Path) -> None:
-    folder = seed_lake / "hosts" / openalex.HOST / "spent"
+    folder = seed_lake / "hosts" / openalex.HOST / "asked" / "2026-12-26"
     folder.mkdir(parents=True)
     (folder / "other.json").write_text("not json")
     get = Fake()
-    with pytest.raises(harvest.HarvestRefused):
+    with pytest.raises(ingest.IngestRefused):
         _run(seed_lake, get)
     assert not get.urls
 
 
 def test_the_rate_limit_answer_is_never_saved(seed_lake: Path) -> None:
-    _run(seed_lake, Fake(), spend=_spend(seed_lake, 0.5))
+    _run(seed_lake, Fake())
     assert not any(b"syn...key" in p.read_bytes() for p in seed_lake.rglob("*") if p.is_file())
+
+
+def _job(lake: Path, get: Fake, *, limit: float = 0.5, time_limit_s: float | None = None) -> ingest.Job:
+    """The real ingest job over the lake, with several small batches and no storage but the lake."""
+    registry = _with(REGISTRY, ids_per_request=4, daily_budget_usd=limit)
+    cfg = landing.ingestion(registry.root)
+    assert cfg is not None
+    crawling = cfg.crawl.model_copy(update={"retry_waits_s": [], "time_limit_s": time_limit_s or 18000})
+    return ingest.Job(registry, lake, registry.get("openalex_works"), crawling, get=get)
+
+
+def _stored(lake: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    return (
+        sorted(_rows(lake, WORKS), key=lambda r: str(r["id"])),
+        sorted(_rows(lake, LOOKUPS), key=lambda r: str(r["asked_id"])),
+    )
+
+
+class _Killed(BaseException):
+    """The process ends here: nothing after this point runs, the store of what was read included."""
+
+
+class Interrupted(Fake):
+    """A publisher whose ``at``-th request is met by ``stop``."""
+
+    def __init__(self, at: int, stop: BaseException) -> None:
+        super().__init__()
+        self.at, self.stop = at, stop
+
+    def __call__(self, url: str) -> RawFetch:
+        if not url.endswith("/rate-limit") and len(self.urls) == self.at - 1:
+            raise self.stop
+        return super().__call__(url)
+
+
+class Slow(Fake):
+    def __call__(self, url: str) -> RawFetch:
+        time.sleep(0.03)
+        return super().__call__(url)
+
+
+@pytest.mark.parametrize("how", ["daily limit", "time limit", "publisher error", "killed"])
+def test_a_stopped_run_goes_on_where_it_stopped(
+    seed_lake: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch, how: str
+) -> None:
+    """Stopped partway and started again: no batch is asked or paid for twice, none is skipped, and the stores end
+    as an unbroken run leaves them."""
+    whole = tmp_path_factory.mktemp("whole")
+    shutil.copytree(seed_lake / "private", whole / "private")
+    unbroken = Fake()
+    assert ingest.ingest(_job(whole, unbroken)) == 0
+    assert len(unbroken.urls) > 4
+
+    if how == "daily limit":
+        first: Fake = Fake()
+        assert ingest.ingest(_job(seed_lake, first, limit=0.0003)) == 0  # a normal end
+        _a_day_later(seed_lake)
+    elif how == "time limit":
+        first = Slow()
+        assert ingest.ingest(_job(seed_lake, first, time_limit_s=0.07)) == 1
+    elif how == "publisher error":
+        first = Interrupted(4, fetch.FetchRefused("http_error", "The publisher answered 500", status=500))
+        assert ingest.ingest(_job(seed_lake, first)) == 1
+    else:
+        first = Interrupted(4, _Killed())
+        with monkeypatch.context() as mp:
+            mp.setattr(harvest._Run, "store", lambda _run: None)  # a killed process stores nothing more
+            with pytest.raises(_Killed):
+                ingest.ingest(_job(seed_lake, first))
+        assert not _rows(seed_lake, LOOKUPS)
+    assert 0 < len(first.urls) < len(unbroken.urls)
+
+    second = Fake()
+    assert ingest.ingest(_job(seed_lake, second)) == 0
+    assert first.urls + second.urls == unbroken.urls
+    assert _stored(seed_lake) == _stored(whole)
+    paid = len(unbroken.urls) * 0.0001
+    spent = sum(
+        usd
+        for path in (seed_lake / "hosts").glob("*/asked/*/*.json")
+        for _at, usd in json.loads(path.read_text())["spent"]
+    )
+    # A request the publisher failed, or the process died under, was counted before it was sent.
+    counted_unanswered = 1 if how in ("publisher error", "killed") else 0
+    assert spent == pytest.approx(paid + counted_unanswered * 0.0001)
 
 
 def test_records_are_due_again_after_the_recheck_days_oldest_first() -> None:
