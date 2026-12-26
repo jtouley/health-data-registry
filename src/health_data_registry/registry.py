@@ -16,7 +16,7 @@ import re
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import IO, TYPE_CHECKING, Any, Final, Literal, cast, get_args
+from typing import IO, TYPE_CHECKING, Annotated, Any, Final, Literal, cast, get_args
 from urllib.parse import unquote, urlsplit
 
 import yaml
@@ -33,6 +33,7 @@ from health_data_registry.source_config import (
     ALSO_FOR,
     BLOCK_REQUIRED,
     CONFIG_MODELS,
+    LATER,
     LEGACY_FIELDS,
     PORTAL_TYPES,
     REQUIRED_LEGACY,
@@ -259,6 +260,31 @@ class TableauView(_Strict):
     # The period every figure on the view covers, in the words of the dashboard's own period selector ("All Time"),
     # where no worksheet carries a date. Metadata the adapter writes on each row as "period", like the view's name.
     period: str | None = Field(default=None, min_length=1)
+    # Dashboard filters set in the view's address (the filter's own field name -> one of its values), for a
+    # filter whose default isn't the figures wanted, such as a year.
+    filters: Annotated[dict[str, str], LATER] = {}
+    # What the data must show when the address was taken: field -> the one value, checked on every record of the
+    # view that carries the field, and on at least one. A filter the dashboard ignored would otherwise be stored
+    # under the period asked for.
+    shows: Annotated[dict[str, str], LATER] = {}
+    # Which of a worksheet's marks are read: worksheet -> field -> the value it holds, or null for any value. A
+    # map draws each place once per layer, and a table may print its totals beside its rows.
+    only_marks: Annotated[dict[str, dict[str, str | None]], LATER] = {}
+
+    @model_validator(mode="after")
+    def _selection(self) -> TableauView:
+        if self.filters and not self.shows:
+            raise ValueError(
+                "a view with filters declares what its data shows, so an ignored filter is caught"
+            )
+        if any(not k.strip() or not v.strip() for k, v in [*self.filters.items(), *self.shows.items()]):
+            raise ValueError("filters and shows map a field to the dashboard's own value, never blank")
+        unknown = sorted(set(self.only_marks) - set(self.worksheets))
+        if unknown:
+            raise ValueError(f"only_marks names a worksheet this view doesn't read: {unknown[0]}")
+        if any(not fields for fields in self.only_marks.values()):
+            raise ValueError("only_marks names at least one field for a worksheet")
+        return self
 
     @field_validator("suppressed_by")
     @classmethod
@@ -886,6 +912,9 @@ class History(_Strict):
     # out (a run by hand still tries it), and no answer reads it live: with no stored read it says the figures aren't
     # available here.
     blocked: str | None = Field(default=None, min_length=1)
+    # Publisher fields only the stored reads hold: the publisher replaced the page that sent them. The contract
+    # still reads them from those reads, and the drift check doesn't ask the publisher for them.
+    retired_fields: list[str] = Field(default_factory=list)
 
 
 class CatalogEntry(_Strict):
@@ -5171,13 +5200,21 @@ def _check_bucket(entry: CatalogEntry, contract: Contract, d: Dimension) -> None
 
 
 def _check_history_key(entry: CatalogEntry, contract: Contract) -> None:
-    """Each field of history.key is a publisher field the contract reads, once: a misspelt one would leave every
+    """Each field of history.key is a publisher field the source reads, once: a misspelt one would leave every
     stored read out, and each run would store another copy."""
     if entry.history is None:
         return
-    read = {c.source_field for c in contract.columns if not c.source_field.startswith("hdr_")}
+    from health_data_registry.staging import raw_fields  # staging imports this module
+
+    # The stored reads are keyed as the publisher sent them, so a field a staging step reads counts too.
+    fields = raw_fields(entry, sorted({c.source_field for c in contract.columns}))
+    read = {f for f in fields if not f.startswith("hdr_")}
     if unknown := [k for k in entry.history.key if k not in read]:
         raise RegistryError(f"{entry.id}: history.key names {unknown[0]!r}, which no contract column reads")
+    if unknown := [f for f in entry.history.retired_fields if f not in read]:
+        raise RegistryError(
+            f"{entry.id}: history.retired_fields names {unknown[0]!r}, which the source doesn't read"
+        )
     if len(set(entry.history.key)) != len(entry.history.key):
         raise RegistryError(f"{entry.id}: history.key names a field twice")
 

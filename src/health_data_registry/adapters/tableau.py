@@ -34,8 +34,10 @@ import re
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
+from urllib.parse import quote
 
 from health_data_registry.adapters import Fetcher, GuardTable, LayoutError, Page
+from health_data_registry.fetch import FetchRefused
 from health_data_registry.registry import CatalogEntry, TableauView
 
 SUPPRESSED: Final = re.compile(r"^\s*(<|>|<=|>=|≤|≥)\s*\d+(\.\d+)?\s*$")
@@ -380,9 +382,58 @@ def _check_declared_captions(dataset: str, view: TableauView, sheets: Mapping[st
         )
 
 
-def view_url(entry: CatalogEntry, view: str) -> str:
+def view_url(entry: CatalogEntry, view: str, filters: Mapping[str, str] | None = None) -> str:
     base = entry.source.api_url.rstrip("/")
-    return f"{base}/{view}?:embed=y&:showVizHome=no"
+    picked = "".join(f"&{quote(k, safe='()')}={quote(v, safe='()')}" for k, v in (filters or {}).items())
+    return f"{base}/{view}?:embed=y&:showVizHome=no{picked}"
+
+
+def _read_view(entry: CatalogEntry, fetcher: Fetcher, view: TableauView) -> tuple[Any, dict[str, Worksheet]]:
+    """One view's answer and worksheets. A tab that sends nothing is named, so a rename is seen in one run."""
+    try:
+        raw = fetcher(view_url(entry, view.view, view.filters))
+    except FetchRefused as e:
+        if e.code not in ("no_data", "http_error"):
+            raise
+        raise FetchRefused(
+            e.code,
+            f"{entry.publisher}'s dashboard sent no data for the tab {view.view!r}. The tab may have been renamed "
+            f"or removed; the catalog entry {entry.id} needs its new address. ({e})",
+            status=e.status,
+        ) from e
+    sheets = read_worksheets(raw.content)
+    _check_shows(entry.id, view, sheets)
+    return raw, sheets
+
+
+def _check_shows(dataset: str, view: TableauView, sheets: Mapping[str, Worksheet]) -> None:
+    for field, wanted in view.shows.items():
+        found = {
+            str(r[field]).strip()
+            for ws in sheets.values()
+            for r in ws.records
+            if r.get(field) not in (None, "", NULL_MARKER)
+        }
+        if found != {wanted}:
+            shown = ", ".join(sorted(found)) or "nothing"
+            raise TableauLayoutError(
+                f"{dataset}: the tab {view.view} was asked for {wanted!r} and its field {field} shows {shown}, "
+                "so nothing was read; check the view's filters in the catalog entry"
+            )
+
+
+def _picked(dataset: str, view: TableauView, ws_name: str, ws: Worksheet) -> list[dict[str, Any]]:
+    """The worksheet's marks the catalog entry reads (all of them unless ``only_marks`` names the worksheet)."""
+    rule = view.only_marks.get(ws_name)
+    if not rule:
+        return list(ws.records)
+    kept = [r for r in ws.records if all(f in r if v is None else r.get(f) == v for f, v in rule.items())]
+    if not kept:
+        raise TableauLayoutError(
+            f"{dataset}: the worksheet {ws_name!r} in tab {view.view} no longer has the marks the catalog entry "
+            f"reads ({', '.join(rule)}); the catalog entry needs review"
+        )
+    return kept
 
 
 def _view_tags(view: TableauView) -> dict[str, str]:
@@ -401,8 +452,7 @@ def pages(
     left = max_rows
     wanted = set(fields) if fields else None
     for view in spec.views:
-        raw = fetcher(view_url(entry, view.view))
-        sheets = read_worksheets(raw.content)
+        raw, sheets = _read_view(entry, fetcher, view)
         _check_declared_captions(entry.id, view, sheets)
         recs: list[dict[str, Any]] = []
         layout: dict[str, str] = {}
@@ -422,7 +472,7 @@ def pages(
             # The row guard reads each worksheet by its captions: adapters.guard_page, on the tables below.
             tables.append(GuardTable(f"{view.view}/{ws_name}", ws.captions, ws.by_caption()))
             layout[f"{view.view}/{ws_name}"] = ws.layout_hash
-            for r in ws.records:
+            for r in _picked(entry.id, view, ws_name, ws):
                 rec = {
                     **_view_tags(view),
                     WORKSHEET_FIELD: ws_name,
@@ -450,7 +500,7 @@ def publisher_fields(entry: CatalogEntry, fetcher: Fetcher) -> set[str]:
     out = {VIEW_FIELD, WORKSHEET_FIELD}
     spec = entry.source.tableau
     for view in spec.views if spec else []:
-        sheets = read_worksheets(fetcher(view_url(entry, view.view)).content)
+        _raw, sheets = _read_view(entry, fetcher, view)
         for ws_name in view.worksheets:
             if ws_name in sheets:
                 out |= set(sheets[ws_name].fields)

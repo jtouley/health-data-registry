@@ -92,7 +92,7 @@ TYPE_HOOKS: Final[dict[str, frozenset[str]]] = {
     "https_file": frozenset({"resolve", "locate", "staging"}),  # resolve: the link from dataset metadata
     "html_table": frozenset({"parse", "staging"}),
     "pdf_table": frozenset({"parse", "staging"}),  # parse: facts the document prints once, from its text
-    "tableau": frozenset(),
+    "tableau": frozenset({"staging"}),
     "doi": frozenset({"staging"}),
     "dashboard_export": frozenset({"staging"}),
     "eutils": frozenset({"staging"}),
