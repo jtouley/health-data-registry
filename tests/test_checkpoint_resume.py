@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from health_data_registry import crawl, eutils_harvest, ingest, private, retries, tools
+from health_data_registry import analysis, crawl, eutils_harvest, ingest, private, retries, revisions, tools
 from health_data_registry import fetch as fetch_module
 from health_data_registry.adapters import socrata
 from health_data_registry.crawl import refresh_dataset
@@ -22,8 +22,8 @@ from health_data_registry.fetch import FetchRefused, FetchResult
 from health_data_registry.landing import ingestion
 from health_data_registry.query import Engine
 from health_data_registry.registry import Registry
-from health_data_registry.store import UNCONFIRMED_NOTE, Manifest, RawFetch
-from tests.conftest import RECORDS
+from health_data_registry.store import UNCONFIRMED_NOTE, Manifest, RawFetch, build_snapshot, write_ndjson
+from tests.conftest import RECORDS, raw_fetch
 from tests.pubmed_helpers import SOURCE, FakePubmed, article
 
 LONG_AGO = 100  # a table last changed before any read here
@@ -199,15 +199,6 @@ def test_a_resumed_load_is_checked_after_its_last_page(
     assert _data(network) == data
     assert network.asked.index("mark") > network.asked.index("page 6")  # nothing is asked between the pages
     assert any(n == UNCONFIRMED_NOTE for n in made.notes) is noted
-    engine = Engine(registry=registry, lake=tmp_path, hub=None, fetch_at_run_time=False)
-    said = [
-        tools.get_series(registry, engine, condition="Legionellosis", locations=["Michigan"]),
-        tools.get_series(registry, engine, condition="Legionellosis", locations=["Michigan"], fmt="json"),
-        tools.query_sql(engine, "SELECT label FROM toy_cases LIMIT 1"),
-    ]
-    assert not any(UNCONFIRMED_NOTE in str(out) for out in said)  # no answer says it
-    recorded = tools.get_provenance(registry, engine, source_id="toy_cases", fmt="json")
-    assert (UNCONFIRMED_NOTE in str(recorded)) is noted
 
 
 def test_a_closing_check_the_host_refuses_blocks_it_as_on_main(
@@ -216,3 +207,37 @@ def test_a_closing_check_the_host_refuses_blocks_it_as_on_main(
     network = Network([403], fails={2})
     _load(registry, tmp_path, monkeypatch, network, [0.0])
     assert network.asked[-1] == "mark"  # nothing is asked of the host after it refused
+
+
+def test_no_answer_tool_says_how_a_load_was_read(registry: Registry, tmp_path: Path) -> None:
+    ds = registry.get("toy_cases")
+    page = tmp_path / "page.ndjson"
+    write_ndjson(page, RECORDS)
+    lake = tmp_path / "lake"
+    lake.mkdir()
+    fetched = raw_fetch("https://data.cdc.gov/resource/toy0-toy0.json", RECORDS)
+    build_snapshot(lake, ds, [fetched], [page], notes=[UNCONFIRMED_NOTE])
+    engine = Engine(registry=registry, lake=lake, hub=None, fetch_at_run_time=False)
+    asked: dict[str, Any] = {"condition": "Legionellosis"}
+    place: dict[str, Any] = asked | {"location": "Michigan"}
+    answers: list[Any] = []
+    for fmt in ("csv", "json"):
+        answers += [
+            tools.get_series(registry, engine, locations=["Michigan"], fmt=fmt, **asked),
+            tools.get_aligned_with_gbd(registry, engine, locations=["Michigan"], fmt=fmt, **asked),
+            tools.query_sql(engine, "SELECT label FROM toy_cases LIMIT 1", fmt=fmt),
+            analysis.get_rate(registry, engine, locations=["Michigan"], year=2023, fmt=fmt, **asked),
+            analysis.compare_rates(registry, engine, year=2023, other_year=2022, fmt=fmt, **place),
+            analysis.get_trend(registry, engine, fmt=fmt, **place),
+            analysis.age_adjust(registry, engine, year=2023, fmt=fmt, **place),
+            analysis.check_signal(registry, engine, year=2023, week=10, fmt=fmt, **place),
+            revisions.compare_publications(registry, engine, year=2022, fmt=fmt, **asked),
+            tools.describe_dataset(registry, "toy_cases", engine, fmt=fmt),
+            tools.list_sources(registry, engine, fmt=fmt),
+            tools.list_caveats(registry, engine, source_id="toy_cases", fmt=fmt),
+            tools.search_datasets(registry, topic="legionella", engine=engine, fmt=fmt),
+            tools.suggest_datasets(registry, "legionellosis in Michigan", engine=engine, fmt=fmt),
+        ]
+    assert any("Michigan" in str(out).title() for out in answers)  # the calls read the copy
+    assert [out for out in answers if UNCONFIRMED_NOTE in str(out)] == []
+    assert UNCONFIRMED_NOTE in str(tools.get_provenance(registry, engine, source_id="toy_cases"))

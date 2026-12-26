@@ -61,7 +61,6 @@ from health_data_registry.sql_guard import (
 from health_data_registry.sql_quoting import quote_ident as _q
 from health_data_registry.staging import ContractLayoutRefused, period_mark_sql
 from health_data_registry.store import (
-    UNCONFIRMED_NOTE,
     Manifest,
     ProvenanceClash,
     latest_snapshot,
@@ -3625,8 +3624,7 @@ def envelope(
     method: str,
 ) -> dict[str, Any]:
     out = [list(r) for r in rows]
-    # The envelope prints every note below; one that records only how the load was read is get_provenance's.
-    notes = _caveats_not_in_notes(ds, [n for n in m.notes if n != UNCONFIRMED_NOTE])
+    notes = _caveats_not_in_notes(ds, m.notes)  # envelope prints every one of m.notes below
     notes[:0] = data_notes(ds)
     if m.partial:
         # A development sample (refresh --max-rows) is served locally even when a blocking check failed on it;
