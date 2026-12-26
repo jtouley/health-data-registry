@@ -28,7 +28,7 @@ from health_data_registry.registry import Dataset, Registry, Source, is_governme
 
 if TYPE_CHECKING:
     from health_data_registry.adapters import Page
-    from health_data_registry.browser_fetch import BrowserResult
+    from health_data_registry.browser_fetch import BrowserResult, PagePicture
     from health_data_registry.fetch import FetchRefused, FetchResult
     from health_data_registry.landing import Landing
 
@@ -589,6 +589,21 @@ class PoliteGetter:
             self.closer(reason)
 
 
+def _asks_picture(pictures: object, src: Source) -> dict[str, Any]:
+    """The browser fetcher's extra argument for a Tableau tab whose picture a job keeps; else none."""
+    return {"picture": True} if pictures is not None and src.kind == "tableau" else {}
+
+
+def _hand_picture(
+    pictures: Callable[[str, PagePicture, bytes | None], None] | None,
+    url: str,
+    got: BrowserResult,
+    data: list[FetchResult],
+) -> None:
+    if pictures is not None and got.picture is not None:
+        pictures(url, got.picture, data[-1].content if data else None)
+
+
 def fetcher(
     registry: Registry,
     log: FetchLog | None = None,
@@ -599,6 +614,7 @@ def fetcher(
     max_retry_after_s: float = MAX_RETRY_AFTER_S,
     hosts: frozenset[str] | None = None,
     jitter: Callable[[float], float] = lambda base: random.uniform(0.0, base / 2),  # noqa: S311 - not crypto
+    pictures: Callable[[str, PagePicture, bytes | None], None] | None = None,
 ) -> PoliteGetter:
     """A getter for catalogued publisher URLs that paces the hosts the policy targets, honours robots.txt (by the
     access policy), stops at a block, retries slow publishers and logs every attempt. `robots=True` (the default)
@@ -613,6 +629,9 @@ def fetcher(
     gateway's 502 or 504 on a plain read, is retried after its Retry-After (or the usual back-off). A wait longer than ``max_retry_after_s`` stops the fetch in plain
     words. ``hosts`` narrows the allowlist to one dataset's hosts (a DOI harvest's enrich hosts are reachable only
     from its own fetcher).
+
+    ``pictures`` is the scheduled job's only (page_pictures.PageKeeper): each Tableau tab loaded is then also
+    pictured in the same visit and handed to it with the data answer. No server passes it.
 
     Inside a call deadline (deadline.call_deadline, the hosted server), every attempt is capped by what is left of
     the budget and no retry starts once the budget can't cover its back-off: the call stops with
@@ -684,10 +703,12 @@ def fetcher(
             timeout=timeout,
             allow=policy.allowed if policy is not None else None,
             **ceiling,
+            **_asks_picture(pictures, src),
         )
         if not capture:
             return got.page
         data = [c for c in got.captured if c.status == 200 and c.content]
+        _hand_picture(pictures, url, got, data)
         if not data:
             raise FetchRefused("no_data", f"The dashboard at {host} opened but sent no data for this view.")
         return data[-1]

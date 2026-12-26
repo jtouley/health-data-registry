@@ -259,6 +259,10 @@ src/health_data_registry/
                   class requires (the stricter of main's and the change's config); new decisions reclassified
                   from git history; the export and the config change only in PRs of their own
   live.py         restricted sources (WHO GHO) read live per question, in memory; the server stores nothing
+  page_pictures.py
+                  the picture of each Tableau tab a scheduled job reads, kept privately beside that source's copy and
+                  scanned (page text, then Tesseract): changed wording listed for a person, printed totals compared as
+                  a data check; nothing from it reaches a contract, a value or an answer (ADR 0013, 26 Dec 2026)
   kept_live.py    live sources' intermediate and mart tables, saved privately by keep-live.yml (never raw, never
                   public); the server answers from the newest mart, and reads the publisher only without one
   editions.py     read one published file, keep each new edition by sha256, log it (the two jobs below)

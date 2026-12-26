@@ -42,16 +42,27 @@ source:
       - {view: Syphilis-C, worksheets: {SyphilisCyear: 848988d619fa5bcaba303b0a211b46914647f026793241244723268f30476144}}
       - {view: Syphilis-L, worksheets: {SyphilisLyear: 848988d619fa5bcaba303b0a211b46914647f026793241244723268f30476144}}
       - {view: Syphilis-PS, worksheets: {SyphilisPSyear: 848988d619fa5bcaba303b0a211b46914647f026793241244723268f30476144}}
+    # The tab of notes and links: pictured by the scheduled read, no data read from it (page_pictures.py).
+    notes_view: NotesResources
+    # Each tab prints Michigan's total over all its years; compared with the sum of the yearly chart's Michigan rows.
+    printed_totals:
+      - &total {view: TB, worksheet: TByear, field: SUM(Cases), where: {Location: Michigan Case Rate}, label: cases across Michigan, number: before}
+      - {<<: *total, view: Chlamydia, worksheet: ChlamydiaYear}
+      - {<<: *total, view: HepC, worksheet: HepCyear}
+      - {<<: *total, view: Syphilis-C, worksheet: SyphilisCyear}
+      - {<<: *total, view: Syphilis-L, worksheet: SyphilisLyear}
+      - {<<: *total, view: Syphilis-PS, worksheet: SyphilisPSyear}
 codebook_url: https://codtableau.detroitmi.gov/t/DHD/views/EpidemiologyDashboard_17430955327340/NotesResources
 caveats:
-  - "Detroit and Michigan figures come from the dashboard's yearly charts. The rate's denominator and population source are not stated; don't compare these rates with another source."
-  - "The dashboard's charts state no case definition and no case status (confirmed or probable) for these counts."
+  - "Rates are per 100,000 population, or per 100,000 live births for congenital syphilis, as each chart's title says. The tuberculosis tab divides by the 2020 Census (Detroit 639,111; Michigan 10,077,331); the chlamydia, hepatitis C, primary and secondary syphilis and latent syphilis tabs say American Community Survey 1-year estimates; the congenital syphilis tab names no population for its rates. So a tuberculosis rate and the other rates don't share a population, and another source's rate may use another."
+  - "Every tab says its case counts include confirmed and probable cases reported in the Michigan Disease Surveillance System, and that all numbers are preliminary and subject to change. The case definitions are CDC's, which the Notes/Resources tab links to (https://ndc.services.cdc.gov/); it doesn't name the year of definition used."
+  - "Latent syphilis: the tab says that as of the June 12, 2025 update its numbers were corrected to include unknown duration or late syphilis cases, so don't compare them with an earlier copy of the same tab."
   - "Detroit's yearly counts can be small (20 to 27 tuberculosis cases a year in 2019 to 2022): a few cases more or fewer can look like a trend."
   - "The place is the chart's legend label ('Detroit Case Rate', 'Michigan Case Rate'); Michigan includes Detroit."
   - "Rates are never added; counts for Detroit and Michigan are never added together (Michigan already includes Detroit)."
   - "The Detroit Health Department states no terms for reuse, so nothing is published; a private copy is used only to answer questions here."
   - "Answers read the private copy of the dashboard, read once a week and dated; earlier reads are kept, so figures the dashboard has since replaced or dropped are still there. With no stored read to use, the dashboard is read live for that answer only, without the history."
-  - "The charts don't say whether hepatitis C counts are acute, chronic or both, whether cases are placed by residence or by reporting provider, or whether the latest year is final."
+  - "The charts don't say whether hepatitis C counts are acute, chronic or both, or whether cases are placed by the person's home address or by the reporting provider."
 gbd:
   location_column: null
   causes:

@@ -89,6 +89,9 @@ class Script:
     other_download: tuple[int, int, str] | None = None  # a step of another download, heard first
     dom: str = ""  # what page.content() answers: the document after its scripts ran
     launch_error: Exception | None = None  # Chromium does not start
+    picture: bytes | None = b"png"  # what a screenshot gives; None: it fails
+    frame_texts: list[str | None] = field(default_factory=lambda: ["a footnote", None])
+    never_quiet: bool = False
 
 
 @dataclass
@@ -245,6 +248,29 @@ class FakePage:
 
     def content(self) -> str:
         return self.script.dom
+
+    def wait_for_load_state(self, state: str, *, timeout: float) -> None:
+        self.record["settled"] = state
+        if self.script.never_quiet:
+            raise TimeoutError_("Page.wait_for_load_state: Timeout")
+
+    @property
+    def frames(self) -> list[Any]:
+        def frame(text: str | None) -> Any:
+            def evaluate(_js: str) -> str:
+                if text is None:
+                    raise RuntimeError("Frame was detached")
+                return text
+
+            return type("Frame", (), {"evaluate": staticmethod(evaluate)})()
+
+        return [frame(t) for t in self.script.frame_texts]
+
+    def screenshot(self, **kw: Any) -> bytes:
+        self.record["screenshot"] = kw
+        if self.script.picture is None:
+            raise RuntimeError("Page.screenshot: the page is gone")
+        return self.script.picture
 
     def wait_for_timeout(self, ms: float) -> None:
         self._still_open()
@@ -1278,3 +1304,24 @@ def test_a_redirect_off_the_allowed_hosts_is_named_even_when_it_is_never_request
 def test_a_redirect_within_the_allowed_host_is_followed() -> None:
     hop = Resp(VIEW, status=302, headers={"location": "/moved"})
     assert run(Script(responses=[hop, Resp(VIEW)])).page.status == 200
+
+
+@pytest.mark.parametrize("never_quiet", [False, True])
+def test_a_picture_is_of_the_same_load_with_the_pages_text_and_images(never_quiet: bool) -> None:
+    rec: dict[str, Any] = {}
+    image = Req("https://dash.example.gov/tile.png", "image", False)
+    script = Script(responses=[DATA, Resp(VIEW)], requests=[image], never_quiet=never_quiet)
+    got = run(script, rec, capture=["/bootstrapSession/"], picture=True)
+    assert got.picture is not None and got.picture.png == b"png" and got.picture.text == "a footnote"
+    assert got.captured and rec["goto"][0] == VIEW and rec["screenshot"]["full_page"] is True
+    assert rec["routes"] == [("continue", image.url)] and rec["context"]["device_scale_factor"] == 2
+
+
+def test_no_picture_is_taken_unless_asked_and_a_failed_one_keeps_the_data() -> None:
+    rec: dict[str, Any] = {}
+    assert run(Script(responses=[DATA, Resp(VIEW)]), rec, capture=["/bootstrapSession/"]).picture is None
+    assert "screenshot" not in rec and "device_scale_factor" not in rec["context"]
+    failed = run(
+        Script(responses=[DATA, Resp(VIEW)], picture=None), capture=["/bootstrapSession/"], picture=True
+    )
+    assert failed.picture is None and failed.captured

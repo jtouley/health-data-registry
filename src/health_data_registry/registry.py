@@ -297,8 +297,38 @@ class TableauView(_Strict):
         return v
 
 
+_NEVER_OPENED: Final = "exposure"  # a tab listing places a sick person visited is never opened (#1274)
+
+
+class PrintedTotal(_Strict):
+    """A total a tab prints, to compare with the same total in the data read from it (page_pictures.py). A
+    difference is a data check for a person to review; it blocks nothing and enters no answer."""
+
+    view: str
+    worksheet: str
+    # The worksheet's field to add up, by its caption, over the rows whose fields show these values.
+    field: str
+    where: dict[str, str] = {}
+    # The words printed beside the number, and on which side of them it stands.
+    label: str = Field(min_length=1)
+    number: Literal["before", "after"] = "after"
+
+
 class Tableau(_Strict):
     views: list[TableauView]
+    # The tab that carries the dashboard's notes and definitions, where it has one: no data is read from it, only
+    # the picture the scheduled job keeps.
+    notes_view: str | None = Field(default=None, min_length=1)
+    printed_totals: list[PrintedTotal] = []
+
+    @model_validator(mode="after")
+    def _tabs(self) -> Tableau:
+        opened = [v.view for v in self.views] + ([self.notes_view] if self.notes_view else [])
+        if any(_NEVER_OPENED in v.casefold() for v in opened):
+            raise ValueError("an exposure-site tab is never opened")
+        if unknown := sorted({t.view for t in self.printed_totals} - {v.view for v in self.views}):
+            raise ValueError(f"printed_totals names views that aren't read: {', '.join(unknown)}")
+        return self
 
 
 # The reviewed list of what counts as a government host under the maintainer's access policy (robots.txt on such a

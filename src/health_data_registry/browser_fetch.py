@@ -82,6 +82,11 @@ logger = logging.getLogger(__name__)
 
 SKIPPED_RESOURCES: Final = frozenset({"image", "font", "media"})
 CAPTURE_WAIT_S: Final = 30.0
+# For a picture: how long to wait for the page to go quiet, and then for its charts to draw.
+PICTURE_SETTLE_S: Final = 15
+PICTURE_DRAW_S: Final = 8
+# Twice the pixels for a picture: text recognition reads the small print of a footnote.
+PICTURE_CONTEXT: Final = {"viewport": {"width": 1400, "height": 1000}, "device_scale_factor": 2}
 # When a load is done. A page read for a data answer (capture) is done once that answer is in, which is waited for
 # apart: a dashboard can keep asking its server for things and never go quiet, and its data were then lost.
 LOADED_AT: Final = {False: "networkidle", True: "domcontentloaded"}
@@ -100,11 +105,21 @@ Resolver = Callable[[str], Sequence[str]]
 
 
 @dataclass(frozen=True)
+class PagePicture:
+    """The loaded page as a person would see it: a PNG of it and the text it carries."""
+
+    png: bytes
+    text: str
+    taken_at: str  # ISO 8601, UTC
+
+
+@dataclass(frozen=True)
 class BrowserResult:
     """The page as the browser received it, and the responses captured while it loaded."""
 
     page: FetchResult
     captured: tuple[FetchResult, ...]
+    picture: PagePicture | None = None
 
 
 def _default_factory() -> AbstractContextManager[Any]:
@@ -630,6 +645,35 @@ def _finish_load(
     return False
 
 
+def _for_picture(picture: bool) -> tuple[frozenset[str], dict[str, Any]]:
+    """The resource types not loaded, and the browser context's extra settings."""
+    return (frozenset({"media"}), PICTURE_CONTEXT) if picture else (SKIPPED_RESOURCES, {})
+
+
+def _take_picture(page: Any, wanted: bool, stopped: Sequence[str]) -> PagePicture | None:
+    """A picture of the whole page and the text of its frames, once its charts have drawn. None when the browser
+    can't give one: the data answer already captured is what the load is for, and never fails for a picture."""
+    if not wanted or stopped:  # ``stopped``: a load cut at a size cap has no page left to picture
+        return None
+    try:
+        try:
+            page.wait_for_load_state("networkidle", timeout=PICTURE_SETTLE_S * 1000)
+        except Exception:  # noqa: BLE001 - a dashboard that keeps asking its server never goes quiet
+            logger.info("browser fetch: the page did not go quiet before its picture")
+        page.wait_for_timeout(PICTURE_DRAW_S * 1000)
+        texts = []
+        for frame in page.frames:
+            try:
+                texts.append(str(frame.evaluate("document.body ? document.body.innerText : ''")))
+            except Exception:  # noqa: BLE001 - a frame that left while it was read
+                logger.info("browser fetch: a frame's text could not be read")
+        png = page.screenshot(full_page=True, type="png", timeout=PICTURE_SETTLE_S * 1000)
+    except Exception as e:  # noqa: BLE001 - Playwright raises its own error types
+        logger.info("browser fetch: no picture of the page (%s)", type(e).__name__)
+        return None
+    return PagePicture(png, "\n".join(texts), datetime.now(UTC).isoformat())
+
+
 def _pin_rule(host: str, address: str) -> str:
     ip = ipaddress.ip_address(address.split("%", 1)[0])
     return f"MAP {host} {'[' + str(ip) + ']' if ip.version == 6 else str(ip)}"
@@ -676,6 +720,7 @@ def browser_fetch(
     resolve: Resolver | None = None,
     playwright: PlaywrightFactory = _default_factory,
     only_host: bool = False,
+    picture: bool = False,
 ) -> BrowserResult:
     """Open ``url`` in headless Chromium under the rules in the module doc.
 
@@ -696,6 +741,8 @@ def browser_fetch(
         only_host: no name but the page's own resolves, so a redirect to another host is never requested (a
             redirect does not pass through the request handler). Refused under an egress proxy, which resolves
             names itself.
+        picture: also give a PagePicture of the loaded page (page_pictures.py): images and fonts are then loaded,
+            from the same allowed hosts, so the page draws as a person sees it. The load is the same one.
 
     Raises:
         FetchRefused: "blocked" when the host refuses the client, "http_error" for another failed answer,
@@ -743,7 +790,7 @@ def browser_fetch(
 
     def route(r: Any) -> None:
         req = r.request
-        if req.resource_type in SKIPPED_RESOURCES:
+        if req.resource_type in skipped:
             r.abort()
         elif not request_allowed(req.url, allowed_hosts) or not public(_host(req.url)):
             aborted.append(req.url)
@@ -767,6 +814,8 @@ def browser_fetch(
         return urls
 
     documents: list[FetchResult] = []
+    skipped, extra = _for_picture(picture)
+    shot: PagePicture | None = None
 
     def on_response(resp: Any) -> None:
         # Bodies are read as they arrive: once the page moves on, the browser no longer has them.
@@ -805,7 +854,11 @@ def browser_fetch(
         browser = _launch(pw, launch)
         try:
             context = browser.new_context(
-                user_agent=USER_AGENT, accept_downloads=True, service_workers="block", locale="en-US"
+                user_agent=USER_AGENT,
+                accept_downloads=True,
+                service_workers="block",
+                locale="en-US",
+                **extra,
             )
             # On the context, not the page, so a popup's requests meet the same handler.
             context.route("**/*", route)
@@ -846,6 +899,7 @@ def browser_fetch(
                 if not kept_file:
                     _await_page_body(page, response, documents, oversized, until - time.monotonic())
                     dom = _document(page, host, rendered)
+                    shot = _take_picture(page, picture, oversized)
         finally:
             browser.close()
     asked_for_file = any(_names_a_file(u) for u in (url, *(d.final_url for d in documents)))
@@ -865,4 +919,4 @@ def browser_fetch(
     if popups:
         logger.info("browser fetch: %d popup windows were closed (host=%s)", len(popups), host)
     logger.info("browser fetched: host=%s bytes=%d captured=%d", host, len(main.content), len(captured))
-    return BrowserResult(page=main, captured=tuple(captured))
+    return BrowserResult(page=main, captured=tuple(captured), picture=shot)

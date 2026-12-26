@@ -38,6 +38,9 @@ KINDS: Final = ("harvest", "listing", "fill", "dashboard")
 ALL: Final = "all"
 KEEP: Final = "keep"  # the sources read live, whose intermediate and mart tables are saved (kept_live.py)
 STORE_FILES: Final = ["*.jsonl", "*.manifest.json"]
+# The page pictures beside them (page_pictures.py; its UPLOADED and RESTORED, which a test holds equal).
+PAGE_UPLOADS: Final = "pages/*"
+PAGE_RECORDS: Final = "pages/*.page.json"
 # What of a lake is the crawl's state: its checkpoints and the fetch log that keeps the pace. The saved bytes are
 # each store's raw folder (Storage._raw).
 STATE_FILES: Final = ["private/_crawl/**", "fetch_log/**", "crawl_state/**"]
@@ -128,7 +131,7 @@ class Storage:
                 self._store_repo(source_id),
                 repo_type="dataset",
                 local_dir=private.area(self.lake, source_id),
-                allow_patterns=STORE_FILES,
+                allow_patterns=[*STORE_FILES, PAGE_RECORDS],
             )
 
     def _upload(self, repo: str, folder: Path, allow: list[str], ignore: list[str]) -> None:
@@ -146,7 +149,8 @@ class Storage:
         for source_id in self.stores:
             folder = private.area(self.lake, source_id)
             if folder.is_dir():
-                self._upload(self._store_repo(source_id), folder, STORE_FILES, ["raw/*", "*.tmp"])
+                allow = [*STORE_FILES, PAGE_UPLOADS]
+                self._upload(self._store_repo(source_id), folder, allow, ["raw/*", "*.tmp"])
         self._upload(self._repo(self.state), self.lake, self._raw(), ["*.tmp"])
         self._upload(self._repo(self.state), self.lake, STATE_FILES, ["*.tmp"])
 
@@ -188,13 +192,24 @@ class Job:
     )  # a listing year that failed and is not yet read whole
 
 
-def _polite(job: Job) -> Any:
+def _polite(job: Job, pictures: Any = None) -> Any:
     from health_data_registry.crawl import fetcher, shared_robots
     from health_data_registry.store import FetchLog
 
     if job.get is not None:
         return job.get
-    return fetcher(job.registry, FetchLog(job.lake, job.ds.id), robots=shared_robots(job.registry))
+    log = FetchLog(job.lake, job.ds.id)
+    more = {} if pictures is None else {"pictures": pictures}
+    return fetcher(job.registry, log, robots=shared_robots(job.registry), **more)
+
+
+def _keeper(job: Job) -> Any:
+    """What keeps a picture of each Tableau tab this run reads (page_pictures.py); None for any other source."""
+    if job.ds.entry.source.tableau is None:
+        return None
+    from health_data_registry.page_pictures import PageKeeper
+
+    return PageKeeper(job.lake, job.ds)
 
 
 def _harvest_years(job: Job) -> list[int | None]:
@@ -318,12 +333,18 @@ def _fill(job: Job, crawl: checkpoint.Crawl) -> Run:
 
     dashboard = job.ds.entry.history is not None
     # A dashboard's read is one dated reading of the screen: a saved one is never read again as a later day's.
-    get = crawl.wrap(_polite(job), replay=not dashboard and private.keeps_raw(job.ds))
+    keeper = _keeper(job)
+    polite = _polite(job, keeper)
+    get = crawl.wrap(polite, replay=not dashboard and private.keeps_raw(job.ds))
     summary = fill(job.lake, job.ds, get, if_due=dashboard and job.scheduled)
     if summary.not_due is not None:
         return Run(True, [f"last read {summary.not_due}, so no read is due yet; nothing was fetched"])
     said = [f"{len(summary.written)} partitions stored, {summary.rows} records"]
     said += [f"::warning::{job.ds.id}: {w}" for w in summary.warnings]
+    if keeper is not None:
+        if summary.failed is None:  # a run a refusal or failure stopped asks the publisher nothing more
+            keeper.read_notes(polite)
+        said += keeper.lines()
     if summary.failed is not None:
         return Run(False, said, failed=f"stopped at partition {summary.failed}: {summary.reason}")
     if summary.unread:
@@ -377,11 +398,14 @@ def ingest(job: Job, *, api: Any = None, sleep: Callable[[float], None] = time.s
 
         # No fetch log: with one, a file type streams the publisher's file to lake/raw/, and no raw response of a
         # live source is saved. The pace is the access policy's, as on the server.
-        get = job.get or fetcher(job.registry, None, robots=shared_robots(job.registry))
+        keeper = _keeper(job)
+        more = {} if keeper is None else {"pictures": keeper}
+        get = job.get or fetcher(job.registry, None, robots=shared_robots(job.registry), **more)
         return kept_live.run(
             job.lake,
             job.ds,
             get,
+            pages=keeper,
             api=api,
             scheduled=job.scheduled,
             max_age_days=job.cfg.live_copy_max_age_days,

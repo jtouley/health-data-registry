@@ -7,6 +7,8 @@
 # The earlier reads are downloaded first: a read that changed nothing is noted as checked, not stored again, and a
 # later read never rewrites an earlier one. One source at a time (max-parallel), one page at a time at the catalog's
 # pace. Only rows as the dashboard shows them are stored, with each page's sha256; raw answers aren't kept.
+# Beside them, a picture of each tab read, for a person to review changed wording (page_pictures.py; ADR 0013,
+# 26 Dec 2026).
 #
 # Secrets: HF_CRAWL_TOKEN (a token limited to the private datasets), else HF_TOKEN.
 #
@@ -100,6 +102,15 @@ jobs:
 
       - name: Install dependencies (locked) with the browser extra
         run: uv sync --locked --no-dev --extra browser
+
+      # Text recognition for the page pictures (page_pictures.py): the image's own Ubuntu packages, at fixed
+      # versions, in this job only. A picture it can't read is kept and said so; the read never waits on this.
+      - name: Install text recognition for page pictures
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends tesseract-ocr=5.3.4-1build5 tesseract-ocr-eng=1:4.1.0-2
 
       # Without the earlier reads a read could not be compared with them, so a failed download fails the job.
       # Restores the earlier reads, reads when due, builds the marts over them and keeps both (ingest.py). A pull
