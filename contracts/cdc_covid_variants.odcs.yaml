@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_covid_variants
 name: SARS-CoV-2 Variant Proportions
-version: 0.4.1
+version: 0.4.2
 status: draft
 domain: infectious_disease
 description:
@@ -319,3 +319,14 @@ customProperties:
       - "Freshness: the publisher's own last-update time is not stored, so load_within_refresh times our latest load against the cadence, not CDC's latest release. release_date in the data gives CDC's latest release."
       - "Licence: public domain per the Socrata metadata (licence field); a maintainer confirms the wording before the first public release."
       - "GBD mapping: review the GBD cause proposal in gbdCauseProposals. None is asserted until a maintainer approves it."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/covid/php/variants/variants-and-genomic-surveillance.html
+      supports: Read for NA, interval omission, flags, placement and release choice; it does not say.
+    - retrieved_at: '2026-12-26'
+      url: https://data.cdc.gov/api/views/jr58-6ysp.json
+      quotes:
+      - The date of the last day (Saturday) of the period (defined in time_interval) for which an estimate is made
+      supports: Period length and end date. It does not define NA, say why intervals are left out, what a NULL
+        flag means or how specimens are placed.

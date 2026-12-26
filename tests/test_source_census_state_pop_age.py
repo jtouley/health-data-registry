@@ -58,8 +58,8 @@ def test_the_catalog_entry_is_a_denominator_with_no_conditions() -> None:
     assert all(s.age_dimension == "age" for s in by_age) and len(by_age) == 2
     assert (
         sorted((s.ages.min, s.ages.max or 0) for s in banded if s.ages)
-        == sorted([(13, 0), (0, 0), (0, 4), (0, 17)] * 2)
-        and len(banded) == 8
+        == sorted([(13, 0), (0, 0), (0, 4), (0, 14), (0, 17)] * 2)
+        and len(banded) == 10
     )
 
 
@@ -331,11 +331,11 @@ def test_the_population_aged_13_and_over_adds_single_years_13_to_85_and_over(
     assert [o.value for o in us] == [expected("26", 2021, 13, None) + expected("39", 2021, 13, None)]
 
 
-@pytest.mark.parametrize("hi", [0, 4, 17])
-def test_the_populations_under_1_5_and_18_add_only_those_single_years(
+@pytest.mark.parametrize("hi", [0, 4, 14, 17])
+def test_the_populations_under_1_5_15_and_18_add_only_those_single_years(
     real: tuple[Registry, Engine], hi: int
 ) -> None:
-    """#1288: the denominator for a count of children under 1, under 5 or under 18."""
+    """#1288: the denominator for a count of children under 1, 5, 15 or 18."""
     reg, eng = real
     ds = reg.get(DS)
     band = [(ds, s) for s in ds.semantic.series if s.ages is not None and s.ages.key == (0, hi)]

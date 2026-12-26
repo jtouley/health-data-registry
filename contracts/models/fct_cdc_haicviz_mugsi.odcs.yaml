@@ -2,13 +2,16 @@ apiVersion: v3.2.0
 kind: DataContract
 id: fct_cdc_haicviz_mugsi
 name: Fact - HAICViz - MuGSI
-version: 0.2.0
+version: 0.2.1
 status: draft
 domain: infectious_disease
 description:
   purpose: "One row per published cell of cdc_haicviz_mugsi (carbapenem-resistant Enterobacterales (CRE) and Acinetobacter baumannii (CRAB) rates), with every row kept and qualified: the figure as CDC published it, whether the cell was published, and whether it is one of CDC's 'All cases' total rows."
   usage: "Read one cell, or follow one topic, view and stratum over the years. Never add rates, and never add a total row to the groups beside it. Built by transform/models/marts/fct_cdc_haicviz_mugsi.sql from int_cdc_haicviz_mugsi; the source contract (contracts/cdc_haicviz_mugsi.odcs.yaml) holds every fact about the numbers. The semantic model and the MCP tools do not read this fact yet: they still read the source's own column names (yearname, viewby, series), and moving them onto the facts is tracked in issue 131."
-  limitations: "The same limits as the source contract: EIP sites combined, no state values, and the unit, denominator and case definition are open questions there."
+  limitations: "The same limits as the source contract: EIP sites combined, no state values. CDC's profiles say the CRE
+    definition changed in 2016 and CRAB surveillance took in more specimen types from 2021, so rates before
+    and after are not one series; the unit, denominator and declared case definitions are open questions
+    there."
 schema:
   - name: fct_cdc_haicviz_mugsi
     physicalName: fct_cdc_haicviz_mugsi

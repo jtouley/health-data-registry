@@ -29,6 +29,7 @@ ALWAYS_WRITTEN: dict[str, set[str]] = {
         "records_per_fetch",
         "term",
     },
+    "FileField": {"field", "pattern"},
     "HtmlTableConfig": {"caption", "header_separator", "listing", "row_field", "shape", "table_selector"},
     "HttpsCsvConfig": set(),
     "HttpsFileConfig": {
@@ -54,6 +55,7 @@ ALWAYS_WRITTEN: dict[str, set[str]] = {
     "ItemNumber": {"field", "field_pattern", "heading", "link_text_pattern", "number_like"},
     "JsonRecords": {"array_field", "arrays", "document_fields"},
     "LabelColumn": {"column", "field"},
+    "LinkedFiles": {"field", "link_text_pattern", "max_files"},
     "ListingConfig": {
         "expected",
         "fields",

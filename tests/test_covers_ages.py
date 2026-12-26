@@ -124,7 +124,7 @@ def test_other_ages_are_said_in_the_reason_and_never_make_the_verdict_unknown() 
         ),
         ("How many toddlers got MMR in 2019?", CHILD),
         ("toddler MMR vaccination coverage in Ohio", CHILD),
-        ("teen HPV vaccination in Michigan", TEEN),
+        ("teen HPV vaccination in Ohio", TEEN),
         ("adult Tdap vaccination coverage", ADULT),
     ],
 )

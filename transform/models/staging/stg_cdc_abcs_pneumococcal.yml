@@ -4,8 +4,7 @@ models:
 - name: stg_cdc_abcs_pneumococcal
   description: 'Long table: one published figure from ABCs per year x topic x view x stratum, with its unit. The
     rates and shares are for the ABCs surveillance areas (a catchment of selected counties, not the United States);
-    whether the rounded counts of cases, deaths and survivals are the areas'' or CDC''s US estimates is not stated
-    (see openQuestions). The table has no place column.'
+    the rounded counts of cases, deaths and survivals are CDC''s US estimates. The table has no place column.'
   config:
     materialized: table
     contract:
@@ -15,7 +14,7 @@ models:
   meta:
     contract: contracts/cdc_abcs_pneumococcal.odcs.yaml
     contract_id: cdc_abcs_pneumococcal
-    contract_version: 0.3.0
+    contract_version: 0.4.0
     primary_key: []
   columns:
   - name: year
@@ -48,8 +47,7 @@ models:
     data_type: varchar
     description: 'What the figure measures: Case Rates, Death Rates or Serotypes (rates per 100,000), Number of
       Cases and Deaths (counts), Syndromes (percent of cases), or Antibiotic resistance (percent of isolates not
-      susceptible to an antibiotic as CDC reports it, resistant or nonsusceptible not established; or the number
-      of isolates).'
+      susceptible to an antibiotic as CDC reports it, intermediate and resistant together; or the number of isolates).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -64,8 +62,8 @@ models:
     data_type: varchar
     description: 'The first breakdown, which depends on the topic: Overall, Age or Race for case and death rates;
       an age group for serotype rates; ALL for counts; the syndrome for Syndromes; the antibiotic (as CDC writes
-      it, e.g. Penicillin1, Cefotaxime4, with footnote numbers whose meaning is not in the data) or Number of isolates
-      for Antibiotic resistance.'
+      it, e.g. Penicillin1, Cefotaxime4, footnote numbers on the breakpoints or testing panel, see the caveats)
+      or Number of isolates for Antibiotic resistance.'
     meta:
       logical_type: string
       physical_type: VARCHAR

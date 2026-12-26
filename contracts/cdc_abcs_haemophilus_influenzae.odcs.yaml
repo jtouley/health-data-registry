@@ -2,13 +2,16 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_abcs_haemophilus_influenzae
 name: Active Bacterial Core surveillance (ABCs) Haemophilus influenzae
-version: 0.3.0
+version: 0.4.0
 status: draft
 domain: infectious_disease
 description:
   purpose: "Annual figures for invasive Haemophilus influenzae disease from CDC's Active Bacterial Core surveillance since 1997: case and death rates (overall, by age, race and sex), serotype rates (a through f, Hib, non-b, non-typeable, and by age for 2024), counts of cases, deaths and survivals, and syndromes (dataset description, https://data.cdc.gov/api/views/uxwq-vny5.json)."
-  usage: "Read one topic, view, stratum and year as published, or follow one over the years. Never add across topics, age, race or sex groups, or serotypes and serotype groups, and never add rates. Name the place as the ABCs surveillance areas, never a state; whether the counts are estimates for the United States is an open question."
-  limitations: "A surveillance catchment, not one state; the areas and the methods changed over time (missing data handled by multiple imputation from 2010); whether rates are crude or projected, whether counts are US estimates, the denominator population and why the syndrome 'Percent' values are proportions are not in the data."
+  usage: "Read one topic, view, stratum and year as published, or follow one over the years. Never add across topics, age, race or sex groups, or serotypes and serotype groups, and never add rates. Name the place as the ABCs surveillance areas, never a state; the
+    counts are CDC's estimates for the United States."
+  limitations: "A surveillance catchment, not one state; the areas and the methods changed over time (missing data handled by multiple imputation from 2010); rates
+    and shares are for the surveillance areas, counts are CDC's national estimates, and the 'Percent' values are
+    shares of 1. The case and death counts are CDC's national estimates; no count series serves them yet (group A strep, meningococcal and pneumococcal have one)."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://data.cdc.gov/d/uxwq-vny5", description: "Publisher dataset page"}
     - {type: businessDefinition, url: "https://data.cdc.gov/api/views/uxwq-vny5.json", description: "Socrata metadata (dataset description, footnotes, column names), read 2026-12-11"}
@@ -157,7 +160,7 @@ schema:
             dimension: conformity
             severity: error
             type: sql
-            description: "A value the publisher's units column gives as Percent (the share of cases with a syndrome) lies between 0 and 100. On 2026-12-11 every one lay between 0 and 1 (a proportion); this rule checks only the labelled range, and the proportion reading is an open question."
+            description: "A value the publisher's units column gives as Percent (the share of cases with a syndrome) lies between 0 and 100. On 2026-12-11 every one lay between 0 and 1 (a proportion); this rule checks only the labelled range, though CDC's values are shares of 1."
             query: "SELECT COUNT(*) FROM {object} WHERE units = 'Percent' AND (value < 0 OR value > 100)"
             mustBe: 0
           - id: percents_still_published_0_to_1
@@ -225,23 +228,47 @@ customProperties:
   - property: rawLoad
     value: {mode: snapshot}
     description: "Each refresh stores the complete table as a dated, append-only load. Incremental loading waits for a reviewed row key and the publisher's update field."
-  - {property: geographyBasis, value: "ABCs surveillance areas: the catchment of the Active Bacterial Core surveillance sites combined, not a state and not a GBD location; which counties, and when they changed, is not in the data. The counts may be CDC's estimates for the United States (see openQuestions)."}
-  - {property: rateDenominator, value: "unresolved: per 100,000 population (units column), but which population (the surveillance-area population, or a projection to the United States) and which census estimates are not stated in the data (see openQuestions)"}
+  - {property: geographyBasis, value: "ABCs surveillance areas: the catchment of the Active Bacterial Core surveillance sites combined, not a state and not a GBD location; CDC's
+    surveillance matrix lists the counties by year. The
+    counts are CDC's estimates for the United States."}
+  - {property: rateDenominator, value: "per 100,000 population of the ABCs surveillance areas; Census Bureau
+    vintage population estimates (Vintage 2024 for 2024)"}
   - {property: unreliableRule, value: {kind: none, description: "None with a threshold: the dataset footnote says small numbers for some topics or filters may make year-to-year changes difficult to interpret, but states no cut-off and marks no value."}}
   - property: openQuestions
     value:
       - "One table mixes rates, counts and shares (topic and units). Each topic is its own measure and is never added. Is every value in a topic the same kind of figure?"
-      - "Syndromes are labelled Percent, but on 2026-12-11 every value lay between 0.043 and 0.599 and each year's five syndromes add to between 0.989 and 1.037: proportions of cases, not percents. Are they proportions (so 0.43 means 43%)? Until confirmed, they are kept exactly as sent, described as proportions as published, and never multiplied by 100."
-      - "Are the counts (Total cases, Number of deaths, Number of survivals) cases counted in the surveillance areas, or CDC's estimated numbers for the United States? The dataset description says ABCs reports describe 'the specific methodology used to calculate rates and estimated numbers in the United States', the counts run to thousands (2,980 to 8,170 cases a year) and are mostly multiples of 5 or 10, and 8,170 cases in 2024 is about the 2024 overall rate (2.4 per 100,000) applied to the US population. Until confirmed, nothing calls them counted cases or names them the United States' figures."
-      - "Are the rates crude rates for the surveillance areas, or projected to the United States? Until confirmed, nothing here is called a national rate."
       - "The strata and their total rows: do the age, race and sex groups add up to Overall, and do Number of deaths and Number of survivals add up to Total cases? Not stated; totalRows marks the labelled totals and nothing is added."
       - "The serotype groups: does Non-b mean the encapsulated serotypes a, c, d, e and f (excluding non-typeable)? Hib is published twice for each year, under 'a through f' and under Overall; are the two always the same figure? Not stated; the groups are never added to the serotypes or to each other."
       - "Age groups differ by topic: case rates use <1, 1, 2-4, 5-17, 18-34, 35-49, 50-64 and >=65 years old; death rates add 65-74, 75-84 and >=85; Age and Serotypes (2024 only) uses <1, 1-4, 5-17, 18-34, 35-49, 50-64 and ≥65 (written with a different symbol). The labels are kept as sent; a maintainer confirms whether >=65 and ≥65 are the same group."
-      - "Which ABCs sites and counties make up the surveillance areas each year, and when did they change? Must come from the ABCs methods (surveillance areas and populations page), not inferred."
-      - "Is the denominator the bridged-race or a Vintage Census population, and which vintage for each year?"
       - "The revision policy for recent years: are the latest years revised in later releases?"
       - "The topic and units value lists (quality rules topic_is_a_known_topic and units_is_a_known_unit) are every distinct value on the full table on 2026-12-11, not a list the publisher publishes. A maintainer confirms they are the intended sets."
       - "Case definition: invasive Haemophilus influenzae disease as ABCs defines it (isolation from a normally sterile site in a surveillance-area resident) and its effective years are in the ABCs reports, not the data; add as caseDefinitions after a maintainer reads them."
       - "Licence: the Socrata metadata has no licence field (2026-12-11). public-domain-us-federal is assumed from its being a CDC work; a maintainer confirms the wording."
       - "GBD keys: none yet (catalog gbd.causes is empty). Invasive Haemophilus influenzae disease spans GBD causes (Lower respiratory infections, Meningitis) and bacteremia without focus, which is not a GBD cause, so no one GBD cause covers a figure here. Proposed for review: pathogen Haemophilus influenzae, keyed per syndrome (Syndromes topic) if at all. No GBD location. A maintainer reviews the mapping."
       - "Race and Hispanic origin: CDC does not say whether the Race view's groups (Black, White, Other races) count Hispanic patients. What CDC does publish (read 2026-12-20): its 2024 ABCs surveillance report (https://www.cdc.gov/abcs/media/pdfs/2026/04/HFLU_Surveillance_Report_2024.pdf) prints the same race rates as this table's 2024 Race rows (Black 3.2, White 2.4, Other 1.4 per 100,000) and print race with no ethnicity table; the ABCs reports say missing race was multiply imputed and missing ethnicity was not; and the ABCs case report form (https://www.cdc.gov/abcs/downloads/abcs-case-rpt-form.pdf) asks race and/or ethnicity in one check-all-that-apply item that lists Hispanic or Latino beside the race groups. None of these says how a Hispanic patient is placed in a race group. Until CDC states it, each race row says CDC does not say whether it counts Hispanic patients, and no answer reads it as a non-Hispanic group."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/abcs/media/pdfs/2026/04/HFLU_Surveillance_Report_2024.pdf
+      supports: "The 2024 report prints meningitis 8.8% and bacteremia with pneumonia 56.2% where the table has 0.088 and 0.562: the values are shares of 1 (arithmetic)."
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/abcs/bact-facts/data-dashboard.html
+      quotes:
+      - "Percent of invasive HFlu infections with select syndromes in ABCs areas"
+      supports: "The charts give these series as percents."
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/abcs/downloads/abcs-surveillance-matrix.pdf
+      supports: Counties and population under surveillance by year and pathogen.
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/abcs/media/pdfs/2026/04/HFLU_Surveillance_Report_2024.pdf
+      quotes:
+      - population estimates from the Vintage 2024 file.
+      supports: '2024 report: rates are for ABCs areas; national estimates; race and ethnicity are tabled separately.'
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/abcs/bact-facts/data-dashboard.html
+      quotes:
+      - Race and age-specific rates of disease and deaths were applied from the aggregate surveillance area to
+        the age and racial distribution of the United States population for a given year.
+      supports: Counts are national estimates, rates and shares are for the ABCs areas, and the chart notes (rendered
+        dashboard, all 47 pages). Read for a small-number cut-off, confidence intervals and whether race groups
+        count Hispanic patients; it doesn't say.

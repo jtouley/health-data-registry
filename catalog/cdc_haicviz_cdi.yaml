@@ -44,10 +44,11 @@ caveats:
   - "Race is published only as White and Non-white, each for all cases and by onset class; there is no ethnicity field (data.cdc.gov, checked 2026-12-02 and 2026-12-11)."
   - This dataset does not list which EIP sites or counties contribute, or whether they changed over time.
   - "Each year's count is that year's cases (the table's yearname column, the surveillance year). Years are added together only when asked, and the answer then says it is a sum over years of separately published annual counts."
-  - data.cdc.gov doesn't define healthcare-associated and community-associated cases (onset setting and look-back
-    windows).
+  - A case is community-associated if the positive stool specimen was collected from an outpatient or within 3 days
+    after admission in a person with no documented overnight stay in a healthcare facility in the preceding 12
+    weeks; all other cases are healthcare-associated (CDC's CDI profile).
   - CDC's table doesn't say which population estimates the case rates use, or whether the rates are crude.
-  - CDC doesn't say whether the ribotype values are percents of typed isolates or counts.
+  - Ribotype values are percentages of typed isolates (CDC's CDI profile).
 gbd:
   location_column: null
   causes:

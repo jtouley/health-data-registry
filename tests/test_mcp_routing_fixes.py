@@ -604,6 +604,7 @@ def test_the_close_column_hint_names_only_the_querys_tables() -> None:
 
 def test_a_plain_varicella_question_gets_the_disease_not_kindergarten_coverage(catalogue: Registry) -> None:
     assert {ds.id for ds, _ in tools.series_for(catalogue, "varicella")} == {
+        "mdhhs_vpd_annual",  # Michigan's own yearly counts
         "cdc_nndss_weekly",
         "cdc_nndss_annual_tables",
     }

@@ -16,7 +16,7 @@ models:
   meta:
     contract: contracts/models/vpd_nndss_weekly.odcs.yaml
     contract_id: vpd_nndss_weekly
-    contract_version: 0.4.2
+    contract_version: 0.4.3
     primary_key: []
     conformed_dimensions:
       place:
@@ -218,8 +218,9 @@ models:
         name: vpd_nndss_weekly_is_total_row_not_null
   - name: mmwr_year
     data_type: bigint
-    description: The MMWR (epidemiological) year of the weekly table. CDC's footnote calls 2024 and 2025 provisional;
-      whether 2026 is, and when earlier years became final, is not stated.
+    description: The MMWR (epidemiological) year of the weekly table. CDC's footnote calls 2024 and 2025 provisional.
+      CDC's Readers' Guide says a year's data stay provisional until reconciled after it ends and are final about
+      10 months after it, so 2026 is provisional too.
     meta:
       logical_type: integer
       physical_type: BIGINT
@@ -297,8 +298,9 @@ models:
       and indigenous), meningococcal disease (all serogroups and by serogroup), mumps, pertussis, paralytic poliomyelitis,
       nonparalytic poliovirus infection, rubella, congenital rubella syndrome, tetanus, varicella disease and varicella
       morbidity. Each label is its own series, never added to another: a label for all ages or all serogroups holds
-      the labels beside it, and confirmed and probable are separate counts. Labels that name no case status do not
-      say which statuses they include (read them as reported cases, status unspecified).'
+      the labels beside it, and confirmed and probable are separate counts. Which statuses a label that names none
+      counts is set by CDC''s publication criteria for the year (the Print Criteria of its Event Code List), not
+      printed in the name.'
     meta:
       logical_type: string
       physical_type: VARCHAR

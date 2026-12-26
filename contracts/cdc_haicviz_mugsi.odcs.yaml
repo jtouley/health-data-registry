@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cdc_haicviz_mugsi
 name: HAICViz - MuGSI
-version: 0.4.0
+version: 0.4.1
 status: draft
 domain: infectious_disease
 description:
@@ -207,6 +207,9 @@ customProperties:
   - {property: unreliableRule, value: {kind: none, description: "None stated: data.cdc.gov publishes no codebook or small-number rule for these MuGSI figures, and no value is marked unreliable (see openQuestions)."}}
   - property: openQuestions
     value:
+      - CDC's CRE and CRAB profiles date the 2016 CRE definition change, the 2021 CRAB specimen change and the site
+        counts by year, and headline a 30-day crude mortality. Do the table's death rates use 30 days? Declare the
+        changes as case definitions.
       - "Licence: no licence field in the Socrata metadata (2026-11-25); public-domain-us-federal is assumed from its being a CDC work. A maintainer confirms the wording."
       - "Unit and denominator: the table states no unit. CDC's MuGSI page gives incidence in cases per 100,000 persons; is every value here per 100,000 catchment residents, which census estimates are used, and are the rates crude? Assumed crude per 100,000, not confirmed from the table."
       - question: "Which EIP sites and counties run MuGSI for CRE and for CRAB each year, and when did the catchment change? The CRE case rate jumps from 2.96 (2015) to 7.92 (2016): a change in sites, case definition or method? Must come from the MuGSI reports, not inferred."
@@ -218,3 +221,16 @@ customProperties:
       - "Data end in 2022 although CDC's MuGSI page reports 2023 (checked 2026-11-25). Coverage after 2022 is unknown until the publisher says whether later years will be added here."
       - "Revision policy: are earlier years revised in later releases (rowsUpdatedAt 2025-09-06)?"
       - "Proposed GBD keys: none. MuGSI counts isolates from several sites (blood, urine, other), so CRE and CRAB span several GBD causes; GBD models Acinetobacter baumannii and the Enterobacterales species as pathogens under several causes. A maintainer decides whether any mapping is meaningful."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://arpsp.cdc.gov/psp/listing/eip/profile/mugsi-crab
+      quotes:
+      - Starting in 2021, surveillance for CRAB expanded to also include wound and lower respiratory tract specimens
+      supports: CRAB specimen change and sites by year.
+    - retrieved_at: '2026-12-26'
+      url: https://arpsp.cdc.gov/psp/listing/eip/profile/mugsi-cre
+      quotes:
+      - 'Since 2016, the phenotypic surveillance definition is: a resistant antimicrobial susceptibility test result
+        for ≥1 carbapenem'
+      supports: CRE definition change and sites by year.

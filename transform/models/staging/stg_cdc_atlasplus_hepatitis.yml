@@ -13,7 +13,7 @@ models:
   meta:
     contract: contracts/cdc_atlasplus_hepatitis.odcs.yaml
     contract_id: cdc_atlasplus_hepatitis
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     primary_key: []
     staging_extensions:
     - name: codebook_decode

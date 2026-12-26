@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/cdc_covid_variants.odcs.yaml
     contract_id: cdc_covid_variants
-    contract_version: 0.4.1
+    contract_version: 0.4.2
   data_tests:
   - odcs_check:
       name: cdc_covid_variants_has_rows

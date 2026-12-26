@@ -2,7 +2,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: census_ansi_state
 name: 2020 Census codes for states and state equivalents
-version: 0.1.2
+version: 0.1.3
 status: draft
 domain: reference
 description:
@@ -154,3 +154,9 @@ customProperties:
       - "Licence: the ANSI page and the developers' terms of service, read 2026-12-23, do not themselves say 'public domain'. public-domain-us-federal is taken from the files being a US Census Bureau work (17 U.S.C. § 105), as the existing Census population catalogs do. A maintainer confirms the wording."
       - "ISO 3166-2: ISO's licensed files are not copied. US-<postal> is derived from this list's postal abbreviations. ISO's published assignment of US-MI to Michigan was not read from an ISO file; the contract records the Census postal code and the ISO 3166-2 writing of it."
       - "Whether a later ANSI vintage (after 2020) should replace this file: the catalogued address is the 2020 national state list. A new vintage is a reviewed contract change, never a silent overwrite."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://www.census.gov/about/policies/open-gov/open-data.html
+      supports: Read for a public domain statement, with the ANSI codes page and the developers' terms of service;
+        it doesn't say.

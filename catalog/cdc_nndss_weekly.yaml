@@ -34,19 +34,36 @@ caveats:
   - "A flag of '-' with an empty count is CDC's 'no reported cases': the jurisdiction did not submit any cases that week. It is read as not reported, so the count has no number and is never counted as 0: a total that includes it adds the reported counts only and says how many had no number; a rate or trend point that needs it is not given."
   - "The previous 52-week maximum and year-to-date counts cover only the period when the condition was reportable in that jurisdiction, so they can be incomplete (publisher footnote)."
   - "Year-to-date counts are cumulative: read the latest week of a year, never sum year-to-date values across weeks (by definition, a year-to-date count already includes every earlier week of the year)."
-  - "Case status is not a column, but some condition names carry it. 14 names end in 'Confirmed' and 11 end in 'Probable', each its own series (for example 'Listeriosis, Confirmed' and 'Listeriosis, Probable'). 5 names end in 'Total'. 3 of them sit beside Confirmed and Probable series of the same condition: 'Coccidioidomycosis, Total', 'Coccidioidomycosis, total' and 'Novel Influenza A virus infections, Total'. 2 don't name a case status: 'Q fever, Total' sits beside 'Q fever, Acute' and 'Q fever, Chronic', so it totals subtypes, not case statuses, and 'Carbapenemase-Producing Organisms (CPO), Total' has no parts published. CDC's label reads as the total of the series beside it, but CDC doesn't say it equals their sum; adding a 'Total' series to those series may count the same cases twice. Some names without a status sit beside series of the same condition that have one: 'Coccidioidomycosis' and 'Novel Influenza A virus infections' beside their Confirmed, Probable and 'Total' series; 'Carbapenemase-producing carbapenem-resistant Enterobacteriaceae' beside the CPO 'Total' series; and 'Hepatitis, A, acute', 'Hepatitis B, acute', 'Hepatitis, B, acute', 'Hepatitis B, perinatal infection' and 'Hepatitis C, perinatal infection' beside the hepatitis series named Confirmed or Probable. CDC doesn't say whether these overlap, so adding them may count the same cases twice. The other condition names don't say which case statuses they include: read their counts as reported cases, and check the condition's case definition at https://ndc.services.cdc.gov/."
+  - "Case status is not a column, but some condition names carry it. 14 names end in 'Confirmed' and 11 end in 'Probable', each its own series (for example 'Listeriosis, Confirmed' and 'Listeriosis, Probable'). 5 names end in 'Total'. 3 of them sit beside Confirmed and Probable series of the same condition: 'Coccidioidomycosis, Total', 'Coccidioidomycosis, total' and 'Novel Influenza A virus infections, Total'. 2 don't name a case status: 'Q fever, Total' sits beside 'Q fever, Acute' and 'Q fever, Chronic', so it totals subtypes, not case statuses, and
+    'Carbapenemase-Producing Organisms (CPO), Total' holds more than one series: CDC's 2023 annual table says it is
+    the sum of carbapenemase-producing carbapenem-resistant Enterobacteriaceae cases and CPO clinical and screening
+    cases, so adding those to it counts them twice. CDC's label reads as the total of the series beside it, but CDC doesn't say it equals their sum; adding a 'Total' series to those series may count the same cases twice. Some names without a status sit beside series of the same condition that have one: 'Coccidioidomycosis' and 'Novel Influenza A virus infections' beside their Confirmed, Probable and 'Total' series; and 'Hepatitis, A, acute', 'Hepatitis B, acute', 'Hepatitis, B, acute', 'Hepatitis B, perinatal infection' and 'Hepatitis C, perinatal infection' beside the hepatitis series named Confirmed or Probable. CDC doesn't say whether these overlap, so adding them may count the same cases twice. Which
+    case statuses the other names count is set by CDC's publication criteria for the year, not printed in the name
+    (the Print Criteria column of CDC's Event Code List). For example, legionellosis, tuberculosis, chlamydia,
+    malaria and hepatitis A count confirmed cases; salmonellosis, STEC, listeriosis and meningococcal disease count
+    confirmed and probable cases."
   - "New York (state) excludes New York City, which is reported as its own area (structural: the 51 state/DC rows plus New York City equal US RESIDENTS, checked for Legionellosis, 2024 week 52)."
   - "Reporting-area names are upper case for 2022-2024 and title case from 2025 (for example MICHIGAN versus Michigan; data.cdc.gov, checked 2026-11-24)."
   - "Total rows include US residents, US territories and non-US residents; US RESIDENTS excludes territories (structural: US RESIDENTS plus US TERRITORIES plus NON-US RESIDENTS equal TOTAL, checked for Legionellosis, 2024 week 52)."
   # The NNDSS half of this caveat is the contract's (geographyBasis: the reporting jurisdiction, by country of usual
   # residence, from CDC WONDER's notes). How other CDC pages count is not checked here, so it is said as a question to
   # check, never as a fact about them (hard rule 1).
-  - "NNDSS counts a case in the reporting jurisdiction that sends it to CDC. Other CDC tracking pages may count by the state of the facility, so check how each counts before comparing it with NNDSS."
-  - "A year-to-date count that had a number can show only '-' in later weeks (for example Minnesota, C. auris clinical, 2025). CDC doesn't say whether the cases were withdrawn or the figure is missing, so treat that year's total as incomplete."
+  - "NNDSS counts a case in the reporting jurisdiction that sends it to CDC; national reporting guidance says that
+    is the jurisdiction where the patient usually lived when the illness began. Other CDC tracking pages may count by the state of the facility, so check how each counts before comparing it with NNDSS."
+  - "A year-to-date count that had a number can show only '-' in later weeks (for example Minnesota, C. auris clinical, 2025). CDC
+    says a year-to-date count can fall when a jurisdiction's investigation removes cases, but doesn't say whether
+    that happened here or the figure is missing, so treat that year's total as incomplete."
   - "Some conditions appear under two spellings (for example 'Hepatitis B, acute' and 'Hepatitis, B, acute'). CDC doesn't say whether each pair is one condition, so they are separate series and are not added."
+  - "Which cases CDC publishes has changed for some conditions, so years may not be comparable: gonorrhea from 2023 counts confirmed and probable cases (before, cases of every status); mumps from 2024 no longer counts cases of unknown status; leprosy and novel influenza A from 2025 add probable cases; rubella and viral hemorrhagic fevers from 2025 count confirmed cases only; all stages of syphilis in 2026 count confirmed and probable cases only (before, cases of every status)."
 # Caveats about one condition only (CatalogEntry.condition_caveats): an answer about it carries them beside its figures,
 # list_caveats and describe_dataset list them all. The first is the maintainer's reviewed declaration of 25 Nov 2026.
 condition_caveats:
+  "Syphilis, Primary and secondary":
+  - &syphilis_status "For 2026 CDC publishes only confirmed and probable syphilis cases; in earlier years it published cases of every status, so part of a change into 2026 may be what is counted (CDC's Notice to Data Users)."
+  "Syphilis, Congenital":
+  - *syphilis_status
+  "Gonorrhea":
+  - "From 2023 CDC publishes only confirmed and probable gonorrhea cases; before, it published cases of every status, so part of a change across 2023 may be what is counted (CDC's Notice to Data Users)."
   "Candida auris, clinical":
   - &cauris_separate_series "Candida auris clinical cases and screening (colonisation) cases are separate series and are not added together into one count (CDC's 2023 case definition, CSTE 22-ID-05, defines screening cases apart from clinical cases). A rate from screening counts screening detections, not incidence; answers that work one out say so, with the clinical figure beside it."
     # CDC's own words, in the contract's caseStatusByCondition and caseDefinitions (CDC WONDER's NNDSS notes and the
@@ -59,7 +76,10 @@ condition_caveats:
   - "CDC's C. auris clinical figure for a year in the next year's table can differ widely from that year's own year-end figure, in either direction (United States 2022: 1,319 at 2022's last week, then 1,001 in the 2023 table; Illinois 2022: 165, then 403; data.cdc.gov, fetched 25 Nov 2026). CDC doesn't say whether the two figures count the same cases, or why they differ: late reports, a change in how cases are counted, or something else. For 2022 the figure in the 2023 table was printed after CDC began publishing confirmed cases only (2023); CDC doesn't say which case status it counts. Compare years using the same kind of figure in any year, and say these limits beside the figures."
     # The NNDSS half of this caveat is the contract's (the week a case was reported, from the dataset notes). How other
     # CDC pages count is not checked here, so it is said as a question to check, never as a fact (hard rule 1).
-  - &cauris_sources_differ "C. auris numbers can differ between CDC sources: NNDSS counts cases by the week they were reported. Other CDC pages, such as the C. auris tracking page and the AR Lab Network, may count by another date, or count isolates rather than cases. Say which source a number is from, and check how each counts before comparing them."
+  - &cauris_sources_differ "C. auris numbers can differ between CDC sources: NNDSS counts a case in the MMWR week
+    the health department assigns it to, which can mean different dates in different places. CDC's C. auris
+    tracking page is fed by separate submissions and places cases by the facility's location; it and the AR Lab
+    Network may count by another date, or count isolates rather than cases. Say which source a number is from, and check how each counts before comparing them."
   "Candida auris, screening":
   # The same texts as the clinical ones, by YAML alias, so an edit to one is an edit to both.
   - *cauris_separate_series

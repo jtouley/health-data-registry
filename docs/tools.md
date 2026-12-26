@@ -328,7 +328,7 @@ year end (`year_end_ytd`) and the publisher's figure for the same year in next y
 likely late reports, and it differs by year, so compare years using the same kind of figure. A row that counts
 deaths or hospitalized patients has a note saying what its rate is (a crude death rate, or a crude rate of
 hospitalized patients), not a case rate. A count of some ages only (CDC's HIV counts are of people aged 13 and over)
-is divided by the Census population of those ages (under 1, under 5, under 18 and 13 and over are loaded), where one is loaded for the place and year (the 50 states,
+is divided by the Census population of those ages (under 1, under 5, under 15, under 18 and 13 and over are loaded), where one is loaded for the place and year (the 50 states,
 DC and the nation, 2020 on). Otherwise the rate is still given, divided by the whole population, and its `flags`
 say so, and that the rate is lower than the rate among those ages. A count of infections passed from mother to
 child (congenital syphilis, perinatal hepatitis) gets no rate per 100,000 residents: these are rated per 100,000 live

@@ -111,6 +111,7 @@ def spec_of(cfg: PdfTableConfig) -> TableSpec:
         allow_blank=t.allow_blank,
         header_words=frozenset(w.lower() for w in t.header_words),
         section_rows=compile_pattern(t.section_rows) if t.section_rows else None,
+        noted_value=compile_pattern(t.noted_value) if t.noted_value else None,
     )
 
 

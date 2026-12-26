@@ -426,6 +426,10 @@ schedule runs on the 17th and the six days after it: a source read whole asks no
 alone isn't a new failure there. The weekly crawl report judges the fill on its last whole read since the 17th,
 where `control_plane/crawl_slo.yaml` names that window (`due`) and counts whole reads only (`whole_only`).
 
+A source whose dated reads are of linked report files (`linked` with `history`) is filled here too, not by the
+dashboard job: its files are asked for in the same small batches, and a read is stored only once every file is held.
+A question never fetches them.
+
 **What waits for a release.** The fill runs the served release's code, so the listing and batch rules, and a fill
 recording a refusal, start with the first release that has them; until then the days after the 17th read nothing.
 The workflows' shared group, the drift check's skip and the other jobs reading the record run main's code, so they

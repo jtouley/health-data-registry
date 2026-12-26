@@ -5,7 +5,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: vpd_abcs_pneumococcal
 name: Data product view - invasive pneumococcal disease from CDC ABCs
-version: 0.1.0
+version: 0.2.0
 status: draft
 domain: infectious_disease
 description:
@@ -19,10 +19,10 @@ description:
     figures with NNDSS case counts (vpd_nndss_weekly) or vaccination coverage: they are different measures. Built
     by transform/models/marts/vpd_abcs_pneumococcal.sql, generated from this contract''s view of fct_cdc_abcs_pneumococcal.'
   limitations: 'The same limits as the source contract: the rates and shares are for the ABCs surveillance areas
-    (selected counties in some states, pooled), not the United States and not any one state; whether the rounded
-    counts of cases, deaths and survivals are the areas'' or CDC''s US estimates is not stated (#683); areas and
-    methods changed over time; whether the rates are crude for the areas or projected, the denominator population,
-    and what the antibiotic footnote numbers mean are open questions there. CDC publishes no interval for any figure.'
+    (selected counties in some states, pooled), not the United States and not any one state; the rounded counts of
+    cases, deaths and survivals are CDC''s US estimates (#683); areas and
+    methods changed over time; rates are for the areas; penicillin and cefotaxime numbers name breakpoints and
+    tetracycline was added to testing in 2003. CDC publishes no interval for any figure.'
   authoritativeDefinitions:
   - type: businessDefinition
     url: contracts/models/fct_cdc_abcs_pneumococcal.odcs.yaml
@@ -49,9 +49,8 @@ schema:
     description: 'How this view is keyed to the conformed dimensions (ADR 0020): the same as fct_cdc_abcs_pneumococcal.'
     value:
       place:
-        none: The rates and shares cover the ABCs surveillance areas pooled, with no state values; a count of cases,
-          deaths or survivals is the areas' or CDC's US estimate, not stated which (#683), as coverage_note says on
-          each row (place, place_level, coverage_note); dim_place has no key for the ABCs catchment yet (#223).
+        none: The rates and shares cover the ABCs surveillance areas pooled, with no state values; a count of
+          cases, deaths or survivals is CDC's US estimate (#683), as coverage_note says on each row (place, place_level, coverage_note); dim_place has no key for the ABCs catchment yet (#223).
       condition:
         column: bacterium
         keyedBy: label
@@ -168,11 +167,10 @@ schema:
         is: 'A figure CDC published from Active Bacterial Core surveillance for invasive Streptococcus pneumoniae disease:
           a rate per 100,000 or a share for the ABCs surveillance areas pooled, a number of isolates tested, or a rounded
           count of cases, deaths or survivals, as the row''s unit says.'
-        isNot: 'Not a figure for any one state, and no rate or share here is a figure for the United States. Not a percent
-          where CDC''s Percent label sits on a value between 0 and 1 (0.25 is not 0.25%; whether it means 25% is not confirmed).
-          Not confirmed as the surveillance areas'' own count of cases, deaths or survivals: those are rounded and may be
-          estimates for the United States (#683). Not pneumococcal pneumonia without invasive disease. No confidence interval
-          is published.'
+        isNot: Not a figure for any one state, and no rate or share here is a figure for the United States. Not a percent
+          where CDC's Percent label sits on a value between 0 and 1 (0.25 is not 0.25%; it means 25%). Not the surveillance
+          areas' own count of cases, deaths or survivals, which are CDC's rounded estimates for the United States (#683).
+          Not pneumococcal pneumonia without invasive disease. No confidence interval is published.
     - property: sourceField
       value: value
   - name: value_status
@@ -180,8 +178,8 @@ schema:
     logicalType: string
     required: true
     description: 'Whether CDC published a figure in this cell: ''published'', or ''not published: the publisher''s cell
-      is empty'' (no missing code is published, so whether the drug was not yet tested or the cell was suppressed is an
-      open question in the source contract). Every row is kept and qualified, never dropped or filled.'
+      is empty'' (no missing code is published, CDC''s dashboard says tetracycline was added to testing in 2003). Every
+      row is kept and qualified, never dropped or filled.'
     customProperties:
     - property: role
       value: attribute
@@ -204,9 +202,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'What is not yet confirmed about the row''s unit, on every row: a figure labelled Percent is published
-      from 0 to 1, so its scale is open; every other row''s unit is as CDC labels it. It qualifies the row and changes no
-      value (#692).'
+    description: 'How to read the row''s unit, on every row: a figure labelled Percent is a share of 1; every other row''s
+      unit is as CDC labels it. It qualifies the row and changes no value (#692).'
     customProperties:
     - property: role
       value: attribute
@@ -217,11 +214,10 @@ schema:
     logicalType: string
     required: true
     description: 'Where the figure comes from. A rate, a share or a number of isolates: the ABCs surveillance areas, CDC''s
-      Emerging Infections Program sites for Active Bacterial Core surveillance pooled into one figure (which counties are
-      in the areas each year is not in the data). A count of cases, deaths or survivals (topic Number of Cases and Deaths):
-      the ABCs surveillance areas or the United States, CDC does not say which (#683, #703). Any other row (none in the
-      source contract''s full-table checks): not stated, pointing to coverage_note, and a warning test counts such rows
-      (#705).'
+      Emerging Infections Program sites for Active Bacterial Core surveillance pooled into one figure (CDC''s surveillance
+      matrix lists the counties by year). A count of cases, deaths or survivals (topic Number of Cases and Deaths): CDC''s
+      national estimate for the United States (#683, #703). Any other row (none in the source contract''s full-table checks):
+      not stated, pointing to coverage_note, and a warning test counts such rows (#705).'
     customProperties:
     - property: role
       value: dimension
@@ -232,9 +228,9 @@ schema:
     logicalType: string
     required: true
     description: 'What kind of place the place column names: ''pooled surveillance sites'' for a rate, a share or a number
-      of isolates, never a state (the catalog''s geography, surveillance_sites); ''pooled surveillance sites or the nation
-      (CDC does not say which)'' for a count of cases, deaths or survivals (#683, #703). Not stated, pointing to coverage_note,
-      for any row the coverage note does not yet describe (#705).'
+      of isolates, never a state (the catalog''s geography, surveillance_sites); ''nation (CDC''s national estimate)'' for
+      a count of cases, deaths or survivals (#683, #703). Not stated, pointing to coverage_note, for any row the coverage
+      note does not yet describe (#705).'
     customProperties:
     - property: role
       value: dimension
@@ -245,12 +241,11 @@ schema:
     logicalType: string
     required: true
     description: 'Where the figure comes from, on every row so no answer leaves it out. A count of cases, deaths or survivals
-      (topic Number of Cases and Deaths): whether it is for the surveillance areas or CDC''s estimate for the United States
-      is not stated (#683). A figure labelled Percent: a share of cases or isolates from ABCs, not by state. A number of
-      isolates (Counts in the view Number of isolates): from ABCs, not by state. A rate (unit Per 100,000 population): the
-      ABCs surveillance areas, selected counties in some states pooled, not by state, with whether the rates are crude for
-      the areas or projected not yet confirmed. Any other row (none in the source contract''s full-table checks) gets a
-      neutral note pointing to its own labels, and a warning test counts such rows (#705).'
+      (topic Number of Cases and Deaths): it is CDC''s estimate for the whole United States (#683). A figure labelled Percent:
+      a share of cases or isolates from ABCs, not by state. A number of isolates (Counts in the view Number of isolates):
+      from ABCs, not by state. A rate (unit Per 100,000 population): the ABCs surveillance areas, selected counties in some
+      states pooled, not by state, never projected to the United States. Any other row (none in the source contract''s full-table
+      checks) gets a neutral note pointing to its own labels, and a warning test counts such rows (#705).'
     customProperties:
     - property: role
       value: attribute
