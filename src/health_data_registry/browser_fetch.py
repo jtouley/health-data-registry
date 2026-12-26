@@ -612,7 +612,7 @@ class _Redirects:
     unsent: Counter[str] = field(default_factory=Counter)  # steps never sent that don't refuse the page
     upgraded: set[str] = field(default_factory=set)  # http steps asked for by https instead
     closed: list[str] = field(default_factory=list)  # the page's own redirect that ``allow`` refused
-    failed: list[Exception] = field(default_factory=list)  # what ``allow`` itself raised
+    failed: list[FetchRefused] = field(default_factory=list)  # what ``allow`` itself raised
     main_frame: str | None = None
 
     def watch(self, context: Any, page: Any) -> None:
@@ -627,10 +627,11 @@ class _Redirects:
             method, extra = "Fetch.failRequest", {"errorReason": "BlockedByClient"}
             try:
                 method, extra = self._verdict(event) or (method, extra)
-            except Exception as e:  # noqa: BLE001 - kept and raised after the load; the step stays unsent
+            except FetchRefused as e:  # what ``allow`` raised: kept, and raised after the load
                 self.failed.append(e)
-            with suppress(Exception):  # the page closed first, so nothing is sent
-                session.send(method, {"requestId": event["requestId"], **extra})
+            finally:  # whatever happens, the request is answered, and unsent unless a verdict said otherwise
+                with suppress(Exception):  # the page closed first, so nothing is sent
+                    session.send(method, {"requestId": event["requestId"], **extra})
 
         session.on("Fetch.requestPaused", paused)
         session.send("Fetch.enable", {"patterns": [{"urlPattern": "*", "requestStage": "Request"}]})
