@@ -4204,16 +4204,15 @@ def suggest_datasets(
     ).render(fmt)
 
 
-# Every source is in the table. A "no" one that doesn't cover the condition asked is given without its series, citation
-# and record: with them the answer to one question ran past what a client can read. Its licence and review state stay.
+# Every source is in the table. A "no" one has no figure to cite, so it comes without its citation and record, and one
+# that doesn't cover the condition asked without its series too: with them the answer to one question ran past what a
+# client can read. Its licence and review state stay.
 BRIEF_NO_ROWS = (
-    "To keep this answer readable, a source marked no comes without what it supports and its citation, unless it "
-    "covers a condition you asked about. None is left out: describing a source gives the rest."
+    "To keep this answer readable, a source marked no comes without its citation, and, unless it covers a condition "
+    "you asked about, without what it supports. None is left out: describing a source gives the rest."
 )
-_BRIEF_DROPS = frozenset(
-    {"what_it_supports", "source_url", "retrieved_at", "citation", "audit_raw_sha256", "audit_snapshot_id",
-     "audit_contract_version"}
-)  # fmt: skip
+_NO_ROW_DROPS = frozenset({"citation", "audit_raw_sha256", "audit_snapshot_id", "audit_contract_version"})
+_UNRELATED_DROPS = _NO_ROW_DROPS | {"what_it_supports", "source_url", "retrieved_at"}
 
 
 def _about(registry: Registry, hits: Mapping[str, set[str]], specific: set[str]) -> set[str]:
@@ -4224,11 +4223,14 @@ def _about(registry: Registry, hits: Mapping[str, set[str]], specific: set[str])
 def _briefly(
     columns: Sequence[str], rows: list[list[Any]], about: Collection[str]
 ) -> tuple[list[list[Any]], list[str]]:
-    """Each "no" row for a source not `about` the condition asked, without the columns in _BRIEF_DROPS; and the note
-    that says so, where any was cut."""
-    drop = {i for i, c in enumerate(columns) if c in _BRIEF_DROPS}
+    """Each "no" row without its citation and record, and one for a source not `about` the condition asked without
+    its series too; and the note that says so, where any was cut."""
+    related = {i for i, c in enumerate(columns) if c in _NO_ROW_DROPS}
+    unrelated = {i for i, c in enumerate(columns) if c in _UNRELATED_DROPS}
     short = [
-        ["" if i in drop else v for i, v in enumerate(r)] if r[1] == "no" and r[0] not in about else r
+        ["" if i in (related if r[0] in about else unrelated) else v for i, v in enumerate(r)]
+        if r[1] == "no"
+        else r
         for r in rows
     ]
     return short, [BRIEF_NO_ROWS] if short != rows else []
