@@ -402,7 +402,8 @@ def _read_view(
     try:
         raw = fetcher(view_url(entry, view.view, chosen))
     except FetchRefused as e:
-        if e.code not in ("no_data", "http_error"):
+        # A missing tab answers 404 or with no data. Any other failure is the server's, not a renamed tab.
+        if e.code != "no_data" and e.status != 404:
             raise
         raise FetchRefused(
             e.code,
@@ -411,8 +412,55 @@ def _read_view(
             status=e.status,
         ) from e
     sheets = read_worksheets(raw.content)
+    _check_filters(entry.id, view, chosen, raw.content)
     _check_shows(entry.id, view, chosen, sheets)
     return raw, sheets
+
+
+def _filter_lists(node: Any) -> Iterator[Mapping[str, Any]]:
+    """Every filter the answer describes (``filtersJson``, wherever it sits)."""
+    if isinstance(node, Mapping):
+        if isinstance(text := node.get("filtersJson"), str):
+            try:
+                found = json.loads(text)
+            except json.JSONDecodeError as e:
+                raise TableauLayoutError("the dashboard's filter list is not valid JSON") from e
+            yield from (f for f in found if isinstance(f, Mapping))
+        for value in node.values():
+            yield from _filter_lists(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _filter_lists(value)
+
+
+def _selected(found: Mapping[str, Any]) -> set[str]:
+    tuples = _get(found, "table", "tuples") or []
+    return {str(t["t"][0]["v"]) for t in tuples if t.get("s")}
+
+
+def _check_filters(dataset: str, view: TableauView, chosen: Mapping[str, str], body: bytes) -> None:
+    """Refuse an answer unless, by the dashboard's own filter list, each filter asked for has that one value
+    selected and applies to every worksheet read. An ignored or narrowed filter would otherwise be stored under the
+    value asked for."""
+    if not chosen:
+        return
+    filters = list(_filter_lists(split_chunks(body)))
+    for name, value in chosen.items():
+        picked = [(f, _selected(f)) for f in filters if f.get("fieldCaption") == name]
+        applied: set[str] = set()
+        for found, selected in picked:
+            if selected and selected != {value}:
+                raise TableauLayoutError(
+                    f"{dataset}: the tab {view.view} was asked for {name} = {value!r} and has "
+                    f"{', '.join(sorted(selected))} selected, so nothing was read"
+                )
+            if selected:
+                applied |= set(found.get("targetSheets") or [])
+        if missing := sorted(set(view.worksheets) - applied):
+            raise TableauLayoutError(
+                f"{dataset}: the tab {view.view} has no {name} filter set to {value!r} on {', '.join(missing)}, so "
+                "nothing was read; check the view's filters in the catalog entry"
+            )
 
 
 def _check_shows(

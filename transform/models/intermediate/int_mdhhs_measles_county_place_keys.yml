@@ -20,8 +20,8 @@ models:
   columns:
   - name: county
     data_type: varchar
-    description: 'The Michigan county of residence, by its plain name (e.g. Washtenaw, St. Joseph): MDHHS counts
-      cases "among county residents".'
+    description: The Michigan county, by its plain name (e.g. Washtenaw, St. Joseph). On reads with a year it is
+      the county of residence (MDHHS counts cases "among county residents"); the earlier dashboard did not say.
   - name: row_count
     data_type: bigint
     description: How many of the source's rows carry this label.

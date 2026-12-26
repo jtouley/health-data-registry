@@ -12,7 +12,7 @@ dimensions:
   column: county
   type: categorical
   non_additive: false
-  description: Michigan county of residence.
+  description: 'Michigan county the cases are assigned to: the county of residence on reads with a year.'
 - name: read_date
   column: read_date
   type: categorical
@@ -24,7 +24,7 @@ measures:
   column: total_cases
   kind: count
   unit: cases
-  description: Confirmed measles cases among county residents, outbreak cases included.
+  description: Confirmed measles cases MDHHS counts in the county, outbreak cases included.
 - name: outbreak_measles_cases
   column: outbreak_cases
   kind: count
@@ -65,3 +65,6 @@ series:
   measure: cases
   location_dimension: county
   time_dimension: year
+  asked_with:
+  - outbreak
+  - outbreaks

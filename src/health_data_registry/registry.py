@@ -11,6 +11,7 @@ import datetime as dt
 import functools
 import hashlib
 import logging
+import math
 import os
 import re
 from collections.abc import Iterable, Iterator, Mapping, Sequence
@@ -265,9 +266,9 @@ class TableauView(_Strict):
     # read. The view is read once for each value (each combination, for several filters), and every row keeps the
     # value it was read with under the filter's name.
     filters: Annotated[dict[str, list[str]], LATER] = {}
-    # What the data must show for the value asked: a data field -> the filter whose value it holds, checked on
-    # every record of the view that carries the field, and on at least one. A filter the dashboard ignored would
-    # otherwise be stored under the value asked for.
+    # Each read is checked against the dashboard's own filter list: the filter applies to every worksheet read and
+    # has that one value selected. This adds a check of the data itself: a data field -> the filter whose value it
+    # holds, on every record of the view that carries the field, and on at least one.
     shows: Annotated[dict[str, str], LATER] = {}
     # Which of a worksheet's marks are read: worksheet -> field -> the value it holds, or null for any value. A
     # map draws each place once per layer, and a table may print its totals beside its rows.
@@ -275,9 +276,12 @@ class TableauView(_Strict):
 
     @model_validator(mode="after")
     def _selection(self) -> TableauView:
-        if self.filters and not self.shows:
+        # Each combination of values is one page load on the publisher's host.
+        if len(self.filters) > 3 or math.prod(len(v) for v in self.filters.values()) > 24:
+            raise ValueError("filters take at most 3 filters and 24 combinations of their values")
+        if reserved := sorted({"view", "worksheet", "period"} & set(self.filters)):
             raise ValueError(
-                "a view with filters declares what its data shows, so an ignored filter is caught"
+                f"filters can't be named {reserved[0]}: the adapter writes that field on every row"
             )
         for name, values in self.filters.items():
             if not name.strip() or not values or any(not v.strip() for v in values):
@@ -922,6 +926,12 @@ class History(_Strict):
     # Publisher fields only the stored reads hold: the publisher replaced the page that sent them. The contract
     # still reads them from those reads, and the drift check doesn't ask the publisher for them.
     retired_fields: list[str] = Field(default_factory=list)
+    # Key fields the registry began to write after some reads were stored (a dashboard filter's value): those reads
+    # hold none, and are still read, with the field empty.
+    added_fields: list[str] = Field(default_factory=list)
+    # With latest_of_each: the fields that name one published table (a split of one year). The newest read that has
+    # a table replaces it whole, so a category the publisher took out of it is not served beside the new figures.
+    replaced_whole_by: list[str] = Field(default_factory=list)
 
 
 class CatalogEntry(_Strict):
@@ -5222,6 +5232,13 @@ def _check_history_key(entry: CatalogEntry, contract: Contract) -> None:
         raise RegistryError(
             f"{entry.id}: history.retired_fields names {unknown[0]!r}, which the source doesn't read"
         )
+    for name in ("added_fields", "replaced_whole_by"):
+        if unknown := [f for f in getattr(entry.history, name) if f not in entry.history.key]:
+            raise RegistryError(
+                f"{entry.id}: history.{name} names {unknown[0]!r}, which is not in history.key"
+            )
+    if entry.history.replaced_whole_by and entry.history.keep != "latest_of_each":
+        raise RegistryError(f"{entry.id}: history.replaced_whole_by only applies to keep: latest_of_each")
     if len(set(entry.history.key)) != len(entry.history.key):
         raise RegistryError(f"{entry.id}: history.key names a field twice")
 

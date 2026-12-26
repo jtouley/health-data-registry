@@ -65,6 +65,19 @@ models:
           contract: contracts/mdhhs_measles_breakdowns.odcs.yaml
           checks: Every row read carries its figure.
   - odcs_check:
+      name: mdhhs_measles_breakdowns_split_percents_add_to_100
+      arguments:
+        measure_sql: SELECT COUNT(*) FROM (SELECT worksheet, year FROM {object} GROUP BY worksheet, year HAVING
+          SUM(percent) NOT BETWEEN 99 AND 101)
+        condition: measured = 0
+      config:
+        severity: error
+        meta:
+          dimension: consistency
+          rule: split_percents_add_to_100
+          contract: contracts/mdhhs_measles_breakdowns.odcs.yaml
+          checks: Each split is shares of the same cases, so its percents add to about 100 (read as 0 to 100).
+  - odcs_check:
       name: mdhhs_measles_breakdowns_fill_rate_cases
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("cases" IS NULL OR trim(CAST("cases"
@@ -89,7 +102,8 @@ models:
           dimension: completeness
           rule: fill_rate_percent
           contract: contracts/mdhhs_measles_breakdowns.odcs.yaml
-          checks: No row has a value for the category's share of the split's cases, as MDHHS publishes it (percent).
+          checks: No row has a value for the category's share of the split's cases, as MDHHS publishes it, from
+            0 to 100 (the scale read 2026-12-26).
   columns:
   - name: view
     data_type: varchar
@@ -144,7 +158,8 @@ models:
       missing_codes: []
   - name: percent
     data_type: double
-    description: The category's share of the split's cases, as MDHHS publishes it (percent).
+    description: The category's share of the split's cases, as MDHHS publishes it, from 0 to 100 (the scale read
+      2026-12-26).
     meta:
       logical_type: number
       physical_type: DOUBLE

@@ -83,8 +83,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'The Michigan county of residence, by its plain name (e.g. Washtenaw, St. Joseph): MDHHS counts
-      cases "among county residents".'
+    description: The Michigan county, by its plain name (e.g. Washtenaw, St. Joseph). On reads with a year it is
+      the county of residence (MDHHS counts cases "among county residents"); the earlier dashboard did not say.
     primaryKey: true
     primaryKeyPosition: 1
     examples:
@@ -113,8 +113,8 @@ schema:
     physicalType: BIGINT
     logicalType: integer
     required: false
-    description: All confirmed measles cases among county residents, including outbreak cases, as MDHHS defines
-      Total Cases.
+    description: All confirmed measles cases, outbreak cases included, as MDHHS defines Total Cases; on reads of
+      the earlier dashboard, the total it reported.
     customProperties:
     - property: role
       value: measure

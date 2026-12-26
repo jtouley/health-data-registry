@@ -47,7 +47,6 @@ from pathlib import Path
 from typing import Any, Final, Literal
 
 from health_data_registry import __version__, deadline, history, naming, research_tags
-from health_data_registry.adapters.tableau import PERIOD_FIELD
 from health_data_registry.fetch import require_installed
 from health_data_registry.history import METADATA, Read
 from health_data_registry.registry import CatalogEntry, Dataset, Registry, load_registry
@@ -416,19 +415,14 @@ def _history_left_out(ds: Dataset, manifest: dict[str, Any], digest: str) -> str
         return "its rows don't match the manifest that names its pages"
     held = set(manifest.get("fields") or [])
     key = ds.entry.history.key if ds.entry.history else []
-    # What the adapter writes from the catalog (a view's period, a filter's value) is on no read made before the
-    # view declared it: such a read keeps its rows, with that field empty.
-    if not set(key) - _declared_tags(ds) <= held <= _publisher_fields(ds):
+    # A key field the catalog says was added later is on no earlier read: such a read keeps its rows, with that
+    # field empty.
+    added = set(ds.entry.history.added_fields) if ds.entry.history else set()
+    if not set(key) - added <= held <= _publisher_fields(ds):
         return (
             "stored for an earlier definition of this source's fields, which can't be read as the current one"
         )
     return None
-
-
-def _declared_tags(ds: Dataset) -> set[str]:
-    """The fields the adapter writes on rows from the catalog alone: the period and each dashboard filter's value."""
-    tableau = ds.entry.source.tableau
-    return {PERIOD_FIELD, *(name for view in (tableau.views if tableau else []) for name in view.filters)}
 
 
 def _publisher_fields(ds: Dataset) -> set[str]:

@@ -12,6 +12,7 @@ from typing import Any
 import duckdb
 import pytest
 
+from health_data_registry import analysis, history, tools
 from health_data_registry.adapters.extensions import ExtensionLayoutRefused, field_by_value
 from health_data_registry.cli import _drift
 from health_data_registry.history import METADATA
@@ -44,6 +45,7 @@ def changed(dataset: str, at: int, **values: Any) -> list[dict[str, Any]]:
         (STATE, changed(STATE, 0, **{"SUM(cases (By!Date)) (alias)": None}), "no_empty_counts"),
         (WEEKLY, changed(WEEKLY, 0, **{"Case Date": "2026-01-04"}), "weeks_end_saturday"),
         (SPLITS, changed(SPLITS, 0, **{"AGG(% age) (alias)": "150"}), "percent_in_range"),
+        (SPLITS, changed(SPLITS, 0, **{"AGG(% age) (alias)": "0.5"}), "split_percents_add_to_100"),
         (STATUS, changed(STATUS, 0, **{"Transmission status (alias)": "Elevated"}), "status_known"),
     ],
 )
@@ -106,3 +108,51 @@ def test_the_drift_check_asks_the_publisher_only_for_what_it_still_sends() -> No
     assert "SUM(County case count) (alias)" in _drift(
         ds, reads, set(reads) - ours - {"SUM(County case count) (alias)"}
     )
+
+
+def test_a_category_the_dashboard_took_out_of_a_split_is_no_longer_served() -> None:
+    rule = registry().get(SPLITS).entry.history
+    assert rule is not None
+
+    def row(category: str, cases: str, year: str = "2026") -> dict[str, str]:
+        return {"view": "Caseinformation", "worksheet": "Hospitalized", "Year (str)": year,
+                "Hospitalized (alias)": category, "SUM(cases (By!Hospitalization)) (alias)": cases}  # fmt: skip
+
+    reads = [
+        history.Read("2026-01-01", [row("Yes", "2"), row("Unknown", "1"), row("Yes", "5", "2025")]),
+        history.Read("2026-01-02", [row("Yes", "3")]),
+    ]
+    got = {(r["Year (str)"], r["Hospitalized (alias)"]) for r in history.serve(rule, reads).rows}
+    assert got == {("2026", "Yes"), ("2025", "Yes")}  # 2025 was not in the later read, so it stays
+
+
+@pytest.mark.parametrize(("condition", "outbreak"), [("measles", False), ("outbreak measles", True)])
+def test_outbreak_cases_answer_only_a_question_about_outbreaks(
+    tmp_path: Path, condition: str, outbreak: bool
+) -> None:
+    eng = engine(registry(), tmp_path, STATE, fixture_records(STATE))
+    got = tools.get_series(
+        registry(), eng, condition=condition, locations=["Michigan"], measure="cases", fmt="json"
+    )
+    assert (20 in {r[2] for r in got["rows"]}) is outbreak
+
+
+def test_weekly_cases_are_never_added_into_a_year_s_figure(tmp_path: Path) -> None:
+    """A week spanning New Year has a row under each year; the yearly tools leave weeks to get_series."""
+
+    def week(year: str, ending: str, cases: str) -> dict[str, str]:
+        return {"view": "Summary", "worksheet": "Epi curve table", "Year (str)": year, "Case Date": ending,
+                "SUM(cases (By!Date)) (alias)": cases, "hdr_read_date": "2026-01-08"}  # fmt: skip
+
+    records = [
+        week("2025", "2026-01-03", "3"),
+        week("2026", "2026-01-03", "2"),
+        week("2026", "2026-01-10", "4"),
+    ]
+    eng = engine(registry(), tmp_path, WEEKLY, records)
+    got = tools.get_series(registry(), eng, condition="weekly measles cases", source_id=WEEKLY, fmt="json")
+    assert [(str(r[1]), r[2]) for r in got["rows"]] == [("2026-01-03", 5), ("2026-01-10", 4)]
+    said = analysis.get_trend(
+        registry(), eng, condition="weekly measles cases", location="Michigan", source_id=WEEKLY, fmt="json"
+    )
+    assert "get_series only" in str(said)

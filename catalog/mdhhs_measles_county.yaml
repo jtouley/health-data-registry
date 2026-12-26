@@ -78,6 +78,8 @@ caveats:
   cases." (Outbreaks tab, read 2026-12-26) "Outbreak Cases have been identified as being part of an outbreak, defined
   as three or more linked cases." (Outbreaks tab, read 2026-12-26) Outbreak cases are part of total cases and are
   never added to them.'
+- 'The county is the county of residence on figures with a year (MDHHS: "among county residents"). The earlier dashboard,
+  whose reads have no year, did not say.'
 - Each figure is for the year picked in the dashboard's 'Select Year' filter (2025 or 2026), not a measles season.
 - Out-Wayne County reports exclude the City of Detroit, which has its own health department.
 - The dashboard doesn't say how Detroit's cases are counted in Wayne County figures.
@@ -115,6 +117,8 @@ history:
   - County (alias)
   - Year (str)
   keep: every_read
+  added_fields:
+  - Year (str)
   retired_fields:
   - c_Case Indicator (alias)
   - SUM(c_Total Cases Reported) (alias)

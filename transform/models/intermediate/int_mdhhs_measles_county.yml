@@ -117,8 +117,8 @@ models:
           dimension: completeness
           rule: fill_rate_total_cases
           contract: contracts/mdhhs_measles_county.odcs.yaml
-          checks: No row has a value for all confirmed measles cases among county residents, including outbreak
-            cases, as MDHHS defines Total Cases.
+          checks: No row has a value for all confirmed measles cases, outbreak cases included, as MDHHS defines
+            Total Cases; on reads of the earlier dashboard, the total it reported.
   - odcs_check:
       name: mdhhs_measles_county_fill_rate_outbreak_cases
       arguments:
@@ -166,8 +166,8 @@ models:
       missing_codes: []
   - name: county
     data_type: varchar
-    description: 'The Michigan county of residence, by its plain name (e.g. Washtenaw, St. Joseph): MDHHS counts
-      cases "among county residents".'
+    description: The Michigan county, by its plain name (e.g. Washtenaw, St. Joseph). On reads with a year it is
+      the county of residence (MDHHS counts cases "among county residents"); the earlier dashboard did not say.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -187,8 +187,8 @@ models:
       missing_codes: []
   - name: total_cases
     data_type: bigint
-    description: All confirmed measles cases among county residents, including outbreak cases, as MDHHS defines
-      Total Cases.
+    description: All confirmed measles cases, outbreak cases included, as MDHHS defines Total Cases; on reads of
+      the earlier dashboard, the total it reported.
     meta:
       logical_type: integer
       physical_type: BIGINT

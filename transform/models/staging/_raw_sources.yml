@@ -12917,8 +12917,9 @@ sources:
     columns:
     - name: County (alias)
       data_type: varchar
-      description: 'Publisher field County (alias), as text; read into county (The Michigan county of residence,
-        by its plain name (e.g. Washtenaw, St. Joseph): MDHHS counts cases "among county residents".)'
+      description: Publisher field County (alias), as text; read into county (The Michigan county, by its plain
+        name (e.g. Washtenaw, St. Joseph). On reads with a year it is the county of residence (MDHHS counts cases
+        "among county residents"); the earlier dashboard did not say.)
     - name: SUM(County case count) (alias)
       data_type: varchar
       description: Publisher field SUM(County case count) (alias), as text; read by staging (field_by_value) and

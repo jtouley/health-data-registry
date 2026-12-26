@@ -304,7 +304,8 @@ def _county_map(marker: str, year: str = "2026") -> bytes:
         # A negative alias index is the display text of that place in the string list (Tableau's encoding).
         "paneColumnsList": [pane(([], [-1]), ([], [-2]), ([], [-3]), ([], [-4]), ([], [-5]))],
     }
-    return boot({"Outbreak map": sheet}, {"cstring": ["Michigan", "Wayne", marker, "0", year]})
+    data = {"cstring": ["Michigan", "Wayne", marker, "0", year]}
+    return boot({"Outbreak map": sheet}, data, filters=(("Year (str)", year, ("Outbreak map",)),))
 
 
 def _measles(marker: str) -> Callable[[Registry], Publisher]:

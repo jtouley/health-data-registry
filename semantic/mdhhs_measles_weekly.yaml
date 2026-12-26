@@ -6,7 +6,8 @@ dimensions:
   type: time
   grain: week
   non_additive: false
-  description: The Saturday ending the week.
+  description: The Saturday ending the MMWR week (Sunday to Saturday).
+  bucket: mmwr_week
 - name: year
   column: year
   type: time
@@ -31,9 +32,14 @@ metrics:
   uncertainty_reason: A count, with no interval.
 series:
 - condition: measles
-  label: Measles cases in Michigan by week (MDHHS)
+  label: Weekly measles cases in Michigan, by week ending Saturday (MDHHS)
   metric: weekly_measles_cases
   measure: cases
   place_coverage: Michigan statewide (as MDHHS reports it)
   place_is: Michigan
   time_dimension: week_ending
+  asked_with:
+  - weekly
+  - week
+  - weeks
+  - MMWR

@@ -43,8 +43,8 @@ schema:
       condition:
         none: The catalog declares no condition for this source.
       time:
-        column: week_ending
-        grain: week
+        column: year
+        grain: year
   properties:
   - name: view
     physicalType: VARCHAR

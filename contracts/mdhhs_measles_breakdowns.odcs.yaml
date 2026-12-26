@@ -134,7 +134,8 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: The category's share of the split's cases, as MDHHS publishes it (percent).
+    description: The category's share of the split's cases, as MDHHS publishes it, from 0 to 100 (the scale read
+      2026-12-26).
     customProperties:
     - property: role
       value: measure
@@ -190,6 +191,14 @@ schema:
     type: sql
     description: Every row read carries its figure.
     query: SELECT COUNT(*) FROM {object} WHERE cases IS NULL
+    mustBe: 0
+  - id: split_percents_add_to_100
+    dimension: consistency
+    severity: error
+    type: sql
+    description: Each split is shares of the same cases, so its percents add to about 100 (read as 0 to 100).
+    query: SELECT COUNT(*) FROM (SELECT worksheet, year FROM {object} GROUP BY worksheet, year HAVING SUM(percent)
+      NOT BETWEEN 99 AND 101)
     mustBe: 0
 customProperties:
 - property: licence

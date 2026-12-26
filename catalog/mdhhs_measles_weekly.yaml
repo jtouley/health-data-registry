@@ -81,6 +81,10 @@ history:
   - Case Date
   - Year (str)
   keep: latest_of_each
+  replaced_whole_by:
+  - view
+  - worksheet
+  - Year (str)
 contract: contracts/mdhhs_measles_weekly.odcs.yaml
 semantic_model: semantic/mdhhs_measles_weekly.yaml
 status: draft

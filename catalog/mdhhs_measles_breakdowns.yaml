@@ -101,6 +101,10 @@ history:
   - Hospitalized (alias)
   - vaccination_status (group) (alias)
   keep: latest_of_each
+  replaced_whole_by:
+  - view
+  - worksheet
+  - Year (str)
 contract: contracts/mdhhs_measles_breakdowns.odcs.yaml
 semantic_model: semantic/mdhhs_measles_breakdowns.yaml
 status: draft

@@ -86,3 +86,6 @@ series:
   place_coverage: Michigan statewide (as MDHHS reports it)
   place_is: Michigan
   time_dimension: year
+  asked_with:
+  - outbreak
+  - outbreaks
