@@ -153,6 +153,19 @@ jobs:
           enable-cache: false
       - name: Install dependencies (locked)
         run: uv sync --locked --no-dev --extra browser
+      # A job can start, or be run again, after a later deploy: an older release never writes over a newer copy.
+      - name: Check the server still runs this release
+        run: |
+          python3 -I - <<'PY'
+          import json, sys, tomllib, urllib.request
+
+          project = tomllib.load(open("pyproject.toml", "rb"))
+          url = project["tool"]["health-data-registry"]["HDR_PUBLIC_URL"].removesuffix("/mcp") + "/healthz"
+          with urllib.request.urlopen(url, timeout=60) as reply:
+              served = json.load(reply).get("version")
+          if served != project["project"]["version"]:
+              sys.exit(f"::error::The server runs {served!r}, not this job's release. Nothing read or written.")
+          PY
       - name: Fill ${{ matrix.source }}
         env:
           HF_TOKEN: ${{ github.ref == 'refs/heads/main' && (secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN) || '' }} # main only
@@ -161,9 +174,9 @@ jobs:
         run: uv run --no-sync health-data-registry ingest "$SOURCE" ${UNREAD:+"$UNREAD"} ${KEEP:+"$KEEP"}
 
   # A release the server now runs may not read a copy until its fill passes, and the weekly crawl report counts an
-  # earlier run of the month as that pull, so a failed fill after a deploy opens an issue of its own.
+  # earlier run of the month as that pull, so a failed fill after a deploy goes where a failed deploy does.
   report-failure:
-    name: Open or update the fill-failure issue
+    name: Open or update the deploy-failure issue
     needs: [plan, fill]
     if: ${{ failure() && inputs.release }}
     runs-on: ubuntu-latest
@@ -177,11 +190,11 @@ jobs:
           persist-credentials: false
           sparse-checkout: scripts/alert_issue.sh
           sparse-checkout-cone-mode: false
-      - name: Open or comment on the fill-failure issue
+      - name: Open or comment on the deploy-failure issue
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          TITLE: "Private-store fill after a deploy failed"
+          TITLE: "Space deploy failed" # deploy-space.yml's own issue
           LABELS: "type: ci,area: hosted,priority: p1"
         run: |
           scripts/alert_issue.sh "The fill after a Space deploy failed: $RUN_URL

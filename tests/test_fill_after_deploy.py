@@ -7,6 +7,7 @@ Synthetic pages and records only; every store here is a temporary folder.
 from __future__ import annotations
 
 import json
+import runpy
 from pathlib import Path
 from typing import Any
 
@@ -100,3 +101,27 @@ def test_each_space_deploy_starts_the_fill_and_a_failed_one_is_reported() -> Non
     report = workflow_jobs("fill-private.yml")["report-failure"]
     assert report["needs"] == ["plan", "fill"] and report["if"] == "${{ failure() && inputs.release }}"
     assert report["permissions"] == {"contents": "read", "issues": "write"}
+    deploy = workflow_jobs("deploy-space.yml")["report-failure"]["steps"][-1]["env"]
+    assert report["steps"][-1]["env"]["TITLE"] == deploy["TITLE"]
+
+
+@pytest.mark.parametrize(("served", "stops"), [("9.8.7", False), ("9.9.0", True), (None, True)])
+def test_a_job_stops_when_the_server_no_longer_runs_its_release(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, served: str | None, stops: bool
+) -> None:
+    steps = workflow_jobs("fill-private.yml")["fill"]["steps"]
+    (step,) = [s for s in steps if s.get("name") == "Check the server still runs this release"]
+    assert steps.index(step) == len(steps) - 2  # straight before the fill
+    script = tmp_path / "check.py"
+    script.write_text(step["run"].split("<<'PY'\n", 1)[1].rsplit("PY", 1)[0], encoding="utf-8")
+    (tmp_path / "healthz").write_text(json.dumps({"version": served}), encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text(
+        f'[project]\nversion = "9.8.7"\n[tool.health-data-registry]\nHDR_PUBLIC_URL = "{tmp_path.as_uri()}/mcp"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    if not stops:
+        runpy.run_path(str(script))
+        return
+    with pytest.raises(SystemExit, match="not this job's release"):
+        runpy.run_path(str(script))
