@@ -113,6 +113,7 @@ ALWAYS_WRITTEN: dict[str, set[str]] = {
         "suppression_marks",
         "trailing_total",
     },
+    "PrintedNotes": {"max_chars"},
     "PostRequest": {"bodies", "encoding", "method", "params"},
     "PrintedField": {"field", "pattern", "row"},
     "QueryYears": {"echo_field", "first", "last", "param"},

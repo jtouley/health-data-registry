@@ -1500,6 +1500,13 @@ class Reconcile(Strict):
 LONG_FIELDS: Final[tuple[str, str]] = ("column_header", "cell_text")
 
 
+class PrintedNotes(Strict):
+    """Keep what each document prints below its table (legend, footnotes, notes), word for word, in the snapshot's
+    manifest (adapters/pdf_table.py). No row changes."""
+
+    max_chars: int = cap(8_000, ceiling=20_000)  # per document; longer text is cut there and said to be cut
+
+
 class PdfTableConfig(Strict):
     """Text PDFs linked from an index page (``api_url``), or each from its own declared item page, tables rebuilt
     from word positions and borders, or from their drawn cell grid.
@@ -1519,6 +1526,7 @@ class PdfTableConfig(Strict):
     # (group, label, column_header, cell_text), for tables whose headers change from document to document.
     layout: Literal["wide", "long"] = "wide"
     reconcile: Reconcile | None = None
+    printed_notes: Annotated[PrintedNotes | None, LATER] = None
     live: PdfLive = Field(default_factory=PdfLive)
     max_pdf_bytes: int = cap(10_000_000, ceiling=50_000_000)
     max_pdf_pages: int = cap(30, ceiling=200)
@@ -1552,6 +1560,12 @@ class PdfTableConfig(Strict):
             raise ValueError(
                 "item pages are read in their declared order; live.order_by must be 'listed' with them"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _notes_need_rows(self) -> PdfTableConfig:
+        if self.printed_notes is not None and self.table.lines is not None:
+            raise ValueError("printed_notes is not read for a table of one measure to a line (table.lines)")
         return self
 
     @model_validator(mode="after")

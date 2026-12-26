@@ -25,7 +25,7 @@ import datetime as dt
 import functools
 import statistics
 from collections import Counter, defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -37,11 +37,13 @@ from health_data_registry.publisher_advice import Read
 from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import (
     Column,
+    Contract,
     Dataset,
     GenericSeries,
     Registry,
     Series,
     label_key,
+    label_key_sql,
 )
 from health_data_registry.tools import (
     Fmt,
@@ -57,6 +59,8 @@ from health_data_registry.tools import (
     named_advice_notes,
     row_case_status,
     series_for,
+    spelled_years,
+    spelling_note,
     unknown_condition,
 )
 
@@ -180,7 +184,7 @@ def roles(ds: Dataset, s: Series) -> Roles | None:
         later=later,
         original_flag=oflag.name if oflag else None,
         later_flag=lflag.name if lflag else None,
-        order=printed[1] if printed else None,
+        order=printed.order_by if printed else None,
     )
 
 
@@ -228,6 +232,7 @@ class Fetched(NamedTuple):
     level_ok: bool  # whether the weekly mart's place_level could be read here
     later_table_last: int | None  # the later year's tables' last week, over every condition
     weeks: list[int]  # the reference year's weeks that print this condition, in any place
+    spellings: list[tuple[int, str]]  # (year, the label as printed) read as this condition, in year order
 
 
 def _fetch(
@@ -238,6 +243,7 @@ def _fetch(
     label: str,
     year: int,
     places: Mapping[Any, str] | None = None,
+    week: int | None = None,
 ) -> Fetched:
     """The source's pairs for one condition label, reference year `year`, from the dbt pair model's own SQL
     (transform_gen.publication_pairs, the SQL of int_<id>_publication_pairs) run over the engine's rows: the
@@ -261,11 +267,19 @@ def _fetch(
     calendar = ", ".join(f"({int(y)}, {int(w)})" for y, w in weeks)
     cal_period, cal_order = CALENDAR_COLUMNS["mmwr_calendar"]
     asked = list(places or {})
+    # What limits the rows whose pairs are shown: the two years, the condition and, when one is asked, the week.
+    known: dict[str, Collection[Any]] = {r.year: (year, year + 1), r.condition: (label,)}
+    if week is not None:
+        known[r.week] = (week,)
     # Trusted SQL from parts built here (tools._sql): quoted contract identifiers, the contract's own declared
     # expressions, whole numbers computed here, and bound values.
+    # The condition is matched as the pair model keys it (registry.label_key), so a label the publisher re-cased
+    # between the two years is read from both (#435).
+    same = label_key_sql(_q(r.condition))
+    key = label_key(label)
     prelude = [
-        _sql("t AS (SELECT * FROM", _q(ds.id), "WHERE", _q(r.condition), "= ? AND", _q(r.year), "IN (?, ?))"),
-        _sql("i AS (SELECT t.*,", exprs + prov, "FROM t)"),
+        _sql("t AS (SELECT * FROM", _q(ds.id), "WHERE", same, "= ? AND", _q(r.year), "IN (?, ?))"),
+        *_headed(ds, exprs, prov, known),
         _sql("i2 AS (SELECT i.*,", level if level_ok and level else "NULL", "AS _level FROM i)"),
         _sql("i3 AS (SELECT * FROM i2", ("WHERE " + _q(r.area) + " IN (" + ", ".join("?" for _ in asked) + "))")
              if places is not None else ")"),
@@ -276,23 +290,53 @@ def _fetch(
         ds, rows="i3", reach="rr", calendar="cc", printed="i2", carry=["_level"], prelude=prelude,
         where=" where k.p = ?",
     )  # fmt: skip
-    got_cols, got = engine.select(ds.id, sql, [label, year, year + 1, *asked, year, year + 1, year])
+    got_cols, got = engine.select(ds.id, sql, [key, year, year + 1, *asked, year, year + 1, year])
     rows = [dict(zip(got_cols, row, strict=True)) for row in got]
     # How far the later tables reach (every condition) and which weeks the year prints this condition (every
     # place): the default week and the answer's notes, whatever places were asked for.
     sql = _sql(
         "SELECT max(", _q(r.week), ") FILTER (WHERE", _q(r.year), "= ?), list(DISTINCT", _q(r.week),
-        ") FILTER (WHERE", _q(r.year), "= ? AND", _q(r.condition), "= ?) FROM", _q(ds.id), "WHERE", _q(r.year),
+        ") FILTER (WHERE", _q(r.year), "= ? AND", same, "= ?) FROM", _q(ds.id), "WHERE", _q(r.year),
         "IN (?, ?)",
     )  # fmt: skip
-    _c, reach = engine.select(ds.id, sql, [year + 1, year, label, year, year + 1])
+    _c, reach = engine.select(ds.id, sql, [year + 1, year, key, year, year + 1])
     last, own = reach[0] if reach else (None, None)
     return Fetched(
         rows,
         level_ok,
         int(last) if last is not None else None,
         sorted(int(w) for w in own or [] if w is not None),
+        spelled_years(engine, ds, r.condition, r.year, key, (year, year + 1)),
     )
+
+
+def _may_read_out_of_order(contract: Contract, known: Mapping[str, Collection[Any]]) -> bool:
+    """Whether rows limited to `known` (column -> the values asked for) can come from a table some printedUnder
+    column lists outOfOrder: a listed table is ruled out only by a column it names that the question limits to
+    other values."""
+    return any(
+        all(value in known.get(name, (value,)) for name, value in table)
+        for c in contract.columns
+        if c.printed_under
+        for table in c.printed_under.out_of_order
+    )
+
+
+def _headed(ds: Dataset, exprs: str, prov: str, known: Mapping[str, Collection[Any]]) -> list[str]:
+    """The CTEs that end in `i`, the asked rows with the intermediate model's columns. A table printed out of heading
+    order takes each area's heading from every table of the source, not only the two years asked about, as the
+    model does (transform_gen.usual_heading_sql). That pass over the whole source runs only when the rows asked for
+    (`known`) can come from such a table."""
+    from health_data_registry.transform_gen import usual_heading_sql
+
+    odd = _may_read_out_of_order(ds.contract, known)
+    usual = usual_heading_sql(ds.contract, "_asked", "_every") if odd else None
+    name = "_asked" if usual else "i"
+    asked = _sql(name, "AS (SELECT t.*,", exprs + prov, "FROM t)")
+    if usual is None:
+        return [asked]
+    every = _sql("_every AS (SELECT", _q(ds.id) + ".*,", exprs, "FROM", _q(ds.id) + ")")
+    return [asked, every, _sql("i AS (", usual, ")")]
 
 
 class _Spec(NamedTuple):
@@ -475,6 +519,43 @@ def _finalized_source(registry: Registry, ds: Dataset, label: str) -> FinalSourc
                     areas, {v: v for v in areas.values()},
                 )  # fmt: skip
     return None
+
+
+def _header_words(label: str) -> str:
+    """A condition label with footnote marks, invisible characters, case, spacing and a trailing comma set aside."""
+    return " ".join(label_key(label.translate(dict.fromkeys(map(ord, "†‡§¶*")))).split()).rstrip(", ")
+
+
+def _unlinked_final(registry: Registry, ds: Dataset, label: str, year: int) -> tuple[str, list[str]]:
+    """What to say where a source finalizes this one but no link is declared for this condition: the cell's words and
+    the notes. A header is named where its words are the condition's; that alone never shows its figure."""
+    for fds in registry:
+        if not any(m.finalizes and m.finalizes.dataset == ds.id for m in fds.semantic.metrics):
+            continue
+        agency, held = fds.entry.agency, fds.entry.years
+        if year < held.start or (held.end is not None and year > held.end):
+            through = str(held.start) if held.end == held.start else f"{held.start} to {held.end or 'now'}"
+            return f"no finalized table for {year} is in the registry", [
+                f"{fds.id}: the registry lists {agency}'s finalized annual table for {through}, not for {year}."
+            ]
+        header = next(
+            (h for h in fds.entry.conditions.labels if _header_words(h) == _header_words(label)), None
+        )
+        if header is None:
+            return (
+                f"not shown: no column of the finalized table is linked to this condition; look in {fds.id}",
+                [
+                    f"{fds.id}: no column of {agency}'s finalized annual table is linked to '{label}' here. The table may "
+                    "print the condition under other words, or not at all: "
+                    f"describe_dataset(source_id='{fds.id}') lists its columns."
+                ],
+            )
+        return f"not shown: the finalized table is not linked to this condition yet; look in {fds.id}", [
+            f"{fds.id}: {agency}'s finalized annual table prints a column '{header}', but the registry has not declared "
+            f"that it counts the same condition as '{label}' here, so its figures are not shown beside these. Look "
+            f"there: get_series(condition='{header}', source_id='{fds.id}', year_start={year}, year_end={year})."
+        ]
+    return "no finalized table for this condition in the registry", []
 
 
 class FinalRows(NamedTuple):
@@ -690,9 +771,10 @@ def _with_final(
     """Attach the finalized table's figures where a source declares it finalizes this label; the notes it adds."""
     src = _finalized_source(registry, ds, label)
     if src is None:
+        state, notes = _unlinked_final(registry, ds, label, year)
         for p in pairs:
-            _set(p.row, final_state="no finalized table for this condition in the registry")
-        return []
+            _set(p.row, final_state=state)
+        return notes
     fds, weeks = src.dataset, weeks_in_mmwr_year(year)
     agency = fds.entry.agency
     if week < weeks:
@@ -939,11 +1021,16 @@ def _matches(
 ) -> list[tuple[Dataset, Series, Roles]]:
     seen: set[tuple[str, str]] = set()
     out: list[tuple[Dataset, Series, Roles]] = []
-    for ds, s in series_for(registry, condition, None, source_id):
+    asked = condition.strip()
+    # The spelling asked for first: labels that differ only as registry.label_key ignores are one condition (#435),
+    # so one series answers for them and no pair is shown twice.
+    for ds, s in sorted(
+        series_for(registry, condition, None, source_id), key=lambda m: m[1].condition != asked
+    ):
         r = roles(ds, s)
-        if r is None or (ds.id, s.condition) in seen:
+        if r is None or (ds.id, label_key(s.condition)) in seen:
             continue
-        seen.add((ds.id, s.condition))
+        seen.add((ds.id, label_key(s.condition)))
         out.append((ds, s, r))
     return out
 
@@ -1015,7 +1102,9 @@ def compare_publications(
                 if not places:
                     continue
             label = str(s.filters[r.label_key])
-            got, level_ok, later_table_last, own = _fetch(registry, engine, ds, r, label, year, places)
+            got, level_ok, later_table_last, own, spelled = _fetch(
+                registry, engine, ds, r, label, year, places, week
+            )
             m = engine.manifest(ds.id)
         except DeadlineExceeded:
             raise
@@ -1047,6 +1136,7 @@ def compare_publications(
         notes.append(
             _method(ds, r, year=year, week=w, default_week=week is None, later_table_last=later_table_last)
         )
+        notes += spelling_note(ds, spelled)
         if any(p.status == LABEL_NOT_PRINTED for p in pairs):
             later_labels = [
                 x

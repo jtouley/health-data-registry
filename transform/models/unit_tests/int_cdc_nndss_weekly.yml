@@ -1,0 +1,49 @@
+# Hand-written dbt unit test of the generated columns of int_cdc_nndss_weekly that read a label (the source contract's
+# labelCaseStatus, totalLabelEndings, notIncidence and caseStatusByCondition; #322, #215, #992). Case status and Total
+# are read from the label's ending only and never defaulted; the status declared for a year changes at CDC's
+# 2022/2023 boundary for clinical C. auris; only the declared screening label has a not_incidence_reason. 'Q fever,
+# Total' totals Acute and Chronic, not case statuses, so the two are kept apart. The last three made-up or real labels
+# guard against matching a status word anywhere but the ending.
+version: 2
+unit_tests:
+- name: int_cdc_nndss_weekly_reads_case_status_total_and_incidence_from_the_declarations
+  model: int_cdc_nndss_weekly
+  given:
+  - input: ref('stg_cdc_nndss_weekly')
+    rows:
+    - {states: OHIO, year: 2024, week: 1, label: "Coccidioidomycosis, total", sort_order: "000"}
+    - {states: OHIO, year: 2025, week: 1, label: "Coccidioidomycosis, Total", sort_order: "001"}
+    - {states: OHIO, year: 2025, week: 1, label: "Coccidioidomycosis, Confirmed", sort_order: "002"}
+    - {states: OHIO, year: 2025, week: 1, label: "Coccidioidomycosis, Probable", sort_order: "003"}
+    - {states: OHIO, year: 2025, week: 1, label: "Q fever, Total", sort_order: "004"}
+    - {states: OHIO, year: 2025, week: 1, label: "Q fever, Acute", sort_order: "005"}
+    - {states: OHIO, year: 2025, week: 1, label: "Q fever, Chronic", sort_order: "006"}
+    - {states: OHIO, year: 2025, week: 1, label: "Carbapenemase-Producing Organisms (CPO), Total", sort_order: "007"}
+    - {states: OHIO, year: 2025, week: 1, label: "Vibriosis (any species of the family Vibrionaceae, other than toxigenic Vibrio cholerae O1 or O139), Confirmed", sort_order: "008"}
+    - {states: OHIO, year: 2025, week: 1, label: "Vibriosis (any species of the family Vibrionaceae, other than toxigenic Vibrio cholerae O1 or O139), Probable", sort_order: "009"}
+    - {states: OHIO, year: 2025, week: 1, label: "Legionellosis", sort_order: "010"}
+    - {states: OHIO, year: 2025, week: 1, label: "Illness, Confirmed by laboratory", sort_order: "011"}
+    - {states: OHIO, year: 2025, week: 1, label: "Total confirmed cases", sort_order: "012"}
+    - {states: OHIO, year: 2022, week: 1, label: "Candida auris, clinical", sort_order: "013"}
+    - {states: OHIO, year: 2023, week: 1, label: "Candida auris, clinical", sort_order: "014"}
+    - {states: OHIO, year: 2022, week: 1, label: "Candida auris, screening", sort_order: "015"}
+    - {states: OHIO, year: 2023, week: 1, label: "Candida auris, screening", sort_order: "016"}
+  expect:
+    rows:
+    - {label: "Coccidioidomycosis, total", year: 2024, label_case_status: null, is_total_label: true, not_incidence_reason: null, declared_case_status: null}
+    - {label: "Coccidioidomycosis, Total", year: 2025, label_case_status: null, is_total_label: true, not_incidence_reason: null, declared_case_status: null}
+    - {label: "Coccidioidomycosis, Confirmed", year: 2025, label_case_status: "confirmed", is_total_label: false, not_incidence_reason: null, declared_case_status: null}
+    - {label: "Coccidioidomycosis, Probable", year: 2025, label_case_status: "probable", is_total_label: false, not_incidence_reason: null, declared_case_status: null}
+    - {label: "Q fever, Total", year: 2025, label_case_status: null, is_total_label: true, not_incidence_reason: null, declared_case_status: null}
+    - {label: "Q fever, Acute", year: 2025, label_case_status: null, is_total_label: false, not_incidence_reason: null, declared_case_status: null}
+    - {label: "Q fever, Chronic", year: 2025, label_case_status: null, is_total_label: false, not_incidence_reason: null, declared_case_status: null}
+    - {label: "Carbapenemase-Producing Organisms (CPO), Total", year: 2025, label_case_status: null, is_total_label: true, not_incidence_reason: null, declared_case_status: null}
+    - {label: "Vibriosis (any species of the family Vibrionaceae, other than toxigenic Vibrio cholerae O1 or O139), Confirmed", year: 2025, label_case_status: "confirmed", is_total_label: false, not_incidence_reason: null, declared_case_status: null}
+    - {label: "Vibriosis (any species of the family Vibrionaceae, other than toxigenic Vibrio cholerae O1 or O139), Probable", year: 2025, label_case_status: "probable", is_total_label: false, not_incidence_reason: null, declared_case_status: null}
+    - {label: "Legionellosis", year: 2025, label_case_status: null, is_total_label: false, not_incidence_reason: null, declared_case_status: null}
+    - {label: "Illness, Confirmed by laboratory", year: 2025, label_case_status: null, is_total_label: false, not_incidence_reason: null, declared_case_status: null}
+    - {label: "Total confirmed cases", year: 2025, label_case_status: null, is_total_label: false, not_incidence_reason: null, declared_case_status: null}
+    - {label: "Candida auris, clinical", year: 2022, label_case_status: null, is_total_label: false, not_incidence_reason: null, declared_case_status: "confirmed and probable cases"}
+    - {label: "Candida auris, clinical", year: 2023, label_case_status: null, is_total_label: false, not_incidence_reason: null, declared_case_status: "confirmed cases only"}
+    - {label: "Candida auris, screening", year: 2022, label_case_status: null, is_total_label: false, not_incidence_reason: "people found to carry C. auris on screening swabs (colonisation), not new cases of disease in the population", declared_case_status: null}
+    - {label: "Candida auris, screening", year: 2023, label_case_status: null, is_total_label: false, not_incidence_reason: "people found to carry C. auris on screening swabs (colonisation), not new cases of disease in the population", declared_case_status: "confirmed cases only"}

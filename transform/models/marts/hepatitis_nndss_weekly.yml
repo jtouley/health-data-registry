@@ -4,8 +4,8 @@ models:
 - name: hepatitis_nndss_weekly
   description: 'One row per reporting area, MMWR year, MMWR week and hepatitis label: every row of fct_cdc_nndss_weekly
     whose condition is one of the sixteen labels its view declares, none removed among them, none changed or added.
-    The source contract declares no row key, so none is declared or tested here. Summary areas are marked by is_total_row
-    and are never added to the jurisdictions they sum.'
+    The mart''s key (candidateKey) is tested here as a warning. Summary areas are marked by is_total_row and are
+    never added to the jurisdictions they sum.'
   config:
     materialized: table
     contract:
@@ -16,7 +16,7 @@ models:
   meta:
     contract: contracts/models/hepatitis_nndss_weekly.odcs.yaml
     contract_id: hepatitis_nndss_weekly
-    contract_version: 0.4.0
+    contract_version: 0.5.0
     primary_key: []
     conformed_dimensions:
       place:
@@ -41,6 +41,16 @@ models:
           ''Hepatitis B, perinatal infection'', ''Hepatitis C, acute, Confirmed'', ''Hepatitis C, acute, Probable'',
           ''Hepatitis C, chronic, Confirmed'', ''Hepatitis C, chronic, Probable'', ''Hepatitis C, perinatal, Confirmed'',
           ''Hepatitis C, perinatal infection'')'
+  - one_row_per_key:
+      name: hepatitis_nndss_weekly_candidate_key_holds
+      arguments:
+        columns:
+        - reporting_area
+        - mmwr_year
+        - mmwr_week
+        - condition
+      config:
+        severity: warn
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
       name: hepatitis_nndss_weekly_no_respelt_condition_left_out
       arguments:
@@ -136,8 +146,9 @@ models:
       or DC), part of a state (New York without New York City, the source contract''s partialPlaces), city (New
       York City), territory (a jurisdiction printed under US TERRITORIES), territories combined (US TERRITORIES),
       non-US residents, or all reported cases (TOTAL: US residents, territories and non-US residents). A row printed
-      under no heading, or under a summary row rather than a census division, keeps its row and says so here. Compare
-      places of one level only.'
+      under no heading, or under a summary row rather than a census division, keeps its row and says so here. CDC
+      printed the tables of MMWR 2023 week 12 in alphabetical order, so there an area''s heading is the one it has
+      in every other week (the source contract''s printedUnder). Compare places of one level only.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -329,6 +340,19 @@ models:
           quote_values: false
         config:
           severity: warn
+  - name: declared_case_status
+    data_type: varchar
+    description: 'The case status CDC''s own notes give this condition for the row''s MMWR year (the source contract''s
+      caseStatusByCondition): clinical C. auris counts confirmed and probable cases through 2022 and confirmed cases
+      only from 2023, so its counts are not one series across that change. Empty where the contract declares none,
+      never guessed.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: declared_case_status
+      unit: null
+      codes: []
+      missing_codes: []
   - name: counts_what
     data_type: varchar
     description: 'What the row''s counts count: ''deaths'' where the condition is COVID-19-associated pediatric

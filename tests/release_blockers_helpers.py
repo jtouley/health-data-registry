@@ -51,6 +51,7 @@ NNDSS_ROWS: list[dict[str, Any]] = [
     *(nndss("NEW JERSEY", CLIN, 2023, w, flag="-") for w in (50, 51, 52)),
     nndss("NEW JERSEY", CLIN, 2022, 52, m3="4"),
     nndss("New Jersey", CLIN, 2025, 52, m3="6"),
+    nndss("New Jersey", SCREEN, 2025, 52, m3="9"),  # CDC publishes both C. auris labels every week
     nndss("NEW JERSEY", CLIN, 2021, 52, m3="5"),
     # Michigan 2024, clinical and screening, at year end.
     nndss("MICHIGAN", CLIN, 2024, 52, m1="2", m3="21"),

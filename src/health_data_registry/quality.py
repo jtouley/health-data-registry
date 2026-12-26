@@ -33,8 +33,9 @@ What "not evaluated" covers (#156): a library invalidValues rule on a column wit
 (it blocks at error severity), because the rule judges that one column's values. A sql rule counts the rows its own
 query names, so on an all-empty column it counts none and passes: its guarantee is only "no row breaks this", and
 the column's fill-rate check is what says the column is empty. Every sql rule in the contracts is a count (COUNT, or
-a CASE over counts; tests/test_quality.py checks this), so none returns NULL over an empty table; were one to, NULL
-would be a rule error as above, and the rule should be rewritten as a count.
+a CASE over counts) or the size of the largest gap wrapped in coalesce(..., 0) (tests/test_quality.py checks this),
+so none returns NULL over an empty table; were one to, NULL would be a rule error as above. A gap is not a number
+of rows, so it reports no rows_affected.
 
 A run that leaves a check with no result proves nothing (issue #222). Every report carries the ids of the checks
 it was asked to run (`expected_checks`); an expected check with neither a result nor a rule error, a result whose
@@ -137,6 +138,7 @@ def _number(value: Any) -> bool:
 
 
 OBJECT = "{object}"
+_GAP_QUERY = re.compile(r"\s*SELECT\s+COALESCE\s*\(\s*MAX\s*\(", re.IGNORECASE)  # the largest gap, not rows
 # A SQL comment, a double-quoted name or a single-quoted string, matched left to right, so an apostrophe inside a
 # comment or a name (Men's) is never taken for the start of a string.
 _TOKEN = re.compile(r"--[^\n]*|/\*.*?\*/|\"(?:[^\"]|\"\")*\"|'(?:[^']|'')*'", re.DOTALL)
@@ -450,7 +452,10 @@ def measure(con: duckdb.DuckDBPyConnection, table: str, rule: Rule) -> tuple[flo
 
     value = float(row[0])
     counts = rule.metric in ("invalidValues", "nullValues") or (
-        rule.kind == "sql" and rule.comparator == "mustBe" and rule.bound == 0
+        rule.kind == "sql"
+        and rule.comparator == "mustBe"
+        and rule.bound == 0
+        and _GAP_QUERY.match(str(rule.query)) is None  # a gap is no number of rows (#89)
     )
     return value, int(value) if counts else None
 

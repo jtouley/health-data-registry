@@ -12,7 +12,7 @@ models:
   meta:
     contract: contracts/cdc_nndss_annual_tables.odcs.yaml
     contract_id: cdc_nndss_annual_tables
-    contract_version: 0.5.0
+    contract_version: 0.5.1
   data_tests:
   - odcs_check:
       name: cdc_nndss_annual_tables_has_rows
@@ -333,5 +333,11 @@ models:
     data_type: boolean
     description: 'True where the publisher''s cases_flag code is the one the contract declares as not reported (''—'',
       its noCasesCode): the value has no number and is never a zero.'
+    meta:
+      derived_from_contract: true
+  - name: not_incidence_reason
+    data_type: varchar
+    description: Why this condition's counts are not new cases of disease in the population (the contract's notIncidence),
+      so no rate per 100,000 people read from them is incidence; empty for every other label.
     meta:
       derived_from_contract: true

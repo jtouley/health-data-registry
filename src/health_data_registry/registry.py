@@ -1248,6 +1248,17 @@ class Excerpt:
 
 
 @dataclass(frozen=True)
+class PrintedUnder:
+    """customProperties.printedUnder (Column.printed_under). out_of_order: the printed tables whose row order isn't
+    heading order, each as (column, value) pairs over columns of within."""
+
+    heading: str
+    order_by: str
+    within: tuple[str, ...]
+    out_of_order: tuple[tuple[tuple[str, int | str], ...], ...] = ()
+
+
+@dataclass(frozen=True)
 class Column:
     name: str
     physical_type: str
@@ -1275,6 +1286,14 @@ class Column:
     partial_places: tuple[tuple[str, str], ...] = ()
     # Labels the publisher renamed between years: (later label, the earlier label it continues).
     renamed_labels: tuple[tuple[str, str], ...] = ()
+    # What a label's ending says about case status, on the condition column: (ending, status), e.g. (", Confirmed",
+    # "confirmed"). int_<id>'s <column>_case_status reads the ending only; a label with none has no status (#322).
+    label_case_status: tuple[tuple[str, str], ...] = ()
+    # The endings a label that totals others of its condition has (", Total"): int_<id>'s is_total_<column> (#322).
+    total_label_endings: tuple[str, ...] = ()
+    # The year column the contract's caseStatusByCondition is read by, on the condition column: int_<id>'s
+    # declared_case_status (#992).
+    case_status_year: str | None = None
     # The flag code the publisher's codebook defines as "no reported cases" (NNDSS: '-'). An empty count with it
     # has no number and keeps that meaning: never counted as 0, added up or turned into a rate (issue #173).
     no_cases_code: str | None = None
@@ -1352,8 +1371,9 @@ class Column:
     # same table (NNDSS: each state under its census division, each territory under 'US TERRITORIES'), an exact
     # structural fact of the table's printed order. (heading column, order column, columns one printed table is
     # within): the heading a row is printed under is the nearest row at or before it, in that order and within
-    # that table, whose heading column is filled. Generated into int_<id> as <column>_printed_under.
-    printed_under: tuple[str, str, tuple[str, ...]] | None = None
+    # that table, whose heading column is filled. Generated into int_<id> as <column>_printed_under. In a table
+    # listed outOfOrder, a row that is no heading takes the one heading its label has in the other tables.
+    printed_under: PrintedUnder | None = None
     # customProperties.excerpt: {maxChars, maxShare}, declared on a text column and no longer applied (Excerpt).
     excerpt: Excerpt | None = None
 
@@ -2340,6 +2360,7 @@ _PAIR_PROPS = (
     "incidenceCounterpart",
     "countsDeaths",
     "codeList",
+    "labelCaseStatus",
 )
 
 
@@ -2403,6 +2424,15 @@ def _pairs(value: Any, where: str) -> tuple[tuple[str, str], ...]:
     return tuple((str(k), str(v)) for k, v in value.items())
 
 
+def _endings(value: Any, where: str) -> tuple[str, ...]:
+    """customProperties.totalLabelEndings: a list of label endings, each non-empty text."""
+    if value is None:
+        return ()
+    if not isinstance(value, list) or not value or not all(isinstance(v, str) and v.strip() for v in value):
+        raise RegistryError(f"{where}: totalLabelEndings is a list of the endings a total's label has")
+    return tuple(value)
+
+
 def _percent_sign(value: Any, ptype: str, where: str) -> bool:
     if not isinstance(value, bool) or (value and ptype != "DOUBLE"):
         raise RegistryError(f"{where}: percentSign is true or false, and true only on a DOUBLE column")
@@ -2431,14 +2461,38 @@ def _period_spans(value: Any, ptype: str, role: str, where: str) -> tuple[tuple[
     return spans
 
 
-def _printed_under(value: Any, ptype: str, role: str, where: str) -> tuple[str, str, tuple[str, ...]] | None:
-    """customProperties.printedUnder: {heading, orderBy, within}, on a text dimension (a place column)."""
+def _out_of_order(value: Any, within: list[str], where: str) -> tuple[tuple[tuple[str, int | str], ...], ...]:
+    """printedUnder's outOfOrder: a non-empty list of printed tables, each once, all naming the same columns."""
+    words = (
+        f"{where}: printedUnder's outOfOrder lists the printed tables whose rows aren't in heading order, each "
+        "once, naming the same columns of within with the number or text each has there, such as "
+        "{year: 2023, week: 12}"
+    )
+    if not isinstance(value, list) or not value or not all(isinstance(t, Mapping) and t for t in value):
+        raise RegistryError(words)
+    columns = set(value[0])
+    if not columns <= set(within) or any(set(t) != columns for t in value):
+        raise RegistryError(words)
+    if not all(type(v) in (int, str) for t in value for v in t.values()):
+        raise RegistryError(words)
+    tables = tuple(tuple((n, t[n]) for n in within if n in t) for t in value)
+    if len(set(tables)) != len(tables):
+        raise RegistryError(words)
+    return tables
+
+
+def _printed_under(value: Any, ptype: str, role: str, where: str) -> PrintedUnder | None:
+    """customProperties.printedUnder: {heading, orderBy, within, outOfOrder?}, on a text dimension (a place
+    column)."""
     if value is None:
         return None
     if ptype != "VARCHAR" or role != "dimension":
         raise RegistryError(f"{where}: printedUnder belongs on a text (VARCHAR) dimension column")
-    if not isinstance(value, Mapping) or set(value) != {"heading", "orderBy", "within"}:
-        raise RegistryError(f"{where}: printedUnder holds exactly heading, orderBy and within")
+    if not isinstance(value, Mapping) or set(value) - {"outOfOrder"} != {"heading", "orderBy", "within"}:
+        raise RegistryError(
+            f"{where}: printedUnder holds exactly heading, orderBy and within, with outOfOrder beside them if "
+            "it has one"
+        )
     heading, order_by, within = value["heading"], value["orderBy"], value["within"]
     if (
         not isinstance(heading, str)
@@ -2451,20 +2505,27 @@ def _printed_under(value: Any, ptype: str, role: str, where: str) -> tuple[str, 
             f"{where}: printedUnder names its heading column and order column, and lists the columns one printed "
             "table is within"
         )
-    return heading, order_by, tuple(within)
+    odd = _out_of_order(value["outOfOrder"], within, where) if "outOfOrder" in value else ()
+    return PrintedUnder(heading, order_by, tuple(within), odd)
 
 
 def _check_printed_under(contract_id: str, cols: list[Column]) -> None:
-    names = {c.name for c in cols}
+    types = {c.name: c.physical_type for c in cols}
+    fits = {int: ("BIGINT", "INTEGER"), str: ("VARCHAR",)}
     for c in cols:
-        if c.printed_under is None:
+        if (under := c.printed_under) is None:
             continue
-        heading, order_by, within = c.printed_under
-        unknown = [n for n in (heading, order_by, *within) if n not in names]
+        unknown = [n for n in (under.heading, under.order_by, *under.within) if n not in types]
         if unknown:
             raise RegistryError(
                 f"{contract_id}.{c.name}: printedUnder names {unknown[0]}, which is not a column"
             )
+        for name, value in (pair for table in under.out_of_order for pair in table):
+            if types[name] not in fits[type(value)]:
+                raise RegistryError(
+                    f"{contract_id}.{c.name}: printedUnder's outOfOrder gives {name} the value {value!r}, which "
+                    f"a {types[name]} column can't hold"
+                )
 
 
 def _meaning(value: Any, role: str, where: str) -> tuple[str, str] | None:
@@ -2749,6 +2810,9 @@ def parse_contract(doc: Mapping[str, Any], *, expected_id: str) -> Contract:
                 label_links=_label_links(cp.get("labelCrosswalk"), f"{expected_id}.{name}.labelCrosswalk"),
                 no_cases_code=None if zero is None else str(zero),
                 may_be_empty=may_be_empty,
+                label_case_status=pairs["labelCaseStatus"],
+                total_label_endings=_endings(cp.get("totalLabelEndings"), f"{expected_id}.{name}"),
+                case_status_year=_text(cp.get("caseStatusYear")),
                 thousands_separator=sep,
                 percent_sign=_percent_sign(cp.get("percentSign", False), ptype, f"{expected_id}.{name}"),
                 asked_as=_asked_as(cp.get("askedAs"), ptype, role, f"{expected_id}.{name}"),
@@ -3285,6 +3349,10 @@ class Metric(_Strict):
     aggregation: Literal["sum", "none", "cumulative_latest"]
     exclude_total_rows: bool = True
     filters: list[str] = Field(default_factory=list)
+    # A dimension on the contract's place column: keep only the rows of the place the contract declares as the
+    # nation (conformedDimensions, level nation), matched as every label is (label_key_sql), so the semantic model
+    # never cleans or spells the label itself. Added to `filters` when the dataset loads.
+    nation_row: str | None = None
     # The publisher's own bounds, or "none" with uncertainty_reason saying why there are none to return.
     uncertainty: Uncertainty | Literal["none"] | None = None
     uncertainty_reason: str | None = None
@@ -4296,12 +4364,42 @@ def filter_pins(filters: Sequence[str], dimensions: Sequence[Dimension]) -> froz
     return frozenset(d.name for d in dimensions if d.column.casefold() in cols)
 
 
+def metric_pins(metric: Metric, dimensions: Sequence[Dimension]) -> frozenset[str]:
+    """filter_pins for a metric, its nation_row included: that filter fixes the dimension to one place."""
+    own = {metric.nation_row} if metric.nation_row else set()
+    return filter_pins(metric.filters, dimensions) | own
+
+
+def with_nation_rows(dataset_id: str, contract: Contract, semantic: SemanticModel) -> SemanticModel:
+    """Each metric's nation_row written into its filters, from the contract's own declared nation label."""
+    if not any(m.nation_row for m in semantic.metrics):
+        return semantic
+    conformed = contract.conformed
+    nation = {label_key(p.label) for p in contract.conformed_places if p.level == "nation" and p.label}
+    metrics = []
+    for m in semantic.metrics:
+        if m.nation_row is None:
+            metrics.append(m)
+            continue
+        where = f"{dataset_id}: metric {m.name} nation_row"
+        column = next((d.column for d in semantic.dimensions if d.name == m.nation_row), None)
+        if conformed is None or column is None or column != conformed.column or len(nation) != 1:
+            raise RegistryError(
+                f"{where} names the dimension on the column conformedDimensions.place reads, and that "
+                "declaration names one nation label"
+            )
+        quoted, label = column.replace('"', '""'), next(iter(nation)).replace("'", "''")
+        predicate = f"{label_key_sql(chr(34) + quoted + chr(34))} = '{label}'"
+        metrics.append(m.model_copy(update={"filters": [*m.filters, predicate]}))
+    return semantic.model_copy(update={"metrics": metrics})
+
+
 def unpinned_non_additive(semantic: SemanticModel, metric: Metric, pinned: Iterable[str]) -> list[str]:
     """The non-additive dimensions a summed metric would add across: neither fixed by its own filters nor in
     `pinned` (the dimensions a question filters to one value or groups by). Empty for any other aggregation."""
     if metric.aggregation != "sum":
         return []
-    fixed = set(pinned) | filter_pins(metric.filters, semantic.dimensions)
+    fixed = set(pinned) | metric_pins(metric, semantic.dimensions)
     return [d.name for d in semantic.dimensions if d.non_additive and d.name not in fixed]
 
 
@@ -4743,6 +4841,9 @@ def load_dataset(root: Path, entry_path: Path) -> Dataset:
         raise RegistryError(f"{semantic_path.name}: {e}") from e
     semantic = with_labelled_series(entry, semantic)
     _cross_check(entry, contract, semantic)
+    semantic = with_nation_rows(
+        entry.id, contract, semantic
+    )  # after the check: registry-written SQL, not reviewed
     _check_covers_ages(entry.id, semantic, load_question_words(root))
     sha = hashlib.sha256(contract_path.read_bytes()).hexdigest()
     from health_data_registry.contract_history import readable_without_decision
@@ -4780,7 +4881,7 @@ def _check_additive_needs_totals_excluded(
     for metric in semantic.metrics:
         if metric.aggregation != "sum" or metric.exclude_total_rows:
             continue
-        pins = filter_pins(metric.filters, semantic.dimensions)
+        pins = metric_pins(metric, semantic.dimensions)
         if any(semantic.dimension(d).column.casefold() in tested for d in pins):
             continue
         loose = [

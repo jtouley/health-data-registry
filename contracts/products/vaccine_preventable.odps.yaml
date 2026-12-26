@@ -32,7 +32,7 @@ tags:
 # BEGIN generated ports (make contracts writes them: change the catalog or the contracts, never here)
 inputPorts:
   - name: fct_cdc_nndss_weekly
-    version: 0.5.0
+    version: 0.6.0
     contractId: fct_cdc_nndss_weekly
   - name: fct_cdc_schoolvaxview_kindergarten
     version: 0.2.0
@@ -55,7 +55,7 @@ outputPorts:
     US residents, US territories, the census divisions and non-US residents); is_total_row marks the rows that sum others,
     never added to the rows they sum.
   type: tables
-  version: 0.4.1
+  version: 0.5.0
   contractId: vpd_nndss_weekly
   customProperties:
   - property: firstPort

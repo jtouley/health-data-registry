@@ -24,7 +24,8 @@ models:
       the group this row is read for.'
   - name: reporting_area
     data_type: varchar
-    description: The reporting_area as the publisher wrote it at the group's last mmwr_week in the mmwr_year (states_label).
+    description: The reporting_area as the publisher wrote it at the group's last mmwr_week in the mmwr_year (states_label);
+      where the mmwr_year's own tables have no row, as the next mmwr_year's tables wrote it.
   - name: reporting_area_partial_note
     data_type: varchar
     description: Where the reporting_area covers only part of the place of the same name, what it covers (the contract's
@@ -32,14 +33,18 @@ models:
   - name: reporting_area_printed_under
     data_type: varchar
     description: The heading row the publisher printed the reporting_area under at the group's last mmwr_week in
-      the period, as a key (the contract's printedUnder); empty when none comes before it in that table.
+      the period, as a key (the contract's printedUnder); empty when none comes before it in that table. In a table
+      the contract lists as printed out of heading order (outOfOrder), a row that is no heading takes instead the
+      one heading its own label has in the other tables, and none if it has two or more, or none, there.
   - name: condition_key
     data_type: varchar
-    description: 'The condition as the key it is matched on across mmwr_year values (label of int_cdc_nndss_weekly):
-      the group this row is read for.'
+    description: 'The condition as the key it is matched on across mmwr_year values (the label of int_cdc_nndss_weekly
+      without regard to capital letters, dots, edge spaces or invisible characters): the group this row is read
+      for.'
   - name: condition
     data_type: varchar
-    description: The condition as the publisher wrote it at the group's last mmwr_week in the mmwr_year (label).
+    description: The condition as the publisher wrote it at the group's last mmwr_week in the mmwr_year (label);
+      where the mmwr_year's own tables have no row, as the next mmwr_year's tables wrote it.
   - name: mmwr_year
     data_type: bigint
     description: The mmwr_year the running total is read for.
@@ -108,7 +113,9 @@ models:
     description: 'What the running total is: ''year_end'' (the mmwr_year is complete and the group has a number
       at the table''s last mmwr_week); ''running_total'' (the mmwr_year is not complete, so this is the total so
       far); ''incomplete'' (the group''s last number is from before the table''s last mmwr_week, so it is not the
-      mmwr_year''s total); or ''not_published'' (no number).'
+      mmwr_year''s total); or ''not_published'' (no number); or ''only_in_next_year_table'' (the mmwr_year''s own
+      tables have no row for this group: only the next mmwr_year''s tables print it, so the mmwr_year''s own columns
+      are empty).'
     data_tests:
     - accepted_values:
         name: int_cdc_nndss_weekly_by_mmwr_year_value_kind_declared
@@ -118,6 +125,7 @@ models:
           - running_total
           - incomplete
           - not_published
+          - only_in_next_year_table
           quote: true
   - name: cases_prior_year_to_date
     data_type: bigint

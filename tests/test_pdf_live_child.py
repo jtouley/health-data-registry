@@ -10,13 +10,17 @@ import pytest
 from health_data_registry.adapters import pages, pdf_table
 from health_data_registry.adapters.pdf_tables import PdfLayoutError
 from health_data_registry.isolation import Isolation
-from health_data_registry.source_config import PdfTableConfig
+from health_data_registry.source_config import PdfTableConfig, PrintedNotes
 from tests.adapters.helpers import HOST, Site, entry
 from tests.adapters.pdf_fixture import Ruled, Table, render, render_ruled
 
 CFG = PdfTableConfig(index_link_pattern="/reports/.+")
 RULED = PdfTableConfig(index_link_pattern="/reports/.+", table={"cells": "ruled", "group_header": None})
 RULED_REPORT = render_ruled(Ruled(((("Disease",), ("2025",)), (("Toy pox",), ("1",)))))
+RULED_NOTES = RULED.model_copy(update={"printed_notes": PrintedNotes()})
+NOTED_REPORT = render_ruled(
+    Ruled(((("Disease",), ("2025",)), (("Toy pox",), ("1",))), below=("Note: made up.",))
+)
 REPORT = render(
     Table(("2024", "2025"), (("Toy group", "Toy pox", ("1", "2")), ("Toy group", "Toy fever", ("3", "*"))))
 )
@@ -53,8 +57,8 @@ def read_live(content: bytes, cfg: PdfTableConfig = CFG) -> pdf_table.Document:
 
 @pytest.mark.parametrize(
     ("cfg", "content"),
-    [(CFG, REPORT), (RULED, RULED_REPORT)],
-    ids=["geometry", "ruled"],
+    [(CFG, REPORT), (RULED, RULED_REPORT), (RULED_NOTES, NOTED_REPORT), (RULED_NOTES, RULED_REPORT)],
+    ids=["geometry", "ruled", "notes", "notes not located"],
 )
 def test_the_child_reads_a_report_exactly_as_this_process_does(cfg: PdfTableConfig, content: bytes) -> None:
     here = pdf_table.read_document(cfg, content, url="https://data.example.gov/reports/a.pdf")
@@ -99,3 +103,9 @@ def test_only_a_live_read_leaves_this_process(monkeypatch: pytest.MonkeyPatch) -
     assert [r["Disease"] for p in pages(e, site, live=True) for r in p.records] == ["Toy pox", "Toy fever"]
     with pytest.raises(AssertionError, match="parsed in this process"):
         list(pages(e, site))
+
+
+def test_the_notes_under_a_table_come_back_from_the_child() -> None:
+    found, missed = read_live(NOTED_REPORT, RULED_NOTES), read_live(RULED_REPORT, RULED_NOTES)
+    assert (found.notes, found.notes_located) == ("Note: made up.", True)
+    assert "Toy pox" in missed.notes and not missed.notes_located

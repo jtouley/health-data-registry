@@ -11,7 +11,8 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from health_data_registry.adapters import LayoutError, pages, publisher_fields
+from health_data_registry.adapters import GuardTable, LayoutError, pages, publisher_fields
+from health_data_registry.adapters.pdf_table import Document, _notes_provenance
 from health_data_registry.adapters.pdf_tables import (
     MAX_PARSE_S,
     MAX_PDF_PAGES,
@@ -26,7 +27,7 @@ from health_data_registry.adapters.pdf_tables import (
     parse_ruled,
     read_pdf,
 )
-from health_data_registry.source_config import compile_pattern
+from health_data_registry.source_config import PdfTableConfig, compile_pattern
 from tests.adapters.helpers import HOST, Site, entry, published
 from tests.adapters.pdf_fixture import Ruled, render_ruled
 
@@ -372,3 +373,64 @@ def test_a_well_formed_report_never_reaches_the_catch_all_refusal(options: dict[
     direct = _read_pdf(PDF, time.monotonic() + MAX_PARSE_S, time.monotonic, MAX_PDF_PAGES, **options)
     assert direct and direct[0].words
     assert read_pdf(PDF, **options) == direct
+
+
+NOTES = ("—: No reported cases. N: Not reportable. U: Unavailable.", "Total* sums every row above.",
+         "Notes: 1. Made-up note one.", "Total syphilis is a made-up second note.")  # fmt: skip
+
+
+def _notes(below: tuple[str, ...], **declared: Any) -> list[dict[str, str]]:
+    """Each report page's manifest record for two reports, the second printing nothing under its table."""
+    site = {item(1): landing(pdf(1)), pdf(1): render_ruled(Ruled(TABLE.rows, below=below)),
+            item(2): landing(pdf(2)), pdf(2): PDF}  # fmt: skip
+    got = _read({"item_pages": [item(1), item(2)], **declared}, site)
+    return [p.provenance for p in got if p.records]
+
+
+def test_the_notes_printed_under_a_table_are_kept_word_for_word() -> None:
+    first, second = _notes(NOTES, printed_notes={})
+    assert first["printed_notes_status_1"] == "found"
+    assert first["printed_notes_1"] == "\n".join(NOTES)  # a note that starts like the last row is kept
+    assert len(first["printed_notes_document_sha256_1"]) == 64
+    # Nothing under the second table: its last page is kept, and said to be that.
+    assert second["printed_notes_status_2"] == "notes not located: last page kept"
+    assert "Reporting Area" in second["printed_notes_2"] and "1,209" in second["printed_notes_2"]
+
+
+def test_notes_longer_than_the_bound_are_cut_and_said_to_be_cut() -> None:
+    first, _second = _notes(NOTES, printed_notes={"max_chars": 20})
+    assert first["printed_notes_status_1"] == "cut at max_chars"
+    assert first["printed_notes_1"] == NOTES[0][:20]
+
+
+def test_a_last_row_that_is_not_on_a_line_keeps_the_last_page() -> None:
+    # A wrapped last label: no line starts with the whole of it, so the notes can't be located.
+    rows = (*TABLE.rows[:-1], (("Grand", "Total"), ("1,209",), ("—",)))
+    report = Ruled(rows, below=NOTES)
+    site = {item(1): landing(pdf(1)), pdf(1): render_ruled(report)}
+    [said] = [p.provenance for p in _read({"item_pages": [item(1)], "printed_notes": {}}, site) if p.records]
+    assert said["printed_notes_status_1"] == "notes not located: last page kept"
+    assert said["printed_notes_1"].endswith("\n".join(NOTES))
+    [short] = [
+        p.provenance
+        for p in _read({"item_pages": [item(1)], "printed_notes": {"max_chars": 60}}, site)
+        if p.records
+    ]
+    assert short["printed_notes_status_1"] == "notes not located: end of last page kept"
+    assert short["printed_notes_1"] == said["printed_notes_1"][-60:]  # the foot of the page, where notes are
+
+
+def test_a_document_with_no_text_is_not_found() -> None:
+    cfg = entry("pdf_table", {**BLOCK, "printed_notes": {}}, **SCOPE).source.config()
+    assert isinstance(cfg, PdfTableConfig)
+    empty = Document(records=[], table=GuardTable("report", [], []), notes="", notes_located=False)
+    assert _notes_provenance(cfg, empty, 1, "a" * 64) == {
+        "printed_notes_status_1": "not found",
+        "printed_notes_document_sha256_1": "a" * 64,
+    }
+
+
+def test_a_source_that_does_not_ask_reads_as_before() -> None:
+    assert _notes(NOTES) == [{}, {}]
+    plain = entry("pdf_table", BLOCK, **SCOPE).source.config()
+    assert "printed_notes" not in plain.model_dump(mode="json")  # so its method digest is unchanged

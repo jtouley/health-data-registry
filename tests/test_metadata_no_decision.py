@@ -298,12 +298,12 @@ METADATA = {
 REBUILD = {
     "cdc_nndss_weekly": (
         "0.7.0",
-        "0.8.0",
+        "0.11.0",
         "8f7215ff30a6a27bd60de1e23fc30f8c797b1ce5ee6da431a934e9c92face087",
     ),
     "cdc_nndss_annual_tables": (
         "0.2.0",
-        "0.5.0",
+        "0.5.1",
         "2792dfee45f952f5c6be721b55d10a1e92d0e91ff4b9f29ace6f25321836feba",
     ),
     "cdc_arln_cauris": ("0.1.0", "0.3.0", "5bfb1613fe4ad23d61f489a5203f4057127631f553a7fccbed6f3d68d0f4580b"),

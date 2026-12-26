@@ -3,8 +3,8 @@ version: 2
 models:
 - name: fct_cdc_nndss_weekly
   description: 'One row per reporting area, MMWR year, MMWR week and condition label: every row of int_cdc_nndss_weekly,
-    none removed, none added. The source contract declares no row key, so none is declared here. Summary areas (TOTAL,
-    US RESIDENTS, US TERRITORIES and the census divisions) sit beside the jurisdictions they add up and are marked
+    none removed, none added. No area, year, week and condition repeats (candidateKey). Summary areas (TOTAL, US
+    RESIDENTS, US TERRITORIES and the census divisions) sit beside the jurisdictions they add up and are marked
     by is_total_row; they are never added to them.'
   config:
     materialized: table
@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/models/fct_cdc_nndss_weekly.odcs.yaml
     contract_id: fct_cdc_nndss_weekly
-    contract_version: 0.5.0
+    contract_version: 0.6.0
     primary_key: []
     conformed_dimensions:
       place:
@@ -33,6 +33,16 @@ models:
       name: fct_cdc_nndss_weekly_rows_match_int_cdc_nndss_weekly
       arguments:
         compare_model: ref('int_cdc_nndss_weekly')
+  - one_row_per_key:
+      name: fct_cdc_nndss_weekly_candidate_key_holds
+      arguments:
+        columns:
+        - reporting_area
+        - mmwr_year
+        - mmwr_week
+        - condition
+      config:
+        severity: warn
   - one_level_per_place:
       name: fct_cdc_nndss_weekly_one_level_per_place
       arguments:
@@ -120,8 +130,9 @@ models:
       or DC), part of a state (New York without New York City, the source contract''s partialPlaces), city (New
       York City), territory (a jurisdiction printed under US TERRITORIES), territories combined (US TERRITORIES),
       non-US residents, or all reported cases (TOTAL: US residents, territories and non-US residents). A row printed
-      under no heading, or under a summary row rather than a census division, keeps its row and says so here. Compare
-      places of one level only.'
+      under no heading, or under a summary row rather than a census division, keeps its row and says so here. CDC
+      printed the tables of MMWR 2023 week 12 in alphabetical order, so there an area''s heading is the one it has
+      in every other week (the source contract''s printedUnder). Compare places of one level only.'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -341,6 +352,19 @@ models:
     data_tests:
     - not_null:
         name: fct_cdc_nndss_weekly_condition_not_null
+  - name: declared_case_status
+    data_type: varchar
+    description: 'The case status CDC''s own notes give this condition for the row''s MMWR year (the source contract''s
+      caseStatusByCondition): clinical C. auris counts confirmed and probable cases through 2022 and confirmed cases
+      only from 2023, so its counts are not one series across that change. Empty where the contract declares none,
+      never guessed.'
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: declared_case_status
+      unit: null
+      codes: []
+      missing_codes: []
   - name: counts_what
     data_type: varchar
     description: 'What the row''s counts count: ''deaths'' where the condition is COVID-19-associated pediatric

@@ -17,7 +17,9 @@ dataset: cdc_nndss_weekly
 # tables). No metric, measure or number changes.
 # 0.7.0: constraint_notes, the contract's constraint that travels with a Legionellosis figure. No metric, measure or
 # number changes.
-version: 0.7.0
+# 0.8.0: the three US-resident metrics read the national row through the contract's declared nation label
+# (nation_row) instead of cleaning it here; same rows.
+version: 0.8.0
 # reporting_area is additive only because the contract's totalRows drops the summary areas from every sum that
 # excludes totals (its structural check: 51 state/DC rows + New York City = US RESIDENTS); validate refuses a summed
 # metric that keeps the total rows and adds areas. Weeks and years are separate periods; running totals are read at
@@ -65,7 +67,8 @@ metrics:
     aggregation: sum
     exclude_total_rows: false
     single_value_of: [mmwr_week]
-    filters: ["upper(states) IN ('US RESIDENTS', 'U.S. RESIDENTS')"]
+    nation_row: reporting_area
+    filters: []
   - name: annual_cases
     description: "Cases in an MMWR year, as two separate observations: year_end_ytd, the year's own year-to-date count at the last week of the year that has a number (provisional, labelled with that week); and subsequent_year_restatement, next year's prior-year year-to-date for the same year (unverified_restatement, not a final disease count). Neither is final until a domain reviewer approves that they count the same thing. It reads the running total rather than adding up weekly counts, because late reports are added to the running total, not to the week."
     measure: cases_year_to_date
@@ -82,14 +85,16 @@ metrics:
     order_by: mmwr_week
     restated_by: {measure: cases_prior_year_to_date, resolution_policy: require_domain_review}
     exclude_total_rows: false
-    filters: ["upper(states) IN ('US RESIDENTS', 'U.S. RESIDENTS')"]
+    nation_row: reporting_area
+    filters: []
     publication_stage: provisional
   - name: us_resident_weekly_cases
     description: "Cases among US residents reported in a given week, read from the published US RESIDENTS row; one row per week. Added across weeks only when asked, with a note and the year-to-date count beside the sum (us_resident_annual_cases reads the year)."
     measure: cases_this_week
     aggregation: sum
     exclude_total_rows: false
-    filters: ["upper(states) IN ('US RESIDENTS', 'U.S. RESIDENTS')"]
+    nation_row: reporting_area
+    filters: []
   - name: max_weekly_cases_prior_52_weeks
     description: "Highest weekly case count in the previous 52 weeks for one place and condition, as published; never added up."
     measure: max_weekly_cases_prior_52_weeks

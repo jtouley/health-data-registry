@@ -40,9 +40,9 @@ from health_data_registry.registry import (
     Metric,
     Registry,
     Uncertainty,
-    filter_pins,
     is_single_value,
     label_key,
+    metric_pins,
     standing_notes,
     unconfirmed_notes,
     unpinned_non_additive,
@@ -558,7 +558,10 @@ def compile_metric(
     across = set(metric.newest_release_across) if newest else set()
     late: list[str] = []
     late_params: list[Any] = []
-    for name, value in (filters or {}).items():
+    keyed_where, keyed_params, as_written = _condition_by_key(ds, metric, filters or {})
+    where += keyed_where
+    params += keyed_params
+    for name, value in as_written.items():
         col = dim_sql(name)
         bands = ds.contract.column(dim(name)).value_bands
         if bands:
@@ -803,7 +806,7 @@ def compile_metric(
         # after the columns callers read by position.
         fixed = {dims[g].column for g in group_by if g in dims}
         fixed |= {dims[d].column for d, v in (filters or {}).items() if d in dims and is_single_value(v)}
-        fixed |= {dims[d].column for d in filter_pins(metric.filters, sem.dimensions)}
+        fixed |= {dims[d].column for d in metric_pins(metric, sem.dimensions)}
         if newest:
             # The newest release is chosen per cell and comes back in the release column: never a breakdown.
             fixed.add(dims[str(metric.newest_release)].column)
@@ -1194,6 +1197,9 @@ def _flag_text(flag: Column | None, code_sql: str) -> str:
 # through PART_PERIODS, which adds the cumulative rate, a status only a published rate carries.
 RUNNING_TOTAL_SO_FAR = "provisional: running total so far"
 RUNNING_RATE_AS_PUBLISHED = "provisional: cumulative rate as last published"
+# The period_status of a running total's group that only the next period's table prints (#433): it has no figure of
+# its own period, only the restatement beside it, so no reader may take the row for one.
+NOT_IN_OWN_TABLE = "no row in its own table"
 PART_COUNT_PERIODS = (RUNNING_TOTAL_SO_FAR, *PART_YEARS)
 PART_PERIODS = (*PART_COUNT_PERIODS, RUNNING_RATE_AS_PUBLISHED)
 
@@ -1296,6 +1302,123 @@ def _one(value: FilterValue) -> Any:
     return value[0] if isinstance(value, list | tuple) else value
 
 
+def _condition_by_key(
+    ds: Dataset, metric: Metric, filters: Mapping[str, FilterValue]
+) -> tuple[list[str], list[Any], Mapping[str, FilterValue]]:
+    """The condition matched on its label key, as WHERE clauses and their values, and the other filters, matched as
+    written."""
+    name = _condition_read_by_key(ds, metric)
+    asked = filters.get(name) if name else None
+    if name is None or not isinstance(asked, str):
+        return [], [], filters
+    column = _q(ds.semantic.dimension(name).column)
+    where, params = [_same_label_sql(ds, column)], [label_key(asked)]
+    if metric.aggregation == "sum":
+        where.append(_one_spelling_sql(ds, column))
+        params += [asked, asked]
+    return where, params, {k: v for k, v in filters.items() if k != name}
+
+
+def _condition_read_by_key(ds: Dataset, metric: Metric) -> str | None:
+    """The condition dimension matched on registry.label_key, as int_<id>_by_<period> matches it (#435), so a label
+    the publisher re-cased or re-dotted between two tables is one condition: for a running total the next period's
+    table prints again, and for the counts summed from the same tables (the weekly counts a signal check reads).
+    None for every other figure, matched as written."""
+    name = ds.entry.conditions.dimension
+    restated = [m for m in ds.semantic.metrics if m.restated_by is not None]
+    keyed = metric in restated or (metric.aggregation == "sum" and bool(restated))
+    if not keyed or name is None:
+        return None
+    column = next((d.column for d in ds.semantic.dimensions if d.name == name), None)
+    return name if column and ds.contract.column(column).physical_type.upper() == "VARCHAR" else None
+
+
+def _same_label_sql(ds: Dataset, column: str) -> str:
+    """The rows whose label has one label key: the key is worked out once per distinct label, not once per row."""
+    labels = _select([f"DISTINCT {column} AS label"], _q(ds.id))
+    return f"{column} IN ({_select(['label'], f'({labels})')} WHERE {label_key_sql('label')} = ?)"
+
+
+def _one_spelling_sql(ds: Dataset, column: str) -> str:
+    """For a sum, the rows of the asked spelling, and of another spelling only where the asked one has no row for the
+    same period and place: two spellings printed in one table are never added together."""
+    table = _q(ds.id)
+    same = [
+        f"o.{_q(d.column)} IS NOT DISTINCT FROM {table}.{_q(d.column)}"
+        for d in ds.semantic.dimensions
+        if _q(d.column) != column
+    ]
+    asked = _select(["1"], f"{table} o") + " WHERE " + " AND ".join([f"o.{column} = ?", *same])
+    return f"({column} = ? OR NOT EXISTS ({asked}))"
+
+
+def _with_next_only(
+    ds: Dataset, keys: Sequence[str], period: str, period_column: str, order_column: str, kept: str
+) -> str:
+    """The `cur` CTE of a restated running total: the period's own groups, then (#433) the groups only the next
+    period's table prints, as int_<id>_by_<period> keeps them: only for periods whose own tables are held, over every
+    group, with no figure of their own and the period's reach as their last value of the order. `kept` leaves out the
+    groups another spelling's series gives."""
+    names = [*keys, period]
+    cols = [_q(n) for n in names]
+    values = ["v", "v_at", "last_at", "last_flag"]
+    reach = _select(
+        [f"{_q(period_column)} AS {_q(period)}", f"max({_q(order_column)}) AS reach"], _q(ds.id)
+    ) + " GROUP BY ALL"  # fmt: skip
+    mine = " AND ".join(f"o.{c} IS NOT DISTINCT FROM n.{c}" for c in cols)
+    own = _select([*cols, *values, "TRUE AS own_row"], "own") + kept
+    only_next = _select(
+        [*(f"n.{c}" for c in cols), "NULL", "NULL", "r.reach", "''", "FALSE"],
+        f"nxt n JOIN ({reach}) r ON r.{_q(period)} = n.{_q(period)}",
+    )
+    # A cell with neither a number nor a flag says nothing about the period, so there is nothing to give for it.
+    missing = (
+        f"(n.v IS NOT NULL OR n.last_flag <> '') AND NOT EXISTS ({_select(['1'], 'own o')} WHERE {mine})"
+    )
+    also = kept.replace(" WHERE ", " AND ", 1)
+    return f"cur AS ({own} UNION ALL {only_next} WHERE {missing}{also})"
+
+
+class _Groups:
+    """Which groups a running total's `cur` CTE holds beyond the plain read (#433, #435).
+
+    Restated: the groups only the next period's table prints are kept on their own rows, never in a figure added up
+    from several (`added`). One condition asked: a source may catalogue two spellings of one label key, each with its
+    own series; a group goes to the series of the label printed at its last value of the order, as the period model
+    reads it, so no figure is given twice."""
+
+    def __init__(self, ds: Dataset, metric: Metric, filters: Mapping[str, FilterValue], added: bool) -> None:
+        self.ds = ds
+        self.next_only = metric.restated_by is not None and not added
+        name = _condition_read_by_key(ds, metric)
+        asked = filters.get(name) if name else None
+        self.column, others = "", []
+        if name is not None and isinstance(asked, str):
+            self.column = ds.semantic.dimension(name).column
+            others = [x for x in ds.condition_labels if x != asked and label_key(x) == label_key(asked)]
+        self.kept = f" WHERE shown NOT IN ({', '.join(_lit(x) for x in others)})" if others else ""
+        self.name = "own" if self.next_only or self.kept else "cur"
+
+    def shown(self, order: str) -> str:
+        return f", arg_max({_q(self.column)}, {order}) AS shown" if self.kept else ""
+
+    def status(self, status: str) -> str:
+        if not self.next_only:
+            return status
+        return f"CASE WHEN NOT c.own_row THEN {_lit(NOT_IN_OWN_TABLE)} ELSE {status} END"
+
+    def next_only_cte(self, keys: Sequence[str], period: str, period_column: str, order_column: str) -> str:
+        if not self.next_only:
+            return ""
+        return ", " + _with_next_only(self.ds, keys, period, period_column, order_column, self.kept)
+
+    def own_only_cte(self) -> str:
+        """`cur` where only the other spellings' groups are left out of it."""
+        if self.next_only or not self.kept:
+            return ""
+        return f", cur AS ({_select(['*'], 'own')}{self.kept})"
+
+
 def _with_table_status(status: str, contract: Contract) -> str:
     """A running total's status, then the publisher's statement for the whole table, when it makes one."""
     wide = period_status_sql(contract)
@@ -1312,6 +1435,7 @@ def _compile_cumulative(
     period_col: str | None,
     group_by: Sequence[str],
     filters: Mapping[str, FilterValue] = {},  # noqa: B006 - read only
+    added: bool = False,
 ) -> CompiledMetric:
     """A running total read at the last week that has a number in each period (e.g. NNDSS year-to-date).
 
@@ -1338,7 +1462,7 @@ def _compile_cumulative(
         )
     # A running total is read once per group (place, condition, period). Asked for several at once, each group's
     # figure is read on its own, then they are added up, with a note (ADR 0018).
-    pinned = filter_pins(metric.filters, sem.dimensions)  # the metric's own reviewed filters fix these
+    pinned = metric_pins(metric, sem.dimensions)  # the metric's own reviewed filters fix these
     loose = [
         d.name
         for d in sem.dimensions
@@ -1350,7 +1474,7 @@ def _compile_cumulative(
     if tname not in group_by or loose:
         each = [*group_by, *([tname] if tname not in group_by else []), *loose]
         inner = _compile_cumulative(
-            ds, metric, where, params, period_where, period_params, period_col, each, filters
+            ds, metric, where, params, period_where, period_params, period_col, each, filters, not is_rate
         )
         if is_rate:
             # A rate is never added up: each group's cumulative rate comes back on its own row, as published,
@@ -1395,10 +1519,11 @@ def _compile_cumulative(
         cols = ", ".join([*keys, f"{period_sql} AS {_q(tname)}"])
         aggs = (
             f"arg_max({v}, {ob}) FILTER (WHERE {v} IS NOT NULL) AS v, "
-            f"max({ob}) FILTER (WHERE {v} IS NOT NULL) AS v_at, max({ob}) AS last_at, {last_flag} AS last_flag"
+            f"max({ob}) FILTER (WHERE {v} IS NOT NULL) AS v_at, max({ob}) AS last_at, {last_flag} AS last_flag{groups.shown(ob)}"
         )
         return f"SELECT {cols}, {aggs} FROM base GROUP BY ALL"  # noqa: S608 - quoted contract identifiers
 
+    groups = _Groups(ds, metric, filters, added)
     m_flag = ds.contract.flag_column(m_col)
     gap = (
         f"'; later {unit}s have no number' || CASE WHEN c.last_flag <> '' THEN ' (flag at {unit} ' || c.last_at"
@@ -1424,7 +1549,8 @@ def _compile_cumulative(
     )
     status = _with_table_status(status, ds.contract)
     flag_out = "CASE WHEN c.v_at IS DISTINCT FROM c.last_at THEN nullif(c.last_flag, '') END"
-    ctes = f"WITH base AS (SELECT * FROM {_q(ds.id)}{where_sql}), cur AS ({running(m_col, t)})"  # noqa: S608 - quoted contract identifiers
+    ctes = f"WITH base AS (SELECT * FROM {_q(ds.id)}{where_sql}), {groups.name} AS ({running(m_col, t)})"  # noqa: S608 - quoted contract identifiers
+    status = groups.status(status)
     sel = [*(f"c.{_q(g)}" for g in group_by), f"c.v AS {_q(metric.name)}"]
     columns = [*group_by, metric.name, "period_status", "flag"]
     join = ""
@@ -1432,6 +1558,7 @@ def _compile_cumulative(
         r_col = sem.measure(metric.restated_by.measure).column
         r_flag = ds.contract.flag_column(r_col)
         ctes += f", nxt AS ({running(r_col, f'{t} - 1')})"
+        ctes += groups.next_only_cte(others, tname, col[tname], col[order_by])
         join = " LEFT JOIN nxt n USING (" + ", ".join(_q(g) for g in [*others, tname]) + ")"
         status = status.replace("{ended}", "n.last_at IS NOT NULL")
         # Until a domain reviewer approves the two as the same count (resolution_policy), the next table's figure
@@ -1455,6 +1582,7 @@ def _compile_cumulative(
     else:
         # Without a restatement there is no sign the period has ended, so the last week read is provisional.
         sel += [f"{status.replace('{ended}', 'false')} AS period_status", f"{flag_out} AS flag"]
+    ctes += groups.own_only_cte()
     outer_where = [w.replace(t, f"c.{_q(tname)}", 1) for w in period_where]
     sql = f"{ctes} SELECT {', '.join(sel)} FROM cur c{join}"  # noqa: S608 - quoted contract identifiers, bound values
     if outer_where:

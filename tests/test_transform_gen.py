@@ -22,6 +22,7 @@ from health_data_registry.live import load_live
 from health_data_registry.query import newest_release_sql
 from health_data_registry.registry import (
     DUCKDB_TYPES,
+    PrintedUnder,
     Registry,
     RegistryError,
     UnknownDataset,
@@ -971,7 +972,7 @@ def test_printed_under_reads_the_nearest_heading_row_before_each_row(tmp_path: P
     )
     reg = load_registry(write_registry(tmp_path, contract=contract))
     col = reg.get("toy_cases").contract.column("reporting_area")
-    assert col.printed_under == ("condition", "year", ("condition",))
+    assert col.printed_under == PrintedUnder("condition", "year", ("condition",))
     sql = tg.intermediate_sql(reg.get("toy_cases"))
     assert (
         'last_value(nullif(regexp_replace(upper(trim(regexp_replace(CAST("condition" AS VARCHAR)'
@@ -1022,6 +1023,30 @@ def test_printed_under_is_refused_when_it_would_read_no_heading(tmp_path: Path, 
         tg.intermediate_sql(reg.get("toy_cases"))
 
 
+@pytest.mark.parametrize(
+    "value",
+    [
+        "[]",
+        "{condition: X}",
+        "[{}]",
+        "[{year: 2023}]",
+        "[{condition: X}, {condition: X}]",
+        "[{condition: true}]",
+        "[{condition: 12}]",
+    ],
+)
+def test_printed_unders_out_of_order_is_refused_unless_it_lists_tables_of_within(
+    tmp_path: Path, value: str
+) -> None:
+    contract = CONTRACT.replace(
+        "{property: sourceField, value: states}]",
+        "{property: sourceField, value: states}, {property: printedUnder, value: {heading: condition, "
+        "orderBy: year, within: [condition], outOfOrder: " + value + "}}]",
+    )
+    with pytest.raises(RegistryError, match="outOfOrder"):
+        load_registry(write_registry(tmp_path, contract=contract))
+
+
 def test_printed_under_belongs_on_a_text_dimension(tmp_path: Path) -> None:
     contract = CONTRACT.replace(
         "{property: sourceField, value: m2}]", "{property: sourceField, value: m2}, " + PRINTED_UNDER + "]"
@@ -1036,7 +1061,8 @@ def test_the_nndss_year_model_carries_the_heading_each_area_is_printed_under() -
     sql = files[tg.MODELS_DIR / "intermediate" / "int_cdc_nndss_weekly_by_mmwr_year.sql"]
     # The heading of the last week as printed, empty included (arg_max would skip to an earlier week's heading).
     assert 'arg_max_null("states_printed_under", _ord) as "reporting_area_printed_under"' in sql
-    assert 'cur."reporting_area_printed_under",' in sql
+    # Read from the next year's row only where the year's own tables have none (#433).
+    assert 'else cur."reporting_area_printed_under" end as "reporting_area_printed_under",' in sql
 
 
 @pytest.mark.parametrize(
@@ -1172,8 +1198,11 @@ def test_a_running_total_metric_gets_a_period_model_from_the_semantic_model() ->
     assert "ncal" not in sql and "when nxt.p is null then 'no_matching_row'" in sql
     kinds = {c["name"]: c.get("data_tests") for c in model["columns"]}
     assert kinds["value_kind"][0]["accepted_values"]["arguments"]["values"] == [
-        "year_end", "running_total", "incomplete", "not_published"
+        "year_end", "running_total", "incomplete", "not_published", "only_in_next_year_table"
     ]  # fmt: skip
+    # A group only the next year's table prints keeps a row (#433), and the condition is matched on the label key
+    # (#435), never loosened.
+    assert "union select" in sql and 'CAST("label" AS VARCHAR)' in sql
     assert kinds["cases_prior_year_to_date_kind"][0]["accepted_values"]["arguments"]["values"] == list(
         tg.RESTATED_KINDS
     )

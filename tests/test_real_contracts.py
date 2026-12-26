@@ -145,7 +145,7 @@ def test_case_status_text_agrees_with_the_publishers_labels() -> None:
     (caveat,) = [c for c in nndss_ds.entry.caveats if "case status" in c.casefold()]
     # The two Totals that are not of case statuses are named as such (Q fever's subtypes; CPO's missing parts).
     assert "totals subtypes, not case statuses" in caveat and "no parts published" in caveat, caveat
-    assert "not checked against the counts" in caveat and "not confirmed" in caveat, caveat
+    assert "Checked on 25 Dec 2026" in caveat and "not confirmed" in caveat, caveat
     (ids,) = [
         p for p in nndss_ds.contract.raw["schema"][0]["customProperties"] if p["property"] == "idDimensions"
     ]
@@ -223,9 +223,10 @@ def _at_0_1_3(text: str) -> str:
     question (0.7.0) taken out, so this test still checks the metadata changes from 0.1.0 to 0.1.3 alone. #913's
     gbdScope (0.6.1) is metadata (#950) and is taken out too, as it isn't part of 0.1.3, and so is #1019's sentence on
     the count columns (0.7.1). The flag codes' move to enum (0.8.0, #1152) stays in: both texts compared here have it,
-    so it changes nothing between them."""
+    so it changes nothing between them. printedUnder's outOfOrder (0.9.0, #1151) goes with printedUnder, and the label
+    declarations labelCaseStatus, totalLabelEndings and caseStatusYear (0.11.0, #322, #992) are taken out."""
     doc = yaml.safe_load(text)
-    assert doc["version"] == "0.8.0"
+    assert doc["version"] == "0.11.0"
     for column in doc["schema"][0]["properties"]:
         if column["name"] in ("m1", "m2", "m3", "m4"):
             column["description"], said, _ = column["description"].partition(" Under COVID-19-associated ")
@@ -257,6 +258,9 @@ def _at_0_1_3(text: str) -> str:
         "countsDeaths",
         "countsDeathsAges",
         "labelCrosswalk",
+        "labelCaseStatus",
+        "totalLabelEndings",
+        "caseStatusYear",
     )
     kept = [p for p in label["customProperties"] if p["property"] not in later]
     assert len(kept) == len(label["customProperties"]) - len(later)

@@ -82,7 +82,7 @@ import sys
 import textwrap
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 
 import yaml
 
@@ -98,6 +98,7 @@ from health_data_registry.registry import (
     ConformedDimensions,
     Contract,
     Dataset,
+    PrintedUnder,
     Registry,
     RegistryError,
     label_key,
@@ -2469,8 +2470,8 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
                     "source explains it; empty for a whole place.",
                 )
             )
-        if c.printed_under:
-            heading, order_by, within = c.printed_under
+        if under := c.printed_under:
+            heading, order_by, within = under.heading, under.order_by, under.within
             # A row can't be its own heading, a heading is a printed label, and a table split by its own row order
             # would put every row alone, so every heading would silently come out empty (#563's review). The
             # registry has checked each named column exists.
@@ -2493,7 +2494,7 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
                     f"The heading row the publisher printed this {c.name} row under, as a key (the contract's "
                     f"printedUnder): the nearest row at or before it in {order_by} order, within one "
                     f"{', '.join(within)}, whose {heading} is filled; a heading row is under itself. Empty when "
-                    "no heading row comes before it.",
+                    "no heading row comes before it." + _out_of_order_words(under),
                 )
             )
         if c.flag_codes:
@@ -2522,6 +2523,7 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
                         f"reported ({_lit(zero)}, its noCasesCode): the value has no number and is never a zero.",
                     )
                 )
+    out += _label_columns(contract)
     out += _period_status_column(contract)
     taken = contract.column_names
     clash = [name for name, *_ in out if name in taken]
@@ -2530,14 +2532,130 @@ def derived_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
     return out
 
 
+def _label_columns(contract: Contract) -> list[tuple[str, str, str, str]]:
+    """The intermediate columns read from a condition label by the contract's declarations: labelCaseStatus,
+    totalLabelEndings, notIncidence and caseStatusByCondition with caseStatusYear (#322, #215, #992)."""
+    out: list[tuple[str, str, str, str]] = []
+    for c in contract.columns:
+        col = _q(c.name)
+        if c.label_case_status:
+            whens = " ".join(
+                f"WHEN ends_with({col}, {_lit(e)}) THEN {_lit(v)}" for e, v in c.label_case_status
+            )
+            out.append(
+                (
+                    f"{c.name}_case_status",
+                    "varchar",
+                    f"CASE {whens} ELSE NULL END",
+                    f"The case status the {c.name} itself names at its end (the contract's labelCaseStatus: "
+                    f"{', '.join(repr(e) for e, _v in c.label_case_status)}); empty for any other label, never "
+                    "taken to be confirmed.",
+                )
+            )
+        if c.total_label_endings:
+            ends = " or ".join(f"ends_with({col}, {_lit(e)})" for e in c.total_label_endings)
+            out.append(
+                (
+                    f"is_total_{c.name}",
+                    "boolean",
+                    f"coalesce({ends}, false)",
+                    f"True where the {c.name} ends as a total does (the contract's totalLabelEndings: "
+                    f"{', '.join(repr(e) for e in c.total_label_endings)}): it counts again cases its parts, "
+                    "where printed, count too, so it is never added to them. Not the same as a case status, and not "
+                    "a total of places (is_total_row).",
+                )
+            )
+        if c.not_incidence:
+            whens = " ".join(f"WHEN {col} = {_lit(a)} THEN {_lit(why)}" for a, why in c.not_incidence)
+            out.append(
+                (
+                    "not_incidence_reason",
+                    "varchar",
+                    f"CASE {whens} ELSE NULL END",
+                    f"Why this {c.name}'s counts are not new cases of disease in the population (the contract's "
+                    "notIncidence), so no rate per 100,000 people read from them is incidence; empty for every "
+                    "other label.",
+                )
+            )
+        if c.case_status_year is not None and contract.case_status_spans:
+            year = _q(contract.column(c.case_status_year).name)
+            out.append(("declared_case_status", "varchar", _declared_status_sql(contract, col, year),
+                        f"The case status the publisher's own notes give this {c.name} for the row's "
+                        f"{c.case_status_year} (the contract's caseStatusByCondition); empty where the contract "
+                        "declares none, never guessed."))  # fmt: skip
+    return out
+
+
+def _declared_status_sql(contract: Contract, label: str, year: str) -> str:
+    whens = []
+    for span in contract.case_status_spans:
+        tests = [f"{label} = {_lit(span.condition)}"]
+        tests += [f"{year} >= {span.from_year}"] if span.from_year is not None else []
+        tests += [f"{year} <= {span.to_year}"] if span.to_year is not None else []
+        whens.append(f"WHEN {' AND '.join(tests)} THEN {_lit(span.status)}")
+    return f"CASE {' '.join(whens)} ELSE NULL END"
+
+
+def _out_of_order_words(under: PrintedUnder | None) -> str:
+    """What a heading column's description adds for a source with tables out of heading order."""
+    if under is None or not under.out_of_order:
+        return ""
+    return (
+        " In a table the contract lists as printed out of heading order (outOfOrder), a row that is no heading "
+        "takes instead the one heading its own label has in the other tables, and none if it has two or more, or "
+        "none, there."
+    )
+
+
+def usual_heading_sql(contract: Contract, rows: str, reach: str) -> str | None:
+    """A SELECT of `rows`, every row and column, with each printedUnder column that declares outOfOrder read from
+    the other tables' headings in `reach`: both relations already carry derived_columns, whose positional heading
+    is a window, so this is a second step over it. None when no column declares outOfOrder. The intermediate model
+    and compare_publications (revisions.py, over the engine's rows) share it."""
+    derived = {n for n, *_ in derived_columns(contract)}
+    swaps: list[str] = []
+    joins: list[str] = []
+    for c in contract.columns:
+        under = c.printed_under
+        if under is None or not under.out_of_order:
+            continue
+        col = _q(f"{c.name}_printed_under")
+        key = _q(f"{c.name}_key") if f"{c.name}_key" in derived else _key_sql(c.name)
+        tables = " or ".join(
+            "("
+            + " and ".join(f"{_q(n)} = {repr(v) if isinstance(v, int) else _lit(v)}" for n, v in table)
+            + ")"
+            for table in under.out_of_order
+        )
+        odd, u = f"coalesce({tables}, false)", f"_usual_{len(joins)}"
+        heading = f"{u}_heading"
+        learned = _select(
+            f"{key} as {u}_key, min({col}) as {heading}",
+            reach,
+            f"\n  where not {odd}\n  group by all\n  having min({col}) = max({col})",
+        )
+        joins.append("\n".join(["left join (", f"  {learned}", f") as {u} on {u}_key = {key}"]))
+        swaps.append(
+            f"case when {odd} and nullif({_key_sql(under.heading)}, '') is null then {u}_heading "
+            f"else {col} end as {col}"
+        )
+    if not joins:
+        return None
+    body = ",\n  ".join(swaps)
+    return _select(f"_rows.* replace (\n  {body}\n)", f"{rows} as _rows", "\n" + "\n".join(joins))
+
+
 def intermediate_sql(ds: Dataset) -> str:
     derived = ",\n  ".join(f"{sql} AS {_q(name)}" for name, _t, sql, _d in derived_columns(ds.contract))
+    select = "\n".join(["select", "  stg.*,", f"  {derived}", f"from {_ref(f'stg_{ds.id}')} as stg", ""])
+    if usual := usual_heading_sql(ds.contract, "printed", "printed"):
+        select = f"with printed as materialized (\n{select})\n{usual}\n"
     return (
         f"-- {HEADER.format(src=ds.entry.contract)}\n"  # noqa: S608 - generated from quoted contract identifiers
         "-- Business rules from the contract only: total rows, renamed labels, partial places, flag meanings.\n"
         "-- Nothing is removed or changed: each rule adds a column beside the published values.\n"
         f"{_live_config(ds)}"
-        f"select\n  stg.*,\n  {derived}\nfrom {{{{ ref('stg_{ds.id}') }}}} as stg\n"
+        f"{select}"
     )
 
 
@@ -3631,6 +3749,76 @@ VALUE_KINDS = ("running_total", "incomplete", "not_published")
 RESTATED_KINDS = ("published", "partial", "not_published", "no_matching_row", "no_next_table")
 
 
+def _group_key_sql(contract: Contract, column: str, derived: set[str]) -> str:
+    """SQL over int_<id> for the key a group is matched on across periods: int_<id>'s own <column>_key where the
+    contract derives one (renamed labels included), else registry.label_key of a text column, so a label the
+    publisher re-cased or re-dotted between years stays one group (#435). Nothing looser."""
+    if f"{column}_key" in derived:
+        return _q(f"{column}_key")
+    return _key_sql(column) if contract.column(column).physical_type.upper() == "VARCHAR" else _q(column)
+
+
+def _only_next_kind(grain: str | None) -> str:
+    """The value_kind of a group only the next period's tables print (#433)."""
+    return f"only_in_next_{grain or 'period'}_table"
+
+
+class _Grid(NamedTuple):
+    """Which rows the period model keeps: the period's own groups, or, where the next period's table restates the
+    measure, the groups of both (#433). A group only the next table prints has empty own-period columns, and what
+    describes it (its names, total mark and snapshot) is read from the next period's rows."""
+
+    both: bool
+    keys: list[str]  # the group's key columns and p
+
+    @property
+    def base(self) -> str:
+        return "grid" if self.both else "cur"
+
+    def own(self, name: str) -> str:
+        if not self.both:
+            return f"cur.{_q(name)}"
+        return f"case when cur.p is null then nxt.{_q(name)} else cur.{_q(name)} end as {_q(name)}"
+
+    def when_only_next(self, grain: str | None) -> str:
+        return f"when cur.p is null then {_lit(_only_next_kind(grain))} " if self.both else ""
+
+    def cte(self) -> list[str]:
+        if not self.both:
+            return []
+        cols = ", ".join(_q(n) for n in self.keys)
+        return ["grid as (" + _select(cols, "cur") + " union " + _select(cols, "nxt") + ")"]
+
+    def joins(self, calendar: bool) -> str:
+        """The joins onto the base rows. Only periods whose own tables are held: the first loaded period's figures
+        for the one before it have no table of their own to be left out of."""
+
+        def side(name: str) -> str:
+            match = " and ".join(f"{name}.{_q(n)} is not distinct from grid.{_q(n)}" for n in self.keys)
+            return f" left join {name} on {match}"
+
+        base = self.base
+        joins = f" join tbl on tbl.p = {base}.p left join tbl as nx on nx.p = {base}.p + 1"
+        joins += f" left join cal on cal.p = {base}.p" if calendar else ""
+        return side("cur") + joins + side("nxt") if self.both else joins
+
+
+def _kind_with_only_next(
+    cols: list[tuple[str, str, str]], grid: _Grid, period: str, grain: str | None
+) -> None:
+    """value_kind's description, with the kind of a row only the next period's tables print."""
+    if not grid.both:
+        return
+    at = next(i for i, c in enumerate(cols) if c[0] == "value_kind")
+    cols[at] = (
+        "value_kind",
+        "varchar",
+        cols[at][2].removesuffix(".")
+        + f"; or '{_only_next_kind(grain)}' (the {period}'s own tables have no row for this group: only the next "
+        f"{period}'s tables print it, so the {period}'s own columns are empty).",
+    )
+
+
 def _period_specs(ds: Dataset) -> list[tuple[str, str, str, str | None]]:
     """(period dimension, order_by dimension, measure, restating measure) for each running-total metric."""
     sem = ds.semantic
@@ -3699,15 +3887,21 @@ def _period_columns(
     for d in sem.dimensions:
         if d.type != "categorical":
             continue
-        key = f"{d.column}_key" if f"{d.column}_key" in derived else d.column
+        key = _group_key_sql(contract, d.column, derived)
         label = f"{d.column}_label" if f"{d.column}_label" in derived else d.column
         keys.append((f"{d.name}_key", key))
         cols.append(
             (
                 f"{d.name}_key",
                 typ[d.column],
-                f"The {d.name} as the key it is matched on across "
-                f"{period} values ({key} of int_{ds.id}): the group this row is read for.",
+                f"The {d.name} as the key it is matched on across {period} values ("
+                + (
+                    f"{d.column}_key of int_{ds.id}"
+                    if f"{d.column}_key" in derived
+                    else f"the {d.column} of int_{ds.id} without regard to capital letters, dots, edge spaces or "
+                    "invisible characters"
+                )
+                + "): the group this row is read for.",
             )
         )
         shown.append(f"arg_max({_q(label)}, _ord) as {_q(d.name)}")
@@ -3716,7 +3910,8 @@ def _period_columns(
                 d.name,
                 typ[d.column],
                 f"The {d.name} as the publisher wrote it at the group's last "
-                f"{order_by} in the {period} ({label}).",
+                f"{order_by} in the {period} ({label}); where the {period}'s own tables have no row, as the next "
+                f"{period}'s tables wrote it.",
             )
         )
         if f"{d.column}_partial_note" in derived:
@@ -3741,10 +3936,10 @@ def _period_columns(
                     "varchar",
                     f"The heading row the publisher printed the {d.name} under at the group's last {order_by} "
                     "in the period, as a key (the contract's printedUnder); empty when none comes before it in "
-                    "that table.",
+                    "that table." + _out_of_order_words(contract.column(d.column).printed_under),
                 )
             )
-    group = ", ".join(_q(k) + " as " + _q(n) for n, k in keys)
+    group = ", ".join(k + " as " + _q(n) for n, k in keys)
     gnames = [n for n, _ in keys]
     cols += [
         (period, typ[pdim.column], f"The {period} the running total is read for."),
@@ -3878,7 +4073,7 @@ def _period_columns(
     # One fixed order of a group's rows in a period: by order_by, then by the whole row, so a read never depends on
     # how the engine breaks a tie. Two rows of one group at one order_by value (two published labels sharing one
     # key) are counted, shown in rows_per_<order_by> and tested, never silently merged.
-    part = ", ".join([*(_q(k) for _, k in keys), t])
+    part = ", ".join([*(k for _, k in keys), t])
     sql_parts = [
         "base as ("
         + _select(
@@ -3914,10 +4109,13 @@ def _period_columns(
         complete = "nx.p is not null"
     end = f"{pdim.grain or 'period'}_end"
     ca = _q(f"{measure}_{order_by}")
-    sel = [*(f"cur.{_q(n)}" for n in gnames)]
-    sel += [f"cur.{_q(d.name)}" for d in sem.dimensions if d.type == "categorical"]
-    sel += [f"cur.{_q(c[0])}" for c in cols if c[0].endswith(("_partial_note", "_printed_under"))]
-    sel += [f"cur.p as {_q(period)}", "cur.is_total_row"]
+
+    grid = _Grid(restating is not None, [*gnames, "p"])
+    named = [d.name for d in sem.dimensions if d.type == "categorical"]
+    named += [c[0] for c in cols if c[0].endswith(("_partial_note", "_printed_under"))]
+    sel = [*(f"{grid.base}.{_q(n)}" for n in gnames)]
+    sel += [grid.own(n) for n in named]
+    sel += [f"{grid.base}.p as {_q(period)}", grid.own("is_total_row")]
     if pdim.grain:
         sel.append(f"{_lit(pdim.grain)} as period_grain")
     if calendar:
@@ -3931,20 +4129,24 @@ def _period_columns(
     sel += [
         f"tbl.table_last as {_q('table_last_' + order_by)}",
         f"coalesce({complete}, false) as period_complete",
-        f"case when cur.{_q(measure)} is null then 'not_published'"
+        f"case {grid.when_only_next(pdim.grain)}when cur.{_q(measure)} is null then 'not_published'"
         f" when cur.{ca} < tbl.table_last then 'incomplete'"
         f" when coalesce({complete}, false) then {_lit(end)} else 'running_total' end as value_kind",
     ]
     # The next period's table, over every group: whether the publisher has started it.
-    joins = " join tbl on tbl.p = cur.p left join tbl as nx on nx.p = cur.p + 1"
-    joins += " left join cal on cal.p = cur.p" if calendar else ""
     if restating:
         rmeas = sem.measure(restating)
         r_sql, r_cols = running(rmeas.column, restating)
         sql_parts.append(
-            "nxt as (" + _select(f"{group}, {t} - 1 as p, {r_sql}", "base", " group by ALL") + ")"
+            "nxt as ("
+            + _select(
+                f"{group}, {t} - 1 as p, {', '.join(shown)}, bool_or(is_total_row) as is_total_row, {r_sql}, "
+                "max(_snapshot_id) as snapshot_id, max(_raw_sha256) as raw_sha256",
+                "base",
+                " group by ALL",
+            )
+            + ")"
         )
-        joins += " left join nxt on " + " and ".join(f"nxt.{_q(n)} = cur.{_q(n)}" for n in [*gnames, "p"])
         sel += [f"nxt.{_q(c[0])}" for c in r_cols]
         rl = _q(f"{restating}_{order_by}")
         # Partial whenever the figure is read at an earlier order_by value than this period's table reaches. That
@@ -3977,12 +4179,20 @@ def _period_columns(
                 "place.",
             )
         )
-    sel += ["cur.snapshot_id", "cur.raw_sha256"]
+    sql_parts += grid.cte()
+    sel += [grid.own("snapshot_id"), grid.own("raw_sha256")]
+    _kind_with_only_next(cols, grid, period, pdim.grain)
     cols += [
         ("snapshot_id", "varchar", PROVENANCE_DOCS["_snapshot_id"]),
         ("raw_sha256", "varchar", PROVENANCE_DOCS["_raw_sha256"]),
     ]
-    sql = "with " + ",\n".join(sql_parts) + "\n" + _select(",\n  ".join(sel) + "\n", "cur" + joins) + "\n"
+    sql = (
+        "with "
+        + ",\n".join(sql_parts)
+        + "\n"
+        + _select(",\n  ".join(sel) + "\n", grid.base + grid.joins(calendar is not None))
+        + "\n"
+    )
     return cols, sql
 
 
@@ -4021,7 +4231,11 @@ def period_models(ds: Dataset) -> dict[Path, str]:
             f"rows_per_{spec[1]}": (f"{name}_one_row_per_group_and_{spec[1]}", [1], False, "warn"),
             "value_kind": (
                 f"{name}_value_kind_declared",
-                [f"{grain or 'period'}_end", *VALUE_KINDS],
+                [
+                    f"{grain or 'period'}_end",
+                    *VALUE_KINDS,
+                    *filter(None, [spec[3] and _only_next_kind(grain)]),
+                ],
                 True,
                 "error",
             ),
@@ -4133,7 +4347,7 @@ def publication_pairs(
     places = _place_dimensions(ds)
     cats = [d for d in sem.dimensions if d.type == "categorical"]
     headings = [pu for d in cats if (pu := contract.column(d.column).printed_under) is not None]
-    order_col = headings[0][1] if headings else None
+    order_col = headings[0].order_by if headings else None
     # One fixed order of the rows that share a key in one table: by the area as printed, then the publisher's row
     # order, so the chosen row never depends on how the engine breaks a tie.
     order_parts = [f"cast({_q(d.column)} as varchar)" for d in cats if d.name in places]
@@ -4143,16 +4357,14 @@ def publication_pairs(
     keys: list[tuple[str, str]] = []  # (output name, SQL over a row of `rows`)
     chosen: list[tuple[str, str]] = []  # the chosen row's descriptive columns: (output name, SQL over a row)
     for d in cats:
-        # The key int_<id> derives (renamed labels included). A place with none is matched on registry.label_key's
-        # own SQL, the read path's canonical_label for a column with no renamed labels; any other dimension on its
-        # value as written, as int_<id>_by_<period> keys it.
-        key = (
-            _q(f"{d.column}_key") if f"{d.column}_key" in derived
-            else _key_sql(d.column) if d.name in places else _q(d.column)
-        )  # fmt: skip
+        # As int_<id>_by_<period> keys it: int_<id>'s derived key, else registry.label_key's own SQL (#435).
+        key = _group_key_sql(contract, d.column, derived)
         keys.append((f"{d.name}_key", key))
+        keyed_on = (f"{d.column}_key of int_{ds.id}" if f"{d.column}_key" in derived
+                    else f"the {d.column} of int_{ds.id} without regard to capital letters, dots, edge spaces or "
+                    "invisible characters")  # fmt: skip
         cols.append((f"{d.name}_key", typ[d.column], f"The {d.name} as the key both tables are matched on "
-                     f"({key.strip(chr(34))} of int_{ds.id}): one row per key, whatever spellings share it."))  # fmt: skip
+                     f"({keyed_on}): one row per key, whatever spellings share it."))  # fmt: skip
         if f"{d.column}_label" in derived:
             label, label_doc = _q(f"{d.column}_label"), f"({d.column}_label)"
         elif d.name in places:  # the read path shows the contract's display label (registry.display_label)
@@ -4170,7 +4382,8 @@ def publication_pairs(
             ("partial_note", f"Where the {d.name} covers only part of the place of the same name, what it covers "
              "(the contract's partialPlaces), in the chosen row; empty otherwise."),
             ("printed_under", f"The heading row the publisher printed the {d.name} under in the chosen row, as a key "
-             "(the contract's printedUnder); empty when none comes before it."),
+             "(the contract's printedUnder); empty when none comes before it."
+             + _out_of_order_words(contract.column(d.column).printed_under)),
         ):  # fmt: skip
             if f"{d.column}_{extra}" in derived:
                 chosen.append((f"{d.name}_{extra}", _q(f"{d.column}_{extra}")))

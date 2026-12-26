@@ -38,6 +38,7 @@ from health_data_registry.publisher_advice import (
 )
 from health_data_registry.query import (
     BREAKDOWN_PREFIX,
+    NOT_IN_OWN_TABLE,
     PART_COUNT_PERIODS,
     Engine,
     QueryRefused,
@@ -67,6 +68,7 @@ from health_data_registry.tools import (
     linked_labels,
     message,
     named_advice_notes,
+    one_spelling,
     plain,
     provenance_notes,
     refusal,
@@ -78,6 +80,7 @@ from health_data_registry.tools import (
     synonym_notes,
     unconfirmed_clause,
     unknown_condition,
+    weekly_spelling_notes,
     with_breakdowns,
 )
 
@@ -300,6 +303,17 @@ def _marked(ds: Dataset, s: Series, row: Sequence[Any], at: Mapping[str, int]) -
     return marker, sum(1 for flag in row[at["empty_flags"]] if flag == marker)
 
 
+def _own_table_rows(out: Mapping[str, Any]) -> dict[str, Any]:
+    """Without the years only the next table prints: they have no figure of their own, and their restatement alone
+    is never worked from here (#433); get_series shows it, labelled."""
+    columns = list(out["columns"])
+    if "period_status" not in columns:
+        return dict(out)
+    at = columns.index("period_status")
+    rows = [r for r in out["rows"] if not str(r[at] or "").startswith(NOT_IN_OWN_TABLE)]
+    return {**out, "rows": rows}
+
+
 def read_series(
     engine: Engine,
     ds: Dataset,
@@ -334,6 +348,7 @@ def read_series(
         group_by=group_by,
         period={"dimension": s.time_dimension, "start": year_start, "end": year_end},
     )
+    out = _own_table_rows(out)
     # A period the publisher marks ('2024*') is read as its year; its status says what the mark means.
     time_col = ds.contract.column(ds.semantic.dimension(s.time_dimension).column)
     out = _days_by_year(out, time_col, group_by.index(s.time_dimension), len(group_by))
@@ -2799,6 +2814,7 @@ def _check_signal_counts(
             fmt,
             refused="week_out_of_range",
         )
+    matches = one_spelling(matches, condition)
     labels = list(dict.fromkeys(f"{s.label} ({ds.id})" for ds, s in matches))
     if len(labels) > 1:
         # Several labels match (e.g. "Q fever": Acute, Chronic and Total): one check has to use one of them.
@@ -2843,6 +2859,9 @@ def _check_signal_counts(
     try:
         definitions = case_definition_years(ds, s.condition)
         notes = _source_notes(engine, [ds], {ds.id: answered})
+        notes += weekly_spelling_notes(
+            engine, ds, s, sorted({o.raw_place for o in rows}), range(year - HISTORY_YEARS, year + 1)
+        )
     except QueryRefused as e:
         return refusal(e, fmt)
     weekly = {(o.year, int(o.extra[0])): o.value for o in rows}

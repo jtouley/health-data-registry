@@ -67,6 +67,7 @@ from health_data_registry.adapters.pdf_tables import (
     MAX_PARSE_S,
     PageGeometry,
     PdfLayoutError,
+    TableRow,
     TableSpec,
     lines,
     parse_ruled,
@@ -216,6 +217,52 @@ class Document:
 
     records: list[dict[str, str | None]]
     table: GuardTable
+    notes: str = ""  # what is printed below the table, when the catalog asks for it (printed_notes)
+    notes_located: bool = True  # False: not found below the table, so notes holds the last page instead
+
+
+def _text_below(text: str, label: str, values: Collection[str]) -> str:
+    """The lines after the table's last printed row: the last line that starts with its label and holds nothing else
+    but its values. Empty when that row isn't found on a line, so nothing is guessed."""
+    said = text.split("\n")
+    words = {w for v in values for w in v.split()}
+    for n in range(len(said) - 1, -1, -1):
+        rest = said[n].removeprefix(label)
+        if rest != said[n] and (not rest or (rest[0] == " " and set(rest.split()) <= words)):
+            return "\n".join(said[n + 1 :]).strip()
+    return ""
+
+
+def _printed_below(
+    cfg: PdfTableConfig, geometry: Sequence[PageGeometry], rows: Sequence[TableRow]
+) -> tuple[str, bool]:
+    """What is printed below the table, and True; when the table's last row or anything under it isn't found, the
+    last page's text and False, so a layout this doesn't foresee still keeps the notes."""
+    if cfg.printed_notes is None:
+        return "", True
+    last = rows[-1]
+    below = _text_below(document_text(geometry), last.label, [c.raw for c in last.cells if c.raw])
+    return (below, True) if below else (document_text(geometry[-1:]).strip(), False)
+
+
+def _notes_provenance(cfg: PdfTableConfig, doc: Document, n: int, sha256: str) -> dict[str, str]:
+    """The manifest's record of the n-th document's printed notes, found or not; bounded by max_chars."""
+    if cfg.printed_notes is None:
+        return {}
+    bound = cfg.printed_notes.max_chars
+    cut = len(doc.notes) > bound
+    # Notes sit at the foot of a page, so a page too long for the bound keeps its end.
+    kept = doc.notes[:bound] if doc.notes_located else doc.notes[-bound:]
+    if not doc.notes:
+        status = "not found"
+    elif not doc.notes_located:
+        status = f"notes not located: {'end of ' if cut else ''}last page kept"
+    else:
+        status = "cut at max_chars" if cut else "found"
+    out = {f"printed_notes_status_{n}": status, f"printed_notes_document_sha256_{n}": sha256}
+    if doc.notes:
+        out[f"printed_notes_{n}"] = kept
+    return out
 
 
 def _facts(uses: Sequence[ExtensionUse], geometry: Sequence[PageGeometry], url: str) -> dict[str, str | None]:
@@ -343,7 +390,9 @@ def read_document(
                 {**({group_h: rec[group_h]} if group_h else {}), label_h: row.label, LONG_FIELDS[0]: c.column,
                  LONG_FIELDS[1]: c.raw, **facts, **cell}
             )  # fmt: skip
-    return Document(records=out, table=GuardTable(url or "report", [*labels, *headers], wide))
+    notes, located = _printed_below(cfg, geometry, rows)
+    table = GuardTable(url or "report", [*labels, *headers], wide)
+    return Document(records=out, table=table, notes=notes, notes_located=located)
 
 
 def records_of(
@@ -379,7 +428,7 @@ def _report_child(job: Job, conn: Any, memory_bytes: int | None) -> None:
         reply: tuple[str, Any, Any] = (
             "ok",
             list(doc.table.fields),
-            [doc.records, doc.table.name, list(doc.table.rows)],
+            [doc.records, doc.table.name, list(doc.table.rows), doc.notes, doc.notes_located],
         )
     except MemoryError:
         reply = ("refused", "too_much_memory", "")
@@ -414,8 +463,10 @@ def _read_live(cfg: PdfTableConfig, content: bytes, *, uses: Sequence[ExtensionU
         deadline.check()  # the call's own time ran out: its own message
         why = e.message if e.code == "layout" else _REFUSALS.get(e.code, "the PDF could not be read")
         raise PdfLayoutError(why) from e
-    records, name, rows = cast(tuple[list[dict[str, str | None]], str, list[dict[str, str | None]]], body)
-    return Document(records=records, table=GuardTable(name, fields, rows))
+    records, name, rows, notes, located = cast(
+        tuple[list[dict[str, str | None]], str, list[dict[str, str | None]], str, bool], body
+    )
+    return Document(records=records, table=GuardTable(name, fields, rows), notes=notes, notes_located=located)
 
 
 def _reader(live: bool) -> Callable[..., Document]:
@@ -450,13 +501,14 @@ def pages(read: Read) -> Iterator[Page]:
         urls = ordered[: clamp_live(cfg.live.max_documents, LIVE_SECONDS_PER_DOCUMENT)]
     left = read.max_rows
     reader = _reader(read.live)
-    for url in urls:
+    for n, url in enumerate(urls, 1):
         raw = read.get(url)
         doc = reader(cfg, raw.content, uses=read.entry.source.extensions, url=raw.url)
         recs: list[dict[str, Any]] = list(doc.records)
         if left is not None:
             recs, left = recs[: max(0, left)], max(0, left - len(recs))
-        yield Page(fetch=raw, records=with_document(recs, raw), tables=(doc.table,))
+        said = _notes_provenance(cfg, doc, n, raw.sha256)
+        yield Page(fetch=raw, records=with_document(recs, raw), tables=(doc.table,), provenance=said)
         if left == 0:
             return
 
