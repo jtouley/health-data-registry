@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/ahead_ehe_jurisdictions.odcs.yaml
     contract_id: ahead_ehe_jurisdictions
-    contract_version: 0.3.4
+    contract_version: 0.3.5
   data_tests:
   - odcs_check:
       name: ahead_ehe_jurisdictions_has_rows
@@ -259,8 +259,8 @@ models:
           rule: incidence_interval_holds_the_rate
           contract: contracts/ahead_ehe_jurisdictions.odcs.yaml
           checks: On incidence rows the percentage bounds bracketed rate_per_100000 in all 253 rows with a rate
-            on 2026-12-11, which is why they are read as the rate's interval (an open question until a maintainer
-            confirms it).
+            on 2026-12-11, which is why they are read as the rate's interval; AHEAD doesn't say they are (an open
+            question until a maintainer confirms it).
   - odcs_check:
       name: ahead_ehe_jurisdictions_nothing_shown_above_rse_50
       arguments:

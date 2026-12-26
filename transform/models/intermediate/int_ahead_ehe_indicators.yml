@@ -15,7 +15,7 @@ models:
   meta:
     contract: contracts/ahead_ehe_indicators.odcs.yaml
     contract_id: ahead_ehe_indicators
-    contract_version: 0.4.0
+    contract_version: 0.4.1
   data_tests:
   - odcs_check:
       name: ahead_ehe_indicators_has_rows
@@ -216,8 +216,8 @@ models:
           rule: incidence_interval_holds_the_rate
           contract: contracts/ahead_ehe_indicators.odcs.yaml
           checks: On incidence rows the percentage bounds bracketed rate_per_100000 in all 228 rows with a rate
-            on 2026-12-11, which is why they are read as the rate's interval (an open question until a maintainer
-            confirms it).
+            on 2026-12-11, which is why they are read as the rate's interval; AHEAD doesn't say they are (an open
+            question until a maintainer confirms it).
   - odcs_check:
       name: ahead_ehe_indicators_nothing_shown_above_rse_50
       arguments:

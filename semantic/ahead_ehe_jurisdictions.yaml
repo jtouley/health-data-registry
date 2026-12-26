@@ -1,7 +1,8 @@
 dataset: ahead_ehe_jurisdictions
 # 0.3.0: what the publisher advises about comparing or trending these figures (publisher_advice), in its own words.
 # 0.3.1: says AHEAD doesn't state what the bounds beside the incidence rate are (#597).
-version: 0.3.1
+# 0.4.0: constraint_notes, AHEAD's EHE targets said beside these figures (#575).
+version: 0.4.0
 # 0.2.1: linkage to care says a person is placed by residence at diagnosis (AHEAD notes VII.a, VII.b), as the diagnoses do.
 # 0.2.0 (#817): the diagnoses count declares ages 13 and over (AHEAD note II.a), so a rate computed from it divides
 # by the Census population of those ages where one is loaded.
@@ -106,3 +107,10 @@ publisher_advice:
     years: [2020]
     quote: "Inclusion of 2020 data in trend assessments is discouraged."
     source: https://ahead-files.hiv.gov/AHEAD_data_all_latest.xlsx
+# The contract's constraints said beside this source's figures (context.constraints, by id): AHEAD's EHE targets,
+# beside the figure they are stated for, never as a verdict (#575).
+constraint_notes:
+  - constraint: ehe-target-reductions
+    series: ["New HIV diagnoses, by EHE county (AHEAD)", "HIV diagnosis rate per 100,000, by EHE county (AHEAD)", "Estimated new HIV infections (incidence), by EHE county (AHEAD)", "Estimated HIV incidence rate per 100,000, by EHE county (AHEAD, which doesn't state that the bounds shown are this rate's)"]
+  - constraint: ehe-target-percentages
+    series: ["Knowledge of HIV status (%), by EHE county (AHEAD)", "Linkage to HIV care within one month (%), by EHE county of residence at diagnosis (AHEAD)", "HIV viral suppression (%), by EHE county (AHEAD)", "PrEP coverage (%), by EHE county (AHEAD; IQVIA-based estimate, CDC advises against citing specific points)"]
