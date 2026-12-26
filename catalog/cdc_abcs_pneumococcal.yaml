@@ -35,17 +35,28 @@ source:
 codebook_url: https://www.cdc.gov/abcs/methodology/index.html
 caveats:
   - "The rates and shares are for the ABCs surveillance areas, a catchment of selected counties in some states, not the United States, and are not keyed to any GBD location."
-  - "The numbers of cases, deaths and survivals are rounded to tens (34,350 cases in 2024), and CDC's dataset description says ABCs reports describe estimated numbers in the United States. Whether these numbers are the surveillance areas' counts or CDC's US estimates is not stated, so don't call them either."
-  - "The figures CDC labels Percent are published between 0 and 1. They are shown as sent and never rescaled; CDC doesn't say whether 0.25 means 25%."
+  - "The numbers of cases, deaths and survivals are rounded to tens (34,350 cases in 2024), and CDC's dataset description says ABCs reports describe estimated numbers in the United States. These
+    numbers are CDC's estimates for the whole United States, worked out from the rates in the ABCs surveillance
+    areas; they are not counts of cases found in those areas."
+  - "The figures CDC labels Percent are published between 0 and 1. They are shares of 1 (0.25 means 25%), as CDC's
+    dashboard plots them, and are shown as sent."
   - "The surveillance areas, the laboratory isolate collection areas and the methods have changed over time, and the handling of missing data changed in 2010 (to multiple imputation), so CDC says trends should be read with caution."
   - "Each topic is its own measure: case rates, death rates and serotype rates per 100,000, counts of cases and deaths, percents of cases by syndrome, and percents of isolates not susceptible to an antibiotic. They are never added to each other."
   - "Rates are never added. Age groups sit beside Overall, and the serotype groups share serotypes (All Serotypes covers them all), so they are never added either."
   - "Small numbers for some topics can make year-to-year changes hard to read (dataset footnote)."
   - "Figures here may differ from other ABCs publications, which can use different datasets or methods (dataset footnote)."
-  - "CDC's table doesn't say whether these rates are for the surveillance areas only or projected to the whole country, so don't quote them as national rates."
-  - "CDC doesn't say whether the antibiotic resistance percents count resistant isolates only or all nonsusceptible isolates (resistant plus intermediate); for penicillin the two differ, so read them as not susceptible as CDC reports it."
+  - "Rates and shares are for the ABCs surveillance areas pooled, not the United States."
+  - "Antibiotic resistance percents count intermediate and resistant isolates together. CDC's dashboard shows
+    penicillin twice, by breakpoints issued before 2009 and in 2009, and cefotaxime as non-susceptible by 2002
+    breakpoints."
   - "The antibiotic labels carry footnote numbers (Penicillin1, Penicillin2, Tetracycline3, Cefotaxime4) whose breakpoints and criteria aren't given in the data."
-  - "A few tetracycline percents for 1998 to 2002 are empty, and CDC doesn't say why; they are not zero."
+  - "Tetracycline percents for 1998 to 2002 are empty. CDC's dashboard says it was added to testing in 2003. They
+    are not zero."
+  - "CDC changed from bridged to unbridged race categories for race rates in 2021, so race trends across 2021 are not like for like."
+# Said beside an answer about this organism (the count series are the nation's, the rate series the areas').
+condition_caveats:
+  "Streptococcus pneumoniae":
+  - &nation_counts "Counts of cases and deaths here are CDC's estimates for the whole United States, worked out from the rates in the ABCs surveillance areas, not cases counted nationwide. A rate or interval worked out from such a count does not include the error of that estimate."
 gbd:
   # No GBD cause yet (hard rules 1 and 3). Invasive pneumococcal disease spans GBD causes (lower respiratory
   # infections, meningitis) and bacteremia without focus, which is not a GBD cause, so no one cause covers a

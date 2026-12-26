@@ -42,8 +42,10 @@ dimensions:
     description: "Per 100,000 population, Percent, or Counts."
 measures:
   - {name: imd_rate, column: value, kind: rate, unit: "per 100,000 population", description: "Invasive meningococcal disease cases or deaths per 100,000 population, as CDC publishes it (read as the ABCs surveillance areas)."}
-  - {name: imd_count, column: value, kind: count, unit: "cases, deaths or survivals", description: "Number of invasive meningococcal disease cases, deaths or survivals, as published (whether observed in the ABCs surveillance areas or estimated for the United States is an open question)."}
-  - {name: imd_share, column: value, kind: estimate, unit: "as labelled (Percent)", description: "The share of cases with a syndrome, as CDC sends it under the label Percent (whether a fraction or a percent is not yet confirmed; never rescaled)."}
+  - {name: imd_count, column: value, kind: count, unit: "cases, deaths or survivals", description: "Number of invasive meningococcal disease cases, deaths or survivals, as published (CDC's
+    estimates for the United States)."}
+  - {name: imd_share, column: value, kind: estimate, unit: "as labelled (Percent)", description: "The share of cases with a syndrome, as CDC sends it under the label Percent (a
+    share of 1; never rescaled)."}
 metrics:
   - name: imd_case_rate
     description: "Invasive meningococcal disease cases per 100,000 population, all ages, races and sexes, from the published Overall row (read as the ABCs surveillance areas); never added."
@@ -96,7 +98,8 @@ metrics:
     uncertainty: none
     uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
   - name: imd_cases
-    description: "Number of invasive meningococcal disease cases in a year, from the published Total cases cell (never re-added; whether observed in the ABCs surveillance areas or estimated for the United States is an open question)."
+    description: "Number of invasive meningococcal disease cases in a year, from the published Total cases cell (never re-added; CDC's
+      estimate for the United States)."
     measure: imd_count
     aggregation: none
     exclude_total_rows: false
@@ -111,7 +114,8 @@ metrics:
     # Pinned by viewby2 alone, as imd_cases is; the contract's one_death_count_per_year keeps it one cell per year.
     filters: ["topic = 'Number of Cases and Deaths'", "viewby2 = 'Number of deaths'", "units = 'Counts'"]
   - name: imd_syndrome_share
-    description: "The share of invasive meningococcal disease cases with one syndrome (meningitis, bacteremia with pneumonia, bacteremia without focus), as CDC sends it under the label Percent (whether a fraction or a percent is not yet confirmed); one row per syndrome, never added."
+    description: "The share of invasive meningococcal disease cases with one syndrome (meningitis, bacteremia with pneumonia, bacteremia without focus), as CDC sends it under the label Percent (a
+      share of 1); one row per syndrome, never added."
     measure: imd_share
     aggregation: none
     exclude_total_rows: false
@@ -130,16 +134,16 @@ series:
     label: "Invasive meningococcal disease cases (ABCs Total cases, all ages)"
     metric: imd_cases
     measure: cases
-    place_coverage: "the ABCs surveillance areas or the United States (CDC does not say which)"
-    place_unconfirmed: ["United States"]
+    place_coverage: "the United States (CDC's national estimate from the ABCs surveillance areas)"
+    place_is: "United States"
     time_dimension: year
     case_definition: "ABCs invasive meningococcal disease (definition in the ABCs reports; not yet in the contract)"
   - condition: "Neisseria meningitidis"
     label: "Invasive meningococcal disease deaths (ABCs, all ages)"
     metric: imd_deaths
     measure: deaths
-    place_coverage: "the ABCs surveillance areas or the United States (CDC does not say which)"
-    place_unconfirmed: ["United States"]
+    place_coverage: "the United States (CDC's national estimate from the ABCs surveillance areas)"
+    place_is: "United States"
     time_dimension: year
     case_definition: "ABCs invasive meningococcal disease (definition in the ABCs reports; not yet in the contract)"
   - condition: "Neisseria meningitidis"

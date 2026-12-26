@@ -28,7 +28,10 @@ dimensions:
     non_additive_reason: "'All cases' sits beside its groups, and CDC doesn't say the groups add up to it"
     description: "The group the figure is for: all cases, an age group, a sex, a race, hospital-onset, healthcare-associated community-onset or community-associated, dialysis patients, a syndrome or a strain type."
 measures:
-  - {name: isa_rate, column: value, kind: rate, unit: "per 100,000 population for Case rates and Death rates (assumed; not stated in the table); Dialysis is per an unstated population, and Syndromes and PFGE rows are shares of cases, not rates", description: "The published figure, as CDC gives it. Only the Case rates and Death rates rows are cases or deaths per population in the EIP sites; the Dialysis row is per an unstated population, and the Syndromes and PFGE rows are shares of cases (unit not stated). Every metric here reads Case rates or Death rates rows only."}
+  - {name: isa_rate, column: value, kind: rate, unit: "per 100,000 population for Case rates and Death rates (CDC's
+    MRSA profile); Dialysis is per 100,000 dialysis patients, and Syndromes and PFGE rows are shares, not rates", description: "The published figure, as CDC gives it. Only the Case rates and Death rates rows are cases or deaths per population in the EIP sites; the
+    Dialysis row is per 100,000 dialysis patients, Syndromes rows are shares of MRSA cases and PFGE rows shares of
+    typed isolates. Every metric here reads Case rates or Death rates rows only."}
 metrics:
   - name: isa_case_rate
     description: "Invasive Staphylococcus aureus cases per population in the EIP sites, all cases, from the published 'All cases' row; never added."
@@ -73,14 +76,14 @@ series:
     measure: rate
     place_coverage: "the Emerging Infections Program sites combined, not by state"
     time_dimension: year
-    case_definition: "HAIC invasive S. aureus (definition, and whether MRSA only, in CDC's reports; not yet in the contract)"
+    case_definition: "HAIC invasive S. aureus MRSA (definition in CDC's reports)"
   - condition: "Invasive Staphylococcus aureus"
     label: "Invasive Staphylococcus aureus death rate (EIP sites, all ages)"
     metric: isa_death_rate
     measure: rate
     place_coverage: "the Emerging Infections Program sites combined, not by state"
     time_dimension: year
-    case_definition: "HAIC invasive S. aureus (definition, and whether MRSA only, in CDC's reports; not yet in the contract)"
+    case_definition: "HAIC invasive S. aureus MRSA (definition in CDC's reports)"
 # The publisher's own subgroup rows for the case rate: CDC's Age and Sex views (viewby), one row per age group or sex
 # (series), read through isa_case_rate_by_stratum, which leaves out the All cases rows.
 breakdowns:
@@ -102,7 +105,8 @@ breakdowns:
     metrics: {isa_case_rate: isa_case_rate_by_stratum}
     label: "{label}, {value} (CDC's race label; the data don't say whether it counts Hispanic patients)"
     source: "the contract's viewby column (value Race) and series column (CDC's race groups, as CDC labels them; the contract records no codebook statement on whether they include Hispanic people)"
-    note: "A race group's figures can cover fewer years than the all-cases series: CDC's table has no Race rows for 2021, and whether they were not published or were withheld isn't stated (the contract's open question). Compare the years each row shows."
+    note: "A race group's figures can cover fewer years than the all-cases series: CDC's table has no Race rows for 2021, and CDC
+      shows race only through 2020. Compare the years each row shows."
 publisher_advice:
   - limits: [years]
     kind: caution

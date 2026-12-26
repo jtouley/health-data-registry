@@ -30,7 +30,7 @@ tags: [infectious-disease, hepatitis, hepatitis-a, hepatitis-b, hepatitis-c, sur
 # BEGIN generated ports (make contracts writes them: change the catalog or the contracts, never here)
 inputPorts:
   - name: fct_cdc_heptracker
-    version: 0.4.0
+    version: 0.4.1
     contractId: fct_cdc_heptracker
   - name: fct_cdc_nndss_weekly
     version: 0.5.1
@@ -43,7 +43,7 @@ outputPorts:
       by state, age, sex, race and ethnicity and risk exposure (CDC HepTracker), with CDC's codes and what they
       mean. CDC's death rows are in us_hepatitis_deaths, not this port.
     type: tables
-    version: 0.4.1
+    version: 0.4.2
     contractId: us_hepatitis_cases
     customProperties:
       - {property: firstPort, value: true}
@@ -53,7 +53,7 @@ outputPorts:
       B and C only), age, sex and race and ethnicity (CDC HepTracker), with CDC's codes and what they mean. A death is
       not a case: never added to the case ports.
     type: tables
-    version: 0.1.0
+    version: 0.1.1
     contractId: us_hepatitis_deaths
   - name: hepatitis_nndss_weekly
     description: >-

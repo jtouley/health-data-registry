@@ -32,8 +32,10 @@ dimensions:
     non_additive_reason: "a rate, a share and a count can't be added"
     description: "Per 100,000 population, Percent (published as a proportion between 0 and 1), or Counts."
 measures:
-  - {name: hi_rate, column: value, kind: rate, unit: "per 100,000 population", description: "Invasive Haemophilus influenzae disease cases or deaths per 100,000 population (ABCs surveillance areas; whether crude or projected is not yet confirmed)."}
-  - {name: hi_count, column: value, kind: count, unit: "cases, deaths or survivals", description: "Number of invasive Haemophilus influenzae disease cases, deaths or survivals as CDC publishes it (whether counted in the surveillance areas or estimated for the United States is not yet confirmed)."}
+  - {name: hi_rate, column: value, kind: rate, unit: "per 100,000 population", description: "Invasive Haemophilus influenzae disease cases or deaths per 100,000 population (ABCs
+    surveillance areas)."}
+  - {name: hi_count, column: value, kind: count, unit: "cases, deaths or survivals", description: "Number of invasive Haemophilus influenzae disease cases, deaths or survivals as CDC publishes it (CDC's
+    estimate for the United States)."}
   - {name: hi_share, column: value, kind: estimate, unit: "proportion of cases (0 to 1) as published; the units column says Percent", description: "Share of invasive Haemophilus influenzae cases with one syndrome, as published (a proportion between 0 and 1, never multiplied by 100)."}
 metrics:
   - name: hi_case_rate
@@ -103,13 +105,15 @@ metrics:
     uncertainty: none
     uncertainty_reason: "CDC's ABCs table gives no confidence interval for these rates."
   - name: hi_cases
-    description: "Number of invasive Haemophilus influenzae disease cases in a year, from the published Total cases cell (never re-added); whether counted in the surveillance areas or estimated for the United States is not yet confirmed."
+    description: "Number of invasive Haemophilus influenzae disease cases in a year, from the published Total cases cell (never re-added); CDC's
+      estimate for the United States."
     measure: hi_count
     aggregation: none
     exclude_total_rows: false
     filters: ["topic = 'Number of cases and deaths'", "viewby = 'ALL'", "viewby2 = 'Total cases'", "units = 'Counts'"]
   - name: hi_deaths
-    description: "Number of deaths among invasive Haemophilus influenzae disease cases in a year, from the published cell; whether counted in the surveillance areas or estimated for the United States is not yet confirmed."
+    description: "Number of deaths among invasive Haemophilus influenzae disease cases in a year, from the published cell; CDC's
+      estimate for the United States."
     measure: hi_count
     aggregation: none
     exclude_total_rows: false
