@@ -1849,6 +1849,7 @@ class Engine:
     _private_at: dict[str, float] = field(
         default_factory=dict
     )  # dataset id -> when its private copy was read
+    unread_files: dict[str, tuple[str, ...]] = field(default_factory=dict)  # by source: files not read
     store_notes: dict[str, str] = field(
         default_factory=dict
     )  # about a private copy's state: get_provenance only
@@ -2813,6 +2814,7 @@ class Engine:
         e = ds.entry
         self._private_parts[ds.id] = frozenset(str(m.get("partition")) for m in got.manifests)
         self.store_notes.pop(ds.id, None)
+        self.unread_files[ds.id] = got.unread_files
         if got.overdue:
             self.store_notes[ds.id] = got.overdue
         stored = [pg for m in got.manifests for pg in (m.get("pages") or []) if isinstance(pg, dict)]

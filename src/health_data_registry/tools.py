@@ -6920,6 +6920,18 @@ def _places_said(ds: Dataset, col: Column, places: Sequence[str]) -> str:
     return _SaidAs(_first(places), _first(one_per_casing(places)))
 
 
+def _file_not_read(engine: Engine, ds: Dataset, location: str) -> list[str]:
+    """Says so when the publisher's file for the county asked for is one the newest read couldn't read."""
+    county = location.split(",")[0].strip().casefold().removeprefix("city of ").removesuffix(" county")
+    for name in engine.unread_files.get(ds.id, ()):
+        if name.casefold().removeprefix("city of ").removesuffix(" county") == county:
+            return [
+                f"{ds.entry.publisher}'s report file for {name} was not read into this copy; it is on "
+                f"{ds.entry.source.landing_url}."
+            ]
+    return []
+
+
 def matched_nothing(
     engine: Engine,
     ran: Sequence[tuple[Dataset, Series, list[str]]],
@@ -6962,6 +6974,11 @@ def matched_nothing(
             elsewhere.append(
                 f"{ds.entry.publisher}: {ds.entry.source.landing_url} (this copy covers {_years(ds)} only)"
             )
+    # A county whose file wasn't read may still be a place the source holds, from another file.
+    not_read = [
+        *not_read,
+        *(said for ds, _s, _u in ran for x in locations for said in _file_not_read(engine, ds, x)),
+    ]
     asked = ", ".join(
         [*(f"'{x}'" for x in locations), *dict.fromkeys(str(y) for y in (year_start, year_end) if y)]
     )

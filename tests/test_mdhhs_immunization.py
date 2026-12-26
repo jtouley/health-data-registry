@@ -71,6 +71,15 @@ def test_schools_are_listed_by_county_and_a_county_the_file_lacks_is_said(tmp_pa
     assert "no rows for Keweenaw County" in _series(engine, "School waivers", "Keweenaw County", SCHOOLS)
 
 
+def test_a_county_whose_report_card_cannot_be_read_is_named(tmp_path: Path) -> None:
+    engine = filled(tmp_path, unreadable="Keweenaw")
+    assert "report files has no figures from these: Keweenaw." in _series(
+        engine, "MMR vaccination", "Bay County", CARDS
+    )
+    refused = _series(engine, "MMR vaccination", "Keweenaw County", CARDS)
+    assert "report file for Keweenaw was not read into this copy" in refused, refused
+
+
 def test_a_reread_that_differs_only_in_when_it_was_fetched_is_the_same_read() -> None:
     before = [{"value": "1", "document_retrieved_at": "2026-01-01T00:00:00+00:00"}]
     after = [{"value": "1", "document_retrieved_at": "2026-02-01T00:00:00+00:00"}]

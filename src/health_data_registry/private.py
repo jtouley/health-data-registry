@@ -95,6 +95,7 @@ class PrivateRows:
     skipped: list[tuple[str, str]] = field(default_factory=list)
     # For a source with `history`: what the answer says about the dates of the reads served (history.notes).
     history_notes: list[str] = field(default_factory=list)
+    unread_files: tuple[str, ...] = ()  # link texts of the files the newest dated read couldn't read
     overdue: str | None = None  # history.overdue, for get_provenance only
     selection: str | None = None  # selection_digest, for a source served by infection tag
 
@@ -433,11 +434,17 @@ def _publisher_fields(ds: Dataset) -> set[str]:
 
 
 def write_history(
-    lake: Path, ds: Dataset, records: Iterable[Mapping[str, Any]], fetches: list[RawFetch]
+    lake: Path,
+    ds: Dataset,
+    records: Iterable[Mapping[str, Any]],
+    fetches: list[RawFetch],
+    *,
+    unread: Sequence[str] = (),
 ) -> int:
     """Store one dated read of a source with `history`. A read that found what the newest stored read holds adds no
     copy: its date is noted in that read's manifest. Otherwise a new partition is written beside the earlier ones,
     which are never rewritten. No raw answer is stored (keeps_raw). Returns the records written (0 when unchanged).
+    A linked file the read couldn't read (`unread`, "<link text>: why") is noted on the read, so answers name it.
     """
     require_private(ds)
     require_installed()  # the manifest names the build that wrote it (harvester_version)
@@ -469,6 +476,7 @@ def write_history(
             partition = str(manifests[newest]["partition"])
             manifest = read_manifest(folder, partition) or {}
             manifest["checked"] = sorted({*(manifest.get("checked") or []), today})
+            manifest["unread"] = list(unread)
             _write_manifest(folder, partition, manifest)
             return 0
         if lacks := history.partly_empty(ds.entry.history, reads[newest].records, kept):
@@ -480,7 +488,17 @@ def write_history(
     target = folder / f"{partition}.jsonl"
     if target.exists():
         raise PrivateRefused("read_exists", f"{ds.id}: the read {partition} is already stored")
-    _save_records(folder, ds, partition, kept, fetches, read_date=today, checked=[], fields=sorted(allowed))
+    _save_records(
+        folder,
+        ds,
+        partition,
+        kept,
+        fetches,
+        read_date=today,
+        checked=[],
+        fields=sorted(allowed),
+        unread=list(unread),
+    )
     return len(kept)
 
 
@@ -1030,7 +1048,31 @@ def _rows_in(folder: Path, ds: Dataset, origin: str, revision: str | None = None
         what="report files" if linked else "dashboard",
     )
     late = history.overdue(ds.entry.history, reads, datetime.now(UTC).date())
-    return PrivateRows(served.rows, origin, manifests, revision, skipped, history_notes=said, overdue=late)
+    unread = _unread_files(manifests) if linked else ()
+    if unread:
+        said.append(
+            f"The latest read of {ds.entry.publisher}'s report files has no figures from these: "
+            f"{', '.join(unread)}. Figures shown here for them, if any, are from an earlier read; the current ones "
+            f"are on {ds.entry.source.landing_url}."
+        )
+    return PrivateRows(
+        served.rows,
+        origin,
+        manifests,
+        revision,
+        skipped,
+        history_notes=said,
+        unread_files=unread,
+        overdue=late,
+    )
+
+
+def _unread_files(manifests: Sequence[Mapping[str, Any]]) -> tuple[str, ...]:
+    """The link texts of the files the newest dated read couldn't read."""
+    if not manifests:
+        return ()
+    newest = max(manifests, key=lambda m: str(m["partition"]))
+    return tuple(str(u).split(": ")[0] for u in newest.get("unread") or ())
 
 
 def _usable(ds: Dataset, got: PrivateRows | None) -> PrivateRows | None:

@@ -142,7 +142,7 @@ source:
         place:
         - when:
             report_file: Report Card All Data
-            row_label: (.+)
+            row_label: ([A-Z].*)
           from: row_label
           then: \1
         - when:

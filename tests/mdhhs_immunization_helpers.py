@@ -142,8 +142,8 @@ def school_row(name: str, county: str, waived: float) -> list[str | float | None
     return [name, "A District", "Pub", county, 40, 36, 90, 1, 1, 2, waived, 1, 2.5, 0, 0, 1, 2.5]
 
 
-def site(card_mmr: float = 80.0) -> dict[str, bytes]:
-    """Each address this site answers, for both sources."""
+def site(card_mmr: float = 80.0, unreadable: str = "") -> dict[str, bytes]:
+    """Each address this site answers, for both sources; `unreadable` links a county card that is not a workbook."""
     reg = load_registry(ROOT)
     links = {
         CARDS: [
@@ -162,6 +162,10 @@ def site(card_mmr: float = 80.0) -> dict[str, bytes]:
             )
         ],
     }
+    if unreadable:
+        links[CARDS].append(
+            (unreadable, f"LHD/Immunization-Report-Cards/{unreadable}.xlsx", b"not a workbook")
+        )
     out: dict[str, bytes] = {}
     for dataset, files in links.items():
         body = "".join(f'<a href="{BASE}{path}">{text}</a>' for text, path, _b in files)

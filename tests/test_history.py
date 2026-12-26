@@ -76,9 +76,13 @@ def test_the_six_dashboards_keep_dated_reads_privately_on_their_declared_schedul
     catalogue: Registry,
 ) -> None:
     reg = catalogue
-    got = {d.id: d.entry.history.read_every_days for d in reg if d.entry.history is not None}
+    # Report files found by link text keep dated reads too (tests/test_mdhhs_immunization.py).
+    dashboards = [
+        d for d in reg if d.entry.history is not None and not getattr(d.entry.source.config(), "linked", None)
+    ]
+    got = {d.id: d.entry.history.read_every_days for d in dashboards if d.entry.history is not None}
     assert got == SIX
-    assert [d.id for d in reg if d.entry.history is not None and d.entry.history.blocked] == [MEASLES]
+    assert [d.id for d in dashboards if d.entry.history is not None and d.entry.history.blocked] == [MEASLES]
     for ds_id in SIX:
         e = reg.get(ds_id).entry
         assert e.tier == "private" and e.private_store == "records" and e.hosting == "private"

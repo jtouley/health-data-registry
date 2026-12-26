@@ -187,7 +187,8 @@ def _fill_part(
     from health_data_registry.staging import ContractLayoutRefused
 
     try:
-        records, fetches, person_level = _read_part(ds, get, fields, part)
+        unread: list[str] = []
+        records, fetches, person_level = _read_part(ds, get, fields, part, unread)
         why = _judged(ds, records, fetches, person_level, summary)
     except (LayoutError, ContractLayoutRefused) as e:  # this place's page only
         summary.unread[part.name] = str(e) or type(e).__name__
@@ -199,7 +200,8 @@ def _fill_part(
     if why is not None:  # the stored copy of this place stays as it was
         summary.failed, summary.reason = part.name, why
         return False
-    _keep(lake, ds, part.name, records, fetches, person_level, summary)
+    summary.warnings += [f"Not read, and the other files were: {u}." for u in unread]
+    _keep(lake, ds, part.name, records, fetches, person_level, summary, unread)
     return True
 
 
@@ -235,6 +237,7 @@ def _keep(
     fetches: list[RawFetch],
     person_level: str,
     summary: FillSummary,
+    unread: list[str],
 ) -> None:
     """Store one partition that passed its checks, and count it in the summary. One flagged person-level is kept
     and flagged, and not built into the rows the source is served from."""
@@ -245,7 +248,7 @@ def _keep(
         return
     if ds.entry.history is None:
         summary.rows += private.write_records(lake, ds, partition, records, fetches)
-    elif stored := private.write_history(lake, ds, records, fetches):
+    elif stored := private.write_history(lake, ds, records, fetches, unread=unread):
         summary.rows += stored
     else:
         return  # unchanged since the newest stored read: recorded as checked, no new copy
@@ -264,10 +267,10 @@ def _not_due(lake: Path, ds: Dataset, now: float) -> str | None:
 
 
 def _read_part(
-    ds: Dataset, get: Any, fields: list[str], part: Any
+    ds: Dataset, get: Any, fields: list[str], part: Any, unread: list[str]
 ) -> tuple[list[dict[str, Any]], list[RawFetch], str]:
     """One partition's records as read, the pages they came from, and why the row guard reads them as one row per
-    person ("" when it doesn't)."""
+    person ("" when it doesn't). Each file or record a page couldn't read is added to `unread`, with why."""
     from health_data_registry.adapters import pages
 
     records: list[dict[str, Any]] = []
@@ -276,6 +279,7 @@ def _read_part(
     for page in pages(ds.entry, get, fields=fields, scope=part.scope):
         fetches.append(page.fetch)
         person_level = person_level or page.person_level
+        unread += [r["reason"] for r in page.rejected]
         records += [dict(r) for r in page.records]  # as read: write_records refuses anything else
     if ds.entry.history is not None:  # a dashboard's typed values, as text, exactly as a live read keeps them
         records = [{k: None if v is None else str(v) for k, v in r.items()} for r in records]
