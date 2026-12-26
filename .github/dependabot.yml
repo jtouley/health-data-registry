@@ -31,6 +31,10 @@ updates:
       interval: "weekly"
     cooldown:
       default-days: 7
+    # google-re2 stays under pyproject.toml's cap (macOS 13 and 14 wheels). Every release is a patch; security updates still come.
+    ignore:
+      - dependency-name: "google-re2"
+        update-types: ["version-update:semver-patch"]
     groups:
       # Playwright is left out of the group: its dev pin must match the Chromium revision the development
       # containers ship (pyproject.toml), so its bump comes as a PR of its own and moves with the containers.
