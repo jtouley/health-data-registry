@@ -9,6 +9,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import re
 import shutil
 from collections.abc import Callable
 from dataclasses import replace
@@ -20,10 +21,11 @@ import yaml
 
 from health_data_registry import private, tools
 from health_data_registry.contract_history import history_path, readable_without_decision
-from health_data_registry.query import Engine
+from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import Registry
-from tests.adapters.helpers import fetch_of
+from tests.adapters.helpers import Site, fetch_of
 from tests.mdhhs_pdf_helpers import ROOT, fixture_records
+from tests.mdhhs_sti_pages import site_pages
 
 PDF = "mdhhs_hiv_trends"  # one partition, the whole report
 PLACED = "mdhhs_sti_county"  # one partition per place
@@ -32,6 +34,33 @@ EARLIER = "0.0.1"
 
 def _words(doc: dict[str, Any]) -> None:
     doc["description"]["purpose"] = "Earlier words."
+
+
+def _first(node: Any, wanted: Callable[[dict[str, Any]], bool]) -> dict[str, Any] | None:
+    if isinstance(node, dict) and wanted(node):
+        return node
+    for child in node.values() if isinstance(node, dict) else node if isinstance(node, list) else []:
+        if (found := _first(child, wanted)) is not None:
+            return found
+    return None
+
+
+def _rule(doc: dict[str, Any]) -> None:
+    found = _first(doc, lambda n: "mustBe" in n)
+    assert found is not None
+    found["mustBe"] += 1
+
+
+def _terms(doc: dict[str, Any]) -> None:
+    found = _first(doc, lambda n: n.get("property") == "tier")
+    assert found is not None
+    found["value"] = "live"
+
+
+def _schema(doc: dict[str, Any]) -> None:
+    found = _first(doc, lambda n: n.get("property") == "sourceField")
+    assert found is not None
+    found["value"] = "An earlier column heading"
 
 
 def _with_history(
@@ -85,6 +114,12 @@ def _ask(reg: Registry, eng: Engine, source: str, **more: Any) -> dict[str, Any]
     return out
 
 
+def _refusal(eng: Engine, source: str) -> QueryRefused:
+    with pytest.raises(QueryRefused) as e:
+        eng.manifest(source)
+    return e.value
+
+
 def _engine(reg: Registry, lake: Path, **more: Any) -> Engine:
     return Engine(registry=reg, lake=lake, hub=None, **{"fetch_at_run_time": False, **more})
 
@@ -105,6 +140,65 @@ def test_a_copy_saved_before_a_wording_change_still_answers(
     out = _ask(now, _engine(now, lake), source)
     assert out.get("rows"), out
     assert "was not used" not in json.dumps(out)
+
+
+@pytest.mark.parametrize("change", [_rule, _terms, _schema], ids=["rules", "terms", "schema"])
+@pytest.mark.parametrize("records_sha", [True, False], ids=["with its sha256", "version only"])
+def test_a_copy_saved_before_any_other_change_is_left_out_and_says_why(
+    catalogue: Registry, tmp_path: Path, change: Callable[[dict[str, Any]], None], records_sha: bool
+) -> None:
+    now, sha = _with_history(catalogue, tmp_path, PDF, change)
+    lake = tmp_path / "lake"
+    _store(
+        catalogue, lake, PDF, {"contract_version": EARLIER, "contract_sha256": sha if records_sha else None}
+    )
+    site = Site({})
+    eng = _engine(now, lake, fetch_at_run_time=True, getter=site)
+    refused = _refusal(eng, PDF)
+    assert refused.code == "private_store_left_out"
+    assert "was saved before the registry changed how it reads these tables" in str(refused)
+    assert "https://www.michigan.gov/" in refused.next_step and "suggest_datasets" in refused.next_step
+    said = f"{refused} {refused.next_step}".lower()
+    assert not re.search(r"version|sha256|hash|\bcheck|turned off", said), said
+    answer = _ask(now, eng, PDF)
+    assert not answer["rows"] and str(refused) in " ".join(answer["notes"]), answer
+    assert site.calls == []  # one report, not asked for by place: no live read in its stead
+
+
+def test_an_earlier_text_that_was_not_kept_leaves_the_copy_out(catalogue: Registry, tmp_path: Path) -> None:
+    now, _ = _with_history(catalogue, tmp_path, PDF, _words)
+    lake = tmp_path / "lake"
+    _store(catalogue, lake, PDF, {"contract_version": "0.0.2", "contract_sha256": None})
+    assert _refusal(_engine(now, lake), PDF).code == "private_store_left_out"
+
+
+def test_a_copy_that_does_not_match_its_record_says_it_could_not_be_opened(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    lake = tmp_path / "lake"
+    _store(catalogue, lake, PDF, {"sha256": "0" * 64})
+    refused = _refusal(_engine(catalogue, lake), PDF)
+    assert refused.code == "private_store_left_out" and "couldn't be opened" in str(refused)
+
+
+def test_a_place_left_out_is_read_live_and_named_as_saved_earlier_not_as_missing(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    now, sha = _with_history(catalogue, tmp_path, PLACED, _schema)
+    lake = tmp_path / "lake"
+    _store(catalogue, lake, PLACED, {"contract_version": EARLIER, "contract_sha256": sha}, only={"c-82"})
+    site = Site(site_pages())
+    eng = _engine(now, lake, fetch_at_run_time=True, getter=site)
+    out = _ask(now, eng, PLACED, locations=["Wayne County, Michigan"], year_start=2024, year_end=2024)
+    text = json.dumps(out)
+    assert out.get("rows") and site.calls, out
+    assert "for Wayne County, Michigan was saved before the registry changed" in text
+    assert "doesn't hold Wayne" not in text
+
+    held = _ask(now, _engine(now, lake), PLACED, year_start=2024, year_end=2024)
+    text = json.dumps(held)
+    assert "Part of the private copy (Wayne County, Michigan) was not used" in text
+    assert not re.search(r"Wayne County, Michigan[^.]*not yet read", text)
 
 
 def test_a_fill_records_which_contract_text_it_saved_under(catalogue: Registry, tmp_path: Path) -> None:
