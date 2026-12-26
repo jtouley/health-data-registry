@@ -1,76 +1,130 @@
+# michigan.gov's policies (read 2026-12-11): content may not be copied or published without written permission.
+# The maintainer decided on 23 Dec 2026, knowing this, to keep dated reads in this source's private store.
 id: mdhhs_measles_county
-title: Measles cases reported in Michigan by county (MDHHS Measles Tracking Dashboard)
-summary: "MDHHS Measles Tracking Dashboard, measles cases by Michigan county. Private copy, never published (michigan.gov's terms forbid copying)."
+title: Measles cases in Michigan by county and year, with outbreak cases (MDHHS Measles Tracking Dashboard)
+summary: 'MDHHS Measles Tracking Dashboard: confirmed measles cases and outbreak cases by Michigan county, 2025
+  and 2026. Private copy, never published (michigan.gov''s terms forbid copying).'
 agency: Michigan Department of Health and Human Services
 publisher: Michigan Department of Health and Human Services (MDHHS)
 level: state
 country: US
-research_areas: [infectious_disease]
-id_areas: [vaccine_preventable]
-years: {start: 2026, end: null}
-geography: [county, state]
+research_areas:
+- infectious_disease
+id_areas:
+- vaccine_preventable
+years:
+  start: 2025
+  end: null
+geography:
+- county
+- state
 shape: frequency_table
-grain: "One row is one Michigan county on one read date, with the measles cases MDHHS reports for it on the dashboard's Case Map and how many of them are outbreak-associated."
-refresh: irregular
+grain: One row is one Michigan county, one year and one read date, with the measles cases MDHHS shows for it and
+  how many are part of an outbreak.
+refresh: weekly
 licence:
-  # michigan.gov's policies (https://www.michigan.gov/som/footer/policies, read 2026-12-11), which govern the State's
-  # web content, this dashboard host included: "All content on Michigan.gov is the property of the State or its
-  # content suppliers ... You may not modify, copy, distribute, display, reproduce, publish ... unless the law
-  # otherwise provides or the State gives you prior written permission." Earlier this entry said no terms were
-  # stated (#549). Copying is forbidden. The maintainer decided on 23 Dec 2026, knowing this, to keep dated reads in
-  # this source's own private store (private_store below): never in the public lake, a release or git.
   id: michigan-gov-policies
-  name: "michigan.gov's terms, which forbid copying without the State's written permission; kept only in a private store, and never published"
+  name: michigan.gov's terms, which forbid copying without the State's written permission; kept only in a private
+    store, and never published
   redistribution: false
   terms_url: https://www.michigan.gov/som/footer/policies
-citation: "Michigan Department of Health and Human Services. Measles Tracking Dashboard, Case Map. https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/CaseMap (accessed <retrieved_at>)."
+citation: Michigan Department of Health and Human Services. Measles Tracking Dashboard. https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Outbreaks
+  (accessed <retrieved_at>).
 apa:
-  author: "Michigan Department of Health and Human Services"
+  author: Michigan Department of Health and Human Services
 source:
   portal: tableau
   host: mdhhstableau-public.michigan.gov
   dataset: MeaslesTrackingDashboardv2
-  landing_url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/ExposureMap
+  landing_url: https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates
   api_url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2
-  # A state-run dashboard host: the maintainer's government-host access policy applies (robots.txt was 404 on
-  # 2026-11-24 in any case). Tableau Server builds the data session in JavaScript, so a browser reads it.
   government_host: true
   browser: true
   tableau:
     views:
-      - view: CaseMap
-        worksheets:
-          "Case By Cty Map": 9390ea9f5f4ae50110bf1235b9c1ac1a888af61256b7aa603fd7d974197cd9d9
-codebook_url: https://www.michigan.gov/measles
+    - view: Outbreaks
+      worksheets:
+        Outbreak map: 015aff85f61e4f21a327982760b82827edd32cab74014f88e27da4e7078f39d1
+      filters:
+        Year (str):
+        - '2025'
+        - '2026'
+      shows:
+        AGG(Year title heading) (alias): Year (str)
+      only_marks:
+        Outbreak map:
+          State (alias): Michigan
+  extensions:
+  - name: field_by_value
+    hook: staging
+    args:
+      by: worksheet
+      fields:
+        county_total_cases:
+          Case By Cty Map: SUM(c_Total Cases Reported) (alias)
+          Outbreak map: SUM(County case count) (alias)
+        county_outbreak_cases:
+          Case By Cty Map: SUM(c_Outbreak Cases) (alias)
+          Outbreak map: SUM(Outbreak case count) (alias)
+        county_total_flag:
+          Case By Cty Map: SUM(c_Total Cases Reported) flag
+          Outbreak map: SUM(County case count) flag
+        county_outbreak_flag:
+          Case By Cty Map: SUM(c_Outbreak Cases) flag
+          Outbreak map: SUM(Outbreak case count) flag
+codebook_url: https://mdhhstableau-public.michigan.gov/views/MeaslesTrackingDashboardv2/Outbreaks
 caveats:
-  - Counts are the dashboard's running total for the current measles season as MDHHS shows it. The dashboard's data
-    don't say what period the total covers (calendar year or current outbreak), so don't read it as a yearly count.
-  - "A county is the county MDHHS assigns the case to; the dashboard does not say whether that is residence."
-  - "Outbreak-associated cases are a subset of all reported cases in the county, never added to them."
-  - 'michigan.gov''s terms forbid copying its content without the State''s written permission. A private copy is kept
-    and used only to answer questions here: never published, and the terms are shown with every answer.'
-  - "Answers read the private copy of the dashboard, each read dated; earlier reads are kept, so figures the dashboard has since replaced or dropped are still there. The dashboard is not read on a schedule for now and never live for an answer: with no stored read, its figures aren't available here."
-  - "Each county total is the running total as MDHHS showed it on the read date. The change between two dates is the change between two reads, not cases by date of onset; when a total falls between two read dates, MDHHS does not say why."
-  - "The dashboard's exposure-site lists (sites with street addresses) are never read; only county counts are."
-  - "Out-Wayne County reports exclude the City of Detroit, which has its own health department."
-  - The dashboard doesn't say whether its totals are confirmed cases only or confirmed and probable.
-  - The dashboard doesn't say how Detroit's cases are counted in Wayne County figures.
+- 'MDHHS defines the figures: "Total Cases are all confirmed measles cases among county residents, including outbreak
+  cases." (Outbreaks tab, read 2026-12-26) "Outbreak Cases have been identified as being part of an outbreak, defined
+  as three or more linked cases." (Outbreaks tab, read 2026-12-26) Outbreak cases are part of total cases and are
+  never added to them.'
+- 'The county is the county of residence on figures with a year (MDHHS: "among county residents"). The earlier dashboard,
+  whose reads have no year, did not say.'
+- Each figure is for the year picked in the dashboard's 'Select Year' filter (2025 or 2026), not a measles season.
+- Out-Wayne County reports exclude the City of Detroit, which has its own health department.
+- The dashboard doesn't say how Detroit's cases are counted in Wayne County figures.
+- 'Figures from the earlier dashboard (stored reads up to 11 December 2026) are kept: that dashboard''s data did
+  not state the period, so those rows have no year and are not part of the yearly figures. query_sql reads them.'
+- Answers read the private copy of the dashboard, each read dated; earlier reads are kept, so figures the dashboard
+  has since replaced are still there. The dashboard is read once a week, never live for an answer while a stored
+  read exists.
+- A later read can differ. The change between two read dates is not cases by date of illness.
+- 'MDHHS''s measles page (https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates,
+  read 26 December 2026) says: "This dashboard is updated weekly on Thursdays."'
+- 'MDHHS says on https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates (read
+  26 December 2026): "The totals displayed on the Michigan Measles Dashboard may differ from figures reported by
+  the CDC or other sources due to variations in the criteria used to assign reported cases to specific states or
+  jurisdictions". Say this beside any answer that sets these counts beside CDC''s.'
+- For 2025, MDHHS's measles page (https://www.michigan.gov/mdhhs/adult-child-serv/childrenfamilies/immunizations/measlesupdates,
+  read 26 December 2026) and the dashboard give different counts of outbreak-associated cases. The dashboard's is
+  shown here.
+- 'michigan.gov''s terms forbid copying its content without the State''s written permission. A private copy is kept
+  and used only to answer questions here: never published, and the terms are shown with every answer.'
+- The dashboard's exposure-site lists (sites with street addresses) are never read.
 gbd:
   location_column: null
   causes:
-    - {condition: measles, cause: Measles, pathogen: null}
-# The maintainer's decision of 23 Dec 2026: kept in this source's own private store (private.py), never public, as
-# dated reads: each read that found something different is kept and never rewritten (history.py). Read
-# once a day, when not blocked (history.blocked), by .github/workflows/fill-dashboards.yml; dashboard answers are never stored raw.
+  - condition: measles
+    cause: Measles
+    pathogen: null
 hosting: private
 private_store: records
 history:
-  read_every_days: 1
-  key: ["view", "worksheet", "County (alias)"]
+  read_every_days: 7
+  key:
+  - view
+  - worksheet
+  - County (alias)
+  - Year (str)
   keep: every_read
-  blocked: >-
-    MDHHS's county measles map has sent no data since at least 11 Dec 2026, and no newer address has been found
-    (michigan.gov refuses automated requests), so it isn't read on a schedule; a run by hand tries it
+  added_fields:
+  - Year (str)
+  retired_fields:
+  - c_Case Indicator (alias)
+  - SUM(c_Total Cases Reported) (alias)
+  - SUM(c_Total Cases Reported) flag
+  - SUM(c_Outbreak Cases) (alias)
+  - SUM(c_Outbreak Cases) flag
 contract: contracts/mdhhs_measles_county.odcs.yaml
 semantic_model: semantic/mdhhs_measles_county.yaml
 status: draft

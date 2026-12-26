@@ -15,9 +15,10 @@
 # (docs/dev/automation.md); its secrets live there, so no other ref or workflow can read them. `verify` stays
 # as defence in depth.
 #
-# After a deploy, keep-live starts keep-live.yml on main, which saves the live sources' tables with this release's code.
+# After a deploy, keep-live starts keep-live.yml on main, which saves the live sources' tables with this release's code,
+# and fill-private.yml, which fills the private stores this release doesn't read.
 #
-# A failed verify, deploy or keep-live start on a release tag opens, or comments on, the one open "Space deploy failed" issue
+# A failed verify, deploy, keep-live or fill-private start on a release tag opens, or comments on, the one open "Space deploy failed" issue
 # (report-failure, the only job with issues: write).
 #
 # Secrets: HF_TOKEN (HF_SPACE_TOKEN, if set, overrides it with a token limited to the Space), set only on the
@@ -128,7 +129,7 @@ jobs:
   # The saved tables of the sources read live are readable only by the models they were built with, so they are
   # built again for the release just deployed (keep-live.yml, from main).
   keep-live:
-    name: Save the live sources' tables for this release
+    name: Start the saved tables and private copies for this release
     needs: deploy
     if: needs.deploy.outputs.deployed == 'true'
     runs-on: ubuntu-latest
@@ -141,6 +142,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: gh workflow run keep-live.yml --repo "$GITHUB_REPOSITORY" --ref main -f release="$TAG" -f due_only=true
+      - name: Run fill-private.yml on main
+        if: ${{ !cancelled() }} # the other start failing says nothing about this one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh workflow run fill-private.yml --repo "$GITHUB_REPOSITORY" --ref main -f release="$TAG"
 
   # Without this, a refused tag or a failed upload shows only on the Actions tab (#530). refuse is left out: a manual
   # run on another ref fails there for the person who started it, and this job runs on release tags only.
@@ -173,8 +180,9 @@ jobs:
           jobs of that run. A failed upload or Dockerfile pin is in the run log; the hosted server keeps serving the
           release it had. Close this issue once the Space runs the new release."
           if [ "$KEEP_LIVE" = "failure" ]; then
-            body="The Space has $GITHUB_REF_NAME, but keep-live.yml could not be started: $RUN_URL
+            body="The Space has $GITHUB_REF_NAME, but keep-live.yml or fill-private.yml could not be started: $RUN_URL
 
-          Start it from main (Actions, Keep live tables), or the live sources' saved tables stay the old release's."
+          Start the one that failed from main with this tag as its release (Actions, Keep live tables or Private-store
+          fill), or the saved tables and private copies stay the old release's."
           fi
           scripts/alert_issue.sh "$body" "Failed again on $GITHUB_REF_NAME: $RUN_URL"

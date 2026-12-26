@@ -44,6 +44,10 @@ concurrency:
 
 jobs:
   snapshot:
+    # One reader of government sites at a time, across workflows (fill-private.yml).
+    concurrency:
+      group: publisher-reads
+      cancel-in-progress: false
     name: Snapshot the seed sitemaps
     runs-on: ubuntu-latest
     # 10 s between requests to a host (ADR 0013). The command stops asking at sitemaps.RUN_MINUTES, well inside this
@@ -84,6 +88,18 @@ jobs:
         if: steps.fetcher.outputs.kind == 'browser'
         run: uv sync --locked --no-dev --extra browser
 
+      # A host that gave a job of ours a refusal isn't asked by this one either, until its wait is over.
+      - name: Read the recorded refusals
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+          HF_HUB_DISABLE_TELEMETRY: "1"
+          HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+        run: |
+          if [ -n "$HF_TOKEN" ]; then
+            uv run --no-sync health-data-registry host-state --to "$RUNNER_TEMP/host-state"
+            echo "HDR_HOST_STOPS=$RUNNER_TEMP/host-state" >> "$GITHUB_ENV"
+          fi
+
       - name: Take and upload the snapshots
         id: take
         env:
@@ -118,7 +134,8 @@ jobs:
   report-blocked:
     name: Open or update the blocked issue
     needs: snapshot
-    if: ${{ failure() && github.ref == 'refs/heads/main' }}
+    # A job dropped from the queue it shares ends as cancelled, and is reported like a failure.
+    if: ${{ always() && github.ref == 'refs/heads/main' && (needs.snapshot.result == 'failure' || needs.snapshot.result == 'cancelled') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

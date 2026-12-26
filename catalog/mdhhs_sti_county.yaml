@@ -38,6 +38,12 @@ source:
   government_host: true
   # The pace for every request to MDHHS, the batch fill's included (config; it can only slow the 10 s floor).
   min_interval_s: 10
+  # Small batches, and the whole host is left alone for a week after a refusal (ingest.py).
+  fetching:
+    files_per_run: 20
+    file_gap_s: 10
+    refused_wait_hours: 168
+    recheck_days: 6
   html_table:
     shape: table
     table_selector: "table#TC"

@@ -310,6 +310,22 @@ def test_a_wrong_setting_stops_the_run(
         slo.settings(path, catalog)
 
 
+@pytest.mark.parametrize(("due", "taken"), [("43 4 * * 1", True), ("13 9 17 * *", False)])
+def test_a_window_is_one_of_the_workflows_own_schedules(
+    slo: ModuleType, catalog: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, due: str, taken: bool
+) -> None:
+    monkeypatch.setattr(slo, "crons", lambda name: [["43", "4", "*", "*", "1"]])
+    config = yaml.safe_load(yaml.safe_dump(CONFIG))
+    config["workflows"]["weekly.yml"] |= {"due": due, "whole_only": True}
+    path = tmp_path / "flows" / "slo.yaml"
+    path.write_text(yaml.safe_dump(config), encoding="utf-8")
+    if taken:
+        assert slo.settings(path, catalog) == config
+        return
+    with pytest.raises(ValueError, match="due must be one of"):
+        slo.settings(path, catalog)
+
+
 def test_a_workflows_sources_can_be_every_catalog_entry_with_a_value(slo: ModuleType, catalog: Path) -> None:
     (catalog / "doi.yaml").write_text("id: doi\nhosting: private\nsource: {portal: doi}\n", encoding="utf-8")
     assert slo.pulled({"sources": {"source.portal": "doi", "hosting": "private"}}, catalog) == ["doi"]
@@ -343,6 +359,44 @@ def test_the_crawls_read_their_sources_from_the_catalog(name: str, job: str, kin
     # GitHub fails a job with an empty matrix: with nothing to run, the job is skipped.
     assert flow["jobs"][job]["if"] == "needs.plan.outputs.sources != '[]'"
     assert flow["jobs"][job]["strategy"]["matrix"]["source"] == "${{ fromJSON(needs.plan.outputs.sources) }}"
+
+
+FILLS = {**CONFIG, "workflows": {"fill.yml": {"job": "Fill {source}", "due": "13 9 17 * *", "whole_only": True,
+                                             "sources": ["one"]}}}  # fmt: skip
+DAILY_CRONS = [["13", "9", str(day), "*", "*"] for day in range(17, 24)]
+
+
+@pytest.mark.parametrize(
+    ("later", "ok", "said"),
+    [
+        ({}, True, ""),  # the later days found nothing to do, or were skipped
+        ({"Fill_one": "success: Partial read|the day's files are used up"}, True, ""),
+        ({"Fill_one": "cancelled"}, True, "dropped before finishing"),
+    ],
+)
+def test_the_fill_is_judged_on_its_last_whole_read_since_the_window_opened(
+    slo: ModuleType,
+    catalog: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    later: dict[str, str],
+    ok: bool,
+    said: str,
+) -> None:
+    monkeypatch.setattr(slo, "crons", lambda name: DAILY_CRONS)
+    hub = Hub(fill=[run(2, day=23, hour=10, **later), run(1, day=17, hour=10, Fill_one="success")], check=[])
+    (got,) = slo.measure(hub, FILLS, catalog, AT)
+    assert got.ok is ok
+    assert said in "\n".join(slo.dropped_section(hub, FILLS, AT))
+
+
+def test_a_fill_that_only_read_part_is_not_a_pull(
+    slo: ModuleType, catalog: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(slo, "crons", lambda name: DAILY_CRONS)
+    part = "success: Partial read|the day's files are used up"
+    hub = Hub(fill=[run(1, day=17, hour=10, Fill_one=part)], check=[])
+    (got,) = slo.measure(hub, FILLS, catalog, AT)
+    assert not got.ok and got.reason == "the day's files are used up"
 
 
 def test_the_config_is_valid_and_names_jobs_that_exist(

@@ -472,7 +472,11 @@ def test_codebook_decode_reads_and_explains_its_fields() -> None:
             [{"name": "header_row_finder", "hook": "locate", "args": {"first_cell": "x"}}] * 2,
             "twice",
         ),
-        ("tableau", [{"name": "wide_to_long", "hook": "staging", "args": ARGS}], "does not run"),
+        (
+            "tableau",
+            [{"name": "header_row_finder", "hook": "locate", "args": {"first_cell": "x"}}],
+            "does not run",
+        ),
     ],
 )
 def test_a_catalog_entry_choosing_extensions_badly_is_refused(
