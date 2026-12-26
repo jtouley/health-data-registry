@@ -9,15 +9,12 @@ import pytest
 
 from health_data_registry import analysis, tools
 from health_data_registry.query import Engine
+from tests import nhsn_ar_helpers
 from tests.live_only_helpers import csv_rows
-from tests.nhsn_ar_helpers import CEFEPIME, DS, KLEBSIELLA, MRSA, REG, engine
+from tests.nhsn_ar_helpers import CEFEPIME, DS, KLEBSIELLA, MRSA, REG
 
 CHANGED = "E. aerogenes was removed from the phenotype definition"
-
-
-@pytest.fixture(scope="module")
-def ar_eng(tmp_path_factory: pytest.TempPathFactory) -> Engine:
-    return engine(tmp_path_factory.mktemp("ar_definitions"))
+ar_eng = nhsn_ar_helpers.ar_eng
 
 
 def _text(out: Any) -> str:

@@ -6,6 +6,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from health_data_registry.query import Engine
 from health_data_registry.registry import load_registry
 from tests.published_measures_helpers import ROOT, _lake
@@ -41,10 +43,10 @@ def _percent(year: int) -> float:
     return round(8.0 + 0.2 * (year - 2011) + (4.0 if year >= 2020 else 0.0), 1)
 
 
-def _splits(year: int) -> list[dict[str, Any]]:
+def _splits(year: int, phenotype: str) -> list[dict[str, Any]]:
     """The splits CDC publishes, shaped as it publishes them: unit only within an infection type, procedure only
     within SSI, teaching status only for general acute care hospitals."""
-    cell = lambda pct, **strata: row(year, CEFEPIME, pct, **strata)  # noqa: E731
+    cell = lambda pct, **strata: row(year, phenotype, pct, **strata)  # noqa: E731
     return [
         cell(23.0, event_type="CAUTI"),
         cell(21.0, event_type="CLABSI"),
@@ -70,7 +72,8 @@ def _splits(year: int) -> list[dict[str, Any]]:
 
 ROWS = [
     *(row(y, p, _percent(y)) for p in (CEFEPIME, KLEBSIELLA, MRSA) for y in YEARS),
-    *(r for y in YEARS for r in _splits(y)),
+    # The splits, for one phenotype with a named series and one without.
+    *(r for y in YEARS for p in (CEFEPIME, KLEBSIELLA) for r in _splits(y, p)),
 ]
 
 
@@ -78,3 +81,9 @@ def engine(tmp: Path) -> Engine:
     (tmp / "lake").mkdir(exist_ok=True)
     _lake(tmp, REG, DS, URL, ROWS)
     return Engine(registry=REG, lake=tmp / "lake", hub=None, fetch_at_run_time=False)
+
+
+@pytest.fixture(scope="module")
+def ar_eng(tmp_path_factory: pytest.TempPathFactory) -> Engine:
+    """An engine over a lake holding the synthetic rows; each test module that imports it builds its own."""
+    return engine(tmp_path_factory.mktemp("ar"))

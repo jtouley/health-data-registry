@@ -3317,6 +3317,15 @@ def compare_rates(
     )  # fmt: skip
 
 
+def _group_needs_both(fmt: Fmt) -> Out:
+    return message(
+        "To read one group, give both group_by (a dimension describe_dataset lists) and group.",
+        fmt,
+        refused="nothing_to_compare",
+        next_step="Ask again with group_by and group.",
+    )
+
+
 @asks_places("location")
 @paged("get_trend")
 @_whole_counts
@@ -3332,10 +3341,29 @@ def get_trend(
     fit_on: Literal["rates", "counts"] = "rates",
     source_id: str | None = None,
     weeks: int | None = None,
+    group_by: str | None = None,
+    group: str | None = None,
     fmt: Fmt = "csv",
 ) -> Result | Out:
     """Annual percent change from case counts (fit_on rates or counts); for a series the publisher computes
-    itself (a rate, percent or estimate, weekly or yearly), a least-squares trend through its own figures."""
+    itself (a rate, percent or estimate, weekly or yearly), a least-squares trend through its own figures. With
+    group_by and group, one group the publisher prints, from its own figures."""
+    if (group_by is None) != (group is None):
+        return _group_needs_both(fmt)
+    if group_by is not None:
+        if not published.matches(registry, condition, source_id, limits=False):
+            return message(
+                f"A trend for one group isn't available through this tool for '{condition}': it works from a "
+                "publisher's own rates, percents and estimates, and none is loaded for this condition.",
+                fmt,
+                refused="group_not_available",
+                next_step="Use get_series with sex, age_group or race_ethnicity to read the group's figures.",
+            )
+        return published.get_trend(
+            registry, engine, condition=condition, location=location, year_start=year_start, year_end=year_end,
+            weeks=weeks, include_provisional=include_provisional, fmt=fmt, source_id=source_id,
+            group_by=group_by, group=group,
+        )  # fmt: skip
     return published.either(
         fmt,
         condition,

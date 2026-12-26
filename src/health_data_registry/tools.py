@@ -6179,6 +6179,71 @@ def _figure_values(got: Sequence[SeriesRow]) -> Figures:
     return {(r.place, r.year, r.observation_type): r.value for r in got}
 
 
+def _subgroups_read(
+    registry: Registry,
+    engine: Engine,
+    matches: list[tuple[Dataset, Series]],
+    asked: Mapping[str, str],
+    group_by: str | None,
+    group: str | None,
+    *,
+    condition: str,
+    measure: str | None,
+    source_id: str | None,
+    locations: Sequence[str],
+    years: tuple[int | None, int | None],
+    hints: Sequence[str],
+    fmt: Fmt,
+) -> tuple[list[tuple[Dataset, Series]], list[str]] | Result | Out:
+    """get_series' series read for the subgroups or the group asked, with the notes on those left out; or the
+    decline when none publishes it."""
+    from health_data_registry.groups import of_group  # groups imports this module
+
+    if (group_by is None) != (group is None):
+        return message(
+            "To read one group, give both group_by (a dimension describe_dataset lists) and group.",
+            fmt,
+            refused="nothing_to_compare",
+            next_step="Ask again with group_by and group.",
+        )
+    notes: list[str] = []
+    if asked:
+        matches, split_notes, available = with_groups(registry, engine, matches, asked)
+        if not matches:
+            said = " and ".join(_subgroup_phrase(k, v) for k, v in asked.items())
+            return message(
+                _none_for(registry, condition, measure, source_id, said)
+                + (" (the groups each one publishes are listed below)." if any(available.values()) else "."),
+                fmt,
+                refused="no_breakdown",
+                next_step=None if any(available.values()) else "Ask again without that subgroup.",
+                available=available,
+                # The figures left out for the question's words come first: one may be published for the group.
+                nearest_served=[*hints, *split_notes][:8],
+                served_elsewhere=other_sources(
+                    registry,
+                    condition,
+                    source_id,
+                    locations,
+                    measure=measure,
+                    years=years,
+                    groups=asked,
+                ),
+            )
+        notes += split_notes
+    if group_by is not None:
+        matches, ungrouped = of_group(registry, engine, matches, group_by, str(group), "get_series")
+        notes += ungrouped
+        if not matches:
+            return message(
+                " ".join(ungrouped) or f"No series of '{condition}' can be read by {group_by}.",
+                fmt,
+                refused="group_not_available",
+                next_step="Ask again without group_by and group, or use describe_dataset for the source's groups.",
+            )
+    return matches, notes
+
+
 @asks_places("locations")
 @paged("get_series")
 @_or_nearest
@@ -6195,6 +6260,8 @@ def get_series(
     age_group: str | None = None,
     race_ethnicity: str | None = None,
     source_id: str | None = None,
+    group_by: str | None = None,
+    group: str | None = None,
     fmt: Fmt = "csv",
 ) -> Result | Out:
     modelled = read_question(registry, condition).modelled
@@ -6216,30 +6283,14 @@ def get_series(
     notes += age_mismatch_notes(registry, condition, matches)
     matches, grouped, groups = every_group(registry, engine, matches, named)
     notes += grouped
-    if asked:
-        matches, split_notes, available = with_groups(registry, engine, matches, asked)
-        if not matches:
-            said = " and ".join(_subgroup_phrase(k, v) for k, v in asked.items())
-            return message(
-                _none_for(registry, condition, measure, source_id, said)
-                + (" (the groups each one publishes are listed below)." if any(available.values()) else "."),
-                fmt,
-                refused="no_breakdown",
-                next_step=None if any(available.values()) else "Ask again without that subgroup.",
-                available=available,
-                # The figures left out for the question's words come first: one may be published for the group.
-                nearest_served=[*hints, *split_notes][:8],
-                served_elsewhere=other_sources(
-                    registry,
-                    condition,
-                    source_id,
-                    locations,
-                    measure=measure,
-                    years=(year_start, year_end),
-                    groups=asked,
-                ),
-            )
-        notes += split_notes
+    narrowed = _subgroups_read(
+        registry, engine, matches, asked, group_by, group, condition=condition, measure=measure,
+        source_id=source_id, locations=locations, years=(year_start, year_end), hints=hints, fmt=fmt,
+    )  # fmt: skip
+    if not isinstance(narrowed, tuple):
+        return narrowed
+    matches, said = narrowed
+    notes += said
     columns = ["location", "year", "value", "lower", "upper", "observation_type", "period_status", "flag",
                "measure", "condition", "case_status", "case_definition", "source_id", "retrieved_at"]  # fmt: skip
     rows: list[list[Any]] = []

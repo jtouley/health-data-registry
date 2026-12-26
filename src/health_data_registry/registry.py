@@ -3252,6 +3252,12 @@ class Dimension(_Strict):
     # For a time dimension over a DATE column of days: each value is the MMWR week (Sunday to Saturday) that holds the
     # day, named by its Saturday, so a daily count is read by week. query.compile_metric groups and filters by it.
     bucket: Literal["mmwr_week"] | None = None
+    # The publisher's own label for every group of this dimension together, where its table repeats each figure at
+    # that "all" row and once per group. Comparing or trending a group (compare_rates, get_series, get_trend with
+    # group_by) reads a series' group_metric with every other such dimension at this label.
+    all_value: str | None = None
+    # The dimension in a physician's words, where its name reads badly ("infection type" for hai_type).
+    words: str | None = None
 
     @model_validator(mode="after")
     def _reason_goes_with_flag(self) -> Dimension:

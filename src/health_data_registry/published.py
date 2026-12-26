@@ -27,7 +27,7 @@ from typing import Any
 
 import duckdb
 
-from health_data_registry import geo, stats
+from health_data_registry import geo, groups, stats
 from health_data_registry.period_status import row_status, year_not_over
 from health_data_registry.publisher_advice import (
     TREND,
@@ -46,6 +46,7 @@ from health_data_registry.registry import (
     Breakdown,
     Column,
     Dataset,
+    Dimension,
     GroupChange,
     PublisherAgeAdjusted,
     Registry,
@@ -1539,6 +1540,92 @@ def _compare_groups(
     return True
 
 
+def _compare_split(
+    d: Dimension,
+    sides: tuple[_Side, _Side],
+    run: _Run,
+    engine: Engine,
+    ds: Dataset,
+    s: Series,
+    rows: list[list[Any]],
+    notes: list[str],
+) -> str:
+    """Compare two groups of a split read at the publisher's "all" rows (groups.bind), once for each setting it
+    prints them in; why not, when it prints them in none."""
+    a_side, b_side = sides
+    one = a_side.group.strip().casefold() == b_side.group.strip().casefold()
+    settings, why = groups.bind(engine, ds, s, d, [a_side.group] if one else [a_side.group, b_side.group])
+    notes += groups.within_note(ds, d, settings)
+    for setting in settings:
+        sa, sb = setting.series[0], setting.series[-1]
+        va, vb = str(sa.filters[d.name]), str(sb.filters[d.name])
+        named = va if va == vb else f"{va} vs {vb}"
+        within = f", {setting.within}" if setting.within else ""
+        base = sa.model_copy(update={"label": f"{s.label}, {groups.words(d)}: {named}{within}"})
+        pinned = (
+            replace(a_side, pin=_own_filters(sa), group=va),
+            replace(b_side, pin=_own_filters(sb), group=vb),
+        )
+        _compare_series(run, engine, ds, base, pinned, None, d.name, rows, notes)
+    return why
+
+
+def _group_dimension(ds: Dataset, s: Series, group_by: str) -> Dimension | None:
+    """The categorical dimension group_by names, never the series' place or period."""
+    dim = {d.name: d for d in ds.semantic.dimensions}.get(group_by)
+    taken = (s.location_dimension, s.time_dimension)
+    return None if dim is None or dim.type != "categorical" or dim.name in taken else dim
+
+
+def _no_dimension(ds: Dataset, s: Series, group_by: str) -> str:
+    return (
+        f"'{s.label}' ({ds.id}) has no group dimension '{group_by}'; the ones it has: "
+        + ", ".join(d.name for d in ds.semantic.dimensions if d.type == "categorical")
+        + "."
+    )
+
+
+def _read_apart(
+    run: _Run,
+    engine: Engine,
+    ds: Dataset,
+    s: Series,
+    d: Dimension,
+    sides: tuple[_Side, _Side],
+    rows: list[list[Any]],
+    notes: list[str],
+) -> str | None:
+    """A series whose groups of d aren't compared the ordinary way: read at the publisher's "all" rows ("" once
+    compared, else why not), or a split this tool can't compare (why). None: compare it the ordinary way."""
+    if split := groups.split_at_all(ds, s, d.name):
+        why = _compare_split(split, sides, run, engine, ds, s, rows, notes)
+    elif d.name not in s.filters and not groups.comparable(engine, ds, s, d):
+        why = groups.not_available(ds, s, d.name)
+    else:
+        return None
+    if why:
+        notes.append(why)
+    return why
+
+
+def _no_comparison(
+    unpaired: bool,
+    left_out: bool,
+    found: Sequence[tuple[Dataset, Series]],
+    group_by: str | None,
+    condition: str,
+    places: tuple[str, str],
+    years: tuple[int, int],
+) -> list[str]:
+    """What leads a comparison with no rows. Where no two groups could be set side by side, or a split can't be
+    compared here, the notes already say why: never "nothing published"."""
+    if left_out:
+        return []
+    if unpaired:
+        return _printed_groups(found, group_by)
+    return _nothing_between(condition, places, years, found, group_by)
+
+
 def compare_rates(
     registry: Registry,
     engine: Engine,
@@ -1597,20 +1684,20 @@ def compare_rates(
         _group_key(ds, s, str(group_by)) for ds, s in others if by_group and group_by in s.filters
     )
     one_per_group: set[tuple[str, str, str, str]] = set()
+    left_out = False  # a series whose group this tool can't compare: never then said to be unpublished
     for ds, s in others:
         if by_group:
-            dims = {d.name: d for d in ds.semantic.dimensions}
-            dim = dims.get(str(group_by))
-            if (
-                dim is None
-                or dim.type != "categorical"
-                or dim.name in (s.location_dimension, s.time_dimension)
-            ):
-                notes.append(
-                    f"'{s.label}' ({ds.id}) has no group dimension '{group_by}'; the ones it has: "
-                    + ", ".join(d.name for d in ds.semantic.dimensions if d.type == "categorical")
-                    + "."
-                )
+            dim = _group_dimension(ds, s, str(group_by))
+            if dim is None:
+                notes.append(_no_dimension(ds, s, str(group_by)))
+                left_out = True
+                continue
+            sides = (
+                _Side(location, year, {}, str(group), week),
+                _Side(loc_b, year_b, {}, str(other_group), week_b),
+            )
+            if (why := _read_apart(run, engine, ds, s, dim, sides, rows, notes)) is not None:
+                left_out |= bool(why)
                 continue
             key = _group_key(ds, s, dim.name)
             if dim.name in s.filters and pinned[key] > 1:
@@ -1641,11 +1728,8 @@ def compare_rates(
             run, engine, ds, s, (a_side, b_side), metric, dim.name if dim is not None else None, rows, notes
         )
     if not rows:
-        # Where no two groups could be set side by side, the notes already say why: never "nothing published".
-        notes[:0] = (
-            _printed_groups(found, group_by)
-            if unpaired
-            else _nothing_between(condition, (location, loc_b), (year, year_b), found, group_by)
+        notes[:0] = _no_comparison(
+            unpaired, left_out, found, group_by, condition, (location, loc_b), (year, year_b)
         )
     notes += [
         "Method: the ratio, the difference and the percent change (100 x (ratio - 1)) of two published figures. "
@@ -1689,6 +1773,8 @@ def get_trend(
     fmt: Fmt,
     prior: Sequence[str] = (),
     source_id: str | None = None,
+    group_by: str | None = None,
+    group: str | None = None,
 ) -> Result | Out:
     span = weeks if weeks is not None else TREND_WEEKS
     if span < 3:
@@ -1706,7 +1792,9 @@ def get_trend(
     weekly_any = False
     uses: list[AdviceUse] = [TREND]
     years_read: list[tuple[Dataset, Series, str, object]] = []
-    for ds, s in matches(registry, condition, source_id, limits=False):
+    found, said, lead = _trend_series(registry, engine, condition, location, source_id, group_by, group)
+    notes += said
+    for ds, s in found:
         pts = run.read(engine, ds, s, [location], year_start, year_end)
         if not pts:
             continue
@@ -1767,7 +1855,7 @@ def get_trend(
         "and it can't separate a real change from changes in testing, reporting or coverage."
     )
     if not rows:
-        notes.insert(0, _nothing(condition, location, "for the years asked"))
+        notes[:0] = lead
     advice = run.advice(registry, engine, condition, uses, together=True)
     return _answer(
         cols,
@@ -1775,6 +1863,25 @@ def get_trend(
         run.all_notes(engine, advice, notes, prior),
         "computed here: a least-squares trend through the publisher's own figures (method in the notes)",
     )
+
+
+def _trend_series(
+    registry: Registry,
+    engine: Engine,
+    condition: str,
+    location: str,
+    source_id: str | None,
+    group_by: str | None,
+    group: str | None,
+) -> tuple[list[tuple[Dataset, Series]], list[str], list[str]]:
+    """The series a trend is asked of (read for one group when group_by is given), the notes on those left out, and
+    what leads an answer with no rows: "nothing published", unless no series could be read for the group."""
+    found = matches(registry, condition, source_id, limits=False)
+    nothing = [_nothing(condition, location, "for the years asked")]
+    if group_by is None:
+        return found, [], nothing
+    found, said = groups.of_group(registry, engine, found, group_by, str(group), "get_trend")
+    return found, said, [] if said and not found else nothing
 
 
 def _change_notes(ds: Dataset, s: Series, fits: _Fits) -> list[str]:
