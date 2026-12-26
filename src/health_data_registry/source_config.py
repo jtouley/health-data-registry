@@ -1847,6 +1847,9 @@ class EutilsConfig(Strict):
     # ESearch returns at most the first 9,999 PubMed ids of a search (read 25 Dec 2026), so a larger year is split.
     ids_per_search: int = cap(9999, ceiling=9999)
     records_per_fetch: int = cap(200, ceiling=200)
+    # Words in an answer that say PubMed couldn't answer just now: the job waits and sends the request again, and
+    # doesn't split the batch as it does for any other bad answer.
+    busy_phrases: Annotated[list[Annotated[str, Field(min_length=1)]], LATER] = Field(default_factory=list)
 
     @field_validator("term")
     @classmethod

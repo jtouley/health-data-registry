@@ -14,7 +14,7 @@ models:
   meta:
     contract: contracts/models/fct_pubmed_case_reports.odcs.yaml
     contract_id: fct_pubmed_case_reports
-    contract_version: 0.1.0
+    contract_version: 0.1.1
     primary_key: &id001
     - pmid
     conformed_dimensions:
@@ -295,7 +295,8 @@ models:
       missing_codes: []
   - name: source_url
     data_type: varchar
-    description: The E-utilities request that returned this record.
+    description: The record's page on PubMed. A year stored before 26 Dec 2026 holds here the request that returned
+      the record, again.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -349,8 +350,10 @@ models:
         name: fct_pubmed_case_reports_year_not_null
   - name: title
     data_type: varchar
-    description: The article's title, inline markup removed; a superscript is written after ^ (10^5). A title PubMed
-      translated from another language is shown in square brackets.
+    description: The article's title, inline markup removed; a superscript is written after ^ (10^5), and a formula
+      that can't be read with certainty keeps its parts apart and says to check it at the link. A title PubMed translated
+      from another language is shown in square brackets; where PubMed has no English title, this is the title in
+      the article's own language, marked so.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -360,8 +363,9 @@ models:
       missing_codes: []
   - name: copyright_notice
     data_type: varchar
-    description: The copyright line PubMed prints with the abstract; empty where it prints none, which does not
-      mean the abstract is free of copyright.
+    description: The copyright line PubMed prints with the abstract; where there is no main abstract, the lines
+      of the other abstracts shown, joined; empty where it prints none, which does not mean the abstract is free
+      of copyright.
     meta:
       logical_type: string
       physical_type: VARCHAR

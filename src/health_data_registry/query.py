@@ -60,7 +60,13 @@ from health_data_registry.sql_guard import (
 )
 from health_data_registry.sql_quoting import quote_ident as _q
 from health_data_registry.staging import ContractLayoutRefused, period_mark_sql
-from health_data_registry.store import Manifest, ProvenanceClash, latest_snapshot, snapshot_dir
+from health_data_registry.store import (
+    UNCONFIRMED_NOTE,
+    Manifest,
+    ProvenanceClash,
+    latest_snapshot,
+    snapshot_dir,
+)
 
 _ops_log = logging.getLogger("health_data_registry.ops")  # content passes the hosted privacy filter
 MAX_PINNED = 2  # engines kept on older pinned versions, so the next page of an answer needn't rebuild one
@@ -1669,11 +1675,11 @@ def _one_worker_each(datasets: Sequence[Dataset]) -> list[list[Dataset]]:
 
 
 def _narrower_years(ds: Dataset, manifests: Sequence[Mapping[str, Any]]) -> set[str]:
-    """The partitions of a store read by search term that were read before the term last changed."""
-    from health_data_registry.private import search_digest
+    """The partitions of a store read by search term that were read before the term or the record shape last
+    changed (private.read_under_older)."""
+    from health_data_registry.private import read_under_older
 
-    now = search_digest(ds)
-    return {str(m.get("partition")) for m in manifests if now is not None and m.get("search") != now}
+    return {str(m.get("partition")) for m in manifests if read_under_older(ds, m)}
 
 
 def _read_in_full(manifests: Sequence[Mapping[str, Any]], narrower: set[str]) -> dict[str, bool]:
@@ -1807,6 +1813,24 @@ class _Built:
     table: Any  # isolation.Table, or None when the table is in `file`
     manifest: Manifest
     file: Path | None = None  # a private store's table as Parquet (built_files.py)
+
+
+def _addresses(
+    rows: Sequence[Mapping[str, Any]], cols: Sequence[tuple[str, str]], own_url: str
+) -> tuple[list[str], list[str]]:
+    """Each distinct response the rows were read from: its address and its sha256, by ``cols``' (address, hash)
+    pairs. ``own_url`` stands in where a row holds no address in a pair's column: stored before request_url."""
+    urls: list[str] = []
+    shas: list[str] = []
+    seen: set[str] = set()  # a list to look through took a minute on a few hundred thousand rows
+    for r in rows:
+        for u, h in cols:
+            url = r.get(u) or (r.get(own_url) if u == "request_url" else None)
+            if url and r.get(h) and r[h] not in seen:
+                seen.add(r[h])
+                urls.append(str(url))
+                shas.append(str(r[h]))
+    return urls, shas
 
 
 def _listing_store(ds: Dataset) -> bool:
@@ -2628,22 +2652,16 @@ class Engine:
         stored = ds.contract.stored_columns
         fields = {f: stored.get(f, f) for f in raw_fields(e, list(stored))}
         records = [{f: r.get(col) for f, col in fields.items()} for r in records]
-        urls: list[str] = []
-        shas: list[str] = []
         # Each row's bytes and the address they came from: source_url, or in a store that has none (CROI's text
         # store) the page each row was read from, page_url (hard rule 8: its provenance is read like any other's).
         names = ds.contract.column_names
         own_url = "source_url" if "source_url" in names or "page_url" not in names else "page_url"
-        cols = [(own_url, "raw_sha256")] + [
+        # Where a row keeps the request its bytes came from apart from its own page, the hash is that request's.
+        asked_url = "request_url" if "request_url" in names else own_url
+        cols = [(asked_url, "raw_sha256")] + [
             (f"{api}_source_url", f"{api}_raw_sha256") for api in ("openalex", "europepmc")
         ]
-        seen: set[str] = set()  # a list to look through took a minute on a few hundred thousand rows
-        for r in got.rows:
-            for u, h in cols:
-                if r.get(u) and r.get(h) and r[h] not in seen:
-                    seen.add(r[h])
-                    urls.append(str(r[u]))
-                    shas.append(str(r[h]))
+        urls, shas = _addresses(got.rows, cols, own_url)
         when = max((str(r.get("retrieved_at") or "") for r in got.rows), default="")
         notes = private.notes(ds)
         notes = self._shortfall_notes(ds, got.manifests, got.rows, notes)
@@ -3607,7 +3625,8 @@ def envelope(
     method: str,
 ) -> dict[str, Any]:
     out = [list(r) for r in rows]
-    notes = _caveats_not_in_notes(ds, m.notes)  # envelope prints every one of m.notes below
+    # The envelope prints every note below; one that records only how the load was read is get_provenance's.
+    notes = _caveats_not_in_notes(ds, [n for n in m.notes if n != UNCONFIRMED_NOTE])
     notes[:0] = data_notes(ds)
     if m.partial:
         # A development sample (refresh --max-rows) is served locally even when a blocking check failed on it;

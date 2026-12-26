@@ -804,6 +804,21 @@ warning naming it; ClusterFuzzLite's own "Failed to download corpus" line is exp
 Harnesses still to write when their code reaches main: the PDF table parser (`pdf_tables`, the Wayne County
 adapter, #27), the Tableau bootstrapSession parser (#19), and the HTML and DOCX parsers.
 
+## Where a stopped read carries on
+
+`checkpoint.py` saves each response before the next is asked for (a listing crawl keeps its own walk and uses it
+only to stop and flush).
+
+| Kind of read | Carries on | From | Never asks twice for |
+|---|---|---|---|
+| Private crawls (`ingest`: listings, fills, conference harvests) | in the next run | the saved responses in the source's private dataset | a saved response |
+| PubMed (`ingest --years all`) | in the next run | the saved responses, and the years stored since the crawl began | a saved batch, or a year this crawl stored |
+| Socrata refresh of one source, with retry waits and no row cap | in a new try of the same job | the pages already read; the check after the last page reads the table again if it changed since the first try (and notes a load it can't check) | a saved page, while the table is unchanged |
+| Any other refresh (a run over many sources, a capped one, OData and the rest), and sources read live | no: the source starts over | | |
+
+A job that dies completely starts a refresh over: its pages are in a temporary folder that goes with the job, and
+nothing is stored between jobs for it. A server's read for a question never resumes.
+
 ## Free-tier limits (checked against GitHub's docs, 24 Nov 2026)
 
 | Limit | Value | How the workflows fit |

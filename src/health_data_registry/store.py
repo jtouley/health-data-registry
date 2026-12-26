@@ -100,6 +100,14 @@ class RawFetch:
     last_modified: str | None = field(default=None, compare=False)
 
 
+# How a load that holds pages of an earlier try was read, when its version couldn't be checked after them: kept in
+# the manifest and given by get_provenance, never said beside an answer (query.py).
+UNCONFIRMED_NOTE = (
+    "Part of this load was read on an earlier try of the same job, and the publisher's last-change time couldn't be "
+    "read after it."
+)
+
+
 @dataclass(frozen=True)
 class Manifest:
     dataset: str
