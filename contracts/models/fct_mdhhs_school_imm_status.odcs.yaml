@@ -516,8 +516,6 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    primaryKey: true
-    primaryKeyPosition: 3
     description: The file's sha256, which tells one edition from another (added by the registry).
     customProperties:
     - property: role
@@ -538,6 +536,8 @@ schema:
     physicalType: DATE
     logicalType: date
     required: true
+    primaryKey: true
+    primaryKeyPosition: 3
     description: The date (UTC) the registry read the file. Not the date the figure is for.
     customProperties:
     - property: role

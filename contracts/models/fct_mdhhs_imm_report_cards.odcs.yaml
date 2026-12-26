@@ -167,7 +167,7 @@ schema:
   - name: subgroup
     physicalType: VARCHAR
     logicalType: string
-    required: false
+    required: true
     description: The race or ethnicity, or the school grade, of a state report card figure; 'all' means no subgroup.
     customProperties:
     - property: role
@@ -302,8 +302,6 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    primaryKey: true
-    primaryKeyPosition: 5
     description: The file's sha256, which tells one edition from another (added by the registry).
     customProperties:
     - property: role
@@ -324,6 +322,8 @@ schema:
     physicalType: DATE
     logicalType: date
     required: true
+    primaryKey: true
+    primaryKeyPosition: 5
     description: The date (UTC) the registry read the file. Not the date the figure is for.
     customProperties:
     - property: role

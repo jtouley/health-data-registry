@@ -29,6 +29,7 @@ ALWAYS_WRITTEN: dict[str, set[str]] = {
         "records_per_fetch",
         "term",
     },
+    "FileField": {"field", "pattern"},
     "HtmlTableConfig": {"caption", "header_separator", "listing", "row_field", "shape", "table_selector"},
     "HttpsCsvConfig": set(),
     "HttpsFileConfig": {

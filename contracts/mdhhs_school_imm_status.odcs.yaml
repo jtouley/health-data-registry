@@ -510,8 +510,6 @@ schema:
       value: attribute
     - property: sourceField
       value: document_sha256
-    primaryKey: true
-    primaryKeyPosition: 3
   - name: document_retrieved_at
     physicalType: TIMESTAMP
     logicalType: timestamp
@@ -532,6 +530,8 @@ schema:
       value: dimension
     - property: sourceField
       value: hdr_read_date
+    primaryKey: true
+    primaryKeyPosition: 3
   - name: revised_after
     physicalType: DATE
     logicalType: date

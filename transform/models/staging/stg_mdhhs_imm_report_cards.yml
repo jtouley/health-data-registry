@@ -20,7 +20,7 @@ models:
     - sheet_name
     - sheet_row
     - sheet_column
-    - document_sha256
+    - read_date
     staging_extensions:
     - name: grid_labels
       hook: staging
@@ -28,7 +28,7 @@ models:
       adds_to_grain: []
   data_tests:
   - one_row_per_key:
-      name: stg_mdhhs_imm_report_cards_one_row_per_report_file_sheet_name_sheet_row_sheet_column_document_sha256
+      name: stg_mdhhs_imm_report_cards_one_row_per_report_file_sheet_name_sheet_row_sheet_column_read_date
       arguments:
         columns: *id001
   columns:

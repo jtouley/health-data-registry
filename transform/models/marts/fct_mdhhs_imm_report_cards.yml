@@ -19,7 +19,7 @@ models:
     - sheet_name
     - sheet_row
     - sheet_column
-    - document_sha256
+    - read_date
     conformed_dimensions:
       place:
         column: place_key
@@ -32,7 +32,7 @@ models:
         grain: period_end
   data_tests:
   - one_row_per_key:
-      name: fct_mdhhs_imm_report_cards_one_row_per_report_file_sheet_name_sheet_row_sheet_column_document_sha256
+      name: fct_mdhhs_imm_report_cards_one_row_per_report_file_sheet_name_sheet_row_sheet_column_read_date
       arguments:
         columns: *id001
   - dbt_expectations.expect_table_row_count_to_equal_other_table:
@@ -177,10 +177,8 @@ models:
       codes: []
       missing_codes: []
     data_tests:
-    - not_all_empty:
-        name: fct_mdhhs_imm_report_cards_subgroup_filled
-        config:
-          severity: warn
+    - not_null:
+        name: fct_mdhhs_imm_report_cards_subgroup_not_null
   - name: statistic
     data_type: varchar
     description: 'What kind of figure: percent, number, county rank, a change, or an average MDHHS prints beside

@@ -4190,9 +4190,9 @@ datasets:
     contract: contracts/mdhhs_imm_report_cards.odcs.yaml
     contract_version: 0.1.0
     # what the live read of mdhhs_imm_report_cards runs
-    contract_sha256: 5fcabacf5d952e5e05ca96a7e76390048094359f6d6a7952395d62ea0313ebf6
+    contract_sha256: ddca1a13646e6bb48b388b24d7b1e8a30a2ad7de9d3ce172d0f697e74d591f1a
     mart_contract: contracts/models/fct_mdhhs_imm_report_cards.odcs.yaml
-    mart_contract_sha256: 59bfc34d649c939e7e82d3571dc183c592a8a57807b9e95a012b74db4e0ff81e
+    mart_contract_sha256: 372c0af1596019233ad47ad4f73b5f6f37dcf8a04e5c1b668c138490c57c2067
     staging_steps_sha256: a210f46391cefc22ce2a377ccec5e240381a84de6bcbb5fd77e3ce2d782be68b
     raw_fields:
     - data_as_of
@@ -4300,7 +4300,7 @@ datasets:
           "_raw_sha256" as "raw_sha256"
         from "int_mdhhs_imm_report_cards"
       checks:
-      - id: fct_mdhhs_imm_report_cards_one_row_per_report_file_sheet_name_sheet_row_sheet_column_document_sha256
+      - id: fct_mdhhs_imm_report_cards_one_row_per_report_file_sheet_name_sheet_row_sheet_column_read_date
         severity: error
         test: one_row_per_key
         columns:
@@ -4308,7 +4308,7 @@ datasets:
         - sheet_name
         - sheet_row
         - sheet_column
-        - document_sha256
+        - read_date
       - id: fct_mdhhs_imm_report_cards_rows_match_int_mdhhs_imm_report_cards
         severity: error
         test: rows_match
@@ -4333,9 +4333,9 @@ datasets:
         severity: error
         test: not_null
         column: report
-      - id: fct_mdhhs_imm_report_cards_subgroup_filled
-        severity: warn
-        test: not_all_empty
+      - id: fct_mdhhs_imm_report_cards_subgroup_not_null
+        severity: error
+        test: not_null
         column: subgroup
       - id: fct_mdhhs_imm_report_cards_dated_sheet_not_null
         severity: error
@@ -6333,9 +6333,9 @@ datasets:
     contract: contracts/mdhhs_school_imm_status.odcs.yaml
     contract_version: 0.1.0
     # what the live read of mdhhs_school_imm_status runs
-    contract_sha256: 70cc0df570c666b06a64356de05327bd28f4a84bbf61da934b56b7b7f82d8e36
+    contract_sha256: 9ff8dcaa5c950d36336692091ef7e8e7011e4fe1418769793cf74824ba8dab92
     mart_contract: contracts/models/fct_mdhhs_school_imm_status.odcs.yaml
-    mart_contract_sha256: 9e2fa2601cffd6317071af3e8b52ae5432d3c796f9f49a35f9524b014e25d782
+    mart_contract_sha256: 613543becd16622d8141ea7e038d1483c95c8549191a65aca410fc7fe3525aad
     staging_steps_sha256: 70017bc284ec8783315e8c41dd220eae71df1045b17af1ef855669defd82a918
     raw_fields:
     - Number and Type of Waiver | Medical | %
@@ -6473,13 +6473,13 @@ datasets:
           "_raw_sha256" as "raw_sha256"
         from "int_mdhhs_school_imm_status"
       checks:
-      - id: fct_mdhhs_school_imm_status_one_row_per_report_file_sheet_row_document_sha256
+      - id: fct_mdhhs_school_imm_status_one_row_per_report_file_sheet_row_read_date
         severity: error
         test: one_row_per_key
         columns:
         - report_file
         - sheet_row
-        - document_sha256
+        - read_date
       - id: fct_mdhhs_school_imm_status_rows_match_int_mdhhs_school_imm_status
         severity: error
         test: rows_match
