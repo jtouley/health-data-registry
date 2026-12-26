@@ -4,5 +4,5 @@
 select
   stg.*,
   coalesce((population = 'Total'), false) AS "is_total_row",
-  CASE trim("estimate_mark") WHEN '*' THEN 'Marked by CDC as to be interpreted with caution: 2015-2018, a denominator sample size under 30 or a wide interval (the exact criteria differ by table); 2019 on, an absolute CI width of 30 or more, or 5 to 30 with a relative width over 130%, or an estimate of 0% or 100%.' WHEN '—' THEN 'Not published: CDC excludes unstable estimates (coefficient of variation 0.30 or more; from 2019 also a denominator sample size under 30). Never zero.' WHEN '–' THEN 'Not published: the 2019 report prints a short dash in place of a withheld value. Never zero.' ELSE NULL END AS "estimate_mark_meaning"
+  CASE trim("estimate_mark") WHEN '*' THEN 'Marked by the 2022 report: an absolute CI width of 30 or more, or of 5 to 30 with a relative width over 130%, or an estimate of 0% or 100%.' WHEN '—' THEN 'Not published: the 2022 report does not report estimates with a denominator sample size under 30 or a coefficient of variation of 0.30 or more. Never zero.' WHEN '–' THEN 'Not published: a short dash, as Table 28 prints in one cell. Never zero.' ELSE NULL END AS "estimate_mark_meaning"
 from {{ ref('stg_cdc_mmp_trends') }} as stg

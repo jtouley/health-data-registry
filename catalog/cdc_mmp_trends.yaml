@@ -259,7 +259,7 @@ source:
             from: row_label
             then: \1
           - when: *id004
-            then: Persons aged 18–24 years
+            then: All
           sexual_orientation:
           - when: *id001
             then: All
@@ -281,14 +281,17 @@ source:
                 aged 18[-–]24 years[a-z]?|Transgender women(?: ?[a-z](?:,[a-z])*)?'
             then: All
           age_group:
+          - when:
+              table_number: Table 2[3-8]
+              row_label: Persons aged 18[-–]24 years[a-z]?
+            then: 18–24
           - when: *id001
             then: All
           - when: *id002
             then: All
           - when:
               table_number: Table 2[3-8]
-              row_label: '(?:All MSM|Black/African American MSM|Hispanic/Latino MSM|American Indian/Alaska Native MSM|Persons who inject drugs|Black/African American cisgender women)(?: ?[a-z](?:,[a-z])*)?|Persons
-                aged 18[-–]24 years[a-z]?|Transgender women(?: ?[a-z](?:,[a-z])*)?'
+              row_label: '(?:All MSM|Black/African American MSM|Hispanic/Latino MSM|American Indian/Alaska Native MSM|Persons who inject drugs|Black/African American cisgender women)(?: ?[a-z](?:,[a-z])*)?|Transgender women(?: ?[a-z](?:,[a-z])*)?'
             then: All
           geography:
           - when:
@@ -333,6 +336,7 @@ caveats:
   - "These are the trend tables of CDC's 2022 report, which restate earlier cycles under one definition. A cycle's own report (cdc_mmp_by_group) may print another figure for the same year: both are kept."
   - "CDC's 'No.' is the unweighted count of respondents, not a number of people with HIV. A dash means CDC withheld an unstable estimate; '*' means read it with caution."
   - "Priority populations overlap each other and are never added. Transgender women is the only gender group these tables print."
+  - "Also printed here, by priority population: all MSM, Black/African American MSM, Hispanic/Latino MSM, American Indian/Alaska Native MSM, persons who inject drugs and Black/African American cisgender women. A tool's race or sex filter does not read them; query_sql does, by the column population."
 gbd:
   location_column: geography
   causes:

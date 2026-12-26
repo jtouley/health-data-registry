@@ -182,8 +182,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: A National HIV/AIDS Strategy priority population row (2021 and 2022 tables) other than Transgender
-      women, or 'All'.
+    description: A National HIV/AIDS Strategy priority population row other than Transgender women and persons aged
+      18 to 24 years (which are in gender and age_group), or 'All'.
     customProperties:
     - property: role
       value: dimension
@@ -203,7 +203,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: '''All'': these tables are not broken down by it.'
+    description: '''All'': the priority populations that name a race or ethnicity also name a behaviour or gender,
+      so they are in priority_population.'
     customProperties:
     - property: role
       value: dimension
@@ -213,7 +214,7 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: '''All'': these tables are not broken down by it.'
+    description: '''18–24'' on the ''Persons aged 18–24 years'' priority-population row, else ''All''.'
     customProperties:
     - property: role
       value: dimension
@@ -312,20 +313,19 @@ schema:
     logicalType: string
     required: false
     description: 'CDC''s mark on the estimate: ''*'' read with caution (the estimate is printed), a dash where CDC
-      withheld it (no number). Each report''s own notes give the criteria.'
+      withheld it (no number). The criteria are the 2022 report''s, for every cycle year it restates.'
     enum:
     - value: '*'
       label: interpret with caution
-      description: 'Marked by CDC as to be interpreted with caution: 2015-2018, a denominator sample size under 30 or a wide
-        interval (the exact criteria differ by table); 2019 on, an absolute CI width of 30 or more, or 5 to 30 with a relative
-        width over 130%, or an estimate of 0% or 100%.'
+      description: 'Marked by the 2022 report: an absolute CI width of 30 or more, or of 5 to 30 with a relative width over
+        130%, or an estimate of 0% or 100%.'
     - value: —
       label: withheld
-      description: 'Not published: CDC excludes unstable estimates (coefficient of variation 0.30 or more; from 2019 also
-        a denominator sample size under 30). Never zero.'
+      description: 'Not published: the 2022 report does not report estimates with a denominator sample size under 30 or a
+        coefficient of variation of 0.30 or more. Never zero.'
     - value: –
       label: withheld
-      description: 'Not published: the 2019 report prints a short dash in place of a withheld value. Never zero.'
+      description: 'Not published: a short dash, as Table 28 prints in one cell. Never zero.'
     customProperties:
     - property: role
       value: attribute
@@ -335,8 +335,7 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: 'Lower end of the printed interval: CDC''s 95% confidence interval, or the lower quartile where
-      the report prints an interquartile range (interval_type).'
+    description: 'Lower end of the printed interval: CDC''s 95% confidence interval.'
     customProperties:
     - property: role
       value: measure

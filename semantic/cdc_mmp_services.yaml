@@ -26,7 +26,7 @@ dimensions:
   type: categorical
   non_additive: true
   non_additive_reason: the values are different survey estimates, never added
-  description: 'CDC''s ''No.'': the unweighted number of survey respondents with the outcome, as printed; not a number of people with HIV.'
+  description: 'CDC''s ''No.'': an unweighted number of survey respondents (those giving the answer, or those a median score is of), as printed; not a number of people with HIV.'
   per_figure: true
   said_always: true
 - name: mark

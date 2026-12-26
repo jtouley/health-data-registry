@@ -14,8 +14,29 @@ description:
     listed differ slightly between reports.'
   authoritativeDefinitions: &id001
   - type: businessDefinition
+    url: https://stacks.cdc.gov/view/cdc/94012
+    description: '2015 cycle report: Table 19, its notes and the methods section'
+  - type: businessDefinition
+    url: https://stacks.cdc.gov/view/cdc/94011
+    description: '2016 cycle report: Table 19, its notes and the methods section'
+  - type: businessDefinition
+    url: https://stacks.cdc.gov/view/cdc/94010
+    description: '2017 cycle report: Table 19, its notes and the methods section'
+  - type: businessDefinition
+    url: https://stacks.cdc.gov/view/cdc/94009
+    description: '2018 cycle report: Table 19, its notes and the methods section'
+  - type: businessDefinition
+    url: https://stacks.cdc.gov/view/cdc/110355
+    description: '2019 cycle report: Table 19, its notes and the methods section'
+  - type: businessDefinition
+    url: https://stacks.cdc.gov/view/cdc/124117
+    description: '2020 cycle report: Table 19, its notes and the methods section'
+  - type: businessDefinition
+    url: https://stacks.cdc.gov/view/cdc/149083
+    description: '2021 cycle report: Table 19, its notes and the methods section'
+  - type: businessDefinition
     url: https://stacks.cdc.gov/view/cdc/159149
-    description: '2022 report (HIV Surveillance Special Report 36): Table 19 and its notes'
+    description: '2022 cycle report: Table 19, its notes and the methods section'
 context:
   instructions: 'Use for unmet needs for services (dental, case management, mental health care, food, transportation, shelter
     or housing) among adults with diagnosed HIV. It has no split by gender or other group: say CDC does not print that split
@@ -48,8 +69,18 @@ context:
     authoritativeDefinitions:
     - type: businessDefinition
       url: https://stacks.cdc.gov/view/cdc/159149
+  - id: cycle-is-not-a-year
+    constraint: 'Do not call a cycle a calendar year: the 2022 cycle runs June 2022 to May 2023.'
+    authoritativeDefinitions:
+    - type: businessDefinition
+      url: https://stacks.cdc.gov/view/cdc/159149
+  - id: read-the-yes-row
+    constraint: 'Do not give a ''No'' or ''Total'' row as the figure for a service: read response = ''Yes''.'
+    authoritativeDefinitions:
+    - type: businessDefinition
+      url: https://stacks.cdc.gov/view/cdc/159149
   verifiedStatements:
-  - question: How many adults with HIV needed dental care but did not get it?
+  - question: What share of adults with HIV needed dental care but did not get it?
   - question: What share of adults with HIV had an unmet need for shelter or housing services in 2022?
 servers:
 - id: stacks_cdc_gov
@@ -432,23 +463,17 @@ schema:
     required: false
     description: 'CDC''s mark on the estimate: ''*'' read with caution (the estimate is printed), a dash where CDC withheld
       it (no number). Each report''s own notes give the criteria.'
-    authoritativeDefinitions:
-    - type: businessDefinition
-      url: https://stacks.cdc.gov/view/cdc/159149
-      description: '2022 report, table notes: excluded estimates and the asterisk'
-    - type: businessDefinition
-      url: https://stacks.cdc.gov/view/cdc/94012
-      description: '2015 report, table notes: excluded values and the asterisk'
+    authoritativeDefinitions: *id001
     enum:
     - value: '*'
       label: interpret with caution
-      description: 'Marked by CDC as to be interpreted with caution: 2015-2018, a denominator sample size under 30 or a wide
-        interval (the exact criteria differ by table); 2019 on, an absolute CI width of 30 or more, or 5 to 30 with a relative
-        width over 130%, or an estimate of 0% or 100%.'
+      description: 'Marked by CDC as to be interpreted with caution: 2015-2018 reports, a wide interval (absolute CI width
+        0.30 or more, or 0.05 to 0.30 with a relative width over 130%, as they word it); 2019 on, an absolute width of 30
+        or more, or 5 to 30 with a relative width over 130%, or an estimate of 0% or 100%.'
     - value: —
       label: withheld
-      description: 'Not published: CDC excludes unstable estimates (coefficient of variation 0.30 or more; from 2019 also
-        a denominator sample size under 30). Never zero.'
+      description: 'Not published: CDC does not report estimates with a coefficient of variation of 0.30 or more (from 2019
+        also a denominator sample size under 30), as each report''s methods section or table notes state. Never zero.'
     - value: –
       label: withheld
       description: 'Not published: the 2019 report prints a short dash in place of a withheld value. Never zero.'
@@ -463,8 +488,7 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: 'Lower end of the printed interval: CDC''s 95% confidence interval, or the lower quartile where the report
-      prints an interquartile range (interval_type).'
+    description: 'Lower end of the printed interval: CDC''s 95% confidence interval.'
     quality:
     - id: interval_in_order
       dimension: conformity
@@ -538,7 +562,7 @@ schema:
         validValues:
         - 95% CI
       mustBe: 0
-      description: The two kinds the tables print.
+      description: The one kind of interval these tables print.
     customProperties:
     - property: role
       value: attribute
@@ -653,8 +677,8 @@ customProperties:
       both are kept in estimate_mark.
 - property: openQuestions
   value:
-  - Suppression criteria differ between reports' Table 19 notes (some exclude unstable values, the 2018 and 2019 notes name
-    only missing answers). Are figures comparable across cycles for rare services?
+  - The 2018 and 2019 Table 19 notes name only missing answers; the suppression rules stated here are those of each report's
+    methods section. Does CDC apply them to Table 19 in every cycle?
 - property: evidence
   value:
   - retrieved_at: '2026-12-26'
