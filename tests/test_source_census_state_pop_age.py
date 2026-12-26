@@ -51,13 +51,16 @@ def test_the_catalog_entry_is_a_denominator_with_no_conditions() -> None:
         "https://www2.census.gov/"
     )
     assert {s.condition for s in ds.semantic.series} == {"population"}
-    # Every series is split by age group, except the population aged 13 and over (#817), one figure per place.
+    # Every series is split by age group, except the populations of the ages some counts cover (#817, #1288),
+    # one figure per place.
     by_age = [s for s in ds.semantic.series if s.age_dimension]
     banded = [s for s in ds.semantic.series if not s.age_dimension]
     assert all(s.age_dimension == "age" for s in by_age) and len(by_age) == 2
-    assert [(s.ages.min, s.ages.max) for s in banded if s.ages] == [(13, None), (13, None)] and len(
-        banded
-    ) == 2
+    assert (
+        sorted((s.ages.min, s.ages.max or 0) for s in banded if s.ages)
+        == sorted([(13, 0), (0, 0), (0, 4), (0, 17)] * 2)
+        and len(banded) == 8
+    )
 
 
 def test_the_age_groups_are_the_2000_us_standards_eleven() -> None:
@@ -321,8 +324,21 @@ def test_the_population_aged_13_and_over_adds_single_years_13_to_85_and_over(
     """#817: the denominator for a count of people aged 13 and over (CDC's HIV counts), for a state and the nation."""
     reg, eng = real
     ds = reg.get(DS)
-    state, nation = [s for s in ds.semantic.series if s.ages is not None]
+    state, nation = [s for s in ds.semantic.series if s.ages is not None and s.ages.min == 13]
     rows, unmatched = analysis.read_series(eng, ds, state, ["Michigan"], 2023, 2023)
     assert not unmatched and [o.value for o in rows] == [expected("26", 2023, 13, None)]
     us, _ = analysis.read_series(eng, ds, nation, ["United States"], 2021, 2021)
     assert [o.value for o in us] == [expected("26", 2021, 13, None) + expected("39", 2021, 13, None)]
+
+
+@pytest.mark.parametrize("hi", [0, 4, 17])
+def test_the_populations_under_1_5_and_18_add_only_those_single_years(
+    real: tuple[Registry, Engine], hi: int
+) -> None:
+    """#1288: the denominator for a count of children under 1, under 5 or under 18."""
+    reg, eng = real
+    ds = reg.get(DS)
+    band = [(ds, s) for s in ds.semantic.series if s.ages is not None and s.ages.key == (0, hi)]
+    found, _ = analysis.populations(eng, band, ["Michigan", "United States"], 2023, 2023)
+    assert found[("Michigan", 2023)][0] == expected("26", 2023, 0, hi)
+    assert found[("United States", 2023)][0] == expected("26", 2023, 0, hi) + expected("39", 2023, 0, hi)

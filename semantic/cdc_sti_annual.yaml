@@ -181,3 +181,7 @@ breakdowns:
     metrics: {published_rates: published_rates}
     label: "{label}, {value}"
     source: "CDC's rate files, 'CT', 'GC' and 'PS Syphilis - Rates by Sex' (Sex: Men, Women, Total)"
+# Whom a count is limited to, where the publisher's label says so (#1288): ages, live births, or everyone
+# for a label that names ages or births and limits neither.
+label_scopes:
+  "Total syphilis": {everyone: true}

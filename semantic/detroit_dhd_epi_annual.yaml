@@ -43,7 +43,7 @@ series:
   - {condition: SyphilisPSyear, label: "Primary and secondary syphilis case rate (Detroit Health Department)", metric: annual_case_rate, measure: rate, filters: {condition: SyphilisPSyear}, location_dimension: place, time_dimension: year}
   - {condition: SyphilisLyear, label: "Latent syphilis (unknown duration or late) cases (Detroit Health Department)", metric: annual_cases, measure: cases, filters: {condition: SyphilisLyear}, location_dimension: place, time_dimension: year}
   - {condition: SyphilisLyear, label: "Latent syphilis (unknown duration or late) case rate (Detroit Health Department)", metric: annual_case_rate, measure: rate, filters: {condition: SyphilisLyear}, location_dimension: place, time_dimension: year}
-  - {condition: SyphilisCyear, label: "Congenital syphilis cases (Detroit Health Department)", metric: annual_cases, measure: cases, filters: {condition: SyphilisCyear}, location_dimension: place, time_dimension: year}
+  - {condition: SyphilisCyear, label: "Congenital syphilis cases (Detroit Health Department)", metric: annual_cases, measure: cases, per_live_births: true, filters: {condition: SyphilisCyear}, location_dimension: place, time_dimension: year}
   - {condition: SyphilisCyear, label: "Congenital syphilis case rate (Detroit Health Department)", metric: annual_case_rate, measure: rate, filters: {condition: SyphilisCyear}, location_dimension: place, time_dimension: year}
 condition_synonyms:
   - synonym: "late syphilis"

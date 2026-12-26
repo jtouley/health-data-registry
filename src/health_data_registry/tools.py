@@ -3505,8 +3505,10 @@ def _divided_by(
 
     out = []
     for d in counted:
-        bands = {s.ages for s in _count_series(d, picked.get(d.id, [])) if s.ages is not None}
-        read = [*_population_series(registry), *(x for b in bands for x in _population_series(registry, b))]
+        series = _count_series(d, picked.get(d.id, []))
+        if series and all(s.per_live_births for s in series):
+            continue
+        read = [x for b in {s.ages for s in series} or {None} for x in _population_series(registry, b)]
         if any(p.id == pop.id for p, _ in read):
             out.append(d)
     return out
@@ -3518,10 +3520,15 @@ def _age_words(direct: Sequence[Dataset], picked: Mapping[str, list[str]]) -> st
     for ds in direct:
         series = _count_series(ds, picked.get(ds.id, []))
         bands = sorted({s.ages.words() for s in series if s.ages is not None})
-        if series and len(bands) == 1 and all(s.ages is not None for s in series):
+        if series and all(s.per_live_births for s in series):
+            out.append(
+                f"{ds.id}'s counts are rated per 100,000 live births, and no live births are loaded, so get_rate "
+                "gives no rate for them."
+            )
+        elif series and len(bands) == 1 and all(s.ages is not None for s in series):
             out.append(
                 f"{ds.id}'s counts are of {bands[0]}: get_rate divides by the population of those ages where one "
-                "is loaded, else by the population of every age, and says so."
+                "is loaded, else gives no rate, and says so."
             )
         else:
             out.append(

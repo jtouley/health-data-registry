@@ -231,6 +231,7 @@ series:
     label: "Perinatal hepatitis B cases reported to CDC (NNDSS), nationwide"
     metric: national_case_count
     measure: cases
+    per_live_births: true
     filters: {condition: "Perinatal Hepatitis B"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
@@ -239,6 +240,7 @@ series:
     label: "Perinatal hepatitis B cases reported to CDC (NNDSS), by state"
     metric: state_case_count
     measure: cases
+    per_live_births: true
     filters: {condition: "Perinatal Hepatitis B"}
     location_dimension: stratum
     time_dimension: year
@@ -311,6 +313,7 @@ series:
     label: "Perinatal hepatitis C cases reported to CDC (NNDSS), nationwide"
     metric: national_case_count
     measure: cases
+    per_live_births: true
     filters: {condition: "Perinatal Hepatitis C"}
     place_coverage: "the nationwide 'Total' row CDC publishes (each state and DC, per the dataset's geographic coverage)"
     time_dimension: year
@@ -319,6 +322,7 @@ series:
     label: "Perinatal hepatitis C cases reported to CDC (NNDSS), by state"
     metric: state_case_count
     measure: cases
+    per_live_births: true
     filters: {condition: "Perinatal Hepatitis C"}
     location_dimension: stratum
     time_dimension: year
@@ -425,3 +429,8 @@ breakdowns:
     metrics: {national_case_count: group_case_count, national_case_rate: group_case_rate, national_death_count: group_death_count, national_death_rate: group_death_rate}
     label: "{label}, ages {value}"
     source: "the contract's grouping column (value AgeGroups) and stratum column (CDC's age bands)"
+# Whom a count is limited to, where the publisher's label says so (#1288): ages, live births, or everyone
+# for a label that names ages or births and limits neither.
+label_scopes:
+  "Perinatal Hepatitis B": {per_live_births: true}
+  "Perinatal Hepatitis C": {per_live_births: true}

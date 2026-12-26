@@ -194,6 +194,7 @@ series:
     label: "Congenital syphilis cases, by state (CDC AtlasPlus, 2000-2024; 2024 provisional, national only)"
     metric: congenital_syphilis_cases
     measure: cases
+    per_live_births: true
     filters: {age: "All age groups", race: "All races/ethnicities", sex: "Both sexes", transmission: "All transmission categories"}
     location_dimension: place
     time_dimension: year
@@ -262,3 +263,7 @@ condition_synonyms:
     source: "https://www.cdc.gov/sti-statistics/media/pdfs/2025/09/2023_STI_Surveillance_Report_FINAL_508.pdf"
     quote: "congenital syphilis (CS)"
     note: "CS is read here as congenital syphilis. CDC's own congenital syphilis rate is per 100,000 live births; a rate worked out from case counts is per 100,000 people, not per live births."
+# Whom a count is limited to, where the publisher's label says so (#1288): ages, live births, or everyone
+# for a label that names ages or births and limits neither.
+label_scopes:
+  "Congenital Syphilis": {per_live_births: true}

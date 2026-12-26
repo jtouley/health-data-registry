@@ -715,6 +715,19 @@ def _band_denominator(
     return value, ds, gaps
 
 
+def _rate_population(
+    pop: Mapping[tuple[str, int], tuple[float | None, Dataset, int]],
+    band_pops: BandPopulations,
+    s: Series,
+    o: Obs,
+) -> tuple[float | None, Dataset | None, int]:
+    """The population a count is divided by. A count of some ages only (children under 5) is divided by the
+    population of those ages where one is loaded, and elsewhere by none: everyone's would understate its rate."""
+    if s.ages is None:
+        return pop.get((o.place, o.year), (None, None, 0))
+    return _band_denominator(band_pops, s.ages, o.place, o.year) or (None, None, 0)
+
+
 def _ages_matched(ages: str) -> str:
     """The flag of a rate whose count of `ages` ("people aged 13 and over") was divided by the population of those
     ages."""
@@ -723,9 +736,9 @@ def _ages_matched(ages: str) -> str:
 
 def _ages_unmatched(ages: AgeBand, where: str) -> str:
     return (
-        f"the count is of {ages.words()}, and no Census population of those ages is loaded for {where}, so this "
-        f"rate is the count divided by the whole population, and is lower than the rate among {ages.words()}; "
-        "describe_dataset says whether the source publishes its own rate, and per which people"
+        f"the count is of {ages.words()}, and no Census population of those ages is loaded for {where}, so no rate "
+        "per 100,000 people; get_series shows the count, and describe_dataset says whether the publisher gives its "
+        "own rate"
     )
 
 
@@ -948,9 +961,14 @@ def not_incidence_note(ds: Dataset, s: Series) -> str | None:
 
 
 def group_only_reason(s: Series) -> str | None:
-    """Why a count of one published group (the series' count_of_group, such as women) takes no rate here: no
-    population of that group is loaded, and a group's count divided by the whole population would understate its
-    rate. The publisher's own rate for the group answers instead, where it has one (main's #816, kept as it is)."""
+    """Why a count of one published group (the series' count_of_group, such as women, or per_live_births) takes no
+    rate here: no population of that group, or no live births, is loaded, and such a count divided by the whole
+    population would understate its rate. The publisher's own rate answers instead, where it has one (#816)."""
+    if s.per_live_births:
+        return (
+            "infections passed from mother to child, which are rated per 100,000 live births, and no live births are "
+            "loaded"
+        )
     if s.count_of_group is None:
         return None
     return (
@@ -965,11 +983,15 @@ def _all_group_only(condition: str, matches: Sequence[tuple[Dataset, Series]], f
     whys = [f"'{s.label}' counts {why}" for _, s in matches if (why := group_only_reason(s))]
     if len(whys) < len(matches):
         return None
+    births = all(s.per_live_births for _, s in matches)
     return message(
         f"No rate per 100,000 people is given for '{condition}': " + "; ".join(dict.fromkeys(whys)) + ".",
         fmt,
         refused="no_population_by_group",
-        next_step=next_step_for("no_population_by_group"),
+        next_step="Use get_series to read the counts as published, or ask for the publisher's own rate per "
+        "100,000 live births where it has one (describe_dataset says)."
+        if births
+        else next_step_for("no_population_by_group"),
     )
 
 
@@ -1144,8 +1166,6 @@ class RateRow:
     part: str | None = None  # the contract's partialPlaces note when the count covers only part of the place
     # The people the rate divides by, where not everyone ("people aged 13 and over"); None: the whole population.
     pop_ages: str | None = None
-    # With pop_ages: the whole population of the place and year, so a comparison can also set both sides against it.
-    whole_population: float | None = None
     condition: str = ""  # the series' condition, whose condition caveats the answer carries
     breakdown: tuple[tuple[str, str], ...] = ()  # as on Obs
 
@@ -1284,20 +1304,8 @@ def _rate_rows(
             used.append(ds)
         for o in got:
             flags: list[str] = []
-            denom, pds, pop_gaps = pop.get((o.place, o.year), (None, None, 0))
-            # A count of some ages only (people aged 13 and over) is divided by the population of those ages where
-            # one is loaded; elsewhere by the whole population, and the row says so (ADR 0018).
-            pop_ages: str | None = None
-            whole: float | None = None
-            ages_flag: str | None = None
-            if s.ages is not None:
-                band = _band_denominator(band_pops, s.ages, o.place, o.year)
-                if band is not None:
-                    whole = denom
-                    (denom, pds, pop_gaps), pop_ages = band, s.ages.words()
-                    ages_flag = _ages_matched(pop_ages)
-                else:
-                    ages_flag = _ages_unmatched(s.ages, f"{o.place} in {o.year}")
+            denom, pds, pop_gaps = _rate_population(pop, band_pops, s, o)
+            pop_ages = s.ages.words() if s.ages else None
             est = None
             part = partial_area(ds, s, o.raw_place)
             qualified = not_incidence_note(ds, s)
@@ -1325,6 +1333,8 @@ def _rate_rows(
                     f"no Census population estimate for {o.year} (the Census estimates loaded here cover "
                     f"{_span(covered)}), so no rate"
                 )
+            elif denom is None and s.ages is not None:
+                flags.append(_ages_unmatched(s.ages, f"{o.place} in {o.year}"))
             elif denom is None:
                 flags.append(f"no Census population for {o.place}, so no rate")
             elif denom <= 0:
@@ -1339,8 +1349,8 @@ def _rate_rows(
                         f"partialPlaces for {ds.id}), so the {o.place} population overstates the denominator and "
                         "this rate may be too low"
                     )
-                if ages_flag:
-                    flags.append(ages_flag)
+                if pop_ages:
+                    flags.append(_ages_matched(pop_ages))
                 if pop_gaps:
                     flags.append(_partial_population(o.place, o.year, pop_gaps))
                 if rule and rule.applies(o.value, est):
@@ -1375,7 +1385,6 @@ def _rate_rows(
                     unit_note(ds, s),
                     part,
                     pop_ages,
-                    whole,
                     s.condition,
                     o.breakdown,
                 )
@@ -1837,18 +1846,8 @@ def _compare_rates_counts(
         )
     cols = ["what", "estimate", "lower_95", "upper_95", "cases", "population", "period_status", "flags"]
     table: list[list[Any]] = []
-    like_for_like = False
     for a, b in pairs:
         table += _comparison_rows(*_named_apart(a, b), len({x.observation for x, _ in pairs}) > 1)
-        # Divided by different populations (people aged 13 and over on one side, everyone on the other): the same
-        # comparison with both counts over the whole population, beside it (ADR 0018).
-        if a.pop_ages != b.pop_ages and (wa := _on_whole_population(a)) and (wb := _on_whole_population(b)):
-            table += _comparison_rows(
-                *_named_apart(wa, wb),
-                len({x.observation for x, _ in pairs}) > 1,
-                " (both on the whole population)",
-            )
-            like_for_like = True
     a, b = pairs[0]
     qualified = [(ds, sr) for ds, sr in matches if ds.id == a.case_ds.id and sr.label == a.label]
     side_notes: list[str] = []
@@ -1888,21 +1887,6 @@ def _compare_rates_counts(
         *(n for n in [a.unit_note] if n),
         *_qualified_notes(qualified[:1]),
         *side_notes,
-        *dict.fromkeys(
-            f"The two rates are divided by different populations ({x.place} {x.year}: "
-            f"{x.pop_ages or 'the whole population'}; {y.place} {y.year}: {y.pop_ages or 'the whole population'}), "
-            "so the ratio and difference partly reflect the denominators, not only the disease. "
-            + (
-                "The rows marked 'both on the whole population' set both counts against the whole population: "
-                "the same denominator on both sides, and rates lower than the rates among the ages the count "
-                "covers. "
-                if like_for_like
-                else ""
-            )
-            + "Compare years or places where both have a population of the ages the count covers."
-            for x, y in pairs
-            if x.pop_ages != y.pop_ages
-        ),
     ]
     out_notes += [*_figure_notes(a, once), *_differing_notes(pairs)]
     if a.year != b.year:
@@ -1932,32 +1916,9 @@ def _compare_rates_counts(
     )
 
 
-def _on_whole_population(r: RateRow) -> RateRow | None:
-    """A rate row with its count over the whole population: itself when it already is, None when that population
-    isn't loaded. For a comparison whose two rates were divided by different populations."""
-    if r.pop_ages is None:
-        return r
-    if r.whole_population is None or r.whole_population <= 0:
-        return None
-    return replace(
-        r,
-        population=r.whole_population,
-        est=stats.crude_rate(_count(r.cases, "a case count"), r.whole_population, PER),
-        pop_ages=None,
-        whole_population=None,
-        flags=[
-            f"the count is of {r.pop_ages}, divided here by the whole population, as the other side's is"
-            if f == _ages_matched(r.pop_ages)
-            else f
-            for f in r.flags
-        ],
-    )
-
-
-def _comparison_rows(a: RateRow, b: RateRow, named: bool, basis: str = "") -> list[list[Any]]:
-    """The two rates, their ratio and their difference; `named` adds which kind of figure the pair is, and `basis`
-    what both were divided by, when it is not each one's own denominator."""
-    kind = (f" ({a.observation})" if named else "") + basis
+def _comparison_rows(a: RateRow, b: RateRow, named: bool) -> list[list[Any]]:
+    """The two rates, their ratio and their difference; `named` adds which kind of figure the pair is."""
+    kind = f" ({a.observation})" if named else ""
     name_a, name_b = f"{a.place} {a.year}{kind}", f"{b.place} {b.year}{kind}"
     # a and b were chosen for having a rate, so both have a whole count and a positive population.
     ca, cb = _count(a.cases, "a case count"), _count(b.cases, "a case count")
@@ -2122,6 +2083,48 @@ def _mixed_notes(ds: Dataset, label: str, sub: Sequence[Obs]) -> list[str]:
     ]
 
 
+def _without_population(
+    s: Series,
+    place: str,
+    missing: Sequence[str],
+    covered: set[int],
+    no_band: list[str],
+    no_denominator: dict[str, dict[str, None]],
+) -> None:
+    """Why a series' years get no trend in rates: its count's own ages have no population there, or there is no
+    population at all for those years."""
+    if s.ages is not None and all(int(y) in covered for y in missing):
+        no_band.append(
+            f"'{s.label}': the count is of {s.ages.words()}, and no Census population of those ages is loaded for "
+            f'{place} in {", ".join(missing)}, so no trend in rates; ask again with fit_on="counts" for a trend in '
+            "the counts."
+        )
+    else:
+        no_denominator.setdefault(place, {}).update(dict.fromkeys(missing))
+
+
+def _fitted_ages_note(s: Series) -> list[str]:
+    return [f"'{s.label}': rates are {_ages_matched(s.ages.words())}."] if s.ages else []
+
+
+def _no_rates_to_fit(
+    no_band: Sequence[str],
+    no_denominator: Mapping[str, Mapping[str, None]],
+    pop_years: set[int],
+    fmt: Fmt,
+) -> Out:
+    if no_band:
+        return message(" ".join(dict.fromkeys(no_band)), fmt, refused="no_denominator")
+    return message(
+        "A trend in rates needs a Census population for every year fitted, and it is missing for: "
+        f"{_places_and_years(no_denominator)}. Census estimates here cover "
+        f'{_span(pop_years)}. Ask for years inside that range, or ask again with fit_on="counts" for a trend '
+        "in case counts that ignores population change.",
+        fmt,
+        refused="no_denominator",
+    )
+
+
 def _get_trend_counts(
     registry: Registry,
     engine: Engine,
@@ -2177,6 +2180,7 @@ def _get_trend_counts(
     years_read: list[tuple[Dataset, Series, str, object]] = []
     read: dict[tuple[str, str], Figures] = {}  # what each series gave, for figures two tables print (#882)
     no_denominator: dict[str, dict[str, None]] = {}  # each place, and its years with no population
+    no_band: list[str] = []  # series whose count's own ages have no population loaded
     unread = Unread()
     try:
         no_pop = Unread()  # told only when there are counts it was needed for
@@ -2250,31 +2254,12 @@ def _get_trend_counts(
                     if len(pts) < 3:
                         too_few.append(f"{span} ({len(pts)} usable year{'s' if len(pts) != 1 else ''})")
                         continue
-                    # A count of some ages only is fitted on the population of those ages when every year fitted has
-                    # one, else on the whole population for every year, said in a note: one fit never mixes the two.
-                    src_pop = pop
-                    ages_note: str | None = None
-                    if s.ages is not None:
-                        no_band = [
-                            o.year
-                            for o in pts
-                            if _band_denominator(band_pops, s.ages, o.place, o.year) is None
-                        ]
-                        if not no_band:
-                            src_pop = band_pops[s.ages.key]
-                        ages_note = (
-                            f"'{s.label}': rates are {_ages_matched(s.ages.words())}."
-                            if not no_band
-                            else f"'{s.label}': the count is of {s.ages.words()}, and no Census population of "
-                            f"those ages is loaded for {pts[0].place} in {', '.join(map(str, no_band))}, so the "
-                            "fit uses the whole population for every year: its rates are lower than the rates "
-                            f"among {s.ages.words()}. The trend itself is off only as far as the share of "
-                            f"{s.ages.words()} changes over those years."
-                        )
+                    # A count of some ages only is fitted on the population of those ages, never on everyone's.
+                    src_pop = pop if s.ages is None else band_pops.get(s.ages.key, {})
                     denoms = [src_pop.get((o.place, o.year), (None, None, 0))[0] for o in pts]
                     missing = [str(o.year) for o, d in zip(pts, denoms, strict=True) if d is None or d <= 0]
                     if on_rates and missing:
-                        no_denominator.setdefault(pts[0].place, {}).update(dict.fromkeys(missing))
+                        _without_population(s, pts[0].place, missing, pop_years, no_band, no_denominator)
                         continue
                     if on_rates:
                         used += [src_pop[(o.place, o.year)][1] for o in pts[:1]]
@@ -2286,8 +2271,7 @@ def _get_trend_counts(
                                 "0), so it may be too low and those years' rates too high, which can bend the trend."
                             )
                         # Said only of a fit that ran, so the note never describes one that was skipped.
-                        if ages_note is not None and ages_note not in notes:
-                            notes.append(ages_note)
+                        notes += [n for n in _fitted_ages_note(s) if n not in notes]
                     row = _TrendRow(ds, s, fit_text, eff if eff is not None else "", observation, told)
                     rows, not_shown = _fits(
                         engine, row, pts, [float(d or 0) for d in denoms] if on_rates else None, left_out
@@ -2317,15 +2301,8 @@ def _get_trend_counts(
         return refusal(e, fmt)
     if not table and blocker is not None:
         return refusal(blocker, fmt)  # the only sources that could answer couldn't be read
-    if no_denominator and not table:
-        return message(
-            "A trend in rates needs a Census population for every year fitted, and it is missing for: "
-            f"{_places_and_years(no_denominator)}. Census estimates here cover "
-            f'{_span(pop_years)}. Ask for years inside that range, or ask again with fit_on="counts" for a trend '
-            "in case counts that ignores population change.",
-            fmt,
-            refused="no_denominator",
-        )
+    if not table and (no_band or no_denominator):
+        return _no_rates_to_fit(no_band, no_denominator, pop_years, fmt)
     if not table:
         detail = "; ".join(too_few) or f"no yearly counts for {location}"
         whole_area = [] if used else _whole_area_notes(asked, [location])
@@ -2376,6 +2353,7 @@ def _get_trend_counts(
     counted = synonym_notes(registry, condition, [registry.get(str(r[-2])) for r in so_far])
     out_notes += [n for n in counted if n not in out_notes]
     out_notes += unread.notes()
+    out_notes += dict.fromkeys(no_band)
     if too_few:
         out_notes.append("Not fitted (fewer than 3 usable years): " + "; ".join(too_few) + ".")
     if no_denominator:
@@ -2722,7 +2700,7 @@ def _counts_by_age(
         f"here. {why.detail + ' ' if why.detail else ''}Shown instead: each age group's count as published (the groups are never added up here), and the "
         + (
             f"crude rate of each count over the population of the ages it covers ({', '.join(banded)}) where one is "
-            "loaded, else over the whole population, as each row's flags say; not age-adjusted."
+            "loaded, as each row's flags say; not age-adjusted."
             if (banded := list(dict.fromkeys(r.pop_ages for r in rows if r.pop_ages)))
             else "crude rate for all ages: every count over the whole population, not age-adjusted."
         ),

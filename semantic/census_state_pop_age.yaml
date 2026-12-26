@@ -1,11 +1,12 @@
 dataset: census_state_pop_age
-version: 0.2.0
+version: 0.3.0
 # Sex 0 and origin 0 are Total codes (totalRows), so those dimensions are non-additive: every metric fixes both to 0.
 # Race has no total code: the 6 groups add up to the whole population. Single years of age add up to the 2000 US
 # standard's 11 groups (the contract's valueBands on age); states add up to the nation.
 # 0.2.0 (#817): the population aged 13 and over, by state and for the nation, summed from single years 13 to 85+,
 # so a count of people aged 13 and over (CDC's HIV counts) is divided by the people it counts, not by everyone.
 # Metric filters read the stored single year of age (age >= 13); series and question filters read the 11 groups.
+# 0.3.0 (#1288): the same for children under 1, under 5 and under 18.
 # A population series' ages must match its metric's age filter exactly (registry checks it).
 dimensions:
   - {name: state, column: state_name, type: categorical, non_additive: false, description: "State (or DC) the row belongs to."}
@@ -42,6 +43,42 @@ metrics:
     aggregation: sum
     exclude_total_rows: false
     filters: ["sex = '0'", "origin = '0'", "age >= 13"]
+  - name: state_population_under_1
+    description: "Resident population aged under 1 of a state (or DC) on July 1, both sexes and every race and Hispanic origin: the sum of the 6 race groups' rows for sex 0 and origin 0, over single years of age 0 to 0."
+    measure: population
+    aggregation: sum
+    exclude_total_rows: false
+    filters: ["sex = '0'", "origin = '0'", "age >= 0", "age <= 0"]
+  - name: national_population_under_1
+    description: "Resident population aged under 1 of the 50 states and DC on July 1, both sexes and every race and Hispanic origin: the sum of the 51 states' rows for sex 0 and origin 0, over single years of age 0 to 0 (excludes Puerto Rico and the territories)."
+    measure: population
+    aggregation: sum
+    exclude_total_rows: false
+    filters: ["sex = '0'", "origin = '0'", "age >= 0", "age <= 0"]
+  - name: state_population_under_5
+    description: "Resident population aged under 5 of a state (or DC) on July 1, both sexes and every race and Hispanic origin: the sum of the 6 race groups' rows for sex 0 and origin 0, over single years of age 0 to 4."
+    measure: population
+    aggregation: sum
+    exclude_total_rows: false
+    filters: ["sex = '0'", "origin = '0'", "age >= 0", "age <= 4"]
+  - name: national_population_under_5
+    description: "Resident population aged under 5 of the 50 states and DC on July 1, both sexes and every race and Hispanic origin: the sum of the 51 states' rows for sex 0 and origin 0, over single years of age 0 to 4 (excludes Puerto Rico and the territories)."
+    measure: population
+    aggregation: sum
+    exclude_total_rows: false
+    filters: ["sex = '0'", "origin = '0'", "age >= 0", "age <= 4"]
+  - name: state_population_under_18
+    description: "Resident population aged under 18 of a state (or DC) on July 1, both sexes and every race and Hispanic origin: the sum of the 6 race groups' rows for sex 0 and origin 0, over single years of age 0 to 17."
+    measure: population
+    aggregation: sum
+    exclude_total_rows: false
+    filters: ["sex = '0'", "origin = '0'", "age >= 0", "age <= 17"]
+  - name: national_population_under_18
+    description: "Resident population aged under 18 of the 50 states and DC on July 1, both sexes and every race and Hispanic origin: the sum of the 51 states' rows for sex 0 and origin 0, over single years of age 0 to 17 (excludes Puerto Rico and the territories)."
+    measure: population
+    aggregation: sum
+    exclude_total_rows: false
+    filters: ["sex = '0'", "origin = '0'", "age >= 0", "age <= 17"]
 series:
   - condition: population
     label: "Resident population by age group (Census July 1 estimate)"
@@ -73,3 +110,42 @@ series:
     measure: population
     time_dimension: year
     ages: {min: 13}
+  - condition: population
+    label: "Resident population aged under 1 (Census July 1 estimate)"
+    metric: state_population_under_1
+    measure: population
+    location_dimension: state
+    time_dimension: year
+    ages: {min: 0, max: 0}
+  - condition: population
+    label: "Resident population aged under 1 (Census July 1 estimate)"
+    metric: national_population_under_1
+    measure: population
+    time_dimension: year
+    ages: {min: 0, max: 0}
+  - condition: population
+    label: "Resident population aged under 5 (Census July 1 estimate)"
+    metric: state_population_under_5
+    measure: population
+    location_dimension: state
+    time_dimension: year
+    ages: {min: 0, max: 4}
+  - condition: population
+    label: "Resident population aged under 5 (Census July 1 estimate)"
+    metric: national_population_under_5
+    measure: population
+    time_dimension: year
+    ages: {min: 0, max: 4}
+  - condition: population
+    label: "Resident population aged under 18 (Census July 1 estimate)"
+    metric: state_population_under_18
+    measure: population
+    location_dimension: state
+    time_dimension: year
+    ages: {min: 0, max: 17}
+  - condition: population
+    label: "Resident population aged under 18 (Census July 1 estimate)"
+    metric: national_population_under_18
+    measure: population
+    time_dimension: year
+    ages: {min: 0, max: 17}

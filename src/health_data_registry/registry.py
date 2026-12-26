@@ -3709,6 +3709,29 @@ def _bounds_ages(filters: Sequence[str], dims: Mapping[str, Any], ages: AgeBand)
     return False
 
 
+class LabelScope(_Strict):
+    """Whom one publisher condition label's count is limited to, declared because the label says so (hard rule 1),
+    never matched from words in code: `ages` (as on Series), `per_live_births` (infections of the fetus or
+    newborn, rated per 100,000 live births), or `everyone` for a label that names ages or births and limits
+    neither ("all ages", "non-congenital", a total that includes congenital cases)."""
+
+    ages: AgeBand | None = None
+    per_live_births: bool = False
+    everyone: bool = False
+
+    @model_validator(mode="after")
+    def _one(self) -> LabelScope:
+        if (self.ages is not None) + self.per_live_births + self.everyone != 1:
+            raise ValueError("a label scope declares exactly one of ages, per_live_births or everyone")
+        return self
+
+    def apply(self, s: Series) -> Series:
+        """Series s with the label's limit: the ages or births go on a count, never on a rate or percent."""
+        if s.measure not in COUNT_OR_POPULATION or self.everyone:
+            return s
+        return s.model_copy(update={"ages": self.ages, "per_live_births": self.per_live_births})
+
+
 class PublisherAgeAdjusted(_Strict):
     """Where the publisher's own age-adjusted figure for a series is: a metric of the same measure, read with the
     series' filters. `by`: a dimension the publisher splits only its adjusted figure by (for example race and
@@ -3812,6 +3835,9 @@ class Series(_Strict):
     # pin it to that group and no population of that group is loaded: the count tools give it no rate per 100,000,
     # since a group's count divided by everyone's population would understate its rate. None: the whole population.
     count_of_group: str | None = None
+    # The count is of infections passed from mother to child, rated per 100,000 live births. No live births are
+    # loaded, so the count tools give it no rate per 100,000 residents.
+    per_live_births: bool = False
     # Phrases that alone name this series, for a split no breakdown reads (born in or outside the U.S.): it answers a
     # question holding one of them beside its condition, and no other question, pinned to its source or not; that
     # question gets no other series of the source.
@@ -4204,6 +4230,9 @@ class SemanticModel(_Strict):
     # to it (with_labelled_series), so a named series is never a second definition that can drift from the
     # template (#31). Only the name differs; what the series reads is the template's.
     series_labels: dict[str, str] = Field(default_factory=dict)
+    # Publisher condition labels whose counts are of some ages or of births only (LabelScope), applied to every
+    # series bound to the label.
+    label_scopes: dict[str, LabelScope] = Field(default_factory=dict)
     # Other names physicians use for the publisher's condition labels, each with its source (ConditionSynonym).
     condition_synonyms: list[ConditionSynonym] = Field(default_factory=list)
     # The subgroups the publisher splits its figures by: what get_series' sex, age_group and race_ethnicity read.
@@ -4742,6 +4771,8 @@ class Dataset:
         if dim is None:
             return list(self.semantic.series)
         bound = [g.bind(label, dim) for g in self.semantic.generic_series if g.serves(label)]
+        if scope := self.semantic.label_scopes.get(label):
+            bound = [scope.apply(s) for s in bound]
         if self.counts_deaths(label) is None:
             return bound
         ages = self.counts_deaths_ages(label)
@@ -5192,6 +5223,11 @@ def _check_suppressed(dataset: str, contract: Contract, m: Measure) -> None:
 RELEASE_TYPES = frozenset({"DATE", "TIMESTAMP", "TIMESTAMPTZ", "INTEGER", "BIGINT"})
 
 
+def _check_label_scopes(dataset_id: str, labels: Sequence[str], semantic: SemanticModel) -> None:
+    if unknown := sorted(set(semantic.label_scopes) - set(labels)):
+        raise RegistryError(f"{dataset_id}: label_scopes names labels the catalog doesn't list: {unknown}")
+
+
 def with_labelled_series(entry: CatalogEntry, semantic: SemanticModel) -> SemanticModel:
     """The semantic model with a named series for each series_labels entry: every generic template bound to the
     label, named as the entry says. Year templates come first, then weekly ones, each over the labels in order.
@@ -5222,11 +5258,12 @@ def with_labelled_series(entry: CatalogEntry, semantic: SemanticModel) -> Semant
         [g for g in semantic.generic_series if g.week_dimension is not None],
     )
     bound = [
-        g.bind(label, dim, shown)
+        scope.apply(x) if (scope := semantic.label_scopes.get(label)) else x
         for block in blocks
         for label, shown in semantic.series_labels.items()
         for g in block
         if g.serves(label)
+        for x in [g.bind(label, dim, shown)]
     ]
     return semantic.model_copy(update={"series": [*semantic.series, *bound]})
 
@@ -5474,6 +5511,7 @@ def _cross_check(entry: CatalogEntry, contract: Contract, semantic: SemanticMode
                 f"{entry.id}: a generic series may not fix {cond.dimension}; the label asked for pins it"
             )
     _check_template_labels(entry.id, cond.labels, semantic.generic_series, semantic.series)
+    _check_label_scopes(entry.id, cond.labels, semantic)
     _check_left_out_labels(entry.id, semantic)
     # Every series of a summed metric pins or groups each non-additive dimension, so no question routed through
     # it can add overlapping labels; the compiler refuses the same at run time for any other caller.

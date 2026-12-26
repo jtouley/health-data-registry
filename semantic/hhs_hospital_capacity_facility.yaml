@@ -141,6 +141,7 @@ series:
     label: "Adults admitted with confirmed COVID-19, weekly total (HHS, by hospital)"
     metric: hospital_adult_covid_admissions
     measure: hospitalized
+    ages: {min: 18}
     location_dimension: hospital
     time_dimension: week
     case_status: "confirmed"
