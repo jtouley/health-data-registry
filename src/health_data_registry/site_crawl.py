@@ -19,6 +19,7 @@ import shutil
 import sqlite3
 import sys
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
@@ -96,6 +97,7 @@ class Inventory:
         """``crawling``: a crawl job's part, which takes the inventory as the scan left it; otherwise the scan's,
         which also learns from the last scores, seeds the sites and queues what is due again."""
         self.settings, self.scan, self.today = settings, scan, today
+        self.only: Callable[[str], bool] | None = None  # a replay: the pages it has a kept copy of
         self.path = out / lf.INVENTORY
         self.path.parent.mkdir(parents=True, exist_ok=True)
         if previous is not None and previous != out and (previous / lf.INVENTORY).is_file():
@@ -417,7 +419,10 @@ class Inventory:
 
     def _open(self, run: ds.PageRun, fetch: ds.FetchPage, site: Site, url: str) -> bool:
         """Open one page; False when a replay has no kept copy of it."""
-        body, run.last_code = None, None
+        if self.only is not None and not self.only(url):
+            self.db.execute("UPDATE pages SET state = 'not saved' WHERE url = ?", (url,))
+            return False
+        body = None
         if run.may_open(url):
             body = run.load(url, url, lambda ask, _: fetch(ask, site.hosts))
         if body is not None:
@@ -433,9 +438,6 @@ class Inventory:
         ):  # another job's refusal: the page keeps its place
             run.stopped.add(urlsplit(url).hostname or "")
             return True
-        if body is None and run.last_code == "not_saved":
-            self.db.execute("UPDATE pages SET state = 'not saved' WHERE url = ?", (url,))
-            return False
         if body is None:
             self._not_opened(run, site, url)
             return True

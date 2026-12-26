@@ -72,22 +72,19 @@ def _catalogued_are_shared(settings: lf.Settings, catalogued: frozenset[str]) ->
             raise ds.ScanError("a site on a catalogued source's host must be in the shared crawl group")
 
 
-class NotSaved(Exception):
-    """A replay asked for a page no earlier run kept."""
+def kept_page(folder: Path, url: str) -> Path:
+    """Where a run by hand keeps ``url``'s text."""
+    return folder / hashlib.sha256(url.encode()).hexdigest()
 
-    code = "not_saved"
 
-
-def keeping_pages(fetch: ds.FetchPage, folder: Path, *, replay: bool) -> ds.FetchPage:
+def keeping_pages(fetch: ds.FetchPage, folder: Path) -> ds.FetchPage:
     """For a run by hand: each page read is kept under ``folder``, and a kept one is read from there, not asked for
-    again. ``replay`` asks for nothing: a page not kept is left for a later run."""
+    again."""
 
     def one(url: str, hosts: frozenset[str]) -> bytes:
-        kept = folder / hashlib.sha256(url.encode()).hexdigest()
+        kept = kept_page(folder, url)
         if kept.is_file():
             return kept.read_bytes()
-        if replay:
-            raise NotSaved
         body = fetch(url, hosts)
         folder.mkdir(parents=True, exist_ok=True)
         kept.write_bytes(body)
@@ -131,6 +128,7 @@ def crawl_part(
     clock: Callable[[], float] = time.monotonic,
     backlog: bool = False,
     catalogued: frozenset[str] = frozenset(),
+    only: Callable[[str], bool] | None = None,
 ) -> int:
     """One job's share of the crawl, written under ``out``; the pages opened."""
     # With no inventory to go on from (a run by hand), the sites are seeded from their start pages.
@@ -152,6 +150,7 @@ def crawl_part(
     run.stopped.update(h for h in inventory.hosts() if stopped_until(h, root=stops))
     if name != settings.shared_group:
         run.stopped.update(catalogued)
+    inventory.only = only
     opened = inventory.crawl(run, keeping_refusals(fetch, stops), name, backlog=backlog)
     inventory.close()
     return opened
@@ -240,13 +239,14 @@ def _crawl(root: Path, a: Any) -> str:
         robots = ds.robots_for(allowed, frozenset(), ds.browser_fetch_page(allowed, rendered=False), pace)
     fetch = ds.browser_fetch_page(allowed, allow=None if robots is None else robots.allowed)
     if a.pages:
-        fetch = keeping_pages(fetch, a.pages, replay=a.replay)
+        fetch = keeping_pages(fetch, a.pages)
     os.environ[STOPS_ENV] = str(a.hosts)
     REFUSALS.set(partial(record_refusal, a.hosts))  # a refused robots.txt is recorded too
     opened = crawl_part(
         settings, scan, previous=a.previous, out=a.out, stops=a.hosts, number=a.group, minutes=a.minutes,
         fetch=fetch, robots=robots, pace=pace,
         today=datetime.now(UTC).date().isoformat(), backlog=a.backlog, catalogued=load_registry(root).hosts,
+        only=(lambda url: kept_page(a.pages, url).is_file()) if a.replay else None,
     )  # fmt: skip
     return f"{opened} page(s) opened"
 

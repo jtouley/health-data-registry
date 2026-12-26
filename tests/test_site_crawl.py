@@ -448,8 +448,9 @@ def test_a_run_by_hand_replays_its_kept_pages_and_asks_only_for_the_rest(tmp_pat
     def crawl(out: str, *, replay: bool) -> int:
         return crawl_jobs.crawl_part(
             settings, scan, previous=tmp_path / out, out=tmp_path / out, stops=tmp_path / "stops", number=1,
-            minutes=60, fetch=crawl_jobs.keeping_pages(site, kept, replay=replay), robots=None,
+            minutes=60, fetch=crawl_jobs.keeping_pages(site, kept), robots=None,
             pace=Pace(10, sleep=lambda s: None), today="2026-12-26",
+            only=(lambda url: crawl_jobs.kept_page(kept, url).is_file()) if replay else None,
         )  # fmt: skip
 
     assert crawl("first", replay=False) == 3 and len(asked) == 3
