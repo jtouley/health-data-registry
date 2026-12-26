@@ -1,2 +1,25 @@
 # Invented link-finder settings for the tests, never the real ones.
 version: 1
+nav_page_share: 0.5
+nav_min_pages: 3
+skip_link_hosts:
+- social.example.com
+screen:
+  url: https://generativelanguage.googleapis.com/v1beta/decisions
+  model: test-model
+  links_per_request: 3
+  max_per_run: 100
+  max_retries: 2
+  max_wait_seconds: 60
+  max_run_minutes: 10
+  questions:
+    holds_data:
+      type: noul
+      instructions: Does it lead to infectious disease data?
+    places:
+      type: choice
+      instructions: For which places?
+      criteria:
+        state: A state.
+        county: Counties.
+        unknown: Can't tell.

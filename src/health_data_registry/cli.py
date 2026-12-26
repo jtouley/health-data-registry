@@ -1212,7 +1212,20 @@ def _sitemap_or_dashboard_scan(a: Any, error: Callable[[str], None]) -> int | No
             a.out,
             a.previous,
         )
+    if a.cmd in ("link-score", "link-check"):
+        return _link_command(a)
     return None
+
+
+def _link_command(a: Any) -> int:
+    """The link finder's commands (link_finder.py)."""
+    from health_data_registry import link_finder
+    from health_data_registry.registry import default_root
+
+    root = default_root().resolve()
+    if a.cmd == "link-check":
+        return link_finder.check_command(root, a.settings, a.previous, a.negatives)
+    return link_finder.score_command(root, a.settings, a.previous, a.out)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -1403,6 +1416,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         "in the private source index; finding a dashboard never loads it",
     )
     dashboard_scan.add_arguments(ds_scan)
+    from health_data_registry import link_finder
+
+    link_finder.add_score_arguments(
+        sub.add_parser("link-score", help="score the recorded links: rules first, then the automated screen")
+    )
+    link_finder.add_check_arguments(
+        sub.add_parser(
+            "link-check", help="score links whose answer is known and say how often each band is right"
+        )
+    )
     g = sub.add_parser(
         "gate", help="serve a hub release only if its transform build is complete and every check ran"
     )

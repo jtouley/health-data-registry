@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
+from dataclasses import asdict, fields
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
 from health_data_registry import dashboard_scan as ds
-from health_data_registry import discovery
+from health_data_registry import discovery, fetch
 from health_data_registry import link_finder as lf
 from health_data_registry.sitemaps import Pace, Page
 from tests.scan_settings_helpers import SETTINGS, write_settings
@@ -133,3 +137,108 @@ def test_a_page_read_before_links_were_recorded_is_read_once_more(tmp_path: Path
     assert opened[0] == f"{HOST}/health/one"
     opened, _ = _run(tmp_path, links=True, previous=again)
     assert opened == []
+
+
+# ---------------------------------------------------------------------------------------------------- the score
+
+
+def _settings() -> lf.Settings:
+    got = lf.load_settings(FIXTURES)
+    assert got is not None
+    return got
+
+
+def _link(url: str, text: str = "Toy fever counts", page: str = f"{HOST}/health/one") -> lf.Link:
+    return lf.Link(page, "Toy", "Data", text, url, "page")
+
+
+def _screen(asked: list[dict[str, Any]], **over: Any) -> discovery.Poster:
+    """A fake screen: a link whose text says "counts" scores high."""
+
+    def post(url: str, body: bytes, headers: Mapping[str, str]) -> bytes:
+        doc = json.loads(body)
+        asked.append(doc)
+        blocks = doc["input"].split("\n\n")
+        answers: dict[str, Any] = {}
+        for n, block in enumerate(blocks, 1):
+            answers[f"link{n}_holds_data"] = {"noul": 0.9 if "counts" in block else 0.1}
+            answers[f"link{n}_places"] = {"choice": "state", "confidence": 0.8}
+        answers |= over
+        return json.dumps({"answers": answers, "usage": {"total_tokens": 7}}).encode()
+
+    return post
+
+
+def _index(folder: Path, links: list[lf.Link]) -> None:
+    lf.write_csv(folder / lf.LINKS_CSV, [f.name for f in fields(lf.Link)], [asdict(x) for x in links])
+
+
+def test_rules_decide_before_the_screen_and_answers_are_kept(tmp_path: Path) -> None:
+    pages = [f"{HOST}/health/{n}" for n in range(4)]
+    links = [_link(f"{HOST}/nav", "Home", page) for page in pages]
+    links += [
+        _link(f"{HOST}/a.csv"),
+        _link(f"{HOST}/b", "Meetings"),
+        _link("https://social.example.com/x", "Follow us"),
+        _link(f"{HOST}/held", "Held"),
+        _link(f"{HOST}/c", "More counts"),
+        _link(f"{HOST}/d", "Forms"),
+    ]
+    _index(tmp_path, links)
+    registry = [
+        SimpleNamespace(
+            entry=SimpleNamespace(
+                title="Held source",
+                codebook_url=f"{HOST}/held",
+                source=SimpleNamespace(api_url=f"{HOST}/held/api", landing_url=f"{HOST}/held/page"),
+            )
+        )
+    ]
+    asked: list[dict[str, Any]] = []
+    counts = lf.score(tmp_path, tmp_path, _settings(), "k", registry, post=_screen(asked), today="2026-12-26")
+    rows = {r["url"]: r for r in discovery.read_csv(tmp_path / lf.SCORED_CSV)}
+    assert rows[f"{HOST}/nav"]["rule"] == "site navigation"
+    assert rows[f"{HOST}/held"]["rule"] == "already in the catalog"
+    assert rows["https://social.example.com/x"]["rule"] == "mail or social link"
+    assert rows[f"{HOST}/a.csv"]["holds_data"] == "0.9"
+    assert rows[f"{HOST}/b"]["holds_data"] == "0.1"
+    assert (counts["screened"], counts["by rule"], counts["tokens"]) == (4, 3, 14)
+    assert len(asked) == 2  # three links a request
+    assert "Toy fever counts" in asked[0]["input"] and "link1_holds_data" in asked[0]["questions"]
+
+    again: list[dict[str, Any]] = []
+    counts = lf.score(tmp_path, tmp_path, _settings(), "k", registry, post=_screen(again))
+    assert not again and counts["kept"] == 4
+
+
+def test_one_bad_answer_costs_only_its_link_and_a_refused_key_stops(tmp_path: Path) -> None:
+    links = [_link(f"{HOST}/a"), _link(f"{HOST}/b")]
+    got = lf.ask(links, _settings().screen, "k", post=_screen([], link1_holds_data={"noul": 7}))
+    assert list(got.answers) == [f"{HOST}/b"]
+    assert "no usable answer" in got.notes[f"{HOST}/a"]
+
+    def refused(url: str, body: bytes, headers: Mapping[str, str]) -> bytes:
+        raise fetch.FetchRefused("http_error", "no", status=403)
+
+    _index(tmp_path, links)
+    counts = lf.score(tmp_path, tmp_path, _settings(), "k", [], post=refused)
+    assert counts["key refused"] == 1 and counts["waiting"] == 2
+
+
+def test_requests_fit_one_post() -> None:
+    long = [_link(f"{HOST}/{n}", "x" * 300) for n in range(60)]
+    screen = _settings().screen.model_copy(update={"links_per_request": 50})
+    got = list(lf.batches(long, screen))
+    assert sum(len(batch) for batch, _ in got) == 60
+    assert all(0 < len(body) <= fetch.MAX_POST_BODY for _, body in got)
+
+
+def test_how_often_each_band_is_right() -> None:
+    known = lf.known_links([], ROOT / "eval" / "plain_links.yaml", None)
+    assert known and not any(truth for _, truth in known)
+    pairs = [(_link(f"{HOST}/{n}"), truth) for n, truth in enumerate([True, False, True])]
+    asked = lf.Asked(
+        answers={x.url: {"holds_data": v} for (x, _), v in zip(pairs, [1.0, 0.05, 0.85], strict=True)}
+    )
+    assert lf.bands(pairs, asked)[-1][1:] == (2, 2)
+    assert lf.bands(pairs, asked)[0][1:] == (1, 0)
