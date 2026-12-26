@@ -12,7 +12,7 @@ description:
     estimates; the count is unweighted respondents. Another report of the same cycle may print another figure (cdc_mmp_by_group):
     show both.'
   limitations: National only. Self-rated health, unstable housing and stigma start in 2018. The only gender group is transgender
-    women. Priority populations overlap.
+    women. Priority populations overlap. For American Indian/Alaska Native MSM in 2022, unmet mental health need (Table 24) and food insecurity (Table 27) print a count of 0 and '0*' here, where the 2022 cycle's own Tables 22a and 22b print a dash (cdc_mmp_by_group).
   authoritativeDefinitions: &id001
   - type: businessDefinition
     url: https://stacks.cdc.gov/view/cdc/159149
