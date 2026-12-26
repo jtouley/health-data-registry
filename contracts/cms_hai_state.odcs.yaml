@@ -2,13 +2,14 @@ apiVersion: v3.2.0
 kind: DataContract
 id: cms_hai_state
 name: "Healthcare Associated Infections - State (CMS Care Compare): standardized infection ratios by state"
-version: 0.3.0
+version: 0.3.1
 status: draft
 domain: infectious_disease
 description:
   purpose: "CMS's state-level results for six healthcare-associated infection measures (CLABSI, CAUTI, SSI after colon surgery, SSI after abdominal hysterectomy, MRSA bacteremia, C. difficile): each state's standardized infection ratio (observed / predicted infections) with its published lower and upper confidence limits, for one 12-month reporting period, as CMS published them on its Provider Data Catalog."
   usage: "Read one state, one measure and one statistic for the period. Read a SIR together with its two limit rows (the same state, Measure ID prefix and period). Never average, add or pool SIRs across states, measures or periods."
-  limitations: "State level only (the hospital-level file is not read: issue 556). One reporting period per release. The limits sit on rows of their own, not on the SIR's row. The licence, the NHSN baseline and the confidence level are open questions."
+  limitations: "State level only (the hospital-level file is not read: issue 556). One reporting period per release. The limits sit on rows of their own, not on the SIR's row. The
+    limits are 95% confidence limits. The licence and the NHSN baseline are open questions."
   authoritativeDefinitions:
     - {type: canonicalUrl, url: "https://data.cms.gov/provider-data/dataset/k2ze-bqvw", description: "Publisher dataset page (Provider Data Catalog)"}
     - {type: businessDefinition, url: "https://data.cms.gov/provider-data/api/1/metastore/schemas/dataset/items/k2ze-bqvw", description: "The dataset's metadata record: title, release dates, the current file's link and the data dictionary's link (read 2026-12-11)"}
@@ -16,7 +17,8 @@ description:
     - {type: businessDefinition, url: "https://data.cms.gov/provider-data/dataset/y9us-9xdf", description: "CMS's Footnote Crosswalk: the text of each footnote code (read 2026-12-11)"}
     - {type: businessDefinition, url: "https://www.cdc.gov/nhsn/pdfs/ps-analysis-resources/nhsn-sir-guide.pdf", description: "CDC's NHSN SIR guide (2015 baseline, updated March 2024): what an SIR is and how it is calculated (read 2026-12-11)"}
 context:
-  instructions: "Standardized infection ratios (SIRs) for healthcare-associated infections by state, for one reporting period. The baseline and the confidence level are not stated."
+  instructions: "Standardized infection ratios (SIRs) for healthcare-associated infections by state, for one reporting period. The
+    limits are 95% confidence limits (NHSN's SIR guide); the baseline is not stated."
 servers:
   - id: data_cms_gov
     server: data.cms.gov
@@ -214,15 +216,39 @@ customProperties:
   - property: rawLoad
     value: {mode: snapshot}
     description: "Each refresh stores the complete file as a dated, append-only load: CMS replaces the file each quarter with the next 12-month period, so each load keeps its own period, and successive loads are the only history this source has."
-  - {property: geographyBasis, value: "unresolved: the file says the state but not whose state it is (the hospital's location is likely but not stated), so rows are not keyed to GBD locations"}
-  - {property: unreliableRule, value: {kind: none, description: "None stated for state rows: CMS writes 'Not Available' with footnote 5 where it publishes no value, and the value is empty here."}}
+  - {property: geographyBasis, value: "unresolved: CMS says the state SIR totals the infections reported in the
+    state, for patients treated in acute care hospitals, but does not say in words that a hospital is counted in
+    the state of its address, so rows are not keyed to GBD locations"}
+  - {property: unreliableRule, value: {kind: none, description: "CMS: 'If the number of predicted infections is
+    less than 1, the SIR and confidence interval cannot be calculated.' Its footnote 8 says the lower limit cannot
+    be calculated when no infections were observed. CMS writes 'Not Available' with footnote 5 where it publishes no value, and the value is empty here."}}
   - property: openQuestions
     value:
       - "Licence: the dataset's metadata names no licence. CMS's API FAQ on data.cms.gov says works of the U.S. Government are public domain and 'some datasets may have license agreements restricting the use of the data'. public-domain-us-federal assumed; maintainer to confirm."
       - "Baseline: which NHSN baseline (2015 or 2022) the predicted infections for this period use is not stated in the file or the data dictionary. SIRs on different baselines are not comparable, so a trend across releases needs this answered."
-      - "Confidence limits: the confidence level (95%?) and method are not stated in the file or the data dictionary. They are kept and called 'confidence limits', as CMS names them."
-      - "Which hospitals a state row pools (acute care hospitals reporting to NHSN under CMS's programs?), and whether a hospital is counted in the state of its address: not stated (geographyBasis)."
+      - "Which hospitals a state row pools: CMS says the measures apply to all patients treated in acute care
+        hospitals; whether a hospital is counted in the state of its address is not stated (geographyBasis)."
       - "The data dictionary types Footnote as Num(8) and Score as Char(13) for this table; the file writes the footnote as text ('5') and Score as a decimal or 'Not Available'. Read as text and as a number with 'Not Available' blank."
       - "NHSN's surveillance definitions (what counts as a CLABSI, a laboratory-identified C. difficile event, and so on) are not in the file; the data dictionary describes the measures in a paragraph."
       - "The publisher's own release date (metadata 'modified' and 'released') is not stored, so load_within_refresh times our latest load."
       - "Proposed GBD keys (catalog gbd.causes): C. difficile SIR to 'Diarrheal diseases' with pathogen 'Clostridium difficile', MRSA bacteremia SIR to 'Other infectious diseases' with pathogen 'Staphylococcus aureus', as cdc_haicviz_cdi and cdc_nhsn_ar_hai do. CLABSI, CAUTI and SSI are infection sites with no one GBD cause and are left unkeyed. Maintainer to confirm."
+  - property: evidence
+    value:
+    - retrieved_at: '2026-12-26'
+      url: https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf
+      supports: Read for the NHSN baseline, with the dataset metadata, CMS's page on these measures and CDC's rebaseline
+        pages; it doesn't say which applies.
+    - retrieved_at: '2026-12-26'
+      url: https://www.cdc.gov/nhsn/pdfs/ps-analysis-resources/nhsn-sir-guide.pdf
+      quotes:
+      - The 95% confidence interval is a statistical range of values in which we have a high degree of confidence
+      supports: The confidence interval around an SIR is a 95% interval.
+    - retrieved_at: '2026-12-26'
+      url: https://data.cms.gov/provider-data/topics/hospitals/complications-deaths
+      quotes:
+      - 'The HAI measures apply to all patients treated in acute care hospitals, including adult, pediatric, neonatal,
+        Medicare, and non-Medicare patients, unless otherwise noted below:'
+      - If the number of predicted infections is less than 1, the SIR and confidence interval cannot be calculated.
+      - An overall SIR is also calculated for the state, which compares the total number of reported HAIs in the
+        state to a national benchmark based on previous years of reported data.
+      supports: Who the HAI measures count, and when no SIR is worked out.

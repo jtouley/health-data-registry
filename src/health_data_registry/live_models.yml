@@ -7,11 +7,11 @@ datasets:
   # ahead_ehe_indicators
   ahead_ehe_indicators:
     contract: contracts/ahead_ehe_indicators.odcs.yaml
-    contract_version: 0.4.0
+    contract_version: 0.4.1
     # what the live read of ahead_ehe_indicators runs
-    contract_sha256: 1ad0f439d0e42be4992ab5dee56e5dafee281ce62f9b022fc0a455da5eecb2d7
+    contract_sha256: 76a7de0a8e59ed14f475d7f9a0aca789d24f6a8349435ae94873458326e658dd
     mart_contract: contracts/models/fct_ahead_ehe_indicators.odcs.yaml
-    mart_contract_sha256: 52946aa63d87c1e99b153ab3c03cfcd25bff27508dce16d67c8ec14aa88ef989
+    mart_contract_sha256: fb6360980065db96fba295cf3f0ef14ef324788071c7554cb2c931e5012e02d6
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
     raw_fields:
     - count
@@ -303,11 +303,11 @@ datasets:
   # ahead_ehe_jurisdictions
   ahead_ehe_jurisdictions:
     contract: contracts/ahead_ehe_jurisdictions.odcs.yaml
-    contract_version: 0.3.4
+    contract_version: 0.3.5
     # what the live read of ahead_ehe_jurisdictions runs
-    contract_sha256: 3c696df8e223937270ce16a6e640f1403631faaba304760be14efd1ccd5297de
+    contract_sha256: 93c83a9e642c6c5307e214ca2cd7cb943ff5cc94822b9b2475d6f9efc5bf2a74
     mart_contract: contracts/models/fct_ahead_ehe_jurisdictions.odcs.yaml
-    mart_contract_sha256: e7ac0c38c7d83cb99bc10bc13adc440c555c523f0c0ad007072d0e26d518699d
+    mart_contract_sha256: c2822631b6988bdb6b82db96de282700570b39611a3b8d31c5539aabc99b97b7
     staging_steps_sha256: d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
     raw_fields:
     - count
