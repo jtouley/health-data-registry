@@ -23,7 +23,7 @@ from dataclasses import asdict, dataclass, field, fields
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
-from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, unquote, urlencode, urljoin, urlsplit, urlunsplit
 
 import yaml
 from pydantic import Field, field_validator, model_validator
@@ -259,8 +259,14 @@ _NEVER_KEEP: Final = "/_api/"
 _COUNT_KEY: Final = os.urandom(16)
 
 
+def _as_served(url: str) -> str:
+    """The address as its server reads it: percent escapes decoded once, so %5Fapi is _api."""
+    return unquote(url).lower()
+
+
 def openable(url: str) -> bool:
-    return _NEVER_OPEN.search(url) is None and _NEVER_KEEP not in url.lower()
+    served = _as_served(url)
+    return _NEVER_OPEN.search(served) is None and _NEVER_KEEP not in served
 
 
 def bare(url: str) -> str:
@@ -291,13 +297,13 @@ def _address(raw: str, page_url: str) -> tuple[str, str] | None:
         absolute = urljoin(page_url, raw)
     except ValueError:  # kept as a count (coverage's links by kind), never the text itself
         return f"unreadable:{hashlib.sha256(raw.encode()).hexdigest()[:12]}", "unreadable"
-    if _NEVER_KEEP in absolute.lower():
+    if _NEVER_KEEP in _as_served(absolute):
         return None
     if absolute.lower().startswith("http://"):  # recorded, never fetched
         return redact_url(absolute), ""
     clean = clean_address(absolute)
     # Asked of the cleaned address too: an escaped one (%5Fapi) reads as itself only then.
-    return None if clean is None or _NEVER_KEEP in clean.lower() else (clean, "")
+    return None if clean is None or _NEVER_KEEP in _as_served(clean) else (clean, "")
 
 
 def _raw_links(el: Element) -> Iterable[str]:

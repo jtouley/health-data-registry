@@ -1463,9 +1463,10 @@ def test_every_request_is_judged_before_it_is_sent(keep_page: bool) -> None:
     devtools.step("fine", "https://www.example.gov/health")
     said = dict(devtools.said)
     sent = [n for n, v in said.items() if v == "continueRequest"]
-    assert sent == (["data", "fine"] if keep_page else ["data", "restart-closed", "closed", "fine"])
+    assert sent == ["data", "fine"]
     assert "https://cdn.example.com/page" in guard.strays  # the page's own always refuses
-    assert guard.closed == (["https://www.example.gov/closed"] if keep_page else [])
+    closed = "https://www.example.gov/closed"  # the restart's, then the page's own
+    assert guard.closed == ([closed] if keep_page else [closed, closed])
     assert bool(guard.unsent) is keep_page  # the finder drops the others
     others = ["https://cdn.example.com/x", "https://cdn.example.com/a.png"]
     assert guard.blocked == ([] if keep_page else others)  # without it they refuse the load too
@@ -1527,7 +1528,8 @@ def test_a_popups_request_and_another_sites_frame_are_never_let_out() -> None:
 
     assert out(request("https://www.example.gov/x", owner=object()))  # a popup's
     assert out(request("https://frames.other.gov/x", framed=True))
-    assert not out(request("https://data.example.gov/x", framed=True))  # the same site, so the same process
+    assert out(request("https://data.example.gov/x", framed=True))  # another host: not surely one process
+    assert not out(request("https://www.example.gov/x", framed=True))
     assert not out(request("https://frames.other.gov/x"))  # the allowlist judges the page itself
 
 
@@ -1542,9 +1544,37 @@ def test_a_step_stopped_before_it_is_sent_still_refuses_every_caller_but_the_fin
     assert dict(devtools.said) == {"data": "failRequest", "never": "failRequest"}
 
 
-@pytest.mark.parametrize(
-    ("other", "same"),
-    [("www.example.gov", True), ("data.example.gov", True), ("b.co.uk", False), ("other.gov", False)],
-)
-def test_only_hosts_surely_in_one_process_are_one_site(other: str, same: bool) -> None:
-    assert bf._same_site("example.gov", other) is same
+# What a caller without the link finder's option gets for each kind of request, as the browser reports them:
+# (name, address, kind, frame, first, restarts). No browser is needed, so CI runs it.
+_OWN, _BAD, _SHUT = "https://www.example.gov/a", "https://cdn.example.com/x", "https://www.example.gov/closed"
+_ASKED = ("1", _OWN, "Script", "top", True, None)
+_DEFAULTS = {
+    "a first request off the hosts": ([("1", _BAD, "Script", "top", True, None)], "loads"),
+    "a script or no-cors fetch redirected": ([_ASKED, ("1", _BAD, "Script", "top", False, "1")], "redirect"),
+    "a cross-origin restart": ([_ASKED, ("2", _BAD, "Fetch", "top", True, "1")], "redirect"),
+    "the second of two data answers": (
+        [_ASKED, ("2", _OWN, "Fetch", "top", True, None), ("2", _BAD, "Fetch", "top", False, "2")],
+        "redirect",
+    ),
+    "a chain": ([_ASKED, ("1", _OWN, "Script", "top", False, "1"), ("1", _BAD, "Script", "top", False, "1")],
+                "redirect"),
+    "a frame redirected": ([("1", _OWN, "Document", "child", True, None),
+                            ("1", _BAD, "Document", "child", False, "1")], "redirect"),
+    "the page redirected": ([("1", _OWN, "Document", "top", True, None),
+                             ("1", _BAD, "Document", "top", False, "1")], "redirect"),
+    "a redirect to a closed path": ([_ASKED, ("1", _SHUT, "Script", "top", False, "1")], "robots"),
+    "an allowed redirect": ([_ASKED, ("1", _OWN, "Script", "top", False, "1")], "loads"),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize(("steps", "expected"), _DEFAULTS.values(), ids=list(_DEFAULTS))
+def test_the_default_refuses_what_main_refused(steps: list[tuple[Any, ...]], expected: str) -> None:
+    devtools = _Devtools()
+    guard = _guard(devtools, keep_page=False)
+    for name, url, kind, frame, first, restarts in steps:
+        devtools.step(name, url, kind=kind, frame=frame, first=first, restarts=restarts)
+    try:
+        said = "redirect" if guard.judged("www.example.gov") else "loads"
+    except FetchRefused as e:
+        said = "robots" if e.code == "robots_disallowed" else e.code
+    assert said == expected

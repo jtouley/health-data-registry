@@ -27,10 +27,11 @@ these rules. They follow fetch.py's where a browser allows it; where it doesn't,
   not let start: a popup's requests are aborted, a frame of another site isn't loaded, and ``SharedWorker`` is
   removed. A redirect step off the allowed hosts refuses the fetch (``redirect_refused``, naming the host), and
   so does a frame of another allowed site, which isn't loaded.
+- A redirect step or restart ``allow`` refuses is not sent either, and refuses the fetch (``robots_disallowed``).
+  A frame is loaded only from the page's own host.
 - ``keep_page_on_stray`` (the link finder turns it on; off for every other caller): a stray image's, script's or
-  frame's step is dropped and the page kept, the page's own redirect still refusing; an ``http`` step on an allowed
-  host is asked for by ``https``; and ``allow`` is asked about redirect steps and restarts too. Without it, ``allow``
-  is asked about first requests only, as ``route`` sees them.
+  frame's step is dropped and the page kept, the page's own redirect still refusing; and an ``http`` step on an
+  allowed host is asked for by ``https``.
 - A block is final. A 401/403/407/429 answer, or an edge challenge page (Akamai "Access Denied", Cloudflare
   "Just a moment") whatever its status, to the page or to a data answer named in ``capture``, raises
   ``FetchRefused("blocked")`` and nothing from the load is kept: it is recorded by the caller and the fetch stops;
@@ -633,7 +634,7 @@ class _Redirects:
         if frame is None or getattr(frame, "page", page) is not page:
             return True
         framed = request.is_navigation_request() and frame.parent_frame is not None
-        if not framed or _same_site(_host(request.url), self.host):
+        if not framed or _host(request.url) == self.host:
             return False
         if not self.keep_page and self.reached(request.url):
             self.strays.append(request.url)  # it was to be loaded: a page short of a frame is not a whole one
@@ -674,8 +675,8 @@ class _Redirects:
         if not self.reached(url):
             if redirected:  # a first request off the rules is just not made, as ever
                 self._refused(url, top)
-        elif self.keep_page and self.allow is not None and not self.allow(url):
-            if redirected and top:
+        elif redirected and self.allow is not None and not self.allow(url):
+            if top or not self.keep_page:  # only the link finder goes on without what was closed
                 self.closed.append(url)
         else:
             return "Fetch.continueRequest", {}
@@ -698,7 +699,7 @@ class _Redirects:
 
     def _leaving(self, event: Any, url: str) -> bool:
         """A frame on its way to another site, which is not loaded."""
-        if event.get("resourceType") != "Document" or _same_site(_host(url), self.host):
+        if event.get("resourceType") != "Document" or _host(url) == self.host:
             return False
         self._refused(url, not self.keep_page)
         return True
@@ -715,6 +716,7 @@ class _Redirects:
         """Once the load is over: the stray addresses that refuse it. ``aborted``: first requests ``route`` already
         stopped, which no answer led to. A redirect ``allow`` refused, or its own failure, is raised."""
         if self.failed:
+            self.failed[0].final = True  # a refusal, never asked again
             raise self.failed[0]
         if self.closed:
             raise _closed_by_robots(host)
@@ -743,13 +745,6 @@ _NO_NEW_CONTEXTS: Final = """(() => {
 })()"""
 
 
-def _same_site(a: str, b: str) -> bool:
-    """Hosts Chromium surely keeps in one process: one name, with or without ``www.``, or one inside the other.
-    Two names under a shared parent are not taken to be, since the parent may be a public suffix."""
-    a, b = a.removeprefix("www."), b.removeprefix("www.")
-    return a == b or a.endswith(f".{b}") or b.endswith(f".{a}")
-
-
 def _closed_by_robots(host: str) -> FetchRefused:
     return FetchRefused(
         "robots_disallowed",
@@ -774,7 +769,7 @@ def _open_page(
         raise
     except Exception as e:  # noqa: BLE001 - Playwright's TimeoutError and navigation errors
         if redirects.failed:
-            raise redirects.failed[0] from e
+            redirects.judged(host)
         if redirects.closed:
             raise _closed_by_robots(host) from e
         return None, _goto_failed(e, host, downloads, redirects.sent_astray())

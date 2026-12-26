@@ -271,3 +271,15 @@ def test_addresses_are_read_against_the_pages_base_and_picture_lists_are_split(
 def test_a_machine_or_picture_address_is_never_opened(path: str) -> None:
     assert not lf.openable(HOST + path)
     assert lf.openable(f"{HOST}/health/feeding-and-disease")
+
+
+@pytest.mark.parametrize("path", ["/%5Fapi/t", "/%5fapi/t", "/%5F%61pi/t"])
+def test_an_escaped_interface_address_is_read_as_its_server_reads_it(
+    path: str, scan_config: ds.Config
+) -> None:
+    assert not lf.openable(HOST + path)
+    page = f'<html><a href="{path}">x</a>'.encode()
+    assert not lf.links_on(page, f"{HOST}/health/one", scan_config)
+    assert lf.openable(
+        f"{HOST}/%255Fapi/t"
+    )  # escaped twice: its server reads "%5Fapi", which isn't the interface
