@@ -158,15 +158,15 @@ def test_a_condition_read_through_generic_series_gets_its_denominator(reg: Regis
 
 
 def test_an_age_banded_count_is_divided_by_the_population_get_rate_reads(reg: Registry) -> None:
-    """get_rate always reads the population of every age, and the counts' own band where a series declares one
-    (analysis._population_series). No age-banded source is a direct answer in today's catalog (their places are
+    """get_rate divides a count of some ages by the population of those ages only, never by everyone's
+    (analysis._rate_population, #1288). No age-banded source is a direct answer in today's catalog (their places are
     undeclared), so the selection is checked on the declared HIV series (people aged 13 and over) directly."""
     hiv = reg.get("ahead_ehe_indicators")
     picked = {hiv.id: ["HIV"]}
-    for pop in ("census_county_pop", "census_state_pop_age"):  # every age; and 13 and over
-        assert tools._divided_by(reg, reg.get(pop), [hiv], picked) == [hiv], pop
+    assert tools._divided_by(reg, reg.get("census_state_pop_age"), [hiv], picked) == [hiv]  # 13 and over
+    assert tools._divided_by(reg, reg.get("census_county_pop"), [hiv], picked) == []  # every age
     words = tools._age_words([hiv], picked)
-    assert "people aged 13 and over" in words and "else by the population of every age" in words
+    assert "people aged 13 and over" in words and "else gives no rate" in words
 
 
 def test_a_finer_source_is_never_context_for_a_wider_place(reg: Registry) -> None:
