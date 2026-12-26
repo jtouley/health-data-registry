@@ -14,12 +14,13 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from health_data_registry import crawl, eutils_harvest, ingest, private, retries
+from health_data_registry import crawl, eutils_harvest, ingest, private, retries, tools
 from health_data_registry import fetch as fetch_module
 from health_data_registry.adapters import socrata
 from health_data_registry.crawl import refresh_dataset
 from health_data_registry.fetch import FetchRefused, FetchResult
 from health_data_registry.landing import ingestion
+from health_data_registry.query import Engine
 from health_data_registry.registry import Registry
 from health_data_registry.store import UNCONFIRMED_NOTE, Manifest, RawFetch
 from tests.conftest import RECORDS
@@ -198,6 +199,15 @@ def test_a_resumed_load_is_checked_after_its_last_page(
     assert _data(network) == data
     assert network.asked.index("mark") > network.asked.index("page 6")  # nothing is asked between the pages
     assert any(n == UNCONFIRMED_NOTE for n in made.notes) is noted
+    engine = Engine(registry=registry, lake=tmp_path, hub=None, fetch_at_run_time=False)
+    said = [
+        tools.get_series(registry, engine, condition="Legionellosis", locations=["Michigan"]),
+        tools.get_series(registry, engine, condition="Legionellosis", locations=["Michigan"], fmt="json"),
+        tools.query_sql(engine, "SELECT label FROM toy_cases LIMIT 1"),
+    ]
+    assert not any(UNCONFIRMED_NOTE in str(out) for out in said)  # no answer says it
+    recorded = tools.get_provenance(registry, engine, source_id="toy_cases", fmt="json")
+    assert (UNCONFIRMED_NOTE in str(recorded)) is noted
 
 
 def test_a_closing_check_the_host_refuses_blocks_it_as_on_main(
