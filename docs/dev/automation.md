@@ -574,7 +574,9 @@ Part of `dashboard-scan.yml`, and on only when the private settings dataset hold
   `screen` (`url`, `model`, `links_per_request`, `max_per_run`, `max_retries`,
   `max_wait_seconds`, `max_run_minutes`, `questions`, with `holds_data` yes-or-no and, for `join`,
   `michigan_health`); `trial` (`cutoff`,
-  `max_per_run`, `max_bytes`).
+  `max_per_run`, `max_bytes`); and optionally `known_links`, report addresses found by hand.
+- **Reports found by hand:** with `known_links`, each `link-score` run prints how many the recorded links hold and
+  how many score at or above the trial cutoff, and keeps one row per address in `latest/known.csv`.
 - **How good the score is:** run by hand, with the screen's key as `GEMINI_API_KEY`:
   `health-data-registry link-check --settings DIR [--previous DIR]` scores links whose answer is known
   (catalogued sources' own, and `eval/plain_links.yaml`) and prints, for each score band, how many lead to data.
