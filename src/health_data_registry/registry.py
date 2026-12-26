@@ -3745,6 +3745,14 @@ class SameFigure(_Strict):
     source: str = Field(min_length=1)
 
 
+class GbdCounterpart(_Strict):
+    """A series' own GBD measure, from the measures the hand-off knows, and how the two still differ (said beside
+    its rows)."""
+
+    measure: Literal["incidence", "deaths"]
+    note: str = Field(min_length=1)
+
+
 class Series(_Strict):
     """How a clinical question ("legionellosis cases in Michigan by year") maps onto one metric.
 
@@ -3814,6 +3822,8 @@ class Series(_Strict):
     # get_aligned_with_gbd then names the GBD cause but suggests no call, and says this. None: the measure's
     # declared GBD measure (_question_words.yaml gbd_measure_for_series_measure) applies.
     no_gbd_measure: str | None = None
+    # The GBD measure a maintainer declares for this series alone, where its series measure names none.
+    gbd_counterpart: GbdCounterpart | None = None
     # The metric whose figure this series is a published confidence limit of, where the publisher writes each limit
     # as a row of its own (CMS's CILOWER and CIUPPER rows) rather than beside the figure. get_series and get_rate
     # return it beside its figure; compare_rates, get_trend and check_signal leave it out, since a ratio, trend or
@@ -3913,10 +3923,21 @@ class Series(_Strict):
             raise ValueError("no_gbd_measure must say why no GBD measure matches, or be left out")
         return v
 
+    @model_validator(mode="after")
+    def _one_gbd_answer(self) -> Series:
+        if self.no_gbd_measure and self.gbd_counterpart:
+            raise ValueError(
+                "a series declares a GBD measure (gbd_counterpart) or why none matches, not both"
+            )
+        return self
+
     def gbd_measure(self, declared: Mapping[str, str]) -> str | None:
-        """The GBD measure that counts what this series counts: the one declared for its series measure, unless
-        the series says why none does (no_gbd_measure)."""
-        return None if self.no_gbd_measure else declared.get(self.estimate_of or self.measure)
+        """The GBD measure that counts what this series counts: the series' own (gbd_counterpart), else the one
+        declared for its series measure, unless the series says why none does (no_gbd_measure)."""
+        if self.no_gbd_measure:
+            return None
+        own = self.gbd_counterpart.measure if self.gbd_counterpart else None
+        return own or declared.get(self.estimate_of or self.measure)
 
     def why_no_gbd_measure(self, declared_none: Mapping[str, str]) -> str | None:
         """Why no GBD measure counts what this series counts, in plain words: the series' own reason
@@ -3961,6 +3982,7 @@ class GenericSeries(_Strict):
     week_dimension: str | None = None
     age_dimension: str | None = None
     ages: AgeBand | None = None  # as on Series
+    no_gbd_measure: str | None = None  # as on Series
     asked_with: list[str] = Field(default_factory=list)  # as on Series
     bare_label_asks: list[str] | None = None  # as on Series
     # How a bound series names itself in answers, with {label} for the publisher's label, e.g. "Kindergarten

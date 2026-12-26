@@ -3,7 +3,8 @@ dataset: detroit_dhd_epi_annual
 # 0.2.0: the time dimension declares its grain (year), so the analysis tools read the period as declared.
 # 0.2.1 (ADR 0018, issue #226): a sum over rows with a suppressed one gives the sum of the rows that have a number,
 # with suppressed_rows, instead of no total.
-version: 0.3.0
+# 0.4.0 (#1302): no GBD figure beside latent syphilis, unknown duration or late (the maintainer's approval of 26 Dec 2026). Evidence: the dashboard's stage names; its footnote says the figures include "Unknown Duration or Late syphilis cases".
+version: 0.4.0
 # 0.3.0: the rate's unit and the latent syphilis label, from the dashboard's footnotes.
 # 0.2.2 is a label change: the tuberculosis series say "(TB)", so a question for TB finds them.
 dimensions:
@@ -41,7 +42,7 @@ series:
   - {condition: HepCyear, label: "Hepatitis C case rate (Detroit Health Department)", metric: annual_case_rate, measure: rate, filters: {condition: HepCyear}, location_dimension: place, time_dimension: year}
   - {condition: SyphilisPSyear, label: "Primary and secondary syphilis cases (Detroit Health Department)", metric: annual_cases, measure: cases, filters: {condition: SyphilisPSyear}, location_dimension: place, time_dimension: year}
   - {condition: SyphilisPSyear, label: "Primary and secondary syphilis case rate (Detroit Health Department)", metric: annual_case_rate, measure: rate, filters: {condition: SyphilisPSyear}, location_dimension: place, time_dimension: year}
-  - {condition: SyphilisLyear, label: "Latent syphilis (unknown duration or late) cases (Detroit Health Department)", metric: annual_cases, measure: cases, filters: {condition: SyphilisLyear}, location_dimension: place, time_dimension: year}
+  - {condition: SyphilisLyear, label: "Latent syphilis (unknown duration or late) cases (Detroit Health Department)", metric: annual_cases, measure: cases, filters: {condition: SyphilisLyear}, location_dimension: place, time_dimension: year, no_gbd_measure: "counts syphilis reported as late or of unknown duration, a stage named for infections that are not recent, and GBD's incidence is new infections, so no GBD figure counts what this counts."}
   - {condition: SyphilisLyear, label: "Latent syphilis (unknown duration or late) case rate (Detroit Health Department)", metric: annual_case_rate, measure: rate, filters: {condition: SyphilisLyear}, location_dimension: place, time_dimension: year}
   - {condition: SyphilisCyear, label: "Congenital syphilis cases (Detroit Health Department)", metric: annual_cases, measure: cases, filters: {condition: SyphilisCyear}, location_dimension: place, time_dimension: year}
   - {condition: SyphilisCyear, label: "Congenital syphilis case rate (Detroit Health Department)", metric: annual_case_rate, measure: rate, filters: {condition: SyphilisCyear}, location_dimension: place, time_dimension: year}
