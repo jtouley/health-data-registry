@@ -650,6 +650,45 @@ models:
       unit: null
       codes: []
       missing_codes: []
+  - name: document_url
+    data_type: varchar
+    description: The address the file was read from (added by the registry).
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: document_url
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_school_imm_status_document_url_not_null
+  - name: document_sha256
+    data_type: varchar
+    description: The file's sha256, which tells one edition from another (added by the registry).
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: document_sha256
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_school_imm_status_document_sha256_not_null
+  - name: document_retrieved_at
+    data_type: timestamp
+    description: When the file was fetched, in UTC (added by the registry).
+    meta:
+      logical_type: timestamp
+      physical_type: TIMESTAMP
+      source_field: document_retrieved_at
+      unit: null
+      codes: []
+      missing_codes: []
+    data_tests:
+    - not_null:
+        name: fct_mdhhs_school_imm_status_document_retrieved_at_not_null
   - name: read_date
     data_type: date
     description: The date (UTC) the registry read the file. Not the date the figure is for.

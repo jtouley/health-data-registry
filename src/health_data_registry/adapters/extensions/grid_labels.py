@@ -116,7 +116,13 @@ def _join(args: Args, relation: str, n: int, name: str) -> tuple[str, str]:
     keys.append(f"TRY_CAST({alias}.{_q(args.row_field)} AS INTEGER) = CASE {row} END")
     keys.append(f"{alias}.{_q(args.column_field)} = CASE {column} END")
     select = f"{alias}.{_q(args.value_field)} AS {_q(name)}"
-    return select, f"LEFT JOIN {relation} AS {alias} ON {' AND '.join(keys)}"
+    # One label per cell, so a row kept twice never multiplies the figures that read it.
+    cell = ", ".join(_q(f) for f in (*args.same_sheet, args.row_field, args.column_field))
+    value = _q(args.value_field)
+    labels = "".join(
+        ["(SELECT ", cell, ", min(", value, ") AS ", value, " FROM ", relation, " GROUP BY ", cell, ")"]
+    )
+    return select, f"LEFT JOIN {labels} AS {alias} ON {' AND '.join(keys)}"
 
 
 def staging(args: Args, relation: str, fields: Iterable[str]) -> StagingStep:

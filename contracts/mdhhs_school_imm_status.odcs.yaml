@@ -253,6 +253,11 @@ schema:
       value: measure
     - property: sourceField
       value: Student Information | N
+    - property: measureMeaning
+      value:
+        is: The figure MDHHS's building file gives for the school and year shown.
+        isNot: 'Not a count or rate of any disease: it is vaccination coverage or waivers, and percents are never
+          added or averaged across places, schools or groups.'
     - property: mayBeEmpty
       value: true
       description: Empty where the file or cell has none.
@@ -266,6 +271,11 @@ schema:
       value: measure
     - property: sourceField
       value: Student Information | COMP
+    - property: measureMeaning
+      value:
+        is: The figure MDHHS's building file gives for the school and year shown.
+        isNot: 'Not a count or rate of any disease: it is vaccination coverage or waivers, and percents are never
+          added or averaged across places, schools or groups.'
     - property: mayBeEmpty
       value: true
       description: Empty where the file or cell has none.
@@ -279,6 +289,11 @@ schema:
       value: measure
     - property: sourceField
       value: Student Information | %COMP
+    - property: measureMeaning
+      value:
+        is: The figure MDHHS's building file gives for the school and year shown.
+        isNot: 'Not a count or rate of any disease: it is vaccination coverage or waivers, and percents are never
+          added or averaged across places, schools or groups.'
     - property: mayBeEmpty
       value: true
       description: Empty where the file or cell has none.
@@ -292,6 +307,11 @@ schema:
       value: measure
     - property: sourceField
       value: Student Information | PROV
+    - property: measureMeaning
+      value:
+        is: The figure MDHHS's building file gives for the school and year shown.
+        isNot: 'Not a count or rate of any disease: it is vaccination coverage or waivers, and percents are never
+          added or averaged across places, schools or groups.'
     - property: mayBeEmpty
       value: true
       description: Empty where the file or cell has none.
@@ -305,6 +325,11 @@ schema:
       value: measure
     - property: sourceField
       value: Student Information | INCOM
+    - property: measureMeaning
+      value:
+        is: The figure MDHHS's building file gives for the school and year shown.
+        isNot: 'Not a count or rate of any disease: it is vaccination coverage or waivers, and percents are never
+          added or averaged across places, schools or groups.'
     - property: mayBeEmpty
       value: true
       description: Empty where the file or cell has none.
@@ -318,6 +343,11 @@ schema:
       value: measure
     - property: sourceField
       value: Number and Type of Waiver | Total | n
+    - property: measureMeaning
+      value:
+        is: The figure MDHHS's building file gives for the school and year shown.
+        isNot: 'Not a count or rate of any disease: it is vaccination coverage or waivers, and percents are never
+          added or averaged across places, schools or groups.'
     - property: mayBeEmpty
       value: true
       description: Empty where the file or cell has none.
@@ -331,6 +361,11 @@ schema:
       value: measure
     - property: sourceField
       value: Number and Type of Waiver | Total | %
+    - property: measureMeaning
+      value:
+        is: The figure MDHHS's building file gives for the school and year shown.
+        isNot: 'Not a count or rate of any disease: it is vaccination coverage or waivers, and percents are never
+          added or averaged across places, schools or groups.'
     - property: mayBeEmpty
       value: true
       description: Empty where the file or cell has none.
@@ -344,6 +379,11 @@ schema:
       value: measure
     - property: sourceField
       value: Number and Type of Waiver | Medical | n
+    - property: measureMeaning
+      value:
+        is: The figure MDHHS's building file gives for the school and year shown.
+        isNot: 'Not a count or rate of any disease: it is vaccination coverage or waivers, and percents are never
+          added or averaged across places, schools or groups.'
     - property: mayBeEmpty
       value: true
       description: Empty where the file or cell has none.
@@ -357,6 +397,11 @@ schema:
       value: measure
     - property: sourceField
       value: Number and Type of Waiver | Medical | %
+    - property: measureMeaning
+      value:
+        is: The figure MDHHS's building file gives for the school and year shown.
+        isNot: 'Not a count or rate of any disease: it is vaccination coverage or waivers, and percents are never
+          added or averaged across places, schools or groups.'
     - property: mayBeEmpty
       value: true
       description: Empty where the file or cell has none.
@@ -370,6 +415,11 @@ schema:
       value: measure
     - property: sourceField
       value: Number and Type of Waiver | Religious | n
+    - property: measureMeaning
+      value:
+        is: The figure MDHHS's building file gives for the school and year shown.
+        isNot: 'Not a count or rate of any disease: it is vaccination coverage or waivers, and percents are never
+          added or averaged across places, schools or groups.'
     - property: mayBeEmpty
       value: true
       description: Empty where the file or cell has none.
@@ -383,6 +433,11 @@ schema:
       value: measure
     - property: sourceField
       value: Number and Type of Waiver | Religious | %
+    - property: measureMeaning
+      value:
+        is: The figure MDHHS's building file gives for the school and year shown.
+        isNot: 'Not a count or rate of any disease: it is vaccination coverage or waivers, and percents are never
+          added or averaged across places, schools or groups.'
     - property: mayBeEmpty
       value: true
       description: Empty where the file or cell has none.
@@ -396,6 +451,11 @@ schema:
       value: measure
     - property: sourceField
       value: Number and Type of Waiver | PHIL | n
+    - property: measureMeaning
+      value:
+        is: The figure MDHHS's building file gives for the school and year shown.
+        isNot: 'Not a count or rate of any disease: it is vaccination coverage or waivers, and percents are never
+          added or averaged across places, schools or groups.'
     - property: mayBeEmpty
       value: true
       description: Empty where the file or cell has none.
@@ -409,6 +469,11 @@ schema:
       value: measure
     - property: sourceField
       value: Number and Type of Waiver | PHIL | %
+    - property: measureMeaning
+      value:
+        is: The figure MDHHS's building file gives for the school and year shown.
+        isNot: 'Not a count or rate of any disease: it is vaccination coverage or waivers, and percents are never
+          added or averaged across places, schools or groups.'
     - property: mayBeEmpty
       value: true
       description: Empty where the file or cell has none.
