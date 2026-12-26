@@ -1389,6 +1389,12 @@ def private_leaks(registry: Registry, lake: Path, out: Path) -> list[str]:
                 "public file instead, then run export-public again"
             )
             continue
+        if p.name in (private.PREBUILT_TABLE, private.PREBUILT_RECORD):
+            problems.append(
+                f"{p.relative_to(out)} is a private store's built table, which is never published. Remove it from "
+                "the staged release, then run export-public again"
+            )
+            continue
         if not p.is_file() or not held:
             continue
         source = next((sid for text in _staged_texts(p) if (sid := held.found_in(text))), None)

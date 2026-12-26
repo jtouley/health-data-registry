@@ -136,6 +136,9 @@ The old `HDR_RATE_PER_SESSION`, `HDR_RATE_SESSIONLESS`, `HDR_RATE_GLOBAL`, `HDR_
   every row again. The server builds the stores `find_prior_work` searches when it starts, one at a time, so a first
   question doesn't wait for them unless it arrives during the build. Measured on 2 cores with 80,000 case-report
   rows (copies of a sample): about 14 s to build, and 0.7 s an answer after that (8.5 s before).
+  The harvest job builds the same file (`built_files.save_for_server`), runs the store's data checks on it, and keeps
+  it in the store's private dataset with a record of the rows, contract text and code it was built from. The server
+  uses it only when all three match what it would build itself and every check ran; otherwise it builds as above.
 - **Live PDF reads** (`adapters/pdf_table.py`, issue #160). A private source's PDF tables are read from the
   publisher when its private store can't be reached, and one page can hold a content stream that expands hugely.
   Each report of a live read is parsed in the same kind of child: the same memory limit

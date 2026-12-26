@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 import duckdb
 import pytest
 
-from health_data_registry import built_files, eutils_harvest, ingest, private, tools
+from health_data_registry import built_files, eutils_harvest, ingest, live, private, publish, tools
 from health_data_registry.adapters import eutils
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.isolation import Isolation
@@ -808,6 +808,89 @@ def test_a_file_written_under_a_relative_folder_is_kept(
     con.execute(f'CREATE TABLE "{SOURCE}" (pmid VARCHAR)')
     path = built_files.write(con, Path("lake"), SOURCE)
     assert path.is_file()
+
+
+def _bartonella(catalogue: Registry, engine: Engine) -> Any:
+    asked = {"condition": "Bartonella", "conference": "PubMed", "fmt": "json"}
+    return tools.find_prior_work(catalogue, engine, **asked)  # type: ignore[arg-type]
+
+
+def _served(catalogue: Registry, lake: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Any, list[str]]:
+    """The answer a hosted engine gives, and the sources it had to build itself."""
+    built: list[str] = []
+    real = live.load_live
+
+    def counting(con: Any, ds: Any, *args: Any, **kwargs: Any) -> Any:
+        built.append(ds.id)
+        return real(con, ds, *args, **kwargs)
+
+    monkeypatch.setattr(live, "load_live", counting)
+    engine = _engine(catalogue, lake)
+    engine.isolation = Isolation()
+    out = _bartonella(catalogue, engine)
+    monkeypatch.setattr(live, "load_live", real)
+    return out, built
+
+
+def test_the_server_serves_the_harvest_jobs_table_and_builds_its_own_when_that_is_stale(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    records = {"1": (2024, article("1"))}
+    _harvest(catalogue, tmp_path, records)
+    wanted = _bartonella(catalogue, _engine(catalogue, tmp_path))
+    assert built_files.save_for_server(catalogue, tmp_path, [catalogue.get(SOURCE)])[0] == [
+        f"{SOURCE}: table of 1 rows built for the server"
+    ]
+    assert _served(catalogue, tmp_path, monkeypatch) == (wanted, [])
+
+    table = private.area(tmp_path, SOURCE) / private.PREBUILT_TABLE
+    good = table.read_bytes()
+    table.write_bytes(good + b"x")  # not the table its record names
+    assert _served(catalogue, tmp_path, monkeypatch) == (wanted, [SOURCE])
+    table.write_bytes(good)
+
+    record = private.area(tmp_path, SOURCE) / private.PREBUILT_RECORD
+    held = record.read_text()
+    said = json.loads(held)
+    checks_not_run = {**said["quality"], "results": []}
+    for damaged in ({**said, "contract_sha256": "another text"}, {**said, "quality": checks_not_run}, []):
+        record.write_text(json.dumps(damaged))
+        assert _served(catalogue, tmp_path, monkeypatch) == (wanted, [SOURCE])
+    record.write_text(held)
+
+    monkeypatch.setattr(built_files, "recipe", lambda _: "other code")
+    assert _served(catalogue, tmp_path, monkeypatch) == (wanted, [SOURCE])
+    monkeypatch.undo()
+
+    _harvest(catalogue, tmp_path, {"1": (2024, article("1")), "2": (2024, article("2"))})
+    out, rebuilt = _served(catalogue, tmp_path, monkeypatch)
+    assert rebuilt == [SOURCE] and len(out["rows"]) == 2
+
+
+def test_a_built_table_never_passes_the_publish_check(catalogue: Registry, tmp_path: Path) -> None:
+    staged = tmp_path / "out"
+    staged.mkdir()
+    (staged / private.PREBUILT_TABLE).write_bytes(b"anything")
+    (problem,) = publish.private_leaks(catalogue, tmp_path / "lake", staged)
+    assert "never published" in problem
+
+
+def test_a_built_table_that_cannot_be_downloaded_never_loses_the_rows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[tuple[list[str], str | None]] = []
+
+    def download(
+        repo: str, token: str, folder: Path, patterns: list[str], *, revision: str | None = None
+    ) -> str:
+        asked.append((patterns, revision))
+        if private.PREBUILT_TABLE in patterns:
+            raise OSError("the hub is slow")
+        return "commit-1"
+
+    monkeypatch.setattr(private, "download_private", download)
+    assert private._hf_download("owner/store", "token", tmp_path) == "commit-1"
+    assert asked[1] == ([private.PREBUILT_TABLE, private.PREBUILT_RECORD], "commit-1")
 
 
 @pytest.mark.parametrize(

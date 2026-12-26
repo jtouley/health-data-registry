@@ -48,7 +48,7 @@ from pathlib import Path
 from typing import Any, Final
 from urllib.parse import parse_qsl, unquote, urlsplit
 
-from health_data_registry import __version__, checkpoint, history, naming, private
+from health_data_registry import __version__, built_files, checkpoint, history, naming, private
 from health_data_registry.access import (
     STOPS_ENV,
     NotModified,
@@ -69,7 +69,7 @@ from health_data_registry.store import RawFetch
 KINDS: Final = ("harvest", "listing", "fill", "dashboard")
 ALL: Final = "all"
 KEEP: Final = "keep"  # the sources read live, whose intermediate and mart tables are saved (kept_live.py)
-STORE_FILES: Final = ["*.jsonl", "*.manifest.json"]
+STORE_FILES: Final = ["*.jsonl", "*.manifest.json", private.PREBUILT_TABLE, private.PREBUILT_RECORD]
 # The page pictures beside them (page_pictures.py; its UPLOADED and RESTORED, which a test holds equal).
 PAGE_UPLOADS: Final = "pages/*"
 PAGE_RECORDS: Final = "pages/*.page.json"
@@ -169,13 +169,16 @@ class Storage:
                 allow_patterns=[*STORE_FILES, PAGE_RECORDS],
             )
 
-    def _upload(self, repo: str, folder: Path, allow: list[str], ignore: list[str]) -> None:
+    def _upload(
+        self, repo: str, folder: Path, allow: list[str], ignore: list[str], delete: list[str] | None = None
+    ) -> None:
         self.api.upload_folder(
             repo_id=repo,
             repo_type="dataset",
             folder_path=folder,
             allow_patterns=allow,
             ignore_patterns=ignore,
+            delete_patterns=delete,  # a built table no longer beside the rows is removed there too
             commit_message="ingest",
         )
 
@@ -184,7 +187,8 @@ class Storage:
         for source_id in self.stores:
             folder = private.area(self.lake, source_id)
             if folder.is_dir():
-                self._upload(self._store_repo(source_id), folder, STORE_FILES, ["raw/*", "*.tmp"])
+                built = [private.PREBUILT_TABLE, private.PREBUILT_RECORD]
+                self._upload(self._store_repo(source_id), folder, STORE_FILES, ["raw/*", "*.tmp"], built)
         self._upload(self._repo(self.state), self.lake, self._raw(), ["*.tmp"])
         self._upload(self._repo(self.state), self.lake, STATE_FILES, ["*.tmp"])
 
@@ -878,7 +882,8 @@ def ingest(job: Job, *, api: Any = None, sleep: Callable[[float], None] = time.s
     try:
         with _minding(host, job.ds):
             run = _attempts(job, READERS[kind], crawl, sleep)
-    finally:
+        _build_for_server(job, stores)
+    finally:  # whatever the build does, the rows are kept
         _keep_both(host, held)
         _pages(job, held, host)
     if crawl.blocked:
@@ -925,6 +930,17 @@ def _pages(job: Job, held: Storage | None, host: HostState) -> None:
         except Exception as e:  # noqa: BLE001 - the rows are stored; a picture upload never fails the run
             _say([f"::warning::{job.ds.id}: the page pictures weren't uploaded ({type(e).__name__})"])
     host.save()  # a refusal of the notes tab stops the next job too; the rows are already stored
+
+
+def _build_for_server(job: Job, stores: Sequence[Dataset]) -> None:
+    """After a harvest or listing run's own checks, the tables the server starts from."""
+    if kind_of(job.ds) not in ("harvest", "listing"):
+        return
+    built, missed = built_files.save_for_server(job.registry, job.lake, stores)
+    for line in [*built, *missed]:
+        print(line)
+    if missed:
+        _summary(missed)
 
 
 def _attempts(job: Job, read: Reader, crawl: checkpoint.Crawl, sleep: Callable[[float], None]) -> Run:

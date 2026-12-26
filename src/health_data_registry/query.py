@@ -1809,6 +1809,23 @@ class _Built:
     file: Path | None = None  # a private store's table as Parquet (built_files.py)
 
 
+def _as_text(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    return [{k: (None if v is None else str(v)) for k, v in r.items()} for r in rows]
+
+
+def store_records(ds: Dataset, rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """A store of contract rows (private.write_rows) holds each column under its own name; staging reads each from
+    the field its sourceField names, so each value is handed on under that field (the same name, unless the contract
+    maps a printed label such as CROI's "Abstract Number" to it), each read from the one column the dbt raw source
+    reads it from too (Contract.stored_columns). The server and the harvest job (built_files.py) build from this."""
+    from health_data_registry.staging import raw_fields
+
+    # A staging step may make some columns, so only what the store holds is handed to it.
+    stored = ds.contract.stored_columns
+    fields = {f: stored.get(f, f) for f in raw_fields(ds.entry, list(stored))}
+    return [{f: r.get(col) for f, col in fields.items()} for r in _as_text(rows)]
+
+
 def _listing_store(ds: Dataset) -> bool:
     """Whether a source is a listing crawled into its private store, year by year (private_listing.py)."""
     return ds.entry.tier == "private" and getattr(ds.entry.source.config(), "shape", None) == "listing"
@@ -1996,7 +2013,9 @@ class Engine:
         if not held[0] and self._private_left_out.get(ds.id):
             del self._private[ds.id]  # every copy was left out: manifest() says why, never an empty table
             return
-        if self._load_private_built(con, ds.id, held[0], sources, parquet):
+        if self._load_private_built(con, ds.id, held[0], sources, parquet) or self._load_prebuilt(
+            con, ds, held[1], sources, parquet
+        ):
             return
         try:  # in memory only, like a live table; a store with models runs them as a live read does
             prov = live_provenance(held[1]) if ds.entry.models_in_memory else None
@@ -2028,6 +2047,47 @@ class Engine:
         ):
             del self._private[ds.id]
 
+    def _load_prebuilt(
+        self,
+        con: duckdb.DuckDBPyConnection,
+        ds: Dataset,
+        held: Manifest,
+        sources: list[Any],
+        parquet: list[str],
+    ) -> bool:
+        """Serve the table the harvest job built from exactly these rows and this contract, when there is one;
+        False builds it here, as before."""
+        from health_data_registry import built_files
+
+        if self.isolation is None or ds.entry.models_in_memory or not self.keeps_files:
+            return False
+        found = built_files.prebuilt(self.lake, ds, held.snapshot_id)
+        if found is None:
+            return False
+        try:
+            built_files.view(con, ds.id, found.path)
+        except duckdb.Error:
+            found.path.unlink(missing_ok=True)
+            return False
+        self._unchecked.pop(ds.id, None)
+        manifest = replace(
+            held, notes=[*held.notes, *found.notes], silver=found.silver, quality=found.quality
+        )
+        self._hold_file(ds.id, manifest, found.path, sources, parquet)
+        return True
+
+    def _hold_file(
+        self, dataset_id: str, manifest: Manifest, path: Path, sources: list[Any], parquet: list[str]
+    ) -> None:
+        """Keep a table that is now a file: the rows are let go (None, never an empty list of rows)."""
+        from health_data_registry.isolation import Source
+
+        self._private[dataset_id] = (None, manifest)
+        self._built[dataset_id] = _Built(None, None, manifest, path)
+        self.manifests[dataset_id] = manifest
+        parquet.append(str(path))
+        sources.append(Source("parquet", dataset_id, path=str(path)))
+
     def _keep_private_file(
         self,
         con: duckdb.DuckDBPyConnection,
@@ -2040,7 +2100,6 @@ class Engine:
         reads, and let its rows go from memory. False leaves the table to be kept in memory: no child, a store of
         the publisher's pages, or a file that couldn't be written."""
         from health_data_registry import built_files
-        from health_data_registry.isolation import Source
 
         if self.isolation is None or ds.entry.models_in_memory or not self.keeps_files:
             return False
@@ -2051,11 +2110,7 @@ class Engine:
             return False
         if path is None:
             return False
-        self._private[ds.id] = (None, manifest)  # the file is what is held now, never an empty list of rows
-        self._built[ds.id] = _Built(None, None, manifest, path)
-        self.manifests[ds.id] = manifest
-        parquet.append(str(path))
-        sources.append(Source("parquet", ds.id, path=str(path)))
+        self._hold_file(ds.id, manifest, path, sources, parquet)
         return True
 
     def _load_private_built(
@@ -2612,22 +2667,12 @@ class Engine:
             else None
         )
         got = self._store_rows(ds, step)
-        records = [{k: (None if v is None else str(v)) for k, v in r.items()} for r in got.rows]
         if e.models_in_memory:
-            return records, self._private_pages_manifest(ds, got)
+            return _as_text(got.rows), self._private_pages_manifest(ds, got)
         narrower = _narrower_years(ds, got.manifests)
         self._private_complete[ds.id] = _read_in_full(got.manifests, narrower)
         self._private_narrower[ds.id] = {y for p in narrower if (y := private.partition_year(p))}
-        # A store of contract rows (private.write_rows) holds each column under its own name; staging reads each
-        # from the field its sourceField names, so hand each value on under that field (the same name, unless the
-        # contract maps a printed label such as CROI's "Abstract Number" to it), each read from the one column the
-        # dbt raw source reads it from too (Contract.stored_columns).
-        from health_data_registry.staging import raw_fields
-
-        # A staging step may make some columns, so only what the store holds is handed to it.
-        stored = ds.contract.stored_columns
-        fields = {f: stored.get(f, f) for f in raw_fields(e, list(stored))}
-        records = [{f: r.get(col) for f, col in fields.items()} for r in records]
+        records = store_records(ds, got.rows)
         urls: list[str] = []
         shas: list[str] = []
         # Each row's bytes and the address they came from: source_url, or in a store that has none (CROI's text
@@ -2703,17 +2748,10 @@ class Engine:
         return [*reading, *notes, *gone]
 
     def search_stores(self) -> list[str]:
-        """The private stores of rows find_prior_work reads: the sources it searches (the research area) and the
-        text stores kept apart from them."""
-        from health_data_registry import research_tags
+        """The private stores of rows find_prior_work reads."""
+        from health_data_registry import built_files
 
-        area = research_tags.tables()["PRIOR_WORK_AREA"]
-        return [
-            d.id
-            for d in self.registry
-            if d.entry.private_store == "rows"
-            and (area in d.entry.research_areas or d.entry.research_columns is not None)
-        ]
+        return built_files.search_stores(self.registry)
 
     def load_store(self, dataset_id: str) -> None:
         """Read, build and check one private store now, ahead of the question that would."""
