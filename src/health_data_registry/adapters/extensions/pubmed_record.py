@@ -33,40 +33,64 @@ class Args(Strict):
     """No arguments: the elements are PubMed's own."""
 
 
-# MathML, as PubMed sends it (the tags carry a namespace prefix). Only shapes that can be written in a line without
-# changing what they say are rewritten; a formula with any other is not flattened.
+# MathML, as PubMed sends it (the tags carry a namespace prefix). The text as sent is kept untouched; only this
+# readable copy changes. A few forms whose reading is certain are written in a line; everything else keeps the
+# publisher's text with a space between its parts, so two numbers never run together. What is not on these lists is
+# said to need checking at the link.
 _NS: Final = r"(?:[\w-]+:)?"
-_LEAF: Final = rf"<{_NS}(?:mi|mn|mo|mtext)(?:\s[^>]*)?>[^<]*</{_NS}(?:mi|mn|mo|mtext)>"
-_ATOM: Final = rf"(?:{_LEAF}|<{_NS}mrow[^>]*>\s*{_LEAF}\s*</{_NS}mrow>)"
-_ROW: Final = rf"<{_NS}mrow[^>]*>\s*(?:{_LEAF}\s*){{2,}}</{_NS}mrow>"
-_TWO: Final = (("msup", "^"), ("msub", "_"), ("mfrac", "/"))
-_UNREAD: Final = (
-    rf"</{_NS}(?:msup|msub|msubsup|mfrac|msqrt|mroot|mmultiscripts|mover|munder|munderover|mtable|menclose)>"
-)
-FORMULA: Final = "[formula: read it at the PubMed link]"
+_PLAIN_TAGS: Final = ("math", "mrow", "mi", "mn", "mo", "mtext", "mstyle", "mspace")
+CHECK_FORMULA: Final = "[formula: check it at the PubMed link]"
 
 
-def _element(tag: str, *parts: str) -> str:
-    return rf"<{_NS}{tag}(?:\s[^>]*)?>\s*" + "".join(rf"({p})\s*" for p in parts) + rf"</{_NS}{tag}>"
+def _leaf(tags: str) -> str:
+    return rf"<{_NS}(?:{tags})(?:\s[^>]*)?>\s*([^<]*?)\s*</{_NS}(?:{tags})>"
+
+
+def _atom(tags: str = "mi|mn|mtext") -> str:
+    """One leaf, bare or alone in a row; two groups, one of them empty."""
+    return rf"(?:{_leaf(tags)}|<{_NS}mrow>\s*{_leaf(tags)}\s*</{_NS}mrow>)"
+
+
+def _whole(tag: str, *parts: str) -> str:
+    # No attribute but a namespace: a fraction with no line, say, is another thing altogether.
+    return rf"<{_NS}{tag}(?:\s+xmlns[^>]*)?>\s*" + "".join(rf"{p}\s*" for p in parts) + rf"</{_NS}{tag}>"
+
+
+def _rules() -> list[tuple[str, str]]:
+    signed = rf"<{_NS}mrow>\s*<{_NS}mo>\s*([-+\x{{2212}}])\s*</{_NS}mo>\s*{_leaf('mn')}\s*</{_NS}mrow>"
+    base, up = _atom(), _atom()
+    return [
+        (_whole("msup", base, up), r" \1\2^\3\4 "),
+        (_whole("msup", base, signed), r" \1\2^(\3\4) "),
+        (_whole("msub", base, up), r" \1\2_\3\4 "),
+        # Spaces on both sides: one and a half reads "1 1/2", never "11/2".
+        (_whole("mfrac", _atom("mn|mi"), _atom("mn|mi")), r" \1\2/\3\4 "),
+        (_whole("msqrt", _atom("mn|mi")), r" \u221a\1\2 "),
+    ]
 
 
 def _math(value: str) -> str:
-    """``value`` with its MathML powers, indices, fractions and roots written in a line."""
-    text = (
-        rf"regexp_replace({value}, '<{_NS}annotation(?:-xml)?[\s>].*?</{_NS}annotation(?:-xml)?>', '', 'gs')"
-    )
-    rules = [(_element(tag, _ATOM, _ATOM), rf"\1{mark}\2") for tag, mark in _TWO]
-    # A fraction of several terms would need brackets on both sides; a power or index of several takes them here.
-    rules += [(_element(tag, _ATOM, _ROW), rf"\1{mark}(\2)") for tag, mark in _TWO[:2]]
-    rules += [(_element("msubsup", _ATOM, _ATOM, _ATOM), r"\1_\2^\3"), (_element("msqrt", _ATOM), r"√\1")]
-    for pattern, written in rules:
+    """``value`` with its MathML made readable (see above)."""
+    hidden = rf"<{_NS}(?:mphantom|annotation|annotation-xml)(?:\s[^>]*)?>.*?</{_NS}(?:mphantom|annotation|annotation-xml)>"
+    text = f"regexp_replace({value}, '{hidden}', ' ', 'gs')"
+    for pattern, written in _rules():
+        written = written.replace("\\u221a", "\u221a")
         text = f"regexp_replace({text}, '{pattern}', '{written}', 'g')"
-    whole = rf"<{_NS}math[\s>].*?</{_NS}math>"
-    # Almost no record has a formula, and the rewriting is only run on one that does.
-    return (
-        f"CASE WHEN NOT contains({value}, 'math') THEN {value} WHEN regexp_matches({text}, '{_UNREAD}') "
-        f"THEN regexp_replace({text}, '{whole}', '{FORMULA}', 'gs') ELSE {text} END"
+    plain = ", ".join(f"'{t}'" for t in _PLAIN_TAGS)
+    names = rf"<{_NS}(m[a-z]+)[\s/>]"
+    unsure = f"len(list_filter(regexp_extract_all({text}, '{names}', 1), lambda n: n NOT IN ({plain}))) > 0"
+    said = (
+        f"CASE WHEN {unsure} THEN regexp_replace({text}, '(</{_NS}math>)', '\\1 {CHECK_FORMULA}', 'g') "
+        f"ELSE {text} END"
     )
+    # No space between a formula and the punctuation right after it ("10^5/mL", never "10^5 /mL").
+    closing = rf"(?:\s*</{_NS}(?:mrow|mstyle|semantics|math|mi|mn|mo|mtext|mphantom)>)+([.,;:)/%])"
+    said = f"regexp_replace({said}, '{closing}', '\\1', 'g')"
+    # Every MathML tag left becomes a space. No inline tag PubMed uses outside MathML starts with m.
+    tags = rf"</?{_NS}(?:m[a-z]+|semantics)(?:\s[^>]*)?/?>"
+    spaced = f"regexp_replace({said}, '{tags}', ' ', 'g')"
+    # Almost no record has a formula, and the rewriting is only run on one that does.
+    return f"CASE WHEN NOT contains({value}, 'math') THEN {value} ELSE {spaced} END"
 
 
 def _plain(value: str) -> str:
@@ -131,15 +155,18 @@ def _columns() -> dict[str, str]:
         "year": f"coalesce(nullif(regexp_extract({date}, '\\b(1[7-9]\\d\\d|20\\d\\d)\\b', 1), ''), \"search_year\")",
         "title": (
             f"CASE WHEN regexp_full_match({title}, '\\[Not [Aa]vailable\\]\\.?') "
-            f"THEN coalesce({original}, {title}) ELSE {title} END"
+            f"THEN coalesce({original} || ' [title in the article''s own language]', {title}) ELSE {title} END"
         ),
         "original_title": original,
         "abstract_text": f"coalesce({main}, {others_text})",
         "other_abstract_text": others_text,
         "copyright_notice": (
             f"coalesce({_plain(chr(34) + 'copyright_information' + chr(34))}, CASE WHEN {main} IS NULL THEN "
-            + _plain(
-                f"list_filter({others}, lambda x: x.CopyrightInformation IS NOT NULL)[1].CopyrightInformation"
+            # Every other abstract shown brings its own line with it.
+            + _joined(
+                f"list_filter({others}, lambda x: x.CopyrightInformation IS NOT NULL)",
+                _plain("x.CopyrightInformation"),
+                " ",
             )
             + " END)"
         ),
@@ -187,5 +214,9 @@ register(
         run=staging,
         summary="PubMed's elements, kept as sent, made into the title, authors, date, headings and retraction mark",
         input_fields=lambda args: INPUTS,
+        made_from={
+            "abstract_text": ("abstract_parts", "other_abstracts"),
+            "other_abstract_text": ("other_abstracts",),
+        },
     )
 )

@@ -28,7 +28,6 @@ import sqlglot
 from sqlglot import exp
 
 from health_data_registry import coverage, geo
-from health_data_registry.adapters import capabilities
 from health_data_registry.adapters.errors import LiveReadTooLarge, PageScopeRefused
 from health_data_registry.conditions import Name
 from health_data_registry.data_findings import every_finding, other_notes, said_of
@@ -8691,7 +8690,8 @@ def find_prior_work(
             "metadata_from", "retrieved_at", "metadata_url", "metadata_sha256"]  # fmt: skip
     notes.append(
         "metadata_from names the services an abstract's record and text came from; metadata_url and "
-        "metadata_sha256 are the record's."
+        "metadata_sha256 are the request the record was read by and the hash of what it returned; link is the "
+        "record's own page."
     )
     notes += _raised_text_note([dict(zip(cols, r, strict=True)) for r in rows])
     if not rows and gaps:
@@ -8716,9 +8716,12 @@ def find_prior_work(
 
 
 def _record_url_col(ds: Dataset) -> str:
-    """The column an answer gives as a record's address. A PubMed record is linked by its own page: its source_url
-    is one request for up to 200 records, kept in the store and listed by get_provenance."""
-    return _q("page_url" if capabilities(ds.entry).selects_by_term else "source_url")
+    """The address metadata_sha256 is the hash of. Where a row keeps the request apart from its own page (a PubMed
+    record, one of up to 200 in a request), that request; its page is the row's link. A row stored before the two were
+    kept apart holds the request in source_url."""
+    if "request_url" not in ds.contract.column_names:
+        return _q("source_url")
+    return f"coalesce({_q('request_url')}, {_q('source_url')})"
 
 
 def _raised_text_note(rows: Sequence[Mapping[str, Any]]) -> list[str]:

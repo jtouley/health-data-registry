@@ -671,8 +671,9 @@ def _pubmed(job: Job, crawl: checkpoint.Crawl) -> Run:
     )
     try:
         asked = eutils_harvest.years(job.ds, job.years)
-        if job.years is None:  # years stored under an earlier term or record shape are read again too
-            asked = sorted(set(asked) | set(eutils_harvest.outdated_years(job.lake, job.ds)))
+        if job.years is None:  # then the years stored under an earlier term or record shape, newest first
+            older = reversed(eutils_harvest.outdated_years(job.lake, job.ds))
+            asked = [*reversed(asked), *(y for y in older if y not in asked)]
     except eutils_harvest.HarvestRefused as e:
         raise IngestRefused(str(e)) from e
     refused = (eutils_harvest.HarvestRefused, EutilsLayoutError, FetchRefused)
@@ -680,24 +681,55 @@ def _pubmed(job: Job, crawl: checkpoint.Crawl) -> Run:
         first = eutils_harvest.config(job.ds).first_year
         return Run(True, [f"{job.ds.id}: nothing to read for {job.years}; this source starts in {first}"])
 
-    # A crawl of every year that stopped part way left its saved answers: the years it stored are not read again,
-    # whatever size its requests were.
-    resumed = job.years == ALL and bool(crawl.units)
+    since = crawl.began if job.years == ALL else None
 
     def read(year: int | None) -> Any:
-        return eutils_harvest.harvest(
-            job.registry, job.lake, job.ds, int(year or 0), get=get, resumed=resumed
-        )
+        return eutils_harvest.harvest(job.registry, job.lake, job.ds, int(year or 0), get=get, since=since)
 
+    def sweep() -> list[str]:  # the weekly run reads recent years: fetch notices elsewhere too
+        if job.years is not None:
+            return []
+        return eutils_harvest.sweep_retractions(job.registry, job.lake, job.ds, get=get)
+
+    return _each_year(job, crawl, asked, read, sweep, refused)
+
+
+# This many years failing one after another is the service, not a year.
+_YEARS_DOWN: Final = 3
+# Refusals that are about us or the whole host: nothing more is asked in this run.
+_STOP_CODES: Final = ("blocked", "host_stopped", "rate_limited")
+
+
+def _each_year(
+    job: Job,
+    crawl: checkpoint.Crawl,
+    asked: Sequence[int],
+    read: Callable[[int], Any],
+    sweep: Callable[[], list[str]],
+    refused: tuple[type[Exception], ...],
+) -> Run:
+    """Every year asked, one that fails reported and the rest still read, then the notice sweep."""
+    said: list[str] = []
+    failed: list[str] = []
+    in_a_row = 0
+    for year in asked:
+        try:
+            said += read(year).lines()
+            in_a_row = 0
+        except refused as e:
+            why = str(getattr(e, "message", e))
+            failed.append(f"{year} ({why})")
+            said.append(f"::warning::{job.ds.id} {year}: {why}")
+            in_a_row += 1
+            if crawl.blocked or getattr(e, "code", None) in _STOP_CODES or in_a_row == _YEARS_DOWN:
+                return Run(False, said, failed=f"stopped after {failed[-1]}")
     try:
-        run = _by_year(asked, read, refused)
-        if (
-            run.done and job.years is None
-        ):  # the weekly run reads recent years: fetch retractions elsewhere too
-            run.said += eutils_harvest.sweep_retractions(job.registry, job.lake, job.ds, get=get)
+        said += sweep()
     except refused as e:
-        run = Run(False, [], failed=getattr(e, "message", str(e)))
-    return run
+        failed.append(f"the notice sweep ({getattr(e, 'message', e)})")
+    if not failed:
+        return Run(True, said)
+    return Run(False, said, failed=f"not read: {'; '.join(failed)}")
 
 
 def _harvest(job: Job, crawl: checkpoint.Crawl) -> Run:

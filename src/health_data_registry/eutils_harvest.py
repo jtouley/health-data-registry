@@ -19,10 +19,11 @@ from dataclasses import dataclass
 from datetime import UTC, date
 from functools import partial
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any, Final, NamedTuple
 
 from health_data_registry import private, research_tags
 from health_data_registry.adapters import eutils
+from health_data_registry.fetch import FetchRefused
 from health_data_registry.registry import Dataset, Registry
 from health_data_registry.source_config import EutilsConfig
 from health_data_registry.store import FetchLog, RawFetch
@@ -76,14 +77,13 @@ class HarvestSummary:
     rows: int = 0  # records stored in this year
     other_year: int = 0  # records the search selected whose journal issue is another year's
     missing: int = 0  # ids the search gave that no article record came back for
+    refused: int = 0  # records PubMed's service wouldn't give this time
     complete: bool = False
-    kept: bool = False  # stored whole by the run this one carries on, so no record was asked for
+    kept: bool = False  # stored whole earlier in this crawl, so nothing was asked for
 
     def lines(self) -> list[str]:
         if self.kept:
-            return [
-                f"{self.source} {self.year}: {self.rows} stored by the run this one carries on, not read again"
-            ]
+            return [f"{self.source} {self.year}: {self.rows} stored earlier in this crawl, not read again"]
         out = [
             f"{self.source} {self.year}: {self.selected} selected, {self.rows} stored, {self.other_year} of "
             "another year"
@@ -93,11 +93,16 @@ class HarvestSummary:
                 f"note: {self.missing} selected ids gave no article record (a book chapter, or a record just "
                 "removed), so the year is not marked as read in full"
             )
+        if self.refused:
+            out.append(
+                f"::warning::{self.source} {self.year}: PubMed wouldn't give {self.refused} records, so the year is "
+                "not marked as read in full"
+            )
         return out
 
 
 def _row(
-    record: dict[str, str | None], *, year: int, name: str, url: str, sha: str, when: str
+    record: dict[str, str | None], *, year: int, name: str, page: str, url: str, sha: str, when: str
 ) -> dict[str, Any]:
     """PubMed's elements as sent, with the metadata this registry adds: the collection, the year searched, where and
     when it was read, and our word-rule tags over the record's plain text."""
@@ -108,7 +113,8 @@ def _row(
         **record,
         "collection": name,
         "search_year": str(year),
-        "source_url": url,
+        "source_url": f"{page}{record['pmid']}/",  # the record's own page
+        "request_url": url,  # the request its bytes came from, which raw_sha256 hashes
         "raw_sha256": sha,
         "retrieved_at": when,
         **research_tags.tag_record(record["article_title"] or "", html.unescape(plain)),
@@ -138,6 +144,7 @@ class _Pubmed:
         self.ask = get if get is not None else getter(registry, lake, ds)
         self.base = ds.entry.source.api_url.rstrip("/")
         self.searched_at = ""  # when the oldest search answer used was read
+        self.refused: list[str] = []  # ids whose record the service wouldn't give, alone or in a batch
 
     def call(self, url: str) -> RawFetch:
         got = self.ask(url)
@@ -181,10 +188,52 @@ class _Pubmed:
     def records(self, ids: list[str]) -> Iterator[_Fetch]:
         """The records of ``ids``, a fetch at a time."""
         for i in range(0, len(ids), self.cfg.records_per_fetch):
-            batch = ids[i : i + self.cfg.records_per_fetch]
-            url = eutils.fetch_url(self.base, self.cfg.database, batch)
-            parse = partial(eutils.parse_records, busy=self.cfg.busy_phrases)
-            yield _Fetch(batch, *self.read(url, parse))
+            yield from self._batch(ids[i : i + self.cfg.records_per_fetch])
+
+    def _fetch(self, batch: list[str]) -> _Fetch:
+        url = eutils.fetch_url(self.base, self.cfg.database, batch)
+        parse = partial(eutils.parse_records, busy=self.cfg.busy_phrases)
+        return _Fetch(batch, *self.read(url, parse))
+
+    def _batch(self, batch: list[str]) -> Iterator[_Fetch]:
+        """One batch: asked twice, then its records one by one, so one bad answer never ends the run. A service
+        that says it is busy is not split: the job waits and asks again."""
+        for _ in range(2):
+            try:
+                got = self._fetch(batch)
+            except (eutils.EutilsLayoutError, FetchRefused) as e:
+                if not _bad_answer(e):
+                    raise
+                continue
+            yield got
+            return
+        yield from self._singly(batch)
+
+    def _singly(self, batch: list[str]) -> Iterator[_Fetch]:
+        in_a_row = 0
+        for pmid in batch:
+            try:
+                got = self._fetch([pmid])
+            except (eutils.EutilsLayoutError, FetchRefused) as e:
+                in_a_row += 1
+                if not _bad_answer(e) or in_a_row == _SERVICE_DOWN:
+                    raise
+                self.refused.append(pmid)
+                continue
+            in_a_row = 0
+            yield got
+
+
+# Statuses that can be one request's trouble. Anything else (a block, too many requests) stops the run as before.
+_BATCH_STATUSES: Final = frozenset({400, 500, 502, 503, 504})
+# This many records refused one after another is the service, not the records.
+_SERVICE_DOWN: Final = 5
+
+
+def _bad_answer(error: Exception) -> bool:
+    if isinstance(error, FetchRefused):
+        return error.code == "http_error" and error.status in _BATCH_STATUSES
+    return isinstance(error, eutils.EutilsLayoutError) and not isinstance(error, eutils.EutilsBusy)
 
 
 class _Fetch(NamedTuple):
@@ -192,9 +241,10 @@ class _Fetch(NamedTuple):
     records: list[dict[str, str | None]]
     got: RawFetch
 
-    def row(self, record: dict[str, str | None], *, year: int, name: str) -> dict[str, Any]:
+    def row(self, record: dict[str, str | None], *, year: int, name: str, page: str) -> dict[str, Any]:
         when = _when(self.got)
-        return _row(record, year=year, name=name, url=self.got.url, sha=self.got.sha256, when=when)
+        got = self.got
+        return _row(record, year=year, name=name, page=page, url=got.url, sha=got.sha256, when=when)
 
 
 def _when(got: RawFetch) -> str:
@@ -222,16 +272,11 @@ def _held_elsewhere(lake: Path, ds: Dataset, partition: str) -> dict[str, str]:
     }
 
 
-def _stored_whole(lake: Path, ds: Dataset, partition: str, ids: list[str]) -> int | None:
-    """How many records a year holds, when it was read in full under the term in use and every record its search
-    selects is stored (in it, or in its journal issue's year); else None."""
-    manifest = private.read_manifest(private.area(lake, ds.id), partition)
-    if not manifest or manifest.get("complete") is not True:
-        return None
-    if private.read_under_older(ds, manifest):
-        return None
-    held = {key[0] for key in private.stored_rows(lake, ds, partition)}
-    return len(held) if set(ids) <= held | set(_held_elsewhere(lake, ds, partition)) else None
+def _already_read(lake: Path, ds: Dataset, partition: str, since: str) -> int | None:
+    """How many records a year holds when this crawl, begun at ``since``, already stored it whole; else None."""
+    manifest = private.read_manifest(private.area(lake, ds.id), partition) or {}
+    whole = manifest.get("complete") is True and not private.read_under_older(ds, manifest)
+    return int(manifest["rows"]) if whole and str(manifest.get("written_at", "")) >= since else None
 
 
 def harvest(
@@ -241,16 +286,15 @@ def harvest(
     year: int,
     *,
     get: Getter | None = None,
-    resumed: bool = False,
+    since: str | None = None,
 ) -> HarvestSummary:
-    """Read one publication year into the source's private store. See the module doc. ``resumed``: this run carries
-    on a stopped read of every year, so a year already stored whole is not fetched again."""
+    """Read one publication year into the source's private store. See the module doc. ``since``: when the read of
+    every year this run belongs to began, so a year it has already stored is not fetched again."""
     pubmed = _Pubmed(registry, lake, ds, get)
+    if since is not None and (held := _already_read(lake, ds, f"year={year}", since)) is not None:
+        return HarvestSummary(source=ds.id, year=year, rows=held, complete=True, kept=True)
     ids = pubmed.ids(eutils.year_term(pubmed.cfg.term, year))
     summary = HarvestSummary(source=ds.id, year=year, selected=len(ids))
-    if resumed and (held := _stored_whole(lake, ds, f"year={year}", ids)) is not None:
-        summary.rows, summary.kept, summary.complete = held, True, True
-        return summary
     name = _collection(ds)
     rows: dict[str, dict[str, Any]] = {}
     for fetch in pubmed.records(ids):
@@ -259,14 +303,15 @@ def harvest(
             if eutils.publication_year(r) not in (None, year):
                 summary.other_year += 1
                 continue
-            rows[str(r["pmid"])] = fetch.row(r, year=year, name=name)
+            rows[str(r["pmid"])] = fetch.row(r, year=year, name=name, page=ds.entry.source.landing_url)
     partition = f"year={year}"
     _keep_newer(rows, private.stored_rows(lake, ds, partition), pubmed.searched_at)
     # A record a later run has since moved to another year stays there, as that newer copy.
     moved = _held_elsewhere(lake, ds, partition)
     rows = {pmid: row for pmid, row in rows.items() if moved.get(pmid, "") <= row["retrieved_at"]}
     summary.rows = len(rows)
-    summary.complete = summary.missing == 0
+    summary.refused = len(pubmed.refused)
+    summary.complete = summary.missing == 0 and not pubmed.refused
     # Written before the older year lets go of a moved record, so a failed write never loses one.
     private.write_rows(lake, ds, partition, list(rows.values()), complete=summary.complete,
                        replace=summary.complete, moving=True,
@@ -286,16 +331,22 @@ def sweep_retractions(registry: Registry, lake: Path, ds: Dataset, *, get: Gette
         for p in private.partitions(lake, ds)
         for key, held in private.stored_rows(lake, ds, p).items()
     }
-    changed = 0
+    # Each year is written once, however many of its records changed.
+    changed: dict[str, list[dict[str, Any]]] = {}
     for fetch in pubmed.records([i for i in ids if i in stored]):
         for r in fetch.records:
             partition, read_at = stored[str(r["pmid"])]
-            row = fetch.row(r, year=int(partition.removeprefix("year=")), name=_collection(ds))
-            if read_at > row["retrieved_at"]:  # a resumed run's saved answer, older than what is stored
-                continue
-            private.write_rows(lake, ds, partition, [row], complete=private.is_complete(lake, ds, partition))
-            changed += 1
-    said = f"{len(ids)} records on PubMed with a retraction, concern or erratum, {changed} of them held and read again"
+            row = fetch.row(
+                r,
+                year=int(partition.removeprefix("year=")),
+                name=_collection(ds),
+                page=ds.entry.source.landing_url,
+            )
+            if read_at <= row["retrieved_at"]:  # else a saved answer, older than what is stored
+                changed.setdefault(partition, []).append(row)
+    for partition, rows in changed.items():
+        private.write_rows(lake, ds, partition, rows, complete=private.is_complete(lake, ds, partition))
+    said = f"{len(ids)} records on PubMed with a retraction, concern or erratum, {sum(map(len, changed.values()))} of them held and read again"
     return [f"{ds.id}: {said}"]
 
 

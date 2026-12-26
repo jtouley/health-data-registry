@@ -18,7 +18,8 @@ description:
     PubMed indexes under the catalog's search term with the publication type Case Reports. PubMed assigns headings and
     publication types after a record arrives, so the newest reports can be missing. Tags are from fixed word rules. Courtesy
     of the U.S. National Library of Medicine; a stored copy that may not hold the most current records. A publication year read
-    before the search term last changed holds only what that earlier term selected, until it is read again.
+    before the search term or the stored elements last changed holds only what was selected and kept then, until it is
+    read again.
   authoritativeDefinitions:
   - type: canonicalUrl
     url: https://dtd.nlm.nih.gov/ncbi/pubmed/doc/out/250101/index.html
@@ -374,7 +375,17 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: The E-utilities request that returned this record.
+    description: The record's page on PubMed. A year stored before 26 Dec 2026 holds here the request that returned
+      the record, until it is read again.
+    customProperties:
+    - property: role
+      value: attribute
+  - name: request_url
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: The E-utilities request that returned this record, one for up to 200 records; raw_sha256 is the hash
+      of what it returned. Empty for a year stored before the two addresses were kept apart.
     customProperties:
     - property: role
       value: attribute
@@ -418,8 +429,8 @@ schema:
     logicalType: string
     required: false
     description: The article's title, inline markup removed; a superscript is written after ^ (10^5), and a formula
-      that can't be written in a line is said to be at the link. A title PubMed translated from another language is
-      shown in square brackets; where PubMed has no English title, this is the title in the article's own language.
+      that can't be read with certainty keeps its parts apart and says to check it at the link. A title PubMed translated from another language is
+      shown in square brackets; where PubMed has no English title, this is the title in the article's own language, marked so.
     customProperties:
     - property: role
       value: attribute
@@ -436,8 +447,11 @@ schema:
     logicalType: string
     required: false
     description: The abstract in plain text, a superscript written after ^ (10^5); a structured abstract keeps each part's
-      label. Where the record has no main abstract but another (another language or a publisher's own), that one,
-      headed by what it is. Empty where it has none, as for many older records.
+      label. Where the record has no main abstract but another PubMed holds, such as a publisher's own or one in another
+      language, that one,
+      headed by what it is. A formula that
+      can't be read with certainty keeps its parts apart and says to check it at the link. Empty where it has none, as
+      for many older records.
     customProperties:
     - property: role
       value: attribute
@@ -454,7 +468,8 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: false
-    description: The copyright line PubMed prints with the abstract; empty where it prints none, which does not mean
+    description: The copyright line PubMed prints with the abstract; where there is no main abstract, the lines of the other
+      abstracts shown, joined; empty where it prints none, which does not mean
       the abstract is free of copyright.
     customProperties:
     - property: role

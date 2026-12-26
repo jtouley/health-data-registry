@@ -14,14 +14,16 @@ from urllib.parse import parse_qs, urlsplit
 
 import duckdb
 import pytest
+from pydantic import ValidationError
 
 from health_data_registry import built_files, eutils_harvest, ingest, private, tools
+from health_data_registry import registry as registry_module
 from health_data_registry.adapters import eutils
 from health_data_registry.fetch import FetchRefused
 from health_data_registry.isolation import Isolation
 from health_data_registry.landing import ingestion
 from health_data_registry.query import Engine
-from health_data_registry.registry import Registry
+from health_data_registry.registry import Registry, RegistryError
 from health_data_registry.source_config import EutilsConfig
 from health_data_registry.store import RawFetch
 from tests.private_store_helpers import a_row
@@ -876,31 +878,25 @@ def test_the_first_line_counts_the_matches_and_only_a_search_with_none_cannot_sa
     assert ("can't say" in out["notes"][0]) is not bool(out["rows"])
 
 
-def test_a_resumed_read_of_every_year_skips_the_years_stored_whole(
-    catalogue: Registry, tmp_path: Path
+def test_a_year_is_skipped_only_when_this_crawl_stored_it(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ds = catalogue.get(SOURCE)
     records = {"11": (2024, article("11")), "12": (2024, article("12"))}
     _harvest(catalogue, tmp_path, records)
-    again = FakePubmed(records)
-    summary = eutils_harvest.harvest(catalogue, tmp_path, ds, 2024, get=again, resumed=True)
-    assert (summary.kept, summary.rows, summary.complete) == (True, 2, True)
-    assert not [u for u in again.asked if "efetch" in u]
-    # A record the year now selects and the store lacks: the year is read again.
-    more = FakePubmed(records | {"13": (2024, article("13"))})
-    summary = eutils_harvest.harvest(catalogue, tmp_path, ds, 2024, get=more, resumed=True)
-    assert (summary.kept, summary.rows) == (False, 3)
 
+    def read(since: str) -> tuple[Any, FakePubmed]:
+        fake = FakePubmed(records)
+        return eutils_harvest.harvest(catalogue, tmp_path, ds, 2024, get=fake, since=since), fake
 
-def test_a_year_read_under_an_earlier_term_is_read_again_on_resume(
-    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    records = {"11": (2024, article("11"))}
-    _harvest(catalogue, tmp_path, records)
+    summary, fake = read("2000-01-01T00:00:00+00:00")
+    assert (summary.kept, summary.rows, fake.asked) == (True, 2, [])
+    # Stored before this crawl began: read again.
+    summary, fake = read("2999-01-01T00:00:00+00:00")
+    assert not summary.kept and fake.asked
+    # Stored since, but under an earlier term: read again.
     monkeypatch.setattr(private, "search_digest", lambda ds: "a-newer-term")
-    summary = eutils_harvest.harvest(
-        catalogue, tmp_path, catalogue.get(SOURCE), 2024, get=FakePubmed(records), resumed=True
-    )
+    summary, _ = read("2000-01-01T00:00:00+00:00")
     assert not summary.kept
 
 
@@ -909,31 +905,11 @@ def test_an_answer_links_a_record_by_its_own_page(catalogue: Registry, tmp_path:
     found = _named(
         tools.find_prior_work(catalogue, _engine(catalogue, tmp_path), condition="endocarditis", fmt="json")
     )
-    assert found and all(r["metadata_url"] == r["link"] for r in found)
-
-
-def test_a_stopped_crawl_of_every_year_is_carried_on_without_the_years_it_stored(
-    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    seen: list[bool] = []
-    real = eutils_harvest.harvest
-
-    def harvest(*args: Any, **kwargs: Any) -> Any:
-        seen.append(kwargs["resumed"])
-        return real(*args, **kwargs)
-
-    monkeypatch.setattr(eutils_harvest, "harvest", harvest)
-    ds = catalogue.get(SOURCE)
-    config = ingestion(catalogue.root)
-    assert config is not None
-    job = ingest.Job(catalogue, tmp_path, ds, config.crawl, years="all", get=FakePubmed({}))
-    crawl = ingest.crawl_of(job, [ds], lambda: None)
-    assert ingest.READERS["harvest"](job, crawl).done
-    assert seen and not any(seen)
-    seen.clear()
-    crawl.units = {"a saved request of a stopped run": {}}
-    assert ingest.READERS["harvest"](job, crawl).done
-    assert seen and all(seen)
+    row = found[0]
+    assert row["link"] == "https://pubmed.ncbi.nlm.nih.gov/11/"
+    assert "efetch.fcgi" in row["metadata_url"]  # what metadata_sha256 is the hash of
+    stored = private.stored_rows(tmp_path, catalogue.get(SOURCE), "year=2024")[("11",)]
+    assert (stored["source_url"], stored["request_url"]) == (row["link"], row["metadata_url"])
 
 
 _MATH = 'xmlns:mml="http://www.w3.org/1998/Math/MathML"'
@@ -961,7 +937,32 @@ _MATH = 'xmlns:mml="http://www.w3.org/1998/Math/MathML"'
         (
             f"<mml:math {_MATH}><mml:msup><mml:msup><mml:mn>2</mml:mn><mml:mn>3</mml:mn></mml:msup><mml:mn>4</mml:mn>"
             "</mml:msup></mml:math>",
-            "[formula: read it at the PubMed link]",
+            "2^3 4 [formula: check it at the PubMed link]",
+        ),
+        (
+            f"<mml:math {_MATH}><mml:mn>1</mml:mn><mml:mfrac><mml:mn>1</mml:mn><mml:mn>2</mml:mn></mml:mfrac></mml:math>",
+            "1 1/2",
+        ),
+        (
+            f"1<mml:math {_MATH}><mml:mfrac><mml:mn>1</mml:mn><mml:mn>2</mml:mn></mml:mfrac></mml:math>",
+            "1 1/2",
+        ),
+        (f"<mml:math {_MATH}><mml:msqrt><mml:mn>2</mml:mn></mml:msqrt><mml:mn>5</mml:mn></mml:math>", "√2 5"),
+        (
+            f"<mml:math {_MATH}><mml:msup><mml:mn>10</mml:mn><mml:mn>2</mml:mn></mml:msup><mml:mn>3</mml:mn></mml:math>",
+            "10^2 3",
+        ),
+        (
+            f"<mml:math {_MATH}><mml:mn>5</mml:mn><mml:mphantom><mml:mn>0</mml:mn></mml:mphantom></mml:math>",
+            "5",
+        ),
+        (
+            f"<mml:math {_MATH}><mml:mi>f</mml:mi><mml:mfenced><mml:mn>1</mml:mn><mml:mn>5</mml:mn></mml:mfenced></mml:math>",
+            "f 1 5 [formula: check it at the PubMed link]",
+        ),
+        (
+            f'<mml:math {_MATH}><mml:mfrac linethickness="0"><mml:mi>n</mml:mi><mml:mi>k</mml:mi></mml:mfrac></mml:math>',
+            "n k [formula: check it at the PubMed link]",
         ),
     ],
 )
@@ -987,7 +988,7 @@ def test_the_original_title_and_the_other_abstract_are_kept_searched_and_said(
         catalogue, _engine(catalogue, tmp_path), condition="valve synthetique", with_text=True, fmt="json"
     )
     row = _named(out)[0]
-    assert row["title"] == "Endocardite a Bartonella."
+    assert row["title"] == "Endocardite a Bartonella. [title in the article's own language]"
     assert row["abstract_text"].startswith("[Abstract supplied by the publisher, language: fre] Un patient")
     assert row["abstract_licence"] == "Other synthetic notice."
 
@@ -1012,11 +1013,12 @@ def test_an_unreadable_answer_drops_only_its_own_request(catalogue: Registry, tm
         def unanswered(self, url: str, why: str) -> None:
             dropped.append(url)
 
-    with pytest.raises(eutils.EutilsLayoutError):
-        eutils_harvest.harvest(
-            catalogue, tmp_path, catalogue.get(SOURCE), 2024, get=Bad({"1": (2024, article("1"))})
-        )
-    assert len(dropped) == 1 and "efetch" in dropped[0]
+    summary = eutils_harvest.harvest(
+        catalogue, tmp_path, catalogue.get(SOURCE), 2024, get=Bad({"1": (2024, article("1"))})
+    )
+    # Asked twice as a batch, then alone: each bad answer is dropped, no other, and the run goes on.
+    assert (summary.refused, summary.complete) == (1, False)
+    assert len(dropped) == 3 and all("efetch" in url for url in dropped)
 
 
 def test_a_year_stored_in_an_earlier_shape_is_read_in_part_and_read_again(
@@ -1027,3 +1029,98 @@ def test_a_year_stored_in_an_earlier_shape_is_read_in_part_and_read_again(
     assert eutils_harvest.outdated_years(tmp_path, ds) == []
     monkeypatch.setattr(private, "RECORD_SHAPE", "a-later-shape")
     assert eutils_harvest.outdated_years(tmp_path, ds) == [2024]
+
+
+class _Refusing(FakePubmed):
+    """PubMed refusing, with status 400, any fetch that names one of ``bad``."""
+
+    def __init__(self, records: dict[str, tuple[int, str]], bad: set[str]) -> None:
+        super().__init__(records)
+        self.bad = bad
+
+    def __call__(self, url: str, *args: Any, **kwargs: Any) -> RawFetch:
+        if "efetch" in url and self.bad & set(parse_qs(urlsplit(url).query)["id"][0].split(",")):
+            self.asked.append(url)
+            raise FetchRefused("http_error", "The publisher answered with status 400.", status=400)
+        return super().__call__(url)
+
+
+def test_a_refused_batch_is_read_one_record_at_a_time(catalogue: Registry, tmp_path: Path) -> None:
+    ds = catalogue.get(SOURCE)
+    records = {str(i): (2024, article(str(i))) for i in range(11, 15)}
+    fake = _Refusing(records, {"12"})
+    summary = eutils_harvest.harvest(catalogue, tmp_path, ds, 2024, get=fake)
+    assert (summary.rows, summary.refused, summary.complete) == (3, 1, False)
+    assert [len(parse_qs(urlsplit(u).query)["id"][0].split(",")) for u in fake.asked if "efetch" in u] == [
+        4, 4, 1, 1, 1, 1,
+    ]  # fmt: skip
+
+
+def test_a_service_that_refuses_record_after_record_stops_the_year(
+    catalogue: Registry, tmp_path: Path
+) -> None:
+    records = {str(i): (2024, article(str(i))) for i in range(11, 31)}
+    fake = _Refusing(records, set(records))
+    with pytest.raises(FetchRefused):
+        eutils_harvest.harvest(catalogue, tmp_path, catalogue.get(SOURCE), 2024, get=fake)
+    assert len([u for u in fake.asked if "efetch" in u]) == 7
+
+
+def test_a_year_that_fails_leaves_the_others_read_newest_first(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[int] = []
+
+    def harvest(registry: Any, lake: Any, ds: Any, year: int, **kwargs: Any) -> Any:
+        asked.append(year)
+        if year == 2027:
+            raise eutils.EutilsLayoutError("an invented fault")
+        return eutils_harvest.HarvestSummary(source=ds.id, year=year)
+
+    monkeypatch.setattr(eutils_harvest, "harvest", harvest)
+    monkeypatch.setattr(eutils_harvest, "years", lambda ds, years: [2025, 2026, 2027])
+    monkeypatch.setattr(eutils_harvest, "outdated_years", lambda lake, ds: [1999, 2001, 2026])
+    monkeypatch.setattr(eutils_harvest, "sweep_retractions", lambda *args, **kwargs: ["swept"])
+    ds = catalogue.get(SOURCE)
+    config = ingestion(catalogue.root)
+    assert config is not None
+    job = ingest.Job(catalogue, tmp_path, ds, config.crawl, get=FakePubmed({}))
+    run = ingest.READERS["harvest"](job, ingest.crawl_of(job, [ds], lambda: None))
+    assert asked == [2027, 2026, 2025, 2001, 1999]
+    assert not run.done and "2027" in str(run.failed)
+
+
+def test_the_notice_sweep_writes_each_year_once(
+    catalogue: Registry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    records = {str(i): (2024, article(str(i))) for i in range(11, 15)}
+    _harvest(catalogue, tmp_path, records)
+    written: list[str] = []
+    real = private.write_rows
+
+    def write(lake: Any, ds: Any, partition: str, rows: Any, **kwargs: Any) -> int:
+        written.append(partition)
+        return real(lake, ds, partition, rows, **kwargs)
+
+    monkeypatch.setattr(private, "write_rows", write)
+
+    class Sweep(FakePubmed):
+        def __call__(self, url: str, *args: Any, **kwargs: Any) -> RawFetch:
+            if "esearch" in url:
+                return fetched(url, search_answer(list(records)))
+            return super().__call__(url)
+
+    eutils_harvest.sweep_retractions(catalogue, tmp_path, catalogue.get(SOURCE), get=Sweep(records))
+    assert written == ["year=2024"]
+
+
+def test_a_text_column_named_in_part_or_an_empty_busy_phrase_is_refused(catalogue: Registry) -> None:
+    entry = catalogue.get(SOURCE).entry
+    assert entry.research_columns is not None
+    partial_text = entry.research_columns.model_copy(update={"text_stored": ["abstract_parts"]})
+    with pytest.raises(RegistryError, match="other_abstracts"):
+        registry_module._text_is_readable_in_the_store(
+            entry.model_copy(update={"research_columns": partial_text})
+        )
+    with pytest.raises(ValidationError):
+        EutilsConfig(database="pubmed", term="x", first_year=1940, busy_phrases=[""])

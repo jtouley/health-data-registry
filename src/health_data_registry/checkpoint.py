@@ -21,7 +21,7 @@ import json
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -76,6 +76,9 @@ class Crawl:
                 held["units"],
                 held.get("errors", {}) if held["config"] == self.config else {},
             )
+        # When this crawl first started, however many runs it has taken: what it stored since then is its own.
+        began = None if held.get("complete", True) else held.get("began")
+        self.began: str = began or datetime.now(UTC).isoformat(timespec="seconds")
         self.started = self._flushed = self.clock()
         self._unflushed = 0
 
@@ -84,6 +87,7 @@ class Crawl:
             "source": self.source,
             "scope": self.scope,
             "config": self.config,
+            "began": self.began,
             "complete": complete,
             "units": {} if complete else self.units,
             "errors": {} if complete else self.errors,

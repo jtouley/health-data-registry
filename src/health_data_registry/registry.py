@@ -5321,17 +5321,23 @@ def _check_left_out_labels(dataset_id: str, semantic: SemanticModel) -> None:
 
 
 def _text_is_readable_in_the_store(entry: CatalogEntry) -> None:
-    """A source whose text a staging step makes on each read says which stored column the text is in
-    (research_columns.text_stored), or the release leak check would have nothing to compare."""
+    """A source whose text a staging step makes on each read says which stored columns the text is in
+    (research_columns.text_stored), every one of them, or the release leak check would miss some."""
+    from health_data_registry.adapters.extensions import EXTENSIONS
     from health_data_registry.staging import made_fields, raw_fields
 
     cols = entry.research_columns
-    if cols is None or cols.text_stored or cols.text not in made_fields(entry):
+    if cols is None or cols.text not in made_fields(entry):
         return
-    if cols.text not in raw_fields(entry, [cols.text]):
+    if not cols.text_stored and cols.text in raw_fields(entry, [cols.text]):
+        return
+    needed = {
+        f for choice in entry.source.extensions for f in EXTENSIONS[choice.name].made_from.get(cols.text, ())
+    }
+    if not cols.text_stored or needed - set(cols.text_stored):
         raise RegistryError(
-            f"{entry.id}: {cols.text} is made on each read, so research_columns.text_stored names the stored column "
-            "it is made from"
+            f"{entry.id}: {cols.text} is made on each read, so research_columns.text_stored names every stored "
+            f"column it is made from{f' ({", ".join(sorted(needed))})' if needed else ''}"
         )
 
 

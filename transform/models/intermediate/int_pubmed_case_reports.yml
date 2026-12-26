@@ -445,6 +445,20 @@ models:
           checks: No row has a value for countries and regions named in the title or abstract by our fixed word
             rules.
   - odcs_check:
+      name: pubmed_case_reports_fill_rate_request_url
+      arguments:
+        measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("request_url" IS NULL OR
+          trim(CAST("request_url" AS VARCHAR)) = '')) / count(*) END FROM {object}
+        condition: measured < 1.0
+      config:
+        severity: warn
+        meta:
+          dimension: completeness
+          rule: fill_rate_request_url
+          contract: contracts/pubmed_case_reports.odcs.yaml
+          checks: No row has a value for the E-utilities request that returned this record, one for up to 200 records;
+            raw_sha256 is the hash of what it returned.
+  - odcs_check:
       name: pubmed_case_reports_fill_rate_title
       arguments:
         measure_sql: SELECT CASE WHEN count(*) = 0 THEN 0.0 ELSE count(*) FILTER (WHERE ("title" IS NULL OR trim(CAST("title"
@@ -457,7 +471,8 @@ models:
           rule: fill_rate_title
           contract: contracts/pubmed_case_reports.odcs.yaml
           checks: No row has a value for the article's title, inline markup removed; a superscript is written after
-            ^ (10^5), and a formula that can't be written in a line is said to be at the link.
+            ^ (10^5), and a formula that can't be read with certainty keeps its parts apart and says to check it
+            at the link.
   - odcs_check:
       name: pubmed_case_reports_fill_rate_original_title
       arguments:
@@ -512,8 +527,9 @@ models:
           dimension: completeness
           rule: fill_rate_copyright_notice
           contract: contracts/pubmed_case_reports.odcs.yaml
-          checks: No row has a value for the copyright line PubMed prints with the abstract; empty where it prints
-            none, which does not mean the abstract is free of copyright.
+          checks: No row has a value for the copyright line PubMed prints with the abstract; where there is no main
+            abstract, the lines of the other abstracts shown, joined; empty where it prints none, which does not
+            mean the abstract is free of copyright.
   - odcs_check:
       name: pubmed_case_reports_fill_rate_authors
       arguments:
@@ -934,11 +950,23 @@ models:
       missing_codes: []
   - name: source_url
     data_type: varchar
-    description: The E-utilities request that returned this record.
+    description: The record's page on PubMed. A year stored before 26 Dec 2026 holds here the request that returned
+      the record, again.
     meta:
       logical_type: string
       physical_type: VARCHAR
       source_field: source_url
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: request_url
+    data_type: varchar
+    description: The E-utilities request that returned this record, one for up to 200 records; raw_sha256 is the
+      hash of what it returned. Empty for a year stored before the two addresses were kept apart.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: request_url
       unit: null
       codes: []
       missing_codes: []
@@ -977,8 +1005,9 @@ models:
   - name: title
     data_type: varchar
     description: The article's title, inline markup removed; a superscript is written after ^ (10^5), and a formula
-      that can't be written in a line is said to be at the link. A title PubMed translated from another language
-      is shown in square brackets; where PubMed has no English title, this is the title in the article's own language.
+      that can't be read with certainty keeps its parts apart and says to check it at the link. A title PubMed translated
+      from another language is shown in square brackets; where PubMed has no English title, this is the title in
+      the article's own language, marked so.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -999,8 +1028,9 @@ models:
   - name: abstract_text
     data_type: varchar
     description: The abstract in plain text, a superscript written after ^ (10^5); a structured abstract keeps each
-      part's label. Where the record has no main abstract but another (another language or a publisher's own), that
-      one, headed by what it is. Empty where it has none, as for many older records.
+      part's label. Where the record has no main abstract but another PubMed holds, such as a publisher's own or
+      one in another language, that one, headed by what it is. A formula that can't be read with certainty keeps
+      its parts apart and says to check it at the link. Empty where it has none, as for many older records.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -1021,8 +1051,9 @@ models:
       missing_codes: []
   - name: copyright_notice
     data_type: varchar
-    description: The copyright line PubMed prints with the abstract; empty where it prints none, which does not
-      mean the abstract is free of copyright.
+    description: The copyright line PubMed prints with the abstract; where there is no main abstract, the lines
+      of the other abstracts shown, joined; empty where it prints none, which does not mean the abstract is free
+      of copyright.
     meta:
       logical_type: string
       physical_type: VARCHAR
