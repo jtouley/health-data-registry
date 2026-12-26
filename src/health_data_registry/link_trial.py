@@ -1,0 +1,208 @@
+"""The trial pull (#1293): one fetch of each of the best new links, kept privately with what the file holds.
+
+The top links the screen scored at or above the settings' cut-off, up to the settings' cap, are each asked for
+once: with the scan's own browser fetcher (the honest user agent), robots.txt policy, pace and refusal stop, the
+jobs' shared record of hosts that refused, government hosts only and a size cap. A link is tried once ever: what
+happened is kept in ``links/latest/trials.csv``. A dashboard is recorded as found and left to the Tableau tools.
+The file, its profile (link_profile.py) and its draft (link_drafts.py) go to the private ops dataset only.
+Nothing printed names an address.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from collections.abc import Callable, Mapping
+from dataclasses import asdict
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, Final
+from urllib.parse import urlsplit
+
+from health_data_registry import dashboard_scan as ds
+from health_data_registry import discovery, private_settings
+from health_data_registry import link_finder as lf
+from health_data_registry.access import STOPS_ENV, record_stop, stopped_until
+from health_data_registry.fetch import FetchRefused, FetchResult
+from health_data_registry.link_profile import profile
+from health_data_registry.registry import is_government_host, load_registry
+from health_data_registry.sitemaps import BrowserRobots, Pace
+from health_data_registry.source_config import Fetching
+
+TRIALS_CSV: Final = lf.LINKS_DIR / "latest" / "trials.csv"
+COLUMNS: Final = ("url", "status", "tried_at", "sha256", "format", "person_level", "rows", "draft", "note")
+_SUFFIX: Final = {
+    "csv": ".csv",
+    "tsv": ".tsv",
+    "xlsx": ".xlsx",
+    "pdf": ".pdf",
+    "html": ".html",
+    "json": ".json",
+}
+_NOT_FETCHED: Final = {
+    "dashboard": "a dashboard: found, left to the Tableau tools",
+    "image": "no reader for this kind",
+    "document": "no reader for this kind",
+    "archive": "no reader for this kind",
+}
+Get = Callable[[str, frozenset[str]], FetchResult]
+
+
+def candidates(previous: Path, cutoff: float) -> list[dict[str, str]]:
+    """Scored links at or above the cut-off that were never tried, the highest score first."""
+    tried = {r["url"] for r in discovery.read_csv(previous / TRIALS_CSV)}
+    rows = [
+        r
+        for r in discovery.read_csv(previous / lf.SCORED_CSV)
+        if not r.get("rule") and r["url"] not in tried and lf.as_score(r.get(lf.SCORE)) >= cutoff
+    ]
+    return sorted(rows, key=lambda r: (-lf.as_score(r.get(lf.SCORE)), r["url"]))
+
+
+def _why_not(row: Mapping[str, str], scan: ds.Config) -> str:
+    """Why this link is recorded without a fetch; empty when it is fetched."""
+    host = urlsplit(row["url"]).hostname or ""
+    if why := _NOT_FETCHED.get(row.get("kind", "")):
+        return why
+    if host in scan.skip_hosts or not is_government_host(host):
+        return "not a government host this job may open"
+    return ""
+
+
+def browser_get(max_bytes: int, allow: Callable[[str], bool] | None) -> Get:
+    def get(url: str, hosts: frozenset[str]) -> FetchResult:
+        from health_data_registry.browser_fetch import browser_fetch
+
+        return browser_fetch(url, allowed_hosts=hosts, max_bytes=max_bytes, allow=allow).page
+
+    return get
+
+
+def _keeping_refusals(get: Get, stops: Path) -> Get:
+    """``get``, recording a refusal for every job that reads this host (access.record_stop)."""
+
+    def one(url: str, hosts: frozenset[str]) -> FetchResult:
+        try:
+            return get(url, hosts)
+        except FetchRefused as e:
+            if ds.is_refusal(e):
+                record_stop(
+                    stops, urlsplit(url).hostname or "", hours=Fetching().refused_wait_hours, status=e.status
+                )
+            raise
+
+    return one
+
+
+def _keep(out: Path, row: Mapping[str, str], got: FetchResult, today: str) -> dict[str, Any]:
+    """Save the file and its report; the link's line of trials.csv."""
+    words = " ".join([row.get("text", ""), row.get("heading", ""), urlsplit(row["url"]).path])
+    found, _, _ = profile(got.content, words)
+    name = got.sha256 + _SUFFIX.get(found.format, ".bin")
+    saved = out / lf.LINKS_DIR / "files" / name
+    saved.parent.mkdir(parents=True, exist_ok=True)
+    saved.write_bytes(got.content)
+    report = {
+        "link": dict(row),
+        "file": name,
+        "sha256": got.sha256,
+        "retrieved_at": got.retrieved_at.isoformat(),
+        "content_type": got.content_type,
+        **asdict(found),
+    }
+    ds.write_text(out / lf.LINKS_DIR / "trials" / f"{got.sha256}.json", json.dumps(report, indent=1) + "\n")
+    return {
+        "url": row["url"], "status": "read", "tried_at": today, "sha256": got.sha256, "format": found.format,
+        "person_level": found.person_level, "rows": sum(t["rows"] for t in found.tables), "note": found.note,
+    }  # fmt: skip
+
+
+def trial(
+    previous: Path,
+    out: Path,
+    settings: lf.Settings,
+    scan: ds.Config,
+    *,
+    stops: Path,
+    get: Get,
+    robots: BrowserRobots | None,
+    pace: Pace,
+    today: str,
+) -> dict[str, int]:
+    """Try the best new links and write ``trials.csv``; the run's counts."""
+    done: list[dict[str, Any]] = []
+    queue: list[dict[str, str]] = []
+    for row in candidates(previous, settings.trial.cutoff):
+        if why := _why_not(row, scan):
+            done.append({"url": row["url"], "status": "not fetched", "tried_at": today, "note": why})
+        elif len(queue) < settings.trial.max_per_run:
+            queue.append(row)
+    hosts = frozenset(urlsplit(r["url"]).hostname or "" for r in queue)
+    run = ds.PageRun(scan, hosts, pace, robots, ds.Checkpoint())
+    fetch = _keeping_refusals(get, stops)
+    read = 0
+    for row in queue:
+        url = row["url"]
+        # A host another job was refused by isn't asked, and its link keeps its turn.
+        if stopped_until(urlsplit(url).hostname or "", root=stops) or not run.may_open(url):
+            continue
+        got = run.load(url, url, fetch)
+        if got is None:
+            why = run.failures[-1].reason
+            done.append({"url": url, "status": "refused or not read", "tried_at": today, "note": why})
+            continue
+        read += 1
+        done.append(_keep(out, row, got, today))
+    before = discovery.read_csv(previous / TRIALS_CSV)
+    lf.write_csv(out / TRIALS_CSV, COLUMNS, [*before, *done])
+    return {
+        "links tried": run.loads,
+        "read": read,
+        "person-level": sum(r.get("person_level") == "yes" for r in done),
+        "recorded without a fetch": sum(r["status"] == "not fetched" for r in done),
+    }
+
+
+# -------------------------------------------------------------------------------------------------- the command
+
+
+def add_arguments(p: Any) -> None:
+    p.add_argument("--settings", type=Path, required=True, help="folder with the fetched settings files")
+    p.add_argument("--previous", type=Path, required=True, help="local copy of the private source index")
+    p.add_argument("--out", type=Path, required=True, help="folder the source-index files are written to")
+    p.add_argument("--hosts", type=Path, required=True, help="folder of recorded refusals (host-state)")
+
+
+def _run(root: Path, settings: Path, previous: Path, out: Path, hosts: Path) -> dict[str, int]:
+    registry = load_registry(root)
+    links = lf.load_settings(settings)
+    if links is None:
+        raise ds.ScanError(f"there is no {private_settings.LINK_FINDER} in the settings folder")
+    scan = ds.load_config(settings / private_settings.DASHBOARD_SCAN)
+    pace = Pace(scan.pace_s)
+    wanted = frozenset(urlsplit(r["url"]).hostname or "" for r in candidates(previous, links.trial.cutoff))
+    wanted = frozenset(h for h in wanted if is_government_host(h) and h not in scan.skip_hosts)
+    robots = ds.robots_for(
+        wanted, ds.reviewed_government_hosts(registry), ds.browser_fetch_page(wanted, rendered=False), pace
+    )
+    os.environ[STOPS_ENV] = str(hosts)
+    return trial(
+        previous, out, links, scan, stops=hosts, robots=robots, pace=pace,
+        get=browser_get(links.trial.max_bytes, robots.allowed), today=datetime.now(UTC).date().isoformat(),
+    )  # fmt: skip
+
+
+def command(root: Path, settings: Path, previous: Path, out: Path, hosts: Path) -> int:
+    """``link-trial``: counts only are printed."""
+    with private_settings.quiet_logs():
+        try:
+            counts = _run(root, settings, previous, out, hosts)
+        except (ds.ScanError, private_settings.SettingsUnavailable) as e:
+            print(f"::error::{e}", file=sys.stderr)
+            return 1
+        except Exception as e:  # its message could quote an address or a setting
+            print(f"::error::the trial stopped on {private_settings.where(e)}.", file=sys.stderr)
+            return 1
+    print("; ".join(f"{k}: {v}" for k, v in counts.items()))
+    return 0

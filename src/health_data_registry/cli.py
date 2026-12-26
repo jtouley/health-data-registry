@@ -1212,7 +1212,7 @@ def _sitemap_or_dashboard_scan(a: Any, error: Callable[[str], None]) -> int | No
             a.out,
             a.previous,
         )
-    if a.cmd in ("link-score", "link-check"):
+    if a.cmd in ("link-score", "link-check", "link-trial"):
         return _link_command(a)
     return None
 
@@ -1225,6 +1225,10 @@ def _link_command(a: Any) -> int:
     root = default_root().resolve()
     if a.cmd == "link-check":
         return link_finder.check_command(root, a.settings, a.previous, a.negatives)
+    if a.cmd == "link-trial":
+        from health_data_registry import link_trial
+
+        return link_trial.command(root, a.settings, a.previous, a.out, a.hosts)
     return link_finder.score_command(root, a.settings, a.previous, a.out)
 
 
@@ -1416,8 +1420,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         "in the private source index; finding a dashboard never loads it",
     )
     dashboard_scan.add_arguments(ds_scan)
-    from health_data_registry import link_finder
+    from health_data_registry import link_finder, link_trial
 
+    link_trial.add_arguments(
+        sub.add_parser(
+            "link-trial", help="fetch each of the best new links once and keep what it holds, privately"
+        )
+    )
     link_finder.add_score_arguments(
         sub.add_parser("link-score", help="score the recorded links: rules first, then the automated screen")
     )

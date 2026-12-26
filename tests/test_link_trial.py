@@ -1,0 +1,129 @@
+"""The trial pull and the file profile (link_trial.py, link_profile.py). Synthetic files only; no request."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+
+from health_data_registry import dashboard_scan as ds
+from health_data_registry import discovery, fetch
+from health_data_registry import link_finder as lf
+from health_data_registry import link_trial as lt
+from health_data_registry.access import stopped_until
+from health_data_registry.link_profile import profile
+from health_data_registry.sitemaps import Pace
+from tests.scan_settings_helpers import write_settings
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures" / "settings"
+HOST = "https://www.example.gov"
+CSV = b"Year,County,Cases,Note\n2024,Alpha,12,\n2024,Beta,*,\n2025,Alpha,9,\n2025,Beta,30,x\n2025,Gamma,4,\n"
+PEOPLE = b"Onset Date,Age,Sex,City\n1/2/2025,44,F,Alpha\n"
+
+
+def test_a_table_is_profiled_as_sent() -> None:
+    found, encoding, _ = profile(CSV, "toy counts")
+    table = found.tables[0]
+    assert (found.format, encoding, found.person_level, table["rows"]) == ("csv", "utf-8", "no", 5)
+    assert table["periods"] == {"Year": ["2024", "2025"]}
+    assert table["places"] == {"County": ["Alpha", "Beta", "Gamma"]}
+    assert table["flags"] == {"Cases": {"*": 1}}
+    assert table["blanks"]["Note"] == 4
+
+
+@pytest.mark.parametrize("content, words", [(PEOPLE, "toy"), (CSV, "Toy line list")])
+def test_a_person_level_file_keeps_column_names_only(content: bytes, words: str) -> None:
+    found, _, _ = profile(content, words)
+    assert found.person_level == "yes"
+    assert set(found.tables[0]) == {"name", "columns", "rows"}
+
+
+@pytest.mark.parametrize(
+    "content", [b"%PDF-1.4 broken", b"PK\x03\x04junk", b"<html><p>none</p></html>", b"\x00\x01"]
+)
+def test_a_file_with_no_readable_table_is_not_checked(content: bytes) -> None:
+    assert profile(content, "")[0].person_level == "not checked"
+
+
+def test_html_and_json_tables_are_read() -> None:
+    page = b"<table><tr><th>State</th><th>Cases</th></tr><tr><td>Ohio</td><td>3</td></tr></table>"
+    assert profile(page, "")[0].tables[0]["rows"] == 1
+    assert profile(b'[{"state": "Ohio", "cases": "3"}]', "")[0].format == "json"
+
+
+def _scored(folder: Path, rows: list[tuple[str, str, float]]) -> None:
+    lf.write_csv(
+        folder / lf.SCORED_CSV,
+        ["url", "kind", "text", "rule", "holds_data"],
+        [{"url": u, "kind": k, "text": "toy", "rule": "", "holds_data": s} for u, k, s in rows],
+    )
+
+
+def _trial(folder: Path, out: Path, get: lt.Get) -> dict[str, int]:
+    settings = lf.load_settings(FIXTURES)
+    assert settings is not None
+    return lt.trial(
+        folder, out, settings, ds.load_config(write_settings(folder)), stops=folder / "stops", get=get,
+        robots=None, pace=Pace(10, sleep=lambda s: None), today="2026-12-26",
+    )  # fmt: skip
+
+
+def _got(url: str, content: bytes) -> fetch.FetchResult:
+    return fetch.FetchResult(
+        url, url, 200, content, "text/csv", hashlib.sha256(content).hexdigest(), datetime.now(UTC)
+    )
+
+
+def test_the_best_new_links_are_each_fetched_once(tmp_path: Path) -> None:
+    _scored(
+        tmp_path,
+        [
+            (f"{HOST}/a.csv", "csv", 0.95),
+            (f"{HOST}/b.csv", "csv", 0.9),
+            (f"{HOST}/c.csv", "csv", 0.8),
+            (f"{HOST}/low.csv", "csv", 0.2),
+            (f"{HOST}/dash", "dashboard", 0.99),
+            ("https://files.example.com/x.csv", "csv", 0.99),
+        ],
+    )
+    asked: list[str] = []
+
+    def get(url: str, hosts: frozenset[str]) -> fetch.FetchResult:
+        asked.append(url)
+        assert hosts == frozenset({"www.example.gov"})
+        return _got(url, CSV)
+
+    out = tmp_path / "out"
+    counts = _trial(tmp_path, out, get)
+    assert asked == [f"{HOST}/a.csv", f"{HOST}/b.csv"]  # the cap is 2
+    assert counts["read"] == 2 and counts["recorded without a fetch"] == 2
+    rows = {r["url"]: r for r in discovery.read_csv(out / lt.TRIALS_CSV)}
+    sha = rows[f"{HOST}/a.csv"]["sha256"]
+    assert (out / "links" / "files" / f"{sha}.csv").read_bytes() == CSV
+    report = json.loads((out / "links" / "trials" / f"{sha}.json").read_text())
+    assert report["tables"][0]["rows"] == 5
+    assert rows[f"{HOST}/dash"]["status"] == "not fetched"
+
+    (tmp_path / lt.TRIALS_CSV).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / lt.TRIALS_CSV).write_bytes((out / lt.TRIALS_CSV).read_bytes())
+    asked.clear()
+    _trial(tmp_path, out, get)
+    assert asked == [f"{HOST}/c.csv"]
+
+
+def test_a_refusal_stops_the_host_and_is_recorded_for_every_job(tmp_path: Path) -> None:
+    _scored(tmp_path, [(f"{HOST}/a.csv", "csv", 0.95), (f"{HOST}/b.csv", "csv", 0.9)])
+    asked: list[str] = []
+
+    def get(url: str, hosts: frozenset[str]) -> fetch.FetchResult:
+        asked.append(url)
+        raise fetch.FetchRefused("blocked", "refused", status=403)
+
+    _trial(tmp_path, tmp_path / "out", get)
+    assert asked == [f"{HOST}/a.csv"]
+    assert stopped_until("www.example.gov", root=tmp_path / "stops")
+    rows = discovery.read_csv(tmp_path / "out" / lt.TRIALS_CSV)
+    assert [r["url"] for r in rows] == [f"{HOST}/a.csv"]  # the other keeps its turn

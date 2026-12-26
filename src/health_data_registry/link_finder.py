@@ -100,6 +100,14 @@ class Screen(Strict):
         return hashlib.sha256(json.dumps(block, sort_keys=True).encode()).hexdigest()[:12]
 
 
+class Trial(Strict):
+    """The trial pull: which scored links are fetched, how many a run, and the largest file kept."""
+
+    cutoff: float = Field(gt=0, le=1)
+    max_per_run: int = Field(ge=0, le=50)
+    max_bytes: int = Field(ge=1_000, le=50_000_000)
+
+
 class Settings(Strict):
     """``link_finder.yaml``."""
 
@@ -109,6 +117,7 @@ class Settings(Strict):
     nav_min_pages: int = Field(ge=2)
     skip_link_hosts: list[str]  # social and other sites that never hold the data
     screen: Screen
+    trial: Trial
 
 
 def load_settings(folder: Path) -> Settings | None:

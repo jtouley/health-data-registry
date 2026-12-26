@@ -518,7 +518,7 @@ def pages_to_open(pages: Sequence[ListedPage], checkpoint: Checkpoint) -> list[L
     return [*new, *changed, *again]
 
 
-def _refusal(err: BaseException) -> bool:
+def is_refusal(err: BaseException) -> bool:
     if not isinstance(err, FetchRefused):
         return False
     return err.code == "blocked" or (err.code in REFUSAL_CODES and err.status in {401, 403, 429})
@@ -531,7 +531,7 @@ def _reason(err: BaseException) -> str:
 
 
 @dataclass
-class _Run:
+class PageRun:
     """One run's state: the limits it keeps, what it did, and ``save``, called after every page load."""
 
     config: Config
@@ -539,7 +539,7 @@ class _Run:
     paced: Pace
     robots: BrowserRobots | None
     checkpoint: Checkpoint
-    save: Callable[[_Run], None] | None = None
+    save: Callable[[PageRun], None] | None = None
     clock: Callable[[], float] = time.monotonic
     opened: list[str] = field(default_factory=list)
     found: list[FoundDashboard] = field(default_factory=list)
@@ -583,7 +583,7 @@ class _Run:
         self.failures.append(PageFailure(url, reason))
         self.checkpoint.failed.pop(url, None)  # to the back of the line
         self.checkpoint.failed[url] = reason
-        if _refusal(err):
+        if is_refusal(err):
             self.stopped.add(_host(url))
         self.saved()
 
@@ -639,7 +639,7 @@ def scan(
 ) -> ScanResult:
     """Open queued pages with the browser fetcher: pace, cap, resume, and a reason for every failure."""
     checkpoint = previous or Checkpoint()
-    run = _Run(config, allowed_hosts, pace or Pace(config.pace_s), robots, checkpoint)
+    run = PageRun(config, allowed_hosts, pace or Pace(config.pace_s), robots, checkpoint)
     run.open_pages(pages, fetch)
     return ScanResult(run.opened, run.found, run.failures, checkpoint, tuple(sorted(run.stopped)), run.loads)
 
@@ -901,7 +901,7 @@ def _tab_queue(
     return [found for _, found in sorted(books.items(), key=order)]
 
 
-def list_tableau_tabs(run: _Run, queue: Sequence[FoundDashboard], fetch: FetchView, today: str) -> None:
+def list_tableau_tabs(run: PageRun, queue: Sequence[FoundDashboard], fetch: FetchView, today: str) -> None:
     """Open each Tableau workbook and record its tabs. Each load counts toward the run's cap. A workbook counts
     as listed only once its tabs are on the record."""
     for item in queue:
@@ -994,10 +994,10 @@ def weekly_run(
     day = (today or datetime.now(UTC).date()).isoformat()
     links = _link_log(settings, config, pages, previous, day)
 
-    def records(run: _Run) -> list[IndexRecord]:
+    def records(run: PageRun) -> list[IndexRecord]:
         return merge_index(prior, run.found, today=day, registry=registry, config=config)
 
-    def save(run: _Run) -> None:
+    def save(run: PageRun) -> None:
         write_index(out, records(run), run.failures)
         if run.robots is not None:
             _write_json(out / ROBOTS_OVERRIDDEN, run.robots.overridden)
@@ -1006,7 +1006,7 @@ def weekly_run(
         write_checkpoint(out / INDEX_DIR, run.checkpoint)
 
     record_settings(out, source)
-    run = _Run(config, allowed, pace or Pace(config.pace_s), robots, checkpoint, save, clock, links=links)
+    run = PageRun(config, allowed, pace or Pace(config.pace_s), robots, checkpoint, save, clock, links=links)
     run.open_pages(pages, fetch or browser_fetch_page(allowed))
     queue = _tab_queue(records(run), config, checkpoint)
     list_tableau_tabs(run, queue, fetch_view or browser_fetch_view(allowed), day)

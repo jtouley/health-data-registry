@@ -23,3 +23,7 @@ screen:
         state: A state.
         county: Counties.
         unknown: Can't tell.
+trial:
+  cutoff: 0.7
+  max_per_run: 2
+  max_bytes: 100000
