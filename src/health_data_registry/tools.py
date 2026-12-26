@@ -6238,7 +6238,8 @@ def get_series(
                 next_step=None if any(available.values()) else "Ask again without that subgroup.",
                 available=available,
                 # The figures left out for the question's words come first: one may be published for the group.
-                nearest_served=[*hints, *split_notes][:8],
+                # Lines that name a group to ask for come before "isn't shown" ones, so the cap never drops them.
+                nearest_served=[*hints, *sorted(split_notes, key=lambda n: "so it isn't shown" in n)][:8],
                 served_elsewhere=other_sources(
                     registry,
                     condition,
