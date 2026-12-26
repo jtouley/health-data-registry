@@ -39,6 +39,7 @@ class Table:
     name: str
     columns: list[str]
     rows: list[list[str]]
+    header_row: int = 1
 
     def records(self) -> list[dict[str, str]]:
         return [dict(zip(self.columns, r, strict=True)) for r in self.rows]
@@ -60,11 +61,11 @@ def _table(name: str, grid: Sequence[Sequence[str]]) -> Table | None:
         return None
     columns: list[str] = []
     for n, label in enumerate(grid[i], 1):
-        label = label.strip() or f"column {n}"
+        label = label if label.strip() else f"column {n}"
         columns.append(f"{label} ({n})" if label in columns else label)
     width = len(columns)
     body = [list(r[:width]) + [""] * (width - len(r)) for r in grid[i + 1 : i + 1 + MAX_ROWS]]
-    return Table(name, columns, [r for r in body if any(c.strip() for c in r)])
+    return Table(name, columns, [r for r in body if any(c.strip() for c in r)], i + 1)
 
 
 def _delimited(text: str, delimiter: str) -> list[list[str]]:

@@ -127,3 +127,15 @@ def test_a_refusal_stops_the_host_and_is_recorded_for_every_job(tmp_path: Path) 
     assert stopped_until("www.example.gov", root=tmp_path / "stops")
     rows = discovery.read_csv(tmp_path / "out" / lt.TRIALS_CSV)
     assert [r["url"] for r in rows] == [f"{HOST}/a.csv"]  # the other keeps its turn
+
+
+def test_a_person_level_file_is_kept_flagged_and_never_drafted(tmp_path: Path) -> None:
+    _scored(tmp_path, [(f"{HOST}/a.csv", "csv", 0.95), (f"{HOST}/b.csv", "csv", 0.9)])
+    counts = _trial(
+        tmp_path, tmp_path / "out", lambda url, hosts: _got(url, PEOPLE if "a.csv" in url else CSV)
+    )
+    rows = {r["url"]: r for r in discovery.read_csv(tmp_path / "out" / lt.TRIALS_CSV)}
+    assert (rows[f"{HOST}/a.csv"]["person_level"], rows[f"{HOST}/a.csv"]["draft"]) == ("yes", "")
+    drafted = rows[f"{HOST}/b.csv"]["draft"]
+    assert (tmp_path / "out" / "links" / "drafts" / drafted / "catalog" / f"{drafted}.yaml").is_file()
+    assert (counts["drafts"], counts["person-level"]) == (1, 1)

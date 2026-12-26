@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import os
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -21,11 +21,11 @@ from typing import Any, Final
 from urllib.parse import urlsplit
 
 from health_data_registry import dashboard_scan as ds
-from health_data_registry import discovery, private_settings
+from health_data_registry import discovery, link_drafts, private_settings
 from health_data_registry import link_finder as lf
 from health_data_registry.access import STOPS_ENV, record_stop, stopped_until
 from health_data_registry.fetch import FetchRefused, FetchResult
-from health_data_registry.link_profile import profile
+from health_data_registry.link_profile import Profile, Table, profile
 from health_data_registry.registry import is_government_host, load_registry
 from health_data_registry.sitemaps import BrowserRobots, Pace
 from health_data_registry.source_config import Fetching
@@ -95,10 +95,26 @@ def _keeping_refusals(get: Get, stops: Path) -> Get:
     return one
 
 
-def _keep(out: Path, row: Mapping[str, str], got: FetchResult, today: str) -> dict[str, Any]:
-    """Save the file and its report; the link's line of trials.csv."""
+def _draft(
+    out: Path, row: Mapping[str, str], sha256: str, found: Profile, encoding: str, tables: Sequence[Table],
+    publisher: str, today: str,
+) -> str:  # fmt: skip
+    """The draft's id, or empty: only a table the row guard read as population-level is drafted."""
+    if found.person_level != "no":
+        return ""
+    docs = link_drafts.documents(
+        found.format, encoding, tables, link=row, publisher=publisher, sha256=sha256, today=today
+    )
+    if docs is None:
+        return ""
+    folder = out / lf.LINKS_DIR / "drafts" / link_drafts.draft_id(row["url"], sha256)
+    return link_drafts.write_draft(folder, docs)
+
+
+def _keep(out: Path, row: Mapping[str, str], got: FetchResult, scan: ds.Config, today: str) -> dict[str, Any]:
+    """Save the file, its report and its draft; the link's line of trials.csv."""
     words = " ".join([row.get("text", ""), row.get("heading", ""), urlsplit(row["url"]).path])
-    found, _, _ = profile(got.content, words)
+    found, encoding, tables = profile(got.content, words)
     name = got.sha256 + _SUFFIX.get(found.format, ".bin")
     saved = out / lf.LINKS_DIR / "files" / name
     saved.parent.mkdir(parents=True, exist_ok=True)
@@ -112,9 +128,11 @@ def _keep(out: Path, row: Mapping[str, str], got: FetchResult, today: str) -> di
         **asdict(found),
     }
     ds.write_text(out / lf.LINKS_DIR / "trials" / f"{got.sha256}.json", json.dumps(report, indent=1) + "\n")
+    publisher = ds.publisher_for(scan, row["url"]) or (urlsplit(row["url"]).hostname or "")
+    draft = _draft(out, row, got.sha256, found, encoding, tables, publisher, today)
     return {
         "url": row["url"], "status": "read", "tried_at": today, "sha256": got.sha256, "format": found.format,
-        "person_level": found.person_level, "rows": sum(t["rows"] for t in found.tables), "note": found.note,
+        "person_level": found.person_level, "rows": sum(t["rows"] for t in found.tables), "draft": draft, "note": found.note,
     }  # fmt: skip
 
 
@@ -153,12 +171,13 @@ def trial(
             done.append({"url": url, "status": "refused or not read", "tried_at": today, "note": why})
             continue
         read += 1
-        done.append(_keep(out, row, got, today))
+        done.append(_keep(out, row, got, scan, today))
     before = discovery.read_csv(previous / TRIALS_CSV)
     lf.write_csv(out / TRIALS_CSV, COLUMNS, [*before, *done])
     return {
         "links tried": run.loads,
         "read": read,
+        "drafts": sum(bool(r.get("draft")) for r in done),
         "person-level": sum(r.get("person_level") == "yes" for r in done),
         "recorded without a fetch": sum(r["status"] == "not fetched" for r in done),
     }
