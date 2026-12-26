@@ -33,6 +33,7 @@ select
   "page_number" as "page_number",
   "row_number" as "row_number",
   "unplaced_text" as "unplaced_text",
+  "heading_printed" as "heading_printed",
   "is_total_row" as "is_total_row",
   "estimate_mark_meaning" as "estimate_mark_meaning",
   "_snapshot_id" as "snapshot_id",

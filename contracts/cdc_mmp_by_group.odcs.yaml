@@ -174,6 +174,14 @@ schema:
       IS NULL OR interval_high IS NULL)
     mustBe: 0
     description: A printed interval that is not a dash is always read into both its ends.
+  - id: one_everyone_row
+    type: sql
+    dimension: uniqueness
+    severity: error
+    query: SELECT COUNT(*) FROM (SELECT cycle_year, measure FROM {object} WHERE gender = 'All' AND sexual_orientation = 'All'
+      AND race_ethnicity = 'All' AND age_group = 'All' AND priority_population = 'All' GROUP BY ALL HAVING COUNT(*) > 1) d
+    mustBe: 0
+    description: 'One row for all adults for each outcome and cycle: a second would be a group row read as everyone.'
   - id: one_row_per_key
     type: sql
     dimension: uniqueness
@@ -224,8 +232,9 @@ schema:
     required: true
     primaryKey: true
     primaryKeyPosition: 3
-    description: The catalog's declared name for the outcome's columns, made of words the table's header prints over them
-      (each checked there); not the whole header. The 2021 and 2022 stigma tables head the column only 'Median'.
+    description: This registry's short name for the outcome's columns, made of words CDC's header prints over them (each checked
+      there); CDC's own heading is in heading_printed. 'not placed, outcome columns N' where a table's columns weren't headed
+      as declared.
     customProperties:
     - property: role
       value: dimension
@@ -271,13 +280,13 @@ schema:
     physicalType: VARCHAR
     logicalType: string
     required: true
-    description: 'The outcome under one name wherever the reports'' definitions agree, and who it is measured among. art_prescription,
-      sustained_viral_suppression, cd4_200_or_more (geometric mean CD4 count of 200 or more), good_self_rated_health, unstable_housing_or_homelessness
-      and food_insecurity: adults with diagnosed HIV. art_dose_adherence (all doses, past 30 days): those taking ART. unmet_need_mental_health:
-      those who needed mental health services. homeless_in_care (2015-2020): those who received HIV care in the past 12 months.
-      homeless: all adults (2020). high_risk_sex (2015-2018) and sex_without_prevention (2019-2020): sexually active persons.
-      unemployment: unemployed at the time of interview (2022: not counting those unable to work). hiv_stigma_2015_2018, hiv_stigma
-      (2019-2020, since diagnosis) and stigma_past_12_months (2019-2022) are three separate scores.'
+    description: 'This registry''s name for the outcome (not CDC''s), the same across reports where their headings and table
+      notes agree. Who each is measured among, only as a report''s own table heading or notes say it: unmet_need_mental_health,
+      those who indicated needing mental health services (2021-2022); homeless_in_care, those who received HIV care in the
+      past 12 months (2015-2020); unemployment, unemployed at the time of interview (the 2022 notes exclude persons unable
+      to work). For art_dose_adherence, high_risk_sex and sex_without_prevention the table notes don''t say who the percentage
+      is among: see the open questions. homeless_in_care, homeless (all, 2020) and unstable_housing_or_homelessness (2021
+      on) are different figures, as are hiv_stigma_2015_2018, hiv_stigma (2019-2020) and stigma_past_12_months (2019-2022).'
     quality:
     - id: measure_named
       dimension: conformity
@@ -726,6 +735,17 @@ schema:
       value: unplaced_text
     - property: mayBeEmpty
       value: true
+  - name: heading_printed
+    physicalType: VARCHAR
+    logicalType: string
+    required: false
+    description: CDC's own header words over the outcome's three columns, in reading order, footnote letters included. 'outcome'
+      and 'measure' are this registry's names for it, not CDC's.
+    customProperties:
+    - property: role
+      value: attribute
+    - property: sourceField
+      value: heading_printed
   - name: document_url
     physicalType: VARCHAR
     logicalType: string
@@ -783,6 +803,12 @@ customProperties:
       both are kept in estimate_mark.
 - property: openQuestions
   value:
+  - Who is ART dose adherence a percentage of? The by-group tables' notes give only the 30 days and '100% adherence'; another
+    table of the same reports (ART adherence) is titled 'among persons taking ART'.
+  - Who are 'high-risk sex' (2015-2018) and 'sex without using an HIV prevention strategy' (2019-2020) percentages of? The
+    by-group table notes define the behaviour, not the denominator; elsewhere the reports say 'among sexually active persons'.
+  - The 2015-2018 by-group tables' notes give no time window for ART prescription or the CD4 count; from 2019 they say the
+    12 months before interview.
   - 2015-2018 reports head a score 'HIV stigma' with no time frame in their table notes. It is kept as its own series (hiv_stigma_2015_2018),
     not joined to the 2019 and 2020 measures unless CDC says in print that they are comparable.
   - 2021 Table 9a prints '>50' for the oldest age group. Is it a misprint of '≥50'? Kept as printed.

@@ -17,11 +17,12 @@ page is read from where its words sit:
    wrapped. A line of values with no label finishes an interval broken after its dash, or is the values of a label
    printed just above it. A line the catalog declares (label_below) finishes the label of the row above.
 6. A word that is not a value, two values in one column, a row with no label or heading and a label with no values
-   are kept on their row as unplaced, never dropped or guessed.
+   are kept on their row as unplaced, never dropped or guessed. A column not headed as declared marks every row of
+   its table, so none of its figures is served under an outcome.
 
 Every text is kept as printed, footnote letters included. A wrapped interval is joined; nothing else is changed.
-A table that isn't found, is found twice, or whose header, columns, "Total" row or row count aren't as declared is
-refused by name; the saved report stays.
+A table that isn't found, is found twice, or whose "No." columns, value columns, "Total" row or row count aren't
+as declared is refused by name; the saved report stays.
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ from health_data_registry.adapters.pdf_tables import PageGeometry, PdfLayoutErro
 
 _VALUE = re.compile(r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\*?|[—–]|\d+(?:\.\d+)?–(?:\d+(?:\.\d+)?)?\*?")
 _TOTAL = "Total"
+_CAPTION_END = re.compile(r"(?<![0-9])(?:19|20)[0-9][0-9](?: \(cont\))?$")
 _COUNT_HEADER = "No."
 _BASELINE = 2.5  # points: words whose bottoms differ by less share a line
 _SHORT = 0.75  # of a line's height: what a raised footnote letter is at most
@@ -85,6 +87,8 @@ class TitledRow:
     label: str
     cells: list[str | None]
     unplaced: list[str] = field(default_factory=list)  # what of the row couldn't be placed, as printed or why
+    headed: tuple[str, ...] = ()  # each outcome's header words as printed over its columns
+    misheaded: str | None = None  # why the table's columns can't be told apart by their headings
 
 
 Line = tuple[int, list[Word]]  # (page number, its words)
@@ -99,7 +103,7 @@ class _Block:
     columns: tuple[float, ...]
     edge: Callable[[Word], float]  # the side of a value its column is told by
     label_right: float
-    header: frozenset[str]  # its header words, which a table that runs on to another page may print again
+    header: frozenset[str]  # its header lines, which a table that runs on to another page may print again
     first_page: int  # the page its header is on
     section: str = ""
     pending: str = ""
@@ -149,13 +153,8 @@ class _Block:
         self.rows.append(TitledRow(page, self.block, self.section, label, cells, unplaced))
 
     def _repeated_header(self, line: Sequence[Word]) -> bool:
-        """Is this the header again, over the columns, where a table runs on to another page: every word one of
-        the header's, give or take a footnote letter, and no value among them unless it is the "No." line."""
-        if not all(w.x0 >= self.label_right and _header_word(w.text, self.header) for w in line):
-            return False
-        return any(w.text.startswith(_COUNT_HEADER) for w in line) or not any(
-            _VALUE.fullmatch(w.text) for w in line
-        )
+        """Is this one of the header's lines again, whole, where a table runs on to another page."""
+        return _squeezed(_text(line)) in self.header
 
     def _label_only(self, page: int, label: str) -> None:
         if (
@@ -242,13 +241,6 @@ def _raised_over(mark: Word, word: Word) -> bool:
         and mark.top >= word.top - _BASELINE
         and mark.bottom > word.top + _BASELINE
     )
-
-
-def _header_word(text: str, header: frozenset[str]) -> bool:
-    """Is ``text`` a header word, with or without the footnote letter one printing sets on it."""
-    if text in header or (text[-1:].isalpha() and text[:-1] in header):
-        return True
-    return any(h[-1:].isalpha() and h[:-1] == text for h in header)
 
 
 def _squeezed(text: str) -> str:
@@ -342,25 +334,31 @@ def _says(words: Sequence[str], parts: Sequence[str]) -> bool:
     return all(any(part in w for w in words) for part in parts)
 
 
-def _check_header(spec: TitledSpec, outcomes: Sequence[Outcome], spans: Sequence[list[str]]) -> None:
-    """Each declared outcome is named over its own columns, with the kinds of column it declares, and no longer
-    declared name is printed there too."""
+def _misheading(spec: TitledSpec, outcomes: Sequence[Outcome], spans: Sequence[list[str]]) -> str | None:
+    """Why a block's columns aren't headed as declared, or None: each declared outcome named over its own columns,
+    with the kinds of column it declares, and no longer declared name printed there."""
     for outcome, words in zip(outcomes, spans, strict=True):
-        where = f"{spec.table} (page {spec.pages[0]})"
         kind = outcome.estimate_header or _HEADS[outcome.estimate]
         needed = [*outcome.name.split(), kind, _HEADS[outcome.interval]]
         if missing := [part for part in needed if not _says(words, [part])]:
-            raise PdfLayoutError(
-                f"{where}: {missing[0]!r} of the declared outcome {outcome.name!r} is not in the header over its "
-                "columns"
+            return (
+                f"table not placed: {missing[0]!r} of the declared outcome {outcome.name!r} is not in the header "
+                "over its columns"
             )
         own = set(outcome.name.split())
         for other in outcomes:
             extra = set(other.name.split()) - own
             if extra and own < set(other.name.split()) and _says(words, sorted(extra)):
-                raise PdfLayoutError(
-                    f"{where}: the columns declared {outcome.name!r} are headed {other.name!r}"
-                )
+                return f"table not placed: the columns declared {outcome.name!r} are headed {other.name!r}"
+    return None
+
+
+def _headings(band: Sequence[Line], caption_x: float) -> list[list[Word]]:
+    """A header band's lines of column headings: those below the caption, which ends with its year, and set in
+    from the caption's own margin."""
+    ended = [i for i, (_, line) in enumerate(band) if _CAPTION_END.search(_text(line))]
+    below = band[ended[-1] + 1 :] if ended else band
+    return [line for _, line in below if line[0].x0 > caption_x + _LABEL_INDENT]
 
 
 def _first_heading(spec: TitledSpec, lines: Sequence[Line], start: int) -> int:
@@ -372,42 +370,61 @@ def _first_heading(spec: TitledSpec, lines: Sequence[Line], start: int) -> int:
     return found
 
 
+def _last_row(spec: TitledSpec, lines: Sequence[Line], start: int) -> int:
+    """Where a block's "Total" row is: the block's columns come from its own values, the total row's among them."""
+    end = next((i for i in range(start, len(lines)) if lines[i][1][0].text == _TOTAL), None)
+    if end is None:
+        raise PdfLayoutError(f"{spec.table} (page {spec.pages[0]}): no {_TOTAL!r} row ends the rows")
+    return end
+
+
+def _read_block(
+    spec: TitledSpec, lines: Sequence[Line], number: int, at: int
+) -> tuple[list[TitledRow], str | None, int]:
+    """One header block and the rows under it: its rows, why its headings don't match, and where it ends."""
+    outcomes = spec.blocks[number]
+    first = _first_heading(spec, lines, at)
+    band = lines[at:first]
+    if number == 0 and _squeezed(spec.title) not in _squeezed(" ".join(_text(line) for _, line in band)):
+        raise PdfLayoutError(f"page {spec.pages[0]}: {spec.table} is not titled {spec.title!r}")
+    counts = _counts(spec, outcomes, band)
+    label_right = counts[0].x0 - _LABEL_GAP
+    end = _last_row(spec, lines, first)
+    values = [
+        w
+        for _, line in lines[first : end + 1]
+        for w in line
+        if w.x0 >= label_right and _VALUE.fullmatch(w.text)
+    ]
+    columns, edge = _columns(spec, values, _CELLS * len(outcomes))
+    # the header's own lines: the caption starts at the labels' margin and reads across the columns
+    headings = _headings(band, lines[0][1][0].x0)
+    spans = _spans(counts, columns, [w for line in headings for w in line])
+    printed = frozenset(_squeezed(_text(line)) for line in headings)
+    block = _Block(spec, number, columns, edge, label_right, printed, lines[first - 1][0])
+    at = first
+    while at < len(lines) and block.read(*lines[at]):
+        at += 1
+    if not block.totalled:
+        raise block.refuse(f"the rows stop before the {_TOTAL!r} row")
+    for row in block.rows:
+        row.headed = tuple(" ".join(words) for words in spans)
+    return block.rows, _misheading(spec, outcomes, spans), at
+
+
 def parse_titled(pages: Sequence[PageGeometry], spec: TitledSpec) -> list[TitledRow]:
     lines = _stream(pages, spec)
     rows: list[TitledRow] = []
+    misheaded: str | None = None
     at = 0
-    for number, outcomes in enumerate(spec.blocks):
-        first = _first_heading(spec, lines, at)
-        band = lines[at:first]
-        if number == 0 and _squeezed(spec.title) not in _squeezed(" ".join(_text(line) for _, line in band)):
-            raise PdfLayoutError(f"page {spec.pages[0]}: {spec.table} is not titled {spec.title!r}")
-        counts = _counts(spec, outcomes, band)
-        label_right = counts[0].x0 - _LABEL_GAP
-        end = next(
-            (i for i in range(first, len(lines)) if lines[i][1][0].text == _TOTAL), None
-        )  # the block's columns come from its own values, the total row's among them
-        if end is None:
-            raise PdfLayoutError(f"{spec.table} (page {spec.pages[0]}): no {_TOTAL!r} row ends the rows")
-        values = [
-            w
-            for _, line in lines[first : end + 1]
-            for w in line
-            if w.x0 >= label_right and _VALUE.fullmatch(w.text)
-        ]
-        columns, edge = _columns(spec, values, _CELLS * len(outcomes))
-        # the header's own lines: the caption starts at the labels' margin and reads across the columns
-        header = [w for _, line in band if line[0].x0 > lines[0][1][0].x0 + _LABEL_INDENT for w in line]
-        _check_header(spec, outcomes, _spans(counts, columns, header))
-        words = frozenset(w.text for w in header if len(w.text) > 1 or w.text == "%")
-        block = _Block(spec, number, columns, edge, label_right, words, lines[first - 1][0])
-        at = first
-        while at < len(lines) and block.read(*lines[at]):
-            at += 1
-        if not block.totalled:
-            raise block.refuse(f"the rows stop before the {_TOTAL!r} row")
-        rows += block.rows
+    for number in range(len(spec.blocks)):
+        found, why, at = _read_block(spec, lines, number, at)
+        rows += found
+        misheaded = misheaded or why
     if len(rows) != spec.rows:
         raise PdfLayoutError(
             f"{spec.table} (page {spec.pages[0]}): {len(rows)} rows read, the catalog declares {spec.rows}"
         )
+    for row in rows:
+        row.misheaded = misheaded  # one column out of place marks the whole table
     return rows

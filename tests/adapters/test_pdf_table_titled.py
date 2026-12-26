@@ -138,11 +138,6 @@ def test_words_left_of_the_captions_margin_are_not_the_tables() -> None:
     [
         ({"table": "Table 10"}, "captions starting Table 10"),
         ({"title": "Another outcome"}, "is not titled"),
-        ({"blocks": ((Outcome("Unemployment"),),)}, "is not in the header over its columns"),
-        (
-            {"blocks": ((Outcome("Unstable housing", estimate="median"),),)},
-            "is not in the header over its columns",
-        ),
         ({"blocks": ((Outcome("Unstable housing"), Outcome("Unstable housing")),)}, "2 declared outcomes"),
         ({"headings": compile_pattern("Race")}, "no declared section heading"),
         ({"rows": 5}, "Table 9 .page 1.: 4 rows read, the catalog declares 5"),
@@ -217,16 +212,31 @@ def two_outcomes(left: str, right: str) -> list[Word]:
 def test_each_outcome_is_named_over_its_own_columns() -> None:
     words = two_outcomes("Employment", "Housing")
     right = spec(blocks=((Outcome("Employment"), Outcome("Housing")),), rows=1)
-    assert parse_titled([page(words)], right)[0].cells == ["1", "1.0", "0.5–1.5", "2", "2.0", "1.5–2.5"]
-    with pytest.raises(PdfLayoutError, match="is not in the header over its columns"):
-        parse_titled([page(words)], spec(blocks=((Outcome("Housing"), Outcome("Employment")),), rows=1))
+    (row,) = parse_titled([page(words)], right)
+    assert (row.cells, row.misheaded) == (["1", "1.0", "0.5–1.5", "2", "2.0", "1.5–2.5"], None)
+    assert row.headed[0].startswith("Employment") and row.headed[1].startswith("Housing")
+
+
+@pytest.mark.parametrize(
+    "outcomes",
+    [
+        (Outcome("Housing"), Outcome("Employment")),  # swapped
+        (Outcome("Employment"), Outcome("Unemployment")),  # a heading the report doesn't print
+        (Outcome("Employment", estimate="median"), Outcome("Housing")),  # not the column it declares
+    ],
+)
+def test_columns_not_headed_as_declared_mark_the_whole_table(outcomes: tuple[Outcome, ...]) -> None:
+    words = two_outcomes("Employment", "Housing")
+    (row,) = parse_titled([page(words)], spec(blocks=(outcomes,), rows=1))
+    assert str(row.misheaded).startswith("table not placed")
+    assert row.cells == ["1", "1.0", "0.5–1.5", "2", "2.0", "1.5–2.5"]  # kept, never dropped
 
 
 def test_a_shorter_name_is_not_read_under_the_longer_header() -> None:
     words = two_outcomes("HIV stigma past", "HIV stigma")
     short_first = ((Outcome("HIV stigma"), Outcome("HIV stigma past")),)
-    with pytest.raises(PdfLayoutError, match="are headed 'HIV stigma past'"):
-        parse_titled([page(words)], spec(blocks=short_first, rows=1))
+    (row,) = parse_titled([page(words)], spec(blocks=short_first, rows=1))
+    assert "are headed 'HIV stigma past'" in str(row.misheaded)
 
 
 def test_a_wrapped_number_that_the_caption_also_holds_is_joined_not_dropped() -> None:

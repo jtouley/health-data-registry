@@ -80,9 +80,9 @@ models:
         name: fct_cdc_mmp_by_group_table_number_not_null
   - name: outcome
     data_type: varchar
-    description: The catalog's declared name for the outcome's columns, made of words the table's header prints
-      over them (each checked there); not the whole header. The 2021 and 2022 stigma tables head the column only
-      'Median'.
+    description: This registry's short name for the outcome's columns, made of words CDC's header prints over them
+      (each checked there); CDC's own heading is in heading_printed. 'not placed, outcome columns N' where a table's
+      columns weren't headed as declared.
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -133,14 +133,14 @@ models:
       missing_codes: []
   - name: measure
     data_type: varchar
-    description: 'The outcome under one name wherever the reports'' definitions agree, and who it is measured among.
-      art_prescription, sustained_viral_suppression, cd4_200_or_more (geometric mean CD4 count of 200 or more),
-      good_self_rated_health, unstable_housing_or_homelessness and food_insecurity: adults with diagnosed HIV. art_dose_adherence
-      (all doses, past 30 days): those taking ART. unmet_need_mental_health: those who needed mental health services.
-      homeless_in_care (2015-2020): those who received HIV care in the past 12 months. homeless: all adults (2020).
-      high_risk_sex (2015-2018) and sex_without_prevention (2019-2020): sexually active persons. unemployment: unemployed
-      at the time of interview (2022: not counting those unable to work). hiv_stigma_2015_2018, hiv_stigma (2019-2020,
-      since diagnosis) and stigma_past_12_months (2019-2022) are three separate scores.'
+    description: 'This registry''s name for the outcome (not CDC''s), the same across reports where their headings
+      and table notes agree. Who each is measured among, only as a report''s own table heading or notes say it:
+      unmet_need_mental_health, those who indicated needing mental health services (2021-2022); homeless_in_care,
+      those who received HIV care in the past 12 months (2015-2020); unemployment, unemployed at the time of interview
+      (the 2022 notes exclude persons unable to work). For art_dose_adherence, high_risk_sex and sex_without_prevention
+      the table notes don''t say who the percentage is among. homeless_in_care, homeless (all, 2020) and unstable_housing_or_homelessness
+      (2021 on) are different figures, as are hiv_stigma_2015_2018, hiv_stigma (2019-2020) and stigma_past_12_months
+      (2019-2022).'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -474,6 +474,17 @@ models:
       logical_type: string
       physical_type: VARCHAR
       source_field: unplaced_text
+      unit: null
+      codes: []
+      missing_codes: []
+  - name: heading_printed
+    data_type: varchar
+    description: CDC's own header words over the outcome's three columns, in reading order, footnote letters included.
+      'outcome' and 'measure' are this registry's names for it, not CDC's.
+    meta:
+      logical_type: string
+      physical_type: VARCHAR
+      source_field: heading_printed
       unit: null
       codes: []
       missing_codes: []

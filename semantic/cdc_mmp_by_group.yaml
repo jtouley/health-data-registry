@@ -105,7 +105,7 @@ measures:
   description: 'Upper end of the printed range: a 95% interval, or the upper quartile for 2015-2018.'
 metrics:
 - name: art_prescription
-  description: CDC MMP weighted percentage of U.S. adults with diagnosed HIV with prescribed ART in the past 12 months (medical record), as published, with its 95% interval.
+  description: CDC MMP weighted percentage of U.S. adults with diagnosed HIV with a prescription of ART, as published, with its 95% interval.
   measure: percent
   aggregation: none
   exclude_total_rows: false
@@ -115,7 +115,7 @@ metrics:
     lower: percent_lower
     upper: percent_upper
 - name: art_dose_adherence
-  description: CDC MMP weighted percentage of U.S. adults with diagnosed HIV with taking every ART dose in the past 30 days, among those taking ART, as published, with its 95% interval.
+  description: CDC MMP weighted percentage of U.S. adults with diagnosed HIV with 100% ART dose adherence in the past 30 days, as published, with its 95% interval.
   measure: percent
   aggregation: none
   exclude_total_rows: false
@@ -135,7 +135,7 @@ metrics:
     lower: percent_lower
     upper: percent_upper
 - name: cd4_200_or_more
-  description: CDC MMP weighted percentage of U.S. adults with diagnosed HIV with a geometric mean CD4 count of 200 or more in the past 12 months, as published, with its 95% interval.
+  description: CDC MMP weighted percentage of U.S. adults with diagnosed HIV with a geometric mean CD4 count of 200 or more, as published, with its 95% interval.
   measure: percent
   aggregation: none
   exclude_total_rows: false
@@ -216,7 +216,7 @@ metrics:
     lower: percent_lower
     upper: percent_upper
 - name: high_risk_sex
-  description: CDC MMP weighted percentage of U.S. adults with diagnosed HIV with high-risk sex, among sexually active persons, as the 2015-2018 reports define it, as published, with its 95% interval.
+  description: CDC MMP weighted percentage of U.S. adults with diagnosed HIV with high-risk sex, as the 2015-2018 reports define it, as published, with its 95% interval.
   measure: percent
   aggregation: none
   exclude_total_rows: false
@@ -226,8 +226,7 @@ metrics:
     lower: percent_lower
     upper: percent_upper
 - name: sex_without_prevention
-  description: CDC MMP weighted percentage of U.S. adults with diagnosed HIV with sex without using an HIV prevention strategy, among sexually active persons (2019 and 2020 cycles), as published, with its
-    95% interval.
+  description: CDC MMP weighted percentage of U.S. adults with diagnosed HIV with sex without using an HIV prevention strategy (2019 and 2020 cycles), as published, with its 95% interval.
   measure: percent
   aggregation: none
   exclude_total_rows: false
@@ -268,7 +267,7 @@ metrics:
     upper: score_upper
 series:
 - condition: HIV
-  label: 'Adults with diagnosed HIV: prescribed ART in the past 12 months (medical record) (%), United States (CDC Medical Monitoring Project)'
+  label: 'Adults with diagnosed HIV: a prescription of ART (%), United States (CDC Medical Monitoring Project)'
   metric: art_prescription
   measure: percent
   filters:
@@ -286,7 +285,7 @@ series:
   - prescription
   - prescribed
 - condition: HIV
-  label: 'Adults with diagnosed HIV: taking every ART dose in the past 30 days, among those taking ART (%), United States (CDC Medical Monitoring Project)'
+  label: 'Adults with diagnosed HIV: 100% ART dose adherence in the past 30 days (%), United States (CDC Medical Monitoring Project)'
   metric: art_dose_adherence
   measure: percent
   filters:
@@ -320,7 +319,7 @@ series:
   - viral load
   - sustained
 - condition: HIV
-  label: 'Adults with diagnosed HIV: a geometric mean CD4 count of 200 or more in the past 12 months (%), United States (CDC Medical Monitoring Project)'
+  label: 'Adults with diagnosed HIV: a geometric mean CD4 count of 200 or more (%), United States (CDC Medical Monitoring Project)'
   metric: cd4_200_or_more
   measure: percent
   filters:
@@ -446,7 +445,7 @@ series:
   - hunger
   - food insecurity
 - condition: HIV
-  label: 'Adults with diagnosed HIV: high-risk sex, among sexually active persons, as the 2015-2018 reports define it (%), United States (CDC Medical Monitoring Project)'
+  label: 'Adults with diagnosed HIV: high-risk sex, as the 2015-2018 reports define it (%), United States (CDC Medical Monitoring Project)'
   metric: high_risk_sex
   measure: percent
   filters:
@@ -461,7 +460,7 @@ series:
   - high-risk sex
   - sexual risk
 - condition: HIV
-  label: 'Adults with diagnosed HIV: sex without using an HIV prevention strategy, among sexually active persons (2019 and 2020 cycles) (%), United States (CDC Medical Monitoring Project)'
+  label: 'Adults with diagnosed HIV: sex without using an HIV prevention strategy (2019 and 2020 cycles) (%), United States (CDC Medical Monitoring Project)'
   metric: sex_without_prevention
   measure: percent
   filters:

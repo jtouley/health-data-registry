@@ -34,6 +34,7 @@ select
   CASE WHEN regexp_full_match(trim("page_number"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("page_number") AS BIGINT) WHEN regexp_full_match(trim("page_number"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("page_number") AS DOUBLE) = trunc(TRY_CAST(trim("page_number") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("page_number") AS DOUBLE) AS BIGINT) END END AS "page_number",
   CASE WHEN regexp_full_match(trim("row_number"), '\s*[-+]?(\d+(\.0*)?|\.0+)\s*') THEN TRY_CAST(trim("row_number") AS BIGINT) WHEN regexp_full_match(trim("row_number"), '\s*[-+]?(\d+(\.\d*)?|\.\d+)[eE][-+]?\d+\s*') THEN CASE WHEN TRY_CAST(trim("row_number") AS DOUBLE) = trunc(TRY_CAST(trim("row_number") AS DOUBLE)) THEN TRY_CAST(TRY_CAST(trim("row_number") AS DOUBLE) AS BIGINT) END END AS "row_number",
   "unplaced_text" AS "unplaced_text",
+  "heading_printed" AS "heading_printed",
   CASE WHEN trim("document_url") <> '' THEN "document_url" END AS "document_url",
   CASE WHEN trim("document_sha256") <> '' THEN "document_sha256" END AS "document_sha256",
   TRY_CAST(TRY_CAST(NULLIF(trim("document_retrieved_at"), '') AS TIMESTAMP) AS TIMESTAMP) AS "document_retrieved_at",

@@ -1471,6 +1471,7 @@ TITLED_FIELDS: Final[tuple[str, ...]] = (
     "page_number",
     "row_number",
     "unplaced_text",
+    "heading_printed",
 )
 # What a pdf_table row read by ``cells: lines`` holds beside LONG_FIELDS, each as printed (adapters/pdf_lines.py): the
 # table's title, the heading above the block, the label the block's own is set in under, the block's label, the
@@ -1734,7 +1735,14 @@ class PdfTableConfig(Strict):
     def added_fields(self) -> list[str]:
         """The metadata this source's table adds to each row, which the contract must declare."""
         if self.table.cells == "titled":
-            return ["page_number", "row_number", "estimate_type", "interval_type", "unplaced_text"]
+            return [
+                "page_number",
+                "row_number",
+                "estimate_type",
+                "interval_type",
+                "unplaced_text",
+                "heading_printed",
+            ]
         return ["page_number", "row_number"] if self.table.cells == "lines" else []
 
     @field_validator("index_link_pattern")

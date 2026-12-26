@@ -75,7 +75,7 @@ from health_data_registry.adapters.pdf_tables import (
     parse_tables,
     read_pdf,
 )
-from health_data_registry.adapters.pdf_titled import Outcome, TitledSpec, parse_titled
+from health_data_registry.adapters.pdf_titled import Outcome, TitledRow, TitledSpec, parse_titled
 from health_data_registry.adapters.reconcile import FAILED_CHECKS, Row, as_text, failed_cells
 from health_data_registry.isolation import (
     DEFAULT_REPLY_MB,
@@ -306,6 +306,19 @@ def _titled_spec(declared: PdfTitled, t: PdfTitledTable) -> TitledSpec:
     )
 
 
+def _titled_rows(t: PdfTitledTable, row: TitledRow, before: int) -> Iterator[tuple[str | None, ...]]:
+    """One printed row as TITLED_FIELDS, a record for each outcome; ``before``: the records already read."""
+    for k, o in enumerate(t.blocks[row.block]):
+        count, estimate, interval = row.cells[3 * k : 3 * k + 3]
+        # a table not headed as declared: its columns are numbered, never named
+        name = o.name if row.misheaded is None else f"not placed, outcome columns {k + 1}"
+        unplaced = [*row.unplaced, *([row.misheaded] if row.misheaded else [])]
+        yield (
+            t.table, t.title, row.section, row.label, name, count, estimate, interval, o.estimate, o.interval,
+            str(row.page), str(before + k + 1), "; ".join(unplaced) or None, row.headed[k],
+        )  # fmt: skip
+
+
 def _read_titled(
     cfg: PdfTableConfig, declared: PdfTitled, content: bytes, uses: Sequence[ExtensionUse], url: str
 ) -> Document:
@@ -326,12 +339,7 @@ def _read_titled(
     out: list[dict[str, str | None]] = []
     for t in tables:
         for row in parse_titled(geometry, _titled_spec(declared, t)):
-            for k, o in enumerate(t.blocks[row.block]):
-                count, estimate, interval = row.cells[3 * k : 3 * k + 3]
-                said = (
-                    t.table, t.title, row.section, row.label, o.name, count, estimate, interval, o.estimate,
-                    o.interval, str(row.page), str(len(out) + 1), "; ".join(row.unplaced) or None,
-                )  # fmt: skip
+            for said in _titled_rows(t, row, len(out)):
                 out.append({**dict(zip(TITLED_FIELDS, said, strict=True)), **facts})
     fields = [*TITLED_FIELDS, *facts]
     return Document(records=out, table=GuardTable(url or "report", fields, out))
