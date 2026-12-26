@@ -6,7 +6,7 @@ our own.
 
 | Workflow | What it does | Schedule (UTC) | Writes to |
 |---|---|---|---|
-| [`refresh.yml`](../../.github/workflows/refresh.yml) | Fetches each public source in its own job, keeps a failed one at its last good pull, then publishes and tags one immutable `release-<date>` | Tuesday 06:17 | Public dataset `jtouley/health-data-registry`; private raw archive; an issue on failure |
+| [`refresh.yml`](../../.github/workflows/refresh.yml) | Fetches the public sources, one job per publisher host, keeps a failed one at its last good pull, then publishes and tags one immutable `release-<date>` | Tuesday 06:17 | Public dataset `jtouley/health-data-registry`; private raw archive; an issue on failure |
 | [`crawl-croi.yml`](../../.github/workflows/crawl-croi.yml) | Indexes CROI abstracts at CROI's robots.txt crawl delay, in slices of ~4.7 h | 00:23, 06:23, 12:23, 18:23 daily | Three private datasets (state, metadata, text) |
 | [`crawl-doi.yml`](../../.github/workflows/crawl-doi.yml) | Harvests each DOI-published conference in the catalog (IDWeek, SHEA, APIC, ICID and others), one job per conference | Wednesday 03:41 | One private dataset per conference |
 | [`keep-live.yml`](../../.github/workflows/keep-live.yml) | Reads each source that is read live and keeps its intermediate and mart tables privately (`ingest --scheduled`), never raw | 08:41 daily and after each Space deploy; each source when due | One private dataset, a folder per source |
@@ -70,14 +70,17 @@ ends green with a notice and does nothing. Each starts working on its next run a
 1. **plan** lists the sources whose catalog entry says `hosting: public`. That field defaults to `private`,
    and `hosting: public` is refused for a licence that doesn't allow redistribution. WHO GHO and other
    restricted sources are never fetched here; the server reads them live.
-2. **fetch** runs one job per source, shown as `Host group (<host>) / Fetch (<source>)`, with `fail-fast: false`, so one
-   broken publisher doesn't stop the others. `plan` groups the sources by host (a Socrata source is a group of its
-   own, since many share one API portal) and `fetch` calls `fetch-sources.yml` once per group, which runs the
-   group's sources one at a time, so our pace for a host holds across sources. "Re-run failed jobs" reruns only the
-   sources that failed. On main each job takes the source's failure streak from the hand-off bucket
+2. **fetch** runs one job per publisher host, shown as `Fetch (<host>)`, which reads that host's sources one after the
+   other (`scripts/fetch_group.py`), so our pace for a host holds across sources and none waits for a runner of its
+   own. A host that allows several readers at once is shared over as many jobs as the plan step's `SPLIT` gives it.
+   Each source has its own lake, 30 minutes (its second tries included) and its own result; all of a host's
+   sources share 90. A host that refuses two in a row isn't asked for the rest. For the results: one that fails or hangs stops neither the
+   others nor their hand-off, and the job ends red naming it, with why, in one annotation that the crawl report
+   reads. "Re-run failed jobs" fetches only the sources that run's bucket folder doesn't hold yet. The step that
+   reads publishers holds no token. On main the job takes each source's failure streak from the hand-off bucket
    (`streaks/<source>.json`) before the fetch, and keeps or removes it afterwards, so that 8 weeks of continuous
    failure makes the source dormant: it is then not asked, and the release holds its last good pull until someone
-   deletes that file. Each job starts from an empty lake, fetches fresh from the publisher, checks that the publisher still
+   deletes that file. Each source starts from an empty lake, fetches fresh from the publisher, checks that the publisher still
    serves every field the contract reads, and hands its lake to the later jobs through a private Hugging Face
    bucket (below). A full load of a Socrata source is also compared with the publisher's own row count (under the
    source's filter) and last-change time, asked once its pages are in (`crawl._read_checked`). If the count differs

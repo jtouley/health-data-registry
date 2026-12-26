@@ -1,10 +1,11 @@
-# Weekly refresh: fetch each public source in its own job, then publish one immutable release to the hub.
+# Weekly refresh: fetch each public source, one job per publisher host, then publish one immutable release to the hub.
 #
 #   plan     lists the sources whose catalog entry says `hosting: public` (which needs a licence that allows
 #            redistribution); every other source is private or read live and is never fetched here
-#   fetch    one job per source (fetch-sources.yml, called once per group, fail-fast off; a group's sources run
-#            one at a time, so sources on one host never read it at once): fresh fetch into an empty lake, checked
-#            against its contract and handed to the later jobs through a private Hugging Face bucket (handoff.py);
+#   fetch    one job per publisher host (scripts/fetch_group.py; fail-fast off), its sources one after the other, so
+#            sources on one host never read it at once: each is a fresh fetch into an empty lake of its own, checked
+#            against its contract and handed to the later jobs through a private Hugging Face bucket (handoff.py),
+#            whatever becomes of the others. The hosts in the plan step's SPLIT allow several readers at once;
 #            nothing is restored from the Actions cache, and no raw bytes or records go into an artifact (the
 #            repository is public)
 #   last-good  for each public source with no new pull (its fetch failed, or the run asked for other sources), its
@@ -76,8 +77,8 @@ jobs:
     timeout-minutes: 10
     outputs:
       sources: ${{ steps.list.outputs.sources }} # the ones to pull now
-      groups: ${{ steps.list.outputs.groups }} # the same, by host: lists of sources pulled one at a time
-      hosts: ${{ steps.list.outputs.hosts }} # the groups' names
+      groups: ${{ steps.list.outputs.groups }} # the same by host, each a list of sources pulled one at a time
+      names: ${{ steps.list.outputs.names }} # the groups' names
       public: ${{ steps.list.outputs.public }} # every source the release must hold
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -94,6 +95,9 @@ jobs:
         id: list
         env:
           ONLY: ${{ inputs.source }}
+          # How many jobs share a host's sources, where not one. data.cdc.gov, CDC's data portal, was read by one
+          # job per source, 42 side by side, in the refresh of 25 December 2026, and every one passed.
+          SPLIT: '{"data.cdc.gov": 4}'
         run: |
           uv run --no-sync python - <<'PY'
           import json, os, sys
@@ -106,39 +110,87 @@ jobs:
               print(f"::error::Not public sources: {unknown!r}; choose from {', '.join(public)}")
               sys.exit(1)
           print("sources:", ", ".join(asked or public))
-          # One group per host, so our pace for a host holds across sources. A Socrata source is a group of its
-          # own: many share one API portal, and queueing them would make the refresh much longer.
-          groups = {}
+          # One group per host, so our pace for a host holds across sources, but for a host in SPLIT.
+          hosts, groups = {}, {}
           for source in asked or public:
-              read = reg.get(source).entry.source
-              groups.setdefault(source if read.kind == "socrata" else read.host, []).append(source)
+              hosts.setdefault(reg.get(source).entry.source.host, []).append(source)
+          split = json.loads(os.environ["SPLIT"])
+          known = {ds.entry.source.host for ds in reg}
+          if wrong := [h for h, n in split.items() if h not in known or type(n) is not int or n < 1]:
+              print(f"::error::SPLIT needs a catalogued host and a whole number, 1 or more: {wrong!r}")
+              sys.exit(1)
+          for host, sources in hosts.items():
+              parts = min(split.get(host, 1), len(sources))
+              for n in range(parts):
+                  groups[f"{host} {n + 1}" if parts > 1 else host] = sources[n::parts]
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
               fh.write(f"sources={json.dumps(asked or public)}\n")
               fh.write(f"public={json.dumps(public)}\n")
               fh.write(f"groups={json.dumps(groups)}\n")
-              fh.write(f"hosts={json.dumps(list(groups))}\n")
+              fh.write(f"names={json.dumps(list(groups))}\n")
           PY
 
-  # Each source's own job is in fetch-sources.yml, shown as "Host group (<host>) / Fetch (<source>)". "Re-run failed jobs"
-  # reruns only the sources that failed.
+  # One job per host, shown as "Fetch (<host>)": a job of its own for each source would wait for a runner after every
+  # one before it. "Re-run failed jobs" reruns a host's job, which fetches only the sources this run doesn't hold yet.
   fetch:
-    name: Host group # literal, as the Trusted gate needs; GitHub adds the host to it
+    name: Fetch # literal, as the Trusted gate needs; GitHub adds the host to it
     # On main it hands raw bytes over with an HF token and runs repository code, so it waits for verify. A branch run
     # fetches and checks only: it holds no token and hands nothing on.
     needs: [plan, verify]
     if: >-
       ${{ !cancelled() && needs.plan.result == 'success' &&
       (needs.verify.result == 'success' || github.ref != 'refs/heads/main') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        host: ${{ fromJSON(needs.plan.outputs.hosts) }}
-    uses: ./.github/workflows/fetch-sources.yml
-    with:
-      sources: ${{ toJSON(fromJSON(needs.plan.outputs.groups)[matrix.host]) }}
-    secrets:
-      HF_TOKEN: ${{ secrets.HF_TOKEN }}
-      HF_CRAWL_TOKEN: ${{ secrets.HF_CRAWL_TOKEN }}
+        host: ${{ fromJSON(needs.plan.outputs.names) }}
+    env:
+      SOURCES: ${{ toJSON(fromJSON(needs.plan.outputs.groups)[matrix.host]) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          # Nothing from another run's cache reaches a published release.
+          enable-cache: false
+      - name: Install dependencies (locked)
+        run: uv sync --locked --no-dev
+      # Each lake starts empty, so a source's failure streak comes from the private bucket, for the 8-week stop rule.
+      # A bucket that can't be read never stops a fetch; nothing is then stored over what it holds.
+      - name: Take each source's failure streak (private bucket)
+        if: ${{ github.ref == 'refs/heads/main' }}
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+          HF_HUB_DISABLE_TELEMETRY: "1"
+          HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+        run: uv run --no-sync python scripts/fetch_group.py take --sources "$SOURCES" --run-id "$GITHUB_RUN_ID"
+      # No token here: this step reads publishers. Each source is checked too, so a publisher that changed its table
+      # costs only its own pull. One source gets 30 minutes, tries again included, and all of them 90; the script ends
+      # by itself then, and the step's own limit only stops one that doesn't. The rest of the job's time is for the
+      # hand-off.
+      - name: Fetch each source into its own fresh lake
+        timeout-minutes: 95
+        run: uv run --no-sync python scripts/fetch_group.py fetch --sources "$SOURCES" --minutes 30 --total 90
+      # A blocked or failed load is handed on too, for the raw archive and a maintainer to inspect, under blocked/, so
+      # nothing takes it for a pull. Never an artifact: the repository is public.
+      - name: Hand each source's lake to the next jobs (private bucket)
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+        env:
+          HF_TOKEN: ${{ secrets.HF_CRAWL_TOKEN || secrets.HF_TOKEN }}
+          HF_HUB_DISABLE_TELEMETRY: "1"
+          HDR_PRIVATE_HF_OWNER: ${{ vars.HDR_PRIVATE_HF_OWNER }}
+        run: |
+          # A busy bucket is tried again for this long, inside what the fetch step leaves of the job's time.
+          export HDR_RETRY_UNTIL=$(( $(date +%s) + 15 * 60 ))
+          uv run --no-sync python scripts/fetch_group.py hand-on --sources "$SOURCES" --run-id "$GITHUB_RUN_ID"
+      - name: Say which sources were pulled
+        if: ${{ !cancelled() }}
+        run: uv run --no-sync python scripts/fetch_group.py report --sources "$SOURCES"
 
   last-good:
     name: Reuse the last good pulls
