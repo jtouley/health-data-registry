@@ -3037,6 +3037,13 @@ def _check_evidence_hashes(value: Any, where: str) -> None:
             )
 
 
+def _check_definition_words(item: Mapping[str, Any], at: str) -> None:
+    if not str(item["condition"] or "").strip() or not str(item["definition"] or "").strip():
+        raise RegistryError(f"{at}: condition and definition are words, never empty")
+    if not isinstance(item.get("change", False), bool):
+        raise RegistryError(f"{at}: change is true or false")
+
+
 def _check_case_definitions(value: Any, where: str) -> None:
     """caseDefinitions: a list of {condition, effectiveYear (a whole year), definition}, checked when the contract
     loads, so a bad entry fails validate rather than refusing every answer that reads it (analysis.py)."""
@@ -3051,8 +3058,7 @@ def _check_case_definitions(value: Any, where: str) -> None:
         year = item["effectiveYear"]
         if isinstance(year, bool) or not isinstance(year, int):
             raise RegistryError(f"{at}: effectiveYear is a whole year, not {year!r}")
-        if not str(item["condition"] or "").strip() or not str(item["definition"] or "").strip():
-            raise RegistryError(f"{at}: condition and definition are words, never empty")
+        _check_definition_words(item, at)
 
 
 # The top-level customProperties an open question may be marked as about: the ones an answer reads and quotes the
@@ -3623,6 +3629,20 @@ class AgeBand(_Strict):
         if self.min == 0:
             return f"people aged under {self.max + 1}"
         return f"people aged {self.min} to {self.max}"
+
+
+def _check_all_values(dimensions: Sequence[Dimension], metrics: Sequence[Metric]) -> None:
+    """A dimension's all_value is the label some metric reads as its "all" row, so a typo or a publisher's rename
+    fails here, never as a group that quietly isn't there."""
+    for d in dimensions:
+        if d.all_value is None:
+            continue
+        pin = f"{d.column} = '{d.all_value}'"
+        if d.type != "categorical" or not any(pin in m.filters for m in metrics):
+            raise ValueError(
+                f"dimension {d.name}: all_value goes on a categorical dimension, and some metric reads it (a "
+                f'filter "{pin}")'
+            )
 
 
 def _bounds_ages(filters: Sequence[str], dims: Mapping[str, Any], ages: AgeBand) -> bool:
@@ -4354,6 +4374,7 @@ class SemanticModel(_Strict):
                 f"bound measure {unused[0]} is named by no metric's uncertainty, so its range would never be "
                 "returned"
             )
+        _check_all_values(self.dimensions, self.metrics)
         metrics = {m.name: m for m in self.metrics}
         templates = [g.bind("(any catalogued condition)", None) for g in self.generic_series]
         for ser in [*self.series, *templates]:

@@ -51,10 +51,10 @@ from health_data_registry.tools import (
     Result,
     SeriesRow,
     _dataset_notes,
-    _failure_note,
     _match_places,
     _place_of,
     _sql,
+    failure_note,
     message,
     named_advice_notes,
     row_case_status,
@@ -746,7 +746,7 @@ def _with_final(
     except QueryRefused as e:
         for p in pairs:
             _set(p.row, final_state="the finalized table couldn't be read")
-        return [_failure_note(fds, e)]
+        return [failure_note(fds, e)]
     if not fr.by_key and not fr.unmatched:
         held = ", ".join(str(y) for y in fr.years)
         for p in pairs:
@@ -1077,7 +1077,7 @@ def compare_publications(
         except DeadlineExceeded:
             raise
         except QueryRefused as e:  # one source refusing must not hide another's pairs
-            notes.append(_failure_note(ds, e))
+            notes.append(failure_note(ds, e))
             continue
         if not own:
             notes.append(

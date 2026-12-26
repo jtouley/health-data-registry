@@ -4822,7 +4822,7 @@ def row_case_definition(ds: Dataset, s: Series, r: SeriesRow) -> str:
     year = _year_of(r.year)
     if s.case_definition or year is None:
         return s.case_definition or ""
-    dated = case_definition_years(ds, s.condition)
+    dated = case_definition_years(ds, s.condition, whole=True)
 
     def in_force(y: int) -> str:
         found = [d for start, d in dated if start <= y]
@@ -5290,7 +5290,7 @@ def _dataset_notes(
     return notes
 
 
-def _failure_note(ds: Dataset, e: Exception) -> str:
+def failure_note(ds: Dataset, e: Exception) -> str:
     """One source that couldn't be read, in plain words, with its own next step, never a bare error."""
     step = getattr(e, "next_step", None) or (next_step_for(e.code) if isinstance(e, QueryRefused) else None)
     text = plain(e)
@@ -5627,7 +5627,7 @@ def _read_together(
     try:
         values = _group_values(engine, ds, s, c, s.metric)
     except (QueryRefused, duckdb.Error, OSError) as e:
-        return [], [_failure_note(ds, e)], {}
+        return [], [failure_note(ds, e)], {}
     hits = _combined_hits(registry, c, values, asked)
     if hits:
         return [(ds, c.bind(s, v)) for v in hits], [f"{ds.id}: {c.note}"] if c.note else [], {}
@@ -5735,7 +5735,7 @@ def with_breakdowns(
                 duckdb.Error,
                 OSError,
             ) as e:  # one source failing never hides the others' rows
-                notes.append(_failure_note(ds, e))
+                notes.append(failure_note(ds, e))
                 bound = []
                 break
             keys = _subgroup_keys(registry, kind, text)
@@ -5842,7 +5842,7 @@ def _groups_of(
     try:
         values = _group_values(engine, ds, s, b, s.metric)
     except (QueryRefused, duckdb.Error, OSError) as e:
-        return [], [_failure_note(ds, e)], True
+        return [], [failure_note(ds, e)], True
     everyone = NO_SUBGROUP | {norm_label(w) for w in registry.words.no_subgroup_words.get(kind, [])}
     found = [b.bind(s, v) for v in values if norm_label(v) not in everyone]  # "All" is never one group
     return found, note if found else [], bool(found)
@@ -5858,7 +5858,7 @@ def _combined_groups(
     try:
         values = _group_values(engine, ds, s, c, s.metric)
     except (QueryRefused, duckdb.Error, OSError) as e:
-        notes.append(_failure_note(ds, e))
+        notes.append(failure_note(ds, e))
         return []
     found = [c.bind(s, v) for v in values]
     groups.update(x.label for x in found)
@@ -6321,7 +6321,7 @@ def get_series(
             except DeadlineExceeded:
                 raise  # out of time: no partial answer, whose pages could not be matched up later
             except Exception as e:  # noqa: BLE001 - one source failing must not hide the others' rows
-                notes.append(_failure_note(ds, e))
+                notes.append(failure_note(ds, e))
                 refused = True
                 if not _series_only(e):
                     failed.add(ds.id)
@@ -7152,7 +7152,7 @@ def get_aligned_with_gbd(
             except DeadlineExceeded:
                 raise  # out of time: no partial answer, whose pages could not be matched up later
             except Exception as e:  # noqa: BLE001 - one source failing must not hide the others' rows
-                notes.append(_failure_note(ds, e))
+                notes.append(failure_note(ds, e))
                 failed_any = True
                 if not _series_only(e):
                     skipped.add(ds.id)
@@ -7240,6 +7240,7 @@ def get_aligned_with_gbd(
                      call]
                 )  # fmt: skip
             notes += case_status_change_notes(ds, s, got)
+            notes += definition_change_notes(ds, s, [r.year for r in got])
             if xw is None:
                 # The observed rows are still shown: only the GBD side is missing, and the catalog says why.
                 why = ds.entry.gbd.no_cause or "its catalog entry maps it to no GBD cause yet"
@@ -8931,36 +8932,91 @@ def _bounds_read(ds: Dataset, sql: str) -> list[str]:
     return [f"{ds.id}: {column} is: {'; or '.join(words)}." for column, words in said.items()]
 
 
-# Past this many changed labels in one result, the note names them and their years and leaves the words to get_series.
-_DEFINITIONS_QUOTED = 4
-
-
-def _definitions_read(ds: Dataset, sql: str, rows: Sequence[Sequence[Any]]) -> list[str]:
-    """The dated definition changes of each condition label a query names (a string in it) or shows (a value in its
-    result), in the publisher's words, so a breakdown read by SQL carries what get_series would say."""
+def _definitions_read(
+    ds: Dataset, sql: str, names: Sequence[str], rows: Sequence[Sequence[Any]]
+) -> list[str]:
+    """The definition changes between the years a query reads, for each condition label it names (a string or a LIKE
+    pattern in it) or shows (a value in its result), in the publisher's words, so a breakdown read by SQL carries
+    what get_series would say."""
     from health_data_registry.analysis import case_definition_years, definition_change_words
 
     try:
-        named = {
-            str(x.this) for x in sqlglot.parse_one(sql, read="duckdb").find_all(exp.Literal) if x.is_string
-        }
+        tree = sqlglot.parse_one(sql, read="duckdb")
     except sqlglot.errors.ParseError:
-        named = set()
+        return []
+    named = {str(x.this) for x in tree.find_all(exp.Literal) if x.is_string}
     named |= {v for row in rows for v in row if isinstance(v, str)}
-    changed = {label: found for label in sorted(named) if (found := case_definition_years(ds, label))}
-    if len(changed) > _DEFINITIONS_QUOTED:
-        each = "; ".join(
-            f"{label} ({', '.join(str(y) for y, _ in found)})" for label, found in changed.items()
-        )
-        return [
-            f"{ds.id}: the definitions of these changed in the years shown in brackets, so figures from before and "
-            f"after are not counted the same way: {each}. get_series gives the publisher's words for one of them."
-        ]
+    named |= _labels_like(ds, tree)
+    columns = {d.column.lower() for d in ds.semantic.dimensions if d.type == "time"}
+    first, last = _years_queried(tree, columns, names, rows)
+    changed = {
+        label: crossed
+        for label in sorted(named)
+        if (crossed := [c for c in case_definition_years(ds, label) if first < c[0] <= last])
+    }
     return [
-        f"{ds.id}: the definition of '{label}' changed, so figures from before and after are not counted the same "
-        f"way. In the publisher's words: {definition_change_words(found)}"
+        f"{ds.id}: the definition of '{label}' changed between the years read, so figures from before and after are "
+        f"not counted the same way. In the publisher's words: {definition_change_words(found)}"
         for label, found in changed.items()
     ]
+
+
+def _labels_like(ds: Dataset, tree: Any) -> set[str]:
+    """The labels with a dated definition that a LIKE or ILIKE pattern in the query matches."""
+    from health_data_registry.analysis import CASE_DEFINITIONS, contract_property
+
+    patterns = [
+        re.compile(
+            "".join({"%": ".*", "_": "."}.get(c, re.escape(c)) for c in str(x.expression.this)),
+            re.IGNORECASE if isinstance(x, exp.ILike) else 0,
+        )
+        for x in tree.find_all(exp.Like, exp.ILike)
+        if isinstance(x.expression, exp.Literal)
+    ]
+    declared = contract_property(ds, CASE_DEFINITIONS) or [] if patterns else []
+    labels = {str(i["condition"]) for i in declared}
+    return {label for label in labels if any(p.fullmatch(label) for p in patterns)}
+
+
+def _years_queried(
+    tree: Any, columns: set[str], names: Sequence[str], rows: Sequence[Sequence[Any]]
+) -> tuple[float, float]:
+    """The first and last year a query reads: the years its result shows, else the bounds its filters put on the
+    year column. Where neither says (no year filter, or an OR or NOT the bounds can't follow), every year."""
+    shown = [
+        int(str(row[i]))
+        for i, name in enumerate(names)
+        if name.lower() in columns
+        for row in rows
+        if str(row[i]).isdigit()
+    ]
+    if shown:
+        return min(shown), max(shown)
+    first, last = float("-inf"), float("inf")
+    if tree.find(exp.Or, exp.Not):
+        return first, last
+    for node in tree.find_all(exp.EQ, exp.In, exp.Between, exp.GT, exp.GTE, exp.LT, exp.LTE):
+        if isinstance(node.this, exp.Column) and node.this.name.lower() in columns:
+            low, high = _year_bounds(node)
+            first, last = max(first, low), min(last, high)
+    return first, last
+
+
+def _year_bounds(node: Any) -> tuple[float, float]:
+    """The years one comparison of the year column lets through."""
+    given = {
+        exp.Between: [node.args.get("low"), node.args.get("high")],
+        exp.In: list(node.expressions),
+    }.get(type(node), [node.args.get("expression")])
+    years = [int(x.this) for x in given if isinstance(x, exp.Literal) and str(x.this).isdigit()]
+    if not years:
+        return float("-inf"), float("inf")
+    low, high = min(years), max(years)
+    if isinstance(node, exp.GT | exp.GTE):
+        return low + isinstance(node, exp.GT), float("inf")
+    if isinstance(node, exp.LT | exp.LTE):
+        return float("-inf"), high - isinstance(node, exp.LT)
+    return low, high
 
 
 def _retracted_in(engine: Engine, ds: Dataset, rows: Sequence[Sequence[Any]]) -> list[str]:
@@ -9053,5 +9109,5 @@ def _query_sql(engine: Engine, sql: str, fmt: Fmt) -> Result | Out:
             )
         )
         notes += _bounds_read(ds, out["sql"])
-        notes += _definitions_read(ds, out["sql"], out["rows"])
+        notes += _definitions_read(ds, out["sql"], out["columns"], out["rows"])
     return Result(out["columns"], out["rows"], notes + list(out.get("caveats", [])), raw_headers=True)

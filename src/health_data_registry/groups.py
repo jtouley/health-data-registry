@@ -9,13 +9,15 @@ them (tools.with_breakdowns)."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from health_data_registry.query import Engine
+import duckdb
+
+from health_data_registry.query import Engine, QueryRefused
 from health_data_registry.registry import Dataset, Dimension, Registry, Series
-from health_data_registry.tools import BREAKDOWN_KIND, with_breakdowns
+from health_data_registry.tools import BREAKDOWN_KIND, failure_note, with_breakdowns
 
 
 def words(d: Dimension) -> str:
@@ -44,14 +46,18 @@ def split_at_all(ds: Dataset, s: Series, group_by: str) -> Dimension | None:
 
 
 def held(engine: Engine, ds: Dataset, metric: str, d: Dimension, filters: dict[str, Any]) -> list[str]:
-    """The groups of dimension d the metric's rows hold under these filters, the "all" label left out."""
-    where = {
-        ds.semantic.dimension(k).column: str(v)
-        for k, v in filters.items()
-        if k != d.name and not isinstance(v, list)
-    }
-    values = engine.distinct_values(ds.id, d.column, where, metric=metric)
-    return [str(v) for v in values if str(v) != d.all_value]
+    """The groups of dimension d the metric's rows hold under these filters (a filter's list: any of its values),
+    the "all" label left out."""
+    wheres: list[dict[str, str]] = [{}]
+    for k, v in filters.items():
+        if k != d.name:
+            column = ds.semantic.dimension(k).column
+            options = v if isinstance(v, list) else [v]
+            wheres = [{**w, column: str(o)} for w in wheres for o in options]
+    values = dict.fromkeys(
+        str(v) for w in wheres for v in engine.distinct_values(ds.id, d.column, w, metric=metric)
+    )
+    return [v for v in values if v != d.all_value]
 
 
 def comparable(engine: Engine, ds: Dataset, s: Series, d: Dimension) -> bool:
@@ -126,21 +132,39 @@ def bind(
     found = [whole] if whole else reader.inside(margins)
     if found:
         return found, ""
-    seen = reader.seen
-    named = " and ".join(f"'{g}'" for g in asked)
+    return [], _why_not(ds, s, d, asked, reader.seen)
+
+
+def _why_not(ds: Dataset, s: Series, d: Dimension, asked: Sequence[str], seen: Iterable[str]) -> str:
+    """Why no setting prints every group asked, naming only the ones the publisher's rows don't hold."""
+    held_words = {v.casefold() for v in seen}
+    missing = [g for g in asked if g.strip().casefold() not in held_words]
     listed = ", ".join(f"'{v}'" for v in seen) or "none"
-    return [], (
-        f"'{s.label}' ({ds.id}): {named} {'are' if len(asked) > 1 else 'is'} not among the publisher's groups by "
-        f"{words(d)} that this tool can read together. The ones it holds: {listed}."
+    lead = f"'{s.label}' ({ds.id}):"
+    if d.all_value is not None and any(g.strip().casefold() == d.all_value.casefold() for g in missing):
+        return f"{lead} '{d.all_value}' is every group together, not one group. The groups by {words(d)}: {listed}."
+    if not missing:
+        named = " and ".join(f"'{g}'" for g in asked)
+        return f"{lead} the publisher never prints {named} under the same setting, so they aren't compared."
+    named = " and ".join(f"'{g}'" for g in missing)
+    return (
+        f"{lead} {named} {'are' if len(missing) > 1 else 'is'} not among the publisher's groups by {words(d)}. "
+        f"The ones it holds: {listed}."
     )
 
 
 def _group(s: Series, d: Dimension, filters: dict[str, Any], value: str, within: str) -> Series:
     label = f"{s.label}, {words(d)}: {value}" + (f", {within}" if within else "")
+    return _one_group(s, str(s.group_metric), {**filters, d.name: value}, label)
+
+
+def _one_group(s: Series, metric: str, filters: dict[str, Any], label: str) -> Series:
+    """Series s narrowed to one group: its figure is no longer the all-groups one another table also prints, or
+    the one the publisher age-adjusts."""
     return s.model_copy(
         update={
-            "metric": s.group_metric,
-            "filters": {**filters, d.name: value},
+            "metric": metric,
+            "filters": filters,
             "label": label,
             "group_metric": None,
             "publisher_age_adjusted": None,
@@ -176,34 +200,56 @@ def of_group(
     group: str,
     tool: str,
 ) -> tuple[list[tuple[Dataset, Series]], list[str]]:
-    """The matched series read for one group, with the notes on those left out (get_series, get_trend)."""
-    out: list[tuple[Dataset, Series]] = []
+    """The matched series read for one group, with the notes on those left out (get_series, get_trend). A source
+    that can't be read just now is noted and the others still answer."""
+    out: dict[tuple[str, str, str], tuple[Dataset, Series]] = {}
     notes: list[str] = []
+    other_pins: list[
+        str
+    ] = []  # series that are each another group's own figure, said only if nothing matched
     for ds, s in matches:
-        if kind := _breakdown_kind(ds, s, group_by):
-            bound, said, _ = with_breakdowns(registry, engine, [(ds, s)], {kind: group}, tool)
-            out += bound
-            notes += said
-        elif d := split_at_all(ds, s, group_by):
-            settings, why = bind(engine, ds, s, d, [group])
-            out += [(ds, x.series[0]) for x in settings]
-            notes += [*within_note(ds, d, settings), *([why] if why else [])]
-        elif (plain := _plain(engine, ds, s, group_by, group)) is not None:
-            out.append((ds, plain))
+        try:
+            bound, said = _read_group(registry, engine, ds, s, group_by, group, tool)
+        except (QueryRefused, duckdb.Error, OSError) as e:
+            notes.append(failure_note(ds, e))
+            continue
+        d = dimension_named(ds, s, group_by)
+        if not bound and d is not None and d.name in s.filters:
+            other_pins += said
         else:
-            notes.append(not_available(ds, s, group_by))
-    return out, notes
+            notes += said
+        for x in bound:
+            out.setdefault((ds.id, x.metric, repr(sorted(x.filters.items()))), (ds, x))
+    return list(out.values()), list(dict.fromkeys(notes if out else [*notes, *other_pins]))
+
+
+def _read_group(
+    registry: Registry, engine: Engine, ds: Dataset, s: Series, group_by: str, group: str, tool: str
+) -> tuple[list[Series], list[str]]:
+    """One series read for one group: (the series to read, the notes)."""
+    if kind := _breakdown_kind(ds, s, group_by):
+        bound, said, _ = with_breakdowns(registry, engine, [(ds, s)], {kind: group}, tool)
+        return [x for _, x in bound], said
+    if d := split_at_all(ds, s, group_by):
+        settings, why = bind(engine, ds, s, d, [group])
+        return [x.series[0] for x in settings], [*within_note(ds, d, settings), *([why] if why else [])]
+    if (plain := _plain(engine, ds, s, group_by, group)) is not None:
+        return [plain], []
+    return [], [not_available(ds, s, group_by)]
 
 
 def _plain(engine: Engine, ds: Dataset, s: Series, group_by: str, group: str) -> Series | None:
-    """A split the series' own metric leaves open: its rows for the group asked, as the publisher labels it."""
+    """A split with no "all" label: the series itself when it is that group's own figure, else the rows for the
+    group asked, as the publisher labels it, of the metric that reads its groups."""
     d = dimension_named(ds, s, group_by)
-    if d is None or d.name in s.filters:
+    if d is None:
         return None
-    values = {v.casefold(): v for v in held(engine, ds, s.metric, d, dict(s.filters))}
-    value = values.get(group.strip().casefold())
+    asked = group.strip().casefold()
+    if d.name in s.filters:
+        return s if str(s.filters[d.name]).casefold() == asked else None
+    metric = s.group_metric or s.metric
+    values = {v.casefold(): v for v in held(engine, ds, metric, d, dict(s.filters))}
+    value = values.get(asked)
     if value is None:
         return None
-    return s.model_copy(
-        update={"filters": {**s.filters, d.name: value}, "label": f"{s.label}, {words(d)}: {value}"}
-    )
+    return _one_group(s, metric, {**s.filters, d.name: value}, f"{s.label}, {words(d)}: {value}")

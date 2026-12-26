@@ -62,6 +62,7 @@ from health_data_registry.tools import (
     _match_places,
     _subgroup_phrase,
     elsewhere,
+    failure_note,
     finding_notes,
     in_percent,
     is_share,
@@ -1555,7 +1556,7 @@ def _compare_split(
     a_side, b_side = sides
     one = a_side.group.strip().casefold() == b_side.group.strip().casefold()
     settings, why = groups.bind(engine, ds, s, d, [a_side.group] if one else [a_side.group, b_side.group])
-    notes += groups.within_note(ds, d, settings)
+    shown: list[groups.Setting] = []
     for setting in settings:
         sa, sb = setting.series[0], setting.series[-1]
         va, vb = str(sa.filters[d.name]), str(sb.filters[d.name])
@@ -1566,15 +1567,11 @@ def _compare_split(
             replace(a_side, pin=_own_filters(sa), group=va),
             replace(b_side, pin=_own_filters(sb), group=vb),
         )
+        before = len(rows)
         _compare_series(run, engine, ds, base, pinned, None, d.name, rows, notes)
+        shown += [setting] if len(rows) > before else []
+    notes += groups.within_note(ds, d, shown)
     return why
-
-
-def _group_dimension(ds: Dataset, s: Series, group_by: str) -> Dimension | None:
-    """The categorical dimension group_by names, never the series' place or period."""
-    dim = {d.name: d for d in ds.semantic.dimensions}.get(group_by)
-    taken = (s.location_dimension, s.time_dimension)
-    return None if dim is None or dim.type != "categorical" or dim.name in taken else dim
 
 
 def _no_dimension(ds: Dataset, s: Series, group_by: str) -> str:
@@ -1596,13 +1593,17 @@ def _read_apart(
     notes: list[str],
 ) -> str | None:
     """A series whose groups of d aren't compared the ordinary way: read at the publisher's "all" rows ("" once
-    compared, else why not), or a split this tool can't compare (why). None: compare it the ordinary way."""
-    if split := groups.split_at_all(ds, s, d.name):
-        why = _compare_split(split, sides, run, engine, ds, s, rows, notes)
-    elif d.name not in s.filters and not groups.comparable(engine, ds, s, d):
-        why = groups.not_available(ds, s, d.name)
-    else:
-        return None
+    compared, else why not), a split this tool can't compare, or a source that can't be read just now (why). None:
+    compare it the ordinary way."""
+    try:
+        if split := groups.split_at_all(ds, s, d.name):
+            why = _compare_split(split, sides, run, engine, ds, s, rows, notes)
+        elif d.name not in s.filters and not groups.comparable(engine, ds, s, d):
+            why = groups.not_available(ds, s, d.name)
+        else:
+            return None
+    except (QueryRefused, duckdb.Error, OSError) as e:
+        why = failure_note(ds, e)
     if why:
         notes.append(why)
     return why
@@ -1687,7 +1688,7 @@ def compare_rates(
     left_out = False  # a series whose group this tool can't compare: never then said to be unpublished
     for ds, s in others:
         if by_group:
-            dim = _group_dimension(ds, s, str(group_by))
+            dim = groups.dimension_named(ds, s, str(group_by))
             if dim is None:
                 notes.append(_no_dimension(ds, s, str(group_by)))
                 left_out = True
@@ -2027,13 +2028,19 @@ class _Fits:
             ] = None
         else:
             _mark_rows(rows, f"one definition only: {span}")
-            since = len(fitted[-1][1])
             self.beside[
-                f"{first} Since the latest change ({latest}) there {'is' if since == 1 else 'are'} {since} "
-                f"figure{'' if since == 1 else 's'}, too few for a trend of its own (3 are needed), so beside it is "
-                f"the trend for {span}, between changes."
+                f"{first} {_none_since(latest, len(parts[-1]), fitted[-1][0])} Beside it is the trend for {span}, "
+                "between changes."
             ] = None
         return [*out, (rows, used)]
+
+
+def _none_since(latest: int, figures: int, rows: Sequence[Sequence[Any]]) -> str:
+    """Why the years since the latest change have no trend of their own."""
+    if figures < 3:
+        said = f"there {'is' if figures == 1 else 'are'} {figures} figure{'' if figures == 1 else 's'}"
+        return f"Since the latest change ({latest}) {said}, too few for a trend of its own (3 are needed)."
+    return f"Since the latest change ({latest}) no trend of their own is worked out: {rows[0][7]}."
 
 
 def _mark_rows(rows: list[list[Any]], said: str) -> None:

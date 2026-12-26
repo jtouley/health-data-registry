@@ -102,10 +102,47 @@ def test_query_sql_reading_a_changed_phenotype_carries_the_change(ar_eng: Engine
     assert "definition of" not in _text(tools.query_sql(ar_eng, sql.replace(CEFEPIME, MRSA)))
 
 
-def test_query_sql_showing_many_changed_phenotypes_names_them_briefly(ar_eng: Engine) -> None:
+def test_query_sql_showing_many_changed_phenotypes_says_each(ar_eng: Engine) -> None:
     labels = sorted(
         {d["condition"] for d in analysis.contract_property(REG.get(DS), analysis.CASE_DEFINITIONS)}
     )[:6]
     quoted = ", ".join(f"'{x}'" for x in labels)
     text = _text(tools.query_sql(ar_eng, f"SELECT phenotype FROM {DS} WHERE phenotype IN ({quoted})"))
-    assert "the definitions of these changed" in text and labels[0] in text
+    assert all(f"definition of '{label}' changed" in text for label in labels)
+
+
+def test_a_change_is_never_shown_as_a_rows_case_definition(ar_eng: Engine) -> None:
+    out = tools.get_series(
+        REG, ar_eng, condition=KLEBSIELLA, locations=["United States"], year_start=2019, year_end=2025,
+        source_id=DS,
+    )  # fmt: skip
+    assert {r["case_definition"] for r in csv_rows(out)} == {""}
+    assert "K. aerogenes were added" in _text(out)
+
+
+def test_the_gbd_aligned_rows_say_the_same_change(ar_eng: Engine) -> None:
+    out = tools.get_aligned_with_gbd(
+        REG, ar_eng, condition=CEFEPIME, locations=["United States"], year_start=2018, year_end=2025
+    )
+    assert CHANGED in _text(out)
+
+
+@pytest.mark.parametrize(
+    ("where", "said"),
+    [
+        ("year = 2025", False),
+        ("year >= 2020", False),
+        ("year BETWEEN 2011 AND 2019", False),
+        ("year IN (2019, 2020)", True),
+        ("year > 2018", True),
+        ("year < 2019 OR year > 2021", True),
+    ],
+)
+def test_query_sql_says_a_change_only_between_the_years_read(ar_eng: Engine, where: str, said: bool) -> None:
+    sql = f"SELECT percent_resistant FROM {DS} WHERE phenotype = '{CEFEPIME}' AND {where}"
+    assert (CHANGED in _text(tools.query_sql(ar_eng, sql))) is said
+
+
+def test_query_sql_picking_a_phenotype_by_pattern_carries_the_change(ar_eng: Engine) -> None:
+    sql = f"SELECT year, percent_resistant FROM {DS} WHERE phenotype ILIKE 'cefepime%'"
+    assert CHANGED in _text(tools.query_sql(ar_eng, sql))

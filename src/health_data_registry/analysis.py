@@ -464,11 +464,14 @@ def unreliable_rule(ds: Dataset) -> UnreliableRule | None:
 CASE_DEFINITIONS = "caseDefinitions"
 
 
-def case_definition_years(ds: Dataset, condition: str) -> list[tuple[int, str]]:
-    """(effective year, definition) for a condition, from the contract's caseDefinitions, oldest first."""
+def case_definition_years(ds: Dataset, condition: str, *, whole: bool = False) -> list[tuple[int, str]]:
+    """(effective year, definition) for a condition, from the contract's caseDefinitions, oldest first. whole:
+    only entries that give a whole definition, leaving out those that say what changed (change: true)."""
     out: list[tuple[int, str]] = []
     for item in contract_property(ds, CASE_DEFINITIONS) or []:
         if isinstance(item, Mapping) and str(item.get("condition")) == condition:
+            if whole and item.get("change"):
+                continue
             try:
                 out.append((int(item["effectiveYear"]), str(item.get("definition") or "")))
             except (KeyError, TypeError, ValueError):
@@ -1190,7 +1193,7 @@ def left_out_note(title: str, e: QueryRefused, *, answered: bool = True) -> str:
     """Why one source was left out, in plain words: of an answer others give (answered), or beside a refusal."""
     text = plain(e)
     # A step the refusal carries apart from its message (a publisher's own page)
-    # is printed after it, as tools._failure_note does; a code's generic step is already in the message's words.
+    # is printed after it, as tools.failure_note does; a code's generic step is already in the message's words.
     step = e.next_step if e.next_step != next_step_for(e.code) and e.next_step not in text else ""
     tail = f" {NEXT_STEP_HEADING} {step}" if step else ""
     if not answered:
