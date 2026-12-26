@@ -1,0 +1,44 @@
+# 0.1.0: doses are counts of doses, not people, so there is no get_series measure for them.
+dataset: mdhhs_flu_doses_2019_2021
+version: 0.1.0
+dimensions:
+- name: place
+  column: place
+  type: categorical
+  description: County, or Detroit, each listed once.
+  non_additive: false
+- name: season
+  column: season
+  type: categorical
+  description: Flu season.
+  non_additive: true
+  non_additive_reason: seasons are different years
+- name: week_ending
+  column: week_ending
+  type: time
+  description: Week-ending date.
+  non_additive: false
+  grain: week
+- name: facility_type
+  column: facility_type
+  type: categorical
+  description: Kind of provider.
+  non_additive: false
+measures:
+- name: doses
+  column: doses
+  kind: count
+  unit: doses
+  description: Influenza vaccine doses.
+metrics:
+- name: doses_given
+  description: Influenza vaccine doses, the lines added up.
+  measure: doses
+  aggregation: sum
+  exclude_total_rows: false
+  uncertainty: none
+  uncertainty_reason: 'MDHHS gives no interval: these are counts of registry reports.'
+  single_value_of:
+  - season
+  - place
+series: []

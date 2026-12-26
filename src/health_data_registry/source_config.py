@@ -1410,7 +1410,7 @@ class PdfTableSpec(Strict):
     header_separator: str | None = Field(default=None, min_length=1, max_length=10)
     # ruled only: a further cell a column may hold, matched whole, such as a count with a remark in parentheses
     # ("6 (0)"). The cell is kept as printed and has no number of its own, so no total is checked against it
-    noted_value: str | None = None
+    noted_value: Annotated[str | None, LATER] = None
 
     @field_validator("trailing_total", "section_rows", "noted_value")
     @classmethod

@@ -12395,6 +12395,78 @@ sources:
       data_type: varchar
       description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
         the exact bytes the publisher sent.'
+  - name: mdhhs_flu_doses_2019_2021
+    description: 'Raw records of Michigan flu vaccine doses by county and provider type, 2019-20 and 2020-21 (MDHHS
+      flu dashboard file) as the adapter hands them on, every value as text: the columns staging reads, as the publisher
+      laid them out; staging reshapes them (label_columns). Private store (ADR 0009, the maintainer''s decision):
+      never in the lake or a public release. The server reads the publisher''s records from this source''s own private
+      copy, or from the publisher for a place the copy doesn''t hold, and runs these models in memory; dbt reads
+      it only from CI''s synthetic fixture lake, with the var live_only_models set (the var and the live_only tag
+      cover every source whose models run in memory).'
+    meta:
+      raw_contract_version: 0.1.0
+      contract: contracts/mdhhs_flu_doses_2019_2021.odcs.yaml
+      load: snapshot
+      load_key: []
+      updated_field: null
+      plugin: hdr_raw
+      source_fields:
+      - County
+      - Data_as_of
+      - Doses_Administered
+      - Facility_Type
+      - Local_Health_Department
+      - document_retrieved_at
+      - document_sha256
+      - document_url
+      - row_number
+      live_only: true
+    columns:
+    - name: County
+      data_type: varchar
+      description: Publisher field County, as text; read into county_printed (The county as the file prints it,
+        cut to six characters.)
+    - name: Data_as_of
+      data_type: varchar
+      description: Publisher field Data_as_of, as text; read into data_as_of_printed (The file's date as printed,
+        e.g. 06JUL2019.)
+    - name: Doses_Administered
+      data_type: varchar
+      description: Publisher field Doses_Administered, as text; read into doses (Doses of influenza vaccine on this
+        line. Lines add up.)
+    - name: Facility_Type
+      data_type: varchar
+      description: Publisher field Facility_Type, as text; read into facility_type (The kind of provider that gave
+        the doses, as printed.)
+    - name: Local_Health_Department
+      data_type: varchar
+      description: Publisher field Local_Health_Department, as text; read into health_department_printed (The local
+        health department as printed, cut to six characters.)
+    - name: document_retrieved_at
+      data_type: varchar
+      description: 'Added by the adapter: when that document was fetched (ISO 8601, UTC).; read into document_retrieved_at
+        (When the file was fetched, in UTC (metadata the adapter adds).)'
+    - name: document_sha256
+      data_type: varchar
+      description: 'Added by the adapter: the sha256 fingerprint of that document''s raw bytes, as kept in the lake''s
+        raw store.; read into document_sha256 (The sha256 fingerprint of the file''s bytes (metadata the adapter
+        adds).)'
+    - name: document_url
+      data_type: varchar
+      description: 'Added by the adapter: the address of the document this row was read from, with any access key
+        removed.; read into document_url (The file''s address (metadata the adapter adds).)'
+    - name: row_number
+      data_type: varchar
+      description: Publisher field row_number, as text; read into row_number (The line's place in the file, from
+        2 (the header is line 1).)
+    - name: _snapshot_id
+      data_type: varchar
+      description: The lake snapshot this row was read from (the dataset's LATEST load). Its manifest gives the
+        source address, retrieval time and dataset version that go with every answer built on this row.
+    - name: _raw_sha256
+      data_type: varchar
+      description: 'The sha256 fingerprint of each raw file the row was parsed from, space-separated in fetch order:
+        the exact bytes the publisher sent.'
   - name: mdhhs_hiv_causes_of_death
     description: 'Raw records of Leading causes of death among persons with HIV in Michigan (MDHHS HIV Mortality
       Dashboard) as the adapter hands them on, every value as text: the publisher''s own fields, or for a wide table

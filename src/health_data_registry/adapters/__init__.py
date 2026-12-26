@@ -19,6 +19,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
+from urllib.parse import urljoin
 
 from health_data_registry import source_config
 from health_data_registry.adapters.errors import LayoutError
@@ -337,6 +338,7 @@ def resolve_file(entry: CatalogEntry, get: Fetcher) -> tuple[RawFetch, RawFetch]
     link = ext.run(args, index.content, index.url)
     if not isinstance(link, str):
         raise LayoutError(f"{entry.id}: extension {ext.name} gave no link to read")
+    link = urljoin(index.url, link)  # a page writes a link relative to itself; the scope check follows
     file = _hops(
         entry,
         get,
