@@ -201,7 +201,7 @@ models:
           dimension: conformity
           rule: interval_type_known
           contract: contracts/cdc_mmp_characteristics.odcs.yaml
-          checks: The two kinds the tables print.
+          checks: The one kind of interval these tables print.
   - odcs_check:
       name: cdc_mmp_characteristics_every_cell_placed
       arguments:
@@ -294,8 +294,7 @@ models:
           dimension: completeness
           rule: fill_rate_interval_low
           contract: contracts/cdc_mmp_characteristics.odcs.yaml
-          checks: 'No row has a value for lower end of the printed interval: CDC''s 95% confidence interval, or
-            the lower quartile where the report prints an interquartile range (interval_type).'
+          checks: 'No row has a value for lower end of the printed interval: CDC''s 95% confidence interval.'
   - odcs_check:
       name: cdc_mmp_characteristics_fill_rate_interval_high
       arguments:
@@ -524,11 +523,12 @@ models:
     data_type: varchar
     description: 'CDC''s mark on the estimate: ''*'' read with caution (the estimate is printed), a dash where CDC
       withheld it (no number). Each report''s own notes give the criteria. Codes (publisher''s codebook): * = Marked
-      by CDC as to be interpreted with caution: 2015-2018, a denominator sample size under 30 or a wide interval
-      (the exact criteria differ by table); 2019 on, an absolute CI width of 30 or more, or 5 to 30 with a relative
-      width over 130%, or an estimate of 0% or 100%.; — = Not published: CDC excludes unstable estimates (coefficient
-      of variation 0.30 or more; from 2019 also a denominator sample size under 30). Never zero.; – = Not published:
-      the 2019 report prints a short dash in place of a withheld value. Never zero..'
+      by CDC as to be interpreted with caution: 2015-2018 reports, a wide interval (absolute CI width 0.30 or more,
+      or 0.05 to 0.30 with a relative width over 130%, as they word it); 2019 on, an absolute width of 30 or more,
+      or 5 to 30 with a relative width over 130%, or an estimate of 0% or 100%.; — = Not published: CDC does not
+      report estimates with a coefficient of variation of 0.30 or more (from 2019 also a denominator sample size
+      under 30), as each report''s methods section or table notes state. Never zero.; – = Not published: the 2019
+      report prints a short dash in place of a withheld value. Never zero..'
     meta:
       logical_type: string
       physical_type: VARCHAR
@@ -541,8 +541,7 @@ models:
       missing_codes: []
   - name: interval_low
     data_type: double
-    description: 'Lower end of the printed interval: CDC''s 95% confidence interval, or the lower quartile where
-      the report prints an interquartile range (interval_type).'
+    description: 'Lower end of the printed interval: CDC''s 95% confidence interval.'
     meta:
       logical_type: number
       physical_type: DOUBLE

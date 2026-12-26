@@ -277,13 +277,13 @@ schema:
     enum:
     - value: '*'
       label: interpret with caution
-      description: 'Marked by CDC as to be interpreted with caution: 2015-2018, a denominator sample size under 30 or a wide
-        interval (the exact criteria differ by table); 2019 on, an absolute CI width of 30 or more, or 5 to 30 with a relative
-        width over 130%, or an estimate of 0% or 100%.'
+      description: 'Marked by CDC as to be interpreted with caution: 2015-2018 reports, a wide interval (absolute CI width
+        0.30 or more, or 0.05 to 0.30 with a relative width over 130%, as they word it); 2019 on, an absolute width of 30
+        or more, or 5 to 30 with a relative width over 130%, or an estimate of 0% or 100%.'
     - value: —
       label: withheld
-      description: 'Not published: CDC excludes unstable estimates (coefficient of variation 0.30 or more; from 2019 also
-        a denominator sample size under 30). Never zero.'
+      description: 'Not published: CDC does not report estimates with a coefficient of variation of 0.30 or more (from 2019
+        also a denominator sample size under 30), as each report''s methods section or table notes state. Never zero.'
     - value: –
       label: withheld
       description: 'Not published: the 2019 report prints a short dash in place of a withheld value. Never zero.'
@@ -296,8 +296,7 @@ schema:
     physicalType: DOUBLE
     logicalType: number
     required: false
-    description: 'Lower end of the printed interval: CDC''s 95% confidence interval, or the lower quartile where
-      the report prints an interquartile range (interval_type).'
+    description: 'Lower end of the printed interval: CDC''s 95% confidence interval.'
     customProperties:
     - property: role
       value: measure
